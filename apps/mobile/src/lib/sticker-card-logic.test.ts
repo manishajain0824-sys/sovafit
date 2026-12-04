@@ -236,13 +236,17 @@ describe('revealCardLabel', () => {
 });
 
 describe('feedStickerCard (a sticker post in the Community feed, approved mock-up 2026-12-04)', () => {
-  const post = (stickerKey: string, extra: { volumeKg?: number | null; setCount?: number | null; shiny?: boolean; count?: number } = {}) => ({
+  const post = (
+    stickerKey: string,
+    extra: { volumeKg?: number | null; setCount?: number | null; shiny?: boolean; count?: number; numbersFrom?: 'latest' | 'first' | null } = {},
+  ) => ({
     kind: 'sticker' as const,
     stickerKey,
     shiny: extra.shiny ?? false,
     count: extra.count ?? 1,
     ...('volumeKg' in extra ? { volumeKg: extra.volumeKg } : {}),
     ...('setCount' in extra ? { setCount: extra.setCount } : {}),
+    ...('numbersFrom' in extra ? { numbersFrom: extra.numbersFrom } : {}),
   });
 
   it('a first: about the poster, for readers, with no workout name', () => {
@@ -271,7 +275,23 @@ describe('feedStickerCard (a sticker post in the Community feed, approved mock-u
     const c = feedStickerCard(post('giraffe', { volumeKg: lb(3175), setCount: 18 }), 'lb', 'Vaishali Kohli')!;
     expect(c).toMatchObject({ head: 'Vaishali lifted', pill: '3,175 lb', badge: { lines: ['NEW', 'STICKER!'] } });
     expect(info(c)).toBe('The equivalent of a giraffe (≈ 2,600 lb) 1.2 times');
-    expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), shiny: true, count: 3 }), 'lb', 'Vaishali')!.badge?.lines).toEqual(['SHINY!']);
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), shiny: true, count: 1 }), 'lb', 'Vaishali')!.badge?.lines).toEqual(['SHINY!']);
+  });
+
+  it('a repeat never shows a count and never claims NEW: SHINY! if shiny, else no bubble', () => {
+    const again = feedStickerCard(post('giraffe', { volumeKg: lb(4000), count: 3, numbersFrom: 'latest' }), 'lb', 'Vaishali')!;
+    expect(again.badge).toBeNull();
+    expect(again).toMatchObject({ head: 'Vaishali lifted', pill: '4,000 lb' });
+    expect(again.label).not.toMatch(/×|again|new sticker/i);
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(4000), count: 3, shiny: true }), 'lb', 'Vaishali')!.badge?.lines).toEqual(['SHINY!']);
+  });
+
+  it('a repeat whose numbers are the first earning says so', () => {
+    const c = feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 3, numbersFrom: 'first' }), 'lb', 'Vaishali')!;
+    expect(c.head).toBe('The first time, Vaishali lifted');
+    expect(c.badge).toBeNull();
+    // Once only, or a sticker whose card has no workout numbers: nothing to say.
+    expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 1, numbersFrom: 'first' }), 'lb', 'Vaishali')!.head).toBe('Vaishali lifted');
   });
 
   it('a light animal: the sets', () => {

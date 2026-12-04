@@ -44,7 +44,7 @@ export type CardRequest = z.infer<typeof CardRequest>;
  * A stored card, as the database built it. A workout card's volumeKg is copied from the workout's stored award (worked
  * out by award-workout with logVolumeKg); the database never adds it up and the phone can't send it. Cards built
  * before 2026-11-07, or from an award stored before then, have none. A sticker card's volumeKg and setCount are the
- * workout that first earned it, read the same way (cards built before 2026-12-04 have none).
+ * newest finished workout that earned it, read the same way (cards built before 2026-12-04 have none).
  */
 export const CommunityCard = z.discriminatedUnion('kind', [
   z.object({
@@ -52,10 +52,12 @@ export const CommunityCard = z.discriminatedUnion('kind', [
     stickerKey: z.string().min(1),
     shiny: z.boolean(),
     count: z.number().int().positive(),
-    // From the workout that first earned the sticker (20261204100000): its stored award's volume and its finished
-    // sets. Null when that workout or its volume is gone; missing on cards built before then.
+    // From the newest finished workout that earned the sticker (20261204100000): its stored award's volume and its
+    // finished sets. Null when there is none or it has no volume; missing on cards built before then.
     volumeKg: z.number().nonnegative().nullable().optional(),
     setCount: z.number().int().nonnegative().nullable().optional(),
+    /** Which earning those numbers are: the newest finished one, or (no award names the sticker) the first. */
+    numbersFrom: z.enum(['latest', 'first']).nullable().optional(),
   }),
   z.object({
     kind: z.literal('workout'),

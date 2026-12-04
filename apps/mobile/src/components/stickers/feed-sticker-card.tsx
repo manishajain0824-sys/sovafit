@@ -43,7 +43,7 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card' }: { data: 
         <Sparks shiny={data.shiny} k={SPARK_K} flip />
       </View>
 
-      <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.ink, styles.centreText, styles.caps, styles.head]}>
+      <Text maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={[styles.ink, styles.centreText, styles.caps, styles.head]}>
         {data.head}
       </Text>
       <View style={styles.pillWrap}>

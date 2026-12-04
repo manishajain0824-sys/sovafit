@@ -211,6 +211,8 @@ describe('cards and input', () => {
     });
     expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: null, setCount: null })).not.toBeNull();
     expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: -1 })).toBeNull();
+    expect(parseCard({ kind: 'sticker', stickerKey: 'cat', shiny: false, count: 3, volumeKg: 12, setCount: 1, numbersFrom: 'latest' })).toMatchObject({ numbersFrom: 'latest' });
+    expect(parseCard({ kind: 'sticker', stickerKey: 'cat', shiny: false, count: 3, numbersFrom: 'someone' })).toBeNull();
   });
 
   it('asks to share only which sticker or workout, nothing else', () => {

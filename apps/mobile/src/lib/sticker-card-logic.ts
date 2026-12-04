@@ -408,11 +408,17 @@ export function feedStickerCard(card: StickerPost, units: Units, posterName: str
   if ((needs === 'volume' && volume === null) || (needs === 'sets' && sets === null)) return null;
   const first = posterFirstName(posterName);
   const ctx: CardContext = { volumeKg: volume ?? 0, units, workoutName: null, who: first === 'You' ? undefined : first };
+  // The feed never shows a repeat count (owner, 2026-12-04): NEW STICKER! only the first time; a repeat gets SHINY!
+  // when shiny, else no bubble (count 0 gives none).
   const src: CardSource =
     def.kind === 'ladder'
-      ? { type: 'ladder', key: def.key, isNew: true, count: card.count, shiny: card.shiny, sets: sets ?? 0 }
+      ? { type: 'ladder', key: def.key, isNew: card.count === 1, count: 0, shiny: card.shiny, sets: sets ?? 0 }
       : { type: sourceType(def), key: def.key };
-  return workoutStickerCard(src, ctx);
+  const c = workoutStickerCard(src, ctx);
+  // A repeat whose numbers are its first earning (no award names the sticker) says so, never implying the latest.
+  if (needs === null || card.count <= 1 || card.numbersFrom !== 'first') return c;
+  const body: Omit<StickerCardData, 'label'> = { ...c, head: `The first time, ${ctx.who ? c.head : c.head.charAt(0).toLowerCase() + c.head.slice(1)}` };
+  return { ...body, label: cardLabel(body) };
 }
 
 /** The card for a sticker shared from the Zoo book (no workout): no badge, its count, first earned date and fact. */
