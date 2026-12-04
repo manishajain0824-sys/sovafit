@@ -15,6 +15,13 @@ describe('timeAgo', () => {
     expect(timeAgo('2026-12-02T09:00:00Z', NOW, 'UTC')).toBe('Yesterday');
     expect(timeAgo('2026-11-28T09:00:00Z', NOW, 'UTC')).toBe('28 Nov');
   });
+  it('Yesterday is the calendar day before, also on the night the clocks go back (a 25-hour day)', () => {
+    // Europe/London, 26 Oct 2026 00:30 local (clocks went back on the 25th): 24 hours earlier is still the 25th…
+    const now = Date.parse('2026-10-26T00:30:00Z');
+    expect(timeAgo('2026-10-25T01:30:00Z', now, 'Europe/London')).toBe('Yesterday');
+    // …and the 24th is two days back, never Yesterday.
+    expect(timeAgo('2026-10-24T22:30:00Z', now, 'Europe/London')).toBe('24 Oct');
+  });
 });
 
 describe('recentActivity', () => {

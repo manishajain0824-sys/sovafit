@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, IsoDate, PrKind } from '@caltracker/shared';
+import { firstPageCount, readAll } from '@/lib/coach-home';
 import type { ActivityInput, ActivityPr } from './activity';
 import { layoutRow, resolveLayout, type HomeLayout } from './layout';
 
@@ -67,14 +68,41 @@ export function adherencePercent(o: Pick<Overview, 'dueWorkouts' | 'doneWorkouts
   return o.dueWorkouts === 0 ? null : Math.round((o.doneWorkouts / o.dueWorkouts) * 100);
 }
 
-/** Exercises in each of these workouts (one read, never one per workout). */
+/** Workout ids per request: keeps the address short (ids go in the URL). */
+export const COUNT_CHUNK = 100;
+
+/**
+ * Exercises in each of these workouts (only the ones on screen). Ids go a chunk at a time and every chunk is read to
+ * its end, page by page (readAll), so a workout with many blocks never makes the count come up short.
+ */
 export async function loadExerciseCounts(supabase: Supabase, workoutIds: readonly string[]): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
-  if (workoutIds.length === 0) return counts;
-  const { data, error } = await supabase.from('workout_blocks').select('workout_id, workout_exercises(count)').in('workout_id', [...workoutIds]);
-  if (error) throw new Error(`Could not load exercise counts: ${error.message}`);
-  for (const b of data) counts.set(b.workout_id, (counts.get(b.workout_id) ?? 0) + (b.workout_exercises[0]?.count ?? 0));
+  const ids = [...new Set(workoutIds)];
+  const chunks = Array.from({ length: Math.ceil(ids.length / COUNT_CHUNK) }, (_, i) => ids.slice(i * COUNT_CHUNK, (i + 1) * COUNT_CHUNK));
+  const blocks = await Promise.all(
+    chunks.map((chunk) =>
+      readAll(
+        (from, to, withCount) =>
+          supabase
+            .from('workout_blocks')
+            .select('id, workout_id, workout_exercises(count)', firstPageCount(withCount))
+            .in('workout_id', chunk)
+            .order('id')
+            .range(from, to),
+        'exercise counts',
+        (b) => b.id,
+      ),
+    ),
+  );
+  for (const b of blocks.flat()) counts.set(b.workout_id, (counts.get(b.workout_id) ?? 0) + (b.workout_exercises[0]?.count ?? 0));
   return counts;
+}
+
+/** Clients paused for billing: left out of Upcoming workouts and the Schedule, as they are from the overview. */
+export async function loadPausedIds(supabase: Supabase, workspaceId: string): Promise<Set<string>> {
+  const { data, error } = await supabase.from('paused_clients').select('user_id').eq('workspace_id', workspaceId);
+  if (error) throw new Error(`Could not load paused clients: ${error.message}`);
+  return new Set(data.map((p) => p.user_id));
 }
 
 const PRS_READ = 10;
