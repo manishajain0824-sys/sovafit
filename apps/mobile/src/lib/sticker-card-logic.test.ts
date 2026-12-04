@@ -290,6 +290,9 @@ describe('feedStickerCard (a sticker post in the Community feed, approved mock-u
     const c = feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 3, numbersFrom: 'first' }), 'lb', 'Vaishali')!;
     expect(c.head).toBe('The first time, Vaishali lifted');
     expect(c.badge).toBeNull();
+    // The composer's own preview: past tense, as in the line above ("you lifted", not "you have lifted").
+    const own = feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 3, numbersFrom: 'first' }), 'lb', 'You')!;
+    expect(own.head).toBe('The first time, you lifted');
     // Once only, or a sticker whose card has no workout numbers: nothing to say.
     expect(feedStickerCard(post('giraffe', { volumeKg: lb(3175), count: 1, numbersFrom: 'first' }), 'lb', 'Vaishali')!.head).toBe('Vaishali lifted');
   });

@@ -417,7 +417,7 @@ export function feedStickerCard(card: StickerPost, units: Units, posterName: str
   const c = workoutStickerCard(src, ctx);
   // A repeat whose numbers are its first earning (no award names the sticker) says so, never implying the latest.
   if (needs === null || card.count <= 1 || card.numbersFrom !== 'first') return c;
-  const body: Omit<StickerCardData, 'label'> = { ...c, head: `The first time, ${ctx.who ? c.head : c.head.charAt(0).toLowerCase() + c.head.slice(1)}` };
+  const body: Omit<StickerCardData, 'label'> = { ...c, head: `The first time, ${ctx.who ? c.head : c.head.replace(/^You have /, 'you ').replace(/^You /, 'you ')}` };
   return { ...body, label: cardLabel(body) };
 }
 
