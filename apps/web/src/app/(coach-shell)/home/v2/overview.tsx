@@ -60,7 +60,7 @@ function PeriodPicker({ period, today, onChange }: { period: Period; today: IsoD
   };
 
   return (
-    <div className={styles.periodWrap} ref={wrap}>
+    <div className={styles.periodWrap} ref={wrap} data-long={periodLabel(period).length > 16 ? '' : undefined}>
       <button
         ref={button}
         type="button"

@@ -97,7 +97,11 @@
   box-shadow: var(--ctx-feature-shadow, none), inset 0 0 0 1px var(--ct-photo-card-edge);
 }
 .heroAnatomy > .heroTitle, .heroAnatomy > .heroLead, .heroAnatomy > .heroRow, .heroAnatomy > .heroHint { position: relative; }
-.heroAnatomy > .heroHint { color: var(--ct-on-photo2); }
+/* The card's words in its bright colour: on-photo2 is only ~3:1 on the lighter copper (top right); on-photo stays at
+   4.7:1 or more over the whole gradient in Light, Dark and the light refresh (anatomy-card-contrast.test.ts). */
+.heroAnatomy > .heroHint, .heroAnatomy > .heroLead { color: var(--ct-on-photo); }
+/* Start: the copper button on a copper card is under 3:1, so it gets an on-photo ring (4.7:1 or more). */
+.heroAnatomy .heroStartPicture { box-shadow: inset 0 0 0 1.5px var(--ct-on-photo); }
 .heroAnatomy > .heroTitle { font-family: var(--ct-family-screen-title); }
 .heroLead { margin: calc(-1 * var(--ct-space-2)) 0 0; font-size: var(--ct-size-body); color: var(--ct-on-photo2); }
 .anatomyArt { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }

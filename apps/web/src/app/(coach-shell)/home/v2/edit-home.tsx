@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ALWAYS_SHOWN, DEFAULT_LAYOUT, SECTION_INFO, moveSection, toggleKey, type HomeLayout, type SectionKey } from '@/lib/home-v2/layout';
 import type { ErrorCode } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
@@ -33,6 +33,9 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
   const [said, setSaid] = useState('');
   const rows = useRef(new Map<SectionKey, HTMLLIElement>());
   const handles = useRef(new Map<SectionKey, HTMLButtonElement>());
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Opening Edit Home replaces Home (its Edit Home button is gone): focus starts on this screen's heading.
+  useEffect(() => heading.current?.focus(), []);
 
   const place = (key: SectionKey, list = order) => `${SECTION_INFO[key].title}, ${list.indexOf(key) + 1} of ${list.length}`;
   const focusHandle = (key: SectionKey) => requestAnimationFrame(() => handles.current.get(key)?.focus());
@@ -41,8 +44,11 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (picked) {
+        // Space on any handle drops the section that is picked up (focus may have moved to another handle meanwhile):
+        // it stays where it was moved, and is the one announced.
         setPicked(null);
-        setSaid(`Dropped ${place(key)}.`);
+        setSaid(`Dropped ${place(picked.key)}.`);
+        if (picked.key !== key) focusHandle(picked.key);
       } else {
         setPicked({ key, from: order });
         setSaid(`Picked up ${place(key)}. Use the up and down arrows to move it, Space to drop it, Escape to cancel.`);
@@ -57,7 +63,8 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
       e.preventDefault();
       setOrder(picked.from);
       setPicked(null);
-      setSaid(`Cancelled. ${place(key, picked.from)}.`);
+      setSaid(`Cancelled. ${place(picked.key, picked.from)}.`);
+      if (picked.key !== key) focusHandle(picked.key);
     }
   };
 
@@ -105,7 +112,9 @@ export function EditHome({ layout, onDone, saving, error }: { layout: HomeLayout
   return (
     <div className={styles.edit} data-edit-home="">
       <div className={styles.editHead}>
-        <h1 className={styles.editTitle}>Edit Home</h1>
+        <h1 ref={heading} tabIndex={-1} className={styles.editTitle}>
+          Edit Home
+        </h1>
         <button
           type="button"
           className={styles.editButton}
