@@ -92,6 +92,11 @@ export function Button({
   );
 }
 
+/** The kit button's classes, for a control that must look like a Button but isn't one (the Assign menu's trigger). */
+export function buttonClassName(variant: ButtonVariant = 'primary', size: ButtonSize = 'regular'): string {
+  return cx(styles.button, styles[variant], size === 'compact' && styles.compact);
+}
+
 export type ButtonLinkProps = ComponentProps<typeof Link> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
