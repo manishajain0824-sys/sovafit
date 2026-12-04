@@ -35,7 +35,7 @@ const LEGACY_HOST = 'staging.sovafit.app';
  * database's row-level security and two-step check (coach_secure_sessions) limit. Keep in step with SHELL_PAGES in
  * scripts/static-pages.mjs (a test checks).
  */
-export const SHELL_PAGES: readonly string[] = ['/activity', '/home', CLIENT_SHELL_PATH, LOG_SHELL_PATH];
+export const SHELL_PAGES: readonly string[] = ['/activity', '/home', '/schedule', CLIENT_SHELL_PATH, LOG_SHELL_PATH];
 
 /**
  * The shell page for an address: itself for a SHELL_PAGES path, the client page's one shell for /clients/<id> and its

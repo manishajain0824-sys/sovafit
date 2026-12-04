@@ -1,0 +1,40 @@
+/* Schedule: one block per day for the next 7 days. Colours, radii and sizes only via var(--ct-*) (the refresh's
+   --ctx-* values with today's value as the fallback, so every look works). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-6); max-width: 760px; }
+.day { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.dayHeading {
+  margin: 0;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+  color: var(--ct-ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.count { font-variant-numeric: tabular-nums; }
+.empty { margin: 0; color: var(--ct-ink-muted); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: 44px;
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
+  color: var(--ct-ink);
+  text-decoration: none;
+}
+.who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.name { display: inline-flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
+.sub { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); overflow-wrap: anywhere; }
+.next {
+  padding: 1px var(--ct-space-2);
+  border-radius: 999px;
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+}
+.status, .done { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: nowrap; }
+.done { color: var(--ct-copper-text, var(--ct-ink-muted)); }
