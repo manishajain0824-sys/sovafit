@@ -128,8 +128,9 @@ test('internal: collapse a section and change the overview period, kept after a 
   // A custom range longer than a year can't be applied.
   await page.getByRole('button', { name: 'Period: Last 30 days' }).click();
   await page.getByRole('button', { name: 'Custom range' }).click();
-  await page.getByLabel('From').fill('2024-01-01');
-  await page.getByLabel('To').fill('2025-06-01');
+  const periodBox = page.getByRole('dialog', { name: 'Period' });
+  await periodBox.getByLabel('From', { exact: true }).fill('2024-01-01');
+  await periodBox.getByLabel('To', { exact: true }).fill('2025-06-01');
   await expect(page.getByText('Pick a range of a year or less.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled();
   await page.keyboard.press('Escape');
