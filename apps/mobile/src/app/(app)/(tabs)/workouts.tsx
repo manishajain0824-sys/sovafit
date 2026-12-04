@@ -1,11 +1,13 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { CardPhoto } from '@/components/ui/card-photo';
+import { workoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
@@ -29,7 +31,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { chipOnFill, chipOnText, elevatedFill, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, dayCardColor, dayCardPhoto, elevatedFill, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -188,6 +190,8 @@ export default function Workouts() {
   const selected = strip.find((d) => d.selected)?.date ?? weekStart;
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
+  // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
+  const dayIds = dayWorkouts.map((w) => w.doc.id);
   const resumeOnCard =
     inProgress !== null &&
     shown !== null &&
@@ -327,6 +331,7 @@ export default function Workouts() {
             key={w.doc.id}
             workout={w}
             heading={selectedHeading(selected, today)}
+            photo={workoutPhoto(w.doc.id, w.scheduledOn, dayIds)}
             tags={muscleTags(ids, details)}
             pictures={[...new Set(ids)]
               .map((id) => details[id])
@@ -499,9 +504,12 @@ function DayCard({
   onPreview,
   pictures = [],
   chosen = null,
+  photo = null,
 }: {
   workout: PlannedWorkout;
   heading: string;
+  /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain card. */
+  photo?: ImageSourcePropType | null;
   tags: string[];
   /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
   pictures?: ExerciseDetail[];
@@ -524,9 +532,14 @@ function DayCard({
    */
   chosen?: SwapCardView | null;
 }) {
-  const { text, space, radius, lift, restyled } = useTheme();
+  const theme = useTheme();
+  const { text, space, radius, lift, restyled } = theme;
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
+  const cardColor = dayCardColor(theme, done);
+  // Over the photo: text keeps to the left (theme.ts, dayCardPhoto), and see-through buttons get the card's fill.
+  const p = photo !== null;
+  const solid = p ? { backgroundColor: cardColor, borderRadius: radius.pill } : null;
   const totals = planTotals(workout.doc);
   const pd = chosen ? null : workout.programDay;
   const name = chosen ? chosen.name : workout.doc.name;
@@ -536,9 +549,13 @@ function DayCard({
       : planMeta({ exercises: chosen.exercises, sets: chosen.sets ?? { min: 0, max: 0 } }, chosen.sets !== null)
     : planMeta(totals, true);
   return (
-    <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, !done && styles.elevated, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}>
+    <View
+      testID={`day-card-${workout.doc.id}`}
+      style={[styles.dayCard, !done && styles.elevated, p && styles.clip, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}
+    >
+      {photo ? <CardPhoto source={photo} card={cardColor} look={dayCardPhoto[theme.scheme]} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex]}>{heading}</Text>
+        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.mutedWidth]}>{heading}</Text>
         {pd ? (
           <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
             <Text style={[text('caption'), styles.ink, styles.bold]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
@@ -551,15 +568,15 @@ function DayCard({
         </View>
       ) : null}
       <View style={[styles.titleRow, { gap: space[2.5] }]}>
-        <Text style={[text('screenTitle'), styles.flex]}>{name}</Text>
+        <Text style={[text('screenTitle'), styles.flex, p && !(showSwap && onSwap) && styles.titleWidth]}>{name}</Text>
         {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
       </View>
       {swap ? (
-        <Text style={[text('body'), styles.muted]} testID={`swapped-line-${workout.doc.id}`}>
+        <Text style={[text('body'), styles.muted, p && styles.mutedWidth]} testID={`swapped-line-${workout.doc.id}`}>
           {`${swappedLine(swap)}. Still in your plan.`}
         </Text>
       ) : meta !== null ? (
-        <Text style={[text('body'), styles.muted]}>{meta}</Text>
+        <Text style={[text('body'), styles.muted, p && styles.mutedWidth]}>{meta}</Text>
       ) : null}
       {tags.length > 0 ? (
         <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
@@ -578,12 +595,12 @@ function DayCard({
         </View>
       ) : null}
       {status?.kind === 'done' ? (
-        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done]}>
+        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done, p && styles.mutedWidth]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
       ) : null}
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
-        <View style={styles.flex}>
+        <View style={[styles.flex, solid]}>
           {swap && !status ? (
             swap.status === 'in_progress' ? (
               <Button title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
@@ -601,7 +618,7 @@ function DayCard({
           )}
         </View>
         {status?.kind === 'done' || status?.kind === 'in_progress' || canStart || swap ? (
-          <View>
+          <View style={solid}>
             <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
@@ -622,26 +639,30 @@ function ExtraDayCard({
   onResume: (logId: string) => void;
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, restyled } = useTheme();
+  const theme = useTheme();
+  const { text, space, radius, lift, restyled } = theme;
   const done = extra.status === 'completed';
+  // Not on the plan, so no day of its own in the rotation: its photo comes from its id (workout-photos.ts).
+  const cardColor = dayCardColor(theme, true);
   return (
-    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, { padding: space[4], gap: space[2.5] }, lift()]}>
+    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, styles.clip, { padding: space[4], gap: space[2.5] }, lift()]}>
+      <CardPhoto source={workoutPhoto(extra.id, null)} card={cardColor} look={dayCardPhoto[theme.scheme]} testID={`extra-photo-${extra.id}`} />
       <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex]}>{heading}</Text>
+        <Text style={[text('caption'), styles.overline, styles.flex, styles.mutedWidth]}>{heading}</Text>
         <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
           <Text style={[text('caption'), styles.ink, styles.bold]}>Not on the plan</Text>
         </View>
       </View>
       {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}
-      <Text style={text('sectionHeading')}>{extra.name}</Text>
+      <Text style={[text('sectionHeading'), styles.titleWidth]}>{extra.name}</Text>
       {done ? (
-        <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done]}>
+        <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done, styles.mutedWidth]}>
           {`Done ✓ · ${formatLogDuration(extraDurationS(extra))}`}
         </Text>
       ) : (
-        <Text style={[text('body'), styles.muted]}>In progress</Text>
+        <Text style={[text('body'), styles.muted, styles.mutedWidth]}>In progress</Text>
       )}
-      <View style={{ marginTop: space[1] }}>
+      <View style={{ marginTop: space[1], backgroundColor: cardColor, borderRadius: radius.pill }}>
         {done ? (
           <Button variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
         ) : (
@@ -749,6 +770,12 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
   dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
+  // With a photo: the card clips it to its corners.
+  clip: { overflow: 'hidden' },
+  // Over a photo, muted text (overline, counts, Done) keeps to the left 55% and the title to 78%, so
+  // both stay 4.5 : 1 on the busiest photo (theme.ts, dayCardPhoto).
+  mutedWidth: { maxWidth: '55%' },
+  titleWidth: { maxWidth: '78%' },
   elevated: { backgroundColor: elevatedFill },
   whitePill: { backgroundColor: pillFill },
   restCard: {},
@@ -763,6 +790,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: palette.line,
+    // Solid (the card's own colour) so it reads over the card's photo.
+    backgroundColor: elevatedFill,
   },
   swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
   dateCol: { width: tapTarget.min, alignItems: 'center' },

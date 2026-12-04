@@ -3,7 +3,7 @@
 // copy first), so one slow read never holds up the rest.
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Circle, Defs, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { borderWidth, tapTarget, typeScale } from '@caltracker/design-tokens';
 import {
@@ -18,6 +18,7 @@ import {
 } from '@caltracker/shared';
 import { Sticker } from '@/components/stickers/sticker';
 import { Divider } from '@/components/ui';
+import { CardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
 import { useSession } from '@/lib/session';
 import { fetchLatestPosts, readCachedPosts } from '@/lib/today-api';
@@ -46,10 +47,9 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, moonColors, palette, photoCard, photoCardScrim, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { elevatedFill, heroCardColor, heroCardPhoto, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
-import plate from '../../../assets/images/today/plate.webp';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon } from '@/components/ui/icons';
@@ -108,8 +108,11 @@ export function WorkoutCard({
   onSwap,
   chosen = null,
   onPreview,
+  photo = null,
 }: {
   workout: WorkoutSummary;
+  /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain dark card. */
+  photo?: ImageSourcePropType | null;
   /** The whole plan, once read (for the time); null meanwhile. */
   doc: WorkoutDoc | null;
   status: WorkoutStatus | null;
@@ -132,7 +135,7 @@ export function WorkoutCard({
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
-  const { text, space, radius, lift, restyled, darkRefresh, hairline } = useTheme();
+  const { text, space, radius, lift, restyled, refresh, darkRefresh, hairline } = useTheme();
   const router = useRouter();
   const totals = doc ? planTotals(doc) : null;
   const name = chosen ? chosen.name : workout.name;
@@ -156,8 +159,7 @@ export function WorkoutCard({
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
     <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature')]}>
-      <Image source={plate} style={styles.plate} resizeMode="cover" accessibilityIgnoresInvertColors />
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoCardScrim(darkRefresh) }]} />
+      {photo ? <CardPhoto source={photo} card={heroCardColor(refresh, darkRefresh)} look={heroCardPhoto} testID={`today-photo-${workout.id}`} /> : null}
       <Pressable
         testID={`view-workout-${workout.id}`}
         onPress={onCard}
@@ -732,9 +734,8 @@ const styles = StyleSheet.create({
   small: { fontSize: 14 },
   // Cards sit on the card colour: no border, no shadow (UI rules §2.8).
   card: { backgroundColor: palette.card, borderRadius: radius.card },
-  // The photo card: dark in both themes, the plate on the right under a left-to-right fade.
+  // The photo card: dark in both themes, the workout's photo on the right under a left-to-right fade (CardPhoto).
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
-  plate: { position: 'absolute', right: -34, top: '50%', marginTop: -150, width: 196, height: 300 },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
   photoText: { maxWidth: '66%' },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.

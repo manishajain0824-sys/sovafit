@@ -1,7 +1,7 @@
 import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
-import { DARK_ELEVATED_RGB, DARK_PAGE_RGB, REFRESH_DARK, REFRESH_EXTRA_DARK as XD } from './dark-refresh';
+import { DARK_PAGE_RGB, REFRESH_DARK, REFRESH_EXTRA_DARK as XD } from './dark-refresh';
 import { PAGE_RGB, REFRESH_EXTRA, REFRESH_LIGHT } from './light-refresh';
 
 export type Device = 'phone' | 'tablet';
@@ -173,15 +173,44 @@ export const photoCard = {
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
   meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
-  /** Left to right over the photo: the text side stays dark, the plate shows on the right. */
-  scrim: 'linear-gradient(90deg, rgba(19, 18, 17, 0.92) 0%, rgba(19, 18, 17, 0.55) 48%, rgba(19, 18, 17, 0) 72%)',
 } as const;
 
-/** The photo card's left-to-right fade: into the card's own colour (the elevated charcoal in the dark refresh). */
-export function photoCardScrim(darkRefresh: boolean): string {
-  if (!darkRefresh) return photoCard.scrim;
-  const c = DARK_ELEVATED_RGB;
-  return `linear-gradient(90deg, rgba(${c}, 0.97) 0%, rgba(${c}, 0.75) 50%, rgba(${c}, 0) 80%)`;
+// ---- Workout photos (the head coach's gym photos on the workout cards, Dec 2026) --------------------------------
+// The photo fills the card's right side and fades into the card's own colour toward the text (left). Measured on all
+// eight photos (the worst pixel a text line can sit on): every text colour stays at least 4.5 : 1 in Light, Dark and
+// both refreshes, as long as muted text (overline, counts, Done) keeps to the left 55% and titles to the left 78% (the
+// day card caps them), and Today's text to its left 66% (as it already is).
+
+/** One photo treatment: how wide the photo is, how strongly it shows, and its fade ([stop %, card colour alpha]). */
+export type PhotoLook = { width: `${number}%`; opacity: number; fade: ReadonlyArray<readonly [number, number]> };
+
+/** Workouts' day card: the photo on the right half, opaque under the muted text, half-faded under the title. */
+export const dayCardPhoto = {
+  dark: { width: '50%', opacity: 1, fade: [[0, 1], [10, 1], [50, 0.75], [75, 0.1], [100, 0]] },
+  // Light: the photos are dark and grey, so a touch softer on the cream card, with a little more fade under the title.
+  light: { width: '50%', opacity: 0.9, fade: [[0, 1], [10, 1], [50, 0.6], [75, 0.1], [100, 0]] },
+} as const satisfies Record<'light' | 'dark', PhotoLook>;
+
+/** Today's workout card (dark in both themes, text in its left 66%). */
+export const heroCardPhoto: PhotoLook = { width: '50%', opacity: 1, fade: [[0, 1], [30, 1], [60, 0.3], [85, 0], [100, 0]] };
+
+/** The colour under a Workouts day card's photo (the photo fades into it): the elevated fill while to do, the card colour once done. */
+export function dayCardColor(t: { scheme: 'light' | 'dark'; refresh: boolean; darkRefresh: boolean }, done: boolean): string {
+  if (t.refresh) return done ? REFRESH_LIGHT.card : REFRESH_EXTRA.elevated;
+  if (t.darkRefresh) return done ? REFRESH_DARK.card : XD.elevated;
+  return colors[t.scheme].card;
+}
+
+/** Today's workout card colour as a plain string (photoCard.bg). */
+export function heroCardColor(refresh: boolean, darkRefresh: boolean): string {
+  return darkRefresh ? XD.feature : refresh ? REFRESH_EXTRA.feature : '#131211';
+}
+
+/** A left-to-right CSS fade in a card colour ('#RRGGBB'), opaque at the left. */
+export function photoFade(card: string, look: PhotoLook): string {
+  const n = parseInt(card.slice(1, 7), 16);
+  const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  return `linear-gradient(90deg, ${look.fade.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
 }
 
 /** Today's mountain photo is dimmed to 60% in the dark refresh (restrained, like the website's assessment photo). */
