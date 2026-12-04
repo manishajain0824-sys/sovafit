@@ -219,6 +219,9 @@ for (const { size, width, use } of SIZES) {
       await expect(whoFromButton).toBeVisible();
       await whoFromButton.getByRole('button', { name: 'Cancel' }).click();
       await expect(whoFromButton).toBeHidden();
+      // Tapping Fill in may have scrolled the phone page (how far depends on what else Home lists that run): the audit
+      // checks the first screen, so start it from the top.
+      await page.evaluate(() => window.scrollTo(0, 0));
       await audit(page, size);
       // The whole row starts it too.
       await card(page).getByRole('button', { name: `${name}: fill in` }).click();

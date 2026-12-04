@@ -5,7 +5,7 @@ import { LiveRefresh } from '@/components/live-refresh';
 import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { useInternalAccount } from '@/lib/coach-gate/internal-account';
-import { HOME_V2_EVERYONE, homeV2On } from '@/lib/home-v2';
+import { HOME_V2_EVERYONE, homeV2On, homeV2Shown, readHomeV2Hint, writeHomeV2Hint } from '@/lib/home-v2';
 import { loadHome, type HomeLoad } from '@/lib/home-data';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { HomeSkeleton } from './home-skeleton';
@@ -19,7 +19,14 @@ type Loaded = { home: HomeLoad; at: number };
 /** Home, read in the browser (lib/home-data.ts) and kept live like the server page was. */
 export function HomeShell() {
   const coach = useCoach();
-  const v2 = homeV2On({ everyone: HOME_V2_EVERYONE, internal: useInternalAccount() });
+  const on = homeV2On({ everyone: HOME_V2_EVERYONE, internal: useInternalAccount() });
+  // Today's Home at once unless this browser already knows the coach is internal (lib/home-v2.ts); the answer, when it
+  // lands, switches only an internal coach (once, on his first visit in this browser) and is remembered.
+  const [hint] = useState(() => readHomeV2Hint(coach.userId));
+  useEffect(() => {
+    if (on !== null) writeHomeV2Hint(coach.userId, on);
+  }, [on, coach.userId]);
+  const v2 = homeV2Shown(on, hint);
   const supabase = useMemo(() => createBrowserSupabase(), []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<Error | null>(null);
@@ -46,9 +53,7 @@ export function HomeShell() {
   // reload that fails (live update, new day) keeps what is on screen, as router.refresh() did; the next one tries again.
   if (failed && !loaded) throw failed;
   // A live refresh keeps what's on screen until the new data lands.
-  // The redesigned Home for internal accounts first (lib/home-v2.ts); today's Home for everyone else. Until the answer
-  // is known the skeleton stays, so nobody sees one Home and then the other.
-  if (!loaded || v2 === null) return <HomeSkeleton />;
+  if (!loaded) return <HomeSkeleton />;
   const { home, at } = loaded;
 
   return (
