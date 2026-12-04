@@ -213,7 +213,8 @@ test('a finished workout appears on Activity and turns Done on the client calend
   created.workouts.push(w2.data.id);
   const today = isoDay(new Date());
   await page.goto(`/clients/${client.id}?month=${today.slice(0, 7)}`);
-  const item = page.locator(`[data-date="${today}"]`).getByRole('listitem').filter({ hasText: `${name} two` });
+  // Hidden ones too: once both are done, this card folds behind its day's "+1 more".
+  const item = page.locator(`[data-date="${today}"]`).getByRole('listitem', { includeHidden: true }).filter({ hasText: `${name} two` });
   await expect(item).toBeVisible();
   await expect(item.getByRole('link', { name: /Done/ })).toHaveCount(0);
   await waitUntilLive(page);
