@@ -29,9 +29,8 @@ export async function saveHomePrefs(supabase: Supabase, workspaceId: string, lay
     p_hidden: row.hidden,
     p_collapsed: row.collapsed,
     p_period: row.period,
-    // The generated types say string; null is what the function takes for 7 / 30 days.
-    p_from: row.period_from as string,
-    p_to: row.period_to as string,
+    // Only a custom period has dates (the function's p_from / p_to default to null).
+    ...(row.period_from && row.period_to ? { p_from: row.period_from, p_to: row.period_to } : {}),
   });
   if (error) throw new Error(`Could not save your Home layout: ${error.message}`);
 }

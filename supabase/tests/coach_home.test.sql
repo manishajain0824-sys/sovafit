@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(61);
 
 -- Coach Home redesign (migration 20261203500000_coach_home.sql): each coach's own Home layout (coach_home_prefs,
 -- save_coach_home_prefs) and the Client overview numbers (coach_home_overview).
@@ -49,13 +49,13 @@ select tests.act_as(:'luca');
 select lives_ok(format($$select public.save_coach_home_prefs(%L, array['overview','search','quick'], array['pinned'], array['activity'], '30d', null, null)$$, :'ws_a'),
   'the owner saves his layout');
 select results_eq('select section_order, hidden, collapsed, period from public.coach_home_prefs',
-  $$values (array['overview','search','quick']::text[], array['pinned']::text[], array['activity']::text[], '30d'::text)$$,
+  $$values (array['overview','search','quick']::text[], array['pinned']::text[], array['activity']::text[], '30d'::public.coach_home_period)$$,
   'he reads it back');
 select is((select coach_id from public.coach_home_prefs), :'luca'::uuid, 'the row is his (coach_id defaults to him)');
 select lives_ok(format($$select public.save_coach_home_prefs(%L, array['search'], '{}', '{}', 'custom', %L::date - 29, %L::date)$$, :'ws_a', :'today', :'today'),
   'saving again replaces it (custom range)');
 select results_eq('select count(*)::int, max(period), max(period_to - period_from) from public.coach_home_prefs',
-  $$values (1, 'custom'::text, 29)$$, 'still one row, now the custom range');
+  $$values (1, 'custom'::public.coach_home_period, 29)$$, 'still one row, now the custom range');
 select throws_ok(format($$update public.coach_home_prefs set coach_id = %L$$, :'sam'), '42501', null, 'he can''t hand his row to someone else');
 select throws_ok(format($$insert into public.coach_home_prefs (coach_id, workspace_id) values (%L, %L)$$, :'sam', :'ws_a'), '42501', null,
   'or write a row for another coach');
@@ -67,8 +67,16 @@ select throws_ok(format($$select public.save_coach_home_prefs(%L, array_fill('a'
   'at most 20 keys');
 select throws_ok(format($$select public.save_coach_home_prefs(%L, array['search', null], '{}', '{}', '7d', null, null)$$, :'ws_a'), '23514', null,
   'no empty keys');
-select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', '{}', '{}', 'year', null, null)$$, :'ws_a'), '23514', null,
+select throws_ok(format($$select public.save_coach_home_prefs(%L, array['search', ''], '{}', '{}', '7d', null, null)$$, :'ws_a'), '23514', null,
+  'no empty-string keys');
+select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', array[''], '{}', '7d', null, null)$$, :'ws_a'), '23514', null,
+  'not even a lone empty-string key (it joins to the empty list)');
+select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', '{}', array[''], '7d', null, null)$$, :'ws_a'), '23514', null,
+  'in any of the three lists');
+select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', '{}', '{}', 'year', null, null)$$, :'ws_a'), '22P02', null,
   'period is 7d, 30d or custom');
+select lives_ok(format($$select public.save_coach_home_prefs(%L, array['search'], '{}', '{}', '7d')$$, :'ws_a'),
+  'the dates can be left out for 7 or 30 days');
 select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', '{}', '{}', 'custom', null, null)$$, :'ws_a'), '23514', null,
   'a custom period needs both dates');
 select throws_ok(format($$select public.save_coach_home_prefs(%L, '{}', '{}', '{}', 'custom', %L::date, %L::date - 1)$$, :'ws_a', :'today', :'today'), '23514', null,
@@ -152,7 +160,7 @@ select tests.create_log(:'ws_a', :'leo', :'w9') as l9 \gset
 select tests.create_log(:'ws_b', :'ivy', :'wb') as lb \gset
 
 -- PRs: Cora's w1 log broke two records on one exercise (counts once) and one on another; w6's PR is 10 days old;
--- a PR with a bad date is skipped; Leo's and Ivy's never count.
+-- PRs with a bad date (not a date, month 13, 31 February) are skipped without breaking the overview; Leo's and Ivy's never count.
 insert into public.awards (log_id, client_id, workspace_id, result) values
   (:'l1', :'cora', :'ws_a', jsonb_build_object('prs', jsonb_build_array(
     jsonb_build_object('logId', :'l1', 'exerciseId', 'e1', 'kind', 'heaviest', 'achievedAt', to_char(now() - interval '2 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
@@ -161,7 +169,10 @@ insert into public.awards (log_id, client_id, workspace_id, result) values
   (:'l6', :'cora', :'ws_a', jsonb_build_object('prs', jsonb_build_array(
     jsonb_build_object('logId', :'l6', 'exerciseId', 'e1', 'kind', 'heaviest', 'achievedAt', to_char(now() - interval '10 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))))),
   (:'l4', :'cora', :'ws_a', jsonb_build_object('prs', jsonb_build_array(
-    jsonb_build_object('logId', :'l4', 'exerciseId', 'e3', 'kind', 'heaviest', 'achievedAt', 'not a date'), 'junk'))),
+    jsonb_build_object('logId', :'l4', 'exerciseId', 'e3', 'kind', 'heaviest', 'achievedAt', 'not a date'), 'junk',
+    jsonb_build_object('logId', :'l4', 'exerciseId', 'e4', 'kind', 'heaviest', 'achievedAt', to_char(now(), 'YYYY') || '-13-45T99:99'),
+    jsonb_build_object('logId', :'l4', 'exerciseId', 'e5', 'kind', 'heaviest', 'achievedAt', to_char(now(), 'YYYY') || '-02-31T10:00:00Z'),
+    jsonb_build_object('logId', :'l4', 'exerciseId', 'e6', 'kind', 'heaviest', 'achievedAt', 'nowT00:00')))),
   (:'l7', :'maya', :'ws_a', '{"prs": "not a list"}'),
   (:'l9', :'leo', :'ws_a', jsonb_build_object('prs', jsonb_build_array(
     jsonb_build_object('logId', :'l9', 'exerciseId', 'e1', 'kind', 'heaviest', 'achievedAt', to_char(now() - interval '1 day', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))))),
@@ -228,12 +239,14 @@ select throws_ok(format($$select * from public.coach_home_overview(%L, %L::date 
 select pg_temp.as_owner();
 
 select ok(not has_function_privilege('anon', 'public.coach_home_overview(uuid, date, date, text)', 'execute')
-  and not has_function_privilege('anon', 'public.save_coach_home_prefs(uuid, text[], text[], text[], text, date, date)', 'execute'),
+  and not has_function_privilege('anon', 'public.save_coach_home_prefs(uuid, text[], text[], text[], public.coach_home_period, date, date)', 'execute'),
   'anon can''t call either function');
 select is((select prosecdef from pg_proc where proname = 'save_coach_home_prefs' and pronamespace = 'public'::regnamespace), false,
   'save_coach_home_prefs runs as the caller (RLS applies)');
 select is((select proconfig from pg_proc where proname = 'coach_home_overview' and pronamespace = 'public'::regnamespace), array['search_path=""'],
   'coach_home_overview has an empty search_path');
+select ok(pg_get_functiondef('public.coach_home_overview(uuid, date, date, text)'::regprocedure) ~ 'w\.client_id is not null',
+  'the overview names client_id is not null, so the partial workouts index applies');
 select ok(to_regclass('public.workouts_workspace_calendar_idx') is not null and to_regclass('public.client_forms_sent_idx') is not null
   and to_regclass('public.awards_workspace_created_idx') is not null, 'the overview''s indexes exist');
 

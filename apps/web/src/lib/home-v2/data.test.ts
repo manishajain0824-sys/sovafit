@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { COUNT_CHUNK, loadExerciseCounts } from './data';
+import { COUNT_CHUNK, loadExerciseCounts, saveHomePrefs } from './data';
+import { DEFAULT_LAYOUT } from './layout';
 
 type Block = { id: string; workout_id: string; workout_exercises: { count: number }[] };
 
@@ -56,5 +57,35 @@ describe('loadExerciseCounts', () => {
     const { client, calls } = fakeBlocks([]);
     expect((await loadExerciseCounts(client, [])).size).toBe(0);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('saveHomePrefs', () => {
+  function fakeRpc() {
+    const calls: { fn: string; args: Record<string, unknown> }[] = [];
+    const client = {
+      rpc: (fn: string, args: Record<string, unknown>) => {
+        calls.push({ fn, args });
+        return Promise.resolve({ data: null, error: null });
+      },
+    };
+    return { client: client as unknown as SupabaseClient<Database>, calls };
+  }
+
+  it('saves the period choice with the layout: 30 days without dates', async () => {
+    const { client, calls } = fakeRpc();
+    await saveHomePrefs(client, 'ws', { ...DEFAULT_LAYOUT, hidden: ['pinned'], period: { kind: '30d' } });
+    expect(calls).toEqual([
+      {
+        fn: 'save_coach_home_prefs',
+        args: { p_workspace: 'ws', p_order: DEFAULT_LAYOUT.order, p_hidden: ['pinned'], p_collapsed: [], p_period: '30d' },
+      },
+    ]);
+  });
+
+  it('a custom period goes with its dates', async () => {
+    const { client, calls } = fakeRpc();
+    await saveHomePrefs(client, 'ws', { ...DEFAULT_LAYOUT, period: { kind: 'custom', from: '2026-11-01', to: '2026-11-30' } });
+    expect(calls[0]?.args).toMatchObject({ p_period: 'custom', p_from: '2026-11-01', p_to: '2026-11-30' });
   });
 });
