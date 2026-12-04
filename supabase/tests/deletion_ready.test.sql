@@ -42,6 +42,7 @@ select is(
     'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
+    'coach_home_prefs(coach_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
     'coach_notifications(client_id)>auth.users:c', 'coach_notifications(recipient_id)>auth.users:c',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
@@ -170,6 +171,8 @@ select :'coach', :'ws', t.id from public.form_templates t where t.workspace_id =
 -- A pin under Vic's id too (a user column the delete must clear; written as the owner, whatever Vic's role).
 insert into public.form_pins (coach_id, workspace_id, template_id)
 select :'vic', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
+-- A Home layout under Vic's id too (coach_home_prefs; written as the owner, whatever Vic's role).
+insert into public.coach_home_prefs (coach_id, workspace_id) values (:'vic', :'ws');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
