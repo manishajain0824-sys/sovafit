@@ -512,6 +512,8 @@ export async function proveEmail(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
   const since = Date.now() - 2000;
   await page.getByRole('button', { name: 'Email me a code' }).click();
+  // The code form posts (never a GET that puts the code in the address) and is ready.
+  await expect(page.locator('form[method="post"][data-hydrated]').filter({ has: page.getByLabel('Code from the email') })).toBeVisible();
   await page.getByLabel('Code from the email').fill(await emailCodeFor(email, since));
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();
