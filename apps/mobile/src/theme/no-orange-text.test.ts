@@ -75,7 +75,8 @@ it('never uses the bright orange (primary, brand, meter) or a small-button fill 
     .filter(({ key }) => !ALLOWED.has(key))
     .map(({ where }) => where);
   expect(hits).toEqual([]);
-});
+  // Parses every source file with the TypeScript compiler: ~1 s locally, but it hit vitest's 5 s default on loaded CI runners.
+}, 30_000);
 
 it('catches the patterns it is meant to (styles, ternaries, JSX colour props, tab-bar tints)', () => {
   const bad = [
