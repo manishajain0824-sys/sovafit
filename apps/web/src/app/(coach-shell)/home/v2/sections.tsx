@@ -83,7 +83,7 @@ export function UpcomingList({
       {rows.map((r) => {
         const todayRow = today.get(r.workoutId);
         const action = todayRow ? todayAction(todayRow, coachId, liveByClient.get(r.clientId)) : null;
-        const sub = [r.name, r.exercises !== null ? plural(r.exercises, 'exercise', 'exercises') : null, r.lastMinutes !== null ? `~${r.lastMinutes} min last time` : null]
+        const sub = [r.name, r.swappedFrom ? `swapped from ${r.swappedFrom}` : null, r.exercises !== null ? plural(r.exercises, 'exercise', 'exercises') : null, r.lastMinutes !== null ? `~${r.lastMinutes} min last time` : null]
           .filter(Boolean)
           .join(' · ');
         return (
