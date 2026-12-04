@@ -161,7 +161,10 @@ test('a coach with only on-track clients sees "Everyone\'s on track"', async ({ 
   const attention = page.getByRole('region', { name: 'Needs attention' });
   await expect(attention.getByText("Everyone's on track.")).toBeVisible();
   await expect(attention.getByRole('listitem')).toHaveCount(0);
-  await expect(attention.getByRole('button')).toHaveCount(0);
+  // Nothing to act on: no filter chips, no View all, no fix links (the card's own collapse control stays).
+  await expect(attention.getByRole('group', { name: 'Filter Needs attention' })).toHaveCount(0);
+  await expect(attention.getByRole('button', { name: /^View all/ })).toHaveCount(0);
+  await expect(attention.getByRole('link')).toHaveCount(0);
 });
 
 test('Home lists every client who needs something once, most urgent first, with a reason line and one fix', async ({ page }) => {
@@ -173,7 +176,10 @@ test('Home lists every client who needs something once, most urgent first, with 
   await expect(attention.getByRole('heading', { name: 'Needs attention 5' })).toBeVisible();
 
   // One combined list: misses first, then plans running out, then quiet. New bests are a celebration, not listed.
-  const rows = attention.getByRole('listitem');
+  // The redesigned Home shows the first 4 rows; "View all 5" in the heading shows the rest.
+  const rows = attention.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await attention.getByRole('button', { name: 'View all 5' }).click();
   await expect(rows).toHaveCount(5);
   // Each row starts with the initials avatar (TH8), then the name.
   await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/, /^[A-Z]{2}Enid Ending/, /^[A-Z]{2}Nell Nothing/, /^[A-Z]{2}Quinn Quiet/]);
@@ -205,7 +211,10 @@ test('Home lists every client who needs something once, most urgent first, with 
   await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/]);
   await chips.filter({ hasText: 'Plan ending' }).click();
   await expect(rows).toHaveText([/^[A-Z]{2}Enid Ending/]);
+  // Back to All: the first 4 again, View all for the rest.
   await chips.first().click();
+  await expect(rows).toHaveCount(4);
+  await attention.getByRole('button', { name: 'View all 5' }).click();
   await expect(rows).toHaveCount(5);
 
   // Assign opens Training, and nothing pops up by itself.
