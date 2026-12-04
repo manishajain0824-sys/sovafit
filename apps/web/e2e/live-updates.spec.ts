@@ -219,7 +219,9 @@ test('a finished workout appears on Activity and turns Done on the client calend
   await waitUntilLive(page);
   const log2 = makeLog(w2.data.id, `${name} two`, 1);
   await log2.save(client.phone, 1, 'completed');
-  await expect(item.getByRole('link', { name: /Done/ })).toBeVisible(LIVE);
+  // Both done now: the day shows its first card and folds this one behind "+1 more", so look for its Done link in the
+  // DOM rather than on screen.
+  await expect(item.getByRole('link', { name: /Done/, includeHidden: true })).toHaveCount(1, LIVE);
   await expectNoReload(page);
 });
 

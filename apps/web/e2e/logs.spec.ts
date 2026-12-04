@@ -281,9 +281,11 @@ test('a long workout name stays readable next to its done mark', async ({ page }
   const today = await browserToday(page);
   const d = addDays(today, -1);
   const name = `Upper Body A — Push ${unique()}`;
-  const planned = await plan(name, d);
-  await log({ workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
-  await page.goto(calendarUrl(clientId, d));
+  // Its own client: on the shared one, other specs' workouts on the same day would fold this card behind "+N more".
+  const mine = await newClient('Uma', `Long${unique()}`);
+  const planned = await plan(name, d, mine);
+  await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
+  await page.goto(calendarUrl(mine, d));
   await expect(day(page, d).getByRole('listitem').filter({ hasText: name }).getByRole('link', { name: /Done/ })).toBeVisible();
   await page.screenshot({ path: process.env.SHOT_CALENDAR_FIX ?? 'test-results/calendar-fix1.png', fullPage: true });
 });
