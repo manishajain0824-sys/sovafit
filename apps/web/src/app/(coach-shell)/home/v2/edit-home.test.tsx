@@ -88,7 +88,58 @@ describe('EditHome', () => {
   });
 });
 
+describe('EditHome focus and the picked-up section', () => {
+  it('focus starts on the Edit Home heading', () => {
+    renderEdit();
+    expect(document.activeElement).toBe(host.querySelector('h1'));
+  });
+
+  it('Space on another handle drops the picked-up section where it was moved, and names it', () => {
+    renderEdit();
+    const pinned = handle('Pinned forms');
+    key(pinned, ' ');
+    key(pinned, 'ArrowUp');
+    const search = handle('Search');
+    key(search, ' ');
+    expect(rows()).toEqual(['search', 'quick', 'assess', 'overview', 'upcoming', 'attention', 'pinned', 'activity']);
+    expect(pinned.getAttribute('aria-pressed')).toBe('false');
+    expect(search.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('[aria-live]')!.textContent).toBe('Dropped Pinned forms, 7 of 8.');
+  });
+
+  it('Escape on another handle puts the picked-up section back and names it', () => {
+    renderEdit();
+    const pinned = handle('Pinned forms');
+    key(pinned, ' ');
+    key(pinned, 'ArrowUp');
+    key(handle('Search'), 'Escape');
+    expect(rows()).toEqual([...DEFAULT_LAYOUT.order]);
+    expect(host.querySelector('[aria-live]')!.textContent).toBe('Cancelled. Pinned forms, 8 of 8.');
+  });
+});
+
 describe('SectionCard', () => {
+  it('keeps focus on the chevron when a toggle redraws the section (bare and self-drawn ones)', () => {
+    let collapsed = false;
+    const draw = () =>
+      act(() =>
+        root.render(
+          <SectionCard sectionKey="quick" title="Quick actions" collapsed={collapsed} onToggle={() => ((collapsed = !collapsed), draw())} bare>
+            <p>Body</p>
+          </SectionCard>,
+        ),
+      );
+    draw();
+    const first = host.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    first.focus();
+    click(first);
+    const now = host.querySelector<HTMLButtonElement>('button[aria-controls]')!;
+    expect(now.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(now);
+    click(now);
+    expect(document.activeElement).toBe(host.querySelector('button[aria-controls]'));
+  });
+
   it('the chevron collapses the section to its heading', () => {
     const onToggle = vi.fn();
     const draw = (collapsed: boolean) =>

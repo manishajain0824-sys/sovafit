@@ -50,6 +50,17 @@
 .plain { min-width: 0; }
 .cardHead { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
 .cardTitle { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); min-width: 0; }
+.summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ct-text2);
+  font-size: var(--ct-size-caption);
+}
+.cardTitle:has(+ .summary) { flex: 0 0 auto; }
 .headLink {
   display: inline-flex;
   align-items: center;
@@ -126,6 +137,13 @@
 
 /* The period picker: a pill that opens a small menu (Last 7 days, Last 30 days, Custom range with two dates). */
 .periodWrap { position: relative; }
+/* A long custom range (two years in it) doesn't fit beside "Client overview" on a phone: it gets its own row under the
+   heading (the chevron stays on the heading's row). */
+@media (max-width: 599.98px) {
+  .cardHead:has(> .periodWrap[data-long]) { flex-wrap: wrap; }
+  .periodWrap[data-long] { order: 1; flex-basis: 100%; }
+  .periodWrap[data-long] .periodMenu { left: 0; right: auto; }
+}
 .periodButton {
   display: inline-flex;
   align-items: center;

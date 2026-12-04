@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { attentionGroups, checkClients, compareByLastName, isScanDue, todayRows, type ErrorCode } from '@caltracker/shared';
 import { RunHero, RunHeroError } from '@/app/(coach)/assessments/run-hero';
 import { UnreadTotalContext } from '@/app/(coach)/messages-nav-link';
@@ -14,7 +14,10 @@ import type { HomeLoad } from '@/lib/home-data';
 import { liveLogByClient, trainingNow } from '@/lib/home-live';
 import { recentActivity, type ActivityInput } from '@/lib/home-v2/activity';
 import { loadActivityParts, loadExerciseCounts, loadHomePrefs, loadOverview, loadPausedIds, saveHomePrefs, type Overview } from '@/lib/home-v2/data';
-import { DEFAULT_LAYOUT, periodRange, toggleKey, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
+import { DEFAULT_LAYOUT, periodRange, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
+import { createLayoutSaver, type LayoutChange } from '@/lib/home-v2/layout-saver';
+import { collapsedSummaries } from '@/lib/home-v2/summary';
+import { RowActionToast } from '@/components/row-toast';
 import { lastMinutesByWorkout, upcomingRows } from '@/lib/home-v2/upcoming';
 import { useBrowserToday } from '@/lib/local-today';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -42,16 +45,11 @@ const SlidersIcon = () => (
   </svg>
 );
 
-/** Saves run one after another, so the last change always wins on the server. */
-function useSaver(supabase: Supabase, workspaceId: string) {
-  const chain = useRef<Promise<unknown>>(Promise.resolve());
-  return useCallback(
-    (l: HomeLayout) => {
-      const run = chain.current.then(() => saveHomePrefs(supabase, workspaceId, l));
-      chain.current = run.catch(() => undefined);
-      return run;
-    },
-    [supabase, workspaceId],
+/** The layout's saver (lib/home-v2/layout-saver.ts): saves in order, and never over a layout it hasn't read. */
+function useSaver(supabase: Supabase, workspaceId: string, userId: string) {
+  return useMemo(
+    () => createLayoutSaver({ load: () => loadHomePrefs(supabase, workspaceId, userId), save: (l) => saveHomePrefs(supabase, workspaceId, l) }),
+    [supabase, workspaceId, userId],
   );
 }
 
@@ -66,13 +64,22 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   const greeting = useGreeting();
   const nowMs = useMinute();
   const unread = useContext(UnreadTotalContext);
-  const save = useSaver(supabase, coach.workspaceId);
+  const saver = useSaver(supabase, coach.workspaceId, coach.userId);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
 
   const [layout, setLayout] = useState<HomeLayout | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ErrorCode | null>(null);
+  const [changeError, setChangeError] = useState<ErrorCode | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const refocusEdit = useRef(false);
+  const changes = useRef(0);
+  useEffect(() => {
+    if (editing || !refocusEdit.current) return;
+    refocusEdit.current = false;
+    editButton.current?.focus();
+  }, [editing]);
   const [overview, setOverview] = useState<{ key: string; value: Overview } | null>(null);
   const [overviewFailed, setOverviewFailed] = useState<string | null>(null);
   const [overviewTries, setOverviewTries] = useState(0);
@@ -82,7 +89,11 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   useEffect(() => {
     let active = true;
     loadHomePrefs(supabase, coach.workspaceId, coach.userId).then(
-      (l) => active && setLayout(l),
+      (l) => {
+        if (!active) return;
+        saver.loaded(l);
+        setLayout(l);
+      },
       (e: unknown) => {
         console.warn(`[home] could not load the layout: ${String(e)}`);
         if (active) setLayout((l) => l ?? DEFAULT_LAYOUT);
@@ -91,7 +102,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
     return () => {
       active = false;
     };
-  }, [supabase, coach.workspaceId, coach.userId]);
+  }, [supabase, coach.workspaceId, coach.userId, saver]);
 
   // Recent activity and the paused clients (left out of Upcoming, as in the overview): again with every Home reload.
   useEffect(() => {
@@ -176,12 +187,25 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   if (!today || !view || !layout) return <HomeSkeleton />;
   const { input, byId, scansDue, groups, todayById } = view;
 
-  const update = (next: HomeLayout) => {
-    setLayout(next);
-    void save(next).catch(() => undefined);
+  // A collapse or period change: on screen at once, then saved (on the layout as read; see useSaver). A failed save
+  // says so in a toast; the change stays on screen and goes with the next save.
+  const update = (change: LayoutChange) => {
+    setLayout(change(layout));
+    const n = (changes.current += 1);
+    saver.apply(change).then(
+      (saved) => {
+        // The newest change's save has the whole layout (after a failed first read, the one read just now).
+        if (n === changes.current) setLayout(saved);
+        setChangeError(null);
+      },
+      () => setChangeError('home_layout_save_failed'),
+    );
   };
-  const toggleCollapsed = (key: SectionKey) => update({ ...layout, collapsed: toggleKey(layout.collapsed, key) });
-  const setPeriod = (p: Period) => update({ ...layout, period: p });
+  const toggleCollapsed = (key: SectionKey) => {
+    const collapse = !layout.collapsed.includes(key);
+    update((l) => ({ ...l, collapsed: collapse ? [...l.collapsed.filter((k) => k !== key), key] : l.collapsed.filter((k) => k !== key) }));
+  };
+  const setPeriod = (p: Period) => update((l) => ({ ...l, period: p }));
 
   if (editing) {
     return (
@@ -193,10 +217,14 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
           setSaving(true);
           setSaveError(null);
           setLayout(next);
-          save(next).then(
-            () => {
+          saver.apply((l) => ({ ...l, order: next.order, hidden: next.hidden, collapsed: next.collapsed })).then(
+            (saved) => {
+              setLayout(saved);
               setSaving(false);
               setEditing(false);
+              setChangeError(null);
+              // Back on Home: focus returns to Edit Home (the button that opened it).
+              refocusEdit.current = true;
             },
             () => {
               setSaving(false);
@@ -238,6 +266,14 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   const collapsed = (k: SectionKey) => layout.collapsed.includes(k);
   const toggle = (k: SectionKey) => () => toggleCollapsed(k);
 
+  const summaries = collapsedSummaries({
+    overview: shownOverview,
+    upcoming: shownUpcoming ? upcoming : null,
+    attentionClients: entries.length,
+    activity: parts ? activity : null,
+    pinned: data.pins.length,
+  });
+
   const SECTIONS: Record<SectionKey, () => ReactNode> = {
     search: () => (
       <SectionCard key="search" sectionKey="search" title="Search" collapsed={false} bare wide>
@@ -271,6 +307,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       <SectionCard
         key="overview"
         sectionKey="overview"
+        summary={summaries.overview}
         title="Client overview"
         collapsed={collapsed('overview')}
         onToggle={toggle('overview')}
@@ -284,6 +321,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       <SectionCard
         key="upcoming"
         sectionKey="upcoming"
+        summary={summaries.upcoming}
         title="Upcoming workouts"
         collapsed={collapsed('upcoming')}
         onToggle={toggle('upcoming')}
@@ -293,12 +331,28 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       </SectionCard>
     ),
     attention: () => (
-      <SectionCard key="attention" sectionKey="attention" title="Needs attention" count={counts.all} collapsed={collapsed('attention')} onToggle={toggle('attention')}>
+      <SectionCard
+        key="attention"
+        sectionKey="attention"
+        summary={summaries.attention}
+        title="Needs attention"
+        count={counts.all}
+        collapsed={collapsed('attention')}
+        onToggle={toggle('attention')}
+      >
         <AttentionBody entries={entries} counts={counts} byId={byId} today={today} />
       </SectionCard>
     ),
     activity: () => (
-      <SectionCard key="activity" sectionKey="activity" title="Recent activity" collapsed={collapsed('activity')} onToggle={toggle('activity')} link={{ href: '/activity', label: 'View all' }}>
+      <SectionCard
+        key="activity"
+        sectionKey="activity"
+        summary={summaries.activity}
+        title="Recent activity"
+        collapsed={collapsed('activity')}
+        onToggle={toggle('activity')}
+        link={{ href: '/activity', label: 'View all' }}
+      >
         <ActivityList items={activity} failed={parts !== null && parts.activity === null} />
       </SectionCard>
     ),
@@ -306,6 +360,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       <SectionCard
         key="pinned"
         sectionKey="pinned"
+        summary={summaries.pinned}
         title="Pinned forms"
         collapsed={collapsed('pinned')}
         onToggle={toggle('pinned')}
@@ -357,8 +412,10 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
 
       <div className={styles.grid}>{layout.order.filter((k) => !layout.hidden.includes(k)).map((k) => SECTIONS[k]())}</div>
 
+      <RowActionToast pending={false} error={changeError} pendingText="" />
+
       <div className={styles.editBar}>
-        <button type="button" className={styles.editButton} onClick={() => setEditing(true)}>
+        <button ref={editButton} type="button" className={styles.editButton} onClick={() => setEditing(true)}>
           <SlidersIcon />
           Edit Home
         </button>

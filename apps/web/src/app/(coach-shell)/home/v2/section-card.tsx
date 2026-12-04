@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { cx } from '@/components/ui/cx';
 import styles from './v2.module.css';
 
@@ -26,6 +26,7 @@ export function SectionCard({
   wide = false,
   bare = false,
   renderSelf,
+  summary,
   children,
 }: {
   sectionKey: string;
@@ -44,19 +45,34 @@ export function SectionCard({
    * the chevron to place; collapsed it is the usual card with the title.
    */
   renderSelf?: ((chevron: ReactNode) => ReactNode) | undefined;
+  /** Collapsed: a one-line summary beside the heading ("6 clients · 82% · 5 PRs"). */
+  summary?: string | undefined;
   children?: ReactNode;
 }) {
   const id = useId();
   const bodyId = `${id}-body`;
   const headingId = `${id}-heading`;
+  // Open and collapsed draw different trees for some sections (bare, renderSelf), so the chevron is a new button after
+  // a toggle: focus goes back to it, or a keyboard user would land at the top of the page.
+  const chevronRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    if (chevronRef.current && document.activeElement !== chevronRef.current) chevronRef.current.focus();
+  }, [collapsed]);
   const chevron = onToggle ? (
     <button
+      ref={chevronRef}
       type="button"
       className={styles.chevron}
       aria-expanded={!collapsed}
       aria-controls={bodyId}
       aria-label={collapsed ? `Show ${title}` : `Collapse ${title}`}
-      onClick={onToggle}
+      onClick={() => {
+        refocus.current = true;
+        onToggle();
+      }}
     >
       <Chevron />
     </button>
@@ -94,6 +110,11 @@ export function SectionCard({
           {title}
           {count !== undefined && count > 0 ? <span className={styles.count}>{count}</span> : null}
         </h2>
+        {collapsed && summary ? (
+          <span className={styles.summary} data-section-summary="">
+            {summary}
+          </span>
+        ) : null}
         {!collapsed ? extra : null}
         {link && !collapsed ? (
           <Link href={link.href} className={styles.headLink}>

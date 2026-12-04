@@ -133,7 +133,12 @@ function Panel({
     };
     position();
     window.addEventListener('resize', position);
-    return () => window.removeEventListener('resize', position);
+    // Under a bell in a page header, the panel follows the bell as the page scrolls.
+    if (under) window.addEventListener('scroll', position, { passive: true });
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position);
+    };
   }, [sheet, under, trigger]);
 
   // Focus moves in; Escape closes (focus back on the bell); Tab goes round the panel (and the bell beside the popover;
