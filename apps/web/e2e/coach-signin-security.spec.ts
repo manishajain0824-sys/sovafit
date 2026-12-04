@@ -467,6 +467,75 @@ for (const [label, viewport] of [
   });
 }
 
+// The code step before React takes over the page (production log: a code typed then went into the address with a plain
+// GET, never reached Supabase, and the coach was stuck). Behaviour, not layout: desktop only.
+test.describe('code step before the page script loads', () => {
+  test.setTimeout(120_000);
+
+  test('nothing is sent before the page is ready; a code typed then is kept and works; a code in the address goes', async ({ browser }) => {
+    const coach = await newCoach('hydrate');
+    const used = new Set<string>();
+    const context = await browser.newContext({ baseURL: WEB_URL });
+    const page = await context.newPage();
+    try {
+      await passwordSignIn(page, coach.email);
+      const { secret } = await setUpAuthenticator(page, used, false, coach.email);
+      await expectHome(page);
+      await context.clearCookies();
+      await passwordSignIn(page, coach.email);
+      await expect(page).toHaveURL(/\/security\/verify$/);
+      const session = await context.storageState();
+
+      // No script at all: Verify is disabled, Enter does nothing, nothing goes into the address.
+      const noJs = await browser.newContext({ baseURL: WEB_URL, javaScriptEnabled: false, storageState: session });
+      const bare = await noJs.newPage();
+      await bare.goto('/security/verify');
+      const form = bare.locator('form[method="post"]').filter({ has: bare.getByLabel('6-digit code') });
+      await expect(form).toBeVisible();
+      await expect(form).not.toHaveAttribute('data-hydrated');
+      await expect(bare.getByRole('button', { name: 'Verify' })).toBeDisabled();
+      await bare.getByLabel('6-digit code').fill('123456');
+      await bare.getByLabel('6-digit code').press('Enter');
+      await bare.waitForTimeout(500);
+      await expect(bare).toHaveURL(/\/security\/verify$/);
+      // The post fallback (if a browser sent it anyway) just shows the page again: no error, no code in the address.
+      const posted = await bare.request.post('/security/verify', { form: { code: '123456', trust: 'on' }, maxRedirects: 0 });
+      expect(posted.status()).toBeLessThan(400);
+      await noJs.close();
+
+      // A code left in the address goes once the page is ready (the rest of the address stays).
+      await page.goto('/security/verify?code=123456');
+      await expect(page.locator('form[data-hydrated]')).toBeVisible();
+      await expect(page).toHaveURL(/\/security\/verify$/);
+
+      // The page's script held back: the code is typed (and the box unticked) before React takes over, Verify only
+      // after. The typed code is what gets sent (not React's empty state), and it signs in.
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      await page.route('**/_next/static/chunks/**', async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto('/security/verify', { waitUntil: 'commit' });
+      await expect(page.getByLabel('6-digit code')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Verify' })).toBeDisabled();
+      await page.getByLabel('6-digit code').fill(await freshCode(secret, used));
+      await page.getByLabel('Trust this device for 30 days').uncheck();
+      release();
+      await expect(page.locator('form[data-hydrated]')).toBeVisible({ timeout: 30_000 });
+      await page.unroute('**/_next/static/chunks/**');
+      await expect(page.getByLabel('6-digit code')).not.toHaveValue('');
+      await expect(page.getByLabel('Trust this device for 30 days')).not.toBeChecked();
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expectHome(page);
+      expect(await trustedCookie(context), 'the box unticked before the page was ready still counts').toBeUndefined();
+    } finally {
+      await context.close();
+      await removeCoach(coach);
+    }
+  });
+});
+
 test.describe('passkeys: someone with only the password', () => {
   test.setTimeout(120_000);
 

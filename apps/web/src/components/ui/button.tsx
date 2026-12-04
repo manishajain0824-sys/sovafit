@@ -32,6 +32,12 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   disabledReason?: string | undefined;
   /** Its text, its labels (aria-label, title) and everything inside it are fixed product copy (never a name, number or anything typed): shown in session recordings. */
   phSafe?: boolean;
+  /**
+   * Also sets the native `disabled` attribute. Only for a submit button that must do nothing before the page's script
+   * has loaded: until then the click handler that stops a disabled button is not attached, and a plain browser submit
+   * would skip the form's own handler. Native disabled also stops Enter in a field from sending the form.
+   */
+  nativeDisabled?: boolean;
 };
 
 /**
@@ -44,6 +50,7 @@ export function Button({
   pending = false,
   phSafe = false,
   disabled,
+  nativeDisabled = false,
   disabledReason,
   className,
   type = 'button',
@@ -60,6 +67,7 @@ export function Button({
         {...rest}
         data-ph-safe={phSafe ? '' : undefined}
         type={type}
+        disabled={nativeDisabled || undefined}
         aria-disabled={inert || undefined}
         aria-busy={pending || undefined}
         aria-describedby={describedBy}
