@@ -575,6 +575,33 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .weekLayout .grid { min-width: 0; }
 .weekLayout .day { min-height: 220px; }
 .weekLayout .scroll { overflow-x: visible; }
+/* A busy day keeps its column short: the first card shows, the rest fold behind "+N more" (the day's details). */
+.weekLayout .folded { display: none; }
+.moreButton {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-align: left;
+  cursor: pointer;
+}
+.moreButton { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding-block: var(--ct-space-1); }
+.moreCount { font-weight: var(--ct-weight-button); }
+/* "1 done · 1 to do": what the folded cards are, so their state still reads here. */
+.moreSummary { font-weight: var(--ct-weight-caption); }
+.moreState { white-space: nowrap; }
+.moreButton:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+/* "✓ Done" and "Changed" side by side when they fit, so a done card is a line shorter. */
+.statusRow { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ct-space-1); }
+/* The day's details pop-up: its cards, a little apart. */
+.dayDetails .items { gap: var(--ct-space-2); }
+.itemLink { text-decoration: none; }
+.itemLink:hover .itemName, .itemLink:focus-visible .itemName { text-decoration: underline; }
 /* The weekday is in the column headings; it shows only when the days become a list. */
 .dayWeekday { display: none; }
 .cardPreview {
@@ -630,6 +657,9 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .weekLayout .day { min-height: 0; }
   .weekLayout .dayWeekday { display: inline; }
   .weekLayout .addButton { margin-top: 0; }
+  /* A list of days has room for every card: nothing folds, so no "+N more". */
+  .weekLayout .folded { display: list-item; }
+  .weekLayout .moreButton { display: none; }
   /* An empty day is one short row: the date, "No workouts", and a small "+" at the end. */
   .weekLayout .day:not(:has(.items)) { flex-direction: row; align-items: center; gap: var(--ct-space-2); padding: 0 0 0 var(--ct-space-1); }
   .weekLayout .day:not(:has(.items)) .dayNumber { padding: 0 var(--ct-space-1); }

@@ -629,7 +629,7 @@ export { milestoneFor, newRareFinds } from './awards/rare';
 export type { ClientStats } from './awards/rare';
 export { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, SHINY_CHANCE, rollDrop, rollShiny } from './awards/rolls';
 export type { Rng } from './awards/rolls';
-export { awardHasPrs, personalBestRows, streakLabel } from './awards/bests';
+export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from './awards/bests';
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
 export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
 export type { StrengthPoint } from './awards/strength-series';

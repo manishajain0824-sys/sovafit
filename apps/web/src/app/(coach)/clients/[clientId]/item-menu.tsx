@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { IsoDateSchema, quickDays, scheduleDateError } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, calendarItemDomId, type CalendarItem } from '@/components/calendar/month-calendar';
+import { calendarAddDomId, calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatShortDay } from '@/components/calendar/format';
 import { shouldOpenUp } from '@/components/calendar/menu-placement';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
@@ -17,7 +17,6 @@ import type { CalendarEntry } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useBackLayer } from '@/lib/open-layer';
 
-const focusSoon = (domId: string) => requestAnimationFrame(() => document.getElementById(domId)?.focus());
 
 /**
  * One item's options. Today's or a missed workout gets `sessionHref` ("Log session"). A done workout gets `logHref`
@@ -300,7 +299,7 @@ export function MoveDialog({
   // The item remounts on its new day: put focus back on it there.
   useEffect(
     () => () => {
-      focusSoon(calendarItemDomId(entry.id));
+      requestAnimationFrame(() => focusCalendarItem(entry.id));
     },
     [entry.id],
   );
@@ -437,7 +436,7 @@ export function LibraryNameDialog({
   // Back to the item's ⋯ button when done (the menu that opened this is gone).
   useEffect(
     () => () => {
-      focusSoon(calendarItemDomId(entry.id));
+      requestAnimationFrame(() => focusCalendarItem(entry.id));
     },
     [entry.id],
   );

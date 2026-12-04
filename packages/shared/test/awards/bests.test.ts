@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardHasPrs, personalBestRows, streakLabel } from '../../src/awards/bests';
+import { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from '../../src/awards/bests';
 
 const rec = (exerciseId: string, name: string, kind: 'heaviest' | 'reps_at_weight' | 'e1rm', valueKg: number, reps: number | null, achievedAt: string) => ({
   exerciseId,
@@ -32,6 +32,41 @@ describe('personalBestRows', () => {
     ]);
     expect(personalBestRows([rec('x', 'Curl', 'reps_at_weight', 20, 12, '2026-11-01T00:00:00Z')])).toEqual([]);
     expect(personalBestRows([])).toEqual([]);
+  });
+});
+
+describe('bestsNewestFirst', () => {
+  const row = (exerciseId: string, name: string, achievedAt: string) => ({ exerciseId, name, weightKg: 50, reps: 5, e1rmKg: 58, achievedAt });
+
+  it('puts the newest personal best first, by the date shown on the row', () => {
+    const rows = [
+      row('a', 'Barbell Hip Thrust', '2026-11-29T10:00:00Z'),
+      row('b', 'Cable Chest Fly', '2026-11-27T10:00:00Z'),
+      row('c', 'Incline Dumbbell Press', '2026-12-03T10:00:00Z'),
+      row('d', 'Leg Extensions', '2026-11-28T08:00:00Z'),
+    ];
+    expect(bestsNewestFirst(rows).map((r) => r.exerciseId)).toEqual(['c', 'a', 'd', 'b']);
+    // A new array: the name-sorted rows it was given stay as they were.
+    expect(rows.map((r) => r.exerciseId)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('orders bests set at the same moment by exercise name, so the list never shuffles', () => {
+    const at = '2026-12-04T09:00:00Z';
+    expect(bestsNewestFirst([row('z', 'Squat', at), row('y', 'Bench Press', at), row('x', 'Deadlift', at)]).map((r) => r.name)).toEqual([
+      'Bench Press',
+      'Deadlift',
+      'Squat',
+    ]);
+  });
+
+  it('compares instants, not text: a different UTC offset still sorts by real time', () => {
+    const rows = [row('a', 'A', '2026-12-04T01:00:00+02:00'), row('b', 'B', '2026-12-03T23:30:00Z')];
+    expect(bestsNewestFirst(rows).map((r) => r.exerciseId)).toEqual(['b', 'a']);
+  });
+
+  it('shows three by default', () => {
+    expect(RECENT_BESTS_SHOWN).toBe(3);
+    expect(bestsNewestFirst([])).toEqual([]);
   });
 });
 
