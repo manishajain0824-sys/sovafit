@@ -10,7 +10,7 @@ describe('workout card photos', () => {
       'linear-gradient(90deg, rgba(41, 37, 34, 1) 0%, rgba(41, 37, 34, 1) 48.6%, rgba(41, 37, 34, 0.6) 56.9%, rgba(41, 37, 34, 0.2) 63.9%, rgba(41, 37, 34, 0) 70.8%, rgba(41, 37, 34, 0) 100%)',
     );
     expect(photoVeil('#FFFFFF', dayCardPhoto.light)).toBe(
-      'radial-gradient(ellipse farthest-corner at 0% 0%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0) 72%)',
+      'radial-gradient(ellipse farthest-corner at 0% 0%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.6) 60%, rgba(255, 255, 255, 0) 85%)',
     );
     expect(photoTitleGlow('#131211').textShadowColor).toBe('rgba(19, 18, 17, 0.9)');
     for (const look of [dayCardPhoto.dark, dayCardPhoto.light, heroCardPhoto]) {
