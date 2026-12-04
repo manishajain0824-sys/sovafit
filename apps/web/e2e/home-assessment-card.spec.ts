@@ -5,9 +5,10 @@ import { demoWorkspace, unique } from './assign-helpers';
 import { COACH_EMAIL, expectHome, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
 import { THEME_COOKIE } from '../src/lib/theme';
 
-// Home's "Run an assessment" picture card (2026-12-02, option B; mockup home-card-backgrounds): dark in both themes,
-// our own copper silk picture (a static file), and every line of words on it at least 4.5 : 1, measured on the
-// rendered pixels behind the words (the worst pixel counts), in Light and Dark, at iPhone and desktop width.
+// Home's "Run an assessment" card on the redesigned Home (every coach since HOME_V2_EVERYONE; compact 4 Dec 2026): a
+// copper-into-brown gradient, no picture, and every line of words on it at least 4.5 : 1, measured on the rendered
+// pixels behind the words (the worst pixel counts), in Light and Dark, at iPhone and desktop width. (The picture card
+// it replaced is only on today's Home, kept for a rollback.)
 
 const THEMES = ['light', 'dark'] as const;
 const SIZES = [
@@ -21,10 +22,9 @@ async function openHome(page: Page, theme: (typeof THEMES)[number]) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/home');
   await expectHome(page);
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
   const hero = page.getByTestId('run-hero');
   await expect(hero).toBeVisible();
-  // The picture has loaded and been drawn.
-  await expect.poll(() => hero.getByTestId('run-hero-picture').evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(800);
   return hero;
 }
 
@@ -49,7 +49,8 @@ async function measure(page: Page): Promise<Line[]> {
     const startLabel = hero.querySelector('[data-testid="run-hero-start"]')!;
     const list = [
       { name: 'Title', rect: textRect(hero.querySelector('h2')!), color: getComputedStyle(hero.querySelector('h2')!).color },
-      { name: 'Hint', rect: textRect(hero.querySelector('p[id]')!), color: getComputedStyle(hero.querySelector('p[id]')!).color },
+      // The caption under the title (the hint is for screen readers only on this card).
+      { name: 'Caption', rect: textRect(hero.querySelector('p:not([id])')!), color: getComputedStyle(hero.querySelector('p:not([id])')!).color },
       input.value
         ? { name: 'Typed name', rect: inputText, color: getComputedStyle(input).color }
         : { name: 'Placeholder', rect: inputText, color: getComputedStyle(input, '::placeholder').color },
@@ -99,29 +100,21 @@ for (const theme of THEMES)
     test.describe(`${name}, ${theme}`, () => {
       test.use(use);
 
-      test('Run an assessment is the dark picture card, and every line of words on it is at least 4.5 : 1', async ({ page }, testInfo) => {
+      test('Run an assessment is the copper card, and every line of words on it is at least 4.5 : 1', async ({ page }, testInfo) => {
         const hero = await openHome(page, theme);
-        // Dark in both themes; the dark base shows under the picture while it loads.
-        const base = theme === 'dark' ? 'rgb(31, 28, 26)' : 'rgb(19, 18, 17)';
-        await expect(hero).toHaveCSS('background-color', base);
-        // The silk band above the title, on iPhone too (the phone padding rule once reset it to 16 px).
-        await expect(hero).toHaveCSS('padding-top', '64px');
-        // One picture, decorative, sized (no layout shift), decoded off the main thread.
-        const pic = hero.getByTestId('run-hero-picture');
-        await expect(pic).toHaveAttribute('alt', '');
-        await expect(pic).toHaveAttribute('decoding', 'async');
-        await expect(pic).toHaveAttribute('width', '800');
-        await expect(pic).toHaveAttribute('height', '520');
-        await expect(page.locator('main img[src*="/art/"]')).toHaveCount(1);
+        // A gradient, no picture.
+        await expect(hero).toHaveCSS('background-image', /linear-gradient/);
+        await expect(hero.getByTestId('run-hero-picture')).toHaveCount(0);
+        await expect(hero.getByText('Movement · Imbalances · Exercise recommendations')).toBeVisible();
 
         const atRest = await measure(page);
-        // Start is enabled once a name is typed (at rest it is dimmed: an unavailable control, measured once enabled).
+        // Start is measured again with a name typed (the box's text changes; Start can be pressed either way here).
         await page.getByTestId('run-hero-input').fill('Picture Check');
         await page.getByTestId('run-hero-input').press('Escape');
         await page.getByTestId('run-hero-input').blur();
         await expect(page.getByTestId('run-hero-start')).not.toHaveAttribute('aria-disabled', 'true');
-        const typed = (await measure(page)).filter((l) => l.name !== 'Title' && l.name !== 'Hint');
-        const lines = [...atRest.filter((l) => l.name !== 'Start assessment'), ...typed];
+        const typed = (await measure(page)).filter((l) => l.name !== 'Title' && l.name !== 'Caption');
+        const lines = [...atRest, ...typed];
         testInfo.annotations.push({ type: 'contrast', description: lines.map((l) => `${l.name} ${l.ratio}:1`).join(', ') });
         for (const l of lines) expect(l.ratio, `${l.name} (${theme}, ${name})`).toBeGreaterThanOrEqual(4.5);
       });

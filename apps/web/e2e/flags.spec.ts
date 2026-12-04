@@ -70,8 +70,8 @@ for (const { size, use } of SIZES) {
       // Home › Needs attention: "Nora added: Right knee · Pain" with her note, and View opens her tab.
       await signInAsCoach(page);
       await page.goto('/home');
-      // Other tests share the demo workspace: find her row by her unique name, past "Show all" if the list is long.
-      const showAll = page.getByRole('button', { name: /^Show all \d+$/ });
+      // Other tests share the demo workspace: find her row by her unique name, past "View all" if the list is long.
+      const showAll = page.getByRole('button', { name: /^View all \d+$/ });
       if (await showAll.isVisible()) await showAll.click();
       const row = page.getByRole('listitem').filter({ hasText: `Vale ${tag}` });
       await expect(row).toContainText('Nora added: Right knee · Pain');

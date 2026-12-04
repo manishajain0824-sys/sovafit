@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { serviceClient, signInAsCoach } from './helpers';
-import { browserToday, clickCounter, deleteCoach, demoWorkspace, freshClient, newCoachWithClient, signInAs, unique } from './assign-helpers';
+import { deleteCoach, demoWorkspace, freshClient, newCoachWithClient, signInAs, unique } from './assign-helpers';
 
-// Home's Assign: a plain link to the client's Training calendar (no dialog opens by itself there). A Today row keeps it
-// in its "⋯" menu (2 clicks: ⋯, then Assign); a Needs attention row whose plan runs out has it as its one button
-// (1 click). Home search lands on Training too.
+// Home's Assign: a plain link to the client's Training calendar (no dialog opens by itself there). A Needs attention
+// row whose plan runs out has it as its one button (1 click). Home search lands on Training too. (The redesigned Home
+// has no Today rows with a "⋯" menu; Upcoming workouts rows keep only their one action.)
 const admin = serviceClient();
 const users: string[] = [];
 const coaches: Awaited<ReturnType<typeof newCoachWithClient>>[] = [];
@@ -17,30 +17,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   for (const id of users) await admin.auth.admin.deleteUser(id);
   for (const c of coaches) await deleteCoach(admin, c);
-});
-
-test("Assign in a Today row's ⋯ menu opens the client's Training, with nothing popping up", async ({ page }) => {
-  const last = `Quick${unique()}`;
-  const clientId = await freshClient(admin, workspaceId, 'Quinn', last);
-  users.push(clientId);
-  await signInAsCoach(page);
-  const today = await browserToday(page);
-  const name = `Today ${unique()}`;
-  const ins = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: clientId, scheduled_on: today, name });
-  expect(ins.error).toBeNull();
-
-  await page.goto('/home');
-  const row = page.locator('#today li[data-today-row]').filter({ hasText: `Quinn ${last}` });
-  const clicks = clickCounter();
-  await clicks.on(row.getByRole('button', { name: `More for Quinn ${last}` }));
-  const assign = page.getByRole('menu', { name: `More for Quinn ${last}` }).getByRole('menuitem', { name: 'Assign' });
-  await expect(assign).toHaveAttribute('href', `/clients/${clientId}/training`);
-  await clicks.on(assign);
-  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/training$`));
-  await expect(page.getByRole('heading', { name: 'Training' })).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(clicks.count).toBe(2);
-  await admin.from('workouts').delete().eq('client_id', clientId);
 });
 
 test('client search on Home lands on Training', async ({ page }) => {

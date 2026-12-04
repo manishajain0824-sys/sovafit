@@ -285,7 +285,7 @@ test.describe('Forms tab Undo and a save that fails', () => {
 test.describe('Desktop (1280) with 5 pins', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('Fill in sits at each row\'s end, rows stay one line tall, and Today stays in view', async ({ page }) => {
+  test('Fill in sits at each row\'s end and rows stay one line tall', async ({ page }) => {
     const tag = unique().slice(-6);
     const names = [1, 2, 3, 4, 5].map((n) => `Pin D${n} ${tag}`);
     const ids: string[] = [];
@@ -304,7 +304,6 @@ test.describe('Desktop (1280) with 5 pins', () => {
       expect(r!.height).toBeLessThan(80);
       expect(b!.x + b!.width).toBeLessThanOrEqual(m!.x);
     }
-    await expect(page.getByRole('heading', { name: /^Today/ })).toBeInViewport();
     await card(page).getByRole('button', { name: `Fill in ${names[2]}` }).click();
     await expect(page.getByRole('dialog', { name: 'Who is it for?' })).toBeVisible();
   });
