@@ -1,4 +1,4 @@
-import { addDays, compareByLastName, diffDays, isDealtWith, workoutStatus, type HomeWorkout, type IsoDate, type WorkoutStatus } from '@caltracker/shared';
+import { addDays, compareByLastName, diffDays, isDealtWith, workoutStatus, workoutSwap, type HomeWorkout, type IsoDate, type WorkoutStatus } from '@caltracker/shared';
 
 // "Upcoming workouts" on the redesigned Home and the 7-day Schedule page. Sovafit has no booked sessions or clock
 // times: these are the clients' planned workouts, by day.
@@ -10,10 +10,13 @@ export type UpcomingRow = {
   workoutId: string;
   clientId: string;
   clientName: string;
+  /** The workout the client will do: the one they swapped to when they chose a swap and haven't done it yet. */
   name: string;
+  /** The planned workout's name when the client swapped it for `name`; null otherwise. */
+  swappedFrom: string | null;
   date: IsoDate;
   dayLabel: string;
-  /** Exercises in the workout; null when not known. */
+  /** Exercises in the planned workout; null when not known (or swapped: the count would be the planned one's). */
   exercises: number | null;
   /** How long the client's last finished workout of the same name took, in minutes; null when none. */
   lastMinutes: number | null;
@@ -71,19 +74,26 @@ function rowsBetween(input: UpcomingInput, days: number): UpcomingRow[] {
       return [{ w, client }];
     })
     .sort((a, b) => a.w.scheduledOn.localeCompare(b.w.scheduledOn) || compareByLastName(a.client, b.client) || a.w.name.localeCompare(b.w.name, 'en'))
-    .map(({ w, client }) => ({
+    .map(({ w, client }) => {
+      // A swap chosen but not done yet: the client will do the workout they swapped to.
+      const swap = workoutSwap(w);
+      const chosen = swap && !swap.logId ? swap.name : null;
+      const name = chosen ?? w.name;
+      return {
       workoutId: w.id,
       clientId: client.id,
       clientName: `${client.firstName} ${client.lastName}`.trim() || 'Client',
-      name: w.name,
+      name,
+      swappedFrom: chosen ? w.name : null,
       date: w.scheduledOn,
       dayLabel: dayLabel(w.scheduledOn, input.today),
-      exercises: input.exerciseCounts.get(w.id) ?? null,
-      lastMinutes: input.lastMinutes.get(workoutKey(client.id, w.name)) ?? null,
+      exercises: chosen ? null : (input.exerciseCounts.get(w.id) ?? null),
+      lastMinutes: input.lastMinutes.get(workoutKey(client.id, name)) ?? null,
       next: false,
       done: isDealtWith(w),
       status: workoutStatus(w),
-    }));
+      };
+    });
 }
 
 /** Home's list: workouts still to do from today to 6 days ahead, soonest first; the first is Next. */

@@ -1,4 +1,4 @@
-import { formatWeight, localDateOf, type PrKind, type Units } from '@caltracker/shared';
+import { addDays, formatWeight, localDateOf, type PrKind, type Units } from '@caltracker/shared';
 
 // "Recent activity" on the redesigned Home: the newest few of finished workouts, PRs, assessments saved and forms
 // returned. A PR line shows the new value only (the previous best is not stored).
@@ -29,7 +29,8 @@ export function timeAgo(at: string, nowMs: number, timeZone: string): string {
   const day = localDateOf(at, timeZone);
   const today = localDateOf(new Date(nowMs).toISOString(), timeZone);
   if (day === today) return mins < 1 ? 'Just now' : mins < 60 ? `${mins} min ago` : `${Math.floor(mins / 60)} h ago`;
-  const yesterday = localDateOf(new Date(nowMs - 86_400_000).toISOString(), timeZone);
+  // The calendar day before (not 24 hours back, which misses on a 23- or 25-hour day when the clocks change).
+  const yesterday = addDays(today, -1);
   if (day === yesterday) return 'Yesterday';
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 }
