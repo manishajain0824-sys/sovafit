@@ -67,7 +67,7 @@ test('body fat: Jackson–Pollock 3-site gives 17.9 %, Fitness, with fat and lea
   await expect(box(page, 'Triceps (mm)')).toHaveCount(0);
   for (const name of ['Age (years)', 'Chest (mm)']) await expect(box(page, name)).toHaveAttribute('inputmode', 'decimal');
   await expect(result(page)).toContainText('17.9');
-  await expect(result(page)).toContainText('Fitness · ACE chart for men');
+  await expect(result(page)).toContainText(/Fitness\s*· ACE chart for men/);
   // The method sits in a closed "How it's calculated" at the bottom.
   const how = result(page).locator('details');
   await expect(how).not.toHaveAttribute('open');
@@ -112,7 +112,7 @@ test('VO2 max: Omni’s example (man, 32, 78 kg, 16:10, 120 bpm) gives 42.0, Goo
   await box(page, 'Seconds').fill('10');
   await box(page, 'Heart rate at the finish (bpm)').fill('120');
   await expect(result(page)).toContainText('42.0');
-  await expect(result(page)).toContainText('Good · Cooper Institute norms, men 30–39');
+  await expect(result(page)).toContainText(/Good\s*· Cooper Institute norms, men 30–39/);
   await expect(result(page)).toContainText('Rockport 1-mile walk test');
   await page.getByRole('radiogroup', { name: 'Weight unit' }).getByRole('radio', { name: 'lb', exact: true }).check();
   await expect(box(page, 'Weight (lb)')).toHaveValue('172.0');
