@@ -16,11 +16,12 @@ import {
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import type { ShownError } from '@/lib/error-shown';
 import { METRIC_ADD_FAILED, METRIC_RENAME_FAILED, MetricNameTakenError, addMyMetric, nameTakenMessage, renameMyMetric } from '@/lib/metrics-api';
 import { addMetricHint } from '@/lib/metrics-view';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useKeyboardPad } from './log-metric-sheet';
 
@@ -56,7 +57,7 @@ export function AddMetricSheet({
   onClose: () => void;
   onAdded: (key: MetricTileKey) => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, hairline } = useTheme();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CustomMetricKind>('length');
   const [unit, setUnit] = useState('');
@@ -140,7 +141,7 @@ export function AddMetricSheet({
                   if (error) setError(null);
                 }}
                 // Tighter sides than the log sheet's chips and sharing the width, so the four fit one row on an iPhone (still 44 pt tall).
-                style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, hairline(), pressed && styles.pressed]}
               >
                 <Text style={[text('sectionHeading'), on && styles.onText]}>{CUSTOM_METRIC_KIND_LABELS[k]}</Text>
               </Pressable>
@@ -290,17 +291,23 @@ function SheetFrame({
 }) {
   const { text, space, sheetTitle } = useTheme();
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={onClose}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID={`${testID}-title`}>
               {title}
             </Text>
             <CloseButton testID={`${testID}-close`} onPress={onClose} />
-          </View>
-          <ScrollView style={styles.flex} contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+          </SheetHeader>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {children}
           </ScrollView>
           <View style={{ padding: space[4] }}>
@@ -321,8 +328,9 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
   kindChip: { flexGrow: 1, alignItems: 'center' },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  // The dark refresh: the 1 px secondary edge (chipOffEdge), as Community's filters.
+  chipOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
+  onText: { color: chipOnPageText },
   pressed: { opacity: pressedOpacity },
 });

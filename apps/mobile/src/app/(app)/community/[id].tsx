@@ -23,7 +23,7 @@ import type { ShownError } from '@/lib/error-shown';
 export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, caret } = useTheme();
   const { session } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -128,6 +128,7 @@ export default function PostScreen() {
     <View style={{ gap: space[1] }}>
       <View style={[styles.row, { gap: space[2] }]}>
         <TextInput
+          selectionColor={caret}
           testID="comment-input"
           accessibilityLabel="Write a comment"
           placeholder="Write a comment…"

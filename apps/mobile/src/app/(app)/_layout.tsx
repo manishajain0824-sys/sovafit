@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
+import { DarkThemeSync } from '@/lib/dark-theme-flag';
 import { LightThemeSync } from '@/lib/light-theme-flag';
 import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
@@ -41,6 +42,8 @@ export default function AppLayout() {
     <ActiveLogProvider>
     {/* The light-theme refresh's switch (internal accounts first): rewrites the light colours and redraws on a change. */}
     <LightThemeSync />
+    {/* The dark-theme refresh's switch (internal accounts first): rewrites the dark colours and redraws on a change. */}
+    <DarkThemeSync />
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
     <LockCardBridge />
     <MessagesProvider>
@@ -64,7 +67,8 @@ export default function AppLayout() {
         {/* No swipe back: leaving mid-set by accident is easy, and Today's Resume banner brings it back anyway. */}
         <Stack.Screen name="log/[id]/index" options={{ gestureEnabled: false }} />
         {/* The reveal replaces the logging screen and then the summary; no swipe back into either. */}
-        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade' }} />
+        {/* Always dark, so light status-bar text in both themes. */}
+        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade', statusBarStyle: 'light' }} />
         <Stack.Screen name="log/[id]/summary" />
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />

@@ -24,12 +24,13 @@ import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
 import { clientEditKind, lastValueLine } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
-import { contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { chipScrollTarget } from '@/lib/chip-scroll-logic';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 
 /**
  * "Log a metric" (approved log sheet, client version without the InBody scan link): pick the metric, type the value
@@ -57,7 +58,7 @@ export function LogMetricSheetLegacy({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { text, space, radius, device, sheetTitle } = useTheme();
+  const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
   const [key, setKey] = useState<MetricKey>(initialKey);
   const [value, setValue] = useState('');
@@ -66,6 +67,7 @@ export function LogMetricSheetLegacy({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const keyboardPad = useKeyboardPad(visible);
+  const header = useScrolledUnder();
   // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
   // become one row that scrolls sideways, so the value and the date stay fully above the pinned Save (b11 review: the
   // date row was cut in half) and every metric can still be picked.
@@ -144,15 +146,18 @@ export function LogMetricSheetLegacy({
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         {/* The pinned Save stays above the keyboard. */}
         <View style={[styles.column, styles.flex, { paddingBottom: keyboardPad }]}>
-          <View style={[styles.row, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+          <SheetHeader scrolled={header.scrolled}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID="metric-sheet-title">
               {title}
             </Text>
             <CloseButton testID="metric-sheet-close" onPress={close} />
-          </View>
+          </SheetHeader>
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ padding: space[4], gap: space[4.5] }} keyboardShouldPersistTaps="handled">
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4.5] }}
+            keyboardShouldPersistTaps="handled"
+            {...header.scrollProps}
+          >
             {!editing ? (
               <View style={{ gap: space[2.5] }} accessibilityRole="radiogroup" accessibilityLabel="What">
                 <Text style={text('sectionHeading')}>What</Text>
@@ -184,7 +189,7 @@ export function LogMetricSheetLegacy({
                         style={({ pressed }) => [
                           styles.chip,
                           { borderRadius: radius.pill, paddingHorizontal: space[4] },
-                          on ? styles.chipOn : styles.chipOff,
+                          on ? styles.chipOn : styles.chipOff, hairline(),
                           pressed && styles.pressed,
                         ]}
                       >
@@ -210,7 +215,7 @@ export function LogMetricSheetLegacy({
                         style={({ pressed }) => [
                           styles.chip,
                           { borderRadius: radius.pill, paddingHorizontal: space[4] },
-                          on ? styles.chipOn : styles.chipOff,
+                          on ? styles.chipOn : styles.chipOff, hairline(),
                           pressed && styles.pressed,
                         ]}
                       >
@@ -227,6 +232,7 @@ export function LogMetricSheetLegacy({
               <Text style={text('sectionHeading')}>{def.label}</Text>
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
+                  selectionColor={caret}
                   testID="metric-input"
                   accessibilityLabel={`${def.label}${unit ? ` in ${unit}` : ''}`}
                   value={value}
@@ -317,9 +323,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  chipOff: { backgroundColor: palette.surface, borderColor: 'transparent' },
-  onText: { color: palette.bg },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  // The dark refresh: the 1 px secondary edge (chipOffEdge), as Community's filters.
+  chipOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
+  onText: { color: chipOnPageText },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },

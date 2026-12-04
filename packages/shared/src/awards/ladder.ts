@@ -116,7 +116,8 @@ export function pickLadderAnimal(
 
 const SAME_PLURAL = new Set(['bison', 'moose', 'sheep']);
 
-function plural(name: string): string {
+/** "Giraffes", "Bison", "T. rexes": an animal's plural for counts. */
+export function pluralAnimal(name: string): string {
   const last = name.split(' ').pop()?.toLowerCase() ?? '';
   if (SAME_PLURAL.has(last)) return name;
   // Walrus, T. rex, Pachycephalosaurus: "es".
@@ -129,10 +130,10 @@ function plural(name: string): string {
  * `count` is the number as text ("1", "1.4", "1,500"); `tiny` is true for a sliver above nothing (shown as "< 0.1").
  */
 export function animalAmount(multiple: number, name: string): { count: string; noun: string; tiny: boolean } {
-  if (multiple > 0 && multiple < 0.05) return { count: '0.1', noun: plural(name), tiny: true };
+  if (multiple > 0 && multiple < 0.05) return { count: '0.1', noun: pluralAnimal(name), tiny: true };
   const rounded = multiple < 10 ? Math.round(multiple * 10) / 10 : Math.round(multiple);
   const count = String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return { count, noun: rounded === 1 ? name : plural(name), tiny: false };
+  return { count, noun: rounded === 1 ? name : pluralAnimal(name), tiny: false };
 }
 
 /**

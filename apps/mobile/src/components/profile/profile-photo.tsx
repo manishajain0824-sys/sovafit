@@ -22,13 +22,13 @@ export function useMyPhotoUrl(userId: string | null): { url: string | null; hasP
 
 /** A round photo, or initials on the fill colour; falls back to initials when the image can't load (offline). */
 export function PhotoCircle({ url, initials, size, testID }: { url: string | null; initials: string; size: number; testID?: string }) {
-  const { text, refresh, lift } = useTheme();
+  const { text, restyled, lift } = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
   const box = { width: size, height: size, borderRadius: size / 2 };
   const initialsOnly = !(url && failed !== url);
   return (
-    // Light-theme refresh: initials sit in a white circle with a hairline (the sand fill vanished on the page).
-    <View style={[styles.circle, box, initialsOnly && refresh && styles.white, initialsOnly && lift('outline')]} testID={testID}>
+    // Light/dark-theme refresh: initials sit in a white circle with a hairline (the sand fill vanished on the page).
+    <View style={[styles.circle, box, initialsOnly && restyled && styles.white, initialsOnly && lift('outline')]} testID={testID}>
       {url && failed !== url ? (
         <Image source={{ uri: url }} style={box} onError={() => setFailed(url)} accessible={false} testID={testID ? `${testID}-image` : undefined} />
       ) : (
