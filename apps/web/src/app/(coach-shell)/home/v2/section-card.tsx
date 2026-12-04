@@ -37,13 +37,13 @@ export function SectionCard({
   /** Beside the title (the period picker). */
   extra?: ReactNode;
   collapsed: boolean;
-  /** Absent: not collapsible (Search). */
+  /** Absent: not collapsible (Search, Quick actions, Run an assessment). */
   onToggle?: (() => void) | undefined;
   wide?: boolean;
   bare?: boolean;
   /**
    * For a block that draws its own heading (Run an assessment, Pinned forms): while open it is drawn as it is, given
-   * the chevron to place; collapsed it is the usual card with the title.
+   * the chevron to place (none for Run an assessment); collapsed it is the usual card with the title.
    */
   renderSelf?: ((chevron: ReactNode) => ReactNode) | undefined;
   /** Collapsed: a one-line summary beside the heading ("6 clients · 82% · 5 PRs"). */
@@ -88,7 +88,7 @@ export function SectionCard({
       </section>
     );
   }
-  // Search and Quick actions: no card and no visible heading while open, the chevron at the end of the row.
+  // Search and Quick actions: no card and no visible heading while open (a chevron, if any, at the end of the row).
   if (bare && !collapsed) {
     return (
       <section aria-labelledby={headingId} className={cx(styles.plain, wide && styles.wide)} {...marks}>

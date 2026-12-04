@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { smartFilter, type AssessmentSlot, type NextAssessment } from '@caltracker/shared';
 import { Button, ErrorText, SearchBox } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -58,7 +58,7 @@ export function RunHero({
   library,
   templates,
   picture = false,
-  anatomy,
+  copper = false,
 }: {
   clients: HeroClient[];
   library: LibraryTest[];
@@ -70,11 +70,12 @@ export function RunHero({
    */
   picture?: boolean;
   /**
-   * The redesigned Home's card (3 Dec 2026, head coach): warm copper/brown with this subtle muscle drawing on the right
-   * (our own body-map figure) and the line "Movement · Imbalances · Exercise recommendations". Uses the picture card's
-   * words, box and button colours; the silk picture is left out.
+   * The redesigned Home's card (3 Dec 2026, head coach; compact 4 Dec): a plain copper-into-brown gradient (no picture,
+   * no drawing), the line "Movement · Imbalances · Exercise recommendations", the picture card's box colours and Start
+   * as the filled copper button. Start is always pressable here: with no name yet it puts the cursor in the box. The
+   * hint line is left off the screen and stays the box's description for screen readers.
    */
-  anatomy?: ReactNode;
+  copper?: boolean;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -108,7 +109,12 @@ export function RunHero({
 
   async function start() {
     const t = target();
-    if (!t || busy) return;
+    if (busy) return;
+    if (!t) {
+      // Only the copper card's Start can be pressed with no name: it puts the cursor in the box.
+      inputRef.current?.focus();
+      return;
+    }
     if (t.kind === 'person') {
       setStarting({ client: { id: 'new', name: t.name }, slot: 'initial', newCycle: true, keys: [], newPerson: true });
       return;
@@ -147,12 +153,8 @@ export function RunHero({
 
   const can = typed.length > 0;
   return (
-    <section className={cx(styles.hero, picture && styles.heroPicture, anatomy !== undefined && styles.heroAnatomy)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
-      {anatomy !== undefined ? (
-        <span className={styles.anatomyArt} aria-hidden="true">
-          {anatomy}
-        </span>
-      ) : picture ? (
+    <section className={cx(styles.hero, picture && styles.heroPicture, copper && styles.heroCopper)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+      {picture && !copper ? (
         <span className={styles.heroArt} aria-hidden="true">
           {/* A static file (public/art/, no Worker CPU), the same for Light and Dark; the card's dark base shows while it
               loads. Decorative, so alt="". The source drawing is docs/design/art/silk-copper.svg. */}
@@ -163,11 +165,11 @@ export function RunHero({
       <h2 id={`${listId}-title`} className={styles.heroTitle}>
         Run an assessment
       </h2>
-      {anatomy !== undefined ? <p className={styles.heroLead}>Movement · Imbalances · Exercise recommendations</p> : null}
+      {copper ? <p className={styles.heroLead}>Movement · Imbalances · Exercise recommendations</p> : null}
       <div className={styles.heroRow}>
         <div className={styles.combo}>
           <SearchBox
-            className={picture || anatomy !== undefined ? styles.heroSearch : undefined}
+            className={picture || copper ? styles.heroSearch : undefined}
             inputRef={inputRef}
             value={query}
             onChange={(v) => {
@@ -223,10 +225,10 @@ export function RunHero({
         </div>
         <Button
           variant="big"
-          className={cx(styles.heroStart, (picture || anatomy !== undefined) && styles.heroStartPicture)}
+          className={cx(styles.heroStart, (picture || copper) && styles.heroStartPicture)}
           onClick={() => void start()}
-          disabled={!can}
-          disabledReason="Pick a client or type a name"
+          disabled={!can && !copper}
+          disabledReason={copper ? undefined : 'Pick a client or type a name'}
           pending={busy}
           phSafe
           data-testid="run-hero-start"
@@ -235,7 +237,7 @@ export function RunHero({
           Start assessment
         </Button>
       </div>
-      <p id={hintId} className={styles.heroHint} data-ph-safe="">
+      <p id={hintId} className={copper ? styles.heroHintSr : styles.heroHint} data-ph-safe="">
         Pick a client, or type a name for someone not in the app yet.
       </p>
       {starting ? (
