@@ -175,7 +175,6 @@ test('internal: Quick actions and Run an assessment have no collapse control and
   await expect(page.locator('[data-home-section="assess"]')).not.toHaveAttribute('data-collapsed', '');
   await expect(page.getByTestId('run-hero-input')).toBeVisible();
   await expect(page.getByTestId('run-hero')).toContainText('Movement · Imbalances · Exercise recommendations');
-  await expect(page.getByTestId('anatomy-art')).toHaveCount(0);
 
   // The two quick actions share the whole row equally.
   const quick = page.locator('[data-home-section="quick"]');

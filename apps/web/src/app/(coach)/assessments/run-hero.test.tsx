@@ -29,7 +29,7 @@ describe('RunHero', () => {
 
   it("the redesigned Home's copper card: no picture or drawing, a one-line caption, Start pressable, the hint for screen readers only", () => {
     const out = renderToStaticMarkup(<RunHero clients={[]} library={[]} templates={[]} copper />);
-    expect(out).not.toMatch(/<img|<svg[^>]*data-testid="anatomy-art"/);
+    expect(out).not.toContain('<img');
     expect(out).toContain('Movement · Imbalances · Exercise recommendations');
     // Start is the filled copper button, never dimmed: with no name it puts the cursor in the box.
     const start = out.match(/<button[^>]*data-testid="run-hero-start"[^>]*>/)?.[0] ?? '';

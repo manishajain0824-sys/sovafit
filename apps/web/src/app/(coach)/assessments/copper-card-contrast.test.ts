@@ -37,6 +37,8 @@ describe('the card CSS', () => {
     expect(card).toContain('linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 52%, var(--ct-photo-card)) 0%, color-mix(in srgb, var(--ct-brand) 22%, var(--ct-photo-card)) 100%)');
     expect(card).not.toMatch(/radial-gradient|url\(/);
     expect(css).toMatch(/\.heroCopper > \.heroLead \{[^}]*color: var\(--ct-on-photo\);/);
+    // The caption wraps on narrow phones; it is never cut off.
+    expect(css.match(/\.heroCopper > \.heroLead \{[^}]*\}/)?.[0]).not.toMatch(/nowrap|ellipsis|overflow/);
     expect(css).not.toMatch(/anatomy/i);
   });
 });

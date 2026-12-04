@@ -64,6 +64,9 @@
 /* Pinned forms: a quiet wash of the copper card's colour (much fainter than Run an assessment, so that one leads). Its
    words stay 4.5:1 or more at both ends, in every look (pinned-card-contrast.test.ts). */
 .card[data-home-section='pinned'] { background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%); }
+/* Phone: the last row's full-width Fill in sits as close to the card's bottom edge as the heading does to its top (the
+   kit row footer's own 12 px under it would double the card padding). Only when the list ends the card (no Show all). */
+.card[data-home-section='pinned'] [data-testid='pinned-forms'] > :last-child li:last-child > :last-child { padding-bottom: var(--ct-space-1); }
 .plain { min-width: 0; }
 /* The client search: the minimum tap height (the shared box is 48 px). */
 .plain[data-home-section='search'] input { height: var(--ct-tap-min); }
