@@ -152,7 +152,7 @@ export function SaveToClient({
               <>
                 <span aria-hidden="true">✓ </span>
                 {saved.text}{' '}
-                <Link href={metricsTabHref(saved.client.id)}>Open {saved.client.firstName || 'their'} Metrics</Link>
+                <Link href={metricsTabHref(saved.client.id)}>Open {saved.client.firstName ? `${saved.client.firstName}’s` : 'their'} Metrics</Link>
               </>
             ) : null}
           </p>
