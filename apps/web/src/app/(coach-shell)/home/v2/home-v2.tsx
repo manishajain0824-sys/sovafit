@@ -23,6 +23,7 @@ import { HomeSkeleton } from '../home-skeleton';
 import { dayFormat, LiveCard, useGreeting, useMinute } from '../home-view';
 import { PinnedForms } from '../pinned-forms';
 import home from '../home.module.css';
+import { AnatomyArt } from './anatomy-art';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
 import { SectionCard } from './section-card';
@@ -241,7 +242,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         renderSelf={(chevron) => (
           // The card draws its own heading; the chevron sits in its top-right corner.
           <div className={styles.overlay}>
-            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} picture /> : <RunHeroError />}
+            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} anatomy={<AnatomyArt />} /> : <RunHeroError />}
             <span className={styles.overlayChevron}>{chevron}</span>
           </div>
         )}
@@ -312,7 +313,9 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
             {NAV_ICONS.messages}
             {unread > 0 ? <span className={styles.dot} aria-hidden="true" /> : null}
           </Link>
-          {/* iPhone only: the bell (iPad and desktop have it in the menu). */}
+          {/* The bell beside Messages: in this header on iPad and desktop (the menu's bell steps aside), in the phone
+              header on an iPhone. */}
+          <NotificationBell placement="header" />
           <span className={styles.bell}>
             <NotificationBell placement="phone" />
           </span>

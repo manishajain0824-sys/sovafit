@@ -33,7 +33,10 @@ type List = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: Co
  * header (a bottom sheet). Each placement shows only at its own size. The count comes from NotificationProvider (one
  * Realtime subscription for every bell); the list loads when the panel opens.
  */
-export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' | 'phone' }) {
+/** The CSS class of each placement ('header' is the redesigned Home's page header on iPad and desktop). */
+const PLACEMENT_CLASS = { sidebar: styles.sidebar, rail: styles.rail, phone: styles.phone, header: styles.pageHeaderBell } as const;
+
+export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' | 'phone' | 'header' }) {
   const state = useNotificationState();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -50,7 +53,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
       <button
         ref={buttonRef}
         type="button"
-        className={cx(styles.bell, styles[placement])}
+        className={cx(styles.bell, PLACEMENT_CLASS[placement])}
         aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -65,12 +68,23 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
           </span>
         ) : null}
       </button>
-      {open ? <Panel sheet={placement === 'phone'} trigger={buttonRef} close={close} /> : null}
+      {open ? <Panel sheet={placement === 'phone'} under={placement === 'header'} trigger={buttonRef} close={close} /> : null}
     </>
   );
 }
 
-function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefObject<HTMLButtonElement | null>; close: (refocus: boolean) => void }) {
+function Panel({
+  sheet,
+  under = false,
+  trigger,
+  close,
+}: {
+  sheet: boolean;
+  /** Under the bell, right edges lined up (a bell in a page header) instead of beside the menu. */
+  under?: boolean;
+  trigger: React.RefObject<HTMLButtonElement | null>;
+  close: (refocus: boolean) => void;
+}) {
   const state = useNotificationState()!;
   const { userId, workspaceId, count, refetch } = state;
   const supabase = useBrowserSupabase();
@@ -108,13 +122,19 @@ function Panel({ sheet, trigger, close }: { sheet: boolean; trigger: React.RefOb
   useLayoutEffect(() => {
     if (sheet) return;
     const position = () => {
+      if (under) {
+        const bell = trigger.current?.getBoundingClientRect();
+        const width = Math.min(380, window.innerWidth - 100);
+        setPlace({ top: (bell?.bottom ?? 0) + 8, left: Math.max(8, (bell?.right ?? width) - width) });
+        return;
+      }
       const edge = trigger.current?.closest('aside')?.getBoundingClientRect().right ?? 0;
       setPlace({ top: 16, left: edge + 8 });
     };
     position();
     window.addEventListener('resize', position);
     return () => window.removeEventListener('resize', position);
-  }, [sheet, trigger]);
+  }, [sheet, under, trigger]);
 
   // Focus moves in; Escape closes (focus back on the bell); Tab goes round the panel (and the bell beside the popover;
   // the iPhone sheet is modal, its bell is behind the scrim, so Tab stays in the sheet); a press outside
