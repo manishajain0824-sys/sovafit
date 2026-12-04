@@ -200,6 +200,19 @@ describe('cards and input', () => {
     expect(parseCard(null)).toBeNull();
   });
 
+  it('a sticker card keeps the earning workout’s volume and sets (20261204100000); older cards have none', () => {
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: 8541.2, setCount: 12 })).toEqual({
+      kind: 'sticker',
+      stickerKey: 'bull',
+      shiny: false,
+      count: 1,
+      volumeKg: 8541.2,
+      setCount: 12,
+    });
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: null, setCount: null })).not.toBeNull();
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: -1 })).toBeNull();
+  });
+
   it('asks to share only which sticker or workout, nothing else', () => {
     expect(parseCardRequest({ kind: 'sticker', stickerKey: 'cat' })).toEqual({ kind: 'sticker', stickerKey: 'cat' });
     expect(parseCardRequest({ kind: 'sticker', stickerKey: 'cat', shiny: true })).toBeNull();
