@@ -37,6 +37,8 @@ a name or host with production, or if production's routes change.
   "Deploy safety checks" below. Called by:
 - `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
   `main`). Also the seed job.
+- `.github/workflows/staging-fixtures.yml`: tops up the staging test data after each staging deploy and daily (see
+  "Test fixtures" below).
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
   commit (default: the newest on `main` with the commit status `deploy/staging = success`) and refuses one that is not
   on `main` or has not passed staging (input `allow_unstaged` overrides that, for the very first run or an emergency).
@@ -431,6 +433,32 @@ copied from production. Actions -> Deploy staging -> Run workflow (branch `main`
 - `action = provision-coach`: fill `coach_email`, `coach_first_name`, `coach_last_name` (optional) and `workspace_name`. Creates the coach, the workspace and sends the invite email (the link opens `/set-password`). Safe to repeat: an existing owner is left unchanged, except that one who has never signed in gets a new set-password email.
 
 These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment variables and the key is never printed.
+
+## Test fixtures (staging only)
+
+Device and web checks on staging use these instead of making their own data. `.github/workflows/staging-fixtures.yml`
+tops them up after every successful Deploy staging, daily at 10:00 UTC, and on Run workflow; it runs
+`scripts/staging-fixtures.sh`, which runs `scripts/staging-fixtures.sql` through the Management API and then fails the run
+if anything is still missing. The script refuses every project but staging (`ebyatnchismchxdlgjnl`), production by name.
+
+For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smoke@sovafit.app`, it guarantees:
+
+- a custom metric the coach created (`Fixture · Push-ups`, Dana only);
+- a metric value logged by the coach, and one logged by Dana (added on `Fixture · Push-ups` when missing);
+- an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
+  counts days), each with Walking (treadmill), a `cardio_incline` exercise.
+
+Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
+carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
+them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" push). Coach rows
+borrow the smoke coach's live two-step session, which the deploy smoke test renews; if there is none, the run fails and
+says so: sign in as the smoke coach on test.sovafit.app (or run Deploy staging) and run it again.
+
+Locally (staging token from the Keychain):
+
+```sh
+STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-fixtures.sh
+```
 
 ## Roll back
 
