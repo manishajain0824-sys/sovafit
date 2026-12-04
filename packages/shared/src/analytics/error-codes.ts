@@ -153,6 +153,8 @@ export const ERROR_CODES = {
   scan_delete_failed: "Couldn't delete the scan. Please try again.",
   scan_delete_denied: "You can't delete that scan.",
   metric_invalid: 'That value is not valid.',
+  calc_value_invalid: 'Check this value.',
+  calc_client_required: 'Pick a client to save to.',
   metric_save_denied: "You can't log metrics for this client.",
   metric_edit_denied: "You can't change that entry.",
   metric_save_failed: "Couldn't save the metric. Please try again.",
