@@ -507,6 +507,10 @@ test.describe('code step before the page script loads', () => {
       await page.goto('/security/verify?code=123456');
       await expect(page.locator('form[data-hydrated]')).toBeVisible();
       await expect(page).toHaveURL(/\/security\/verify$/);
+      // The staging smoke watches for an error on this step with [role="alert"][data-error-code] (only ErrorText has
+      // it): Next's route announcer is also role="alert", in an open shadow root that Playwright's CSS pierces.
+      await expect(page.locator('[role="alert"]').first()).toBeAttached();
+      await expect(page.locator('[role="alert"][data-error-code]')).toHaveCount(0);
 
       // The page's script held back: the code is typed (and the box unticked) before React takes over, Verify only
       // after. The typed code is what gets sent (not React's empty state), and it signs in.

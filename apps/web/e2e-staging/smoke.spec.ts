@@ -1,10 +1,11 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { createServerClient } from '@supabase/ssr';
 import { EMAIL_LOGO_PATH } from '@caltracker/shared';
+import { bare, redact } from '../src/lib/log-redact';
 import { shellPathOf } from '../src/lib/static-pages';
 
 // Smoke tests against the deployed staging site (docs/runbooks/environments.md, "Give the smoke coach two-step sign-in").
@@ -152,7 +153,9 @@ async function signInWithTwoStep(browser: Browser, baseURL: string): Promise<Awa
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
     // Home, or what went wrong: an error on the code step (its code only), or a code that went into the address (a
     // plain browser submit once did that). Never the code itself in the message: CI logs are public.
-    const alert = page.locator('[role="alert"]').first();
+    // Only the kit's ErrorText (data-error-code): Next's route announcer is also role="alert" (a 1x1 div in an open shadow
+    // root, present as soon as the page hydrates), and Playwright's CSS pierces it.
+    const alert = page.locator('[role="alert"][data-error-code]').first();
     const outcome = await Promise.race([
       page.waitForURL(/\/home$/, { timeout: 15_000 }).then(() => 'home'),
       alert.waitFor({ timeout: 15_000 }).then(async () => `the code step showed error ${await alert.getAttribute('data-error-code')}`),
@@ -168,23 +171,8 @@ async function signInWithTwoStep(browser: Browser, baseURL: string): Promise<Awa
 /** "<target>:<commit>" the deploy expects back as X-Sovafit-Build (TARGET and BUILD_SHA come from _deploy.yml). */
 const EXPECTED_BUILD = process.env.TARGET && process.env.BUILD_SHA ? `${process.env.TARGET}:${process.env.BUILD_SHA}` : undefined;
 
-/** Hides tokens and codes in anything printed: CI logs are public. */
-const redact = (text: string) =>
-  text
-    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<jwt>')
-    .replace(/\b(sb_[a-z]+_)[\w-]+/gi, '$1<key>')
-    .replace(/\b\d{6}\b/g, '<digits>')
-    .slice(0, 300);
-/** A URL without its query or fragment (they can carry tokens). */
-const bare = (url: string) => {
-  try {
-    const u = new URL(url);
-    return `${u.origin}${u.pathname}`;
-  } catch {
-    return '<bad url>';
-  }
-};
-
+/** A short fingerprint of a cookie or token, so a failed comparison never prints the value itself. */
+const fp = (value: string) => (value ? createHash('sha256').update(value).digest('hex').slice(0, 12) : '(empty)');
 /** Collects what the page reports from now on (uncaught errors, console errors, failed requests, HTTP ≥ 400), redacted. */
 function watchTrouble(page: Page) {
   const lines: string[] = [];
@@ -309,7 +297,7 @@ test.describe('signed-in coach', () => {
     await expect(page).toHaveURL(new RegExp(`${SERVER_PAGE}$`)); // still signed in (and still past two-step), not bounced
     expect(res && (await setsAuthCookie(res)), 'the page\'s own response rewrites the session cookie (the proxy)').toBe(true);
     const after = await authCookie(context);
-    expect(after).not.toBe(expired);
+    expect(fp(after), 'the session cookie changed').not.toBe(fp(expired));
     expect(expiresAt(after)).toBeGreaterThan(Date.now() / 1000);
     // The refresh rotated the refresh token: the next check starts from this session, not the used-up one.
     signedIn = await context.storageState();
@@ -347,11 +335,11 @@ test.describe('signed-in coach', () => {
       await browserRefresh;
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 }); // the gate let the coach in
       await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`));
-      await expect.poll(() => authCookie(context), { timeout: 15_000 }).not.toBe(expired);
+      await expect.poll(async () => fp(await authCookie(context)), { timeout: 15_000, message: 'the session cookie changed' }).not.toBe(fp(expired));
       const after = await authCookie(context);
       expect(expiresAt(after)).toBeGreaterThan(Date.now() / 1000);
-      expect(refreshToken(expired)).not.toBe('');
-      expect(refreshToken(after), 'the browser stored the rotated refresh token').not.toBe(refreshToken(expired));
+      expect(fp(refreshToken(expired)), 'the expired session has a refresh token').not.toBe('(empty)');
+      expect(fp(refreshToken(after)), 'the browser stored the rotated refresh token').not.toBe(fp(refreshToken(expired)));
       expect(await Promise.all(fromSite), 'no answer from the site wrote the session cookie (the browser did)').not.toContain(true);
       await expect(page).toHaveURL(new RegExp(`${SHELL_PAGE}$`)); // and still not bounced once the refresh landed
     } catch (e) {

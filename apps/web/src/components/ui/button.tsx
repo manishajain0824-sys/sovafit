@@ -35,7 +35,8 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   /**
    * Also sets the native `disabled` attribute. Only for a submit button that must do nothing before the page's script
    * has loaded: until then the click handler that stops a disabled button is not attached, and a plain browser submit
-   * would skip the form's own handler. Native disabled also stops Enter in a field from sending the form.
+   * would skip the form's own handler. Native disabled also stops Enter in a field from sending the form. Shown with
+   * only the fill dimmed (the label stays full strength): it lasts a moment on every load.
    */
   nativeDisabled?: boolean;
 };
@@ -68,6 +69,7 @@ export function Button({
         data-ph-safe={phSafe ? '' : undefined}
         type={type}
         disabled={nativeDisabled || undefined}
+        data-preload={nativeDisabled ? '' : undefined}
         aria-disabled={inert || undefined}
         aria-busy={pending || undefined}
         aria-describedby={describedBy}

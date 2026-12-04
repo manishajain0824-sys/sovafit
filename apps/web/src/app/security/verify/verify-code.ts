@@ -21,3 +21,9 @@ export function withoutCodeParam(href: string): string | null {
   url.searchParams.delete('code');
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/** What a form's named text field shows right now (null when the form has no such field). */
+export function fieldValue(form: HTMLFormElement, name: string): string | null {
+  const el = form.elements.namedItem(name);
+  return el instanceof HTMLInputElement ? el.value : null;
+}

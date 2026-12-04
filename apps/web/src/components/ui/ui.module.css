@@ -218,6 +218,13 @@
 .button[aria-disabled='true'],
 .button:disabled { cursor: not-allowed; opacity: 0.5; }
 .button[aria-busy='true'] { cursor: progress; }
+/* Not ready yet (nativeDisabled: the page script hasn't loaded): only the fill dims, 30% toward the page, so the label
+   stays full strength and readable (3.1:1 on copper in dark; 2.2:1 at half strength). Other disabled buttons unchanged. */
+.button[data-preload]:disabled {
+  cursor: progress;
+  opacity: 1;
+  background-image: linear-gradient(color-mix(in srgb, var(--ct-bg) 30%, transparent), color-mix(in srgb, var(--ct-bg) 30%, transparent));
+}
 .quiet:hover:not([aria-disabled='true']) { background: var(--ct-divider); }
 .secondary:hover:not([aria-disabled='true']) { background: var(--ct-fill); }
 .big:hover:not([aria-disabled='true']),
