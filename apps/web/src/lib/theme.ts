@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, colors, parseAppearance, type Appearance } from '@caltracker/design-tokens';
+import { DARK_REFRESH_TOKENS } from './dark-refresh';
 import { REFRESH_TOKENS, lookOnFromCookie } from './light-refresh';
 
 /**
@@ -42,21 +43,22 @@ export function themeCookie(appearance: Appearance): string {
 }
 
 /**
- * Browser chrome colours (`<meta name="theme-color">`, `color-scheme`) for an appearance. `refresh`: the light-theme
- * refresh is on (lib/light-refresh.ts), so the light page colour is its page colour.
+ * Browser chrome colours (`<meta name="theme-color">`, `color-scheme`) for an appearance. `refresh` / `darkRefresh`:
+ * the light / dark refresh is on (lib/light-refresh.ts, lib/dark-refresh.ts), so that page colour is the refreshed one.
  */
-export function themeChrome(appearance: Appearance, refresh = false): {
+export function themeChrome(appearance: Appearance, refresh = false, darkRefresh = false): {
   colorScheme: 'light' | 'dark' | 'light dark';
   themeColor: string | { media: string; color: string }[];
 } {
   const lightBg = refresh ? (REFRESH_TOKENS.bg ?? colors.light.bg) : colors.light.bg;
+  const darkBg = darkRefresh ? (DARK_REFRESH_TOKENS.bg ?? colors.dark.bg) : colors.dark.bg;
   if (appearance === 'light') return { colorScheme: 'light', themeColor: lightBg };
-  if (appearance === 'dark') return { colorScheme: 'dark', themeColor: colors.dark.bg };
+  if (appearance === 'dark') return { colorScheme: 'dark', themeColor: darkBg };
   return {
     colorScheme: 'light dark',
     themeColor: [
       { media: '(prefers-color-scheme: light)', color: lightBg },
-      { media: '(prefers-color-scheme: dark)', color: colors.dark.bg },
+      { media: '(prefers-color-scheme: dark)', color: darkBg },
     ],
   };
 }
@@ -74,7 +76,8 @@ export function applyAppearance(appearance: Appearance): void {
 /** Draws an appearance without saving it (the default changing with the light refresh's switch). */
 export function showAppearance(appearance: Appearance): void {
   document.documentElement.dataset.theme = appearance;
-  const { colorScheme, themeColor } = themeChrome(appearance, document.documentElement.dataset.look === 'refresh');
+  const root = document.documentElement;
+  const { colorScheme, themeColor } = themeChrome(appearance, root.dataset.look === 'refresh', root.dataset.lookDark === 'refresh');
   document.documentElement.style.colorScheme = colorScheme;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
   const entries = typeof themeColor === 'string' ? [{ media: null, color: themeColor }] : themeColor;

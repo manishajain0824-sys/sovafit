@@ -97,7 +97,8 @@
 .listRowWithFooter { flex-wrap: wrap; }
 .listRowFooter { flex: 1 0 100%; display: flex; padding: 0 var(--ct-space-2) var(--ct-space-3); }
 .listRowFooter > * { flex: 1; }
-.listRowCurrent { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand)); }
+/* Dark refresh (lib/dark-refresh.ts): the copper tint and hairline instead of the edge stripe. */
+.listRowCurrent { background: var(--ctx-selected-bg, var(--ct-fill)); box-shadow: var(--ctx-selected-ring, inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand))); }
 .cell { display: none; }
 
 /* Wide lists with column headers (a desktop table). */

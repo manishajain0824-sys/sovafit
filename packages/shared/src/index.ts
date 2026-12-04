@@ -603,6 +603,7 @@ export type { LegendStats } from './awards/legends';
 export {
   formatMultiple,
   instantMs,
+  pluralAnimal,
   isQualifying,
   ladderHistoryBefore,
   normalizeInstant,
@@ -610,6 +611,17 @@ export {
   seededRng,
 } from './awards/ladder';
 export type { LadderAward, LadderPick } from './awards/ladder';
+export {
+  CARD_REFERENCE_WEIGHT_KG,
+  cardAnimalName,
+  cardReferenceKg,
+  equivalenceParts,
+  equivalenceText,
+  multipleText,
+  readingWeight,
+  timesWording,
+} from './awards/card-wording';
+export type { CardTextPart, TimesWording } from './awards/card-wording';
 export { bestE1rmLift, detectPrs, epley1rm, estimate1rm, heavierLift, logBests } from './awards/prs';
 export type { PersonalRecord, PrKind } from './awards/prs';
 export { journeyStep, liveStreak, localDay, streakWeek, streakWeeks, weekKey } from './awards/streak';

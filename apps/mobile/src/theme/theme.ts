@@ -266,3 +266,31 @@ export const revealGlows = {
 
 /** The past-workout picker's small "Changed" tag tint: the warning tint, a step lighter in dark so it reads on the card. */
 export const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
+
+// ---- The sticker card (approved mockup, 2026-12-03) --------------------------------------------------------------
+
+/**
+ * The sticker card is a picture people save and share, so its colours are fixed in every theme (plain strings, not
+ * theme colours: the old card took its copper from the theme and would have saved bright orange in the Light refresh).
+ * All text is the one ink: 5.3 : 1 on the copper, 14.5 : 1 on the pill, 9.1 : 1 on the gold badge
+ * (sticker-card-colors.test.ts).
+ */
+export const stickerCardColors = {
+  card: '#C47A50',
+  ink: '#171717',
+  pill: '#F7E4CF',
+  /** The white rim round the art, and the speech bubble. */
+  rim: '#FFF6EC',
+  gold: '#E0B25A',
+  bubbleFold: '#E9CFB4',
+  star: '#FFE7A8',
+  line: 'rgba(23, 23, 23, 0.38)',
+  edge: 'rgba(23, 23, 23, 0.10)',
+  pillShadow: 'rgba(23, 23, 23, 0.18)',
+  artShadow: '#3C1806',
+  /** The shiny card's soft moving sheen (a warm light, drawn at 35 % at its brightest). */
+  sheen: '#FFF0C8',
+} as const;
+
+/** The reveal's outlined "Save image" button on its always-dark screen: the Dark theme's strong line (3.9 : 1). */
+export const revealGhostBorder = '#85796F';

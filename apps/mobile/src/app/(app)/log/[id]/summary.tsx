@@ -5,6 +5,8 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View, type HostInstance } f
 import { borderWidth } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { Sticker } from '@/components/stickers/sticker';
+import { FitStickerCard } from '@/components/stickers/sticker-card';
+import { useStickerSet2 } from '@/lib/use-new-stickers';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
 import { fetchAward } from '@/lib/awards';
 import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib/community-share';
@@ -53,6 +55,7 @@ export default function SummaryScreen() {
   // iPad: the same wider centred column as the logger.
   const maxWidth = device === 'tablet' ? tabletColumnMaxWidth : undefined;
   const units = useUnits();
+  const set2 = useStickerSet2();
   const { finishedLog, log: active, pending, reopen } = useActiveLog();
   // The phone's own copy first (it works with no signal): just finished, or still waiting to upload.
   const local =
@@ -184,7 +187,7 @@ export default function SummaryScreen() {
   const workoutCard = workoutShareCard(log, award);
   const mayReopen = canReopen(log, Date.now());
   // The big sticker with "Save image": the animal, or the bonus sticker that took its place (one sticker per workout).
-  const hero = award ? summaryHero(award, logVolumeKg(log), units) : null;
+  const hero = award ? summaryHero(award, logVolumeKg(log), units, log.name, set2) : null;
   const milestone = milestoneLine(award);
   const theirComments = comments.kind === 'ok' ? comments.comments : [];
 
@@ -275,22 +278,12 @@ export default function SummaryScreen() {
       ) : null}
 
       {hero ? (
-        <View testID="summary-sticker" style={[styles.row, styles.grey, { borderRadius: radius.card, padding: space[3.5], gap: space[3.5] }]}>
-          <Sticker stickerKey={hero.key} size={64} shiny={hero.shiny} variant="sm" />
-          <View style={[styles.flex, { gap: 2 }]}>
-            <Text style={text('sectionHeading')}>{hero.heading}</Text>
-            <Text style={[text('body'), styles.soft]}>{hero.sentence}</Text>
-            <TextButton title="Save image" testID="summary-save-image" align="start" onPress={() => void saveImage()} />
-          </View>
+        <View testID="summary-sticker" style={{ gap: space[3] }}>
+          <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
+          <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
           <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
           <OffScreen>
-            <ShareCard
-              ref={card}
-              stickerKey={hero.key}
-              shiny={hero.shiny}
-              line={hero.shareLine}
-              subline={log.name}
-            />
+            <ShareCard ref={card} data={hero.card} />
           </OffScreen>
         </View>
       ) : null}

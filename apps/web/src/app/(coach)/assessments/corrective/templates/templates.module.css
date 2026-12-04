@@ -10,7 +10,7 @@
 /* Corrective's own sections (Exercises | Templates), shown once step 2 adds Exercises. Selected = white pill + ink border. */
 .subTabs { display: flex; gap: var(--ct-space-1); width: max-content; max-width: 100%; margin: 0; padding: var(--ct-space-1); list-style: none; border-radius: 14px; background: var(--ct-surface); }
 .subTab { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-4); border: var(--ct-border-width-secondary-button) solid transparent; border-radius: 10px; color: var(--ct-ink-muted); font-weight: var(--ct-weight-button); text-decoration: none; }
-.subTabOn { border-color: var(--ct-ink); background: var(--ct-bg); color: var(--ct-ink); }
+.subTabOn { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ct-bg)); color: var(--ct-ink); }
 
 /* ---------- List + editor ---------- */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); align-items: start; }
@@ -85,7 +85,7 @@
   cursor: pointer;
 }
 .iconButton[aria-disabled='true'] { opacity: 0.35; cursor: not-allowed; }
-.iconButton[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
+.iconButton[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 @media (hover: hover) { .iconButton:not([aria-disabled='true']):not([aria-pressed='true']):hover { background: var(--ct-surface); } }
 
 /* ---------- Add / swap a test (inline, never a second pop-up) ---------- */

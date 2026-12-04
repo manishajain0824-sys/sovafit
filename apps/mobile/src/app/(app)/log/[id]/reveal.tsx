@@ -15,6 +15,7 @@ import { RevealCard } from '@/components/stickers/reveal-card';
 import { useReduceMotionSetting, useScreenReaderSetting } from '@/components/ui';
 import { forgetLadderPick, loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
 import { awardOrNull, buildRevealCards, surpriseCards } from '@/lib/awards-logic';
+import { shareHref, workoutShareCard } from '@/lib/community-share';
 import { useNewStickers, useStickerSet2 } from '@/lib/use-new-stickers';
 import { markCoachRevealed } from '@/lib/coach-reveal';
 import { fetchLog } from '@/lib/log-api';
@@ -201,6 +202,8 @@ export default function RevealScreen() {
   }, [waitingForServer]);
 
   const card = cards[Math.min(index, cards.length - 1)];
+  // Share opens the community composer (a modal over the reveal) with this workout's card, once the server has it.
+  const shareCard = !isSurprise && log ? workoutShareCard(log, award) : null;
   const last = index >= cards.length - 1;
 
   // Coach-finished: shown (or nothing to show) once is enough; Today won't open it again. Not when it couldn't load.
@@ -228,6 +231,7 @@ export default function RevealScreen() {
           screenReader={screenReader}
           waiting={!isSurprise && !settled && last}
           onContinue={() => (last ? void finish() : setIndex((i) => i + 1))}
+          onShare={shareCard ? () => router.push(shareHref(shareCard)) : undefined}
         />
       ) : (
         <View style={styles.wait}>

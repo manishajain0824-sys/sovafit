@@ -67,7 +67,7 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }
@@ -184,7 +184,8 @@
 .tab:hover { color: var(--ct-text); }
 .tab:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -2px; }
 /* The open tab (TH10): text colour, bold, a copper underline. */
-.tabCurrent { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+/* Dark refresh: the open tab's label in light copper. */
+.tabCurrent { color: var(--ctx-tab-label, var(--ct-text)); font-weight: var(--ct-weight-button); }
 .tabCurrent::after {
   content: '';
   position: absolute;
@@ -349,7 +350,7 @@
   text-align: left;
   cursor: pointer;
 }
-.metric[aria-pressed='true'] { background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+.metric[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-card)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-text)); }
 .metric:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .metricLabel { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .metricValue { white-space: nowrap; font-family: var(--ct-family-big-number); font-size: 20px; font-weight: var(--ct-weight-big-number); font-variant-numeric: lining-nums tabular-nums; }
@@ -360,7 +361,9 @@
   padding: 0 var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-fill);
+  /* Dark refresh: a bordered dark field like the other selects. */
+  background: var(--ctx-input-field, var(--ct-fill));
+  box-shadow: var(--ctx-field-ring, none);
   color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-caption);

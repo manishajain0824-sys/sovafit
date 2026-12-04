@@ -334,7 +334,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.weekTab[aria-selected='true'] { border-color: var(--ct-ink); background: var(--ct-bg); font-weight: var(--ct-weight-button); }
+.weekTab[aria-selected='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ct-bg)); font-weight: var(--ct-weight-button); }
 .weekActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .dayList { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .dayRow {
@@ -444,7 +444,7 @@
   cursor: pointer;
 }
 /* On = the selected fill (ink / ivory), rulebook §2.4. */
-.switch[aria-checked='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
+.switch[aria-checked='true'] { background: var(--ctx-switch-on, var(--ct-selected)); color: var(--ct-on-selected); }
 .switch:disabled { opacity: 0.6; cursor: progress; }
 
 /* ---------- Day "+" picker: New workout ---------- */

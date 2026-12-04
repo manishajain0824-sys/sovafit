@@ -86,7 +86,7 @@
   cursor: pointer;
 }
 .navItem:hover { background: var(--ct-fill); }
-.navItemActive { background: var(--ct-surface); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.navItemActive { background: var(--ctx-selected-bg, var(--ct-surface)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); }
 .navName { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 /* Done = a sage ✓ in front of the name (the count says it in words too). */
 .navCheck {

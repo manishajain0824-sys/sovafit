@@ -27,7 +27,7 @@
   background: var(--ct-card);
   cursor: pointer;
 }
-.row[data-on=''] { background: var(--ct-fill); box-shadow: inset 0 0 0 1.5px var(--ct-text); }
+.row[data-on=''] { background: var(--ctx-selected-bg, var(--ct-fill)); box-shadow: inset 0 0 0 1.5px var(--ctx-selected-edge, var(--ct-text)); }
 .row[data-blocked=''] { cursor: not-allowed; }
 .row[data-blocked=''] .who { opacity: 0.6; }
 .row:has(.check:focus-visible) { outline: 2px solid var(--ct-text); outline-offset: 2px; }

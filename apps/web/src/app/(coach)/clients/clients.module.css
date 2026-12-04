@@ -7,7 +7,8 @@
 }
 
 .titleRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3) var(--ct-space-4); }
-.titleCount { font-family: var(--ct-family-screen-title); font-size: 20px; font-weight: var(--ct-weight-screen-title); color: var(--ct-text2); }
+/* Dark refresh (lib/dark-refresh.ts): the count in regular sans, like every number in the refresh. */
+.titleCount { font-family: var(--ctx-count-family, var(--ct-family-screen-title)); font-size: 20px; font-weight: var(--ctx-count-weight, var(--ct-weight-screen-title)); color: var(--ct-text2); }
 /* The page's one copper button (TH9). Phones say just "+ Invite". */
 /* The page's big button: 19 px in the light refresh (lib/light-refresh.ts), 15 px otherwise. */
 .inviteButton { flex: none; min-height: var(--ct-tap-min); padding: var(--ct-space-2) var(--ct-space-4); gap: var(--ct-space-1); font-size: var(--ctx-size-big-button, 15px); }
@@ -176,7 +177,8 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ctx-button-bg, transparent);
-  color: var(--ct-text);
+  /* Dark refresh (lib/dark-refresh.ts): a muted label while not picked. */
+  color: var(--ctx-control-label, var(--ct-text));
   box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
   font: inherit;
   font-size: 15px;
@@ -187,7 +189,7 @@
 .filterChip:hover { background: var(--ct-fill); }
 /* "Missed this week" keeps its red words while not picked; the picked chip is the selected fill (UI rules §2.4). */
 .filterAlert { color: var(--ct-error); }
-.filterChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: none; font-weight: var(--ct-weight-button); }
+.filterChip[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); font-weight: var(--ct-weight-button); }
 .filterCount { font-variant-numeric: tabular-nums; }
 .listBar { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: var(--ct-tap-min); }
 .shownCaption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
@@ -225,6 +227,8 @@
 /* ---------- Client and invite rows (ListRow) ---------- */
 .clientList, .inviteList { --row-leading-width: calc(36px + var(--ct-space-3)); }
 /* The wide list's action column (Assign, or an empty slot): the kit lines the header up with it. */
+/* Dark refresh (lib/dark-refresh.ts): the client list sits on the elevated surface, like Home's lists. */
+.clientList { background: var(--ctx-session, var(--ct-card)); box-shadow: var(--ctx-session-lift, var(--ctx-lift, none)); }
 .clientList { --row-actions-width: calc(88px + var(--ct-space-1) + var(--ct-tap-min) + var(--ct-space-2)); }
 .clientList .avatar, .inviteList .avatar { width: 36px; height: 36px; }
 /* A client's own photo fills the circle. */
@@ -291,7 +295,7 @@
 }
 /* Selected tab (UI rules §2.3): a card pill with a text-colour outline. */
 .segment[aria-selected='true'],
-.planOption[aria-pressed='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); font-weight: var(--ct-weight-button); }
+.planOption[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-card)); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-text)); font-weight: var(--ct-weight-button); }
 .tabPanel { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .tabPanel[hidden] { display: none; }
 .inviteForm { display: flex; flex-direction: column; gap: var(--ct-space-4); }

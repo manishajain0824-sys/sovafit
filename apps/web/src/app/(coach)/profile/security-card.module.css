@@ -30,7 +30,7 @@
 .switch::before {
   content: ''; position: absolute; inset: 6px 0; border-radius: var(--ct-radius-pill); background: var(--ct-border-strong);
 }
-.switch[aria-checked='true']::before { background: var(--ct-selected); }
+.switch[aria-checked='true']::before { background: var(--ctx-switch-on, var(--ct-selected)); }
 .knob {
   position: absolute; top: 10px; left: 4px; width: 24px; height: 24px; border-radius: var(--ct-radius-pill); background: var(--ct-card);
   transition: transform 150ms ease;
