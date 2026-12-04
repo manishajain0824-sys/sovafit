@@ -11,6 +11,7 @@ import {
   isBodyRegionId,
   isMirrored,
   pathCentre,
+  pinOrRegionAt,
   viewerLeftSide,
   type BodyAreaId,
   type BodyRegionId,
@@ -297,6 +298,17 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
     const hit = pins.find((p) => p.title && Math.hypot(p.x - x, p.y - y) <= ring * k);
     return hit?.title ? { text: hit.title, x: hit.x / unit, y: (hit.y - ring * k) / unit } : null;
   }
+  /** The flag pin whose ring holds a click (shared pinOrRegionAt, pins only: the shapes are looked up as drawn). */
+  function pinUnder(clientX: number, clientY: number) {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return null;
+    const unit = FIGURE_WIDTH / box.width;
+    const at = { x: (clientX - box.left) * unit, y: (clientY - box.top) * unit };
+    const ringOf = (p: MapPin) => Math.max(ring, pillWidth(p.label) / 2 + 3) * k;
+    const near = pins.filter((p) => Math.hypot(p.x - at.x, p.y - at.y) <= ringOf(p));
+    // Off every pin: no hit here (pinOrRegionAt would fall back to the shape; the click looks that up from the page).
+    return near.length === 0 ? null : pinOrRegionAt(view, at, near, Math.max(...near.map(ringOf)));
+  }
   // Tap mode: a clear button over the figure (so the drawing's letters and pin numbers are not part of its name). A
   // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none. The pins' titles describe
   // the button, and a mouse over a pin shows its title as a tip.
@@ -322,6 +334,10 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
         onMouseMove={pinTitles.length > 0 ? (e) => setTip(pinAt(e.clientX, e.clientY)) : undefined}
         onMouseLeave={() => setTip(null)}
         onClick={(e) => {
+          // A click on a pin's ring is that pin's flag (an anchored pin can sit over another part's shape; the pins
+          // themselves stay out of the pointer's way).
+          const onPin = e.detail === 0 ? null : pinUnder(e.clientX, e.clientY);
+          if (onPin) return onTap?.({ id: onPin.id, side: onPin.side });
           const under = e.detail === 0 ? [] : document.elementsFromPoint(e.clientX, e.clientY);
           const key = under.find((el) => svgRef.current?.contains(el) && el.hasAttribute('data-region'))?.getAttribute('data-region');
           onTap?.(key ? parseRegionKey(key) : null);

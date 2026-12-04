@@ -128,8 +128,17 @@ describe('pinPoints', () => {
     const [traps] = pinPoints('mid_lower_traps', 'L', 'back');
     const [cuff] = pinPoints('rotator_cuff', 'L', 'back');
     expect(Math.hypot(traps!.x - cuff!.x, traps!.y - cuff!.y)).toBeGreaterThan(PHONE_RING);
-    expect(traps!.x).toBeGreaterThan(90);
+    expect(traps!.x).toBeGreaterThan(88);
     expect(traps!.x).toBeLessThan(100);
+    // A Both pair does not overlap across the spine.
+    const [r] = pinPoints('mid_lower_traps', 'R', 'back');
+    expect(r!.x - traps!.x).toBeGreaterThanOrEqual(18);
+  });
+
+  it('keeps the back upper traps pin clear of the back neck pin', () => {
+    const [traps] = pinPoints('upper_traps', 'L', 'back');
+    const [neck] = pinPoints('neck', 'L', 'back');
+    expect(Math.hypot(traps!.x - neck!.x, traps!.y - neck!.y)).toBeGreaterThan(PHONE_RING);
   });
 
   it('has no pin on a view without the region', () => {

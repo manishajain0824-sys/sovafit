@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIGURE_AREAS, calloutLayout, flagCalloutPins, flagLabel, flagLabelText, mergeColocatedPins, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag } from '../../src/index';
+import { FIGURE_AREAS, calloutLayout, flagCalloutPins, flagLabel, flagLabelText, mergeColocatedPins, separatePins, flagMapLabels, flagNumbersOn, flagPins, hitTarget, mapTargets, pathCentre, FIGURE_MUSCLES, regionKey, type ClientFlag, BODY_REGIONS, bodyRegion, pinOrRegionAt, regionOnView } from '../../src/index';
 
 // The body map's tap targets and pins, shared by the coach website and the client app (moved from
 // apps/web/src/components/body-map/state.ts so both draw and hit-test the same way).
@@ -329,3 +329,56 @@ function clearOfPins(callouts: { pin: { key: string }; route: { x: number; y: nu
     pins.every((q) => q.key === c.pin.key || c.route.slice(1).every((b, i) => dist(q, c.route[i]!, b) >= ring)),
   );
 }
+
+describe('pinOrRegionAt (a tap on a drawn pin opens its own flag)', () => {
+  // The phone's numbered ring at a 216 pt figure, in drawing units.
+  const RING = (15 * 200) / 216;
+  const all = (view: 'front' | 'back') =>
+    BODY_REGIONS.filter((r) => regionOnView(r.id, view)).flatMap((r) => {
+      const sides: ClientFlag['side'][] = r.sides === 'none' ? ['centre'] : r.midline ? ['L', 'R', 'centre'] : ['L', 'R'];
+      return sides.map((side) => ({ id: `${r.id}-${side}`, region: r.id, side }));
+    });
+
+  it('returns every pin’s own region and side at its spot, alone or with every other pin drawn', () => {
+    for (const view of ['front', 'back'] as const) {
+      const flags = all(view);
+      const everyPin = flagPins(flags, view);
+      for (const f of flags) {
+        for (const pin of flagPins([f], view)) {
+          const own = { id: f.region, side: pin.on!.side, kind: bodyRegion(f.region)!.kind };
+          expect(pinOrRegionAt(view, pin, [pin], RING, { areas: true }), `${view} ${f.id} alone`).toEqual(own);
+          // With every pin drawn, the nearest wins: no two flags' pins sit on the same spot.
+          const crowd = everyPin.filter((p) => p.x === pin.x && p.y === pin.y && p.on!.region !== f.region);
+          if (crowd.length === 0) expect(pinOrRegionAt(view, pin, everyPin, RING, { areas: true }), `${view} ${f.id} crowd`).toEqual(own);
+        }
+      }
+    }
+  });
+
+  it('a tap off every pin is the body part under it; the old adductor spot still adds an adductor flag', () => {
+    const [quadsR] = flagPins([{ id: 'q', region: 'quads', side: 'R' }], 'front');
+    expect(pinOrRegionAt('front', { x: 94.5, y: 237.2 }, [quadsR!], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    expect(hitTarget('front', { x: 94.5, y: 237.2 }, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    expect(pinOrRegionAt('front', { x: 94.5, y: 237.2 }, [], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    // The adductor pin sits over the quads' shape: a tap on it is the adductor flag, not a new quads one.
+    const [addR] = flagPins([{ id: 'a', region: 'adductors', side: 'R' }], 'front');
+    expect(hitTarget('front', addR!, { areas: true })?.id).toBe('quads');
+    expect(pinOrRegionAt('front', { x: addR!.x + 5, y: addR!.y - 5 }, [addR!], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+  });
+});
+
+describe('separatePins with anchored pins (PIN_ANCHOR)', () => {
+  it('moves an anchored pin that sits off its own shape, on its own half', () => {
+    const pins = flagPins([{ id: 'a', region: 'adductors', side: 'R' }, { id: 'q', region: 'quads', side: 'R' }], 'front');
+    const [add, quads] = separatePins(pins, 20, { view: 'front' });
+    expect(add!.x !== pins[0]!.x || add!.y !== pins[0]!.y).toBe(true);
+    expect(add!.x).toBeLessThan(100);
+    expect(Math.hypot(add!.x - quads!.x, add!.y - quads!.y)).toBeGreaterThan(19.9);
+  });
+
+  it('keeps a Both adductor pair on their own halves', () => {
+    const [l, r] = separatePins(flagPins([{ id: 'b', region: 'adductors', side: 'both' }], 'front'), 49, { view: 'front' });
+    expect(Math.min(l!.x, r!.x)).toBeLessThan(100);
+    expect(Math.max(l!.x, r!.x)).toBeGreaterThan(100);
+  });
+});

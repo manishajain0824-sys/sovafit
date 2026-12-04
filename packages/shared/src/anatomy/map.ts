@@ -1,4 +1,4 @@
-import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, pinPoints, regionOnView, viewerLeftSide } from './figure';
+import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, hasPinAnchor, pinPoints, regionOnView, viewerLeftSide } from './figure';
 import { BODY_AREAS, MUSCLE_GROUPS, bodyRegion, type BodyAreaId, type BodyRegionId, type BodySide, type BodyView, type MuscleId } from './muscles';
 import { flagTitle } from './client-flags';
 import { FLAG_TYPE_LABELS, type ClientFlag } from './flags';
@@ -182,6 +182,32 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
   return (best as { target: MapTarget } | null)?.target ?? null;
 }
 
+/**
+ * What a tap at `point` means when pins are drawn: the flag pin whose ring (`ring`, drawing units, as the caller
+ * draws it) holds the point, as its body part and side (MapPin.on), the nearest one first; otherwise the body part
+ * under the point (hitTarget). So tapping a pin always opens its own flag, even where the pin sits off its shape
+ * (PIN_ANCHOR: the adductor pin is on the inner thigh, over the quads' shape).
+ */
+export function pinOrRegionAt(
+  view: BodyView,
+  point: Point,
+  pins: readonly MapPin[],
+  ring: number,
+  options: { areas?: boolean; tolerance?: number } = {},
+): MapTarget | null {
+  let best: { pin: MapPin & { on: NonNullable<MapPin['on']> }; d: number } | null = null;
+  for (const p of pins) {
+    if (!p.on) continue;
+    const d = Math.hypot(p.x - point.x, p.y - point.y);
+    if (d <= ring && (best === null || d < best.d)) best = { pin: p as MapPin & { on: NonNullable<MapPin['on']> }, d };
+  }
+  if (best) {
+    const { region, side } = best.pin.on;
+    return { id: region, side, kind: bodyRegion(region)?.kind === 'area' ? 'area' : 'muscle' };
+  }
+  return hitTarget(view, point, options);
+}
+
 /** The client's side a pin at x marks (the front view mirrors): for a one-piece region, none. */
 function pinSide(region: BodyRegionId, side: ClientFlag['side'], view: BodyView, x: number): RegionSide {
   if (bodyRegion(region)?.sides === 'none') return 'none';
@@ -217,13 +243,15 @@ export function mergeColocatedPins(pins: readonly MapPin[], within = 1): { drawn
  * Pins nudged apart so no two sit closer than `minDistance` (drawing units): the neck and a shoulder, say, would
  * otherwise overlap. Pairs move apart mostly up and down (along the limbs), each pin at most `maxShift` from its place,
  * and never off its body part: with a view, a pin whose new place is not on its region (shared hitTarget) stays where
- * it was. Merge pins on the same spot first (mergeColocatedPins). Order and labels stay as they are.
+ * it was (an anchored pin, PIN_ANCHOR, may move anywhere on its own half). Merge pins on the same spot first (mergeColocatedPins). Order and labels stay as they are.
  */
 export function separatePins(pins: readonly MapPin[], minDistance: number, { maxShift = minDistance * 0.6, view }: { maxShift?: number; view?: BodyView } = {}): MapPin[] {
   const out = pins.map((p) => ({ ...p }));
   const home = pins.map((p) => ({ x: p.x, y: p.y }));
   const onRegion = (p: MapPin, at: Point) => {
     if (!view || !p.on) return true;
+    // An anchored pin (PIN_ANCHOR) sits off its shape by design: it may move, but never across the middle.
+    if (hasPinAnchor(p.on.region, view)) return p.on.side === 'none' || (at.x < FIGURE_WIDTH / 2) === (p.x < FIGURE_WIDTH / 2);
     const hit = hitTarget(view, at, { areas: true });
     return hit !== null && hit.id === p.on.region && (hit.side === p.on.side || hit.side === 'none' || p.on.side === 'none');
   };

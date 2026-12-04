@@ -89,8 +89,12 @@ export function pathCentre(d: string): { x: number; y: number } {
  * - tfl: its average fell inside the hip's tap area, on top of a hip pin; the upper TFL keeps the two apart.
  * - back neck: its shape is a thin strip under the skull, so the pin sat on the head; it goes down onto the neck,
  *   level with the front view's neck pin.
+ * - upper_traps: down and out a little, so its ring clears the (moved) back neck pin.
  * - mid_lower_traps: its average sat high and out, ringing into the rotator cuff's pin; between the shoulder blades,
- *   nearer the spine, is where the muscle is and keeps the two apart.
+ *   nearer the spine, is where the muscle is and keeps the two apart (and a Both pair apart across the spine).
+ *
+ * An anchor need not hit-test as its own region (the adductor and neck shapes are too thin for a whole ring): taps
+ * on a drawn pin go to the pin first (map.ts pinOrRegionAt), and separatePins lets anchored pins move.
  */
 export const PIN_ANCHOR: Partial<Record<BodyView, Partial<Record<MuscleId, { x: number; y: number }>>>> = {
   front: {
@@ -99,9 +103,13 @@ export const PIN_ANCHOR: Partial<Record<BodyView, Partial<Record<MuscleId, { x: 
   },
   back: {
     neck: { x: 96, y: 57 },
-    mid_lower_traps: { x: 93, y: 104 },
+    upper_traps: { x: 85, y: 68 },
+    mid_lower_traps: { x: 91, y: 102 },
   },
 };
+
+/** True when a region's pin on a view sits at a PIN_ANCHOR spot rather than its shape's average. */
+export const hasPinAnchor = (id: BodyRegionId, view: BodyView): boolean => PIN_ANCHOR[view]?.[id as MuscleId] !== undefined;
 
 /** The client's side drawn on the viewer's left half of a view. */
 export const viewerLeftSide = (view: BodyView): BodySide => (view === 'front' ? 'R' : 'L');
