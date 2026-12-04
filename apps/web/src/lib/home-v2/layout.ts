@@ -22,6 +22,13 @@ export const SECTION_INFO: Record<SectionKey, { title: string; sub: string }> = 
 /** Search can be moved but never hidden or collapsed. */
 export const ALWAYS_SHOWN: ReadonlySet<SectionKey> = new Set(['search']);
 
+/**
+ * Sections with no collapse control, always drawn open (Search; Quick actions and Run an assessment since 4 Dec 2026,
+ * head coach). A layout saved before then may still list Quick actions or Run an assessment as collapsed: that is
+ * ignored when read (and dropped on the next save), so neither can be left stuck shut. The saved format is unchanged.
+ */
+export const NEVER_COLLAPSED: ReadonlySet<SectionKey> = new Set(['search', 'quick', 'assess']);
+
 /** The Client overview's period choice, as the database types it (coach_home_period: '7d' | '30d' | 'custom'). */
 export type PeriodKind = Database['public']['Enums']['coach_home_period'];
 export type Period = { kind: '7d' } | { kind: '30d' } | { kind: 'custom'; from: IsoDate; to: IsoDate };
@@ -64,7 +71,7 @@ export function resolveLayout(row: LayoutRow | null): HomeLayout {
   return {
     order: fullOrder(row.section_order),
     hidden: known(row.hidden).filter((k) => !ALWAYS_SHOWN.has(k)),
-    collapsed: known(row.collapsed).filter((k) => !ALWAYS_SHOWN.has(k)),
+    collapsed: known(row.collapsed).filter((k) => !NEVER_COLLAPSED.has(k)),
     period,
   };
 }

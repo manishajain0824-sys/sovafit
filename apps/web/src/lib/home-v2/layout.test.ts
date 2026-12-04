@@ -35,6 +35,13 @@ describe('resolveLayout', () => {
     expect(l.period).toEqual({ kind: '30d' });
   });
 
+  it('opens Quick actions and Run an assessment even when an older layout saved them collapsed (no control to reopen them)', () => {
+    const l = resolveLayout({ section_order: [], hidden: [], collapsed: ['quick', 'assess', 'pinned', 'upcoming'], period: '7d', period_from: null, period_to: null });
+    expect(l.collapsed).toEqual(['pinned', 'upcoming']);
+    // Hiding them in Edit Home still works.
+    expect(resolveLayout({ section_order: [], hidden: ['quick', 'assess'], collapsed: [], period: '7d', period_from: null, period_to: null }).hidden).toEqual(['quick', 'assess']);
+  });
+
   it('reads a custom period, and falls back to 7 days when it is broken', () => {
     const row: LayoutRow = { section_order: [], hidden: [], collapsed: [], period: 'custom', period_from: '2026-11-01', period_to: '2026-11-30' };
     expect(resolveLayout(row).period).toEqual({ kind: 'custom', from: '2026-11-01', to: '2026-11-30' });

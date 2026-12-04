@@ -155,3 +155,41 @@ test('internal: collapse a section and change the overview period (30 days, then
   await expect(page.getByRole('button', { name: 'Collapse Upcoming workouts' })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('button', { name: 'Period: 1 Nov – 30 Nov' })).toBeVisible();
 });
+
+test('internal: Quick actions and Run an assessment have no collapse control and open even if an older layout saved them collapsed; Pinned forms keeps its own', async ({ page }) => {
+  // A layout saved before 4 Dec 2026, when both could be collapsed.
+  const seeded = await admin
+    .from('coach_home_prefs')
+    .insert({ coach_id: coachId, workspace_id: workspaceId, section_order: [], hidden: [], collapsed: ['quick', 'assess'], period: '7d' });
+  if (seeded.error) throw seeded.error;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asInternal(page);
+  await signInAsCoach(page);
+  await openHome(page);
+
+  for (const name of ['Quick actions', 'Run an assessment']) {
+    await expect(page.getByRole('button', { name: `Collapse ${name}` })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `Show ${name}` })).toHaveCount(0);
+  }
+  await expect(page.locator('[data-home-section="quick"]')).not.toHaveAttribute('data-collapsed', '');
+  await expect(page.locator('[data-home-section="assess"]')).not.toHaveAttribute('data-collapsed', '');
+  await expect(page.getByTestId('run-hero-input')).toBeVisible();
+  await expect(page.getByTestId('run-hero')).toContainText('Movement · Imbalances · Exercise recommendations');
+
+  // The two quick actions share the whole row equally.
+  const quick = page.locator('[data-home-section="quick"]');
+  const row = await quick.boundingBox();
+  const add = await quick.getByRole('link', { name: 'Add client' }).boundingBox();
+  const workout = await quick.getByRole('link', { name: 'New workout' }).boundingBox();
+  if (!row || !add || !workout) throw new Error('quick actions not laid out');
+  expect(Math.abs(add.width - workout.width)).toBeLessThan(1);
+  expect(workout.x + workout.width).toBeGreaterThan(row.x + row.width - 1);
+
+  // Start is the filled copper button: pressing it with no name puts the cursor in the box. The hint is its description.
+  await page.getByTestId('run-hero-start').click();
+  await expect(page.getByTestId('run-hero-input')).toBeFocused();
+  await expect(page.getByTestId('run-hero-input')).toHaveAccessibleDescription(/Pick a client, or type a name for someone not in the app yet/);
+
+  // Pinned forms keeps its chevron.
+  await expect(page.locator('[data-home-section="pinned"]').getByRole('button', { name: 'Collapse Pinned forms' })).toHaveAttribute('aria-expanded', 'true');
+});

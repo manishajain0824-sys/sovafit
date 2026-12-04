@@ -26,7 +26,6 @@ import { HomeSkeleton } from '../home-skeleton';
 import { dayFormat, LiveCard, useGreeting, useMinute } from '../home-view';
 import { PinnedForms } from '../pinned-forms';
 import home from '../home.module.css';
-import { AnatomyArt } from './anatomy-art';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
 import { SectionCard } from './section-card';
@@ -328,26 +327,23 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       </SectionCard>
     ),
     quick: () => (
-      <SectionCard key="quick" sectionKey="quick" title="Quick actions" collapsed={collapsed('quick')} onToggle={toggle('quick')} bare wide>
+      // No collapse control (4 Dec 2026, head coach): the two buttons share the whole row.
+      <SectionCard key="quick" sectionKey="quick" title="Quick actions" collapsed={false} bare wide>
         <QuickActions />
       </SectionCard>
     ),
     assess: () => (
+      // No collapse control (4 Dec 2026, head coach): the card draws its own heading and is always open.
       <SectionCard
         key="assess"
         sectionKey="assess"
         title="Run an assessment"
-        collapsed={collapsed('assess')}
-        onToggle={toggle('assess')}
+        collapsed={false}
         bare
         wide
-        renderSelf={(chevron) => (
-          // The card draws its own heading; the chevron sits in its top-right corner.
-          <div className={styles.overlay}>
-            {data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} anatomy={<AnatomyArt />} /> : <RunHeroError />}
-            <span className={styles.overlayChevron}>{chevron}</span>
-          </div>
-        )}
+        renderSelf={() =>
+          data.hero ? <RunHero clients={data.hero.clients} library={data.hero.library} templates={data.hero.templates} copper /> : <RunHeroError />
+        }
       />
     ),
     overview: () => (

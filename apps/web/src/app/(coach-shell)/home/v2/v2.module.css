@@ -2,10 +2,18 @@
    via var(--ct-*), with the refresh's --ctx-* values and today's value as the fallback, so it reads right with the
    refresh off or on, in Light and in Dark. Shares the row, pill, chip and avatar styles of ../home.module.css. Every
    control is at least 44 px tall (--ct-tap-min). */
-.page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 1180px; min-width: 0; }
+.page { display: flex; flex-direction: column; gap: var(--ct-space-3); max-width: 1180px; min-width: 0; }
+@media (max-width: 599.98px) {
+  .page { gap: var(--ct-space-2-5); }
+}
 
 /* ---------- Header ---------- */
-.header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-3); }
+/* The date, then the greeting with the header's icons (the bell on a phone) beside its first line. The text block's
+   lines join this grid (display: contents) so the icons line up with the greeting, not the date. */
+.header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--ct-space-3); row-gap: var(--ct-space-1); align-items: start; }
+.header > :first-child { display: contents; }
+.header > :first-child > * { grid-column: 1; }
+.header > .headIcons { grid-column: 2; grid-row: 2; }
 .headIcons { display: flex; align-items: center; gap: var(--ct-space-2); }
 .iconButton {
   position: relative;
@@ -30,7 +38,10 @@
 }
 
 /* ---------- Grid: one column on a phone and iPad portrait, two from 1000 px (wide sections span both) ---------- */
-.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; }
+@media (max-width: 599.98px) {
+  .grid { gap: var(--ct-space-2-5); }
+}
 @media (min-width: 1000px) {
   .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .wide { grid-column: 1 / -1; }
@@ -40,14 +51,25 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--ct-space-3);
+  gap: var(--ct-space-2-5);
   min-width: 0;
-  padding: var(--ct-space-4);
+  padding: var(--ct-space-3-5) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
   box-shadow: var(--ctx-lift, none);
 }
+@media (max-width: 599.98px) {
+  .card { gap: var(--ct-space-2); padding: var(--ct-space-3) var(--ct-space-3-5); }
+}
+/* Pinned forms: a quiet wash of the copper card's colour (much fainter than Run an assessment, so that one leads). Its
+   words stay 4.5:1 or more at both ends, in every look (pinned-card-contrast.test.ts). */
+.card[data-home-section='pinned'] { background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%); }
+/* Phone: the last row's full-width Fill in sits as close to the card's bottom edge as the heading does to its top (the
+   kit row footer's own 12 px under it would double the card padding). Only when the list ends the card (no Show all). */
+.card[data-home-section='pinned'] [data-testid='pinned-forms'] > :last-child li:last-child > :last-child { padding-bottom: var(--ct-space-1); }
 .plain { min-width: 0; }
+/* The client search: the minimum tap height (the shared box is 48 px). */
+.plain[data-home-section='search'] input { height: var(--ct-tap-min); }
 .cardHead { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
 .cardTitle { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); min-width: 0; }
 .summary {
@@ -107,7 +129,7 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   align-items: center;
   justify-content: center;
   gap: var(--ct-space-2);
-  min-height: 52px;
+  min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
@@ -395,12 +417,8 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   cursor: pointer;
 }
 .doneButton:disabled { opacity: 0.6; cursor: default; }
-/* A block that draws its own heading (Run an assessment): the chevron in its top-right corner. */
+/* A block that draws its own heading (Run an assessment, Pinned forms). */
 .selfBody { min-width: 0; }
-.overlay { position: relative; min-width: 0; }
-.overlayChevron { position: absolute; top: var(--ct-space-2); right: var(--ct-space-2); z-index: 1; }
-.overlayChevron .chevron { background: transparent; box-shadow: none; color: var(--ct-on-photo); }
-.overlayChevron .chevron:hover { background: color-mix(in srgb, var(--ct-on-photo) 14%, transparent); color: var(--ct-on-photo); }
 
 /* ---------- Needs attention (12 px between chips, list and the rest, as on today's Home) ---------- */
 .attention { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
