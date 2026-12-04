@@ -155,6 +155,11 @@ test('a client already training another workout gets Watch live, not Log session
   const row = rowFor(page, last).filter({ hasText: 'Legs' });
   await expect(row.getByRole('link', { name: /^Watch live: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
   await expect(row.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
+  // The 7-day Schedule offers the same.
+  await page.goto('/schedule');
+  const scheduled = page.locator(`[data-schedule-day="${dayOffset(0)}"] li`).filter({ hasText: last });
+  await expect(scheduled.getByRole('link', { name: /^Watch live: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
+  await expect(scheduled.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
 });
 
 test('the coach logging another workout in person gets Continue to that session on today\'s row', async ({ page }) => {
@@ -169,6 +174,11 @@ test('the coach logging another workout in person gets Continue to that session 
   const row = rowFor(page, last).filter({ hasText: 'Legs' });
   await expect(row.getByRole('link', { name: /^Continue: / })).toHaveAttribute('href', `/clients/${clientId}/log/${yesterday}`);
   await expect(row.getByRole('link', { name: /^(Log session|Watch live): / })).toHaveCount(0);
+  // The 7-day Schedule offers the same.
+  await page.goto('/schedule');
+  const scheduled = page.locator(`[data-schedule-day="${dayOffset(0)}"] li`).filter({ hasText: last });
+  await expect(scheduled.getByRole('link', { name: /^Continue: / })).toHaveAttribute('href', `/clients/${clientId}/log/${yesterday}`);
+  await expect(scheduled.getByRole('link', { name: /^(Log session|Watch live): / })).toHaveCount(0);
 });
 
 test('each Upcoming row has at most one action, and today\'s row has exactly one', async ({ page }) => {

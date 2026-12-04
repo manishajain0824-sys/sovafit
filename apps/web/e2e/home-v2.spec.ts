@@ -1,29 +1,34 @@
 import { expect, test, type Page } from '@playwright/test';
-import { freshClient } from './assign-helpers';
-import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
+import { deleteCoach, freshClient, newCoachWithClient, signInAs } from './assign-helpers';
+import { serviceClient } from './helpers';
 
-// The redesigned Home (lib/home-v2.ts): every coach since HOME_V2_EVERYONE. The demo coach is not an internal account,
-// so these tests are what a coach outside the team sees. The layout is saved per coach in coach_home_prefs: each test
-// starts from no saved layout and checks that what it changed is still there after a reload.
+// The redesigned Home (lib/home-v2.ts): every coach since HOME_V2_EVERYONE. These tests use a coach of their own (not
+// an internal account), so what a coach outside the team sees: and their layout changes (collapsed or hidden sections)
+// never show up on the demo coach's Home in other tests running alongside. The layout is saved per coach in
+// coach_home_prefs: each test starts from no saved layout and checks that what it changed is still there after a reload.
 const admin = serviceClient();
+let coach: Awaited<ReturnType<typeof newCoachWithClient>>;
 let coachId: string;
 let workspaceId: string;
 
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  coachId = await userIdByEmail(COACH_EMAIL);
-  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
-  if (ws.error) throw ws.error;
-  workspaceId = ws.data.id;
+  coach = await newCoachWithClient(admin, 'HomeV2');
+  coachId = coach.coachId;
+  workspaceId = coach.workspaceId;
 });
+test.afterAll(async () => {
+  if (coach) await deleteCoach(admin, coach);
+});
+
+const signInAsCoach = (page: Page) => signInAs(page, coach.email);
 
 const clearLayout = async () => {
   const r = await admin.from('coach_home_prefs').delete().eq('coach_id', coachId).eq('workspace_id', workspaceId);
   if (r.error) throw r.error;
 };
 test.beforeEach(clearLayout);
-test.afterAll(clearLayout);
 
 /** The sections on screen, in order. */
 const sections = (page: Page) => page.locator('[data-home-section]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.homeSection));

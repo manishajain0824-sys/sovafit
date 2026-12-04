@@ -155,6 +155,9 @@ for (const { size, width, use } of SIZES) {
       await settled(page, [a, b]);
       await page.reload();
       await expect(cardNames(page)).toHaveText([a, b]);
+      // A reload keeps the scroll (down at Pinned forms; the loading placeholder is Home's full height); the audit
+      // looks at the first screen.
+      await page.evaluate(() => window.scrollTo(0, 0));
       await audit(page, size);
 
       // ⋯ › Unpin, then Undo puts it back where it was.

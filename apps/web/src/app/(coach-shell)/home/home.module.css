@@ -247,6 +247,9 @@
 .skeleton { border-radius: var(--ct-radius-card); background: var(--ct-card); }
 .skeletonTitle { height: 72px; max-width: 360px; }
 .skeletonList { height: 240px; }
+/* The redesigned Home's shape: search and quick actions (one tap height each), the assessment and overview cards. */
+.skeletonBar { height: var(--ct-tap-min); }
+.skeletonFeature { height: 150px; }
 @media (max-width: 700px) {
   .search { flex: 1 1 100%; }
 }

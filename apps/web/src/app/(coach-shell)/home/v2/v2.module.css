@@ -63,7 +63,12 @@
 }
 /* Pinned forms: a quiet wash of the copper card's colour (much fainter than Run an assessment, so that one leads). Its
    words stay 4.5:1 or more at both ends, in every look (pinned-card-contrast.test.ts). */
-.card[data-home-section='pinned'] { background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%); }
+/* The standard looks have no card lift, and in Light the wash's tinted corner is the page colour: a 1 px inside hairline
+   in the divider colour keeps the card's edge (as the Quick actions do). The refresh looks keep their own lift. */
+.card[data-home-section='pinned'] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%);
+  box-shadow: var(--ctx-lift, inset 0 0 0 1px var(--ct-divider));
+}
 /* Phone: the last row's full-width Fill in sits as close to the card's bottom edge as the heading does to its top (the
    kit row footer's own 12 px under it would double the card padding). Only when the list ends the card (no Show all). */
 .card[data-home-section='pinned'] [data-testid='pinned-forms'] > :last-child li:last-child > :last-child { padding-bottom: var(--ct-space-1); }
@@ -172,6 +177,13 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 }
 .tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
 .tileLabel { font-weight: var(--ct-weight-button); }
+.tileShort { display: none; }
+/* Phone: "Workout adherence" wraps and makes its row taller than the other, so it reads "Adherence" (its caption says
+   what is measured); the full label stays for screen readers. */
+@media (max-width: 599.98px) {
+  .tileLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tileShort { display: inline; }
+}
 /* Four across: one line each, so the tiles stay even. */
 @media (min-width: 900px) {
   .tileLabel { white-space: nowrap; }

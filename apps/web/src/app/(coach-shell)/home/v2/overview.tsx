@@ -139,7 +139,7 @@ export function OverviewTiles({ overview, period, failed, onRetry }: { overview:
   const pct = o ? adherencePercent(o) : null;
   const tiles = [
     { key: 'clients', label: 'Active clients', value: o ? String(o.activeClients) : '–', sub: o && o.pausedClients > 0 ? `${o.pausedClients} paused, not counted` : 'Current clients' },
-    { key: 'adherence', label: 'Workout adherence', value: pct === null ? '–' : `${pct}%`, sub: o ? `${o.doneWorkouts} of ${o.dueWorkouts} due ${o.dueWorkouts === 1 ? 'workout' : 'workouts'}` : '' },
+    { key: 'adherence', label: 'Workout adherence', short: 'Adherence', value: pct === null ? '–' : `${pct}%`, sub: o ? `${o.doneWorkouts} of ${o.dueWorkouts} due ${o.dueWorkouts === 1 ? 'workout' : 'workouts'}` : '' },
     { key: 'forms', label: 'Forms returned', value: o ? `${o.formsReturned}/${o.formsSent}` : '–', sub: `Sent ${inThese(period)}` },
     { key: 'prs', label: 'New PRs', value: o ? String(o.newPrs) : '–', sub: 'Lifts improved' },
   ] as const;
@@ -151,7 +151,19 @@ export function OverviewTiles({ overview, period, failed, onRetry }: { overview:
             {ICONS[t.key]}
             {t.value}
           </span>
-          <span className={styles.tileLabel}>{t.label}</span>
+          <span className={styles.tileLabel}>
+            {'short' in t ? (
+              <>
+                {/* Phones show the short label (so both tile rows are one line); screen readers always hear the full one. */}
+                <span className={styles.tileLong}>{t.label}</span>
+                <span className={styles.tileShort} aria-hidden="true">
+                  {t.short}
+                </span>
+              </>
+            ) : (
+              t.label
+            )}
+          </span>
           <span className={styles.tileSub}>{t.sub}</span>
         </div>
       ))}

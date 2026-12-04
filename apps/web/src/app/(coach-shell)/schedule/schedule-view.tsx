@@ -8,6 +8,7 @@ import { checkInput } from '@/lib/daily-check';
 import { todayAction } from '@/lib/home-actions';
 import { PageHeader } from '@/components/ui';
 import { loadHomeData, type HomeData } from '@/lib/coach-home';
+import { liveLogByClient, loadLiveLogs, type ClientLiveLog } from '@/lib/home-live';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { loadExerciseCounts, loadPausedIds } from '@/lib/home-v2/data';
 import { lastMinutesByWorkout, scheduleDays, scheduleHeading, UPCOMING_DAYS } from '@/lib/home-v2/upcoming';
@@ -17,7 +18,7 @@ import { ListSkeleton } from '../shell-skeleton';
 import home from '../home/home.module.css';
 import styles from './schedule.module.css';
 
-type Loaded = { data: HomeData; counts: Map<string, number>; paused: Set<string> };
+type Loaded = { data: HomeData; counts: Map<string, number>; paused: Set<string>; live: Map<string, ClientLiveLog> };
 
 /** The next 7 days of planned workouts, by day, read in the browser with the coach's own token. */
 export function ScheduleView() {
@@ -31,11 +32,16 @@ export function ScheduleView() {
     let active = true;
     // UTC's day, a day either side, covers any browser time zone (as Home reads it).
     const from = addDays(localToday('UTC'), -1);
-    Promise.all([loadHomeData(supabase, coach.workspaceId, localToday('UTC'), 30, { backDays: 0, aheadDays: UPCOMING_DAYS }), loadPausedIds(supabase, coach.workspaceId)])
-      .then(async ([data, paused]) => {
+    Promise.all([
+      loadHomeData(supabase, coach.workspaceId, localToday('UTC'), 30, { backDays: 0, aheadDays: UPCOMING_DAYS }),
+      loadPausedIds(supabase, coach.workspaceId),
+      // Workouts in progress: a client already training another workout gets Watch live / Continue, as on Home.
+      loadLiveLogs(supabase, coach.workspaceId),
+    ])
+      .then(async ([data, paused, liveLogs]) => {
         // Counts only for the days listed (today's UTC date less a day covers every time zone).
         const ids = data.workouts.filter((w) => w.scheduledOn >= from && !paused.has(w.clientId)).map((w) => w.id);
-        return { data, paused, counts: await loadExerciseCounts(supabase, ids).catch(() => new Map<string, number>()) };
+        return { data, paused, live: liveLogByClient(liveLogs), counts: await loadExerciseCounts(supabase, ids).catch(() => new Map<string, number>()) };
       })
       .then(
         (l) => active && setLoaded(l),
@@ -80,7 +86,7 @@ export function ScheduleView() {
             <ul className={styles.list}>
               {d.rows.map((r) => {
                 const todayRow = todayById.get(r.workoutId);
-                const action = todayRow ? todayAction(todayRow, coach.userId) : null;
+                const action = todayRow ? todayAction(todayRow, coach.userId, loaded.live.get(r.clientId)) : null;
                 return (
                 <li key={r.workoutId} className={styles.row}>
                   <Link href={`/clients/${r.clientId}/training`} className={styles.rowLink}>

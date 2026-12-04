@@ -34,6 +34,12 @@ describe.each(Object.entries(LOOKS))('Pinned forms card in %s', (_look, c) => {
 describe('the card CSS', () => {
   it('is the 12% wash, fainter than the Run an assessment card', () => {
     const css = readFileSync(join(__dirname, 'v2.module.css'), 'utf8');
-    expect(css).toContain(".card[data-home-section='pinned'] { background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%); }");
+    const rule = css.match(/\.card\[data-home-section='pinned'\] \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%);');
+  });
+  it('keeps its edge in the standard looks (a divider hairline; the refresh looks keep their own lift)', () => {
+    const css = readFileSync(join(__dirname, 'v2.module.css'), 'utf8');
+    const rule = css.match(/\.card\[data-home-section='pinned'\] \{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toContain('box-shadow: var(--ctx-lift, inset 0 0 0 1px var(--ct-divider));');
   });
 });
