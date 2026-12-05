@@ -192,7 +192,7 @@ export function HomeView({
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        {/* iPhone only: the bell, top right of the greeting (iPad and desktop have it in the menu). */}
+        {/* iPhone and iPad: the bell, top right of the greeting (desktop has it in the menu). */}
         <span className={styles.bellSlot}>
           <NotificationBell placement="phone" />
         </span>

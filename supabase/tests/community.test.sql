@@ -105,7 +105,8 @@ select throws_ok(format($$select public.create_community_post(%L, %L, 'x', null,
 -- Cards: the app sends only what to share; the database builds what is shown from its own records.
 select lives_ok(format($$select public.create_community_post(%L, %L, '', '{"kind":"sticker","stickerKey":"cat"}')$$,
   :'p3', :'comm_a'), 'a client shares a sticker they own');
-select is((select card from public.community_posts where id = :'p3'),
+-- The zoo book's fields; the earning workout's numbers (20261204100000) are covered in feed_sticker_card.test.sql.
+select is((select card - array['volumeKg', 'setCount', 'numbersFrom'] from public.community_posts where id = :'p3'),
   '{"kind":"sticker","stickerKey":"cat","shiny":false,"count":1}'::jsonb, 'the sticker card comes from the zoo book');
 select throws_ok(format($$select public.create_community_post(%L, %L, '', '{"kind":"sticker","stickerKey":"okapi"}')$$,
   gen_random_uuid(), :'comm_a'), '42501', null, 'a sticker they do not own is refused');

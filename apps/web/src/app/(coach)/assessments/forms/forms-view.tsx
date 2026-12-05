@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { filledStatus, formMinutes, formOutline, localDateOf, formatPlainDay, questionCount, smartFilter, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Chip, ErrorText, ListRow, PageHeader, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { CheckIcon, FormIcon, CopyIcon } from '@/components/forms/form-icons';
 import { AddToClientDialog } from '@/components/forms/add-to-client-dialog';
 import { initialsOf, type PickClient } from '@/components/forms/client-pick';
@@ -229,9 +230,13 @@ export function FormsView({
       <PageHeader
         title="Assessments"
         action={
-          <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => void create()} pending={busy} aria-label="New form" phSafe>
-            {phone ? '+ New' : '+ New form'}
-          </Button>
+          <>
+            {/* iPhone and iPad: the bell, as on the other Assessments tabs (desktop has it in the menu). */}
+            <NotificationBell placement="phone" />
+            <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => void create()} pending={busy} aria-label="New form" phSafe>
+              {phone ? '+ New' : '+ New form'}
+            </Button>
+          </>
         }
       />
       {tabs}

@@ -95,7 +95,7 @@ export function MessagesShell({
             <button type="button" className={styles.toggle} aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>
               Unread{unreadCount > 0 ? ` ${unreadCount}` : ''}
             </button>
-            {/* iPhone only: the bell, at the end of the title row (iPad and desktop have it in the menu). */}
+            {/* iPhone and iPad: the bell, at the end of the title row (desktop has it in the menu). */}
             <span className={styles.bellSlot}>
               <NotificationBell placement="phone" />
             </span>

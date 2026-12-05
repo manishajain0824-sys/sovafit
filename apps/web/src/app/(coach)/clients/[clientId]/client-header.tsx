@@ -12,6 +12,7 @@ import { initials } from '../avatar';
 import { RemoveClientDialog } from '../row-actions';
 import styles from './client-page.module.css';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const CLIENT_NAME_ID = 'client-name';
 
@@ -69,6 +70,10 @@ export function ClientHeader({
       </h1>
       {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
       <div className={styles.barActions}>
+        {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
+        <span className={styles.barBell}>
+          <NotificationBell placement="phone" />
+        </span>
         {past ? (
           <Link href={`/clients/${client.id}/training#message-history`} prefetch={false} className={styles.barIconButton} aria-label="Message history" title="Message history">
             <MessageIcon />

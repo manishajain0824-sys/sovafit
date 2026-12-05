@@ -75,14 +75,15 @@ export type CardTextPart = { text: string; bold?: boolean };
 
 /**
  * The comparison on a weight card: "The equivalent of a bull (≈ 1,900 lb) **almost 10 times**". `lead: 'you'`
- * starts it "You lifted …" (the Bull, whose card first says why it was earned). Empty without a total or a weight.
+ * starts it "You lifted …" (the Bull, whose card first says why it was earned); with `who` it names that person
+ * instead ("Luis lifted …", a shared card in the feed). Empty without a total or a weight.
  */
 export function equivalenceParts(
   totalKg: number,
   animalKg: number,
   name: string,
   unit: Units,
-  opts: { lead?: 'equivalent' | 'you' } = {},
+  opts: { lead?: 'equivalent' | 'you'; who?: string } = {},
 ): { ratio: number; parts: CardTextPart[] } {
   if (!(totalKg > 0) || !(animalKg > 0)) return { ratio: 0, parts: [] };
   const ratio = totalKg / animalKg;
@@ -92,15 +93,16 @@ export function equivalenceParts(
   const animal = cardAnimalName(name);
   const a = `${article(animal)} ${animal} (≈ ${groupThousands(String(weight))} ${unit})`;
   const you = opts.lead === 'you';
+  const lifted = `${opts.who ?? 'You'} lifted`;
   switch (t.kind) {
     case 'part': {
       const amount = t.pct ? `${you ? 'about' : 'About'} ${t.pct}%` : `${you ? 'less' : 'Less'} than 10%`;
-      return { ratio, parts: [{ text: `${you ? 'You lifted ' : ''}${amount} of ${a}.` }] };
+      return { ratio, parts: [{ text: `${you ? `${lifted} ` : ''}${amount} of ${a}.` }] };
     }
     case 'whole':
-      return { ratio, parts: [{ text: you ? `You lifted ${a.replace(/^an? /, 'a whole ')}!` : `That’s ${a.replace(/^an? /, 'a whole ')}!` }] };
+      return { ratio, parts: [{ text: you ? `${lifted} ${a.replace(/^an? /, 'a whole ')}!` : `That’s ${a.replace(/^an? /, 'a whole ')}!` }] };
     case 'times':
-      return { ratio, parts: [{ text: `${you ? 'You lifted the' : 'The'} equivalent of ${a} ` }, { text: t.text, bold: true }] };
+      return { ratio, parts: [{ text: `${you ? `${lifted} the` : 'The'} equivalent of ${a} ` }, { text: t.text, bold: true }] };
   }
 }
 

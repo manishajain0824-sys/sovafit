@@ -151,7 +151,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         subtitle={invitedCount > 0 ? `${invitedCount} ${invitedCount === 1 ? 'invite' : 'invites'} waiting` : undefined}
         action={
           <>
-          {/* iPhone only: the bell, top right beside + Invite (iPad and desktop have it in the menu). */}
+          {/* iPhone and iPad: the bell, top right beside + Invite (desktop has it in the menu). */}
           <NotificationBell placement="phone" />
           <InviteClientButton
             coachName={formatFullName({ firstName, lastName }) || 'Your coach'}

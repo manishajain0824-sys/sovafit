@@ -76,7 +76,7 @@ export function RimmedArt({ stickerKey, size, gold = false, onReady }: { sticker
 }
 
 /** The three motion lines beside the art (or gold stars on a shiny card). */
-function Sparks({ shiny, k, flip }: { shiny: boolean; k: number; flip?: boolean }) {
+export function Sparks({ shiny, k, flip }: { shiny: boolean; k: number; flip?: boolean }) {
   return (
     <Svg width={30 * k} height={50 * k} viewBox="0 0 30 50" style={flip ? styles.flip : undefined}>
       {shiny ? (
@@ -97,7 +97,7 @@ function Sparks({ shiny, k, flip }: { shiny: boolean; k: number; flip?: boolean 
 }
 
 /** The speech bubble top right ("NEW STICKER!", "×4", "LEGEND!"). Its words are read in the card's label. */
-function Badge({ lines, gold, k }: { lines: readonly string[]; gold: boolean; k: number }) {
+export function Badge({ lines, gold, k }: { lines: readonly string[]; gold: boolean; k: number }) {
   const two = lines.length > 1;
   const size = (two ? 14 : (lines[0]?.length ?? 0) > 8 ? 13.5 : 16) * k;
   return (
@@ -169,7 +169,7 @@ function CardSheen({ width, height }: { width: number; height: number }) {
   );
 }
 
-function InfoIcon({ k }: { k: number }) {
+export function InfoIcon({ k }: { k: number }) {
   return (
     <Svg width={26 * k} height={26 * k} viewBox="0 0 26 26">
       <Circle cx={13} cy={13} r={11.5} fill="none" stroke={C.ink} strokeWidth={2.2} />

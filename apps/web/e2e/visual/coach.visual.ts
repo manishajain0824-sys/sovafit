@@ -66,6 +66,10 @@ for (const screen of SCREENS) {
       await page.goto(screen.path(visualIds(), viewport));
       await expect(screen.ready(page, viewport)).toBeVisible();
       if (screen.act) await screen.act(page);
+      // The logger has no header bell: on iPad the rail's steps in (after a short wait), so the shot waits for it.
+      if (screen.name.startsWith('logger') && viewport.startsWith('ipad')) {
+        await expect(page.locator('[data-notification-bell="rail"]')).toBeVisible();
+      }
       await snap(page, screen.name, viewport);
     });
   }

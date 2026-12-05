@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceFromCookie, themeChrome, themeCookie } from './theme';
+import { COACH_VIEWPORT, appearanceFromCookie, themeChrome, themeCookie } from './theme';
 
 describe('coach site appearance', () => {
   it('starts dark when nothing is saved or the cookie is junk', () => {
@@ -20,5 +20,11 @@ describe('coach site appearance', () => {
     expect(themeChrome('dark')).toEqual({ colorScheme: 'dark', themeColor: '#171717' });
     expect(themeChrome('light')).toEqual({ colorScheme: 'light', themeColor: '#F3E9DE' });
     expect(themeChrome('system').colorScheme).toBe('light dark');
+  });
+
+  it('lets coach pages reach under the status bar, so the safe-area insets are real (iPad home-screen app)', () => {
+    expect(COACH_VIEWPORT).toEqual({ viewportFit: 'cover' });
+    // The chrome colours (root layout) say nothing about it: public pages keep Safari's own notch margins.
+    expect(themeChrome('dark')).not.toHaveProperty('viewportFit');
   });
 });
