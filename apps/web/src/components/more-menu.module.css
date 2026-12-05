@@ -67,6 +67,13 @@
 /* An item with its reason under it (Delete set · "An exercise keeps at least 1 set."). */
 .itemText { display: flex; flex-direction: column; gap: 2px; padding-block: var(--ct-space-2); white-space: normal; max-width: 16rem; }
 .itemHint { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
+/* A choice with an icon and a line saying what it does (the Clients list's Assign: Program / Workout): the label in
+   bold, the line on one row, the icons in one column. */
+.menu:has(.described) { border: 1px solid var(--ct-border); }
+.described { gap: var(--ct-space-3); padding-inline: var(--ct-space-3) var(--ct-space-4); }
+.described .itemText { max-width: none; }
+.described .itemText > span:first-child { font-weight: var(--ct-weight-section-heading); }
+.described .itemHint { white-space: nowrap; }
 /* Unavailable right now (aria-disabled): dimmed, still focusable, a tap does nothing. */
 .item[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 .item[aria-disabled='true']:hover { background: transparent; }
@@ -86,6 +93,8 @@
   }
   .sheetOnPhone .backdrop { display: block; position: fixed; inset: 0; z-index: 69; background: var(--ct-scrim); }
   .sheetOnPhone .item { justify-content: center; min-height: 52px; font-size: var(--ct-size-section-heading); }
+  .sheetOnPhone .described { justify-content: flex-start; font-size: var(--ct-size-body); }
+  .sheetOnPhone .described .itemHint { white-space: normal; }
   .sheetOnPhone .sheetTitle { display: block; padding: var(--ct-space-2) var(--ct-space-3) var(--ct-space-1); text-align: center; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); overflow-wrap: anywhere; }
 }
 /* With a reason, only the label dims: the reason stays readable. */

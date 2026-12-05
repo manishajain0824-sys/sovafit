@@ -4,7 +4,8 @@
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
   gap: var(--ct-space-4);
-  height: calc(100dvh - 72px);
+  /* Less the status bar in a home-screen app (the page's top padding grows by it; 0 elsewhere). */
+  height: calc(100dvh - 72px - env(safe-area-inset-top));
   min-height: 420px;
 }
 
@@ -261,13 +262,13 @@
 /* Short windows (a phone on its side, iPad with the keyboard up): the panes fit the window, so the reply box stays on
    screen. */
 @media (max-height: 499.98px) {
-  .shell { height: calc(100dvh - var(--ct-space-6) - var(--ct-space-4)); min-height: 260px; }
+  .shell { height: calc(100dvh - var(--ct-space-6) - var(--ct-space-4) - env(safe-area-inset-top)); min-height: 260px; }
 }
 
 /* iPhone: one screen at a time. The inbox is a plain list (no box around it) and the thread fills the screen edge to
    edge, with "‹ Messages" and a one-row reply box ([📎][message][Send]), as on iPad. The tab bar is hidden here. */
 @media (max-width: 599.98px) {
-  .shell { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 34px); min-height: 360px; }
+  .shell { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 34px - env(safe-area-inset-top)); min-height: 360px; }
   .shell[data-screen='list'] .threadPane { display: none; }
   .shell[data-screen='thread'] .inboxPane { display: none; }
   .shell[data-screen='list'] { height: auto; min-height: 0; }
@@ -285,9 +286,9 @@
 .errorPanel { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-3); margin: auto; max-width: 28rem; padding: var(--ct-space-6) var(--ct-space-4); }
 .errorText { margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-body); }
 
-/* The notification bell (iPhone only, at the end of the title row; iPad and desktop have it in the menu). */
+/* The notification bell (iPhone and iPad, at the end of the title row; desktop has it in the menu). */
 .bellSlot { display: none; }
-@media (max-width: 599.98px) {
+@media (max-width: 1199.98px) {
   .bellSlot { display: inline-flex; flex: none; }
   .filters:has(.bellSlot) .toggle { margin-left: auto; }
 }

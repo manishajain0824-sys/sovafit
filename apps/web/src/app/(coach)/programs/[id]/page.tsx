@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { programPageTitle } from '@/lib/page-titles';
 import { getProgram } from '@/lib/page-data';
 import { PageHeader } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { notFound } from 'next/navigation';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -75,7 +76,7 @@ export default async function ProgramPage({
       <PageHeader
         title={program.name}
         back={{ href: '/programs', label: 'Programs' }}
-        action={<AssignButton kind="program" id={program.id} name={program.name} />}
+        action={<><NotificationBell placement="phone" /><AssignButton kind="program" id={program.id} name={program.name} /></>}
         more={<ProgramMenu id={program.id} name={program.name} />}
         stackOnPhone
       />
