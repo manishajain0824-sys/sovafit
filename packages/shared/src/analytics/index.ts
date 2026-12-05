@@ -10,6 +10,7 @@ export {
   parseStack,
   sanitizeClientErrorProps,
   scrubErrorDetail,
+  serviceErrorDetail,
   scrubFrameFile,
 } from './client-error';
 export { errorSummary } from './error-summary';

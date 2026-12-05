@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { deviceSecret } from './device-secret';
 import { track } from './analytics/client';
 import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 import { pushDataOf } from './push-logic';
 import { supabase } from './supabase';
 import { parseBuild } from './update-gate';
@@ -16,7 +17,8 @@ export type PushPermission = 'granted' | 'denied' | 'undetermined';
 
 const warn = (what: string) => (e: unknown) => {
   console.warn(`[push] ${what}: ${e instanceof Error ? e.message : String(e)}`);
-  reportError('push', e, { step: what });
+  // No signal is not a bug.
+  if (!isNetworkFailure(e)) reportError('push', e, { step: what });
 };
 
 /** push_status goes out once per app session (registration health by build). */
@@ -88,15 +90,17 @@ async function register(token: string): Promise<void> {
     // The build number (CFBundleVersion), so the admin Overview can count people on a build below the minimum.
     ...(build !== null ? { p_app_build: build } : {}),
   });
-  if (error) throw new Error(registerErrorMessage(error, secret !== null));
+  // The code travels with the error: error tracking sends it (never the message, which can quote a row value).
+  if (error) throw Object.assign(new Error(registerErrorMessage(error, secret !== null)), { code: error.code });
   currentToken = clean;
 }
 
 /** Registers this iPhone for the signed-in user (moving the token from an earlier account on this phone). Only when allowed. */
 export async function registerDevice(): Promise<void> {
   if (Platform.OS !== 'ios') return;
+  let permission: PushPermission | undefined;
   try {
-    const permission = await osPermission();
+    permission = await osPermission();
     if (permission !== 'granted') return pushStatus(permission, false);
     // On iOS the device token is a hex string (typed any by expo-notifications).
     const data: unknown = (await Notifications.getDevicePushTokenAsync()).data;
@@ -104,7 +108,7 @@ export async function registerDevice(): Promise<void> {
     pushStatus(permission, currentToken !== null);
   } catch (e) {
     warn('register')(e);
-    pushStatus('granted', false);
+    pushStatus(permission ?? 'unknown', false);
   }
 }
 

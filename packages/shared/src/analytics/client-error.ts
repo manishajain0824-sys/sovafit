@@ -91,20 +91,40 @@ const DETAIL_MAX = 160;
 const EXTRA_KEY = /^[a-z][a-z0-9_]{0,23}$/;
 const EXTRA_MAX = 5;
 
+const FILE_EXT = 'heic|heif|jpe?g|png|webp|gif|mov|mp4|m4a|pdf|txt|csv|json|plist|js|jsx|ts|tsx|swift|bundle|sqlite|db';
+/** Opening quote must follow a boundary, so an apostrophe inside a word ("install's") is not a quote. */
+const QUOTED = [
+  /(^|[\s([:=,])'[^']*'/g,
+  /(^|[\s([:=,])"[^"]*"/g,
+  /(^|[\s([:=,])`[^`]*`/g,
+  /(^|[\s([:=,])[\u2018\u201C][^\u2019\u201D]*[\u2019\u201D]/g,
+];
+const SECRET_VALUE = /\b(\w*(?:token|secret|key|password|passwd|auth|authorization|code|signature|sig))(\s*[=:]\s*)[^\s,;&)]+/gi;
+const FILE_LIKE = new RegExp(`(?:[^\\s:,;()<>]+\\s+){0,6}[^\\s:,;()<>]*\\.(?:${FILE_EXT})\\b`, 'gi');
+
 /**
- * An error message made safe to send: first line only; emails, URLs (query strings included), JWTs, bearer tokens,
- * ids (UUIDs), long hex strings (device tokens), long token-like runs and long numbers are replaced; cut to 160
- * characters. A message can still hold a free-text name (nothing can catch that), so only area reports use it, and
- * only from code paths whose messages come from the system or our own server, never from what a person typed.
+ * An error message made safe to send: first line only. Every quoted string becomes <q> (database errors quote the
+ * offending value), anything path- or file-name-like becomes <path> (up to six words before a file extension, for names
+ * with spaces), the value after token/secret/key/password/auth/code/signature is masked, and emails, URLs, JWTs,
+ * bearer tokens, UUIDs, long hex strings, long token-like runs and long numbers are replaced; cut to 160 characters.
+ * Idempotent (the before-send guard runs it again). Messages from Supabase/PostgREST/storage errors are not sent at
+ * all: see serviceErrorDetail. A message can still hold free text nothing can recognise, so only area reports use
+ * this, and only for system errors, never for what a person typed.
  */
 export function scrubErrorDetail(message: unknown): string {
   if (typeof message !== 'string') return '';
-  const first = message.slice(0, 2000).split('\n')[0] ?? '';
-  return first
+  let out = message.slice(0, 2000).split('\n')[0] ?? '';
+  for (const quoted of QUOTED) out = out.replace(quoted, '$1<q>');
+  // An unterminated quote swallows the rest.
+  out = out.replace(/(^|[\s([:=,])['"`\u2018\u201C].*$/, '$1<q>');
+  return out
     .replace(/[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/[^\s)'"]*/g, '[url]')
     .replace(/eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*/g, '[token]')
     .replace(/bearer\s+[\w.~+/=-]+/gi, 'bearer [token]')
+    .replace(SECRET_VALUE, '$1$2<redacted>')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    .replace(FILE_LIKE, '<path>')
+    .replace(/[^\s]*[\\/][^\s]*/g, (m) => (m === '[url]' ? m : '<path>'))
     .replace(UUID, '[id]')
     .replace(/\b[0-9a-f]{16,}\b/gi, '[token]')
     .replace(/[A-Za-z0-9_\-+/=]{24,}/g, '[token]')
@@ -112,6 +132,29 @@ export function scrubErrorDetail(message: unknown): string {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, DETAIL_MAX);
+}
+
+/**
+ * For errors that come from a service (Supabase/PostgREST/storage: they have a `code` and/or an HTTP status) the
+ * message is never sent, it can quote a row value. Only the code, the status and a fixed category leave. Null when the
+ * error is not one of those.
+ */
+export function serviceErrorDetail(error: unknown): string | null {
+  if (!error || typeof error !== 'object') return null;
+  const e = error as { code?: unknown; status?: unknown; statusCode?: unknown };
+  const code = typeof e.code === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(e.code) ? e.code : '';
+  const rawStatus = e.status ?? e.statusCode;
+  const status = Number(rawStatus);
+  const http = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
+  if (!code && !http) return null;
+  let category = 'other';
+  if (http === 401 || http === 403 || code === '42501' || code === 'PGRST301') category = 'permission';
+  else if (http === 404 || code === 'PGRST116') category = 'not_found';
+  else if (http === 409 || code.startsWith('23')) category = 'conflict';
+  else if (http === 429) category = 'rate_limit';
+  else if (http >= 500) category = 'server';
+  else if (code.startsWith('22') || code.startsWith('PGRST1') || http === 400 || http === 422) category = 'invalid';
+  return `service ${code || 'nocode'} http ${http || 'none'} ${category}`;
 }
 
 function scrubExtra(extra: unknown): Record<string, string> | undefined {

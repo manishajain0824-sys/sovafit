@@ -104,4 +104,12 @@ describe('registerDevice: error tracking and push_status', () => {
     expect(h.track).toHaveBeenCalledWith('push_status', { permission: 'denied', registered: false, build: 0 });
     expect(h.rpc).not.toHaveBeenCalled();
   });
+
+  it('does not report a lost connection (offline is not a bug) but still records push_status', async () => {
+    h.secret = null;
+    h.rpc.mockResolvedValue({ error: { message: 'TypeError: Network request failed', code: '' } } as never);
+    await registerDevice();
+    expect(h.report).not.toHaveBeenCalled();
+    expect(h.track).toHaveBeenCalledWith('push_status', { permission: 'granted', registered: false, build: 0 });
+  });
 });

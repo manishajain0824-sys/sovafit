@@ -161,6 +161,22 @@ describe('reportError (areas)', () => {
     expect(JSON.stringify(props)).not.toMatch(/luca|example\.com/);
   });
 
+  it('sends a service error as code, status and category only, never its message', async () => {
+    reportError('push', Object.assign(new Error('invalid input syntax for type uuid: "Luca Rossi"'), { code: '22P02' }));
+    await settle();
+    const props = capture.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(props.detail).toBe('service 22P02 http none invalid');
+    expect(JSON.stringify(props)).not.toMatch(/Luca|Rossi/);
+  });
+
+  it('reports racing on first load all see the saved count', async () => {
+    storage.get.mockResolvedValue(JSON.stringify({ day: new Date().toISOString().slice(0, 10), count: DAILY_CAP - 1 }));
+    for (let i = 0; i < 4; i++) reportError('other', new Error(`race ${'y'.repeat(i)}`));
+    await settle();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(storage.get).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the same failure once per session', async () => {
     for (let i = 0; i < 4; i++) reportError('sync', new Error('boom'));
     await settle();

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import * as Updates from 'expo-updates';
-import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, type ClientErrorWhere } from '@caltracker/shared';
+import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, serviceErrorDetail, type ClientErrorWhere } from '@caltracker/shared';
 import { captureErrorEvent, currentScreen, flushAnalytics, usageSharingOff } from './analytics/client';
 import { otaProps } from './ota-updates';
 
@@ -36,6 +36,7 @@ export function resetErrorReporting(): void {
   areaLimiter = newAreaLimiter();
   seenThisSession.clear();
   daily = null;
+  loading = null;
   installed = false;
 }
 
@@ -43,18 +44,25 @@ const newAreaLimiter = () => new ErrorRateLimiter({ sameEveryMs: Number.MAX_SAFE
 let areaLimiter = newAreaLimiter();
 const seenThisSession = new Set<string>();
 let daily: { day: string; count: number } | null = null;
+let loading: Promise<{ day: string; count: number }> | null = null;
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function takeDailySlot(): Promise<boolean> {
-  if (!daily) {
+/** One shared load, so reports racing on first use all see the saved count. */
+function loadDaily(): Promise<{ day: string; count: number }> {
+  loading ??= (async () => {
     try {
       const raw = JSON.parse((await AsyncStorage.getItem(DAILY_KEY)) ?? 'null') as { day?: unknown; count?: unknown } | null;
-      daily = raw && typeof raw.day === 'string' && typeof raw.count === 'number' ? { day: raw.day, count: raw.count } : { day: today(), count: 0 };
+      return raw && typeof raw.day === 'string' && typeof raw.count === 'number' ? { day: raw.day, count: raw.count } : { day: today(), count: 0 };
     } catch {
-      daily = { day: today(), count: 0 };
+      return { day: today(), count: 0 };
     }
-  }
+  })();
+  return loading;
+}
+
+async function takeDailySlot(): Promise<boolean> {
+  daily ??= await loadDaily();
   if (daily.day !== today()) daily = { day: today(), count: 0 };
   if (daily.count >= DAILY_CAP) return false;
   daily.count += 1;
@@ -111,7 +119,7 @@ export function reportError(area: ErrorArea, error: unknown, extra?: Record<stri
       where: `app:${area}`,
       screen: currentScreen(),
       tags: errorTags(),
-      detail: typeof message === 'string' ? message : undefined,
+      detail: serviceErrorDetail(error) ?? (typeof message === 'string' ? message : undefined),
       extra,
     });
     if (!props) return;

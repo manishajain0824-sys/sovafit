@@ -7,6 +7,7 @@ import {
   sanitizeClientErrorProps,
   scrubErrorDetail,
   scrubFrameFile,
+  serviceErrorDetail,
 } from '../../src/analytics/client-error';
 import { beforeSend } from '../../src/analytics/before-send';
 
@@ -210,5 +211,47 @@ describe('scrubErrorDetail and area reports', () => {
     const again = sanitizeClientErrorProps({ ...area, detail: 'mail me a@b.co' });
     expect(again?.detail).toBe('mail me [email]');
     expect(sanitizeClientErrorProps({ ...crash, detail: 'smuggled' })?.detail).toBeUndefined();
+  });
+});
+
+describe('scrubErrorDetail: personal text', () => {
+  const cases: [string, RegExp][] = [
+    ['invalid input syntax for type uuid: "Luca Rossi"', /Luca|Rossi/],
+    ["invalid input syntax for type integer: 'my left knee hurts'", /knee/],
+    ['The file \u201CIMG_4821 Luca at gym.HEIC\u201D couldn\u2019t be opened.', /Luca|gym|IMG/],
+    ['Failed to read IMG_4821 Luca at gym.HEIC', /Luca|gym|IMG_4821/],
+    ['ENOENT /var/mobile/Containers/Data/Application/AAA/Documents/Luca Rossi/photo.jpg', /Luca|Containers/],
+    ['no valid \'aps-environment\' entitlement string found for application', /aps-environment/],
+    ['Failed to register for remote notifications: no token=abcd1234 sig=xyz', /abcd1234|xyz/],
+    ['HKErrorDomain Code=5 Authorization not determined for type HKQuantityTypeIdentifierBodyMass', /HKErrorDomain Code=5\b(?!.*<)/],
+    ['Network request failed for https://abc.supabase.co/storage/v1/object/sign/photos/u/p.webp?token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc123', /supabase|eyJ|photos/],
+    ['upload failed password=hunter2 apikey: sk_live_short', /hunter2|sk_live/],
+    ['unterminated "Luca Rossi at the gym', /Luca|gym/],
+  ];
+  for (const [msg, leak] of cases) {
+    it(`scrubs: ${msg.slice(0, 50)}`, () => {
+      const out = scrubErrorDetail(msg);
+      expect(out).not.toMatch(leak);
+      expect(scrubErrorDetail(out)).toBe(out); // idempotent: before-send runs it again
+    });
+  }
+
+  it('keeps useful words and apostrophes inside words', () => {
+    expect(scrubErrorDetail("this install's secret is not registered")).toBe("this install's secret is not registered");
+    expect(scrubErrorDetail('invalid input syntax for type uuid: "Luca Rossi"')).toBe('invalid input syntax for type uuid: <q>');
+  });
+});
+
+describe('serviceErrorDetail', () => {
+  it('sends only code, status and a fixed category, never the message', () => {
+    const e = { code: '22P02', message: 'invalid input syntax for type uuid: "Luca Rossi"' };
+    expect(serviceErrorDetail(e)).toBe('service 22P02 http none invalid');
+    expect(serviceErrorDetail(Object.assign(new Error('Luca'), { statusCode: '403' }))).toBe('service nocode http 403 permission');
+    expect(serviceErrorDetail({ code: '42501', message: 'x' })).toBe('service 42501 http none permission');
+  });
+  it('is null for ordinary errors', () => {
+    expect(serviceErrorDetail(new Error('boom'))).toBeNull();
+    expect(serviceErrorDetail({ code: '', message: 'Network request failed' })).toBeNull();
+    expect(serviceErrorDetail('x')).toBeNull();
   });
 });
