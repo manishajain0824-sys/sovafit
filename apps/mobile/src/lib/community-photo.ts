@@ -7,6 +7,8 @@ import { COMMUNITY_PHOTO_MAX_EDGE, COMMUNITY_THUMB_MAX_EDGE, fitLongEdge, type C
 
 export type PreparedPhoto = { id: string; fullUri: string; thumbUri: string; ext: CommunityPhotoExt; width: number; height: number };
 
+import { reportError } from './error-reporting';
+
 export class PhotoError extends Error {}
 
 async function render(uri: string, size: { width: number; height: number }, format: SaveFormat, compress: number) {
@@ -37,7 +39,8 @@ export async function preparePhoto(source: { uri: string; width: number; height:
       0.7,
     );
     return { id: randomUUID(), fullUri: full.uri, thumbUri: thumb.uri, ext: full.ext, ...size };
-  } catch {
+  } catch (e) {
+    reportError('photo', e, { step: 'prepare' });
     throw new PhotoError('Couldn’t prepare that photo. Please try another.');
   }
 }

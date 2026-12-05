@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
+vi.mock('./analytics/client', () => ({ track: vi.fn() }));
 
 // The permission answers per platform (the Android emulator check, 1 Dec 2026). iOS keeps its old mapping.
 const { platform, getPermissionsAsync, requestPermissionsAsync, setNotificationChannelAsync } = vi.hoisted(() => ({

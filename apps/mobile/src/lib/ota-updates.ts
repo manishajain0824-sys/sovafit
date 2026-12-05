@@ -2,6 +2,8 @@ import * as Updates from 'expo-updates';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { track } from './analytics/client';
+import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 import { otaAnalyticsProps, otaFailureKinds, shouldCheckOnForeground } from './ota-update-logic';
 
 // Over-the-air updates (docs/runbooks/ota-updates.md). expo-updates itself checks on every cold start, starts from
@@ -32,8 +34,9 @@ async function checkAndDownload(): Promise<void> {
     const result = await Updates.checkForUpdateAsync();
     // Downloaded now, used on the next cold start (never reloads under the person).
     if (result.isAvailable) await Updates.fetchUpdateAsync();
-  } catch {
+  } catch (e) {
     // Offline or the update server is down: useUpdates() reports it below; try again on a later foreground.
+    if (!isNetworkFailure(e)) reportError('ota', e, { step: 'foreground_check' });
   } finally {
     checking = false;
   }
@@ -46,10 +49,12 @@ export function useForegroundUpdateCheck(): void {
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     for (const kind of otaFailureKinds({ checkError })) track('ota_update_failed', { kind, ...otaProps() });
+    if (checkError && !isNetworkFailure(checkError)) reportError('ota', checkError, { step: 'check' });
   }, [checkError]);
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     for (const kind of otaFailureKinds({ downloadError })) track('ota_update_failed', { kind, ...otaProps() });
+    if (downloadError && !isNetworkFailure(downloadError)) reportError('ota', downloadError, { step: 'download' });
   }, [downloadError]);
 
   useEffect(() => {

@@ -8,6 +8,7 @@ Goal: you hear about a problem before a coach does. Everything here is on a free
 | Errors on the coach website (crashes, uncaught errors) | PostHog, Error tracking | Free: PostHog's free monthly exception allowance |
 | Server errors (server actions, page renders, route handlers, Edge Functions) | PostHog, Error tracking | Same |
 | iPhone app JavaScript errors and crash screens | PostHog, Error tracking | Same |
+| iPhone app failures on critical paths (push, Apple Health, sync, photos, auth, lock card, OTA): `reportError(area, error)` in `apps/mobile/src/lib/error-reporting.ts`, `where` = `app:<area>`, never any message text: error class, code/status, a fixed `error_kind` and a hash `fingerprint`; plus the `push_status` event (permission, registered, build) once per session | PostHog, Error tracking / Activity | Same; capped at once per failure per session and 20 a day per install |
 | Site or database down | GitHub issue labelled `outage` (GitHub emails you) + UptimeRobot email | Free |
 | Native iPhone crashes (outside JavaScript) | Not yet: see "Next native build" below | Free tier when added |
 
