@@ -820,7 +820,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .phoneEditorName .swapName { font-size: inherit; font-weight: inherit; }
 /* The column names stay on top while the sets scroll under them. */
 .phoneEditorBody .setColumns { position: sticky; top: calc(-1 * var(--ct-space-3-5)); z-index: 3; padding-block: var(--ct-space-1); background: var(--ct-bg); }
-.phoneEditorBar[hidden] { display: none; }
 .phoneEditorBody { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-3-5) var(--ct-space-3) var(--ct-space-6); overflow-y: auto; }
 .phoneExercise { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .phoneExercise + .phoneExercise { padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
@@ -912,6 +911,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 
 /* The phone editor's Done: the standard main button, as tall as + Set beside it. */
 .phoneDoneButton { flex: 1; min-height: 56px; }
+/* Keyboard open: Done alone, compact, on top of the keyboard (no home indicator to clear there). */
+.phoneEditorBar[data-keyboard] { padding: var(--ct-space-2) var(--ct-space-4); }
+.phoneEditorBar[data-keyboard] .phoneDoneButton { min-height: var(--ct-tap-min); }
 .emptyState { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; }
 
 /* A sheet that has Save in its own top bar on every size (a client's new workout): the top bar presses this one. */
