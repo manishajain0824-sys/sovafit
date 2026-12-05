@@ -37,6 +37,11 @@ import { numericInputProps } from '@/lib/numeric-keyboard';
 /** iPad: the docked full keyboard on its numbers page, not the floating number pad (lib/numeric-keyboard.ts). */
 const isPad = Platform.OS === 'ios' && Platform.isPad;
 
+/** A saved chip's check and its gap; CHECK_ROOM is what they add to the label's width. */
+const CHECK_SIZE = 14;
+const CHECK_GAP = 4;
+const CHECK_ROOM = CHECK_SIZE + CHECK_GAP;
+
 /** One metric the sheet can log (logChoices: the six built-in ones, then the custom tiles shown). */
 export type LogChoice = ReturnType<typeof logChoices>[number];
 
@@ -243,13 +248,17 @@ export function LogMetricSheet({
                         }}
                         style={({ pressed }) => [
                           styles.chip,
-                          { borderRadius: radius.pill, paddingHorizontal: space[4] },
+                          // A saved chip's check takes its room from the chip's own padding (same width): the chips
+                          // never move or wrap onto another row, which would push the date row under Save (#184).
+                          done
+                            ? { borderRadius: radius.pill, paddingLeft: space[4] - CHECK_ROOM / 2 - 1, paddingRight: space[4] - CHECK_ROOM / 2 + 1 }
+                            : { borderRadius: radius.pill, paddingHorizontal: space[4] },
                           on ? styles.chipOn : styles.chipOff, hairline(),
                           pressed && styles.pressed,
                         ]}
                       >
-                        <View style={[styles.row, { gap: space[1] }]}>
-                          {done ? <TickIcon size={14} color={on ? chipOnPageText : palette.text} /> : null}
+                        <View style={[styles.row, { gap: CHECK_GAP }]}>
+                          {done ? <TickIcon size={CHECK_SIZE} color={on ? chipOnPageText : palette.text} /> : null}
                           <Text style={[text('sectionHeading'), on && styles.onText]}>{label}</Text>
                         </View>
                       </Pressable>
