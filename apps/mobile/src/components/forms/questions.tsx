@@ -3,7 +3,8 @@
 // short text box and a number box. Follow-ups are indented with a rule on the left. Every tap is saved at once (the
 // screen hands it to the queue); typed text is saved a moment after typing stops and when the box loses focus.
 import { useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type KeyboardTypeOptions, type LayoutChangeEvent } from 'react-native';
+import { numericKeyboard } from '@/lib/numeric-keyboard';
 import {
   FORM_TEXT_ANSWER_MAX,
   OTHER_CHOICE,
@@ -93,7 +94,7 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
           testID={`number-${q.id}`}
           initial={answer?.n !== undefined ? String(answer.n) : ''}
           onTyping={setTyped}
-          keyboardType="decimal-pad"
+          keyboardType={numericKeyboard('decimal', Platform.OS === 'ios' && Platform.isPad)}
           placeholder={q.unit ? `Number (${q.unit})` : 'Number'}
           onSave={(t) => {
             const a = numberAnswer(t);
@@ -333,7 +334,7 @@ function TypedBox({
   onTyping?: (hasText: boolean) => void;
   testID: string;
   placeholder: string;
-  keyboardType?: 'decimal-pad';
+  keyboardType?: KeyboardTypeOptions;
   autoFocus?: boolean;
 }) {
   const { text, caret } = useTheme();
