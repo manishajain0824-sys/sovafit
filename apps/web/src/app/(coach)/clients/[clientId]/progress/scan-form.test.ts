@@ -5,6 +5,10 @@ const waist: CustomMetric = { id: '11111111-1111-1111-1111-111111111111', name: 
 const old: CustomMetric = { id: '22222222-2222-2222-2222-222222222222', name: 'Neck', kind: 'number', unit_label: '', min: 5, max: 30, decimals: 1, archived_at: '2026-01-01T00:00:00Z' };
 
 describe('scanFields', () => {
+  it('never lists a metric the client made (it lives on their Metrics only)', () => {
+    const calf: CustomMetric = { ...waist, id: '33333333-3333-3333-3333-333333333333', name: 'Calf', created_by_role: 'client' };
+    expect(scanFields([waist, calf], 'kg').map((f) => f.key)).not.toContain(`custom:${calf.id}`);
+  });
   it('lists the standard measures, then active custom ones, labelled with the coach units', () => {
     const f = scanFields([waist, old], 'lb');
     expect(f.map((x) => x.label)).toEqual([

@@ -55,7 +55,7 @@ export function RequiredMetricsSheet({
       .catch((e: unknown) => setError(failureCode(e, 'metric_layout_save_failed')));
   }
 
-  async function useForAll() {
+  async function applyToAll() {
     setAllBusy(true);
     setError(null);
     try {
@@ -133,7 +133,7 @@ export function RequiredMetricsSheet({
               <Button variant="secondary" size="compact" onClick={() => setConfirmAll(false)} disabled={allBusy}>
                 Cancel
               </Button>
-              <Button size="compact" onClick={() => void useForAll()} pending={allBusy}>
+              <Button size="compact" onClick={() => void applyToAll()} pending={allBusy}>
                 {allBusy ? 'Saving…' : 'Use for all clients'}
               </Button>
             </span>
