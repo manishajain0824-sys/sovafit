@@ -36,28 +36,75 @@ export const healthStatusLabel = (s: HealthStatus) => (s === 'fail' ? 'Fail' : s
 
 /** "12", "37%", "41% bad" for the value column. */
 export function healthValueText(c: HealthCheck): string {
-  if (c.value === null) return 'none';
+  if (c.value === null) return 'unknown';
   if (SIZE_KEYS.has(c.check_key)) return `${c.value}%`;
   if (c.check_key === 'push_bad_outcomes') return `${Math.round(c.value * 100)}% bad`;
   if (c.check_key === 'cron_jobs') return c.value === 0 ? 'all on time' : `${c.value} late`;
   return String(c.value);
 }
 
-/** Short extra line, only when something needs saying; never personal content. */
+/** Plain words for the scheduled jobs (pg_cron job names) shown when one is late. */
+const JOB_WORDS: Record<string, string> = {
+  'push-send': 'sending notifications',
+  'push-reminders': 'daily reminders',
+  'push-cleanup': 'notification clean-up',
+  'push-task-reminders': 'task reminders',
+  'award-catchup': 'badge catch-up',
+  'auto-finish-stale-logs': 'finishing forgotten workouts',
+  'privacy-retention': 'old-data clean-up',
+  'billing-expire-trials': 'ending trials',
+  'billing-trial-emails': 'trial emails',
+  'billing-rebalance': 'seat rebalancing',
+  'health-check': 'this daily health check',
+};
+
+export const jobWords = (name: string) => JOB_WORDS[name] ?? 'a background job';
+
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+
+/** Whole-number or one-decimal text for a count; no internal names. */
+const num = (n: number | null) => (n === null ? '0' : String(Math.round(n * 10) / 10));
+
+/**
+ * A line under a warning or failure: what it means and what to do next, in plain words. Never personal content or
+ * internal keys. Nothing for a healthy check.
+ */
 export function healthNote(c: HealthCheck): string | null {
   if (c.status === 'ok') return null;
   const d = c.detail;
-  if (c.check_key === 'cron_jobs') {
-    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
-    const names = [...list(d.stale), ...list(d.never_succeeded)];
-    return names.length ? names.join(', ') : null;
+  const fail = c.status === 'fail';
+  switch (c.check_key) {
+    case 'cron_jobs': {
+      const names = [...new Set([...list(d.stale), ...list(d.never_succeeded)].map(jobWords))];
+      const what = names.length ? names.join(', ') : 'a background job';
+      return `Not running on time: ${what}. Check the Supabase dashboard (Database, Cron) for errors, then press Run now.`;
+    }
+    case 'workout_revisions':
+      return `Highest save count ${String(d.max_revision)}. A phone may be stuck saving the same workout: ask that person to update the app and reopen it.`;
+    case 'push_devices_fresh':
+      return 'People are signing in but no phone has registered for notifications in 2 days. Check the notification sender and try a test notification.';
+    case 'push_bad_outcomes':
+      return `Usually ${Math.round((c.baseline ?? 0) * 100)}% fail. ${fail ? 'Almost every notification is failing: check the Apple push key in Supabase.' : 'Watch it for a day; if it stays high, check the Apple push key.'}`;
+    case 'app_build':
+      return 'Everyone recent is below the minimum build. Check the latest TestFlight build went out.';
+    case 'db_size':
+      return fail ? 'The database is nearly full. Delete old data or move to a paid plan before it stops accepting writes.' : 'The database is filling up. Plan to clear old data or upgrade.';
+    case 'storage_size':
+      return fail ? 'File storage is nearly full. Remove old files or upgrade before uploads stop.' : 'File storage is filling up. Plan to clear old files or upgrade.';
+    default:
+      return c.baseline !== null ? `Usually about ${num(c.baseline)} a day. Check whether the app or a feature is broken.` : null;
   }
-  if (c.check_key === 'workout_revisions') return `Highest revision ${String(d.max_revision)}`;
-  if (c.check_key === 'push_devices_fresh') return 'People signed in but no phone has checked in';
-  if (c.baseline !== null && !SIZE_KEYS.has(c.check_key)) {
-    return c.check_key === 'push_bad_outcomes' ? `Usually ${Math.round(c.baseline * 100)}%` : `Usually about ${c.baseline}`;
-  }
-  return null;
+}
+
+/** The pill: label and tone. An unknown build is neutral, not OK. */
+export function healthPill(c: HealthCheck): { label: string; tone: 'lime' | 'tape' | 'red' | 'grey' } {
+  if (c.check_key === 'app_build' && c.value === null && c.status === 'ok') return { label: 'Unknown', tone: 'grey' };
+  return { label: healthStatusLabel(c.status), tone: c.status === 'fail' ? 'red' : c.status === 'warn' ? 'tape' : 'lime' };
+}
+
+/** True when no notification-related check is failing or warning (feeds the Product health "all good" line). */
+export function notificationChecksOk(run: HealthRun | null): boolean {
+  return !(run?.checks ?? []).some((c) => (c.check_key.startsWith('push_') || c.check_key === 'cron_jobs') && c.status !== 'ok');
 }
 
 export type HealthSummary = { fail: number; warn: number; ok: number; banner: string | null };

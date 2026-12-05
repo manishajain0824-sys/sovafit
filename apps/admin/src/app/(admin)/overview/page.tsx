@@ -11,7 +11,7 @@ import { Pill } from '@/components/pill';
 import { TestToggle } from '@/components/test-toggle';
 import { requireAdmin } from '@/lib/admin';
 import { roleAtLeast } from '@/lib/roles';
-import { healthIsStale, type HealthRun } from '@/lib/health-checks';
+import { healthIsStale, notificationChecksOk, type HealthRun } from '@/lib/health-checks';
 import { fromJson, nameOr } from '@/lib/admin-data';
 import { coachHealth, coachWeekLabel } from '@/lib/coach-health';
 import { billingCounts, moneyLabel, paymentsSummary, planLabel, seatsLabel } from '@/lib/billing';
@@ -73,7 +73,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     return b ? `${seatsLabel(b)} · ${planLabel(b)}` : String(clients);
   };
   const health = productHealthItems(o.health, now, (iso) => agoLabel(iso, now));
-  const notificationsOk = !health.some((h) => h.tag === 'Not sending' || h.tag === 'Failed');
+  // Also reads the daily health checks, so this line can never say "all good" under a failing health check.
+  const notificationsOk = !health.some((h) => h.tag === 'Not sending' || h.tag === 'Failed') && notificationChecksOk(run);
   const g = o.growth;
   const u = o.usage;
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(now);
@@ -220,6 +221,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               </div>
             ))}
             {notificationsOk ? <div className={styles.healthOk}>Notifications and errors: all good</div> : null}
+            {!notificationsOk && health.length === 0 ? <div className={styles.healthOk}>A notification check needs attention: see Health above.</div> : null}
           </div>
         </Panel>
       </div>

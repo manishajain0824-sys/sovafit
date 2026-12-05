@@ -306,6 +306,8 @@ li.searchResult { cursor: pointer; }
 .statNote { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); }
 .healthList { display: flex; flex-direction: column; }
 .healthItem { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 2px solid var(--ct-border); }
+.healthItem > :first-child { flex: 0 0 58px; text-align: center; }
+.healthRun { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .healthText { display: flex; flex-direction: column; min-width: 0; }
 .healthMain { font-size: 15px; font-weight: 700; }
 .healthSub { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); }

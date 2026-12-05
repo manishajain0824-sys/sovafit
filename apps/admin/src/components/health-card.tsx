@@ -5,15 +5,13 @@ import styles from './admin.module.css';
 import {
   healthLabel,
   healthNote,
-  healthStatusLabel,
+  healthPill,
   healthValueText,
   sortChecks,
   summarizeHealth,
   type HealthRun,
 } from '@/lib/health-checks';
-import { runHealthCheck } from '@/app/(admin)/overview/actions';
-
-const TONE = { ok: 'lime', warn: 'tape', fail: 'red' } as const;
+import { HealthRunButton } from './health-run-button';
 
 /** Today's health checks (the daily pg_cron run), worst first, with a Run now button for admins who can write. */
 export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stale: boolean; canRun: boolean }) {
@@ -25,9 +23,10 @@ export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stal
         <div className={styles.healthList}>
           {sortChecks(run.checks).map((c) => {
             const note = healthNote(c);
+            const pill = healthPill(c);
             return (
               <div key={c.check_key} className={styles.healthItem}>
-                <Pill tone={TONE[c.status]}>{healthStatusLabel(c.status)}</Pill>
+                <Pill tone={pill.tone}>{pill.label}</Pill>
                 <span className={styles.healthText}>
                   <span className={styles.healthMain}>{healthLabel(c.check_key)}: {healthValueText(c)}</span>
                   {note ? <span className={styles.healthSub}>{note}</span> : null}
@@ -45,9 +44,7 @@ export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stal
           {stale && run?.run_at ? 'That is over 36 hours ago: the daily job may not be running.' : null}
         </p>
         {canRun ? (
-          <form action={runHealthCheck}>
-            <button type="submit" className={styles.linkButton}>Run now</button>
-          </form>
+        <HealthRunButton />
         ) : null}
       </div>
     </Panel>
