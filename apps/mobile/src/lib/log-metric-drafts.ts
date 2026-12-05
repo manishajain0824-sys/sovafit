@@ -66,3 +66,11 @@ export function savedLine(word: string, value: number, unit: string): string {
   const shown = String(Math.round(value * 100) / 100);
   return `Saved ${word} ${shown}${unit ? ` ${unit}` : ''}`;
 }
+
+/**
+ * Leaving this sheet for the InBody scan form ("InBody scan ›"): with typed values not saved yet it asks first
+ * ("Discard unsaved values?"), else it goes straight away. `typedBefore` is the sheet's own dirty state.
+ */
+export function inBodyScanStep(typedBefore: boolean): 'ask' | 'go' {
+  return typedBefore ? 'ask' : 'go';
+}
