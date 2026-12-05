@@ -3,7 +3,7 @@ import { borderWidth } from '@caltracker/design-tokens';
 import { Button } from '@/components/ui';
 import { SETTINGS_APP } from '@/lib/platform-copy';
 import { usePush } from '@/lib/use-push';
-import { palette } from '@/theme/theme';
+import { palette, tintCaption } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -27,7 +27,7 @@ export function NotificationsOffBanner({
   return (
     <View testID={testID} style={[styles.banner, { borderRadius: radius.button, padding: space[4], gap: space[2] }]}>
       <Text style={text('sectionHeading')}>{heading}</Text>
-      {caption ? <Text style={text('caption')}>{caption}</Text> : null}
+      {caption ? <Text style={[text('caption'), { color: tintCaption }]}>{caption}</Text> : null}
       <View style={styles.start}>
         <Button
           variant="secondary"
