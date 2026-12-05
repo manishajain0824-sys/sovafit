@@ -218,11 +218,11 @@ test('a calendar card\'s ⋯ menu stays clear of the stuck bar and of the toast'
   await page.goto(`/clients/${client.id}/training?view=2w&from=${today}`);
 
   // Today's card a little under the bar, with a bit less room below it than its menu needs and more above it if the
-  // bar were not there: the menu must not flip up under the bar.
+  // bar were not there: the menu must not flip up under the bar. (317: its menu has seven items, Swap… included.)
   const card = page.locator(`[data-date="${today}"]`).getByRole('listitem').filter({ hasText: near });
   await expect(card).toBeVisible();
   const box = (await card.boundingBox())!;
-  await page.evaluate((dy) => window.scrollBy(0, dy), box.y + box.height - 361);
+  await page.evaluate((dy) => window.scrollBy(0, dy), box.y + box.height - 317);
   await card.getByRole('button', { name: `Options for ${near}` }).click();
   await expectMenuWithin(page, `Options for ${near}`, await barBottom(page), 667);
   await page.keyboard.press('Escape');

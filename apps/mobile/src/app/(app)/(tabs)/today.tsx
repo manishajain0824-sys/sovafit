@@ -2,7 +2,10 @@ import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
+import { scanTaskFor } from '@/lib/inbody-scan-logic';
+import { useScanSaved } from '@/lib/use-scan-saved';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
@@ -10,7 +13,7 @@ import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-fl
 import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
-import { TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
+import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
@@ -65,6 +68,10 @@ export default function Today() {
   const [today, setToday] = useState<IsoDate>(() => localToday());
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
+  // "Scan saved" after an InBody scan task's scan, before the task leaves.
+  const scanSaved = useScanSaved(useCallback(() => void tasks.reload(), [tasks.reload]));
+  // An InBody scan task opens the scan form; saving the scan completes the task.
+  const [scanTask, setScanTask] = useState<ClientTask | null>(null);
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   // A form from the coach (board QN6): one tile at the top of Today until she sends it.
   const formTile = useFormTile(refreshKey);
@@ -425,6 +432,19 @@ export default function Today() {
 
   const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
 
+  // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
+  const tasksTile = tile ? (
+    <TasksTile
+      model={tile}
+      today={tasks.today}
+      coach={coachFirstName}
+      coachName={coach?.name ?? null}
+      coachAvatarUrl={coach?.avatarUrl ?? null}
+      onTick={tasks.tick}
+      onOpenScan={(t) => setScanTask(t)}
+    />
+  ) : null;
+
   return (
     <Screen
       inTabs
@@ -441,6 +461,8 @@ export default function Today() {
             undoTestID="swap-undo"
             undoLabel="Undo swap"
           />
+        ) : scanSaved.saved ? (
+          <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
         ) : toastTask ? (
           <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} />
         ) : undefined
@@ -505,6 +527,8 @@ export default function Today() {
               onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
             />
             <TodayTiles refreshKey={refreshKey} />
+            {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
+            {tasksTile}
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
@@ -603,16 +627,7 @@ export default function Today() {
         {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
-        {data?.kind === 'today' && tile ? (
-          <TasksTile
-            model={tile}
-            today={tasks.today}
-            coach={coachFirstName}
-            coachName={coach?.name ?? null}
-            coachAvatarUrl={coach?.avatarUrl ?? null}
-            onTick={tasks.tick}
-          />
-        ) : null}
+        {data?.kind === 'today' ? tasksTile : null}
 
         {/* The cards below load on their own, at the same time as today's workout, each from the phone's copy first.
             The notifications banner sits under the workout card, never above it (approved Main board). */}
@@ -634,6 +649,13 @@ export default function Today() {
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+      />
+
+      <InBodyScanSheet
+        visible={scanTask !== null}
+        task={scanTask ? scanTaskFor(scanTask, tasks.ticks, localToday()) : null}
+        onClose={() => setScanTask(null)}
+        onSaved={scanSaved.onSaved}
       />
     </Screen>
   );

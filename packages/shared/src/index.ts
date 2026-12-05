@@ -723,6 +723,8 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
+export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
+export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';
 export { ageLabel, latestUpdates, trackedCount, trainingSummary } from './coach-home/client-overview';
 export type { ClientUpdate, ClientUpdateKind, TrackedCount, TrainingSummary } from './coach-home/client-overview';
 export {

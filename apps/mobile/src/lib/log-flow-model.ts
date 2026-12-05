@@ -9,6 +9,7 @@
 import {
   addedLabel,
   isAddedExercise,
+  isBodyweightLoad,
   targetFieldsFor,
   countsWeightTimesReps,
   exerciseBadges,
@@ -1206,6 +1207,8 @@ export type MarkAllPlan = {
   tick: number;
   /** Open sets it leaves: no numbers to save yet (nothing typed, no coach target, no last time). */
   skip: number;
+  /** Of the skipped sets, how many have reps or time but wait for a weight (an added weight exercise): not "no numbers". */
+  waitingForWeight?: number;
   /**
    * Of the sets it ticks, weight-and-reps ones (shared countsWeightTimesReps) that get no weight (reps only: could be
    * bodyweight, so allowed).
@@ -1229,7 +1232,16 @@ export function markAllPlan(
     .flatMap((e) => e.sets)
     .filter((x) => wasOpen.has(x.id) && x.completedAt !== null && x.actualWeightKg === null).length;
   const tick = open(log) - open(done);
-  return { tick, skip: open(done), noWeight };
+  const waitingForWeight = exercises(done).reduce((sum, e) => {
+    const rows = prefillSets(e, last, progression);
+    const unit = progression ? weightUnitOf(progression.units) : undefined;
+    return sum + e.sets.filter((x) => {
+      if (x.completedAt !== null || !wasOpen.has(x.id)) return false;
+      const values = resolveSetValues(e, x.id, rows, unit);
+      return !isEmpty(values) && waitsForWeight(done, e, values);
+    }).length;
+  }, 0);
+  return { tick, skip: open(done), ...(waitingForWeight > 0 ? { waitingForWeight } : {}), noWeight };
 }
 
 /** "Tick 4 sets with these numbers?" and, when some get no weight or are left, says so. */
@@ -1237,8 +1249,13 @@ export function markAllQuestion(plan: MarkAllPlan): { title: string; message: st
   const title = `Tick ${plural(plan.tick, 'set')} with these numbers?`;
   const lines: string[] = [];
   if (plan.noWeight > 0) lines.push(`${plural(plan.noWeight, 'set')} ${plan.noWeight === 1 ? 'has' : 'have'} no weight.`);
-  if (plan.skip > 0) {
-    lines.push(`${plural(plan.skip, 'set')} ${plan.skip === 1 ? 'has' : 'have'} no numbers yet, so ${plan.skip === 1 ? 'it stays' : 'they stay'} unticked.`);
+  const waiting = plan.waitingForWeight ?? 0;
+  const bare = plan.skip - waiting;
+  if (bare > 0) {
+    lines.push(`${plural(bare, 'set')} ${bare === 1 ? 'has' : 'have'} no numbers yet, so ${bare === 1 ? 'it stays' : 'they stay'} unticked.`);
+  }
+  if (waiting > 0) {
+    lines.push(`${plural(waiting, 'set')} ${waiting === 1 ? 'needs' : 'need'} a weight, so ${waiting === 1 ? 'it stays' : 'they stay'} unticked.`);
   }
   return { title, message: lines.length > 0 ? lines.join(' ') : null };
 }
@@ -1276,7 +1293,8 @@ export function markAll(
  * reps with no weight that the client never gave (code review, #96).
  */
 export function waitsForWeight(log: WorkoutLogDoc, ex: LogExerciseDoc, values: SetValues): boolean {
-  return isAddedExercise(log, ex) && targetFieldsFor(ex.trackingType).includes('weight') && values.weightKg === null;
+  // A bodyweight (+LB) exercise's weight is optional: none means bodyweight alone, so it never waits.
+  return isAddedExercise(log, ex) && targetFieldsFor(ex.trackingType).includes('weight') && values.weightKg === null && !isBodyweightLoad(ex);
 }
 
 /** The sets an edit ticked: open in `before`, ticked in `after`. */
