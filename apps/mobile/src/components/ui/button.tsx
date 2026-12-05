@@ -85,10 +85,12 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
   const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
-  // Dark-theme refresh: a disabled copper button is the chip charcoal with a muted label (not a faded copper).
-  const darkOff = darkRefresh && off && variant !== 'secondary';
   const photoPill = onPhoto && variant === 'secondary';
-  const labelColor = darkOff ? colors.text2 : photoPill ? photoColors.text : face.label;
+  // Disabled (every variant, every theme): the muted sand/charcoal fill with the secondary-text label, no outline,
+  // no shadow, no press. Label on fill is 4.6 : 1 or more in Light, Dark and both refreshes (disabled-button.test.ts).
+  // A pill on a photo keeps its own look and fades.
+  const muted = off && !photoPill;
+  const labelColor = muted ? colors.text2 : photoPill ? photoColors.text : face.label;
 
   return (
     <Pressable
@@ -97,7 +99,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && !darkOff && styles.disabled]}
+      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && !muted && styles.disabled]}
     >
       {({ pressed }) => (
         <>
@@ -113,11 +115,11 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
                 borderRadius: radius.pill,
               },
               // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
-              variant === 'secondary' && !photoPill && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
+              variant === 'secondary' && !photoPill && !muted && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               photoPill && styles.photoPill,
-              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is charcoal.
+              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is muted (above).
               darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
-              darkOff && { backgroundColor: colors.fill },
+              muted && { backgroundColor: colors.fill },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
