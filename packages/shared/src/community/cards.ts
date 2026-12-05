@@ -136,13 +136,17 @@ export function cardText(card: CommunityCard, units: Units, posterName: string):
       const counts = `${plural(card.exerciseCount, 'exercise')} · ${plural(card.setCount, 'set')}`;
       const name = card.workoutName || 'Workout';
       const sentence = workoutCardSentence(card, units, posterName);
-      if (sentence) return { badge: null, title: sentence, lines: [name, counts], stickerKey: card.stickerKey, shiny: card.shiny };
+      // Why the sticker was earned, for stickers that are not about weight (same sentence as a sticker post).
+      const def = card.stickerKey ? STICKERS.find((s) => s.key === card.stickerKey) : undefined;
+      const why = def ? earnedSentence(def, who, units) : null;
+      if (sentence) return { badge: null, title: sentence, lines: why ? [name, counts, why] : [name, counts], stickerKey: card.stickerKey, shiny: card.shiny };
       // No volume stored with this card: the older style, without the weight.
       const lines = [counts];
       if (card.stickerKey && card.multiple) {
         const a = animalAmount(card.multiple, stickerName(card.stickerKey));
         lines.push(`${a.tiny ? '<' : '≈'} ${a.count} ${a.noun}`);
       }
+      if (why) lines.push(why);
       return { badge: 'Workout done', title: name, lines, stickerKey: card.stickerKey, shiny: card.shiny };
     }
     case 'pr': {

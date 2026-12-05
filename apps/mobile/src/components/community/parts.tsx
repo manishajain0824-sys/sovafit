@@ -73,11 +73,11 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
 /**
  * A shared sticker / workout / PR card, in the reader's own units: the sentence about the poster is the headline
  * ("Vera lifted 1,540 lb — about as much as 1 cow 🐄"), alone: a workout card shows only the sticker and it.
- * The sticker, when there is one, sits large on the left. A sticker post is the sticker card, feed size
- * (FeedStickerCard), unless it was posted before the card carried the numbers it needs: then this older card.
+ * The sticker, when there is one, sits large on the left. A sticker post, or a workout post with a sticker,
+ * is the sticker card, feed size (FeedStickerCard), unless it was posted before the card carried the numbers it needs: then this older card.
  */
 export function CardView({ card, units, authorName }: { card: CommunityCard; units: Units; authorName: string }) {
-  const sticker = card.kind === 'sticker' ? feedStickerCard(card, units, authorName) : null;
+  const sticker = feedStickerCard(card, units, authorName);
   return sticker ? <FeedStickerCard data={sticker} /> : <OlderCardView card={card} units={units} authorName={authorName} />;
 }
 

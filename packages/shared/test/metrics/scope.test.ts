@@ -31,9 +31,9 @@ describe('customMetricsForClient', () => {
 });
 
 describe('metricScopeChip', () => {
-  it('coach: "<Name> only" for a one-client metric, "Added by client" for a client-made one; client: "Added by you"', () => {
+  it('coach: "<Name> only" for a one-client metric, "Added by <Name>" for a client-made one; client: "Added by you"', () => {
     expect(metricScopeChip(def(forA1Coach), 'coach', 'Maya')).toBe('Maya only');
-    expect(metricScopeChip(def(forA1Own), 'coach', 'Maya')).toBe('Added by client');
+    expect(metricScopeChip(def(forA1Own), 'coach', 'Maya')).toBe('Added by Maya');
     expect(metricScopeChip(def(forA1Own), 'client', 'Maya')).toBe('Added by you');
     expect(metricScopeChip(def(forA1Coach), 'client', 'Maya')).toBeNull();
     expect(metricScopeChip(def(all), 'coach', 'Maya')).toBeNull();
