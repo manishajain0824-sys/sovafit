@@ -48,7 +48,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { dayCardColor, DONE_TEXT_EDGE, doneRowPhoto, elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
@@ -60,6 +60,8 @@ import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
 const HERO_RADIUS_LOCAL = 24;
+/** The done row's green ✓ circle (pt). */
+const DONE_TICK = 40;
 const STICKER = 44;
 
 /** The coach chat (the root of the coach stack: Back returns to Today; the Coach screen opens from its header). */
@@ -152,7 +154,7 @@ export function WorkoutCard({
 
   // Done: the card shrinks (TD4) and the next planned workout sits inside it.
   if (status?.kind === 'done') {
-    return <DoneRow workout={workout} logId={status.logId} durationS={status.durationS} onView={onView} upNext={upNext} />;
+    return <DoneRow workout={workout} logId={status.logId} durationS={status.durationS} onView={onView} upNext={upNext} photo={photoIn} />;
   }
 
   const going = status?.kind === 'in_progress';
@@ -251,6 +253,7 @@ function DoneRow({
   onView,
   upNext,
   withTime = false,
+  photo: photoIn = null,
 }: {
   /** The planned workout, or (an extra one) the log itself: its id is only for the test ids. */
   workout: Pick<WorkoutSummary, 'id' | 'name'>;
@@ -260,8 +263,16 @@ function DoneRow({
   upNext: UpNext | null;
   /** An extra workout: the time beside the sets ("3 of 3 sets · 40 min"), as on the Workouts card. */
   withTime?: boolean;
+  /** The workout's photo, the same one as on its Workouts card (workout-photos.ts); null: the plain card. */
+  photo?: WorkoutPhoto | null;
 }) {
-  const { text, space, lift, restyled } = useTheme();
+  const theme = useTheme();
+  const { text, space, lift, restyled } = theme;
+  const photo = useCardPhoto(photoIn);
+  // The words keep to the left DONE_TEXT_EDGE of the card, on the solid card colour (theme.ts, doneRowPhoto).
+  const [cardWidth, setCardWidth] = useState(0);
+  const textLeft = space[4.5] + DONE_TICK + space[3];
+  const textWidth = photo ? (cardWidth > 0 ? { maxWidth: Math.max(0, cardWidth * DONE_TEXT_EDGE - textLeft) } : styles.doneTextFallback) : null;
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
@@ -289,14 +300,26 @@ function DoneRow({
         styles.top,
         { padding: space[4.5], gap: space[3], minHeight: 64 },
         !upNext && [styles.quiet, styles.doneCard, lift('elevated')],
+        photo && !upNext && styles.clip,
         pressed && styles.pressed,
       ]}
+      onLayout={photo ? (e) => setCardWidth(e.nativeEvent.layout.width) : undefined}
     >
+      {photo ? (
+        <CardPhoto
+          photo={photo}
+          card={dayCardColor(theme, false)}
+          look={doneRowPhoto[theme.scheme]}
+          dark={theme.scheme === 'dark'}
+          veilHeight={0}
+          testID={`today-done-photo-${workout.id}`}
+        />
+      ) : null}
       <View style={styles.doneTick}>
         <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
-      <View style={styles.flex}>
-        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), restyled && styles.doneTitleRefresh]} numberOfLines={2}>{`${workout.name} done`}</Text>
+      <View style={[styles.flex, textWidth]}>
+        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), restyled && styles.doneTitleRefresh]} numberOfLines={photo ? 3 : 2}>{`${workout.name} done`}</Text>
         <Text style={[text('body'), styles.muted]}>{line}</Text>
         <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, { marginTop: space[2] }]}>
           View log ›
@@ -419,8 +442,11 @@ export function ExtraCard({
   extra,
   onResume,
   onView,
+  photo = null,
 }: {
   extra: ExtraLog;
+  /** Its photo once done, as on its Workouts card (workout-photos.ts, extraPhoto); null: the plain card. */
+  photo?: WorkoutPhoto | null;
   /** Carries on with it. */
   onResume: (logId: string) => void;
   /** Opens its summary. */
@@ -428,7 +454,7 @@ export function ExtraCard({
 }) {
   const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
   if (extra.status === 'completed') {
-    return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime />;
+    return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime photo={photo} />;
   }
   return (
     <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
@@ -798,12 +824,14 @@ const styles = StyleSheet.create({
   restText: { fontSize: 15.5, maxWidth: '72%' },
   moon: { position: 'absolute', right: 4, top: 2 },
   onSuccess: { color: palette.onSuccess },
-  doneTick: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
+  doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
   // The done card: the screen's key card, so it is the elevated (white in the light-theme refresh) one.
   quiet: { backgroundColor: elevatedFill },
   // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
   standard: { backgroundColor: tileFill },
   doneCard: { borderRadius: HERO_RADIUS_LOCAL },
+  // Before the card is measured: about DONE_TEXT_EDGE of a phone card (the text column starts 70 pt in).
+  doneTextFallback: { maxWidth: '56%' },
   clip: { overflow: 'hidden' },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {

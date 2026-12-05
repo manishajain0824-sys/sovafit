@@ -198,6 +198,21 @@ export const dayCardPhoto = {
  * fuller veil behind its larger, wider title. */
 export const heroCardPhoto: PhotoLook = { width: '60%', opacity: 1, fade: [[0, 1], [55.6, 1], [62.5, 0.6], [69.4, 0.2], [76.4, 0], [100, 0]], veil: 1 };
 
+/**
+ * Today's done row ("Knee strengthening done · 21 of 21 sets · View log ›"): a shorter card (about 90–160 pt), so its
+ * words keep to the solid card colour and the photo shows clear beside them. The text column ends at DONE_TEXT_EDGE of
+ * the card width (a long title wraps); the fade is opaque to there, then clear by 80%. The photo box is the right 45%:
+ * cover-fitted to the box's width it is cropped top and bottom about evenly, so its subject (about 60% across, 40%
+ * down) lands near 82% across, in the clear part. No veil: no word sits on the photo.
+ */
+const DONE_TEXT_EDGE_PCT = 62;
+export const DONE_TEXT_EDGE = DONE_TEXT_EDGE_PCT / 100;
+const DONE_FADE = [[0, 1], [DONE_TEXT_EDGE_PCT, 1], [68, 0.6], [74, 0.2], [80, 0], [100, 0]] as const;
+export const doneRowPhoto = {
+  dark: { width: '45%', opacity: 1, fade: DONE_FADE, veil: 0 },
+  light: { width: '45%', opacity: 0.9, fade: DONE_FADE, veil: 0 },
+} as const satisfies Record<'light' | 'dark', PhotoLook>;
+
 /** The colour under a Workouts day card's photo (the photo fades into it): the elevated fill while to do, the card colour once done. */
 export function dayCardColor(t: { scheme: 'light' | 'dark'; refresh: boolean; darkRefresh: boolean }, done: boolean): string {
   if (t.refresh) return done ? REFRESH_LIGHT.card : REFRESH_EXTRA.elevated;
