@@ -48,7 +48,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { dayCardColor, DONE_TEXT_EDGE, doneRowPhoto, elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { dayCardColor, DONE_TEXT_EDGE, DONE_TITLE_EDGE, doneRowPhoto, elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
@@ -269,10 +269,15 @@ function DoneRow({
   const theme = useTheme();
   const { text, space, lift, restyled } = theme;
   const photo = useCardPhoto(photoIn);
-  // The words keep to the left DONE_TEXT_EDGE of the card, on the solid card colour (theme.ts, doneRowPhoto).
+  // The sets line and View log keep to the left DONE_TEXT_EDGE of the card, on the solid card colour; the title runs on
+  // to DONE_TITLE_EDGE over the veil (theme.ts, doneRowPhoto). How far down the title reaches sizes the veil.
   const [cardWidth, setCardWidth] = useState(0);
+  const [titleBottom, setTitleBottom] = useState(0);
   const textLeft = space[4.5] + DONE_TICK + space[3];
-  const textWidth = photo ? (cardWidth > 0 ? { maxWidth: Math.max(0, cardWidth * DONE_TEXT_EDGE - textLeft) } : styles.doneTextFallback) : null;
+  const upTo = (edge: number, fallback: object) => (photo ? (cardWidth > 0 ? { maxWidth: Math.max(0, cardWidth * edge - textLeft) } : fallback) : null);
+  const textWidth = upTo(DONE_TEXT_EDGE, styles.doneTextFallback);
+  const titleWidth = upTo(DONE_TITLE_EDGE, styles.doneTitleFallback);
+  const cardColor = dayCardColor(theme, false);
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
@@ -308,20 +313,25 @@ function DoneRow({
       {photo ? (
         <CardPhoto
           photo={photo}
-          card={dayCardColor(theme, false)}
+          card={cardColor}
           look={doneRowPhoto[theme.scheme]}
           dark={theme.scheme === 'dark'}
-          veilHeight={0}
+          veilHeight={space[4.5] + titleBottom + 8}
           testID={`today-done-photo-${workout.id}`}
         />
       ) : null}
       <View style={styles.doneTick}>
         <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
-      <View style={[styles.flex, textWidth]}>
-        <Text testID={`done-${workout.id}`} style={[text('sectionHeading'), restyled && styles.doneTitleRefresh]} numberOfLines={photo ? 3 : 2}>{`${workout.name} done`}</Text>
-        <Text style={[text('body'), styles.muted]}>{line}</Text>
-        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, { marginTop: space[2] }]}>
+      <View style={styles.flex}>
+        <Text
+          testID={`done-${workout.id}`}
+          style={[text('sectionHeading'), restyled && styles.doneTitleRefresh, titleWidth, photo && photoTitleGlow(cardColor)]}
+          numberOfLines={photo ? 3 : 2}
+          onLayout={photo ? (e) => setTitleBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}
+        >{`${workout.name} done`}</Text>
+        <Text style={[text('body'), styles.muted, textWidth]}>{line}</Text>
+        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, textWidth, { marginTop: space[2] }]}>
           View log ›
         </Text>
       </View>
@@ -830,8 +840,9 @@ const styles = StyleSheet.create({
   // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
   standard: { backgroundColor: tileFill },
   doneCard: { borderRadius: HERO_RADIUS_LOCAL },
-  // Before the card is measured: about DONE_TEXT_EDGE of a phone card (the text column starts 70 pt in).
+  // Before the card is measured: about DONE_TEXT_EDGE and DONE_TITLE_EDGE of a phone card (the text column starts 70 pt in).
   doneTextFallback: { maxWidth: '56%' },
+  doneTitleFallback: { maxWidth: '72%' },
   clip: { overflow: 'hidden' },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {

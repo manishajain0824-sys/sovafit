@@ -1,5 +1,5 @@
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native';
-import type { WorkoutPhoto } from '@/lib/workout-photos';
+import { darkTone, type WorkoutPhoto } from '@/lib/workout-photos';
 import { photoFade, photoVeil, type PhotoLook } from '@/theme/theme';
 import { useReduceTransparencySetting } from './button';
 
@@ -21,7 +21,7 @@ export function useCardPhoto<T>(photo: T | null): T | null {
 /**
  * A workout photo across a card's right side: the photo, a card-wide fade into the card's colour (`card`, '#RRGGBB')
  * toward the text, and a soft veil behind the title block (theme.ts, PhotoLook). `dark`: the card is dark, so pale
- * photos are toned down (WorkoutPhoto.darkOpacity).
+ * photos are toned down (WorkoutPhoto.darkOpacity; on a compact card, compactDarkOpacity when set).
  * Decorative: hidden from VoiceOver, never catches taps, and gone with Reduce Transparency (the plain card).
  * The card itself clips it (overflow: 'hidden') and draws the content on top.
  */
@@ -43,7 +43,7 @@ export function CardPhoto({
 }) {
   const reduceTransparency = useReduceTransparencySetting();
   if (reduceTransparency !== false) return null;
-  const opacity = look.opacity * (dark ? photo.darkOpacity : 1);
+  const opacity = look.opacity * (dark ? darkTone(photo, look.compact) : 1);
   return (
     <View
       testID={testID}
