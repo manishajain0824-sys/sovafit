@@ -134,9 +134,9 @@ describe('every other sticker type', () => {
     expect(info(n)).toBe('For passing 2,204,622 lb lifted with Sovafit.');
   });
 
-  it('surprise drop: the total, no odds', () => {
+  it('surprise drop: what happened, no weight and no odds', () => {
     const c = workoutStickerCard({ type: 'drop', key: 'pink-river-dolphin' }, ctx(lb(9420)));
-    expect(c).toMatchObject({ badge: { lines: ['SURPRISE!'] }, head: 'You have lifted', pill: '9,420 lb' });
+    expect(c).toMatchObject({ badge: { lines: ['SURPRISE!'] }, head: 'You found', pill: 'a surprise visitor' });
     expect(info(c)).toBe('A surprise visitor. It turns up at random after a workout.');
   });
 
@@ -158,10 +158,10 @@ describe('every other sticker type', () => {
     expect(d).toMatchObject({ badge: { lines: ['LEGEND!'], gold: true }, gold: true, head: 'You have done', pill: '100 workouts' });
     expect(info(d)).toBe('A Legend, for 100 workouts.');
     const p = workoutStickerCard({ type: 'legend', key: 'phoenix' }, ctx(lb(11240)));
-    expect(p).toMatchObject({ head: 'You have lifted', pill: '11,240 lb' });
+    expect(p).toMatchObject({ head: 'You came back', pill: 'after 14 days off' });
     expect(info(p)).toBe('A Legend, for coming back after 14 or more days off.');
     expect(workoutStickerCard({ type: 'legend', key: 'selkie' }, ctx(1)).pill).toBe('6 weeks');
-    expect(workoutStickerCard({ type: 'legend', key: 'chimera' }, ctx(1))).toMatchObject({ head: 'You have set', pill: '3 personal bests' });
+    expect(workoutStickerCard({ type: 'legend', key: 'chimera' }, ctx(1))).toMatchObject({ head: 'You set', pill: '3 personal bests in one workout' });
     expect(info(workoutStickerCard({ type: 'legend', key: 'chimera' }, ctx(1)))).toBe('A Legend, for personal bests on 3 exercises in one workout.');
     expect(workoutStickerCard({ type: 'legend', key: 'kraken' }, ctx(1, 'kg'))).toMatchObject({ head: 'You have lifted in total', pill: '10,000,000+ kg' });
     expect(info(workoutStickerCard({ type: 'legend', key: 'unicorn' }, ctx(1)))).toBe('A Legend, found by luck.');
@@ -169,8 +169,8 @@ describe('every other sticker type', () => {
     expect(workoutStickerCard({ type: 'legend', key: 'pegasus' }, ctx(1)).title).toBe('Pegasus');
   });
 
-  it('a Legend with no weight on a workout total falls back to "Workout done"', () => {
-    expect(workoutStickerCard({ type: 'legend', key: 'unicorn' }, ctx(0)).pill).toBe('Workout done');
+  it('a Legend that is not about weight never mentions it, even with no weight at all', () => {
+    expect(workoutStickerCard({ type: 'legend', key: 'unicorn' }, ctx(0))).toMatchObject({ head: 'You found it', pill: 'by luck' });
   });
 
   it('an unknown key still makes a card', () => {
@@ -313,8 +313,8 @@ describe('feedStickerCard (a sticker post in the Community feed, approved mock-u
     expect(info(feedStickerCard(post('great-pyramid'), 'kg', 'Pat')!)).toBe('Week 12 of Pat’s journey. Next stop: the Eiffel Tower at week 16.');
     expect(info(feedStickerCard(post('oxpecker-and-rhino'), 'kg', 'Pat')!)).toBe('For a first workout logged with a coach.');
     expect(feedStickerCard(post('dragon'), 'kg', 'Pat')).toMatchObject({ badge: { lines: ['LEGEND!'], gold: true }, head: 'Pat has done' });
-    expect(feedStickerCard(post('pink-river-dolphin', { volumeKg: lb(9420) }), 'lb', 'Pat')).toMatchObject({ head: 'Pat lifted', pill: '9,420 lb' });
-    expect(feedStickerCard(post('phoenix', { volumeKg: 0 }), 'lb', 'Pat')).toMatchObject({ head: 'Pat did it', pill: 'Workout done' });
+    expect(feedStickerCard(post('pink-river-dolphin'), 'lb', 'Pat')).toMatchObject({ head: 'Pat found', pill: 'a surprise visitor' });
+    expect(feedStickerCard(post('phoenix'), 'lb', 'Pat')).toMatchObject({ head: 'Pat came back', pill: 'after 14 days off' });
   });
 
   it('a name ending in s: Luis’s; the composer’s own preview ("You") keeps the shipped words', () => {
@@ -329,8 +329,25 @@ describe('feedStickerCard (a sticker post in the Community feed, approved mock-u
     expect(feedStickerCard(post('giraffe'), 'lb', 'Pat')).toBeNull();
     expect(feedStickerCard(post('giraffe', { volumeKg: null, setCount: 4 }), 'lb', 'Pat')).toBeNull();
     expect(feedStickerCard(post('mouse', { volumeKg: 0 }), 'lb', 'Pat')).toBeNull();
-    expect(feedStickerCard(post('pink-river-dolphin'), 'lb', 'Pat')).toBeNull();
-    expect(feedStickerCard(post('phoenix'), 'lb', 'Pat')).toBeNull();
     expect(feedStickerCard(post('not-a-sticker', { volumeKg: 1, setCount: 1 }), 'lb', 'Pat')).toBeNull();
+  });
+});
+
+describe('feed cards say what earned a sticker that is not about weight', () => {
+  const post = (stickerKey: string) => ({ kind: 'sticker' as const, stickerKey, shiny: false, count: 1 });
+  const said = (key: string) => {
+    const c = feedStickerCard(post(key), 'lb', 'Luis Ortega')!;
+    return `${c.head} ${c.pill}`;
+  };
+  it('Chimera: Luis set 3 personal bests in one workout (no workout numbers needed)', () => {
+    expect(said('chimera')).toBe('Luis set 3 personal bests in one workout');
+  });
+  it('every other requirement kind, with no weight at all', () => {
+    expect(said('phoenix')).toBe('Luis came back after 14 days off');
+    expect(said('yeti')).toBe('Luis did 12 workouts in one winter');
+    expect(said('baku')).toBe('Luis did 10 workouts before 7 am');
+    expect(said('jackalope')).toBe('Luis did 10 workouts from 9 pm');
+    expect(said('mermaid')).toBe('Luis found it by luck');
+    expect(said('pink-river-dolphin')).toBe('Luis found a surprise visitor');
   });
 });

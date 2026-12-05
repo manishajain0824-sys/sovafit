@@ -26,7 +26,7 @@ const schemas = {
     actorId: Uuid,
     actorName: Name,
     postId: Uuid,
-    activity: z.enum(['reaction', 'comment']),
+    activity: z.enum(['reaction', 'comment', 'reply']),
     notificationId: Uuid,
   }),
   task_due: z.object({ actorName: Name, count: z.number().int().positive() }),

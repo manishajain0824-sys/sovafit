@@ -75,14 +75,14 @@ export async function setPinned(postId: string, pinned: boolean): Promise<Commun
   return done();
 }
 
-export async function addComment(postId: string, body: string): Promise<CommunityOutcome> {
+export async function addComment(postId: string, body: string, parentId?: string): Promise<CommunityOutcome> {
   await requireCoach();
-  if (!UUID.test(postId)) return fail('request_invalid', 'action:community.addComment');
+  if (!UUID.test(postId) || (parentId !== undefined && !UUID.test(parentId))) return fail('request_invalid', 'action:community.addComment');
   const parsed = CommentInput.safeParse(body);
   if (!parsed.success) return fail(codeForMessage(parsed.error.issues[0]?.message, 'field_format'), 'action:community.addComment');
   const supabase = await createServerSupabase();
   // author, community and workspace are filled in by the database (the generated Insert type still lists them).
-  const row = { post_id: postId, body: parsed.data } as Tables['community_comments']['Insert'];
+  const row = { post_id: postId, body: parsed.data, ...(parentId ? { parent_id: parentId } : {}) } as Tables['community_comments']['Insert'];
   const { error } = await supabase.from('community_comments').insert(row);
   if (error) return failFor(error, 'comment_save_failed', 'action:community.addComment');
   return done();
@@ -105,7 +105,12 @@ export async function deleteComment(commentId: string): Promise<CommunityOutcome
   if (!UUID.test(commentId)) return fail('request_invalid', 'action:community.deleteComment');
   const supabase = await createServerSupabase();
   const { error, count } = await supabase.from('community_comments').delete({ count: 'exact' }).eq('id', commentId);
-  if (error || count === 0) return fail('comment_delete_failed', 'action:community.deleteComment');
+  if (error) return fail('comment_delete_failed', 'action:community.deleteComment');
+  if (count === 0) {
+    // A comment with replies stays as a "Comment deleted" stub (no row is deleted): check that is what happened.
+    const { data } = await supabase.from('community_comments').select('deleted_at').eq('id', commentId).maybeSingle();
+    if (!data?.deleted_at) return fail('comment_delete_failed', 'action:community.deleteComment');
+  }
   return done();
 }
 

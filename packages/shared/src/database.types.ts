@@ -2254,8 +2254,11 @@ export type Database = {
           body: string
           community_id: string
           created_at: string
+          deleted_at: string | null
           edited_at: string | null
           id: string
+          mention_user_id: string | null
+          parent_id: string | null
           post_id: string
           workspace_id: string
         }
@@ -2264,8 +2267,11 @@ export type Database = {
           body: string
           community_id: string
           created_at?: string
+          deleted_at?: string | null
           edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id: string
           workspace_id: string
         }
@@ -2274,8 +2280,11 @@ export type Database = {
           body?: string
           community_id?: string
           created_at?: string
+          deleted_at?: string | null
           edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id?: string
           workspace_id?: string
         }
@@ -2299,6 +2308,27 @@ export type Database = {
             columns: ["community_id"]
             isOneToOne: false
             referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "community_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "community_comments"
             referencedColumns: ["id"]
           },
           {
