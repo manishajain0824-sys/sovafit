@@ -61,7 +61,7 @@ import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
 import { useSession } from './session';
-import { getTaskTracker } from './analytics/client';
+import { getFindTodayGate, getTaskTracker } from './analytics/client';
 import { countDoneSets } from './analytics/route-tasks';
 
 /** "Add missed sets" needs the server's copy once the finished log has uploaded. */
@@ -628,7 +628,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return ok;
   }, [end]);
   const discard = useCallback(async () => {
-    await end((l) => discardLog(l, nowIso()), 'discarded');
+    // Discarding is the workout's real give-up (a long background no longer counts as one).
+    if (await end((l) => discardLog(l, nowIso()), 'discarded')) getTaskTracker().abandon('log_workout');
   }, [end]);
   const start = useCallback((w: WorkoutDoc | Promise<WorkoutDoc>) => {
     // Timed from when the plan is in hand, as before (it used to be read before start was called).
@@ -736,6 +737,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return true;
   }, [setLog]);
   const heldByOther = log !== null && heldId === log.id;
+  // "Find today's workout" never starts while a workout is in progress; null until the saved workout is read.
+  const inProgress = ready ? log?.status === 'in_progress' : null;
+  useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
+  useEffect(() => () => getFindTodayGate().workout(null), []);
   const forgetFinished = useCallback(() => setFinished(null), []);
 
   const value = useMemo<ActiveLog>(
