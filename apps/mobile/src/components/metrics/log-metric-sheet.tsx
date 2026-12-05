@@ -92,7 +92,12 @@ export function LogMetricSheet({
   // short: the form scrolls down towards the value and the whole date row above the pinned Save (b11 review: the date
   // row was cut in half), but keeps the selected chip's row in view (useFormInView).
   const choiceKeys = choices.map((c) => c.key);
-  const form = useFormInView({ visible, keyboardPad, selected: key, showChips: !editing, keys: choiceKeys }, { edge: space[1], headingGap: space[2.5], margin: space[2] });
+  // The "Saved …" line makes the pinned footer taller: steer again then, so the date row stays whole above it.
+  const footerLines = drafts.confirmation ? 1 : 0;
+  const form = useFormInView(
+    { visible, keyboardPad, selected: key, showChips: !editing, keys: choiceKeys, footerLines },
+    { edge: space[1], headingGap: space[2.5], margin: space[2] },
+  );
 
   // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
   const choicesRef = useRef(choices);
@@ -295,14 +300,16 @@ export function LogMetricSheet({
           <View style={{ padding: space[4], gap: space[3] }}>
             <Divider edge="top" />
             {drafts.confirmation ? (
-              <View style={[styles.row, { gap: space[2] }]} testID="metric-saved" accessibilityLiveRegion="polite">
+              <View style={[styles.row, { gap: space[2] }]} accessibilityLiveRegion="polite">
                 <TickIcon size={16} color={palette.text} />
-                <Text style={[text('body'), styles.flex]}>{drafts.confirmation}</Text>
+                <Text style={[text('body'), styles.flex]} testID="metric-saved">
+                  {drafts.confirmation}
+                </Text>
               </View>
             ) : null}
             <View style={[styles.row, { gap: space[3] }]}>
               {drafts.saved.length > 0 && !editing ? (
-                <View style={styles.flex}>
+                <View style={styles.done}>
                   <Button testID="metric-done" variant="secondary" title="Done" onPress={close} />
                 </View>
               ) : null}
@@ -358,6 +365,8 @@ const styles = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },
+  // Done is short: Save keeps most of the row, so "Save muscle mass" stays on one line on an iPhone.
+  done: { width: 104 },
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: pressedOpacity },
@@ -370,7 +379,14 @@ const styles = StyleSheet.create({
  * nothing moves.
  */
 function useFormInView(
-  { visible, keyboardPad, selected, showChips, keys }: { visible: boolean; keyboardPad: number; selected: MetricTileKey; showChips: boolean; keys: readonly string[] },
+  {
+    visible,
+    keyboardPad,
+    selected,
+    showChips,
+    keys,
+    footerLines,
+  }: { visible: boolean; keyboardPad: number; selected: MetricTileKey; showChips: boolean; keys: readonly string[]; footerLines: number },
   { edge, headingGap, margin }: { edge: number; headingGap: number; margin: number },
 ) {
   const active = visible && keyboardPad > 0;
@@ -422,7 +438,7 @@ function useFormInView(
       clearTimeout(t);
       if (scroll) clearTimeout(scroll);
     };
-  }, [active, keyboardPad, selected, edge, headingGap, margin]);
+  }, [active, keyboardPad, selected, footerLines, edge, headingGap, margin]);
 
   const y = (e: LayoutChangeEvent) => e.nativeEvent.layout.y;
   return {

@@ -7,8 +7,8 @@ const start = (key: string, value?: string) => startDrafts<string>(key, value);
 
 describe('log metric drafts', () => {
   it('starts empty on the chosen metric', () => {
-    const d = start('muscle_mass_kg');
-    expect(d.key).toBe('muscle_mass_kg');
+    const d = start('smm_kg');
+    expect(d.key).toBe('smm_kg');
     expect(shownValue(d)).toBe('');
     expect(hasUnsaved(d)).toBe(false);
   });
@@ -18,16 +18,16 @@ describe('log metric drafts', () => {
   });
 
   it('never carries a typed value to another metric (head coach, 5 Dec 2026)', () => {
-    let d = typeValue(start('muscle_mass_kg'), '70.3');
+    let d = typeValue(start('smm_kg'), '70.3');
     d = selectMetric(d, 'vo2_max');
     expect(shownValue(d)).toBe('');
   });
 
   it('brings a metric its own value back on switching back', () => {
-    let d = typeValue(start('muscle_mass_kg'), '70.3');
+    let d = typeValue(start('smm_kg'), '70.3');
     d = selectMetric(d, 'vo2_max');
     d = typeValue(d, '50.4');
-    d = selectMetric(d, 'muscle_mass_kg');
+    d = selectMetric(d, 'smm_kg');
     expect(shownValue(d)).toBe('70.3');
     d = selectMetric(d, 'vo2_max');
     expect(shownValue(d)).toBe('50.4');
@@ -45,17 +45,17 @@ describe('log metric drafts', () => {
   });
 
   it('a save clears that metric only, checks its chip and shows the confirmation', () => {
-    let d = typeValue(start('muscle_mass_kg'), '70.3');
+    let d = typeValue(start('smm_kg'), '70.3');
     d = typeValue(selectMetric(d, 'vo2_max'), '50.4');
-    d = selectMetric(d, 'muscle_mass_kg');
-    d = markSaved(d, 'muscle_mass_kg', 'Saved muscle mass 70.3 lb');
+    d = selectMetric(d, 'smm_kg');
+    d = markSaved(d, 'smm_kg', 'Saved muscle mass 70.3 lb');
     expect(shownValue(d)).toBe('');
-    expect(d.saved).toEqual(['muscle_mass_kg']);
+    expect(d.saved).toEqual(['smm_kg']);
     expect(d.confirmation).toBe('Saved muscle mass 70.3 lb');
     expect(d.values).toEqual({ vo2_max: '50.4' });
     expect(hasUnsaved(d)).toBe(true);
     d = markSaved(selectMetric(d, 'vo2_max'), 'vo2_max', 'Saved VO2 max 50.4 mL/kg/min');
-    expect(d.saved).toEqual(['muscle_mass_kg', 'vo2_max']);
+    expect(d.saved).toEqual(['smm_kg', 'vo2_max']);
     expect(hasUnsaved(d)).toBe(false);
   });
 
