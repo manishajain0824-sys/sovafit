@@ -154,6 +154,8 @@ for (const m of MODES) {
       await page.goto(`/clients/${parv.id}/logs/${parvLog.id}`);
       await press(page.getByRole('button', { name: 'Take over' }));
       await expect(page.getByRole('button', { name: 'Finish session' })).toBeVisible();
+      // The logger opens in place (a move to another address mounted a second logger, which reset the screen).
+      await expect(page).toHaveURL(new RegExp(`/clients/${parv.id}/logs/${parvLog.id}$`));
       await expect(page.getByRole('tablist').getByRole('tab')).toHaveCount(2);
 
       const menuButton = page.getByRole('button', { name: /^Exercises · \d+ of 8/ });
@@ -171,7 +173,7 @@ for (const m of MODES) {
           await expect(list).toHaveCount(0);
           await expect(menuButton).toHaveAccessibleName(new RegExp(`^Exercises · ${r.at} of 8`));
           await expect(page.getByRole('heading', { level: 2, name: r.heading })).toBeVisible();
-          await expect(page.locator('h2:visible').first()).toHaveText(r.heading);
+          await expect(page.locator(`#pane-${parvLog.id} h2:visible`).first()).toHaveText(r.heading);
         }
       };
 
