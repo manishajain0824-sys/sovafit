@@ -77,6 +77,40 @@ export function TasksCard({
     });
   }
 
+  // The round tick in front of each row: one tap (or Space / Enter) marks the task done, and on a done row it marks it
+  // not done, the same as the ⋯ menu. It was a picture only, so coaches tapped it and nothing happened. While a save is
+  // in flight it ignores further taps, so a quick double tap can't mark it done and straight away open it again.
+  const tick = (s: TaskState) => {
+    const isDone = s.status === 'done';
+    const circle = (
+      <span className={cx(styles.tickCircle, isDone && styles.tickDone)} aria-hidden="true">
+        {isDone ? <CheckIcon /> : null}
+      </span>
+    );
+    if (readOnly) return <span className={styles.tick}>{circle}</span>;
+    const busy = busyId === s.task.id;
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={isDone}
+        aria-label={`Done: ${s.task.title}`}
+        aria-busy={busy || undefined}
+        disabled={s.status === 'upcoming'}
+        title={s.status === 'upcoming' ? 'Not started yet' : undefined}
+        className={cx(styles.tick, styles.tickButton)}
+        onClick={() => {
+          if (busyId) return;
+          markDone(s.task, !isDone);
+        }}
+        data-testid="task-tick"
+        data-ph-capture-attribute-label={isDone ? 'task_tick_undone' : 'task_tick_done'}
+      >
+        {circle}
+      </button>
+    );
+  };
+
   const menu = (s: TaskState) =>
     readOnly ? null : (
       <MoreMenu
@@ -120,7 +154,7 @@ export function TasksCard({
             const meta = taskMeta(s, today, 'coach');
             return (
               <li key={s.task.id} className={styles.row} data-testid="task-row" data-status={s.status}>
-                <span className={styles.tick} aria-hidden="true" />
+                {tick(s)}
                 <div className={styles.rowText}>
                   <span className={styles.title}>{s.task.title}</span>
                   {meta ? (
@@ -149,9 +183,7 @@ export function TasksCard({
           <ul id={doneId} className={styles.rows} hidden={!showDone} aria-label="Done tasks, newest first">
             {done.map((s) => (
               <li key={s.task.id} className={cx(styles.row, styles.rowDone)} data-testid="task-done-row">
-                <span className={cx(styles.tick, styles.tickDone)} aria-hidden="true">
-                  <CheckIcon />
-                </span>
+                {tick(s)}
                 <div className={styles.rowText}>
                   <span className={styles.title}>{s.task.title}</span>
                   <span className={styles.meta}>{taskDoneText(s.doneAt!, today, { withTime: true, ...(timeZone ? { timeZone } : {}) })}</span>

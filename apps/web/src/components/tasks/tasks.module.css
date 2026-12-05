@@ -17,17 +17,40 @@
   padding-block: var(--ct-space-2-5);
   border-top: 1px solid var(--ct-divider);
 }
+/* The tick is a 44px tap target; the 22px circle inside it sits where the old one did (negative margins). */
 .tick {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  margin: calc((22px - var(--ct-tap-min)) / 2 + 1px) calc((22px - var(--ct-tap-min)) / 2);
+}
+.tickButton {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tickButton:disabled { cursor: default; opacity: 0.5; }
+.tickButton[aria-busy='true'] { cursor: progress; }
+.tickButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
+.tickCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
   height: 22px;
-  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--ct-border-strong);
 }
+@media (hover: hover) { .tickButton:not(:disabled):hover .tickCircle:not(.tickDone) { box-shadow: inset 0 0 0 2px var(--ct-ink); } }
 .tickDone { background: var(--ct-success); color: var(--ct-on-success); box-shadow: none; }
 .rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .title { font-weight: 800; overflow-wrap: anywhere; }
