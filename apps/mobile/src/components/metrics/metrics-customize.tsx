@@ -33,7 +33,7 @@ import { useTheme } from '@/theme/use-theme';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 
-/** A padlock, beside "Required by <coach>". */
+/** A padlock, where a required row's switch would be. */
 function LockIcon({ size = 16 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
@@ -222,7 +222,6 @@ function CustomizeRow({
           <Text style={[text('sectionHeading'), !item.shown && styles.muted]}>{label}</Text>
           {note ? (
             <View style={[styles.row, { gap: space[1] }]}>
-              {item.required ? <LockIcon /> : null}
               <Text style={text('caption')} testID={`metrics-customize-note-${key}`}>
                 {item.shown || item.required ? note : `Hidden${note ? ` · ${note}` : ''}`}
               </Text>
@@ -283,7 +282,7 @@ function IconButton({ testID, label, disabled, onPress, children }: { testID: st
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.icon, disabled && styles.disabled, pressed && styles.pressed]}
     >
       {children}
     </Pressable>
@@ -300,4 +299,6 @@ const styles = StyleSheet.create({
   lockSlot: { width: 52 + 8 },
   switch: { minHeight: tapTarget.min, justifyContent: 'center', paddingLeft: 8 },
   pressed: { opacity: pressedOpacity },
+  // A first ↑ or last ↓: clearly out of use in both themes.
+  disabled: { opacity: 0.3 },
 });

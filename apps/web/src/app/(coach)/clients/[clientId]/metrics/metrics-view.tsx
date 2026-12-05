@@ -115,7 +115,7 @@ export function MetricsView({
           {readOnly ? null : (
             <span className={styles.headActions}>
               <Button variant="secondary" size="compact" onClick={() => setRequiring(true)} data-testid="required-metrics-open">
-                {`${client.firstName.trim() || 'Client'}’s metrics`}
+                Required metrics
               </Button>
               <Button variant="secondary" size="compact" onClick={() => setCustomizing(true)} phSafe>
                 Customize

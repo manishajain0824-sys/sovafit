@@ -354,14 +354,14 @@ test('the scan form lists only this client’s and all-client metrics', async ({
   }
 });
 
-test('Maya’s metrics: Required switches save for Maya only; Use for all clients copies them to Leo; a client-made metric is not listed', async ({ page }) => {
+test('Required metrics: switches save for Maya only; Use for all clients copies them to Leo; a client-made metric is not listed', async ({ page }) => {
   const s = await setup();
   try {
     await seedMetric(s, { name: 'Calf', clientId: s.maya, by: 'client' });
     await signInAs(page, s.email);
     await page.goto(`/clients/${s.maya}/metrics`);
     await page.getByTestId('required-metrics-open').click();
-    const dialog = page.getByRole('dialog', { name: 'Maya’s metrics' });
+    const dialog = page.getByRole('dialog', { name: 'Required metrics' });
     await expect(dialog).toBeVisible();
     // The six built-in metrics, never the one Maya made (she can delete it).
     await expect(dialog.getByTestId('required-metric-row')).toHaveCount(6);
@@ -376,6 +376,7 @@ test('Maya’s metrics: Required switches save for Maya only; Use for all client
     expect((await admin.from('client_metric_prefs').select('required').eq('client_id', s.leo).maybeSingle()).data).toBeNull();
 
     await dialog.getByRole('button', { name: 'Use for all clients…' }).click();
+    await expect(dialog.getByText('This replaces what is required for each client now.', { exact: false })).toBeVisible();
     await dialog.getByRole('button', { name: 'Use for all clients', exact: true }).click();
     await expect(dialog.getByTestId('required-metrics-status')).toHaveText('Required metrics set for 3 clients.');
     const leo = await admin.from('client_metric_prefs').select('required').eq('client_id', s.leo).maybeSingle();
@@ -383,7 +384,7 @@ test('Maya’s metrics: Required switches save for Maya only; Use for all client
 
     // After a reload the sheet opens again (?sheet=required-metrics) and the switch is still on.
     await page.reload();
-    await expect(page.getByRole('dialog', { name: 'Maya’s metrics' }).getByRole('switch', { name: 'Required: Weight' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('dialog', { name: 'Required metrics' }).getByRole('switch', { name: 'Required: Weight' })).toHaveAttribute('aria-checked', 'true');
   } finally {
     await teardown(s);
   }

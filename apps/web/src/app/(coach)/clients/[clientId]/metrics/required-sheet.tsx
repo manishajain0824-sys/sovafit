@@ -11,7 +11,7 @@ import { setClientRequiredMetrics, setRequiredMetricsForAll } from './actions';
 import styles from './metrics.module.css';
 
 /**
- * "Client's metrics" (owner, 5 Dec): which metrics this client must keep. A required metric always shows on their
+ * "Required metrics" (owner, 5 Dec): which metrics this client must keep. A required metric always shows on their
  * Metrics and in Log a metric, with a lock and "Required by <coach>": they can move it but not hide or delete it.
  * Everything else the client arranges themselves in the app (hide, reorder, add their own). One switch per metric (the
  * six built-in ones and the coach's metrics for all clients or for this client); each change saves at once. "Use for
@@ -74,7 +74,7 @@ export function RequiredMetricsSheet({
   return (
     <AdaptiveDialog
       historyId="required-metrics"
-      title={`${name}’s metrics`}
+      title="Required metrics"
       subtitle={`Required metrics always show for ${name}, who can move them but not hide or delete them. ${name} arranges the rest in the app.`}
       onClose={onClose}
       busy={allBusy}
@@ -85,7 +85,7 @@ export function RequiredMetricsSheet({
       }
     >
       <div className={pin.pinBody} data-testid="required-metrics-body">
-        <ul className={pin.pinList} aria-label={`${name}’s metrics`}>
+        <ul className={pin.pinList} aria-label={`Required metrics for ${name}`}>
           {list.map((d) => {
             const on = required.includes(d.key);
             const unit = d.kind === 'percent' ? '%' : metricUnit(d, units);
@@ -128,8 +128,8 @@ export function RequiredMetricsSheet({
           <div className={styles.requiredAll} role="group" aria-label="Use for all clients">
             <p className={styles.groupNote}>
               {required.length === 0
-                ? 'No metric will be required for any client. Each client keeps their own order and hidden metrics.'
-                : `Every client will have these ${required.length} required ${required.length === 1 ? 'metric' : 'metrics'} (a metric made for one client stays theirs only). Each client keeps their own order and hidden metrics.`}
+                ? 'No metric will be required for any client. This replaces what is required for each client now. Each client keeps their own order and hidden metrics.'
+                : `Every client will have these ${required.length} required ${required.length === 1 ? 'metric' : 'metrics'} (a metric made for one client stays theirs only). This replaces what is required for each client now. Each client keeps their own order and hidden metrics.`}
             </p>
             <span className={styles.requiredAllButtons}>
               <Button variant="secondary" size="compact" onClick={() => setConfirmAll(false)} disabled={allBusy}>

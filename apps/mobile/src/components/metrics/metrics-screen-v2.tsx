@@ -153,6 +153,8 @@ export function MetricsScreenV2() {
           title="Metrics"
           offline={metrics.status === 'offline' && entries !== null}
           right={
+            <View style={[styles.headerActions, { gap: space[3] }]}>
+            <TextButton testID="metric-customize-top" title="Customize" onPress={() => router.push('/progress-detail/metrics-customize')} />
             <Pressable
               testID="metric-log-open"
               accessibilityRole="button"
@@ -162,6 +164,7 @@ export function MetricsScreenV2() {
             >
               <Text style={[text('sectionHeading'), styles.onCreate, restyled && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
+            </View>
           }
         />
 
@@ -477,6 +480,7 @@ function EntryAction({
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   baseline: { flexDirection: 'row', alignItems: 'baseline' },
