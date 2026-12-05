@@ -2,8 +2,8 @@
 --
 --  parent_id        the top-level comment a reply hangs under. Always a comment of the same post that has no parent
 --                   itself. Replying to a reply is allowed from the app: the trigger moves it under that reply's parent
---                   and records who was answered in mention_user_id (the words start with "@Name " as plain text, which
---                   the app shows in bold; the column is what the notification uses, so renames never matter).
+--                   and records who was answered in mention_user_id. The words are stored as typed; the apps show
+--                   "@Name" in front from the person's current name (nothing if the person is gone).
 --  deleted_at       a deleted comment that still has replies stays as a stub ("Comment deleted") so the replies keep
 --                   their place. Its words are replaced by '[deleted]' and its reactions and notifications are removed.
 --                   A comment without replies is deleted for real, exactly as before. When the last reply of a stub goes,
@@ -58,8 +58,13 @@ begin
       raise exception 'Can''t reply to a deleted comment' using errcode = '22023';
     end if;
     if par.parent_id is not null then
-      -- A reply to a reply goes under the same top-level comment and answers its author by name.
+      -- A reply to a reply goes under the same top-level comment and answers its author by name. The top-level comment's
+      -- author counts too: the reply is shown under it.
       new.parent_id := par.parent_id;
+      if (select auth.uid()) is not null and exists (
+        select 1 from public.community_comments t where t.id = par.parent_id and public.has_blocked(p.workspace_id, t.author_id)) then
+        raise exception 'Not allowed' using errcode = '42501';
+      end if;
       if par.author_id <> new.author_id then
         new.mention_user_id := par.author_id;
       end if;
@@ -96,6 +101,8 @@ create trigger community_comments_before_delete before delete on public.communit
 create function public.community_comment_after_delete_reply() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Lock the stub first: two last replies deleted together can't both see "the other one is still there".
+  perform 1 from public.community_comments c where c.id = old.parent_id and c.deleted_at is not null for update;
   delete from public.community_comments c
   where c.id = old.parent_id and c.deleted_at is not null
     and not exists (select 1 from public.community_comments r where r.parent_id = c.id);
@@ -202,5 +209,95 @@ begin
       interval '5 minutes');
   end if;
   return null;
+end;
+$$;
+
+-- 4. A deleted-comment stub can't be reacted to or reported ------------------------------------------------------------
+
+create or replace function public.community_reaction_before_insert() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.community_posts%rowtype;
+  v_post uuid;
+  v_comment_author uuid;
+  v_deleted timestamptz;
+begin
+  if new.comment_id is not null then
+    -- A comment reaction belongs to the comment's own post, whatever the insert said (none: treated as not found).
+    select c.post_id, c.author_id, c.deleted_at into v_post, v_comment_author, v_deleted from public.community_comments c where c.id = new.comment_id;
+    new.post_id := v_post;
+  end if;
+  select * into p from public.community_posts x where x.id = new.post_id;
+  -- Signed-in callers: no access and no target look the same, so nothing leaks. (The service role is trusted.)
+  if (select auth.uid()) is not null then
+    if not found
+      or v_deleted is not null
+      or not public.can_view_community(p.community_id)
+      or public.has_blocked(p.workspace_id, p.author_id)
+      or (v_comment_author is not null and public.has_blocked(p.workspace_id, v_comment_author)) then
+      raise exception 'Not allowed' using errcode = '42501';
+    end if;
+    new.user_id := (select auth.uid());
+  elsif not found then
+    raise exception 'Post not found' using errcode = '23503';
+  end if;
+  new.community_id := p.community_id;
+  new.workspace_id := p.workspace_id;
+  return new;
+end;
+$$;
+
+create or replace function public.report_community_content(
+  p_reason text, p_post_id uuid default null, p_comment_id uuid default null, p_note text default ''
+) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_me uuid := (select auth.uid());
+  v_kind text;
+  v_community uuid;
+  v_ws uuid;
+  v_author uuid;
+  v_body text;
+  v_post uuid;
+  v_images smallint := 0;
+  v_id uuid;
+begin
+  if (p_post_id is null) = (p_comment_id is null) then
+    raise exception 'Report a post or a comment' using errcode = '22023';
+  end if;
+  if p_comment_id is not null then
+    v_kind := 'comment';
+    select c.community_id, c.workspace_id, c.author_id, c.body, c.post_id
+      into v_community, v_ws, v_author, v_body, v_post
+    from public.community_comments c where c.id = p_comment_id;
+  else
+    v_kind := 'post';
+    select p.community_id, p.workspace_id, p.author_id, p.body, p.id, p.image_count
+      into v_community, v_ws, v_author, v_body, v_post, v_images
+    from public.community_posts p where p.id = p_post_id;
+  end if;
+  if p_comment_id is not null and exists (select 1 from public.community_comments c where c.id = p_comment_id and c.deleted_at is not null) then
+    raise exception 'Not allowed' using errcode = '42501'; -- a deleted-comment stub has nothing to report
+  end if;
+  if v_me is null or v_community is null or not public.can_view_community(v_community) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if v_author = v_me then
+    raise exception 'You can''t report your own post' using errcode = '22023';
+  end if;
+
+  select r.id into v_id from public.community_reports r
+  where r.reporter_id = v_me and r.resolved_at is null and r.target_kind = v_kind
+    and r.post_id = v_post and r.comment_id is not distinct from p_comment_id;
+  if found then
+    return v_id;
+  end if;
+
+  insert into public.community_reports (workspace_id, community_id, reporter_id, target_kind, post_id, comment_id,
+    target_author_id, target_body, target_image_count, reason, note)
+  values (v_ws, v_community, v_me, v_kind, v_post, p_comment_id, v_author, coalesce(v_body, ''), coalesce(v_images, 0),
+    p_reason, btrim(coalesce(p_note, '')))
+  returning id into v_id;
+  return v_id;
 end;
 $$;

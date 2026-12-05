@@ -22,8 +22,6 @@ type Common = {
   now: number;
   postAuthorId: string;
   coaches: ReadonlySet<string>;
-  /** Who a comment's @mention names (by user id), for the bold "@Name". */
-  nameOf: (userId: string) => string | null;
   avatarOf: (path: string | null) => string | null;
   /** The comment being edited (ringed) and the comment being replied to (highlighted). */
   editingId: string | null;
@@ -101,7 +99,7 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
     );
   }
 
-  const mentionName = c.mentionUserId ? p.nameOf(c.mentionUserId) : null;
+  const mentionName = c.mentionName;
   const age = commentTimeLabel(postAge(c.createdAt, p.now), c.editedAt);
   const main = (
     <>

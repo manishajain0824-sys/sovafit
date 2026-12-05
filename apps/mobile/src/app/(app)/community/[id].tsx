@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { COMMENT_BODY_MAX, CommentInput, buildThreads, checkCommentEdit, commentCountLabel, countComments, isOnlyMention, replyTarget, withoutBlocked } from '@caltracker/shared';
+import { COMMENT_BODY_MAX, CommentInput, buildThreads, checkCommentEdit, commentCountLabel, countComments, withoutBlocked } from '@caltracker/shared';
 import { ThreadView } from '@/components/community/comment-thread';
 import { commentColors } from '@/theme/comment-colors';
 import { PostItem, openPostMenu, useContentMenu, type PostContext } from '@/components/community/post-item';
@@ -54,7 +54,7 @@ export default function PostScreen() {
   // The comment being edited (its words as they are now), and the new-comment words set aside while editing.
   const [editing, setEditing] = useState<{ id: string; original: string; aside: string } | null>(null);
   // The comment being answered (a reply goes under its top-level comment), and the words the reply starts with ("@Name ").
-  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; prefix: string } | null>(null);
+  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -93,7 +93,6 @@ export default function PostScreen() {
 
   const visibleComments = useMemo(() => withoutBlocked(comments, blocked), [comments, blocked]);
   const threads = useMemo(() => buildThreads(visibleComments), [visibleComments]);
-  const names = useMemo(() => new Map(visibleComments.map((c) => [c.authorId, c.authorName])), [visibleComments]);
   const posts = useMemo(() => (post ? [post] : []), [post]);
   const commentAvatars = useMemo(() => visibleComments.map((c) => c.authorAvatarPath), [visibleComments]);
   const media = usePostMedia(posts, commentAvatars);
@@ -134,15 +133,14 @@ export default function PostScreen() {
       setDraft(editing.aside);
       setEditing(null);
     }
-    const target = replyTarget({ id: c.id, parentId: c.parentId, authorId: c.authorId, authorName: c.authorName }, me);
     setError(null);
-    setReplyingTo({ id: c.id, name: c.authorName, prefix: target.prefix });
-    // Keep a half-written comment out of the reply: the box starts with the mention (or empty).
-    setDraft(target.prefix);
+    // The database files a reply to a reply under its top-level comment and records who was answered.
+    setReplyingTo({ id: c.id, name: c.authorName });
+    setDraft('');
     setTimeout(() => inputRef.current?.focus(), 50);
   };
   const stopReply = () => {
-    if (replyingTo && isOnlyMention(draft, replyingTo.prefix)) setDraft('');
+    setDraft('');
     setReplyingTo(null);
     setError(null);
   };
@@ -180,10 +178,6 @@ export default function PostScreen() {
       return;
     }
     const parsed = CommentInput.safeParse(draft);
-    if (replyingTo && isOnlyMention(draft, replyingTo.prefix)) {
-      setError({ code: 'comment_empty', text: 'Write something' });
-      return;
-    }
     if (!parsed.success) {
       setError({ code: 'comment_empty', text: parsed.error.issues[0]?.message });
       return;
@@ -317,7 +311,6 @@ export default function PostScreen() {
               now={now}
               postAuthorId={post.authorId}
               coaches={coaches}
-              nameOf={(uid) => names.get(uid) ?? null}
               avatarOf={media.avatarOf}
               editingId={editing?.id ?? null}
               replyingToId={replyingTo?.id ?? null}

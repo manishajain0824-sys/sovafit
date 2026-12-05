@@ -34,7 +34,7 @@ const SIGNED_URL_SECONDS = 60 * 60;
 
 export type CommunityInfo = { id: string; workspaceId: string; name: string };
 export type FeedImage = { id: string; path: string; thumbPath: string; width: number; height: number };
-export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; editedAt: string | null; parentId: string | null; mentionUserId: string | null; deletedAt: string | null; reactions: ReactionRow[] };
+export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; editedAt: string | null; parentId: string | null; mentionUserId: string | null; mentionName: string | null; deletedAt: string | null; reactions: ReactionRow[] };
 export type FeedPost = {
   id: string;
   authorId: string;
@@ -225,7 +225,7 @@ export async function loadPost(postId: string): Promise<FeedPost | null> {
 export async function loadComments(postId: string): Promise<FeedComment[]> {
   const { data, error } = await supabase
     .from('community_comments')
-    .select(`id, author_id, body, created_at, edited_at, parent_id, mention_user_id, deleted_at, author:community_profiles!community_comments_author_id_fkey(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
+    .select(`id, author_id, body, created_at, edited_at, parent_id, mention_user_id, deleted_at, author:community_profiles!community_comments_author_id_fkey(first_name, last_name, avatar_path), mention:community_profiles!community_comments_mention_user_id_fkey(first_name, last_name), reactions:community_reactions(${REACTION_SELECT})`)
     .eq('post_id', postId)
     .order('created_at', { ascending: true });
   if (error) fail(error, 'Couldn’t load the comments.');
@@ -239,6 +239,8 @@ export async function loadComments(postId: string): Promise<FeedComment[]> {
     editedAt: c.edited_at,
     parentId: c.parent_id,
     mentionUserId: c.mention_user_id,
+    // The mentioned person's name as it is now; nobody when they are gone.
+    mentionName: c.mention_user_id && c.mention ? memberName({ firstName: c.mention.first_name, lastName: c.mention.last_name }) : null,
     deletedAt: c.deleted_at,
     reactions: toReactionRows(c.reactions),
   }));

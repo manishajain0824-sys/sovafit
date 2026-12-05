@@ -784,11 +784,8 @@ export {
   buildThreads,
   clampLines,
   countComments,
-  isOnlyMention,
-  mentionPrefix,
   mentionRuns,
   replyCountLabel,
-  replyTarget,
   seeMoreRepliesLabel,
   tintIndex,
 } from './community/threads';

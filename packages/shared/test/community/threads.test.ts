@@ -4,11 +4,8 @@ import {
   buildThreads,
   clampLines,
   countComments,
-  isOnlyMention,
-  mentionPrefix,
   mentionRuns,
   replyCountLabel,
-  replyTarget,
   seeMoreRepliesLabel,
   tintIndex,
 } from '../../src';
@@ -47,29 +44,23 @@ describe('buildThreads', () => {
   });
 });
 
-describe('labels and replying', () => {
+describe('labels and mentions', () => {
   it('words', () => {
     expect(replyCountLabel(1)).toBe('1 reply');
     expect(replyCountLabel(3)).toBe('3 replies');
     expect(seeMoreRepliesLabel(1)).toBe('See 1 more reply');
     expect(seeMoreRepliesLabel(3)).toBe('See 3 more replies');
   });
-  it('a reply to a top-level comment has no mention; to someone else’s reply it starts with their name', () => {
-    expect(replyTarget({ id: 't', parentId: null, authorId: 'u1', authorName: 'Ann' }, 'me')).toEqual({ parentId: 't', prefix: '' });
-    expect(replyTarget({ id: 'r', parentId: 't', authorId: 'u1', authorName: 'Ann Lee' }, 'me')).toEqual({ parentId: 'r', prefix: '@Ann Lee ' });
-    expect(replyTarget({ id: 'r', parentId: 't', authorId: 'me', authorName: 'Me' }, 'me').prefix).toBe('');
-    expect(mentionPrefix(' Ann ')).toBe('@Ann ');
-    expect(isOnlyMention('@Ann ', '@Ann ')).toBe(true);
-    expect(isOnlyMention('@Ann hi', '@Ann ')).toBe(false);
-  });
-  it('shows a leading @Name in bold, only when it is the person named', () => {
-    expect(mentionRuns('@Dana Kowalczyk 140 for 3', 'Dana Kowalczyk')).toEqual([
+  it('shows the mention from the current name, in front of the stored words', () => {
+    expect(mentionRuns('140 for 3', 'Dana Kowalczyk')).toEqual([
       { text: '@Dana Kowalczyk', mention: true },
       { text: ' 140 for 3', mention: false },
     ]);
-    expect(mentionRuns('@Danaa hi', 'Dana')).toEqual([{ text: '@Danaa hi', mention: false }]);
+  });
+  it('shows no mention when nobody was named or the person is gone', () => {
     expect(mentionRuns('hi', null)).toEqual([{ text: 'hi', mention: false }]);
-    expect(mentionRuns('@Dana', 'Dana')).toEqual([{ text: '@Dana', mention: true }]);
+    expect(mentionRuns('hi', undefined)).toEqual([{ text: 'hi', mention: false }]);
+    expect(mentionRuns('hi', '  ')).toEqual([{ text: 'hi', mention: false }]);
   });
 });
 

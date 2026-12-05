@@ -49,25 +49,13 @@ export const replyCountLabel = (n: number): string => `${n} ${n === 1 ? 'reply' 
 /** "See 1 more reply", "See 3 more replies". */
 export const seeMoreRepliesLabel = (n: number): string => `See ${n} more ${n === 1 ? 'reply' : 'replies'}`;
 
-/** What a Reply tap sets up: the comment the reply is sent to (the database moves it under the top-level one) and the words to start with. */
-export function replyTarget(target: { id: string; parentId: string | null; authorId: string; authorName: string }, me: string): { parentId: string; prefix: string } {
-  // Answering someone else's reply starts with their name; answering a top-level comment, or yourself, does not.
-  return { parentId: target.id, prefix: target.parentId && target.authorId !== me ? mentionPrefix(target.authorName) : '' };
-}
-
-/** "@Dana Kowalczyk " */
-export const mentionPrefix = (name: string): string => `@${name.trim()} `;
-
-/** A reply that is only its @mention has nothing to say. */
-export const isOnlyMention = (draft: string, prefix: string): boolean => draft.trim() === prefix.trim();
-
-/** A comment's words as [text, isMention] runs: a leading "@Name" the reader can see is shown bold. */
+/**
+ * A comment's words as runs: "@Name" in front (bold) from the mentioned person's CURRENT name, then the words as stored.
+ * Without a name (nobody was named, or the person is gone) it is just the words.
+ */
 export function mentionRuns(body: string, mentionName: string | null | undefined): { text: string; mention: boolean }[] {
-  const lead = mentionName ? `@${mentionName.trim()}` : null;
-  if (lead && body.startsWith(lead) && (body.length === lead.length || /\s/.test(body[lead.length]!))) {
-    return [{ text: lead, mention: true }, ...(body.length > lead.length ? [{ text: body.slice(lead.length), mention: false }] : [])];
-  }
-  return [{ text: body, mention: false }];
+  const name = mentionName?.trim();
+  return name ? [{ text: `@${name}`, mention: true }, { text: ` ${body}`, mention: false }] : [{ text: body, mention: false }];
 }
 
 // ---- Clamping long comments ----------------------------------------------------------------------------------------

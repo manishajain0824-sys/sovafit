@@ -3,7 +3,7 @@
 import type { ErrorCode } from '@caltracker/shared';
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useRef, useState, useTransition } from 'react';
-import { COMMENT_BODY_MAX, buildThreads, canEditComment, cardText, checkCommentEdit, countComments, mentionPrefix, postAge, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
+import { COMMENT_BODY_MAX, buildThreads, canEditComment, cardText, checkCommentEdit, countComments, postAge, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { SharpPhoto } from '@/components/sharp-photo';
 import { StickerImg } from '@/components/sticker-img';
@@ -178,7 +178,7 @@ export function PostCard({
                 ) : (
                   <div className={styles.commentText}>
                     <p className={styles.commentBody}>
-                      <strong>{c.authorName}</strong> <LinkedText text={c.body} />
+                      <strong>{c.authorName}</strong> {c.mentionName ? <><strong>@{c.mentionName}</strong>{' '}</> : null}<LinkedText text={c.body} />
                     </p>
                     <p className={styles.caption}>
                       <time dateTime={c.createdAt}>{postAge(c.createdAt, now)}</time>
@@ -216,10 +216,9 @@ export function PostCard({
                   type="button"
                   className={styles.replyButton}
                   onClick={() => {
-                    // Answering a reply goes under the same comment and starts with their name.
-                    const prefix = c.parentId && c.authorId !== viewer.userId ? mentionPrefix(c.authorName) : '';
+                    // Answering a reply goes under the same comment (the database records who was answered).
                     setReplyingTo({ id: c.id, name: c.authorName });
-                    setComment(prefix);
+                    setComment('');
                     inputRef.current?.focus();
                   }}
                 >

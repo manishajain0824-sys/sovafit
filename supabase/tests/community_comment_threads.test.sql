@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(38);
 
 -- Comment threads (20261204300000_comment_threads.sql): one level of replies, the same insert path as comments,
 -- stubs for deleted comments with replies, and who is told about a reply.
@@ -55,7 +55,7 @@ select id as r1 from public.community_comments where body = 'Reply by Cy' \gset
 
 -- replying to a reply goes under the same top-level comment and names its author
 select tests.act_as(:'a4');
-insert into public.community_comments (post_id, body, parent_id) values (:'p1', '@Cy Three agreed', :'r1') returning id as r2 \gset
+insert into public.community_comments (post_id, body, parent_id) values (:'p1', 'agreed', :'r1') returning id as r2 \gset
 reset role;
 select is((select parent_id from public.community_comments where id = :'r2'), :'top1'::uuid, 'a reply to a reply is moved under the top-level comment (one level only)');
 select is((select mention_user_id from public.community_comments where id = :'r2'), :'a3'::uuid, 'and records who was answered');
@@ -107,6 +107,14 @@ select throws_ok(format($$insert into public.community_comments (post_id, body, 
 select is((select count(*)::int from public.community_comments where id = :'r1'), 0, 'and their replies are hidden from you');
 reset role;
 
+-- blocks reach the top-level author: Di blocks Ben (top1's author), so Di cannot reply to Cy's reply under Ben's comment
+select tests.act_as(:'a4');
+insert into public.community_blocks (workspace_id, blocked_id) values (:'ws_a', :'a2');
+select throws_ok(format($$insert into public.community_comments (post_id, body, parent_id) values (%L, 'Via a reply', %L)$$, :'p1', :'r1'),
+  '42501', null, 'a reply to a reply is refused when the top-level author is blocked');
+delete from public.community_blocks where blocker_id = :'a4';
+reset role;
+
 -- push: a reply queues one grouped activity push for the parent's author (Ann here), not the replier
 select is((select count(*)::int from public.push_outbox where user_id = :'a1' and data ->> 'activity' = 'reply'), 1, 'a reply queues a community push for its recipient');
 
@@ -134,6 +142,10 @@ select throws_ok(format($$insert into public.community_comments (post_id, body, 
   '22023', null, 'nobody replies to the stub itself');
 select tests.act_as(:'a2');
 select throws_ok(format($$select public.edit_community_comment(%L, 'Back from the dead')$$, :'top1'), '42501', null, 'a stub cannot be edited');
+reset role;
+select tests.act_as(:'a4');
+select throws_ok(format($$insert into public.community_reactions (comment_id, reaction) values (%L, 'fire')$$, :'top1'), '42501', null, 'a stub cannot be reacted to');
+select throws_ok(format($$select public.report_community_content('spam', null, %L)$$, :'top1'), '42501', null, 'a stub cannot be reported');
 reset role;
 
 -- deleting every reply removes the stub (a coach deletes: moderation uses the same path)
