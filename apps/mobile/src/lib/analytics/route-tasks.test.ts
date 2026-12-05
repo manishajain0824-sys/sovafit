@@ -108,7 +108,7 @@ describe('FindTodayGate (when find_todays_workout starts)', () => {
     expect(starts).toHaveLength(2); // the tracker ignores a start while the task is still open
   });
 
-  it('waits while signed out and unknown, then skips a sign-in screen', () => {
+  it('an open that lands on sign-in is used up: signing in and reaching Today does not start it', () => {
     const { gate, starts } = make();
     gate.opened();
     gate.screen('/sign-in');
