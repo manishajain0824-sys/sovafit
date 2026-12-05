@@ -227,12 +227,10 @@ describe('task kinds', () => {
     expect(validateTask({ ...base, kind: 'form' }, TODAY)).toMatchObject({ ok: false, field: 'kind' });
   });
 
-  it('an InBody scan task, or a to-do titled like one, opens the scan form', () => {
+  it('only an InBody scan task opens the scan form', () => {
     expect(taskOpensScan(task({ kind: 'inbody_scan', title: 'Monthly check-in' }))).toBe(true);
-    for (const title of ['InBody Scan', 'Do your inbody scan', 'In-Body scan please', 'in body']) {
-      expect(taskOpensScan(task({ title }))).toBe(true);
-    }
-    for (const title of ['Send me a photo of your fridge', 'Walk 8,000 steps', 'Bring your water bottle', 'Within bodyweight goals']) {
+    // The coach's Type decides, never the title: a to-do about an InBody appointment keeps its tick.
+    for (const title of ['InBody scan', 'Book your InBody appointment', 'Bring your InBody sheet Thursday']) {
       expect(taskOpensScan(task({ title }))).toBe(false);
     }
   });

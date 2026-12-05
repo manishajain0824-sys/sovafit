@@ -100,6 +100,48 @@ export function ScanTaskButton({ task, onPress, testID }: { task: ClientTask; on
 }
 
 /**
+ * An InBody scan task's two actions: the copper "Add scan" first, and under it a small "Mark done" for a client whose
+ * coach already typed the scan in (review 5 Dec: the client must never be stuck with a task they can't finish).
+ */
+export function ScanTaskActions({ task, onOpen, onDone, testID }: { task: ClientTask; onOpen: () => void; onDone: () => void; testID: string }) {
+  const { text, space } = useTheme();
+  return (
+    <View style={{ alignItems: 'center', gap: space[1] }}>
+      <ScanTaskButton testID={`${testID}-scan`} task={task} onPress={onOpen} />
+      <Pressable
+        testID={`${testID}-mark-done`}
+        onPress={onDone}
+        accessibilityRole="button"
+        accessibilityLabel={`Mark done without a scan: ${task.title}`}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        style={({ pressed }) => [styles.markDone, pressed && styles.pressed]}
+      >
+        <Text style={[text('caption'), styles.bold, styles.underline]}>Mark done</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** The note after an InBody scan saved from a task. */
+export const SCAN_SAVED_TEXT = 'Scan saved. Your coach can see it.';
+
+/**
+ * A short ink note in a screen's footer ("Scan saved"), with no action: it goes by itself.
+ */
+export function NoteBar({ message, testID }: { message: string; testID: string }) {
+  const { text, space, radius } = useTheme();
+  return (
+    <View
+      testID={testID}
+      accessibilityLiveRegion="polite"
+      style={[styles.row, styles.undoBar, { borderRadius: radius.card, paddingVertical: space[3], paddingHorizontal: space[4] }]}
+    >
+      <Text style={[text('body'), styles.flex, styles.onInk, styles.bold]}>{message}</Text>
+    </View>
+  );
+}
+
+/**
  * The Today tile (TK3): "From Luca", the most urgent open task with its meta line and the big tick, and "N more from
  * Luca ›". Tapping the tile (or the more line) opens Tasks from Luca. After a tick the next task slides in.
  */
@@ -158,7 +200,7 @@ export function TasksTile({
           </Animated.View>
         </Pressable>
         {scan ? (
-          <ScanTaskButton testID="today-tasks-scan" task={task} onPress={() => onOpenScan(task)} />
+          <ScanTaskActions testID="today-tasks" task={task} onOpen={() => onOpenScan(task)} onDone={() => onTick(task)} />
         ) : (
           <TaskTick testID="today-tasks-tick" task={task} done={false} onPress={() => onTick(task)} />
         )}
@@ -249,5 +291,7 @@ const styles = StyleSheet.create({
   onInk: { color: white },
   onPrimary: { color: palette.onPrimary },
   scanButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
+  markDone: { minHeight: 24, justifyContent: 'center' },
+  underline: { textDecorationLine: 'underline' },
   undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
 });

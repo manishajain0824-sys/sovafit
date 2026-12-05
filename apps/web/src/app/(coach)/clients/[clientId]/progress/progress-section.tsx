@@ -254,14 +254,17 @@ export function ProgressSection({
                               Edit
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              className={styles.linkButton}
+                            // A client's scan can't be edited: a new scan on the same date replaces it.
+                            <Button
+                              variant="secondary"
+                              size="compact"
+                              className={styles.nowrap}
+                              title="The client's scan can't be edited. Add a new one on the same date."
                               aria-label={`Add a new scan instead of the entry of ${when}`}
                               onClick={() => setEditing({ scan: null, presetDate: s.measuredOn })}
                             >
-                              Add a new scan instead
-                            </button>
+                              New scan
+                            </Button>
                           )}
                           <button
                             type="button"

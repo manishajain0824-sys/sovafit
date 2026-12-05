@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { formatShortDate, localToday, parseScanForm, scanFields, type BuiltInMetricKey, type IsoDate, type ScanField } from '@caltracker/shared';
@@ -12,7 +12,7 @@ import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/she
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
 import { ScanSaveError, fetchScanFields, saveMyScan } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
-import { fieldLabelParts, scanSections } from '@/lib/inbody-scan-logic';
+import { fieldLabelParts, fieldRows, scanSections } from '@/lib/inbody-scan-logic';
 import { stepWeightDate } from '@/lib/progress';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useSession } from '@/lib/session';
@@ -44,6 +44,9 @@ export function InBodyScanSheet({
   const units = useUnits();
   const today = localToday();
   const keyboardPad = useKeyboardPad(visible);
+  const window = useWindowDimensions();
+  // The form's inner width (the sheet is at most contentMaxWidth wide, less its side padding).
+  const formWidth = Math.min(window.width, contentMaxWidth) - 2 * space[4];
   const header = useScrolledUnder();
   const [enabled, setEnabled] = useState<BuiltInMetricKey[] | null>(null);
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -105,11 +108,12 @@ export function InBodyScanSheet({
     }
   }
 
-  const field = (f: ScanField) => {
+  // One box: its name above (bottom-aligned with its row neighbour's), the unit inside. Errors go under the row.
+  const box = (f: ScanField) => {
     const { name, unit } = fieldLabelParts(f.label);
     const error = errors[f.key];
     return (
-      <View key={f.key} style={{ gap: space[1] }}>
+      <View key={f.key} style={[styles.flex, styles.boxColumn, { gap: space[1] }]}>
         <Text style={text('sectionHeading')}>{name}</Text>
         <View style={[styles.field, error ? styles.fieldError : null, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
           <TextInput
@@ -133,14 +137,22 @@ export function InBodyScanSheet({
           />
           {unit ? <Text style={[text('body'), styles.muted]}>{unit}</Text> : null}
         </View>
-        {error ? (
-          <ErrorText testID={`scan-error-${f.key}`} code="metric_invalid">
-            {error}
-          </ErrorText>
-        ) : null}
       </View>
     );
   };
+  const rows = (list: readonly ScanField[]) =>
+    fieldRows(list, formWidth).map((row) => (
+      <View key={row.map((f) => f.key).join('+')} style={{ gap: space[1] }}>
+        <View style={[styles.pair, { gap: space[3] }]}>{row.map(box)}</View>
+        {row.map((f) =>
+          errors[f.key] ? (
+            <ErrorText key={f.key} testID={`scan-error-${f.key}`} code="metric_invalid">
+              {errors[f.key]}
+            </ErrorText>
+          ) : null,
+        )}
+      </View>
+    ));
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
@@ -173,7 +185,7 @@ export function InBodyScanSheet({
               </View>
             </View>
 
-            {main.map(field)}
+            {rows(main)}
 
             {segmental.length > 0 ? (
               <View style={{ gap: space[3] }}>
@@ -189,7 +201,7 @@ export function InBodyScanSheet({
                   </Text>
                   <ChevronIcon size={18} direction={segmentalOpen ? 'down' : 'right'} />
                 </Pressable>
-                {segmentalOpen ? segmental.map(field) : null}
+                {segmentalOpen ? rows(segmental) : null}
               </View>
             ) : null}
 
@@ -230,6 +242,10 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  // A row of boxes: each column stretches to the row's height and keeps its box at the bottom, so two boxes line up
+  // when one name wraps.
+  pair: { flexDirection: 'row', alignItems: 'stretch' },
+  boxColumn: { minWidth: 0, justifyContent: 'flex-end' },
   muted: { color: palette.text2 },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   fieldError: { borderColor: palette.danger },

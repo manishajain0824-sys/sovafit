@@ -29,12 +29,11 @@ export const TASK_KIND_LABELS: Record<TaskKind, string> = { general: 'To-do', in
 export const INBODY_TASK_TITLE = 'InBody scan';
 
 /**
- * Whether tapping the task opens the InBody scan form: an 'inbody_scan' task, or a to-do written before task types
- * existed whose title names an InBody scan ("InBody Scan", "Do your inbody scan", "In-Body"), so tasks already sent
- * lead to the form too.
+ * Whether tapping the task opens the InBody scan form: only a task the coach made an InBody scan task (Type › InBody
+ * scan). Old to-dos titled just "InBody scan" became one in migration 20261205300000; any other to-do keeps its tick.
  */
-export function taskOpensScan(task: Pick<ClientTask, 'kind' | 'title'>): boolean {
-  return task.kind === 'inbody_scan' || /\bin[\s-]?body\b/i.test(task.title);
+export function taskOpensScan(task: Pick<ClientTask, 'kind'>): boolean {
+  return task.kind === 'inbody_scan';
 }
 
 export const TASK_TITLE_MAX_LENGTH = 200;

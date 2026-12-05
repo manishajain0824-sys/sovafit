@@ -6,19 +6,24 @@
 -- No printout photo from clients (owner, 5 Dec): no storage change, the scan-attachments policies stay as they are.
 --
 -- 1. client_tasks.kind: 'general' (a to-do the client ticks) or 'inbody_scan'. The coach sets it (column grants as for
---    the other task fields; the existing coach-only insert/update policies apply). Existing tasks become 'general'.
+--    the other task fields; the existing coach-only insert/update policies apply). Existing tasks become 'general',
+--    except those titled exactly "InBody scan" / "InBody", which become 'inbody_scan' (one-time update below).
 -- 2. save_body_measurement (as in 20261203100000_custom_metric_scope.sql) with these changes, client side only:
 --    * a client may save any InBody field (the built-in keys), not just weight. Custom measures are not part of a scan
 --      (owner, 5 Dec): a client's custom key is refused (42501); the coach's edit of an old scan keeps its custom values. A row is still the client's own: source 'client', client_id = caller,
 --      entered_by = caller, only while a current client (is_client_in; a paused, locked-out client is refused by it and
 --      by the billing_client_lock trigger on body_measurements). Still no printout from a client (42501);
+--    * for everyone: a client-made custom metric (custom_metrics.created_by_role 'client') takes no new value on a scan;
+--      one already on the scan passes through an edit and is never removed by being left out (PR #214's metrics);
 --    * a client's scan (any value besides weight) is never changed by the client: the same id sent again with the same
 --      date and values (a retry) returns it unchanged; anything else is 42501 "Add a new scan instead." A weigh-in
 --      can't be turned into a scan by an edit either. Weigh-ins are edited as before;
 --    * at most 3 new scans per client per UTC day (private.rate_take, 20261128200000_rate_limits.sql): PT429 'scan_limit';
---    * optional task_id (+ task_occurred_on for a repeating task's occurrence): only the client, only their own task in
---      that workspace (42501 otherwise); the task is completed in the same transaction (client_task_completions'
---      fill trigger checks the occurrence; an existing completion is kept).
+--    * optional task_id (+ task_occurred_on for a repeating task's occurrence): only the client, only their own InBody
+--      scan task (kind 'inbody_scan') in that workspace (42501 otherwise); the task is completed in the same transaction
+--      (client_task_completions' fill trigger checks the occurrence; an existing completion is kept). This is a
+--      convenience, not a guard: a client may still complete their own task directly (the existing
+--      client_task_completions insert policy, "Mark done" in the app), so completing it never proves a scan was saved.
 --    Coach behaviour is unchanged.
 -- 3. metric_entries (as in 20261128110000_metric_layouts.sql): a client's scan counts as an InBody scan (source 'inbody_scan') like a coach's, so the client's
 --    Metrics show it as a scan (no Edit there) and the coach's Metrics label it the same way. A client's weigh-in stays
@@ -44,6 +49,12 @@ set local lock_timeout = '5s';
 alter table public.client_tasks
   add column kind text not null default 'general' check (kind in ('general', 'inbody_scan'));
 grant insert (kind), update (kind) on public.client_tasks to authenticated;
+
+-- Tasks sent before task types existed whose whole title is "InBody scan" (or "InBody") were meant as scan tasks: they
+-- become one, once. Any other to-do keeps its tick (the app decides by kind alone). Runs as the migration role with no
+-- signed-in user: billing_pause_guard lets it through (no auth.uid()), client_tasks_touch sets updated_at.
+update public.client_tasks set kind = 'inbody_scan'
+where kind = 'general' and lower(trim(title)) in ('inbody scan', 'inbody');
 
 -- 4 (first, the function below uses the keys). New built-in keys ------------------------------------------------------
 
@@ -127,7 +138,8 @@ begin
       raise exception 'Measurement is not valid.' using errcode = '22023';
     end;
     if not exists (select 1 from public.client_tasks t
-                   where t.id = v_task and t.workspace_id = v_ws and t.client_id = v_client) then
+                   where t.id = v_task and t.workspace_id = v_ws and t.client_id = v_client
+                     and t.kind = 'inbody_scan') then
       raise exception 'task not found' using errcode = '42501';
     end if;
   end if;
@@ -198,6 +210,12 @@ begin
       if v_cm.client_id is not null and v_cm.client_id <> v_client then
         raise exception 'The metric is not valid.' using errcode = '23514';
       end if;
+      -- A metric a client made for themself (created_by_role 'client', 20261203100000) lives on Metrics, not on scans:
+      -- no new value for it on a scan from anyone; a value already on this scan passes through (and is kept below).
+      if v_cm.created_by_role = 'client' and not exists (
+        select 1 from public.body_measurement_values x where x.measurement_id = v_id and x.metric_key = v_key) then
+        raise exception 'A client''s own metric is not part of a scan.' using errcode = '23514';
+      end if;
       if v_cm.archived_at is not null and not exists (
         select 1 from public.body_measurement_values x where x.measurement_id = v_id and x.metric_key = v_key) then
         raise exception '% is archived.', v_cm.name using errcode = '23514';
@@ -239,8 +257,11 @@ begin
     where m.id = v_id;
   end if;
 
+  -- Values left out are removed, except a client-made metric's (never on the form, so never removed by omission).
   delete from public.body_measurement_values x
-  where x.measurement_id = v_id and not (v_vals ? x.metric_key);
+  where x.measurement_id = v_id and not (v_vals ? x.metric_key)
+    and not exists (select 1 from public.custom_metrics c
+                    where x.metric_key = 'custom:' || c.id::text and c.created_by_role = 'client');
   insert into public.body_measurement_values (measurement_id, metric_key, value)
   select v_id, e.key, (e.value #>> '{}')::numeric from jsonb_each(v_vals) e
   on conflict (measurement_id, metric_key) do update set value = excluded.value;
@@ -316,7 +337,7 @@ create trigger scan_field_settings_touch before update on public.scan_field_sett
 
 -- Who changed it last is the signed-in caller (the column is not writable by them: see the grants below).
 create function private.scan_field_settings_by() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql set search_path = '' as $$
 begin
   if auth.uid() is not null then
     new.updated_by := auth.uid();

@@ -17,6 +17,16 @@ export function scanSections(fields: readonly ScanField[]): { main: ScanField[];
   return { main: fields.filter((f) => f.group !== 'segmental'), segmental: fields.filter((f) => f.group === 'segmental') };
 }
 
+/** The boxes two to a row when the form is wide enough (review 5 Dec: one long column was two screens), else one. */
+export function fieldRows<T>(fields: readonly T[], width: number): T[][] {
+  const per = width >= PAIR_MIN_WIDTH ? 2 : 1;
+  const rows: T[][] = [];
+  for (let i = 0; i < fields.length; i += per) rows.push(fields.slice(i, i + per));
+  return rows;
+}
+/** The narrowest form (points) that still takes two boxes side by side. */
+export const PAIR_MIN_WIDTH = 340;
+
 /** Splits "Skeletal muscle mass (kg)" into the name and the unit shown at the end of the box. */
 export function fieldLabelParts(label: string): { name: string; unit: string } {
   const m = /^(.*) \(([^)]+)\)$/.exec(label);

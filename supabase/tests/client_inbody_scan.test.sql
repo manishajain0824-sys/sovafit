@@ -1,7 +1,7 @@
 -- Clients add their own InBody scan; an InBody scan task is completed by saving the scan; the coach chooses which
 -- InBody fields the scan form shows (20261205300000_client_inbody_scan.sql).
 begin;
-select plan(46);
+select plan(54);
 
 select tests.create_user('cis-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('cis-a1@t.local', 'Client A1') as a1 \gset
@@ -23,9 +23,22 @@ insert into public.client_tasks (workspace_id, client_id, title, kind, repeat, d
   values (:'ws_a', :'a1', 'Weekly scan', 'inbody_scan', 'weekly', current_date - 7) returning id as t_weekly \gset
 insert into public.client_tasks (workspace_id, client_id, title) values (:'ws_a', :'a2', 'InBody') returning id as t_a2 \gset
 insert into public.client_tasks (workspace_id, client_id, title) values (:'ws_b', :'b1', 'InBody') returning id as t_b1 \gset
+insert into public.client_tasks (workspace_id, client_id, title) values (:'ws_a', :'a1', 'Stretch daily') returning id as t_todo \gset
 insert into public.custom_metrics (workspace_id, name, min, max) values (:'ws_a', 'Waist', 15, 80) returning id as cm_all \gset
 insert into public.custom_metrics (workspace_id, client_id, name, min, max) values (:'ws_a', :'a2', 'Neck', 5, 30)
   returning id as cm_a2 \gset
+
+-- ---------- The one-time update of old tasks (the migration's statement, again, with billing enforced and no user) ----------
+update public.app_config set billing_enforced = true;
+insert into public.client_tasks (workspace_id, client_id, title) values
+  (:'ws_a', :'a1', '  InBody Scan '), (:'ws_a', :'a1', 'Book your InBody appointment');
+select lives_ok($$update public.client_tasks set kind = 'inbody_scan'
+  where kind = 'general' and lower(trim(title)) in ('inbody scan', 'inbody')$$,
+  'the migration''s update of old tasks runs with no signed-in user (billing guard and touch triggers allow it)');
+select is((select kind from public.client_tasks where title = '  InBody Scan '), 'inbody_scan', 'a to-do titled "InBody scan" became a scan task');
+select is((select kind from public.client_tasks where title = 'Book your InBody appointment'), 'general',
+  'a to-do that only mentions InBody keeps its tick');
+update public.app_config set billing_enforced = false;
 
 -- ---------- Structure ----------
 select has_column('public', 'client_tasks', 'kind', 'client_tasks has kind');
@@ -104,7 +117,10 @@ select throws_ok(format($$select public.save_body_measurement(jsonb_build_object
 select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
   'measured_on', current_date::text, 'values', jsonb_build_object('body_fat_pct', 20), 'task_id', %L))$$, :'ws_a', :'a1', :'t_b1'),
   '42501', 'task not found', 'nor a task of another workspace');
-select is((select count(*)::int from public.client_task_completions where task_id in (:'t_a2', :'t_b1')), 0,
+select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
+  'measured_on', current_date::text, 'values', jsonb_build_object('body_fat_pct', 20), 'task_id', %L))$$, :'ws_a', :'a1', :'t_todo'),
+  '42501', 'task not found', 'a scan cannot complete the client''s own ordinary to-do');
+select is((select count(*)::int from public.client_task_completions where task_id in (:'t_a2', :'t_b1', :'t_todo')), 0,
   'nothing was completed (and those refused saves added no scan)');
 select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
   'measured_on', current_date::text, 'values', jsonb_build_object('body_fat_pct', 20), 'task_id', %L,
@@ -143,6 +159,29 @@ select throws_ok(format($$select public.save_body_measurement(jsonb_build_object
 select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
   'measured_on', current_date::text, 'values', jsonb_build_object('weight_kg', 70), 'task_id', %L))$$, :'ws_a', :'a1', :'t_a1'),
   '42501', null, 'only the client completes a task with a scan');
+reset role;
+
+-- ---------- A client's own metric (created_by_role 'client') is not part of a scan ----------
+insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
+  values (:'ws_a', :'a1', 'My hips', 1, 300, 'client', :'a1') returning id as cm_own \gset
+select gen_random_uuid() as c1, gen_random_uuid() as c2 \gset
+-- An older coach scan that already holds a value of it (as postgres).
+insert into public.body_measurements (id, workspace_id, client_id, measured_on, entered_by, source)
+  values (:'c2', :'ws_a', :'a1', current_date - 2, :'coach_a', 'coach');
+insert into public.body_measurement_values (measurement_id, metric_key, value)
+  values (:'c2', 'weight_kg', 80), (:'c2', 'custom:' || :'cm_own', 101);
+select tests.act_as(:'coach_a');
+select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
+  'measured_on', current_date::text, 'values', jsonb_build_object('weight_kg', 80, 'custom:' || %L, 100)))$$, :'c1', :'ws_a', :'a1', :'cm_own'),
+  '23514', 'A client''s own metric is not part of a scan.', 'a new scan takes no value of a client-made metric, not even from the coach');
+select lives_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
+  'measured_on', (current_date - 2)::text, 'values', jsonb_build_object('weight_kg', 79, 'custom:' || %L, 101)))$$, :'c2', :'ws_a', :'a1', :'cm_own'),
+  'a value already on the scan passes through the coach''s edit');
+select lives_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
+  'measured_on', (current_date - 2)::text, 'values', jsonb_build_object('weight_kg', 78)))$$, :'c2', :'ws_a', :'a1'),
+  'an edit that leaves it out saves');
+select is((select value from public.body_measurement_values where measurement_id = :'c2' and metric_key = 'custom:' || :'cm_own'),
+  101::numeric, 'and keeps it (never removed by being left out)');
 reset role;
 
 -- ---------- Scan field settings ----------

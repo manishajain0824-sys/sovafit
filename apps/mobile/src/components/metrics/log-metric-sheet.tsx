@@ -54,6 +54,7 @@ export function LogMetricSheet({
   editing,
   onClose,
   onSaved,
+  onInBodyScan,
 }: {
   visible: boolean;
   workspaceId: string | null;
@@ -65,6 +66,8 @@ export function LogMetricSheet({
   editing: MetricEntry<MetricTileKey> | null;
   onClose: () => void;
   onSaved: () => void;
+  /** "InBody scan" after the chips: leaves this sheet for the InBody scan form (several values at once). */
+  onInBodyScan?: () => void;
 }) {
   const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
@@ -204,6 +207,17 @@ export function LogMetricSheet({
                       </Pressable>
                     );
                   })}
+                  {onInBodyScan ? (
+                    <Pressable
+                      testID="metric-chip-inbody-scan"
+                      accessibilityRole="button"
+                      accessibilityHint="Opens the InBody scan form"
+                      onPress={onInBodyScan}
+                      style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[4] }, styles.chipOff, hairline(), pressed && styles.pressed]}
+                    >
+                      <Text style={text('sectionHeading')}>InBody scan ›</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             ) : null}

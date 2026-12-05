@@ -90,6 +90,9 @@ describe('the coach\'s choice of InBody fields', () => {
     expect(scanFieldChoice(['nonsense'])).toEqual([...DEFAULT_SCAN_FIELDS]);
     const t = scanFieldToggles(null, 'kg');
     expect(t.filter((x) => !x.on).map((x) => x.key)).toEqual(['bfm_kg', 'tbw_kg', 'inbody_score', 'seg_lean_ra_kg', 'seg_lean_la_kg', 'seg_lean_trunk_kg', 'seg_lean_rl_kg', 'seg_lean_ll_kg']);
+    expect(t.filter((x) => x.group === 'segmental').map((x) => x.label)).toEqual([
+      'Segmental lean: right arm (kg)', 'Segmental lean: left arm (kg)', 'Segmental lean: trunk (kg)', 'Segmental lean: right leg (kg)', 'Segmental lean: left leg (kg)',
+    ]);
   });
   it('keeps the sheet order and drops unknown or repeated keys', () => {
     expect(scanFieldChoice(['bmr_kcal', 'weight_kg', 'weight_kg', 'shoe'])).toEqual(['weight_kg', 'bmr_kcal']);

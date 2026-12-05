@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { localToday, taskDoneText, taskOpensScan, type ClientTask, type TaskState } from '@caltracker/shared';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { scanTaskFor } from '@/lib/inbody-scan-logic';
+import { useScanSaved } from '@/lib/use-scan-saved';
 import { CoachAvatar } from '@/components/coach-avatar';
-import { ScanTaskButton, TaskMetaLine, TaskTick, TaskUndoBar } from '@/components/today/tasks-tile';
+import { NoteBar, SCAN_SAVED_TEXT, ScanTaskActions, TaskMetaLine, TaskTick, TaskUndoBar } from '@/components/today/tasks-tile';
 import { Screen } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -30,6 +31,8 @@ export default function Tasks() {
   const [showDone, setShowDone] = useState(false);
   const [scanTask, setScanTask] = useState<ClientTask | null>(null);
   const tasks = useTasks(refreshKey);
+  // "Scan saved" after an InBody scan task's scan, before the task leaves.
+  const scanSaved = useScanSaved(useCallback(() => void tasks.reload(), [tasks.reload]));
   const list = useMemo(() => (tasks.tasks ? listModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   const toastTask = tasks.ticks.toast ? tasks.tasks?.find((t) => t.id === tasks.ticks.toast!.taskId) ?? null : null;
 
@@ -62,7 +65,7 @@ export default function Tasks() {
         {!done && s.task.note.trim() ? <Text style={[text('caption'), styles.muted]}>{s.task.note.trim()}</Text> : null}
       </Pressable>
       {scan ? (
-        <ScanTaskButton testID="task-scan" task={s.task} onPress={() => setScanTask(s.task)} />
+        <ScanTaskActions testID="task" task={s.task} onOpen={() => setScanTask(s.task)} onDone={() => tasks.tick(s.task)} />
       ) : (
         <TaskTick task={s.task} done={done} onPress={() => (done ? tasks.undo(s.task) : tasks.tick(s.task))} />
       )}
@@ -74,7 +77,13 @@ export default function Tasks() {
     <Screen
       refreshing={refreshing}
       onRefresh={() => void refresh()}
-      footer={toastTask ? <TaskUndoBar coach={first} onUndo={() => tasks.undo(toastTask)} /> : undefined}
+      footer={
+        scanSaved.saved ? (
+          <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
+        ) : toastTask ? (
+          <TaskUndoBar coach={first} onUndo={() => tasks.undo(toastTask)} />
+        ) : undefined
+      }
     >
       <View style={{ gap: space[3] }}>
         <BackButton testID="back" accessibilityLabel="Back to Today" fallback="/today" />
@@ -118,7 +127,7 @@ export default function Tasks() {
         visible={scanTask !== null}
         task={scanTask ? scanTaskFor(scanTask, tasks.ticks, localToday()) : null}
         onClose={() => setScanTask(null)}
-        onSaved={() => void tasks.reload()}
+        onSaved={scanSaved.onSaved}
       />
     </Screen>
   );

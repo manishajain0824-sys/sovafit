@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scanFields, type ClientTask } from '@caltracker/shared';
-import { fieldLabelParts, latestScan, scanAddedBy, scanSections, scanTaskFor } from './inbody-scan-logic';
+import { fieldLabelParts, fieldRows, latestScan, scanAddedBy, scanSections, scanTaskFor } from './inbody-scan-logic';
 import { EMPTY_TICKS } from './tasks-logic';
 
 const TODAY = '2026-12-05';
@@ -29,8 +29,8 @@ describe('scanTaskFor', () => {
     expect(scanTaskFor(task({ completions: [{ occurredOn: null, completedAt: '2026-12-02T08:00:00Z', completedBy: 'me' }] }), EMPTY_TICKS, TODAY)).toBeNull();
     expect(scanTaskFor(task({ kind: 'general', title: 'Walk 8,000 steps' }), EMPTY_TICKS, TODAY)).toBeNull();
   });
-  it('an older to-do titled "InBody Scan" leads to the form too', () => {
-    expect(scanTaskFor(task({ kind: 'general', title: 'InBody Scan' }), EMPTY_TICKS, TODAY)).toEqual({ id: 't', occurredOn: null });
+  it('a to-do is never a scan task, whatever its title (the coach\'s Type decides)', () => {
+    expect(scanTaskFor(task({ kind: 'general', title: 'Book your InBody appointment' }), EMPTY_TICKS, TODAY)).toBeNull();
   });
 });
 
@@ -58,5 +58,12 @@ describe('latest InBody scan on Metrics', () => {
     expect(scanAddedBy({ source: 'client' }, 'Luca')).toBe('added by you');
     expect(scanAddedBy({ source: 'coach' }, 'Luca')).toBe('added by Luca');
     expect(scanAddedBy({ source: 'coach' }, null)).toBe('added by your coach');
+  });
+});
+
+describe('fieldRows', () => {
+  it('pairs the boxes when the form is wide enough, else one per row', () => {
+    expect(fieldRows(['a', 'b', 'c', 'd', 'e'], 370)).toEqual([['a', 'b'], ['c', 'd'], ['e']]);
+    expect(fieldRows(['a', 'b'], 300)).toEqual([['a'], ['b']]);
   });
 });

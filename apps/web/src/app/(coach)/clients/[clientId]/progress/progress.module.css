@@ -66,6 +66,7 @@
 /* Inline room so the focus ring of a field isn't clipped by this scroll box. */
 .form { display: flex; flex-direction: column; gap: var(--ct-space-3); overflow-y: auto; padding-inline: var(--ct-space-1); }
 /* Inside AdaptiveDialog the dialog body is the one scroll area. */
+.nowrap { white-space: nowrap; }
 .scanForm { flex: none; overflow: visible; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2) var(--ct-space-3); }
 .fieldsFull { grid-column: 1 / -1; }
@@ -104,12 +105,10 @@
   .tableWrap { display: none; }
 }
 
-/* "Fields" inside the scan form. */
+/* "Choose InBody fields": its own view of the scan dialog. */
 .chooserRow { display: flex; justify-content: flex-end; }
-.chooser { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: var(--ct-space-3); border: 1px solid var(--ct-line); border-radius: var(--ct-radius-card); }
-.chooserLegend { padding: 0 var(--ct-space-1); font-weight: var(--ct-weight-section-heading); }
+.chooser { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.chooserLegend { padding: 0; margin-bottom: var(--ct-space-1); font-weight: var(--ct-weight-section-heading); }
 .chooserNote { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
-.chooserList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-1) var(--ct-space-3); }
-.chooserItem { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; }
-.chooserActions { display: flex; justify-content: flex-end; gap: var(--ct-space-2); }
-@media (max-width: 480px) { .chooserList { grid-template-columns: 1fr; } }
+.chooserList { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--ct-space-1) var(--ct-space-3); }
+.chooserItem { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; white-space: nowrap; }

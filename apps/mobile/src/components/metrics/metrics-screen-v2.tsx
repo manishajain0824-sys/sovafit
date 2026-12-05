@@ -35,6 +35,8 @@ const HISTORY_SHOWN = 8;
 const SHEET_GONE_MS = 450;
 
 /** The custom metric's id in custom_metrics, from its tile key ("custom:<id>"). */
+/** How long a page sheet takes to slide away before the next one opens. */
+const SHEET_SWAP_MS = 450;
 const customId = (key: MetricTileKey) => key.slice('custom:'.length);
 
 /**
@@ -266,6 +268,11 @@ export function MetricsScreenV2() {
         editing={sheet?.editing ?? null}
         onClose={() => setSheet(null)}
         onSaved={reload}
+        onInBodyScan={() => {
+          // One sheet at a time: the scan form opens once this one has slid away.
+          setSheet(null);
+          setTimeout(() => setScanOpen(true), SHEET_SWAP_MS);
+        }}
       />
 
       {userId && workspace && units ? (

@@ -74,6 +74,32 @@ export function ScanDialog({
     Object.entries(original?.inputs ?? {}).some(([k, v]) => (inputs[k] ?? '').trim() !== v.trim());
 
   const [enabled, setEnabled] = useState<readonly string[]>(enabledFields);
+  // "Choose fields": its own view of this dialog, with one Back / Save fields pair (no second form underneath).
+  const [choosing, setChoosing] = useState(false);
+  const [draft, setDraft] = useState<Set<string>>(() => new Set(enabledFields));
+  const [chooseError, setChooseError] = useState<ErrorCode | null>(null);
+  const [choosePending, setChoosePending] = useState(false);
+  const openChooser = () => {
+    setDraft(new Set(enabled));
+    setChooseError(null);
+    setChoosing(true);
+  };
+  async function saveFields() {
+    setChooseError(null);
+    const picked = scanFieldToggles(enabled, units).filter((t) => draft.has(t.key)).map((t) => t.key);
+    if (picked.length === 0) return setChooseError('scan_empty');
+    setChoosePending(true);
+    try {
+      const outcome = await saveScanFields(picked);
+      if (!outcome.ok) return setChooseError(outcome.code);
+      setEnabled(picked);
+      setChoosing(false);
+    } catch (e) {
+      setChooseError(failureCode(e, 'scan_fields_save_failed'));
+    } finally {
+      setChoosePending(false);
+    }
+  }
   const fields = scanFields(customs, units, new Set(Object.keys(scan?.values ?? {})), enabled);
   const segmental = fields.filter((f) => f.group === 'segmental');
   const [segmentalOpen, setSegmentalOpen] = useState(() => segmental.some((f) => scan?.values[f.key] !== undefined));
@@ -167,7 +193,7 @@ export function ScanDialog({
     <AdaptiveDialog
       ref={dialogRef}
       historyId={scan ? `edit-scan-${scan.id}` : 'add-scan'}
-      title={scan ? 'Edit scan' : 'Add a scan'}
+      title={choosing ? 'Choose InBody fields' : scan ? 'Edit scan' : 'Add a scan'}
       titleSafe
       onClose={onClose}
       dirty={dirty}
@@ -176,13 +202,35 @@ export function ScanDialog({
       fullScreenOnPhone
       // Cancel and Save stay pinned under the scrolling form on every size (Save was cut off on iPad).
       footer={
-        <>
-          {formError?.code === 'stale_deploy' ? <ReloadButton className={calendar.smallButton} /> : null}
-          <Button variant="secondary" onClick={cancel} disabled={pending}>Cancel</Button>
-          <Button type="submit" form={formId} pending={pending}>{pending ? 'Saving…' : 'Save scan'}</Button>
-        </>
+        choosing ? (
+          <>
+            <Button variant="secondary" onClick={() => setChoosing(false)} disabled={choosePending}>Back</Button>
+            <Button onClick={() => void saveFields()} pending={choosePending}>{choosePending ? 'Saving…' : 'Save fields'}</Button>
+          </>
+        ) : (
+          <>
+            {formError?.code === 'stale_deploy' ? <ReloadButton className={calendar.smallButton} /> : null}
+            <Button variant="secondary" onClick={cancel} disabled={pending}>Cancel</Button>
+            <Button type="submit" form={formId} pending={pending}>{pending ? 'Saving…' : 'Save scan'}</Button>
+          </>
+        )
       }
     >
+      {choosing ? (
+        <FieldChooser
+          toggles={scanFieldToggles(enabled, units)}
+          draft={draft}
+          onToggle={(key, on) =>
+            setDraft((d) => {
+              const next = new Set(d);
+              if (on) next.add(key);
+              else next.delete(key);
+              return next;
+            })
+          }
+          error={chooseError}
+        />
+      ) : (
       <form
         id={formId}
         className={cx(styles.form, styles.scanForm)}
@@ -200,7 +248,9 @@ export function ScanDialog({
           onChange={(e) => setDate(e.target.value)}
           {...(dateError ? { error: errorFromText(dateError, 'field_format') } : {})}
         />
-        <FieldChooser enabled={enabled} units={units} onSaved={setEnabled} />
+        <div className={styles.chooserRow}>
+          <Button variant="quiet" size="compact" onClick={openChooser}>Choose fields</Button>
+        </div>
         <div className={styles.fields}>{fields.filter((f) => f.group !== 'segmental').map(field)}</div>
         {segmental.length > 0 ? (
           // Optional, folded: open when the scan already has one of these values or one of them has an error.
@@ -223,86 +273,39 @@ export function ScanDialog({
 
         {formError ? <ErrorText code={formError.code}>{formError.text}</ErrorText> : null}
       </form>
+      )}
     </AdaptiveDialog>
   );
 }
 
 /**
- * "Fields": every InBody sheet field with an on/off box, saved for the whole workspace (this form and the
+ * "Choose InBody fields": every InBody sheet field with an on/off box, for the whole workspace (this form and the
  * clients' InBody scan form in the app). A field that is off is only hidden; old scans keep their values.
  */
-function FieldChooser({ enabled, units, onSaved }: { enabled: readonly string[]; units: Units; onSaved: (fields: BuiltInMetricKey[]) => void }) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Set<string>>(() => new Set(enabled));
-  const [error, setError] = useState<ErrorCode | null>(null);
-  const [pending, setPending] = useState(false);
-  const panelId = useId();
-  const toggles = scanFieldToggles(enabled, units);
-
-  async function save() {
-    setError(null);
-    const fields = toggles.filter((t) => draft.has(t.key)).map((t) => t.key);
-    if (fields.length === 0) return setError('scan_empty');
-    setPending(true);
-    try {
-      const outcome = await saveScanFields(fields);
-      if (!outcome.ok) return setError(outcome.code);
-      onSaved(fields);
-      setOpen(false);
-    } catch (e) {
-      setError(failureCode(e, 'scan_fields_save_failed'));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  if (!open) {
-    return (
-      <div className={styles.chooserRow}>
-        <Button
-          variant="quiet"
-          size="compact"
-          aria-expanded={false}
-          aria-controls={panelId}
-          onClick={() => {
-            setDraft(new Set(enabled));
-            setError(null);
-            setOpen(true);
-          }}
-        >
-          Fields
-        </Button>
-      </div>
-    );
-  }
+function FieldChooser({
+  toggles,
+  draft,
+  onToggle,
+  error,
+}: {
+  toggles: { key: BuiltInMetricKey; label: string }[];
+  draft: ReadonlySet<string>;
+  onToggle: (key: BuiltInMetricKey, on: boolean) => void;
+  error: ErrorCode | null;
+}) {
   return (
-    <fieldset id={panelId} className={styles.chooser}>
+    <fieldset className={styles.chooser}>
       <legend className={styles.chooserLegend}>InBody fields</legend>
       <p className={styles.chooserNote}>For every client’s scan form, here and in their app. Old scans keep their values.</p>
       <div className={styles.chooserList}>
         {toggles.map((t) => (
           <label key={t.key} className={styles.chooserItem}>
-            <input
-              type="checkbox"
-              checked={draft.has(t.key)}
-              onChange={(e) =>
-                setDraft((d) => {
-                  const next = new Set(d);
-                  if (e.target.checked) next.add(t.key);
-                  else next.delete(t.key);
-                  return next;
-                })
-              }
-            />
-            {t.group === 'segmental' ? `Segmental lean: ${t.label}` : t.label}
+            <input type="checkbox" checked={draft.has(t.key)} onChange={(e) => onToggle(t.key, e.target.checked)} />
+            {t.label}
           </label>
         ))}
       </div>
       {error ? <ErrorText code={error}>{error === 'scan_empty' ? 'Keep at least one field on.' : undefined}</ErrorText> : null}
-      <div className={styles.chooserActions}>
-        <Button variant="secondary" size="compact" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
-        <Button size="compact" onClick={() => void save()} pending={pending}>{pending ? 'Saving…' : 'Save fields'}</Button>
-      </div>
     </fieldset>
   );
 }

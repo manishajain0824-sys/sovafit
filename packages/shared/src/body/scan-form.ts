@@ -40,7 +40,16 @@ export function scanFieldChoice(stored: readonly string[] | null | undefined): B
 /** Every InBody field with its label and whether the coach has it on (the "Fields" list). */
 export function scanFieldToggles(stored: readonly string[] | null | undefined, units: Units): { key: BuiltInMetricKey; label: string; on: boolean; group?: 'segmental' }[] {
   const on = new Set(scanFieldChoice(stored));
-  return BUILT_IN_METRIC_KEYS.map((key) => ({ key, label: builtInLabel(key, units), on: on.has(key), ...(METRICS[key].group ? { group: METRICS[key].group } : {}) }));
+  return BUILT_IN_METRIC_KEYS.map((key) => {
+    const group = METRICS[key].group;
+    return { key, label: group ? segmentalChoiceLabel(key, units) : builtInLabel(key, units), on: on.has(key), ...(group ? { group } : {}) };
+  });
+}
+
+/** "Segmental lean: right arm (kg)": the field named once, for the Fields list. */
+function segmentalChoiceLabel(key: BuiltInMetricKey, units: Units): string {
+  const part = METRICS[key].label.replace(/ lean$/, '').toLowerCase();
+  return `Segmental lean: ${part} (${units})`;
 }
 
 /** "Arm (in)" for a length seen in pounds, "Water (%)", "Push-ups (reps)", or just the name. */
