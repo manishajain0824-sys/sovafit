@@ -4,7 +4,9 @@
 import {
   LANDMARK_JOURNEY,
   STICKERS,
+  SEASON_NAMES,
   cardReferenceKg,
+  earnedParts,
   equivalenceParts,
   KG_PER_LB,
   formatTotalWeight,
@@ -127,7 +129,7 @@ function nextUp(def: StickerDef): string | null {
 /** The workout's total as the rest of the app shows it ("3,175 lb lifted" on the summary), so the two always match. */
 const total = (ctx: CardContext) => formatTotalWeight(ctx.volumeKg, ctx.units);
 
-/** The head and pill for a count requirement (rare finds, Legends); null for the others. */
+/** The head and pill for a requirement (rare finds, Legends): what earned it, in words. */
 function countLines(req: LegendRequirement, units: Units, v: Voice): { head: string; pill: string } | null {
   switch (req.kind) {
     case 'workouts':
@@ -135,14 +137,17 @@ function countLines(req: LegendRequirement, units: Units, v: Voice): { head: str
     case 'streak':
       return { head: v.their('streak'), pill: count(req.value, 'week', 'weeks') };
     case 'prs':
-    case 'prsInOneWorkout':
       return { head: v.has('set'), pill: count(req.value, 'personal best', 'personal bests') };
     case 'volume': {
       const [n, unit] = weightDown(req.value, units).split(' ');
       return { head: v.has('lifted in total'), pill: `${n}+ ${unit}` };
     }
-    default:
-      return null;
+    default: {
+      // Comeback, winter, early, late, 3 personal bests in one workout, luck: the card says what was done, not the weight
+      // ("Luis set | 3 personal bests in one workout").
+      const { verb, amount } = earnedParts(req, units);
+      return { head: v.did(verb), pill: amount };
+    }
   }
 }
 
@@ -197,15 +202,6 @@ const FIRSTS: Record<string, { pill: string; info: (your: string) => CardTextPar
     info: (y) => [plain(`For ${y} first workout `), bold(`logged with ${y} coach`), plain('.')],
   },
   sova: { pill: 'Night session', info: (y) => [plain(`For ${y} first workout `), bold('started from 9 pm'), plain('.')], fact: true },
-};
-
-const SEASON_NAMES: Record<string, string> = {
-  'new-year-fireworks': 'New Year',
-  'lunar-new-year-lantern': 'Lunar New Year',
-  'halloween-bat': 'Halloween',
-  'diwali-diya': 'Diwali',
-  'thanksgiving-turkey': 'Thanksgiving',
-  'winter-solstice-snowman': 'Winter solstice',
 };
 
 /** A card's title in sentence case after "The": "The Diwali diya", not "The Diwali Diya". */
@@ -351,7 +347,11 @@ export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCa
     }
     case 'drop':
       badge = { lines: ['SURPRISE!'], gold: false };
-      body = liftedBody(ctx, [plain('A surprise visitor. It turns up '), bold('at random'), plain(' after a workout.')]);
+      body = {
+        head: voice(ctx).did('found'),
+        pill: 'a surprise visitor',
+        info: [plain('A surprise visitor. It turns up '), bold('at random'), plain(' after a workout.')],
+      };
       break;
     case 'landmark':
       badge = { lines: ['LANDMARK!'], gold: false };
@@ -377,7 +377,6 @@ function feedNeeds(def: StickerDef): 'volume' | 'sets' | null {
     case 'rare':
       return req && countLines(req, 'kg', voiceOf(undefined)) ? null : 'volume';
     case 'drop':
-      return 'volume';
     case 'milestone':
     case 'pr':
     case 'first':

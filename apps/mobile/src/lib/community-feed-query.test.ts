@@ -16,9 +16,18 @@ describe('feedQuery', () => {
   });
 
   it('brings each post’s newest comments, at most two per post', () => {
-    expect(url.searchParams.get('select')).toMatch(/recent:community_comments\(id,author_id,body,created_at,author:community_profiles\(first_name,last_name,avatar_path\)\)/);
+    expect(url.searchParams.get('select')).toMatch(/recent:community_comments\(id,author_id,body,created_at,author:community_profiles!community_comments_author_id_fkey\(first_name,last_name,avatar_path\)\)/);
     expect(url.searchParams.get('recent.order')).toBe('created_at.desc');
     expect(url.searchParams.get('recent.limit')).toBe('2');
+  });
+
+  it('the preview is comments only: no replies, no deleted-comment stubs', () => {
+    expect(url.searchParams.get('recent.parent_id')).toBe('is.null');
+    expect(url.searchParams.get('recent.deleted_at')).toBe('is.null');
+  });
+
+  it('counts live comments only, so the feed agrees with the post page', () => {
+    expect(url.searchParams.get('comments.deleted_at')).toBe('is.null');
   });
 
   it('still counts all comments and loads reactions and photos', () => {

@@ -76,6 +76,8 @@ import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
 import { ExercisePicker } from './exercise-picker';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
+import { backOrReplace } from '@/lib/history-back';
+import { setFlash } from '@/lib/flash';
 import { Icon } from './icons';
 import { MoreSheet, PhoneExerciseEditor, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
 import { ReorderDialog, type ReorderItem } from './reorder-dialog';
@@ -117,6 +119,15 @@ type Props = {
   hideWideSave?: boolean;
   /** A client's workout: their open flags, shown under the title (FlagReminder, board AS10). */
   reminder?: ReactNode;
+  /**
+   * A client's workout on its own page: where the coach goes when finished (the client's Training tab). The main
+   * button is always there: "Save" while there are changes, else "Done" (goes back). On a phone it is the copper
+   * button at the end of the bottom bar, above the keyboard, and its Save also goes back there once saved (saying
+   * so); on iPad and desktop Save stays on the page (as in the Library) and then turns into Done.
+   */
+  doneHref?: string;
+  /** Whose page `doneHref` is (a client's id): its "Saved …" message is left for that client's page only. */
+  doneScope?: string;
 };
 
 type Picker =
@@ -227,6 +238,8 @@ export function WorkoutBuilder({
   hideWideSave = false,
   reminder,
   pageTitle = false,
+  doneHref,
+  doneScope = '',
 }: Props) {
   const router = useRouter();
   // One rep count per set: an older range (10–12) shows, and saves, as its top number. Not an unsaved change by itself.
@@ -278,6 +291,13 @@ export function WorkoutBuilder({
     return () => ro.disconnect();
   }, []);
   const dirty = useMemo(() => JSON.stringify(doc) !== savedJson, [doc, savedJson]);
+  // The workout as it is now, for a save that finishes after more typing (it then stays on the page).
+  const latestDoc = useRef(doc);
+  // The save under way came from the phone's bottom-bar Save on a client's workout (it closes the page once saved).
+  const leaveAfterSave = useRef(false);
+  useEffect(() => {
+    latestDoc.current = doc;
+  }, [doc]);
   // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not inside a sheet (a
   // program day, a calendar day): it doesn't reopen after a reload, so there it keeps the reload message instead.
   const savedPrint = useMemo(() => (isNew && !everSaved ? 'new' : fingerprint(savedJson)), [isNew, everSaved, savedJson]);
@@ -365,7 +385,25 @@ export function WorkoutBuilder({
   /** Puts the blanks back (unsaved again), unless the coach has changed the workout since. */
   const undoFill = (t: FillUndo) => setDoc((cur) => (cur === t.after || JSON.stringify(cur) === t.afterJson ? t.before : cur));
 
+  /** Back to `doneHref` (the client's Training tab): the guard's history entry off first; `message` shows there. */
+  function leave(message: string | null) {
+    if (!doneHref) return;
+    if (message) setFlash(doneScope, message);
+    void guard.release().then(() => backOrReplace(router, doneHref));
+  }
+
+  /** A Save button: `closes` when it is the phone's Save on a client's workout (back to Training once saved). */
+  function pressSave(closes: boolean) {
+    leaveAfterSave.current = closes;
+    save();
+  }
+
   function save() {
+    // Nothing to save: "Done" just goes back.
+    if (doneHref && !dirty && !pending) {
+      leave(null);
+      return;
+    }
     setFormError(null);
     // Weight per side follows the equipment (board WB4): dumbbells and kettlebells per dumbbell, the rest total.
     const based = withWeightBasis(doc);
@@ -463,7 +501,13 @@ export function WorkoutBuilder({
       const at = Date.now();
       setSavedAt(at);
       if (onSaved) onSaved(outcome.id);
-      else if (mode === 'library' && isNew) {
+      else if (doneHref && leaveAfterSave.current) {
+        // The phone's Save, saved: back to the client's Training tab, which says so. Not when it filled blank sets (the
+        // "Filled N sets · Undo" toast stays here, and the button says Done), with an Undo waiting for this save, or
+        // when the coach typed while it saved.
+        const typed = latestDoc.current !== snapshot && JSON.stringify(latestDoc.current) !== JSON.stringify(data);
+        if (filled === 0 && queuedUndo.current === null && !typed) leave(`Saved ${data.name}.`);
+      } else if (mode === 'library' && isNew) {
         lastNewSave = { id: outcome.id, at };
         // Saved, so nothing to guard: take the guard's history entry off first, then swap the address.
         void guard.release().then(() => router.replace(`/workouts/${outcome.id}`));
@@ -830,19 +874,25 @@ export function WorkoutBuilder({
   };
 
   // Save shows only while there is something to save (UI rules §8, no autosave). A program day's sheet keeps it.
-  const showSave = embedded || dirty || pending;
+  const showSave = embedded || dirty || pending || doneHref !== undefined;
+  // A client's workout with nothing to save: the button says Done (and goes back to the Training tab).
+  const doneOnly = doneHref !== undefined && !dirty && !pending;
   const TitleTag = pageTitle ? 'h1' : 'div';
   // A save that failed for a reason other than the fields (offline, server): "Couldn't save" and the button says Retry.
   const failed = dirty && !pending && formError !== null && formError !== 'workout_fields_invalid';
-  const saveButton = (label: string, className: string | undefined) => (
+  /** `closes`: the phone's bottom-bar Save on a client's workout, which goes back to the Training tab once saved. */
+  const saveButton = (label: string, className: string | undefined, variant?: 'secondary', closes = false) => (
     <Button
-      onClick={save}
+      {...(variant ? { variant } : {})}
+      onClick={() => pressSave(closes)}
       pending={pending}
       className={className}
-      aria-label={pending ? undefined : failed ? `Retry: ${saveLabel}` : saveLabel}
-      data-ph-capture-attribute-label={label}
+      aria-label={pending || doneOnly ? undefined : failed ? `Retry: ${saveLabel}` : saveLabel}
+      data-ph-capture-attribute-label={doneOnly ? `${label}_done` : label}
     >
-      {pending ? (
+      {doneOnly ? (
+        'Done'
+      ) : pending ? (
         'Saving…'
       ) : failed ? (
         <span>Retry</span>
@@ -1054,7 +1104,8 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
-        {showSave ? saveButton('workout_save', cx(styles.saveButton, hideWideSave && styles.saveHidden)) : null}
+        {/* Done (nothing to save) is an outline here, beside the copper "+ Exercise"; on a phone it is the copper one. */}
+        {showSave ? saveButton('workout_save', cx(styles.saveButton, hideWideSave && styles.saveHidden), doneOnly ? 'secondary' : undefined) : null}
         {(errors.get('general') ?? []).map((m) => (
           <ErrorText key={m} code="workout_fields_invalid" safe={false}>
           {m}
@@ -1082,7 +1133,7 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="big"
+          variant={hideWideSave ? 'secondary' : 'big'}
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1091,6 +1142,8 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
+        {/* A client's new workout (its sheet's top bar has Save too): Save also at the end, in thumb reach. */}
+        {hideWideSave ? saveButton('workout_save_sheet_phone', styles.phoneSave) : null}
         </div>
       ) : (
         <PhoneActionBar className={styles.phoneBar} label="Workout actions">
@@ -1099,7 +1152,8 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="big"
+          // A client's workout: Save / Done is the one copper button.
+          variant={doneHref ? 'secondary' : 'big'}
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1108,7 +1162,7 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
-          {showSave ? saveButton('workout_save_phone', styles.phoneSave) : null}
+          {showSave ? saveButton('workout_save_phone', styles.phoneSave, undefined, doneHref !== undefined) : null}
         </PhoneActionBar>
       )}
 

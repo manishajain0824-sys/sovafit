@@ -157,41 +157,89 @@ test('deleting a scan asks first, removes its row and its printout file', async 
   expect(left.data).toEqual([]);
 });
 
-test('a custom measure joins the form; archived, it leaves the form but stays in the history', async ({ page }) => {
+test('the form shows only InBody sheet fields (no custom measures); a custom value already on a scan is kept on edit', async ({ page }) => {
   const c = await newClient();
   const name = `Waist${unique()}`;
   created.measures.push(name);
-  const dialog = await openForm(page, c.id);
-  await dialog.getByRole('button', { name: 'Manage custom measures' }).click();
-  const manage = page.getByRole('dialog', { name: 'Custom measures' });
-  await manage.getByLabel('Measure name').fill(name);
-  await manage.getByLabel('Unit label').fill('in');
-  await manage.getByLabel('Smallest value').fill('15');
-  await manage.getByLabel('Largest value').fill('80');
-  await manage.getByRole('button', { name: 'Add measure' }).click();
-  await expect(manage.getByRole('list', { name: 'Custom measures' })).toContainText(name);
-  await manage.getByRole('button', { name: 'Done' }).click();
+  const cm = await admin.from('custom_metrics').insert({ workspace_id: workspaceId, name, unit_label: 'in', min: 15, max: 80 }).select('id').single();
+  if (cm.error) throw cm.error;
+  await seedScan(c.id, 3, { body_fat_pct: 22, [`custom:${cm.data.id}`]: 32.5 });
 
-  const field = dialog.getByLabel(`${name} (in)`, { exact: true });
-  await expect(field).toBeVisible();
-  await field.fill('90');
+  const dialog = await openForm(page, c.id);
+  await expect(dialog.getByRole('button', { name: 'Manage custom measures' })).toHaveCount(0);
+  await expect(dialog.getByLabel(`${name} (in)`, { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel('BMR (kcal)', { exact: true })).toHaveCount(1);
+  await expect(dialog.getByLabel(/Bicep/)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.getByRole('button', { name: /^Edit scan of/ }).first().click();
+  const edit = page.getByRole('dialog', { name: 'Edit scan' });
+  await expect(edit.getByLabel(`${name} (in)`, { exact: true })).toHaveValue('32.5');
+  await edit.getByLabel('Body fat (%)', { exact: true }).fill('21');
+  await edit.getByRole('button', { name: 'Save scan' }).click();
+  await expect(edit).toBeHidden();
+  await expect(history(page).getByText(`${name} 32.5 in`)).toBeVisible();
+  await expect(history(page).getByText('Body fat 21.0%')).toBeVisible();
+});
+
+test('visceral fat takes a whole number: "level 2" gets a clear message, "2" saves', async ({ page }) => {
+  const c = await newClient();
+  const dialog = await openForm(page, c.id);
+  const field = dialog.getByLabel('Visceral fat level', { exact: true });
+  await expect(field).toHaveAttribute('inputmode', 'numeric');
+  await field.fill('level 2');
   await dialog.getByRole('button', { name: 'Save scan' }).click();
-  await expect(dialog.getByText(`${name} (in) must be between 15 and 80.`)).toBeVisible();
-  await field.fill('32.5');
+  await expect(dialog.getByText('Visceral fat level: enter a whole number from 1 to 20, like 2.')).toBeVisible();
+  await field.fill('2');
   await dialog.getByRole('button', { name: 'Save scan' }).click();
   await expect(dialog).toBeHidden();
-  await expect(history(page).getByText(`${name} 32.5 in`)).toBeVisible();
+  await expect(history(page).getByText('Visceral fat level 2')).toBeVisible();
+});
 
-  await page.getByRole('button', { name: 'Add scan' }).click();
-  const again = page.getByRole('dialog', { name: 'Add a scan' });
-  await expect(again.getByLabel(`${name} (in)`, { exact: true })).toBeVisible();
-  await again.getByRole('button', { name: 'Manage custom measures' }).click();
-  await page.getByRole('dialog', { name: 'Custom measures' }).getByRole('button', { name: `Archive ${name}` }).click();
-  await expect(page.getByRole('dialog', { name: 'Custom measures' }).getByRole('list', { name: 'Custom measures' })).toHaveCount(0);
-  await page.getByRole('dialog', { name: 'Custom measures' }).getByRole('button', { name: 'Done' }).click();
-  await expect(again.getByLabel(`${name} (in)`, { exact: true })).toHaveCount(0);
-  await again.getByRole('button', { name: 'Cancel' }).click();
-  await expect(history(page).getByText(`${name} 32.5 in`)).toBeVisible();
+test('Choose fields turns on segmental lean for the workspace', async ({ page }) => {
+  const c = await newClient();
+  const before = await admin.from('scan_field_settings').select('fields').eq('workspace_id', workspaceId).maybeSingle();
+  try {
+    const dialog = await openForm(page, c.id);
+    await expect(dialog.getByText('Segmental lean')).toHaveCount(0);
+    await dialog.getByLabel('Weight (kg)', { exact: true }).fill('80');
+    await dialog.getByRole('button', { name: 'Choose fields' }).click();
+    // Its own view: one Back / Save fields pair, no scan form underneath.
+    const chooser = page.getByRole('dialog', { name: 'Choose InBody fields' });
+    await expect(chooser.getByRole('button', { name: 'Save scan' })).toHaveCount(0);
+    await expect(chooser.getByLabel('Body fat (%)')).toBeChecked();
+    await expect(chooser.getByLabel('InBody score')).not.toBeChecked();
+    for (const part of ['right arm', 'left arm', 'trunk', 'right leg', 'left leg']) await chooser.getByLabel(`Segmental lean: ${part} (kg)`).check();
+    await chooser.getByRole('button', { name: 'Save fields' }).click();
+    const back = page.getByRole('dialog', { name: 'Add a scan' });
+    await expect(back).toBeVisible();
+    // What was typed before choosing is still there.
+    await expect(back.getByLabel('Weight (kg)', { exact: true })).toHaveValue('80');
+    await back.getByText('Segmental lean').click();
+    await back.getByLabel(/^Trunk lean/).fill('25.4');
+    await back.getByRole('button', { name: 'Save scan' }).click();
+    await expect(back).toBeHidden();
+    await expect(history(page).getByText(/Trunk lean 25\.4/)).toBeVisible();
+    const saved = await admin.from('scan_field_settings').select('fields').eq('workspace_id', workspaceId).single();
+    expect(saved.data?.fields).toContain('seg_lean_trunk_kg');
+  } finally {
+    // Leave the demo workspace as it was for the other tests.
+    if (before.data) await admin.from('scan_field_settings').update({ fields: before.data.fields }).eq('workspace_id', workspaceId);
+    else await admin.from('scan_field_settings').delete().eq('workspace_id', workspaceId);
+  }
+});
+
+test("a client's own InBody scan shows in the coach's history as entered by the client", async ({ page }) => {
+  const c = await newClient();
+  await seedScan(c.id, 1, { weight_kg: 81.2, body_fat_pct: 19.8, smm_kg: 36.1, visceral_fat: 6 }, { source: 'client' });
+  await signInAsCoach(page);
+  await page.goto(`/clients/${c.id}/metrics`);
+  const row = history(page).getByRole('row').filter({ hasText: 'Logged by client' });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Body fat 19.8%');
+  await expect(row).toContainText('Visceral fat level 6');
+  await expect(row.getByRole('button', { name: /^Edit scan of/ })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /^Add a new scan instead of/ })).toHaveText('New scan');
 });
 
 test('a 6 MB PDF is refused with the exact message, and so is a fake PDF', async ({ page }) => {
@@ -217,6 +265,7 @@ test('a client-entered weight can be deleted but not edited: Add a new scan inst
   const row = history(page).getByRole('row').filter({ hasText: 'Logged by client' });
   await expect(row).toBeVisible();
   await expect(row.getByRole('button', { name: /^Edit scan of/ })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: /^Add a new scan instead of/ })).toHaveText('New scan');
   await row.getByRole('button', { name: /^Add a new scan instead/ }).click();
   await expect(page.getByRole('dialog', { name: 'Add a scan' })).toBeVisible();
 });

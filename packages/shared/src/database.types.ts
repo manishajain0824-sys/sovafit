@@ -1705,6 +1705,7 @@ export type Database = {
           created_by: string | null
           due_on: string | null
           id: string
+          kind: string
           note: string
           repeat: string
           title: string
@@ -1717,6 +1718,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
           title: string
@@ -1729,6 +1731,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
           title?: string
@@ -2254,7 +2257,11 @@ export type Database = {
           body: string
           community_id: string
           created_at: string
+          deleted_at: string | null
+          edited_at: string | null
           id: string
+          mention_user_id: string | null
+          parent_id: string | null
           post_id: string
           workspace_id: string
         }
@@ -2263,7 +2270,11 @@ export type Database = {
           body: string
           community_id: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id: string
           workspace_id: string
         }
@@ -2272,7 +2283,11 @@ export type Database = {
           body?: string
           community_id?: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id?: string
           workspace_id?: string
         }
@@ -2296,6 +2311,27 @@ export type Database = {
             columns: ["community_id"]
             isOneToOne: false
             referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "community_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "community_comments"
             referencedColumns: ["id"]
           },
           {
@@ -3170,6 +3206,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      health_checks: {
+        Row: {
+          baseline: number | null
+          check_key: string
+          detail: Json
+          id: number
+          manual: boolean
+          run_at: string
+          status: string
+          value: number | null
+        }
+        Insert: {
+          baseline?: number | null
+          check_key: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at: string
+          status: string
+          value?: number | null
+        }
+        Update: {
+          baseline?: number | null
+          check_key?: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at?: string
+          status?: string
+          value?: number | null
+        }
+        Relationships: []
       }
       live_sync_tombstones: {
         Row: {
@@ -4338,6 +4407,35 @@ export type Database = {
           },
         ]
       }
+      scan_field_settings: {
+        Row: {
+          fields: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          fields: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          fields?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_field_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sticker_awards: {
         Row: {
           client_id: string
@@ -5249,6 +5347,7 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_health_latest: { Args: never; Returns: Json }
       admin_invite_log: {
         Args: { p_limit?: number; p_user_id?: string }
         Returns: {
@@ -5354,6 +5453,7 @@ export type Database = {
         Args: { p_admin_id: string; p_details: Json; p_user_id: string }
         Returns: Json
       }
+      admin_run_health_check: { Args: never; Returns: Json }
       admin_send_test_push: { Args: { p_user_id: string }; Returns: string }
       admin_set_admin: {
         Args: {
@@ -5667,6 +5767,10 @@ export type Database = {
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
         Args: { p_name: string; p_new_id: string; p_program_id: string }
+        Returns: string
+      }
+      edit_community_comment: {
+        Args: { p_body: string; p_comment_id: string }
         Returns: string
       }
       exercise_usable_in: { Args: { ex: string; ws: string }; Returns: boolean }
@@ -6180,6 +6284,10 @@ export type Database = {
           bucket_id: string
           name: string
         }[]
+      }
+      swap_client_workout: {
+        Args: { p_library_id: string; p_workout_id: string }
+        Returns: string
       }
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }

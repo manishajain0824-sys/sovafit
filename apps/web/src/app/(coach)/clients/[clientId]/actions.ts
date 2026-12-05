@@ -17,6 +17,7 @@ import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/li
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDoc } from '@/lib/workouts';
+import { NO_HINTS, loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
 import type { SaveWorkoutOutcome } from '../../workouts/actions';
 
 // Every action starts with requireCoach(). The database does the real authorization: assign_program,
@@ -124,6 +125,38 @@ export async function deleteClientWorkout(workoutId: string): Promise<void> {
     .not('client_id', 'is', null);
   if (error) throw new Error(`Could not delete the workout: ${error.message}`);
   refreshCalendar();
+}
+
+/**
+ * "Swap…": replaces a client's planned workout with a library workout, on the same day, in one step
+ * (swap_client_workout: one transaction, the same row, so the client never has both or neither and its place in the
+ * day stays). A program copy keeps its program day. Refused, with a code the calendar shows: started or done
+ * (swap_started), not this coach's client or library workout (swap_not_allowed), a paused client (client_paused).
+ */
+export async function swapClientWorkout(input: { workoutId: string; libraryId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.workoutId) || !isUuid(input.libraryId)) return fail('swap_not_allowed', 'action:clients.swapClientWorkout');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('swap_client_workout', { p_workout_id: input.workoutId, p_library_id: input.libraryId });
+  if (error) {
+    if (error.code === '55000') return fail('swap_started', 'action:clients.swapClientWorkout');
+    if (error.code === '42501') return fail('swap_not_allowed', 'action:clients.swapClientWorkout');
+    return failFor(error, 'swap_save_failed', 'action:clients.swapClientWorkout');
+  }
+  refreshCalendar();
+  return { ok: true };
+}
+
+/** The Swap picker's choices where the page has none loaded (the Overview's Today card): the Library, with hints. */
+export async function swapChoices(): Promise<{ library: { id: string; name: string }[]; hints: PickerHints }> {
+  const { workspaceId, userId } = await requireCoach();
+  const supabase = await createServerSupabase();
+  const [library, history] = await Promise.all([
+    supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).order('name').limit(200),
+    loadPickerHistory(supabase, workspaceId, userId).catch(() => null),
+  ]);
+  if (library.error) throw new Error(`Could not load workouts: ${library.error.message}`);
+  return { library: library.data, hints: history ? pickerHints(history, library.data) : NO_HINTS };
 }
 
 /**

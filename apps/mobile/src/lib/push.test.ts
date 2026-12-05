@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
+vi.mock('./analytics/client', () => ({ track: vi.fn() }));
 
 const { setBadgeCountAsync } = vi.hoisted(() => ({ setBadgeCountAsync: vi.fn(() => Promise.resolve(true)) }));
 vi.mock('expo-notifications', () => ({ setBadgeCountAsync }));

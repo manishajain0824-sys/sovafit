@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
   IsoDateSchema,
   MACRO_KEYS,
@@ -245,7 +246,7 @@ export default function MealScreen() {
     >
       <MenuSheet
         title={menuOpen ? '' : null}
-        items={[{ label: 'Delete meal', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
+        items={[{ label: 'Delete meal', icon: 'bin', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
         onClose={() => setMenuOpen(false)}
       />
 
@@ -303,7 +304,7 @@ export default function MealScreen() {
                   setMacroText((t) => ({ ...t, [k]: v }));
                   if (problems.length > 0) setProblems([]);
                 }}
-                keyboardType="decimal-pad"
+                {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
                 placeholder="—"
                 wrapStyle={styles.flex}
                 style={[font(800, 18), styles.number]}

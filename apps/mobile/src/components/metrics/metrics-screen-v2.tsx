@@ -7,6 +7,7 @@ import { METRIC_RANGES, METRIC_RANGE_LABELS, clientCustomTiles, formatMetricValu
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
+import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
+import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, METRIC_REMOVE_FAILED, deleteMyMetric, removeMyMetric } from '@/lib/metrics-api';
 import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRows, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -33,13 +35,16 @@ const HISTORY_SHOWN = 8;
 const SHEET_GONE_MS = 450;
 
 /** The custom metric's id in custom_metrics, from its tile key ("custom:<id>"). */
+/** How long a page sheet takes to slide away before the next one opens. */
+const SHEET_SWAP_MS = 450;
 const customId = (key: MetricTileKey) => key.slice('custom:'.length);
 
 /**
  * Metrics (approved "Client app · Metrics" board): "+ Log", Connect Apple Health (or its status once connected), the
  * range, one row per metric (latest value in the client's units, a trend line, the change over the range and where the
  * latest came from), the custom metrics shown (the coach's, and the client's own with "Added by you"), "+ Add metric",
- * and the coach's latest InBody scan with its printout. Tapping a row opens its entries: the client changes or deletes
+ * the latest InBody scan (the coach's or the client's own) with its printout, and "+ InBody scan": the coach's scan form,
+ * for the client to type in their printout. Tapping a row opens its entries: the client changes or deletes
  * only what they typed in, deletes their Apple Health imports, and renames or removes a metric they made (⋯).
  */
 export function MetricsScreenV2() {
@@ -61,6 +66,7 @@ export function MetricsScreenV2() {
   const [open, setOpen] = useState<MetricTileKey | null>(null);
   const [sheet, setSheet] = useState<{ key: MetricTileKey; editing: MetricEntry<MetricTileKey> | null } | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   // A metric just added: its log sheet opens once it is on screen and the Add sheet has gone.
   const [logNext, setLogNext] = useState<PendingLog | null>(null);
@@ -93,8 +99,8 @@ export function MetricsScreenV2() {
     return () => clearTimeout(t);
   }, [logNext, addOpen, choices, metrics.refreshing]);
 
-  // The coach's newest scan (from the body tables, which hold the printout).
-  const lastScan = useMemo(() => body.data?.scans.find((s) => s.source === 'coach' && (s.attachmentPath !== null || Object.keys(s.values).some((k) => k !== 'weight_kg'))) ?? null, [body.data]);
+  // The newest scan, the coach's or the client's own (from the body tables, which hold the printout).
+  const lastScan = useMemo(() => (body.data ? latestScan(body.data.scans) : null), [body.data]);
 
   async function openPrintout(path: string) {
     try {
@@ -224,26 +230,32 @@ export function MetricsScreenV2() {
           </>
         ) : null}
 
-        {lastScan ? (
-          <View style={[styles.row, { gap: space[3], paddingVertical: space[2] }]} testID="last-scan">
-            <View style={styles.flex}>
-              <Text style={text('sectionHeading')}>Latest InBody scan</Text>
-              <Text style={text('caption')}>{`${formatShortDate(lastScan.measuredOn, today)} · added by ${coachFirst ?? 'your coach'}`}</Text>
-            </View>
-            {lastScan.attachmentPath ? (
-              <Pressable
-                testID="view-printout"
-                accessibilityRole="button"
-                accessibilityLabel={`View printout from ${formatShortDate(lastScan.measuredOn, today)}`}
-                onPress={() => void openPrintout(lastScan.attachmentPath!)}
-                style={({ pressed }) => [styles.outline, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
-              >
-                <Text style={text('sectionHeading')}>View printout</Text>
-              </Pressable>
-            ) : null}
+        {/* The InBody scan: the latest one (whoever added it) and the way to add one (owner, 5 Dec: "very hard to find"). */}
+        <View style={[styles.row, styles.wrap, { gap: space[3], paddingVertical: space[2] }]} testID="last-scan">
+          <View style={styles.flex}>
+            <Text style={text('sectionHeading')}>{lastScan ? 'Latest InBody scan' : 'InBody scan'}</Text>
+            <Text style={text('caption')} testID="last-scan-meta">
+              {lastScan ? `${formatShortDate(lastScan.measuredOn, today)} · ${scanAddedBy(lastScan, coachFirst)}` : 'Type in the numbers from your printout.'}
+            </Text>
           </View>
+          {lastScan?.attachmentPath ? (
+            <Pressable
+              testID="view-printout"
+              accessibilityRole="button"
+              accessibilityLabel={`View printout from ${formatShortDate(lastScan.measuredOn, today)}`}
+              onPress={() => void openPrintout(lastScan.attachmentPath!)}
+              style={({ pressed }) => [styles.outline, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
+            >
+              <Text style={text('sectionHeading')}>View printout</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {workspace && units ? (
+          <Button testID="scan-add-open" variant="secondary" title="+ InBody scan" onPress={() => setScanOpen(true)} />
         ) : null}
       </View>
+
+      <InBodyScanSheet visible={scanOpen} task={null} onClose={() => setScanOpen(false)} onSaved={reload} />
 
       <LogMetricSheet
         visible={sheet !== null}
@@ -256,6 +268,11 @@ export function MetricsScreenV2() {
         editing={sheet?.editing ?? null}
         onClose={() => setSheet(null)}
         onSaved={reload}
+        onInBodyScan={() => {
+          // One sheet at a time: the scan form opens once this one has slid away.
+          setSheet(null);
+          setTimeout(() => setScanOpen(true), SHEET_SWAP_MS);
+        }}
       />
 
       {userId && workspace && units ? (
@@ -285,8 +302,8 @@ export function MetricsScreenV2() {
         items={
           menu
             ? [
-                { label: 'Rename…', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
-                { label: 'Remove…', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
+                { label: 'Rename…', icon: 'pencil', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
+                { label: 'Remove…', icon: 'minus', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
               ]
             : []
         }

@@ -162,8 +162,8 @@ describe('the summary hero sticker', () => {
       card: { stickerKey: 'quokka', head: 'Your streak', pill: '4 weeks', badge: { lines: ['RARE', 'FIND!'] } },
     });
     expect(summaryHero({ ...empty, landmarks: ['petra'] }, 1440, 'kg')).toMatchObject({ key: 'petra', heading: 'Sticker: Petra' });
-    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', card: { gold: true, pill: 'Workout done' } });
-    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.card).toMatchObject({ pill: '1,440 kg', badge: { lines: ['SURPRISE!'] } });
+    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', card: { gold: true, pill: 'after 14 days off' } });
+    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.card).toMatchObject({ pill: 'a surprise visitor', badge: { lines: ['SURPRISE!'] } });
     expect(summaryHero({ ...empty, specials: ['bull'] }, 8600, 'lb')?.card.info.at(-1)).toEqual({ text: 'almost 10 times', bold: true });
   });
   it('is nothing with no sticker', () => {

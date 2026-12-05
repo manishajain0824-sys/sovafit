@@ -182,3 +182,25 @@ for (const { size, width, use } of SIZES) {
     });
   });
 }
+
+test('an InBody scan task: Type › InBody scan fills the title and saves the kind', async ({ page }) => {
+  const tag = unique();
+  const workspaceId = await demoWorkspace(admin);
+  const ines = await freshClient(admin, workspaceId, 'Ines', `Scan${tag}`);
+  cleanup.push(() => admin.auth.admin.deleteUser(ines));
+  await signInAsCoach(page);
+  await page.goto(`/clients/${ines}`);
+  const card = page.getByTestId('tasks-card');
+  await card.getByRole('button', { name: '+ Task' }).click();
+  const sheet = page.getByRole('dialog', { name: 'New task' });
+  const type = sheet.getByRole('radiogroup', { name: 'Type' });
+  await expect(type.getByRole('radio', { name: 'To-do' })).toBeChecked();
+  await type.getByRole('radio', { name: 'InBody scan' }).check();
+  await expect(sheet.getByLabel('Task')).toHaveValue('InBody scan');
+  await expect(sheet.getByText('Ines taps it to open the InBody scan form. Saving the scan marks it done.')).toBeVisible();
+  await shot(page, 'desktop-inbody-task');
+  await sheet.getByRole('button', { name: 'Assign task' }).click();
+  await expect(sheet).toBeHidden();
+  const row = await admin.from('client_tasks').select('title, kind').eq('client_id', ines).single();
+  expect(row.data).toEqual({ title: 'InBody scan', kind: 'inbody_scan' });
+});

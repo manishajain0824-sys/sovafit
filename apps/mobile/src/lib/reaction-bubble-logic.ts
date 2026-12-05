@@ -34,10 +34,20 @@ export type Point = { x: number; y: number };
 export type Viewport = { width: number; height: number; safeTop: number; safeBottom: number };
 export type BubbleLayout = { left: number; top: number; placement: 'above' | 'below'; centers: number[] };
 
-/** Where the bubble sits for a chip (window coordinates): above with left edges lined up, or below near the top. */
-export function bubbleLayout(chip: Rect, view: Viewport): BubbleLayout {
-  const placement = chip.y - view.safeTop >= BUBBLE.roomAbove ? 'above' : 'below';
-  const top = placement === 'above' ? chip.y - BUBBLE.gap - BUBBLE.height : chip.y + chip.height + BUBBLE.gap;
+/**
+ * Where the bubble sits for a chip (window coordinates): above with left edges lined up, or below near the top. With
+ * `avoid` (a comment's own box) it sits above that box, or below it when there is no room above, so it never covers the
+ * comment's name or words; when neither side has room it takes the side with more.
+ */
+export function bubbleLayout(chip: Rect, view: Viewport, avoid?: { y: number; height: number }): BubbleLayout {
+  const top0 = avoid ? avoid.y : chip.y;
+  const bottom0 = avoid ? avoid.y + avoid.height : chip.y + chip.height;
+  let placement: 'above' | 'below' = top0 - view.safeTop >= BUBBLE.roomAbove ? 'above' : 'below';
+  if (avoid && placement === 'below') {
+    const roomBelow = view.height - view.safeBottom - bottom0;
+    if (roomBelow < BUBBLE.gap + BUBBLE.height && top0 - view.safeTop > roomBelow) placement = 'above';
+  }
+  const top = placement === 'above' ? top0 - BUBBLE.gap - BUBBLE.height : bottom0 + BUBBLE.gap;
   const maxLeft = Math.max(BUBBLE.gutter, view.width - BUBBLE.gutter - BUBBLE.width);
   const left = Math.min(maxLeft, Math.max(BUBBLE.gutter, chip.x));
   const step = BUBBLE.item + BUBBLE.itemGap;

@@ -31,7 +31,7 @@ import {
   type PlannedWorkout,
   type StripDay,
 } from '@/lib/workouts-plan';
-import { chipOnFill, chipOnText, dayCardColor, dayCardPhoto, elevatedFill, photoTitleGlow, palette, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnFill, chipOnText, elevatedFill, onPhoto, palette, photoTextShadow, pillFill, pressedOpacity, radius, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { ChevronIcon, HistoryIcon, SwapIcon } from '@/components/ui/icons';
@@ -516,7 +516,7 @@ function DayCard({
 }: {
   workout: PlannedWorkout;
   heading: string;
-  /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain card. */
+  /** The workout's photo across the card (workout-photos.ts); null: the plain card. */
   photo?: WorkoutPhoto | null;
   tags: string[];
   /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
@@ -545,12 +545,8 @@ function DayCard({
   const photo = useCardPhoto(photoIn);
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
-  const cardColor = dayCardColor(theme, done);
-  // Over the photo: text keeps to the left (theme.ts, dayCardPhoto), and see-through buttons get the card's fill.
+  // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
-  // The veil behind the title reaches the counts under it, however many lines the title takes (CardPhoto).
-  const [titleBottom, setTitleBottom] = useState(0);
-  const solid = p ? { backgroundColor: cardColor, borderRadius: radius.pill } : null;
   const totals = planTotals(workout.doc);
   const pd = chosen ? null : workout.programDay;
   const name = chosen ? chosen.name : workout.doc.name;
@@ -562,52 +558,40 @@ function DayCard({
   return (
     <View
       testID={`day-card-${workout.doc.id}`}
-      style={[styles.dayCard, !done && styles.elevated, p && styles.clip, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}
+      style={[styles.dayCard, !done && styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated'), p && styles.photoEdge]}
     >
-      {photo ? (
-        <CardPhoto
-          photo={photo}
-          card={cardColor}
-          look={dayCardPhoto[theme.scheme]}
-          dark={theme.scheme === 'dark'}
-          veilHeight={titleBottom + 30}
-          testID={`day-photo-${workout.doc.id}`}
-        />
-      ) : null}
+      {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.mutedWidth]}>{heading}</Text>
+        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.onPhotoMuted]}>{heading}</Text>
         {pd ? (
-          <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-            <Text style={[text('caption'), styles.ink, styles.bold]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
+          <View style={[styles.weekChip, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+            <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
           </View>
         ) : null}
       </View>
       {swap ? (
-        <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]} testID={`swapped-${workout.doc.id}`}>
-          <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
+        <View style={[styles.swappedChip, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]} testID={`swapped-${workout.doc.id}`}>
+          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>Swapped</Text>
         </View>
       ) : null}
-      <View
-        style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}
-        onLayout={p ? (e) => setTitleBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}
-      >
-        <Text style={[text('screenTitle'), p ? [styles.titleWidth, photoTitleGlow(cardColor)] : styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+      <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
+        <Text style={[text('screenTitle'), p ? styles.onPhotoTitle : styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {name}
         </Text>
-        {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} testID={`swap-${workout.doc.id}`} /> : null}
+        {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} onPhoto={p} testID={`swap-${workout.doc.id}`} /> : null}
       </View>
       {swap ? (
-        <Text style={[text('body'), styles.muted, p && styles.mutedWidth]} testID={`swapped-line-${workout.doc.id}`}>
+        <Text style={[text('body'), styles.muted, p && styles.onPhotoMuted]} testID={`swapped-line-${workout.doc.id}`}>
           {`${swappedLine(swap)}. Still in your plan.`}
         </Text>
       ) : meta !== null ? (
-        <Text style={[text('body'), styles.muted, p && styles.mutedWidth]}>{meta}</Text>
+        <Text style={[text('body'), styles.muted, p && styles.onPhotoMuted]}>{meta}</Text>
       ) : null}
       {tags.length > 0 ? (
         <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
           {tags.map((t) => (
-            <View key={t} style={[styles.tag, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 5 }]}>
-              <Text style={[text('caption'), styles.ink, styles.bold]}>{t}</Text>
+            <View key={t} style={[styles.tag, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 5 }]}>
+              <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{t}</Text>
             </View>
           ))}
         </View>
@@ -620,31 +604,31 @@ function DayCard({
         </View>
       ) : null}
       {status?.kind === 'done' ? (
-        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done, p && styles.mutedWidth]}>
+        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done, p && styles.onPhotoDone]}>
           {`Done ✓ · ${formatLogDuration(status.durationS)}`}
         </Text>
       ) : null}
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
-        <View style={[styles.flex, solid]}>
+        <View style={styles.flex}>
           {swap && !status ? (
             swap.status === 'in_progress' ? (
-              <Button title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
+              <Button onPhoto={p} title="Continue workout" testID={`swap-continue-${workout.doc.id}`} onPress={() => onResume(swap.logId)} />
             ) : (
-              <Button variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
+              <Button onPhoto={p} variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
             )
           ) : status?.kind === 'done' ? (
-            <Button variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+            <Button onPhoto={p} variant={restyled || p ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
-            <Button title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
+            <Button onPhoto={p} title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
           ) : canStart ? (
-            <Button title="Start workout" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={onStart} busy={starting} />
+            <Button onPhoto={p} title="Start workout" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={onStart} busy={starting} />
           ) : (
-            <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
+            <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           )}
         </View>
         {status?.kind === 'done' || status?.kind === 'in_progress' || canStart || swap ? (
-          <View style={solid}>
-            <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
+          <View>
+            <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
         ) : null}
       </View>
@@ -670,32 +654,31 @@ function ExtraDayCard({
   const theme = useTheme();
   const { text, space, radius, lift, restyled } = theme;
   const done = extra.status === 'completed';
-  const cardColor = dayCardColor(theme, true);
   const shown = useCardPhoto(photo);
   const p = shown !== null;
   return (
-    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, p && styles.clip, { padding: space[4], gap: space[2.5] }, lift()]}>
-      {shown ? <CardPhoto photo={shown} card={cardColor} look={dayCardPhoto[theme.scheme]} dark={theme.scheme === 'dark'} testID={`extra-photo-${extra.id}`} /> : null}
+    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(), p && styles.photoEdge]}>
+      {shown ? <CardPhoto photo={shown} testID={`extra-photo-${extra.id}`} /> : null}
       <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.mutedWidth]}>{heading}</Text>
-        <View style={[styles.weekChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-          <Text style={[text('caption'), styles.ink, styles.bold]}>Not on the plan</Text>
+        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.onPhotoMuted]}>{heading}</Text>
+        <View style={[styles.weekChip, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>Not on the plan</Text>
         </View>
       </View>
       {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}
-      <Text style={[text('sectionHeading'), p && [styles.titleWidth, photoTitleGlow(cardColor)]]}>{extra.name}</Text>
+      <Text style={[text('sectionHeading'), p && styles.onPhotoTitle]}>{extra.name}</Text>
       {done ? (
-        <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done, p && styles.mutedWidth]}>
+        <Text testID={`extra-done-${extra.id}`} style={[text('sectionHeading'), styles.done, p && styles.onPhotoDone]}>
           {`Done ✓ · ${formatLogDuration(extraDurationS(extra))}`}
         </Text>
       ) : (
-        <Text style={[text('body'), styles.muted, p && styles.mutedWidth]}>In progress</Text>
+        <Text style={[text('body'), styles.muted, p && styles.onPhotoMuted]}>In progress</Text>
       )}
-      <View style={[{ marginTop: space[1] }, p && { backgroundColor: cardColor, borderRadius: radius.pill }]}>
+      <View style={{ marginTop: space[1] }}>
         {done ? (
-          <Button variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
+          <Button onPhoto={p} variant={restyled || p ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
         ) : (
-          <Button title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
+          <Button onPhoto={p} title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
         )}
       </View>
     </View>
@@ -703,7 +686,7 @@ function ExtraDayCard({
 }
 
 /** The small "Swap" pill beside today's workout name (approved swap mockup). */
-function SwapButton({ name, onPress, testID }: { name: string; onPress: () => void; testID: string }) {
+function SwapButton({ name, onPress, testID, onPhoto: overPhoto = false }: { name: string; onPress: () => void; testID: string; onPhoto?: boolean }) {
   const { text, space, radius, lift, restyled } = useTheme();
   return (
     <Pressable
@@ -716,13 +699,14 @@ function SwapButton({ name, onPress, testID }: { name: string; onPress: () => vo
       style={({ pressed }) => [
         styles.swapButton,
         restyled && styles.whitePill,
-        lift('button'),
+        !overPhoto && lift('button'),
+        overPhoto && styles.photoPill,
         { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 },
         pressed && styles.pressed,
       ]}
     >
-      <SwapIcon size={15} />
-      <Text style={text('sectionHeading')}>Swap</Text>
+      <SwapIcon size={15} color={overPhoto ? onPhoto.text : undefined} />
+      <Text style={[text('sectionHeading'), overPhoto && styles.onPhotoInk]}>Swap</Text>
     </Pressable>
   );
 }
@@ -799,12 +783,17 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
   dayCard: { borderRadius: radius.card, backgroundColor: palette.card },
-  // With a photo: the card clips it to its corners.
-  clip: { overflow: 'hidden' },
-  // Over a photo, muted text (overline, counts, Done) keeps to the left 45% (on the plain card colour) and the title
-  // to 64% (over the start of the fade and the veil), so the photo shows across the rest (theme.ts, dayCardPhoto).
-  mutedWidth: { maxWidth: '45%' },
-  titleWidth: { maxWidth: '64%' },
+  // With a photo (theme.ts, onPhoto): a dark card in both themes that clips the photo to its corners. Its words keep
+  // to the left (titles 64% of the text column, smaller text 60%: PHOTO_TITLE_EDGE, PHOTO_TEXT_EDGE), over the
+  // stronger half of the shade, each with a soft shadow; chips get the see-through dark fill.
+  photoCard: { overflow: 'hidden', backgroundColor: onPhoto.shade },
+  photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
+  onPhotoTitle: { maxWidth: '64%', color: onPhoto.text, ...photoTextShadow },
+  onPhotoMuted: { maxWidth: '60%', color: onPhoto.text2, ...photoTextShadow },
+  onPhotoDone: { maxWidth: '60%', color: onPhoto.done, ...photoTextShadow },
+  onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
+  photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
+  photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },
   spread: { justifyContent: 'space-between' },
   elevated: { backgroundColor: elevatedFill },
   whitePill: { backgroundColor: pillFill },

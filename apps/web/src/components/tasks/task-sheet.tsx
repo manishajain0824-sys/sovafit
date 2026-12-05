@@ -2,6 +2,9 @@
 
 import { useId, useRef, useState, useTransition } from 'react';
 import {
+  INBODY_TASK_TITLE,
+  TASK_KINDS,
+  TASK_KIND_LABELS,
   TASK_MAX_CLIENTS,
   TASK_NOTE_MAX_LENGTH,
   TASK_REPEATS,
@@ -14,6 +17,7 @@ import {
   type ClientTask,
   type ErrorCode,
   type IsoDate,
+  type TaskKind,
   type TaskRepeat,
 } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, TextAreaField, TextField, type AdaptiveDialogHandle } from '@/components/ui';
@@ -65,6 +69,7 @@ export function TaskSheet({
   const [dueOn, setDueOn] = useState<IsoDate | null>(task?.dueOn ?? null);
   const [picking, setPicking] = useState(() => (task?.dueOn ? dueChoiceOf(task.dueOn, today) === 'date' : false));
   const [repeat, setRepeat] = useState<TaskRepeat>(task?.repeat ?? 'none');
+  const [kind, setKind] = useState<TaskKind>(task?.kind ?? 'general');
   const [extra, setExtra] = useState<ComboClient[]>([]);
   const [choices, setChoices] = useState<ComboClient[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -78,6 +83,7 @@ export function TaskSheet({
     note.trim() !== (task?.note ?? '') ||
     dueOn !== (task?.dueOn ?? null) ||
     repeat !== (task?.repeat ?? 'none') ||
+    kind !== (task?.kind ?? 'general') ||
     extra.length > 0;
 
   function openPicker() {
@@ -92,7 +98,7 @@ export function TaskSheet({
 
   function submit() {
     setSaveError(null);
-    const input = { title, note, dueOn, repeat };
+    const input = { title, note, dueOn, repeat, kind };
     const checked = validateTask(input, today);
     if (!checked.ok) return setFieldError({ field: checked.field, error: checked.error });
     setFieldError(null);
@@ -238,6 +244,23 @@ export function TaskSheet({
             ) : null}
           </div>
         )}
+
+        {/* An InBody scan task opens the scan form in the client's app; saving the scan completes it. */}
+        <Segmented
+          label="Type"
+          options={TASK_KINDS.map((k) => ({ value: k, label: TASK_KIND_LABELS[k] }))}
+          value={kind}
+          onChange={(v) => {
+            const next = v as TaskKind;
+            setKind(next);
+            if (next === 'inbody_scan' && title.trim() === '') setTitle(INBODY_TASK_TITLE);
+          }}
+        />
+        {kind === 'inbody_scan' ? (
+          <p className={styles.caption} data-ph-safe="">
+            {`${firstName} taps it to open the InBody scan form. Saving the scan marks it done.`}
+          </p>
+        ) : null}
 
         <TextAreaField
           label="Task"

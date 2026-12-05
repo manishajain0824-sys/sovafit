@@ -66,9 +66,14 @@
 /* Inline room so the focus ring of a field isn't clipped by this scroll box. */
 .form { display: flex; flex-direction: column; gap: var(--ct-space-3); overflow-y: auto; padding-inline: var(--ct-space-1); }
 /* Inside AdaptiveDialog the dialog body is the one scroll area. */
+.nowrap { white-space: nowrap; }
 .scanForm { flex: none; overflow: visible; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2) var(--ct-space-3); }
 .fieldsFull { grid-column: 1 / -1; }
+.segmental { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.segmentalSummary { min-height: 44px; display: flex; align-items: center; gap: var(--ct-space-2); cursor: pointer; font-weight: var(--ct-weight-section-heading); }
+.segmental[open] > .segmentalSummary { margin-bottom: var(--ct-space-2); }
+.optional { font-weight: normal; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .fileRow { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .fileLabel { font-weight: var(--ct-weight-section-heading); }
 .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-1); }
@@ -99,3 +104,11 @@
   .scanCards { display: block; }
   .tableWrap { display: none; }
 }
+
+/* "Choose InBody fields": its own view of the scan dialog. */
+.chooserRow { display: flex; justify-content: flex-end; }
+.chooser { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.chooserLegend { padding: 0; margin-bottom: var(--ct-space-1); font-weight: var(--ct-weight-section-heading); }
+.chooserNote { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.chooserList { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--ct-space-1) var(--ct-space-3); }
+.chooserItem { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; white-space: nowrap; }

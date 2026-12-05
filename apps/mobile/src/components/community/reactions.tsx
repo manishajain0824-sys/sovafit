@@ -1,5 +1,7 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Alert, Pressable, type ColorValue, StyleSheet, Text, View, type StyleProp, type ViewStyle, type HostInstance } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { commentColors } from '@/theme/comment-colors';
 import {
   applyReactionChange,
   invertReactionChange,
@@ -12,6 +14,7 @@ import {
 } from '@caltracker/shared';
 import { setReaction, type ReactionTarget } from '@/lib/community-api';
 import { QUICK_REACTION, feedChipSummary } from '@/lib/reaction-bubble-logic';
+import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ReactionTrigger } from './reaction-bubble';
@@ -24,9 +27,9 @@ const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message :
  * `feedChip` is the feed's one chip (a tap toggles 💪, press and hold opens the bubble); `bar` is the post page's
  * per-emoji chips with "+ React", which opens the same bubble.
  */
-export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]; me: string; onChanged: () => void }) {
-  const { target, rows, me, onChanged } = opts;
-  const { text, radius, space } = useTheme();
+export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]; me: string; onChanged: () => void; avoidRef?: RefObject<HostInstance | null> }) {
+  const { target, rows, me, onChanged, avoidRef } = opts;
+  const { text, radius, space, scheme } = useTheme();
   const [shown, setShown] = useState(rows);
   const [seen, setSeen] = useState(rows);
   // The server's answer wins once the screen reloads.
@@ -76,9 +79,54 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
       </Text>
     </ReactionTrigger>
   );
+  const colors = commentColors(scheme);
+  const summary = summarizeReactions(shown, me);
+  /**
+   * A comment's reaction controls in its action row (threaded comments): "React" alone, or each used reaction as a chip with
+   * its count ("mine" outlined and filled) and a smiley that adds another. Tap or press and hold opens the picker.
+   */
+  const inline = (
+    <View style={styles.inline} testID="reaction-bar">
+      {summary.length === 0 ? (
+        <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} avoidRef={avoidRef} accessibilityLabel="React" accessibilityHint="Opens the reactions" style={styles.inlineButton}>
+          <Smiley color={palette.text2} />
+          <Text style={[text('caption'), styles.inlineLabel]}>React</Text>
+        </ReactionTrigger>
+      ) : (
+        <>
+          {summary.map((s) => (
+            <Pressable
+              key={s.key}
+              testID={`reaction-${s.key}-toggle`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: s.mine }}
+              accessibilityLabel={reactionButtonLabel(s)}
+              onPress={() => toggle(s.key)}
+              onLongPress={() => Alert.alert(`${s.emoji} Reacted with ${s.label}`, s.names.join('\n'))}
+              hitSlop={{ top: 8, bottom: 8 }}
+              style={({ pressed }) => [
+                styles.rc,
+                { borderRadius: radius.pill },
+                s.mine && { backgroundColor: colors.mine, borderColor: colors.mineEdge, borderWidth: 1.5 },
+                pressed && { opacity: pressedOpacity },
+              ]}
+            >
+              <Text style={styles.rcEmoji}>{s.emoji}</Text>
+              <Text style={[styles.rcCount, { color: s.mine ? colors.accent : palette.text2 }]}>{s.count}</Text>
+            </Pressable>
+          ))}
+          {/* At least 44 wide (design review): the smiley is the way to add another reaction. */}
+          <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} avoidRef={avoidRef} accessibilityLabel="Add a reaction" accessibilityHint="Opens the reactions" style={styles.inlineAdd}>
+            <Smiley color={palette.text2} />
+          </ReactionTrigger>
+        </>
+      )}
+    </View>
+  );
   return {
     /** The rows as shown, my taps included. */
     rows: shown,
+    inline,
     feedChip,
     bar: (
       <ReactionBar rows={shown} me={me} onToggle={toggle}>
@@ -132,7 +180,26 @@ function ReactionBar({ rows, me, onToggle, children }: { rows: ReactionRow[]; me
   );
 }
 
+function Smiley({ color }: { color: ColorValue }) {
+  return (
+    <Svg width={17} height={17} viewBox="0 0 20 20" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+      <Circle cx={10} cy={10} r={8} />
+      <Path d="M6.8 11.6c.8 1.4 2 2.1 3.2 2.1s2.4-.7 3.2-2.1" />
+      <Circle cx={7.6} cy={8} r={0.4} />
+      <Circle cx={12.4} cy={8} r={0.4} />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
+  inline: { flexDirection: 'row', alignItems: 'center', height: 28 },
+  // 44 high touch targets inside a 28 high row (the vertical margins give the height back).
+  inlineButton: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, minWidth: 44, marginVertical: -8, paddingHorizontal: 8, marginLeft: -8 },
+  inlineAdd: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44, marginVertical: -8 },
+  inlineLabel: { fontFamily: fontFamilyFor('sans', 700) },
+  rc: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 9, marginRight: 6, borderWidth: 1.5, borderColor: 'transparent' },
+  rcEmoji: { fontSize: 15 },
+  rcCount: { fontSize: 13, fontFamily: fontFamilyFor('sans', 700) },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   chip: { flexDirection: 'row', alignItems: 'stretch', backgroundColor: palette.surface, borderWidth: 1.5, borderColor: palette.border, overflow: 'hidden' },
   chipPart: { minHeight: 44, minWidth: 22, justifyContent: 'center' },

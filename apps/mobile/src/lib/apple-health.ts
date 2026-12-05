@@ -3,6 +3,7 @@
 // "not available" instead of crashing.
 import { Platform } from 'react-native';
 import { HEALTH_TYPES, healthQueryOptions, type AppleHealthMetric, type HealthRead } from './apple-health-logic';
+import { reportError } from './error-reporting';
 
 type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
 
@@ -41,6 +42,7 @@ export async function askAppleHealth(metrics: readonly AppleHealthMetric[]): Pro
     return await hk.requestAuthorization({ toRead: metrics.map((m) => HEALTH_TYPES[m].id) });
   } catch (e) {
     console.warn(`[apple health] ask: ${e instanceof Error ? e.message : String(e)}`);
+    reportError('health', e, { step: 'ask' });
     throw e;
   }
 }

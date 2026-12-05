@@ -613,7 +613,10 @@ export {
 export type { LadderAward, LadderPick } from './awards/ladder';
 export {
   CARD_REFERENCE_WEIGHT_KG,
+  SEASON_NAMES,
   cardAnimalName,
+  earnedParts,
+  earnedSentence,
   cardReferenceKg,
   equivalenceParts,
   equivalenceText,
@@ -720,6 +723,8 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
+export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
+export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';
 export { ageLabel, latestUpdates, trackedCount, trainingSummary } from './coach-home/client-overview';
 export type { ClientUpdate, ClientUpdateKind, TrackedCount, TrainingSummary } from './coach-home/client-overview';
 export {
@@ -758,8 +763,35 @@ export {
 export type { ReportReason } from './community/schema';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
-export { canBlock, canDelete, canPin, canReport, initialsOf, memberName, postAge, sortFeed, withoutBlocked } from './community/feed';
-export type { FeedPostLike, Viewer } from './community/feed';
+export {
+  canBlock,
+  canDelete,
+  canEditComment,
+  canPin,
+  canReport,
+  checkCommentEdit,
+  commentTimeLabel,
+  initialsOf,
+  memberName,
+  postAge,
+  sortFeed,
+  withoutBlocked,
+} from './community/feed';
+export type { CommentEditCheck, FeedPostLike, Viewer } from './community/feed';
+export {
+  AVATAR_TINTS,
+  CLAMP_LINES,
+  MORE_LABEL,
+  REPLIES_SHOWN,
+  buildThreads,
+  clampLines,
+  countComments,
+  mentionRuns,
+  replyCountLabel,
+  seeMoreRepliesLabel,
+  tintIndex,
+} from './community/threads';
+export type { LaidOutLine, Thread, ThreadComment } from './community/threads';
 export {
   coachFilterLabel,
   commentCountLabel,
@@ -1140,5 +1172,5 @@ export {
 export type { BodyFatInput, BodyFatResult, Sex, SkinfoldMethod, SkinfoldSite } from './calculators/body-fat';
 export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rockportVo2Max, vo2AgeBand, vo2Category, walkMinutes } from './calculators/vo2-max';
 export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
-export { checkNumber, lbRange, parseDecimal, weightInKg } from './calculators/input';
+export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
 export type { NumberCheck } from './calculators/input';

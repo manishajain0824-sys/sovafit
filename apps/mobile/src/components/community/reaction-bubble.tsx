@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -197,6 +197,7 @@ export function ReactionTrigger({
   testID,
   accessibilityLabel,
   accessibilityHint,
+  avoidRef,
 }: {
   mine: ReadonlySet<ReactionKey>;
   onTap: (open: () => void) => void;
@@ -206,6 +207,8 @@ export function ReactionTrigger({
   testID: string;
   accessibilityLabel: string;
   accessibilityHint?: string;
+  /** A comment's own box: the bubble sits above it (or below, with no room) so it never covers the comment's words. */
+  avoidRef?: RefObject<HostInstance | null>;
 }) {
   const host = useContext(HostContext);
   const lockScroll = useScrollLock();
@@ -233,7 +236,8 @@ export function ReactionTrigger({
       const node = ref.current;
       if (!host || !node) return;
       node.measureInWindow((x, y, width, height) => {
-        const layout = bubbleLayout({ x, y, width, height }, { width: view.width, height: view.height, safeTop: insets.top, safeBottom: insets.bottom });
+        const show = (avoid?: { y: number; height: number }) => {
+        const layout = bubbleLayout({ x, y, width, height }, { width: view.width, height: view.height, safeTop: insets.top, safeBottom: insets.bottom }, avoid);
         g.current.open = true;
         g.current.layout = layout;
         g.current.hovered = null;
@@ -249,9 +253,13 @@ export function ReactionTrigger({
           },
           onClose: () => close(a11y),
         });
+        };
+        const box = avoidRef?.current;
+        if (box) box.measureInWindow((_x, ay, _w, ah) => show({ y: ay, height: ah }));
+        else show();
       });
     },
-    [host, view.width, view.height, insets.top, insets.bottom, mine, onPick, close],
+    [host, avoidRef, view.width, view.height, insets.top, insets.bottom, mine, onPick, close],
   );
 
   // Closes on leaving the screen.

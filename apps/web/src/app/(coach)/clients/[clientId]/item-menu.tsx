@@ -20,7 +20,7 @@ import { useBackLayer } from '@/lib/open-layer';
 
 /**
  * One item's options. Today's or a missed workout gets `sessionHref` ("Log session"). A done workout gets `logHref`
- * ("View log") and `resultsHref` ("Edit results"), but no `editHref` and no move. A missed one gets `onMove` with the
+ * ("View log") and `resultsHref` ("Edit results"), but no `editHref`, no move and no swap. A missed one gets `onMove` with the
  * label "Move to another day" (to today or later).
  */
 export function ItemMenu({
@@ -31,12 +31,16 @@ export function ItemMenu({
   editHref,
   onMove,
   moveLabel = 'Move to…',
+  onSwap,
   onCopy,
   onSaveToLibrary,
   inLibrary = false,
   onDelete,
+  buttonId,
 }: {
   item: CalendarItem;
+  /** The ⋯ button's DOM id, so focus can come back to it after a dialog it opened (the Last/Next and Today cards). */
+  buttonId?: string | undefined;
   /** "Log session": the coach logs this workout with the client (today's, or a missed one). */
   sessionHref?: string | undefined;
   logHref?: string | undefined;
@@ -45,6 +49,11 @@ export function ItemMenu({
   editHref?: string | undefined;
   onMove?: (() => void) | undefined;
   moveLabel?: string;
+  /**
+   * "Swap…": put a library workout in its place, same day. Only for a planned workout not started, done or swapped by
+   * the client (the caller decides).
+   */
+  onSwap?: (() => void) | undefined;
   /** "Copy to…": the workout as it is, onto another day and/or other clients. */
   onCopy?: (() => void) | undefined;
   /** "Save to Library": its plan as a new library workout. */
@@ -102,6 +111,7 @@ export function ItemMenu({
       <button
         type="button"
         ref={buttonRef}
+        id={buttonId}
         className={styles.menuButton}
         aria-label={`Options for ${item.name}`}
         aria-haspopup="menu"
@@ -194,13 +204,32 @@ export function ItemMenu({
               </button>
             </li>
           ) : null}
-          {onCopy ? (
+          {onSwap ? (
             <li role="none">
               <button
                 type="button"
                 role="menuitem"
                 ref={(el) => {
                   itemsRef.current[5] = el;
+                }}
+                className={styles.menuItem}
+                data-ph-capture-attribute-label="calendar_swap"
+                onClick={() => {
+                  setOpen(false);
+                  onSwap();
+                }}
+              >
+                Swap…
+              </button>
+            </li>
+          ) : null}
+          {onCopy ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[6] = el;
                 }}
                 className={styles.menuItem}
                 onClick={() => {
@@ -221,7 +250,7 @@ export function ItemMenu({
                   role="menuitem"
                   aria-disabled="true"
                   ref={(el) => {
-                    itemsRef.current[6] = el;
+                    itemsRef.current[7] = el;
                   }}
                   className={cx(styles.menuItem, styles.menuItemDone)}
                   onClick={(e) => e.preventDefault()}
@@ -233,7 +262,7 @@ export function ItemMenu({
                   type="button"
                   role="menuitem"
                   ref={(el) => {
-                    itemsRef.current[6] = el;
+                    itemsRef.current[7] = el;
                   }}
                   className={styles.menuItem}
                   data-ph-capture-attribute-label="calendar_save_to_library"
@@ -247,14 +276,16 @@ export function ItemMenu({
               )}
             </li>
           ) : null}
+          {/* Delete: set apart by a line, in the error colour (it can't be undone from here). */}
+          <li role="separator" className={styles.menuSeparator} />
           <li role="none">
             <button
               type="button"
               role="menuitem"
               ref={(el) => {
-                itemsRef.current[7] = el;
+                itemsRef.current[8] = el;
               }}
-              className={styles.menuItem}
+              className={cx(styles.menuItem, styles.menuItemDanger)}
               onClick={() => {
                 setOpen(false);
                 onDelete();

@@ -48,7 +48,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { dayCardColor, DONE_TEXT_EDGE, DONE_TITLE_EDGE, doneRowPhoto, elevatedFill, heroCardColor, heroCardPhoto, photoTitleGlow, moonColors, palette, photoCard, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { elevatedFill, moonColors, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
@@ -114,7 +114,7 @@ export function WorkoutCard({
   photo: photoIn = null,
 }: {
   workout: WorkoutSummary;
-  /** The workout's photo behind the card's right side (workout-photos.ts); null: the plain dark card. */
+  /** The workout's photo across the card (workout-photos.ts); null: the plain dark card. */
   photo?: WorkoutPhoto | null;
   /** The whole plan, once read (for the time); null meanwhile. */
   doc: WorkoutDoc | null;
@@ -138,10 +138,8 @@ export function WorkoutCard({
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
-  const { text, space, radius, lift, restyled, refresh, darkRefresh, hairline } = useTheme();
+  const { text, space, radius, lift, restyled, hairline } = useTheme();
   const router = useRouter();
-  // How far down the title and counts reach, so the veil behind them covers a long or large title (CardPhoto).
-  const [textBottom, setTextBottom] = useState(0);
   const photo = useCardPhoto(photoIn);
   const totals = doc ? planTotals(doc) : null;
   const name = chosen ? chosen.name : workout.name;
@@ -164,17 +162,8 @@ export function WorkoutCard({
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
-    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature')]}>
-      {photo ? (
-        <CardPhoto
-          photo={photo}
-          card={heroCardColor(refresh, darkRefresh)}
-          look={heroCardPhoto}
-          dark
-          veilHeight={space[4.5] + 2 + textBottom + 8}
-          testID={`today-photo-${workout.id}`}
-        />
-      ) : null}
+    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature'), photo && [styles.photoShade, styles.photoEdge]]}>
+      {photo ? <CardPhoto photo={photo} testID={`today-photo-${workout.id}`} /> : null}
       <Pressable
         testID={`view-workout-${workout.id}`}
         onPress={onCard}
@@ -187,7 +176,9 @@ export function WorkoutCard({
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
         <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }]}>
           <View pointerEvents="none" style={[styles.flex, photo && styles.photoOverline]}>
-            <Overline color={photoCard.copperText}>{overline}</Overline>
+            <Overline color={photo ? onPhoto.copper : photoCard.copperText} style={photo && photoTextShadow}>
+              {overline}
+            </Overline>
           </View>
           {onSwap && !going ? (
             <Pressable
@@ -196,7 +187,7 @@ export function WorkoutCard({
               accessibilityRole="button"
               accessibilityLabel={`Swap ${name}`}
               accessibilityHint="Do a past workout or build your own instead"
-              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), pressed && styles.pressed]}
+              style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), photo && styles.photoPill, pressed && styles.pressed]}
             >
               <SwapIcon size={15} color={photoCard.text} />
               <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
@@ -205,13 +196,9 @@ export function WorkoutCard({
             </Pressable>
           ) : null}
         </View>
-        <View
-          pointerEvents="none"
-          style={[styles.photoText, { gap: space[2] }]}
-          onLayout={photo ? (e) => setTextBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}
-        >
+        <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
           <Text
-            style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh, photo && photoTitleGlow(heroCardColor(refresh, darkRefresh))]}
+            style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh, photo && photoTextShadow]}
             maxFontSizeMultiplier={TITLE_MAX_SCALE}
             numberOfLines={3}
           >
@@ -219,10 +206,10 @@ export function WorkoutCard({
           </Text>
           {going && progress ? (
             <>
-              <Text style={[text('body'), styles.onPhoto, styles.bold, photo && styles.photoMeta]} testID={`today-progress-${workout.id}`}>
+              <Text style={[text('body'), styles.onPhoto, styles.bold, photo && [styles.photoMeta, photoTextShadow]]} testID={`today-progress-${workout.id}`}>
                 {progressLine}
               </Text>
-              {progress.next ? <Text style={[text('body'), styles.onPhoto2, styles.bold, photo && styles.photoMeta]}>{`Next: ${progress.next}`}</Text> : null}
+              {progress.next ? <Text style={[text('body'), styles.onPhoto2, styles.bold, photo && [styles.photoMeta, styles.photoMuted]]}>{`Next: ${progress.next}`}</Text> : null}
               <View style={styles.photoTrack}>
                 <View style={[styles.photoFill, { width: `${Math.round(Math.min(1, fraction) * 100)}%` }]} />
               </View>
@@ -232,8 +219,8 @@ export function WorkoutCard({
               {facts.map((f, i) => (
                 <View key={f} style={[styles.row, { gap: space[2] }]}>
                   {i > 0 ? <View style={styles.metaSep} /> : null}
-                  {i === 0 ? <DumbbellIcon color={photoCard.text2} /> : null}
-                  <Text style={[text('body'), styles.onPhoto2, styles.bold]}>{f}</Text>
+                  {i === 0 ? <DumbbellIcon color={photo ? onPhoto.text2 : photoCard.text2} /> : null}
+                  <Text style={[text('body'), styles.onPhoto2, styles.bold, photo && styles.photoMuted]}>{f}</Text>
                 </View>
               ))}
             </View>
@@ -266,18 +253,15 @@ function DoneRow({
   /** The workout's photo, the same one as on its Workouts card (workout-photos.ts); null: the plain card. */
   photo?: WorkoutPhoto | null;
 }) {
-  const theme = useTheme();
-  const { text, space, lift, restyled } = theme;
+  const { text, space, lift, restyled } = useTheme();
   const photo = useCardPhoto(photoIn);
-  // The sets line and View log keep to the left DONE_TEXT_EDGE of the card, on the solid card colour; the title runs on
-  // to DONE_TITLE_EDGE over the veil (theme.ts, doneRowPhoto). How far down the title reaches sizes the veil.
+  // Over the photo (a dark card in both themes, theme.ts onPhoto): the title keeps to PHOTO_TITLE_EDGE of the card,
+  // the sets line and View log to PHOTO_TEXT_EDGE, over the stronger half of the shade.
   const [cardWidth, setCardWidth] = useState(0);
-  const [titleBottom, setTitleBottom] = useState(0);
   const textLeft = space[4.5] + DONE_TICK + space[3];
   const upTo = (edge: number, fallback: object) => (photo ? (cardWidth > 0 ? { maxWidth: Math.max(0, cardWidth * edge - textLeft) } : fallback) : null);
-  const textWidth = upTo(DONE_TEXT_EDGE, styles.doneTextFallback);
-  const titleWidth = upTo(DONE_TITLE_EDGE, styles.doneTitleFallback);
-  const cardColor = dayCardColor(theme, false);
+  const textWidth = upTo(PHOTO_TEXT_EDGE, styles.doneTextFallback);
+  const titleWidth = upTo(PHOTO_TITLE_EDGE, styles.doneTitleFallback);
   const { finishedLog, pending } = useActiveLog();
   const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
@@ -305,50 +289,42 @@ function DoneRow({
         styles.top,
         { padding: space[4.5], gap: space[3], minHeight: 64 },
         !upNext && [styles.quiet, styles.doneCard, lift('elevated')],
-        photo && !upNext && styles.clip,
+        photo && !upNext && [styles.photoDone, styles.photoEdge],
         pressed && styles.pressed,
       ]}
       onLayout={photo ? (e) => setCardWidth(e.nativeEvent.layout.width) : undefined}
     >
-      {photo ? (
-        <CardPhoto
-          photo={photo}
-          card={cardColor}
-          look={doneRowPhoto[theme.scheme]}
-          dark={theme.scheme === 'dark'}
-          veilHeight={space[4.5] + titleBottom + 8}
-          testID={`today-done-photo-${workout.id}`}
-        />
-      ) : null}
+      {photo && !upNext ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       <View style={styles.doneTick}>
         <Text style={[text('sectionHeading'), styles.onSuccess]}>✓</Text>
       </View>
       <View style={styles.flex}>
         <Text
           testID={`done-${workout.id}`}
-          style={[text('sectionHeading'), restyled && styles.doneTitleRefresh, titleWidth, photo && photoTitleGlow(cardColor)]}
+          style={[text('sectionHeading'), restyled && styles.doneTitleRefresh, titleWidth, photo && styles.photoTitleText]}
           numberOfLines={photo ? 3 : 2}
-          onLayout={photo ? (e) => setTitleBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}
         >{`${workout.name} done`}</Text>
-        <Text style={[text('body'), styles.muted, textWidth]}>{line}</Text>
-        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, textWidth, { marginTop: space[2] }]}>
+        <Text style={[text('body'), styles.muted, textWidth, photo && styles.photoMuted]}>{line}</Text>
+        <Text testID={`view-log-${workout.id}`} style={[text('sectionHeading'), styles.copper, textWidth, photo && styles.photoCopper, { marginTop: space[2] }]}>
           View log ›
         </Text>
       </View>
     </Pressable>
   );
   if (!upNext) return summary;
-  // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board).
+  // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board). With
+  // a photo, it spans both rows.
   return (
-    <View style={[styles.quiet, styles.doneCard, styles.clip, lift('elevated')]}>
+    <View style={[styles.quiet, styles.doneCard, styles.clip, lift('elevated'), photo && [styles.photoShade, styles.photoEdge]]}>
+      {photo ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       {summary}
-      <UpNextRow upNext={upNext} />
+      <UpNextRow upNext={upNext} overPhoto={photo !== null} />
     </View>
   );
 }
 
 /** "UP NEXT · SATURDAY / Lower · Preview ›": the whole row opens the workout's preview (no Start: it's another day). */
-function UpNextRow({ upNext }: { upNext: UpNext }) {
+function UpNextRow({ upNext, overPhoto = false }: { upNext: UpNext; overPhoto?: boolean }) {
   const { text, space } = useTheme();
   const router = useRouter();
   const stacked = useStacked();
@@ -364,14 +340,14 @@ function UpNextRow({ upNext }: { upNext: UpNext }) {
         pressed && styles.pressed,
       ]}
     >
-      <Divider edge="top" inset={space[4.5]} />
+      {overPhoto ? <View style={[styles.photoDivider, { left: space[4.5] }]} /> : <Divider edge="top" inset={space[4.5]} />}
       <View style={stacked ? undefined : styles.flex}>
-        <Text style={styles.upNextLabel}>{upNext.label}</Text>
-        <Text testID="today-up-next-name" style={[text('body'), styles.bold, styles.ink]}>
+        <Text style={[styles.upNextLabel, overPhoto && styles.photoCopper]}>{upNext.label}</Text>
+        <Text testID="today-up-next-name" style={[text('body'), styles.bold, styles.ink, overPhoto && styles.photoTitleText]}>
           {upNext.name}
         </Text>
       </View>
-      <Text style={[text('sectionHeading'), styles.copper]}>Preview ›</Text>
+      <Text style={[text('sectionHeading'), styles.copper, overPhoto && styles.photoCopper]}>Preview ›</Text>
     </Pressable>
   );
 }
@@ -791,14 +767,22 @@ const styles = StyleSheet.create({
   small: { fontSize: 14 },
   // Cards sit on the card colour: no border, no shadow (UI rules §2.8).
   card: { backgroundColor: palette.card, borderRadius: radius.card },
-  // The photo card: dark in both themes, the workout's photo on the right under a left-to-right fade (CardPhoto).
+  // The photo card: dark in both themes, the workout's photo across it under the subtle shade (CardPhoto).
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
-  // The title keeps to the left 70%, the overline to 55% and the counts to 56% (80% of the title's): the photo shows
-  // across the rest (theme.ts, heroCardPhoto).
-  photoText: { maxWidth: '70%' },
-  photoMeta: { maxWidth: '80%' },
-  photoOverline: { maxWidth: '55%' },
+  // Over a photo (theme.ts, onPhoto): the title keeps to about PHOTO_TITLE_EDGE of the card, the overline and counts
+  // to about PHOTO_TEXT_EDGE, over the stronger half of the shade; every word has the soft shadow.
+  photoText: { maxWidth: '66%' },
+  photoMeta: { maxWidth: '92%' },
+  photoOverline: { maxWidth: '58%' },
+  photoShade: { backgroundColor: onPhoto.shade },
+  photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
+  photoDone: { backgroundColor: onPhoto.shade, overflow: 'hidden' },
+  photoTitleText: { color: onPhoto.text, ...photoTextShadow },
+  photoMuted: { color: onPhoto.text2, ...photoTextShadow },
+  photoCopper: { color: onPhoto.copper, ...photoTextShadow },
+  photoPill: { backgroundColor: onPhoto.pillFill, borderColor: onPhoto.pillEdge, borderWidth: 1 },
+  photoDivider: { position: 'absolute', top: 0, right: 0, height: 1, backgroundColor: onPhoto.divider },
   spread: { justifyContent: 'space-between' },
   // No fixed line height: it would clip the text at large Dynamic Type sizes.
   photoTitle: { fontSize: 32, color: photoCard.text, letterSpacing: -0.3 },
@@ -840,9 +824,9 @@ const styles = StyleSheet.create({
   // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
   standard: { backgroundColor: tileFill },
   doneCard: { borderRadius: HERO_RADIUS_LOCAL },
-  // Before the card is measured: about DONE_TEXT_EDGE and DONE_TITLE_EDGE of a phone card (the text column starts 70 pt in).
-  doneTextFallback: { maxWidth: '56%' },
-  doneTitleFallback: { maxWidth: '72%' },
+  // Before the card is measured: about PHOTO_TEXT_EDGE and PHOTO_TITLE_EDGE of a phone card (the text column starts 70 pt in).
+  doneTextFallback: { maxWidth: '52%' },
+  doneTitleFallback: { maxWidth: '57%' },
   clip: { overflow: 'hidden' },
   upNextStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   upNextLabel: {

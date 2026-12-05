@@ -54,6 +54,7 @@ select is(
     'coach_trusted_devices(user_id)>auth.users:c',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
+    'community_comments(mention_user_id)>profiles:n',
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',
     'community_notifications(actor_id)>auth.users:c', 'community_notifications(recipient_id)>auth.users:c',
     'community_posts(author_id)>profiles:c', 'community_posts(pinned_by)>auth.users:n',
@@ -83,6 +84,7 @@ select is(
     'programs(created_by)>auth.users:n',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
+    'scan_field_settings(updated_by)>auth.users:n',
     'sticker_awards(client_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
     'workout_logs(client_id)>auth.users:c', 'workout_logs(corrected_by)>auth.users:n',
@@ -221,6 +223,8 @@ from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- The workspace's InBody field choice, last saved under Vic's id (a user column the delete must clear).
+insert into public.scan_field_settings (workspace_id, fields, updated_by) values (:'ws', array['weight_kg'], :'vic');
 -- Vic's own custom metric (client-made, one-client), and a coach's all-client metric whose creator column holds Vic.
 insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
 values (:'ws', :'vic', 'Vic hips', 1, 300, 'client', :'vic'), (:'ws', null, 'Shared hips', 1, 300, 'coach', :'vic');
