@@ -9,7 +9,7 @@ vi.mock('@/components/ui', () => ({ Button: 'Button' }));
 vi.mock('@/lib/platform-copy', () => ({ SETTINGS_APP: 'Settings' }));
 vi.mock('@/lib/use-push', () => ({ usePush: () => ({ permission, requestPermission }) }));
 vi.mock('@caltracker/design-tokens', () => ({ borderWidth: { card: 1 } }));
-vi.mock('@/theme/theme', () => ({ palette: { celebrateBg: '#eee', line: '#ddd' } }));
+vi.mock('@/theme/theme', () => ({ palette: { celebrateBg: 'bg', line: 'line' } }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), space: { 2: 8, 4: 16 }, radius: { button: 12 } }) }));
 
 const { NotificationsOffBanner } = await import('./notifications-off-banner');
