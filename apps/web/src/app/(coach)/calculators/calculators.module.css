@@ -1,0 +1,109 @@
+/* Library > Calculators: the list and each calculator (form beside its result on wide screens, stacked on phones).
+   Colours, radii and sizes only via var(--ct-*). Every control is at least 44 px tall (--ct-tap-min). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
+@media (max-width: 599.98px) { .intro { display: none; } }
+
+.rowIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: var(--ct-border-width-secondary-button) solid var(--ct-ink);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+  color: var(--ct-ink);
+  line-height: 0;
+}
+
+.layout { display: grid; gap: var(--ct-space-4-5); align-items: start; }
+@media (min-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr); }
+  .result { position: sticky; top: var(--ct-space-4); }
+}
+
+.form { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); align-items: start; }
+.weightRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ct-space-3); align-items: start; }
+/* The kg | lb switch lines up with the box, not its label. */
+.weightRow > :last-child { align-self: start; margin-top: 28px; }
+@media (max-width: 420px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+.fieldset { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.legend { padding: 0; margin-bottom: var(--ct-space-2); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--ct-space-3); }
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-3);
+  min-width: 0;
+  padding: var(--ct-space-4);
+  border: 1px solid var(--ct-divider);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  color: var(--ct-ink);
+}
+.sectionHeading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.bigNumber {
+  margin: 0;
+  font-family: var(--ct-family-big-number);
+  font-size: 34px; /* readable at arm's length mid-session */
+  font-weight: var(--ct-weight-big-number);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.bigUnit { font-family: var(--ct-font-sans); font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
+.band { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin: var(--ct-space-2) 0 0; }
+.masses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); margin: var(--ct-space-3) 0 0; }
+.masses dt { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.masses dd { margin: 0; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.muted { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* "How it's calculated": closed by default at the bottom of the result, muted. */
+.how { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.how summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  color: var(--ct-ink);
+  font-weight: var(--ct-weight-section-heading);
+  cursor: pointer;
+}
+.how summary::-webkit-details-marker { display: none; }
+/* Its own ▸ (the flex summary drops the browser's), turned down while open. */
+.how summary::before { content: ''; width: 0; height: 0; margin-right: var(--ct-space-2); border-block: 5px solid transparent; border-left: 7px solid currentColor; transition: transform 120ms ease-out; }
+.how[open] summary::before { transform: rotate(90deg); }
+.how summary:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: 2px; border-radius: 4px; }
+.how p { margin: 0 0 var(--ct-space-2); }
+
+/* Method: a native select in the Client picker's pill, with its chevron. */
+.pillField { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.pillLabel { font-size: var(--ct-size-body); font-weight: 700; }
+.pillBox { position: relative; display: flex; align-items: center; }
+.pillSelect {
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: 0 calc(var(--ct-space-3) + 28px) 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-bg);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-ink));
+  color: var(--ctx-control-label, var(--ct-ink));
+  font: inherit;
+  font-weight: var(--ct-weight-section-heading);
+  appearance: none;
+  cursor: pointer;
+}
+.pillSelect:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.pillChevron { position: absolute; right: var(--ct-space-3); display: inline-flex; color: var(--ct-ink); pointer-events: none; }
+.note { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); font-style: italic; }
+
+.save { display: flex; flex-direction: column; gap: var(--ct-space-3); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.saveRow { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); }
+.saveClient { min-width: 0; }
+.savedLine { margin: 0; min-height: 1.4em; font-size: var(--ct-size-caption); color: var(--ct-success-text); }
+.savedLine:empty { min-height: 0; }
+.savedLine a { color: var(--ct-ink); font-weight: var(--ct-weight-button); }

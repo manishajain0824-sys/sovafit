@@ -118,6 +118,9 @@ describe('saveMetricEntry', () => {
     expect(await saveMetricEntry(input)).toEqual({ ok: false, code: 'metric_invalid' });
     insertError = { code: '08006', message: 'gone' };
     expect(await saveMetricEntry(input)).toEqual({ ok: false, code: 'metric_save_failed' });
+    // A paused client (billing enforced): its own message, not "try again".
+    insertError = { code: 'PT429', message: 'client_paused' };
+    expect(await saveMetricEntry(input)).toEqual({ ok: false, code: 'client_paused' });
   });
 });
 

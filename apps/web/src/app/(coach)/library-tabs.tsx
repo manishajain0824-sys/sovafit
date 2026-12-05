@@ -6,9 +6,10 @@ const TABS = [
   { href: '/workouts', label: 'Workouts' },
   { href: '/exercises', label: 'Exercises' },
   { href: '/programs', label: 'Programs' },
+  { href: '/calculators', label: 'Calculators' },
 ] as const;
 
-/** The row at the top of the Workouts, Exercises and Programs lists, to switch between them without the Library menu.
+/** The row at the top of the Workouts, Exercises, Programs and Calculators pages, to switch between them without the Library menu.
  * Corrective and Forms moved to Assessments (AS1). */
 export function LibraryTabs({ current }: { current: (typeof TABS)[number]['href'] }) {
   return (
