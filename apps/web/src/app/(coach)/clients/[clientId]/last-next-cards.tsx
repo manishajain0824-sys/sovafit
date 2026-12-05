@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { formatLogDuration, type IsoDate } from '@caltracker/shared';
 import { formatShortDay } from '@/components/calendar/format';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -52,21 +53,35 @@ export function CalendarBar({ today, open, controls, onToggle }: { today: IsoDat
   );
 }
 
+/** A card's label, with the workout's ⋯ menu at the top right (it doesn't make the row taller). */
+function CardHead({ label, menu }: { label: string; menu: ReactNode }) {
+  return (
+    <header className={styles.lastNextHead}>
+      <h3 className={styles.lastNextLabel}>{label}</h3>
+      {menu ? <span className={styles.lastNextMenu}>{menu}</span> : null}
+    </header>
+  );
+}
+
 /**
  * "Last workout" (done or missed, with View) and "Next workout" (with Open, the one copper button) side by side. View
- * and Open go where the calendar card goes: a done workout's log, any other workout's editor.
+ * and Open go where the calendar card goes: a done workout's log, any other workout's editor. Each card's ⋯ has the
+ * calendar card's options (PO, 5 Dec: edit, move, copy or delete without opening the calendar).
  */
 export function LastNextCards({
   last,
   next,
   today,
   hrefOf,
+  menuOf,
   className,
 }: {
   last: CalendarEntry | null;
   next: CalendarEntry | null;
   today: IsoDate;
   hrefOf: (w: CalendarEntry) => string;
+  /** The workout's ⋯ menu (the calendar card's options), top right of its card; null for none. */
+  menuOf?: ((w: CalendarEntry) => ReactNode) | undefined;
   className?: string | undefined;
 }) {
   const lastSwap = last ? pendingSwapNote(last, last.date, today) : null;
@@ -74,7 +89,7 @@ export function LastNextCards({
   return (
     <section aria-label="Last and next workout" className={cx(styles.lastNext, className)}>
       <div className={cx(styles.lastNextCard, last?.logId && styles.lastNextDone)}>
-        <h3 className={styles.lastNextLabel}>Last workout</h3>
+        <CardHead label="Last workout" menu={last && menuOf ? menuOf(last) : null} />
         {last ? (
           <>
             <p className={styles.lastNextDate}>{formatShortDay(last.date)}</p>
@@ -109,7 +124,7 @@ export function LastNextCards({
         )}
       </div>
       <div className={styles.lastNextCard}>
-        <h3 className={styles.lastNextLabel}>Next workout</h3>
+        <CardHead label="Next workout" menu={next && menuOf ? menuOf(next) : null} />
         {next ? (
           <>
             <p className={styles.lastNextDate}>

@@ -1,20 +1,47 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback, useState } from 'react';
 import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoDate } from '@caltracker/shared';
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
 import { clientToday, relativeDay } from '@/lib/client-today';
 import { useNowMinute } from './use-now';
+import { ActionToast, WorkoutActionsMenu, type ActionMessage } from '../workout-actions-menu';
 import styles from '../client-page.module.css';
 
 /**
  * The top of the client Overview: what is happening with this client today. A workout planned today (Log session), the
  * client training right now (Watch live, or Continue for the coach's own session), or nothing today (+ Add workout,
  * which opens the Add workout window on the Training tab). The rules are in lib/client-today.ts, shared with Home.
+ * A planned workout has the calendar card's ⋯ menu top right (PO, 5 Dec): edit, move, copy, save or delete it here.
  */
-export function TodayCard({ data, today, coachId }: { data: ClientOverview; today: IsoDate; coachId: string }) {
+export function TodayCard({ data, today, coachId, clientName }: { data: ClientOverview; today: IsoDate; coachId: string; clientName: string }) {
+  // The ⋯ menu's messages live here, so "Deleted Legs." stays once the card has nothing planned.
+  const [message, setMessage] = useState<ActionMessage | null>(null);
+  const dismiss = useCallback(() => setMessage(null), []);
+  return (
+    <>
+      <TodayCardBody data={data} today={today} coachId={coachId} clientName={clientName} onMessage={setMessage} />
+      <ActionToast message={message} onDismiss={dismiss} />
+    </>
+  );
+}
+
+function TodayCardBody({
+  data,
+  today,
+  coachId,
+  clientName,
+  onMessage,
+}: {
+  data: ClientOverview;
+  today: IsoDate;
+  coachId: string;
+  clientName: string;
+  onMessage: (m: ActionMessage | null) => void;
+}) {
   const now = useNowMinute();
   // The clock is the browser's: until it is known (server render, hydration) keep the card's place.
   if (!now) return <section aria-label="Today" aria-busy="true" className={cx(styles.today, styles.todayLoading)} />;
@@ -69,7 +96,24 @@ export function TodayCard({ data, today, coachId }: { data: ClientOverview; toda
       <section aria-label="Today" className={styles.today} data-today="planned">
         <div className={styles.todayTop}>
           <Chip tone="neutral">{dayChip}</Chip>
-          {state}
+          <span className={styles.todayTopEnd}>
+            {state}
+            <span className={styles.todayMenu}>
+              <WorkoutActionsMenu
+                clientId={data.clientId}
+                clientName={clientName}
+                today={today}
+                onMessage={onMessage}
+                entry={{
+                  id: t.workout.id,
+                  name: t.workout.name,
+                  programName: programName ?? null,
+                  logId: t.status.kind === 'done' ? t.status.logId : null,
+                  date: t.workout.scheduledOn,
+                }}
+              />
+            </span>
+          </span>
         </div>
         {/* No exercise list here (PO, 2026-11-23): the date, status, name and the button are enough; the workout shows the rest. */}
         <div>

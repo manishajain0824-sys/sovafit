@@ -35,8 +35,11 @@ export function ItemMenu({
   onSaveToLibrary,
   inLibrary = false,
   onDelete,
+  buttonId,
 }: {
   item: CalendarItem;
+  /** The ⋯ button's DOM id, so focus can come back to it after a dialog it opened (the Last/Next and Today cards). */
+  buttonId?: string | undefined;
   /** "Log session": the coach logs this workout with the client (today's, or a missed one). */
   sessionHref?: string | undefined;
   logHref?: string | undefined;
@@ -102,6 +105,7 @@ export function ItemMenu({
       <button
         type="button"
         ref={buttonRef}
+        id={buttonId}
         className={styles.menuButton}
         aria-label={`Options for ${item.name}`}
         aria-haspopup="menu"
