@@ -1,4 +1,4 @@
-// The "<client> asked to log on their phone" banner on the coach's session screen (migration 20261205900000): pure rules.
+// The "<client> asked to log on their phone" banner on the coach's session screen (migration 20261206100000): pure rules.
 
 /** Poll while the page is open, in case Realtime dropped (the live feed is the fast path). */
 export const HAND_BACK_POLL_MS = 20_000;

@@ -7,7 +7,7 @@ import type { Units } from '../units/units';
 /** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
 export type CoachNotificationKind = 'metric_logged' | 'metric_changed';
 
-/** The bell's third kind: the client asks the coach logging their workout to hand it back (20261205900000). */
+/** The bell's third kind: the client asks the coach logging their workout to hand it back (20261206100000). */
 export const HAND_BACK_REQUEST = 'hand_back_request';
 
 /** "Parv wants to log on their phone — Hand back" (the line is what the coach reads; the tap opens the session). */
