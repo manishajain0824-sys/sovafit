@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -30,6 +30,17 @@ import { closeAsking } from '@/lib/use-discard-guard';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
+import { TickIcon } from '@/components/forms/form-icons';
+import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
+import { numericInputProps } from '@/lib/numeric-keyboard';
+
+/** iPad: the docked full keyboard on its numbers page, not the floating number pad (lib/numeric-keyboard.ts). */
+const isPad = Platform.OS === 'ios' && Platform.isPad;
+
+/** A saved chip's check and its gap; CHECK_ROOM is what they add to the label's width. */
+const CHECK_SIZE = 14;
+const CHECK_GAP = 4;
+const CHECK_ROOM = CHECK_SIZE + CHECK_GAP;
 
 /** One metric the sheet can log (logChoices: the six built-in ones, then the custom tiles shown). */
 export type LogChoice = ReturnType<typeof logChoices>[number];
@@ -42,6 +53,10 @@ const wordFor = (def: AnyMetricDefinition) => def.label.toLowerCase().replace('v
  * too), type the value in the client's own unit, step the date (never past today), Save. Opened with an entry, it
  * changes or deletes that entry instead (the client's own typed values only: new Metrics entries, or weigh-ins from
  * before Metrics).
+ *
+ * Logging (not changing an entry), the sheet stays open after each Save: "Saved muscle mass 70.3 lb" shows in place of the value heading, that
+ * metric's value is cleared and its chip gets a check, so another metric can be logged at once; Done closes it. Each
+ * metric keeps its own typed value (lib/log-metric-drafts.ts): picking another chip never carries a value over.
  */
 export function LogMetricSheet({
   visible,
@@ -68,8 +83,27 @@ export function LogMetricSheet({
 }) {
   const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
-  const [key, setKey] = useState<MetricTileKey>(initialKey);
-  const [value, setValue] = useState('');
+  const [drafts, setDraftsState] = useState<MetricDrafts<MetricTileKey>>(() => startDrafts(initialKey));
+  // The drafts as of the last change, read by Save and the iPad return key: never an older render's (a return press
+  // right after a save could otherwise save the cleared value again).
+  const draftsRef = useRef(drafts);
+  const setDrafts = (next: MetricDrafts<MetricTileKey> | ((d: MetricDrafts<MetricTileKey>) => MetricDrafts<MetricTileKey>)) => {
+    draftsRef.current = typeof next === 'function' ? next(draftsRef.current) : next;
+    setDraftsState(draftsRef.current);
+  };
+  const refocus = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (refocus.current) clearTimeout(refocus.current);
+    },
+    [],
+  );
+  const key = drafts.key;
+  const value = shownValue(drafts);
+  // "Saved muscle mass 70.3 lb" in place of the value's heading (no extra line: with the keyboard up on an iPhone a
+  // line more pushed the date row half under the pinned Save).
+  const confirmation = editing ? null : shownConfirmation(drafts);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [date, setDate] = useState<IsoDate>(today);
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,9 +122,8 @@ export function LogMetricSheet({
 
   useEffect(() => {
     if (!visible) return;
-    setKey(editing?.metricKey ?? initialKey);
     const start = editing ? defFor(choicesRef.current, editing.metricKey) : null;
-    setValue(editing && start && units ? String(metricInputValue(start, editing.value, units)) : '');
+    setDrafts(startDrafts(editing?.metricKey ?? initialKey, editing && start && units ? String(metricInputValue(start, editing.value, units)) : ''));
     setDate(editing?.measuredOn ?? localToday());
     setError(null);
   }, [visible, editing, initialKey, units]);
@@ -101,15 +134,20 @@ export function LogMetricSheet({
   const unit = units ? metricUnit(def, units) : '';
   const last = units && !editing ? lastValueLine(entries, def, units, today, coachFirstName) : null;
   const kind = editing ? clientEditKind(editing) : null;
-  // Typed (or changed) value: × asks "Discard changes?", and swipe-down is held back.
+  // Typed (or changed) value not saved yet, for any metric: × and Done ask "Discard changes?", and swipe-down is held back.
   const startValue = editing && units ? String(metricInputValue(def, editing.value, units)) : '';
-  const dirty = !saving && value.trim() !== startValue.trim();
+  const dirty = !saving && (editing ? value.trim() !== startValue.trim() : hasUnsaved(drafts));
   const close = () => closeAsking(dirty, onClose);
   const dateText = date === today ? `Today, ${formatShortDate(date, today)}` : formatShortDate(date, today);
 
   async function save() {
-    if (savingRef.current || !units || !workspaceId || !known) return;
-    const parsed = parseMetricInput(def, value, units);
+    // What is saved: the selected metric, its own value, in its own unit (read now from the latest drafts).
+    const now = draftsRef.current;
+    const savedKey = now.key;
+    const savedText = shownValue(now);
+    const sdef = defFor(choicesRef.current, savedKey);
+    if (savingRef.current || !units || !workspaceId || !sdef) return;
+    const parsed = parseMetricInput(sdef, savedText, units);
     if (!parsed.ok) {
       setError({ code: 'metric_invalid', text: parsed.error });
       return;
@@ -117,14 +155,27 @@ export function LogMetricSheet({
     savingRef.current = true;
     setSaving(true);
     setError(null);
+    const saved = savedLine(wordFor(sdef), metricInputValue(sdef, parsed.value, units), metricUnit(sdef, units));
     try {
       if (editing && kind === 'weighin') {
         await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
       } else {
-        await saveMyMetric({ workspaceId, metricKey: key, measuredOn: date, value: parsed.value, id: editing?.id });
+        await saveMyMetric({ workspaceId, metricKey: savedKey, measuredOn: date, value: parsed.value, id: editing?.id });
       }
       onSaved();
-      onClose();
+      if (editing) {
+        onClose();
+        return;
+      }
+      // Logging: stay open for the next metric. Anything typed while saving stays (markSaved compares the text).
+      setDrafts((d) => markSaved(d, savedKey, saved, savedText));
+      AccessibilityInfo.announceForAccessibility(saved);
+      // The keyboard normally stays up (Save keeps the focus); bring it back only if it went, a moment later, so its
+      // own announcement does not cut "Saved …" short in VoiceOver.
+      if (refocus.current) clearTimeout(refocus.current);
+      refocus.current = setTimeout(() => {
+        if (!inputRef.current?.isFocused()) inputRef.current?.focus();
+      }, 800);
     } catch {
       setError({ code: 'metric_save_failed', text: 'Could not save that. Check your connection and try again.' });
     } finally {
@@ -182,25 +233,34 @@ export function LogMetricSheet({
                 <View style={[styles.wrap, { gap: space[2] }]} testID="metric-chips" onLayout={form.onWrap}>
                   {choices.map(({ key: k, label }) => {
                     const on = k === key;
+                    const done = drafts.saved.includes(k);
                     return (
                       <Pressable
                         key={k}
                         testID={`metric-chip-${k}`}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: on }}
+                        accessibilityLabel={done ? `${label}, saved` : label}
                         onLayout={(e) => form.onChip(k, e)}
                         onPress={() => {
-                          setKey(k);
+                          setDrafts((d) => selectMetric(d, k));
                           setError(null);
                         }}
                         style={({ pressed }) => [
                           styles.chip,
-                          { borderRadius: radius.pill, paddingHorizontal: space[4] },
+                          // A saved chip's check takes its room from the chip's own padding (same width): the chips
+                          // never move or wrap onto another row, which would push the date row under Save (#184).
+                          done
+                            ? { borderRadius: radius.pill, paddingLeft: space[4] - CHECK_ROOM / 2 - 1, paddingRight: space[4] - CHECK_ROOM / 2 + 1 }
+                            : { borderRadius: radius.pill, paddingHorizontal: space[4] },
                           on ? styles.chipOn : styles.chipOff, hairline(),
                           pressed && styles.pressed,
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), on && styles.onText]}>{label}</Text>
+                        <View style={[styles.row, { gap: CHECK_GAP }]}>
+                          {done ? <TickIcon size={CHECK_SIZE} color={on ? chipOnPageText : palette.text} /> : null}
+                          <Text style={[text('sectionHeading'), on && styles.onText]}>{label}</Text>
+                        </View>
                       </Pressable>
                     );
                   })}
@@ -209,19 +269,41 @@ export function LogMetricSheet({
             ) : null}
 
             <View style={{ gap: space[2] }} onLayout={form.onValue}>
-              <Text style={text('sectionHeading')}>{def.label}</Text>
+              {confirmation ? (
+                <View style={[styles.row, { gap: space[1] }]} accessibilityLiveRegion="polite">
+                  <TickIcon size={16} color={palette.copperText} />
+                  {/* One line always: a second line would push the date row under the pinned Save (#184). */}
+                  <Text style={[text('sectionHeading'), styles.flex]} testID="metric-saved" numberOfLines={1} ellipsizeMode="tail">
+                    {confirmation}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={text('sectionHeading')}>{def.label}</Text>
+              )}
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
+                  ref={inputRef}
                   selectionColor={caret}
                   testID="metric-input"
                   accessibilityLabel={`${def.label}${unit ? ` in ${unit}` : ''}`}
                   value={value}
                   onChangeText={(v) => {
-                    setValue(v);
+                    setDrafts((d) => typeValue(d, v));
                     if (error?.code === 'metric_invalid') setError(null);
                   }}
-                  // No return key: on a number pad React Native would add a "Done" bar that covers the Save button.
-                  keyboardType="decimal-pad"
+                  // iPhone: the number pad, with no return key (React Native would add a "Done" bar that covers the Save
+                  // button). iPad: the full keyboard's numbers page, whose return key saves.
+                  {...numericInputProps('decimal', isPad)}
+                  {...(isPad
+                    ? {
+                        returnKeyType: 'done' as const,
+                        submitBehavior: 'submit' as const,
+                        // Nothing typed (just after a save): nothing to save, no "Enter the …" message.
+                        onSubmitEditing: () => {
+                          if (shownValue(draftsRef.current).trim() !== '') void save();
+                        },
+                      }
+                    : null)}
                   editable={units !== null}
                   autoFocus={!editing}
                   // A dash, not "0": the serif number font made an empty "0" read as the letter "o" (build 13 review).
@@ -263,15 +345,24 @@ export function LogMetricSheet({
             ) : null}
             {editing && clientCanDelete(editing) ? <TextButton testID="metric-delete" title="Delete this entry" destructive onPress={confirmDelete} /> : null}
           </ScrollView>
-          <View style={{ padding: space[4] }}>
+          <View style={{ padding: space[4], gap: space[3] }}>
             <Divider edge="top" />
-            <Button
-              testID="metric-save"
-              title={editing ? 'Save change' : `Save ${wordFor(def)}`}
-              onPress={() => void save()}
-              busy={saving}
-              disabled={units === null || workspaceId === null || known === null}
-            />
+            <View style={[styles.row, { gap: space[3] }]}>
+              {drafts.saved.length > 0 && !editing ? (
+                <View style={styles.done}>
+                  <Button testID="metric-done" variant="secondary" title="Done" onPress={close} />
+                </View>
+              ) : null}
+              <View style={styles.flex}>
+                <Button
+                  testID="metric-save"
+                  title={editing ? 'Save change' : `Save ${wordFor(def)}`}
+                  onPress={() => void save()}
+                  busy={saving}
+                  disabled={units === null || workspaceId === null || known === null}
+                />
+              </View>
+            </View>
           </View>
         </View>
       </SafeAreaView>
@@ -314,6 +405,8 @@ const styles = StyleSheet.create({
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: inputFill },
   input: { flex: 1, minWidth: 0, paddingVertical: 8 },
   dateText: { flex: 1, textAlign: 'center' },
+  // Done is short: Save keeps most of the row, so "Save muscle mass" stays on one line on an iPhone.
+  done: { width: 104 },
   step: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: pressedOpacity },

@@ -1,3 +1,4 @@
+import { typedNumberText } from '../calculators/input';
 import { KG_PER_LB } from '../units/units';
 import type { Units } from '../units/units';
 import type { ErrorCode } from '../analytics/error-codes';
@@ -341,7 +342,7 @@ export function metricWordFor(metric: MetricRef): string {
 /** What a person typed ("80,5", " 176.4 ") in their units, as the stored value; or the plain message to show. */
 export function parseMetricInput(metric: MetricRef, input: string, units: Units): ParsedMetricInput {
   const def = defOf(metric);
-  const t = input.trim().replace(',', '.');
+  const t = typedNumberText(input);
   const name = metricWordFor(def);
   if (t === '') return { ok: false, error: `Enter the ${name}.` };
   const number = def.min < 0 ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;

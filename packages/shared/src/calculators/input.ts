@@ -4,9 +4,25 @@ import { KG_PER_LB } from '../units/units';
 
 export type NumberCheck = { ok: true; value: number | null } | { ok: false; error: string };
 
-/** A typed decimal ("12.5", "12,5", " 12 "): the number, null when blank, NaN when not a number. */
+/**
+ * A typed number with any comma read the way it was meant, so the number checks only see "." decimals. The iPad's
+ * docked keyboard (numbers page) has a comma key: "1,200" and "9,000" group thousands (were read as 1.2 and 9, PR
+ * #211 review), "80,5" is a decimal comma. Anything else with a comma ("1,234,5", "1.200,5")
+ * is left with a comma, so the caller's check rejects it as not a number. Trimmed; "" stays "".
+ */
+export function typedNumberText(text: string): string {
+  const t = text.trim();
+  if (!t.includes(',')) return t;
+  // Thousands: 1–3 digits (no leading zero), then groups of exactly three ("1,200", "12,345,678", "-1,500.5").
+  if (/^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(t)) return t.replace(/,/g, '');
+  // One decimal comma and no point ("80,5", "0,25", ",5").
+  if (/^-?\d*,\d+$|^-?\d+,$/.test(t)) return t.replace(',', '.');
+  return t;
+}
+
+/** A typed decimal ("12.5", "12,5", "1,200", " 12 "): the number, null when blank, NaN when not a number. */
 export function parseDecimal(text: string): number | null {
-  const t = text.trim().replace(',', '.');
+  const t = typedNumberText(text);
   if (t === '') return null;
   // No overlapping quantifiers (CodeQL js/polynomial-redos): "12", "12.5", "12." or ".5".
   return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t) ? Number(t) : Number.NaN;

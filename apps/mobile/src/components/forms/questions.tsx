@@ -3,7 +3,8 @@
 // short text box and a number box. Follow-ups are indented with a rule on the left. Every tap is saved at once (the
 // screen hands it to the queue); typed text is saved a moment after typing stops and when the box loses focus.
 import { useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
   FORM_TEXT_ANSWER_MAX,
   OTHER_CHOICE,
@@ -93,10 +94,10 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
           testID={`number-${q.id}`}
           initial={answer?.n !== undefined ? String(answer.n) : ''}
           onTyping={setTyped}
-          keyboardType="decimal-pad"
+          numeric={numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
           placeholder={q.unit ? `Number (${q.unit})` : 'Number'}
           onSave={(t) => {
-            const a = numberAnswer(t);
+            const a = numberAnswer(t, q.min !== undefined && q.min < 0);
             if (a) onAnswer(a);
           }}
         />
@@ -323,7 +324,7 @@ function TypedBox({
   onSave,
   testID,
   placeholder,
-  keyboardType,
+  numeric,
   autoFocus,
   onTyping,
 }: {
@@ -333,7 +334,8 @@ function TypedBox({
   onTyping?: (hasText: boolean) => void;
   testID: string;
   placeholder: string;
-  keyboardType?: 'decimal-pad';
+  /** A number box: its keyboard and no word suggestions (numericInputProps). */
+  numeric?: ReturnType<typeof numericInputProps>;
   autoFocus?: boolean;
 }) {
   const { text, caret } = useTheme();
@@ -386,7 +388,7 @@ function TypedBox({
       placeholder={placeholder}
       placeholderTextColor={palette.text2}
       maxLength={FORM_TEXT_ANSWER_MAX}
-      keyboardType={keyboardType}
+      {...numeric}
       autoFocus={autoFocus}
       returnKeyType="done"
       blurOnSubmit

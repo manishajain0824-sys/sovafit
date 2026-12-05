@@ -85,6 +85,35 @@ env:
 - hideKeyboard
 - tapOn:
     id: metric-save
+# The sheet stays open for the next metric (head coach, 5 Dec 2026): "Saved waist 32.5 in", the field is empty, the
+# Waist chip has a check; switching chips never carries a value over. Done closes it.
+- extendedWaitUntil:
+    visible:
+      id: metric-saved
+      text: 'Saved waist 32.5 in'
+    timeout: 20000
+- assertVisible:
+    id: metric-chip-waist_cm
+    text: 'Waist, saved'
+- tapOn:
+    id: metric-input
+- inputText: '15'
+- tapOn:
+    id: metric-chip-resting_hr_bpm
+- assertNotVisible:
+    id: metric-input
+    text: '15'
+- tapOn:
+    id: metric-chip-waist_cm
+- assertVisible:
+    id: metric-input
+    text: '15'
+- tapOn:
+    id: metric-input
+- eraseText: 3
+- hideKeyboard
+- tapOn:
+    id: metric-done
 - extendedWaitUntil:
     visible:
       id: metric-value-waist_cm

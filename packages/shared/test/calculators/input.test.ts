@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkNumber, lbRange, parseDecimal, weightInKg } from '../../src/calculators/input';
+import { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from '../../src/calculators/input';
 import { KG_PER_LB } from '../../src/units/units';
 
 describe('parseDecimal', () => {
@@ -63,5 +63,32 @@ describe('lbRange and weightInKg (unit switch at the edges)', () => {
     expect(weightInKg(551.2, 'lb', { min: 30, max: 250 })).toBe(250);
     expect(weightInKg(172, 'lb', { min: 30, max: 250 })).toBeCloseTo(78.018, 3);
     expect(weightInKg(78, 'kg', { min: 30, max: 250 })).toBe(78);
+  });
+});
+
+describe('typedNumberText (iPad numbers keyboard has a comma key, PR #211)', () => {
+  it('drops thousands commas', () => {
+    expect(typedNumberText('1,200')).toBe('1200');
+    expect(typedNumberText(' 12,345,678 ')).toBe('12345678');
+    expect(typedNumberText('-1,500.5')).toBe('-1500.5');
+  });
+  it('reads one decimal comma', () => {
+    expect(typedNumberText('80,5')).toBe('80.5');
+    expect(typedNumberText('0,250')).toBe('0.250');
+    expect(typedNumberText(',5')).toBe('.5');
+    expect(typedNumberText('12,')).toBe('12.');
+  });
+  it('leaves ambiguous text as it is (the caller rejects it)', () => {
+    expect(typedNumberText('1,234,5')).toBe('1,234,5');
+    expect(typedNumberText('1.200,5')).toBe('1.200,5');
+    expect(typedNumberText('1,2,3')).toBe('1,2,3');
+    expect(typedNumberText('12.5')).toBe('12.5');
+    expect(typedNumberText('')).toBe('');
+  });
+  it('parseDecimal: thousands, decimal comma, ambiguous is NaN', () => {
+    expect(parseDecimal('1,200')).toBe(1200);
+    expect(parseDecimal('80,5')).toBe(80.5);
+    expect(parseDecimal('1,234,5')).toBeNaN();
+    expect(parseDecimal('1e3')).toBeNaN();
   });
 });
