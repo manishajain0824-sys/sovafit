@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { customMetricDefinition } from '../../src/metrics/catalogue';
-import { coachNotificationLine, notificationWhen } from '../../src/metrics/notifications';
+import { coachNotificationLine, handBackRequestHref, handBackRequestLine, notificationWhen } from '../../src/metrics/notifications';
 
 const hipsDef = customMetricDefinition({
   id: 'hips', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'a1',
@@ -48,5 +48,16 @@ describe('notificationWhen', () => {
   it('returns an empty string for an invalid time', () => {
     expect(notificationWhen('not a date', now, 'UTC')).toBe('');
     expect(notificationWhen('', now)).toBe('');
+  });
+});
+
+describe('hand back requests', () => {
+  it('says who wants to log on their phone', () => {
+    expect(handBackRequestLine('Parv')).toBe('Parv wants to log on their phone — Hand back');
+    expect(handBackRequestLine('  ')).toBe('A client wants to log on their phone — Hand back');
+  });
+  it('opens the planned workout\'s logging page, else the log\'s live view', () => {
+    expect(handBackRequestHref('c1', 'l1', 'w1')).toBe('/clients/c1/log/w1');
+    expect(handBackRequestHref('c1', 'l1', null)).toBe('/clients/c1/logs/l1');
   });
 });

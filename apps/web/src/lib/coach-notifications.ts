@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   coachNotificationLine,
+  handBackRequestHref,
+  handBackRequestLine,
+  HAND_BACK_REQUEST,
   customMetricDefinition,
   isCustomMetricKey,
   isMetricKey,
@@ -27,6 +30,8 @@ export type CoachNotificationItem = {
   initials: string;
   /** "Maya logged Hips 38.2 in" (in the coach's units). */
   line: string;
+  /** Where the line leads: the client's Metrics, or for a hand-back request the session. */
+  href: string;
   /** "2h ago", "Yesterday", "Fri 27 Nov". */
   when: string;
   unread: boolean;
@@ -60,7 +65,7 @@ export async function loadNotifications(
   const [rows, me] = await Promise.all([
     supabase
       .from('coach_notifications')
-      .select('id, client_id, kind, metric_key, value, created_at, read_at')
+      .select('id, client_id, kind, metric_key, value, log_id, created_at, read_at')
       .eq('recipient_id', userId)
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
@@ -72,22 +77,42 @@ export async function loadNotifications(
   const { units } = coachUnits(me.data);
 
   const clientIds = [...new Set(rows.data.map((r) => r.client_id))];
-  const customIds = [...new Set(rows.data.flatMap((r) => (isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
-  const [profiles, customs] = await Promise.all([
+  const customIds = [...new Set(rows.data.flatMap((r) => (r.metric_key && isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
+  const logIds = [...new Set(rows.data.flatMap((r) => (r.kind === HAND_BACK_REQUEST && r.log_id ? [r.log_id] : [])))];
+  const [profiles, customs, logs] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
       : Promise.resolve({ data: [], error: null }),
+    logIds.length > 0 ? supabase.from('workout_logs').select('id, workout_id').in('id', logIds) : Promise.resolve({ data: [], error: null }),
   ]);
   if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
   if (customs.error) throw new Error(`Could not load metric names: ${customs.error.message}`);
+  if (logs.error) throw new Error(`Could not load sessions: ${logs.error.message}`);
+  const workoutOf = new Map(logs.data.map((l) => [l.id, l.workout_id]));
   const nameOf = new Map(profiles.data.map((p) => [p.id, { first: p.first_name?.trim() ?? '', last: p.last_name?.trim() ?? '' }]));
   const customOf = new Map((customs.data as CustomMetricRecord[]).map((c) => [`custom:${c.id}`, customMetricDefinition(c)]));
 
   return rows.data.flatMap((r) => {
+    const name = nameOf.get(r.client_id) ?? { first: '', last: '' };
+    if (r.kind === HAND_BACK_REQUEST) {
+      if (!r.log_id) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: handBackRequestLine(name.first),
+          href: handBackRequestHref(r.client_id, r.log_id, workoutOf.get(r.log_id) ?? null),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.metric_key === null || r.value === null) return [];
     const metric: MetricRef | undefined = isMetricKey(r.metric_key) ? r.metric_key : customOf.get(r.metric_key);
     if (!metric) return [];
-    const name = nameOf.get(r.client_id) ?? { first: '', last: '' };
     const kind: CoachNotificationKind = r.kind === 'metric_changed' ? 'metric_changed' : 'metric_logged';
     return [
       {
@@ -96,6 +121,7 @@ export async function loadNotifications(
         clientFirstName: name.first,
         initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
         line: coachNotificationLine({ kind, clientFirstName: name.first, metric, value: Number(r.value) }, units),
+        href: `/clients/${r.client_id}/metrics`,
         when: notificationWhen(r.created_at, now, timeZone),
         unread: r.read_at === null,
       },

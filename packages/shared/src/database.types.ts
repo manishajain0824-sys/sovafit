@@ -1891,11 +1891,12 @@ export type Database = {
           created_at: string
           id: string
           kind: string
+          log_id: string | null
           measurement_id: string | null
-          metric_key: string
+          metric_key: string | null
           read_at: string | null
           recipient_id: string
-          value: number
+          value: number | null
           workspace_id: string
         }
         Insert: {
@@ -1904,11 +1905,12 @@ export type Database = {
           created_at?: string
           id?: string
           kind: string
+          log_id?: string | null
           measurement_id?: string | null
-          metric_key: string
+          metric_key?: string | null
           read_at?: string | null
           recipient_id: string
-          value: number
+          value?: number | null
           workspace_id: string
         }
         Update: {
@@ -1917,11 +1919,12 @@ export type Database = {
           created_at?: string
           id?: string
           kind?: string
+          log_id?: string | null
           measurement_id?: string | null
-          metric_key?: string
+          metric_key?: string | null
           read_at?: string | null
           recipient_id?: string
-          value?: number
+          value?: number | null
           workspace_id?: string
         }
         Relationships: [
@@ -1930,6 +1933,13 @@ export type Database = {
             columns: ["body_metric_id"]
             isOneToOne: false
             referencedRelation: "body_metrics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_log_id_fkey"
+            columns: ["log_id"]
+            isOneToOne: false
+            referencedRelation: "workout_logs"
             referencedColumns: ["id"]
           },
           {
@@ -4643,6 +4653,7 @@ export type Database = {
           corrected_by: string | null
           created_at: string
           finished_at: string | null
+          hand_back_requested_at: string | null
           id: string
           last_activity_at: string
           logged_by: string | null
@@ -4665,6 +4676,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
           logged_by?: string | null
@@ -4687,6 +4699,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
           logged_by?: string | null
@@ -6015,6 +6028,7 @@ export type Database = {
         }
         Returns: string
       }
+      request_workout_hand_back: { Args: { p_log_id: string }; Returns: Json }
       reserve_invite_seat: {
         Args: {
           p_cas?: boolean

@@ -397,11 +397,32 @@ describe('final review fixes', () => {
 });
 
 describe('single active logger', () => {
-  const held = { status: 'in_progress' as const, heldByOther: true, canReclaim: false, lastActivityAt: '2026-11-06T10:00:00.000Z' };
+  const held = {
+    status: 'in_progress' as const,
+    heldByOther: true,
+    canReclaim: false,
+    lastActivityAt: '2026-11-06T10:00:00.000Z',
+    coachFirstName: null,
+    handBackAsked: false,
+    handBackWaitSeconds: 0,
+  };
 
   it('parses what workout_log_logger answers, and nothing else', () => {
     expect(parseLoggerState(held)).toEqual(held);
-    expect(parseLoggerState({ status: 'completed', heldByOther: false })).toEqual({ status: 'completed', heldByOther: false, canReclaim: false, lastActivityAt: '' });
+    expect(parseLoggerState({ status: 'completed', heldByOther: false })).toEqual({
+      status: 'completed',
+      heldByOther: false,
+      canReclaim: false,
+      lastActivityAt: '',
+      coachFirstName: null,
+      handBackAsked: false,
+      handBackWaitSeconds: 0,
+    });
+    expect(parseLoggerState({ status: 'in_progress', heldByOther: true, coachFirstName: ' Luca ', handBackAsked: true, handBackWaitSeconds: 61.2 })).toMatchObject({
+      coachFirstName: 'Luca',
+      handBackAsked: true,
+      handBackWaitSeconds: 62,
+    });
     expect(parseLoggerState(null)).toBeNull();
     expect(parseLoggerState({ status: 'nope', heldByOther: true })).toBeNull();
   });
