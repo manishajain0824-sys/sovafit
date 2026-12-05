@@ -112,12 +112,13 @@ select is((select source from public.body_measurements where id = :'m_client'), 
 select lives_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
   'measured_on', '2026-10-09', 'values', jsonb_build_object('weight_kg', 78.5)))$$, :'m_client', :'ws_a', :'a1'),
   'client edits their own weight entry');
+-- Clients may save a whole InBody scan since 20261205300000 (client_inbody_scan.test.sql), but not onto a weigh-in.
+select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
+  'measured_on', '2026-10-09', 'values', jsonb_build_object('weight_kg', 79, 'body_fat_pct', 20)))$$, :'m_client', :'ws_a', :'a1'),
+  '42501', 'Add a new scan instead.', 'client cannot add body fat to their weigh-in');
 select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
-  'measured_on', '2026-10-09', 'values', jsonb_build_object('weight_kg', 79, 'body_fat_pct', 20)))$$, :'ws_a', :'a1'),
-  '42501', null, 'client cannot log body fat');
-select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
-  'measured_on', '2026-10-09', 'values', jsonb_build_object('body_fat_pct', 20)))$$, :'ws_a', :'a1'),
-  '42501', null, 'client cannot log only body fat');
+  'measured_on', '2026-10-09', 'values', jsonb_build_object('body_fat_pct', 90)))$$, :'ws_a', :'a1'),
+  '23514', null, 'client body fat is range checked');
 select throws_ok(format($$select public.save_body_measurement(jsonb_build_object('workspace_id', %L, 'client_id', %L,
   'measured_on', '2026-10-09', 'values', jsonb_build_object('weight_kg', 5)))$$, :'ws_a', :'a1'),
   '23514', null, 'client weight is range checked');

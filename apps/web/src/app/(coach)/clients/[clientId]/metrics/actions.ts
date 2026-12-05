@@ -264,3 +264,40 @@ export async function deleteCustomMetric(id: string): Promise<Outcome> {
   refresh();
   return { ok: true };
 }
+
+// ---------- Required metrics (client_metric_prefs.required) ----------
+
+/**
+ * "Client's metrics": the metrics this client must keep on their Metrics (they can't hide or delete them, only move
+ * them). The database checks the coach, the client and every key (built-in, or an active coach-made metric for all
+ * clients or for this client).
+ */
+export async function setClientRequiredMetrics(clientId: string, required: string[]): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(clientId) || !keysOk(required)) return fail('metric_invalid', 'action:metrics.setClientRequiredMetrics');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_client_required_metrics', { p_workspace: workspaceId, p_client: clientId, p_required: required });
+  if (error) return requiredFailure(error, 'action:metrics.setClientRequiredMetrics');
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * "Use for all clients": the same required metrics for every current client of the workspace (a metric made for one
+ * client stays required for that client only). Returns how many clients got them.
+ */
+export async function setRequiredMetricsForAll(required: string[]): Promise<{ ok: true; clients: number } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (!keysOk(required)) return fail('metric_invalid', 'action:metrics.setRequiredMetricsForAll');
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('set_required_metrics_for_all', { p_workspace: workspaceId, p_required: required });
+  if (error) return requiredFailure(error, 'action:metrics.setRequiredMetricsForAll');
+  refresh();
+  return { ok: true, clients: data };
+}
+
+function requiredFailure(error: { code?: string }, where: string): ActionFailure {
+  if (error.code === '42501') return fail('metric_save_denied', where);
+  if (error.code === '23514') return fail('metric_invalid', where);
+  return fail('metric_layout_save_failed', where);
+}

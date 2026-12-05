@@ -95,7 +95,21 @@ export function metricRows(
   coachFirstName: string | null,
   customTiles: readonly AnyMetricDefinition[] = [],
 ): MetricRow[] {
-  const defs: AnyMetricDefinition[] = [...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles];
+  return metricRowsOf([...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles], entries, range, units, today, coachFirstName);
+}
+
+/**
+ * One row per metric in `defs`, in that order: the metrics the client shows, in their own order (shownClientMetrics,
+ * from their Customize and the coach's required set).
+ */
+export function metricRowsOf(
+  defs: readonly AnyMetricDefinition[],
+  entries: readonly MetricEntry<MetricTileKey>[],
+  range: MetricRange,
+  units: Units,
+  today: IsoDate,
+  coachFirstName: string | null,
+): MetricRow[] {
   return defs.map((def) => {
     const key = def.key;
     const latest = metricDailyEntries(entries, key).at(-1) ?? null;
@@ -230,4 +244,18 @@ export function metricNameTakenText(
     (c) => c.id !== renamingId && c.archived_at === null && c.created_by_role === 'client' && c.name.trim().toLowerCase() === wanted,
   );
   return own ? METRIC_NAME_TAKEN : METRIC_NAME_TAKEN_BY_COACH;
+}
+
+/**
+ * The confirm before a client deletes a metric they made (delete_my_metric): the metric and every entry of it go, for
+ * their coach too. Undo is offered for a few seconds after.
+ */
+export function deleteOwnMetricText(label: string, entryCount: number): { title: string; message: string } {
+  const what = entryCount === 0 ? 'This deletes the metric.' : `This deletes the metric and its ${entryCount} ${entryCount === 1 ? 'entry' : 'entries'}.`;
+  return { title: `Delete ${label}?`, message: `${what} Your coach won’t see ${entryCount === 0 ? 'it' : 'them'} any more.` };
+}
+
+/** "Required by Luis" on a metric the coach requires ("Required by your coach" without a name). */
+export function requiredByText(coachFirstName: string | null): string {
+  return `Required by ${coachFirstName?.trim() || 'your coach'}`;
 }

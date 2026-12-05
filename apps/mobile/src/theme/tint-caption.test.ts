@@ -11,3 +11,11 @@ describe('tint caption', () => {
     expect(contrastRatio(PLANNED_DARK, colors.dark.successBg)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+// The caption on the peach "Notifications are off" banner (celebrateBg) reads at 4.5 : 1 or more in both themes (review of #205).
+describe('tint caption on the peach banner', () => {
+  it('passes on celebrateBg in light and dark', () => {
+    expect(contrastRatio(colors.light.text2, colors.light.celebrateBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(PLANNED_DARK, colors.dark.celebrateBg)).toBeGreaterThanOrEqual(4.5);
+  });
+});

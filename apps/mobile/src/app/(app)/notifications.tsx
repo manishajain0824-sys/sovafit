@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { DEFAULT_PUSH_PREFS, withType, type PushPrefs } from '@caltracker/shared';
+import { NotificationsOffBanner } from '@/components/push/notifications-off-banner';
 import { ChevronIcon } from '@/components/settings/icons';
 import { TimeOptionsSheet } from '@/components/settings/time-options-sheet';
-import { Button, ErrorText, Screen } from '@/components/ui';
+import { ErrorText, Screen } from '@/components/ui';
 import { clockLabel, notificationsPaused, prefsEditable, prefsNote, settingsSections, type SettingsRow, type TimeField } from '@/lib/notification-settings-logic';
 import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -14,7 +15,6 @@ import { inkSwitchKnob, inkSwitchTrack, palette, pressedOpacity } from '@/theme/
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 import { Divider } from '@/components/ui/divider';
-import { SETTINGS_APP } from '@/lib/platform-copy';
 
 const TIME_TITLES: Record<TimeField, string> = {
   reminderTime: 'Reminder time',
@@ -31,7 +31,7 @@ const TIME_TITLES: Record<TimeField, string> = {
 export default function NotificationsSettingsScreen() {
   const router = useRouter();
   const { text, space, radius } = useTheme();
-  const { permission, requestPermission, prefs, prefsSource, updatePrefs } = usePush();
+  const { permission, prefs, prefsSource, updatePrefs } = usePush();
   const editable = prefsEditable(prefsSource);
   const note = prefsNote(prefsSource);
   const [editing, setEditing] = useState<TimeField | null>(null);
@@ -68,25 +68,7 @@ export default function NotificationsSettingsScreen() {
         </Text>
       </View>
 
-      {permission !== null && permission !== 'granted' ? (
-        <View
-          testID="notifications-off-banner"
-          style={[styles.banner, { borderRadius: radius.button, padding: space[4], gap: space[2] }]}
-        >
-          <Text style={text('sectionHeading')}>Notifications are off · choices paused</Text>
-          <View style={styles.start}>
-            <Button
-              variant="secondary"
-              testID="notifications-open-settings"
-              title={permission === 'undetermined' ? 'Turn on notifications' : `Open ${SETTINGS_APP}`}
-              onPress={() => {
-                if (permission === 'undetermined') void requestPermission();
-                else void Linking.openSettings();
-              }}
-            />
-          </View>
-        </View>
-      ) : null}
+      <NotificationsOffBanner />
 
       {error ? <ErrorText testID="notifications-error" code={error.code}>{error.text}</ErrorText> : null}
       {note ? (
@@ -203,7 +185,6 @@ const KNOB = 22;
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
-  start: { alignSelf: 'flex-start' },
   back: {
     width: tapTarget.min,
     height: tapTarget.min,
@@ -213,7 +194,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
   },
   pressed: { opacity: pressedOpacity },
-  banner: { backgroundColor: palette.celebrateBg, borderWidth: borderWidth.card, borderColor: palette.line },
   groupTitle: { textTransform: 'uppercase', letterSpacing: 0.6 },
   group: { borderWidth: borderWidth.card, borderColor: palette.line, overflow: 'hidden' },
   item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 6 },

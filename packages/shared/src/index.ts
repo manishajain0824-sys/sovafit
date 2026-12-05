@@ -723,6 +723,8 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
+export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
+export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';
 export { ageLabel, latestUpdates, trackedCount, trainingSummary } from './coach-home/client-overview';
 export type { ClientUpdate, ClientUpdateKind, TrackedCount, TrainingSummary } from './coach-home/client-overview';
 export {
@@ -1031,6 +1033,8 @@ export type {
   ParsedMetricInput,
 } from './metrics/catalogue';
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { clientMetricItems, clientPrefsOf, moveClientMetric, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
+export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export { coachNotificationLine, notificationWhen } from './metrics/notifications';
 export type { CoachNotificationKind } from './metrics/notifications';

@@ -135,3 +135,15 @@ export async function loadMetricDefinition(
   if (error) throw new Error(`Could not load the metric: ${error.message}`);
   return data ? customMetricDefinition(toRecord(data)) : null;
 }
+
+/** The metrics the coach requires for this client (client_metric_prefs.required); none when no row. RLS: coaches of the workspace. */
+export async function loadRequiredMetrics(supabase: SupabaseClient<Database>, workspaceId: string, clientId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('client_metric_prefs')
+    .select('required')
+    .eq('workspace_id', workspaceId)
+    .eq('client_id', clientId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the required metrics: ${error.message}`);
+  return data?.required ?? [];
+}

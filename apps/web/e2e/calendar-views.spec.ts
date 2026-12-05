@@ -209,6 +209,7 @@ test('a missed past workout can be edited: its card opens the editor and the cha
     'Log session',
     'Edit',
     'Move to another day',
+    'Swap…',
     'Copy to…',
     'Save to Library',
     'Delete',

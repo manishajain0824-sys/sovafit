@@ -181,3 +181,19 @@ describe('number formatting the sentences use', () => {
     expect(formatMultiple(0.02, 'Horse')).toBe('< 0.1 Horses');
   });
 });
+
+describe('a workout card with a non-weight sticker says why it was earned (coach web, same as a sticker post)', () => {
+  it('otter pair and chimera add the why-earned sentence; a weight animal and no sticker do not', () => {
+    const otter = cardText(workout({ stickerKey: 'otter-pair', multiple: null }), 'lb', 'Parv Jain');
+    expect(otter.lines).toContain('Parv finished a first superset');
+    const chimera = cardText(workout({ stickerKey: 'chimera', multiple: null }), 'lb', 'Ece K');
+    expect(chimera.lines).toContain('Ece set 3 personal bests in one workout');
+    expect(cardText(workout(), 'lb', 'Vera K').lines).toEqual(['VK Upper', '11 exercises · 10 sets']);
+    expect(cardText(workout({ stickerKey: null, multiple: null }), 'lb', 'Vera K').lines).toEqual(['VK Upper', '11 exercises · 10 sets']);
+  });
+  it('keeps firstEarn from the database; older cards have none', () => {
+    expect(parseCard({ ...workout(), firstEarn: true })).toMatchObject({ firstEarn: true });
+    expect(parseCard({ ...workout(), firstEarn: null })).not.toBeNull();
+    expect(parseCard(workout())).not.toHaveProperty('firstEarn');
+  });
+});
