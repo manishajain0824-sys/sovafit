@@ -12,7 +12,7 @@ import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/she
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
 import { ScanSaveError, fetchScanFields, saveMyScan } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
-import { fieldLabelParts, fieldRows, scanSections } from '@/lib/inbody-scan-logic';
+import { PAIR_MIN_WIDTH, fieldLabelParts, fieldRows, scanSections } from '@/lib/inbody-scan-logic';
 import { stepWeightDate } from '@/lib/progress';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { useSession } from '@/lib/session';
@@ -143,7 +143,11 @@ export function InBodyScanSheet({
   const rows = (list: readonly ScanField[]) =>
     fieldRows(list, formWidth).map((row) => (
       <View key={row.map((f) => f.key).join('+')} style={{ gap: space[1] }}>
-        <View style={[styles.pair, { gap: space[3] }]}>{row.map(box)}</View>
+        <View style={[styles.pair, { gap: space[3] }]}>
+          {row.map(box)}
+          {/* A lone last box keeps the width of its pair above. */}
+          {row.length === 1 && formWidth >= PAIR_MIN_WIDTH ? <View style={styles.flex} /> : null}
+        </View>
         {row.map((f) =>
           errors[f.key] ? (
             <ErrorText key={f.key} testID={`scan-error-${f.key}`} code="metric_invalid">
