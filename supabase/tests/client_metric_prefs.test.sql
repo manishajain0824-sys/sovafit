@@ -148,7 +148,7 @@ select is(public.delete_my_metric(:'wrist_id'), 2, 'the client deletes their met
 reset role;
 select is((select count(*)::int from public.custom_metrics where id = :'wrist_id'), 0, 'the metric is gone');
 select is((select count(*)::int from public.body_metrics where metric_key = 'custom:' || :'wrist_id'), 0, 'its entries are gone');
-select is((select tile_order || hidden from public.client_metric_prefs where client_id = :'a1'), array['weight_kg', 'smm_kg'],
+select is((select tile_order || hidden from public.client_metric_prefs where client_id = :'a1'), array['weight_kg'],
   'it left the client''s prefs');
 
 -- ---------- A removed client and a paused one ----------

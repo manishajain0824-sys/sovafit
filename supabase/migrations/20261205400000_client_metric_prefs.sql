@@ -71,7 +71,7 @@ grant select, insert, update, delete on public.client_metric_prefs to service_ro
 alter table public.client_metric_prefs enable row level security;
 
 create policy client_metric_prefs_select on public.client_metric_prefs for select to authenticated
-  using (public.is_coach_of(workspace_id)
+  using (workspace_id = any ((select public.my_coach_workspaces())::uuid[])
     or (client_id = (select auth.uid()) and workspace_id = any ((select public.my_client_workspaces())::uuid[])));
 create policy coach_two_step on public.client_metric_prefs as restrictive for all to authenticated
   using (workspace_id is null or workspace_id <> all ((select public.coach_locked_workspaces())::uuid[]))
