@@ -142,6 +142,8 @@ export const ERROR_CODES = {
   comment_too_long: 'Keep comments to 1000 characters.',
   comment_denied: "You can't comment on this workout.",
   comment_save_failed: "Couldn't add the comment. Please try again.",
+  comment_unchanged: 'No changes yet.',
+  comment_edit_failed: "Couldn't save the comment. Please try again.",
   comment_delete_failed: "Couldn't delete the comment. Please try again.",
   scan_invalid: 'The scan is not valid.',
   scan_printout_invalid: 'The printout does not belong to this client.',

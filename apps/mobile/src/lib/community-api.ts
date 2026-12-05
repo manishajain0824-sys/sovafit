@@ -32,7 +32,7 @@ const SIGNED_URL_SECONDS = 60 * 60;
 
 export type CommunityInfo = { id: string; workspaceId: string; name: string };
 export type FeedImage = { id: string; path: string; thumbPath: string; width: number; height: number };
-export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; reactions: ReactionRow[] };
+export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; editedAt: string | null; reactions: ReactionRow[] };
 export type FeedPost = {
   id: string;
   authorId: string;
@@ -223,7 +223,7 @@ export async function loadPost(postId: string): Promise<FeedPost | null> {
 export async function loadComments(postId: string): Promise<FeedComment[]> {
   const { data, error } = await supabase
     .from('community_comments')
-    .select(`id, author_id, body, created_at, author:community_profiles(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
+    .select(`id, author_id, body, created_at, edited_at, author:community_profiles(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
     .eq('post_id', postId)
     .order('created_at', { ascending: true });
   if (error) fail(error, 'Couldn’t load the comments.');
@@ -234,6 +234,7 @@ export async function loadComments(postId: string): Promise<FeedComment[]> {
     authorAvatarPath: c.author?.avatar_path ?? null,
     body: c.body,
     createdAt: c.created_at,
+    editedAt: c.edited_at,
     reactions: toReactionRows(c.reactions),
   }));
 }
@@ -332,6 +333,12 @@ export async function addComment(postId: string, body: string): Promise<void> {
     .from('community_comments')
     .insert({ post_id: postId, body } as Tables['community_comments']['Insert']);
   if (error) fail(error, 'Couldn’t add the comment.');
+}
+
+/** Your own comment's new words (the database trims and checks them, and marks it edited; nobody is notified). */
+export async function editComment(commentId: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc('edit_community_comment', { p_comment_id: commentId, p_body: body });
+  if (error) fail(error, 'Couldn’t save the comment.');
 }
 
 export async function deleteComment(commentId: string): Promise<void> {

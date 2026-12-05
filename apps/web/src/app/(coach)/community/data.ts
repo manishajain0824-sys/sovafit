@@ -8,7 +8,7 @@ const SIGNED_URL_SECONDS = 60 * 60;
 export const FEED_SIZE = 50;
 
 export type FeedImage = { id: string; thumbUrl: string | null; fullUrl: string | null; width: number; height: number };
-export type FeedComment = { id: string; authorId: string; authorName: string; body: string; createdAt: string; reactions: ReactionRow[] };
+export type FeedComment = { id: string; authorId: string; authorName: string; body: string; createdAt: string; editedAt: string | null; reactions: ReactionRow[] };
 export type FeedPost = {
   id: string;
   authorId: string;
@@ -32,7 +32,7 @@ const POST_SELECT = `id, author_id, body, card, created_at, pinned_at,
   author:profiles(first_name, last_name, avatar_path),
   images:community_post_images(id, position, path, thumb_path, width, height),
   reactions:community_reactions(user_id, comment_id, reaction, created_at, reactor:profiles(first_name, last_name)),
-  comments:community_comments(id, author_id, body, created_at, author:profiles(first_name, last_name),
+  comments:community_comments(id, author_id, body, created_at, edited_at, author:profiles(first_name, last_name),
     reactions:community_reactions(user_id, reaction, created_at, reactor:profiles(first_name, last_name)))`;
 
 type ReactionSelect = { user_id: string; reaction: string; created_at: string; reactor: { first_name: string; last_name: string } | null };
@@ -120,6 +120,7 @@ export async function loadCommunity(supabase: Db, workspaceId: string) {
           authorName: memberName(c.author ? { firstName: c.author.first_name, lastName: c.author.last_name } : null),
           body: c.body,
           createdAt: c.created_at,
+          editedAt: c.edited_at,
           reactions: toReactionRows(c.reactions),
         })),
     })),

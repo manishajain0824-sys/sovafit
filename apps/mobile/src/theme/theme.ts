@@ -23,6 +23,14 @@ export const palette = Object.fromEntries(
 export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated, XD.elevated);
 /** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
 export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.elevated);
+/**
+ * The ⋯ menu: a darker sheet (Light: the sand fill; Dark: the page colour, one step darker in the dark refresh) under
+ * lighter row cards, so the cards are seen in both themes. (`sheetFill` is the card colour in the light refresh, so the
+ * rows vanished into it.)
+ */
+export const menuSheetFill = dynamicColor(colors.light.fill, colors.dark.bg, colors.light.fill, REFRESH_DARK.bg);
+/** The ⋯ menu's row cards: the card colour (white-ish in the light refresh, lifted charcoal in Dark). */
+export const menuRowFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_LIGHT.card, REFRESH_DARK.card);
 /** Day tiles (Workouts' week, Food's days): the card colour; white in the light refresh; the standard card in the dark. */
 export const tileFill = dynamicColor(colors.light.card, colors.dark.card, REFRESH_EXTRA.elevated, REFRESH_DARK.card);
 /** Text fields and set boxes: the card colour; white in the light refresh (its outline stays `line`, 4.2 : 1); a
