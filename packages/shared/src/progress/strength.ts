@@ -1,4 +1,4 @@
-import type { PersonalBestRow } from '../awards/bests';
+import { bestsNewestFirst, type PersonalBestRow } from '../awards/bests';
 import { liftsByExercise } from '../awards/prs';
 import { formatShortDate } from '../body/series';
 import type { StrengthPoint } from '../awards/strength-series';
@@ -190,8 +190,8 @@ export function bestsList(
   today: IsoDate,
   timeZone: string,
 ): { exerciseId: string; name: string; detail: string; value: string; when: string }[] {
-  return [...rows]
-    .sort((a, b) => b.achievedAt.localeCompare(a.achievedAt) || a.name.localeCompare(b.name))
+  // The same order as the coach site's Personal bests card (bestsNewestFirst), so web and phone agree.
+  return bestsNewestFirst(rows)
     .map((r) => {
       const detail =
         r.weightKg !== null ? (r.e1rmKg !== null ? `Heaviest · est. max ${formatWeight(r.e1rmKg, units)}` : 'Heaviest') : 'Est. max';

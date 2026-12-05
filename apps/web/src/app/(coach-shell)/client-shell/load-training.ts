@@ -128,8 +128,8 @@ export async function loadTraining(
       .eq('live_logs.status', 'in_progress')
       .order('finished_at', { ascending: false, referencedTable: 'done_logs' });
     return before
-      ? q.lte('scheduled_on', addDays(utcToday, 1)).order('scheduled_on', { ascending: false }).order('created_at', { ascending: false }).limit(NEARBY_LIMIT)
-      : q.gte('scheduled_on', addDays(utcToday, -1)).order('scheduled_on').order('created_at').limit(NEARBY_LIMIT);
+      ? q.lte('scheduled_on', addDays(utcToday, 1)).order('scheduled_on', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(NEARBY_LIMIT)
+      : q.gte('scheduled_on', addDays(utcToday, -1)).order('scheduled_on').order('created_at').order('id').limit(NEARBY_LIMIT);
   };
 
   const reads = Promise.all([
@@ -147,7 +147,9 @@ export async function loadTraining(
       .eq('live_logs.status', 'in_progress')
       .order('finished_at', { ascending: false, referencedTable: 'done_logs' })
       .order('scheduled_on')
-      .order('created_at'),
+      .order('created_at')
+      // A program assignment inserts its workouts at the same moment: the id keeps a day's order the same every load.
+      .order('id'),
     supabase
       .from('program_assignments')
       .select('id, program_id, program_name, start_date, end_date')

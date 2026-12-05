@@ -603,18 +603,20 @@ export function ClientCalendar({
             editableFrom={today}
             onDropItem={move}
             onAddToDay={(date) => setPicker({ date })}
-            renderItem={(item, date, editable) =>
-              item.logId ? (
+            renderItem={(item, date, editable, inDayDetails) => {
+              // In a day's "+N more" pop-up, options that open a dialog close the pop-up first (one pop-up at a time).
+              const viaDetails = (open: () => void) => (inDayDetails ? () => inDayDetails.closeFirst(open) : open);
+              return item.logId ? (
                 // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
                 // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
                 <ItemMenu
                   item={item}
                   logHref={logHref(item.logId)}
                   resultsHref={`${logHref(item.logId)}?edit=1`}
-                  onCopy={() => setCopying({ ...item, date })}
+                  onCopy={viaDetails(() => setCopying({ ...item, date }))}
                   onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
                   inLibrary={(item as CalendarEntry).inLibrary === true}
-                  onDelete={() => setDeleting({ ...item, date })}
+                  onDelete={viaDetails(() => setDeleting({ ...item, date }))}
                 />
               ) : (
                 // Not done: edit it on any day. Today or later moves anywhere from today on; a missed one is
@@ -624,15 +626,15 @@ export function ClientCalendar({
                   // Today's or a missed one: the coach can log it with the client now (not a future day's).
                   sessionHref={date <= today ? sessionHref(item.id) : undefined}
                   editHref={`/clients/${client.id}/workouts/${item.id}`}
-                  onMove={() => setMoving({ ...item, date })}
+                  onMove={viaDetails(() => setMoving({ ...item, date }))}
                   {...(editable ? {} : { moveLabel: 'Move to another day' })}
-                  onCopy={() => setCopying({ ...item, date })}
+                  onCopy={viaDetails(() => setCopying({ ...item, date }))}
                   onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
                   inLibrary={(item as CalendarEntry).inLibrary === true}
-                  onDelete={() => setDeleting({ ...item, date })}
+                  onDelete={viaDetails(() => setDeleting({ ...item, date }))}
                 />
-              )
-            }
+              );
+            }}
           />
         )}
       </div>
