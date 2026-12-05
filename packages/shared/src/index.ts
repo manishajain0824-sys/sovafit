@@ -758,8 +758,21 @@ export {
 export type { ReportReason } from './community/schema';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
-export { canBlock, canDelete, canPin, canReport, initialsOf, memberName, postAge, sortFeed, withoutBlocked } from './community/feed';
-export type { FeedPostLike, Viewer } from './community/feed';
+export {
+  canBlock,
+  canDelete,
+  canEditComment,
+  canPin,
+  canReport,
+  checkCommentEdit,
+  commentTimeLabel,
+  initialsOf,
+  memberName,
+  postAge,
+  sortFeed,
+  withoutBlocked,
+} from './community/feed';
+export type { CommentEditCheck, FeedPostLike, Viewer } from './community/feed';
 export {
   coachFilterLabel,
   commentCountLabel,

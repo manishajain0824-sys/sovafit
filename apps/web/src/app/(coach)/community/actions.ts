@@ -88,6 +88,18 @@ export async function addComment(postId: string, body: string): Promise<Communit
   return done();
 }
 
+/** Your own comment's new words (the database allows only the author, trims and checks them, marks it edited). */
+export async function editComment(commentId: string, body: string): Promise<CommunityOutcome> {
+  await requireCoach();
+  if (!UUID.test(commentId)) return fail('request_invalid', 'action:community.editComment');
+  const parsed = CommentInput.safeParse(body);
+  if (!parsed.success) return fail(codeForMessage(parsed.error.issues[0]?.message, 'field_format'), 'action:community.editComment');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('edit_community_comment', { p_comment_id: commentId, p_body: parsed.data });
+  if (error) return failFor(error, 'comment_edit_failed', 'action:community.editComment');
+  return done();
+}
+
 export async function deleteComment(commentId: string): Promise<CommunityOutcome> {
   await requireCoach();
   if (!UUID.test(commentId)) return fail('request_invalid', 'action:community.deleteComment');

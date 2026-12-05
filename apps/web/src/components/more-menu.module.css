@@ -30,7 +30,7 @@
   margin: var(--ct-space-1) 0 0;
   padding: var(--ct-space-1);
   list-style: none;
-  border: 0;
+  border: 1px solid var(--ct-border);
   border-radius: var(--ct-radius-input);
   background: var(--ctx-elevated, var(--ct-card));
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));

@@ -1,7 +1,8 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { COMMENT_BODY_MAX, CommentInput, commentCountLabel, postAge, withoutBlocked } from '@caltracker/shared';
+import Svg, { Path } from 'react-native-svg';
+import { COMMENT_BODY_MAX, CommentInput, checkCommentEdit, commentCountLabel, commentTimeLabel, postAge, withoutBlocked } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { LinkedText } from '@/components/community/parts';
 import { CoachBadge, PostItem, openPostMenu, useContentMenu, type PostContext } from '@/components/community/post-item';
@@ -9,7 +10,7 @@ import { useReactions } from '@/components/community/reactions';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
-import { addComment, deleteComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
+import { addComment, deleteComment, editComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
@@ -35,6 +36,8 @@ export default function PostScreen() {
   const [error, setError] = useState<ShownError | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  // The comment being edited (its words as they are now), and the new-comment words set aside while editing.
+  const [editing, setEditing] = useState<{ id: string; original: string; aside: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
@@ -104,7 +107,37 @@ export default function PostScreen() {
   const postMenu = useContentMenu({ ...(ctx ?? fallbackCtx), onChanged: () => (router.canGoBack() ? router.back() : router.replace('/community')) });
   const showPost = post && ctx && !blocked.has(post.authorId) && !reported.has(post.id);
 
+  const startEdit = (c: FeedComment) => {
+    setError(null);
+    setEditing((prev) => ({ id: c.id, original: c.body, aside: prev ? prev.aside : draft }));
+    setDraft(c.body);
+  };
+  const stopEdit = () => {
+    setDraft(editing?.aside ?? '');
+    setEditing(null);
+    setError(null);
+  };
+  const edit = checkCommentEdit(editing?.original ?? '', draft, COMMENT_BODY_MAX);
+
   const send = async () => {
+    if (editing) {
+      if (edit.status === 'empty') return setError({ code: 'comment_empty', text: 'Write something' });
+      if (edit.status === 'unchanged') return setError({ code: 'comment_unchanged' });
+      if (edit.status !== 'ok') return setError({ code: 'comment_too_long' });
+      setSending(true);
+      setError(null);
+      try {
+        await editComment(editing.id, edit.body);
+        setDraft(editing.aside);
+        setEditing(null);
+        await load();
+      } catch (e) {
+        setError({ code: 'comment_edit_failed', text: e instanceof Error ? e.message : undefined });
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     const parsed = CommentInput.safeParse(draft);
     if (!parsed.success) {
       setError({ code: 'comment_empty', text: parsed.error.issues[0]?.message });
@@ -123,14 +156,30 @@ export default function PostScreen() {
     }
   };
 
+  const sendIsOff = sending || (editing ? edit.status !== 'ok' : !draft.trim());
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const footer = post ? (
     <View style={{ gap: space[1] }}>
+      {editing ? (
+        <View style={[styles.row, styles.editBar, { gap: space[2], paddingLeft: space[2] }]} testID="comment-edit-bar">
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+            <Path d="M4 20h4L19 9l-4-4L4 16v4z" />
+            <Path d="M14 6l4 4" />
+          </Svg>
+          <Text style={[text('caption'), styles.editLabel, styles.flex]} accessibilityRole="header">
+            Editing comment
+          </Text>
+          <Pressable testID="comment-edit-cancel" accessibilityRole="button" onPress={stopEdit} style={({ pressed }) => [styles.editCancel, pressed && { opacity: pressedOpacity }]}>
+            <Text style={[text('sectionHeading'), styles.underline]}>Cancel</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={[styles.row, { gap: space[2] }]}>
         <TextInput
           selectionColor={caret}
           testID="comment-input"
-          accessibilityLabel="Write a comment"
+          accessibilityLabel={editing ? 'Edit your comment' : 'Write a comment'}
+          autoFocus={Boolean(editing)}
           placeholder="Write a comment…"
           placeholderTextColor={palette.text2}
           multiline
@@ -139,25 +188,30 @@ export default function PostScreen() {
           onChangeText={(t) => {
             setDraft(t);
             // "Write something" goes as soon as there is something.
-            if (error?.code === 'comment_empty' && t.trim()) setError(null);
+            if ((error?.code === 'comment_empty' || error?.code === 'comment_unchanged') && t.trim()) setError(null);
           }}
           style={[text('body'), styles.input, { borderRadius: radius.pill, paddingHorizontal: space[3.5], paddingVertical: space[2.5] }]}
         />
         <Pressable
           testID="comment-send"
           accessibilityRole="button"
-          accessibilityLabel="Post comment"
-          accessibilityState={{ disabled: sending || !draft.trim(), busy: sending }}
-          disabled={sending || !draft.trim()}
+          accessibilityLabel={editing ? 'Save comment' : 'Post comment'}
+          accessibilityHint={editing && edit.status === 'unchanged' ? 'No changes yet' : undefined}
+          accessibilityState={{ disabled: sending || (editing ? edit.status === 'empty' : !draft.trim()), busy: sending }}
+          disabled={sending || (editing ? edit.status === 'empty' : !draft.trim())}
           onPress={() => void send()}
           style={({ pressed }) => [
             styles.send,
             { borderRadius: radius.pill, paddingHorizontal: space[4] },
-            (sending || !draft.trim()) && styles.sendOff,
+            // Off: only the fill dims (a see-through layer below); the label keeps full strength (4.5 : 1 or more).
+            sendIsOff && styles.sendOffBox,
+            // Editing: Save stays at 50% (still pressable, saying why) until the words change.
+
             pressed && { opacity: pressedOpacity },
           ]}
         >
-          {sending ? <ActivityIndicator color={palette.onPrimary} /> : <Text style={[text('sectionHeading'), styles.onPrimary]}>Post</Text>}
+          {sendIsOff ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sendFillOff, { borderRadius: radius.pill }]} /> : null}
+          {sending ? <ActivityIndicator color={sendIsOff ? palette.text : palette.onPrimary} /> : <Text style={[text('sectionHeading'), sendIsOff ? styles.onOff : styles.onPrimary]}>{editing ? 'Save' : 'Post'}</Text>}
         </Pressable>
       </View>
       {/* Under the box it is about (Patterns board: errors sit under the field). */}
@@ -204,8 +258,21 @@ export default function PostScreen() {
               isCoach={coaches.has(c.authorId)}
               avatarUrl={media.avatarOf(c.authorAvatarPath)}
               now={now}
+              editing={editing?.id === c.id}
               onChanged={() => void load()}
-              onMenu={() => menu.open({ kind: 'comment', id: c.id, authorId: c.authorId, authorName: c.authorName, onDelete: () => deleteComment(c.id) })}
+              onMenu={() =>
+                menu.open({
+                  kind: 'comment',
+                  id: c.id,
+                  authorId: c.authorId,
+                  authorName: c.authorName,
+                  onEdit: () => startEdit(c),
+                  onDelete: async () => {
+                    if (editing?.id === c.id) stopEdit();
+                    await deleteComment(c.id);
+                  },
+                })
+              }
             />
           ))}
         </View>
@@ -223,6 +290,7 @@ function CommentItem({
   isCoach,
   avatarUrl,
   now,
+  editing,
   onChanged,
   onMenu,
 }: {
@@ -231,6 +299,8 @@ function CommentItem({
   isCoach: boolean;
   avatarUrl: string | null;
   now: number;
+  /** This is the comment being edited: ringed so you can see which one. */
+  editing: boolean;
   onChanged: () => void;
   onMenu: () => void;
 }) {
@@ -240,12 +310,12 @@ function CommentItem({
     <View style={[styles.commentRow, { gap: space[2.5] }]} testID={`comment-${c.id}`}>
       <CoachAvatar name={c.authorName} url={avatarUrl} size={34} ring={2} self={c.authorId === me} />
       <View style={[styles.flex, { gap: space[1] }]}>
-        <View style={[styles.bubble, { paddingVertical: space[2], paddingLeft: space[3], gap: 2 }]}>
+        <View style={[styles.bubble, { paddingVertical: space[2], paddingLeft: space[3], gap: 2 }, editing && styles.editingRing]} testID={editing ? 'comment-editing' : undefined}>
           <View style={styles.row}>
             <View style={[styles.row, styles.wrap, styles.flex, { gap: space[1] }]}>
               <Text style={text('sectionHeading')}>{c.authorName}</Text>
               {isCoach ? <CoachBadge /> : null}
-              <Text style={text('caption')}>· {postAge(c.createdAt, now)}</Text>
+              <Text style={text('caption')}>· {commentTimeLabel(postAge(c.createdAt, now), c.editedAt)}</Text>
             </View>
             <Pressable
               testID="comment-menu"
@@ -277,12 +347,21 @@ const styles = StyleSheet.create({
   commentRow: { flexDirection: 'row', alignItems: 'flex-start' },
   bubble: { backgroundColor: palette.surface, borderTopLeftRadius: 4, borderTopRightRadius: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   // A full 44 pt target; the negative margins keep the bubble as tight as the mockup draws it.
+  // The orange "now editing" ring (the bar above the box says it in words too).
+  editingRing: { borderWidth: 2, borderColor: smallPrimary },
+  editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
+  editBar: { minHeight: 44 },
+  editCancel: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
+  underline: { textDecorationLine: 'underline' },
   menuButton: { minWidth: 44, minHeight: 44, marginVertical: -10, alignItems: 'center', justifyContent: 'center' },
   onInk: { color: white },
   // Main action: ink (lime is only for creating something).
   send: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
   onPrimary: { color: palette.onPrimary },
 
-  sendOff: { opacity: 0.5 },
+  // Off = a pale fill (the button colour at 35%) with the usual text colour, so the label stays readable.
+  sendOffBox: { backgroundColor: 'transparent', overflow: 'hidden' },
+  sendFillOff: { backgroundColor: smallPrimary, opacity: 0.35 },
+  onOff: { color: palette.text },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.line, color: palette.ink, textAlignVertical: 'center' },
 });

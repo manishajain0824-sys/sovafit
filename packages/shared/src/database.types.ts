@@ -2254,6 +2254,7 @@ export type Database = {
           body: string
           community_id: string
           created_at: string
+          edited_at: string | null
           id: string
           post_id: string
           workspace_id: string
@@ -2263,6 +2264,7 @@ export type Database = {
           body: string
           community_id: string
           created_at?: string
+          edited_at?: string | null
           id?: string
           post_id: string
           workspace_id: string
@@ -2272,6 +2274,7 @@ export type Database = {
           body?: string
           community_id?: string
           created_at?: string
+          edited_at?: string | null
           id?: string
           post_id?: string
           workspace_id?: string
@@ -5667,6 +5670,10 @@ export type Database = {
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
         Args: { p_name: string; p_new_id: string; p_program_id: string }
+        Returns: string
+      }
+      edit_community_comment: {
+        Args: { p_body: string; p_comment_id: string }
         Returns: string
       }
       exercise_usable_in: { Args: { ex: string; ws: string }; Returns: boolean }

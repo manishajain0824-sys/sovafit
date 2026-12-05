@@ -245,7 +245,7 @@ export default function MealScreen() {
     >
       <MenuSheet
         title={menuOpen ? '' : null}
-        items={[{ label: 'Delete meal', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
+        items={[{ label: 'Delete meal', icon: 'bin', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
         onClose={() => setMenuOpen(false)}
       />
 
