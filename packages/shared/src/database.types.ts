@@ -6136,10 +6136,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      save_my_metric_prefs: {
-        Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
-        Returns: Json
-      }
       save_my_client_flag: {
         Args: {
           p_flag_id?: string
@@ -6151,6 +6147,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_my_metric_prefs: {
+        Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
+        Returns: Json
       }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
