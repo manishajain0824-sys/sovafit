@@ -1170,5 +1170,5 @@ export {
 export type { BodyFatInput, BodyFatResult, Sex, SkinfoldMethod, SkinfoldSite } from './calculators/body-fat';
 export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rockportVo2Max, vo2AgeBand, vo2Category, walkMinutes } from './calculators/vo2-max';
 export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
-export { checkNumber, lbRange, parseDecimal, weightInKg } from './calculators/input';
+export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
 export type { NumberCheck } from './calculators/input';

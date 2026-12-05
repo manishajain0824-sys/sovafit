@@ -2,7 +2,7 @@
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Keyboard, Modal, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { numericKeyboard } from '@/lib/numeric-keyboard';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -241,8 +241,9 @@ export function LogMetricSheetLegacy({
                     setValue(v);
                     if (error?.code === 'metric_invalid') setError(null);
                   }}
-                  // No return key: on a number pad React Native would add a "Done" bar that covers the Save button.
-                  keyboardType={numericKeyboard('decimal', Platform.OS === 'ios' && Platform.isPad)}
+                  // iPhone: the number pad, with no return key (React Native would add a "Done" bar that covers the Save
+                  // button). iPad: the full keyboard's numbers page; its return key only closes the keyboard here.
+                  {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
                   editable={units !== null}
                   autoFocus={!editing}
                   // A dash, not "0": the serif number font made an empty "0" read as the letter "o" (build 13 review).

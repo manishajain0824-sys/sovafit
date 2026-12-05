@@ -37,10 +37,13 @@ export function typeValue<K extends string>(d: MetricDrafts<K>, value: string): 
   return { ...d, values: { ...d.values, [d.key]: value } };
 }
 
-/** `key` saved: its value is cleared, its chip gets a check, and the confirmation line shows. */
-export function markSaved<K extends string>(d: MetricDrafts<K>, key: K, confirmation: string): MetricDrafts<K> {
+/**
+ * `key` saved: its value is cleared, its chip gets a check, and the confirmation line shows. With `savedText` (what was
+ * sent), the value is cleared only if it is still that text: anything typed while the save was on its way stays.
+ */
+export function markSaved<K extends string>(d: MetricDrafts<K>, key: K, confirmation: string, savedText?: string): MetricDrafts<K> {
   const values = { ...d.values };
-  delete values[key];
+  if (savedText === undefined || (values[key] ?? '') === savedText) delete values[key];
   return { ...d, values, saved: d.saved.includes(key) ? d.saved : [...d.saved, key], confirmation: { key, text: confirmation } };
 }
 

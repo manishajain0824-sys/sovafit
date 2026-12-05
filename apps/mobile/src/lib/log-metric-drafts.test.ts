@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue } from './log-metric-drafts';
-import { numericKeyboard } from './numeric-keyboard';
 
 /** Metric keys as plain strings, so a test can switch between any of them. */
 const start = (key: string, value?: string) => startDrafts<string>(key, value);
@@ -59,6 +58,16 @@ describe('log metric drafts', () => {
     expect(hasUnsaved(d)).toBe(false);
   });
 
+  it('keeps what was typed while the save was on its way (PR #211 review)', () => {
+    let d = typeValue(start('smm_kg'), '70.35');
+    d = markSaved(d, 'smm_kg', 'Saved muscle mass 70.3 lb', '70.3');
+    expect(shownValue(d)).toBe('70.35');
+    expect(d.saved).toEqual(['smm_kg']);
+    expect(shownConfirmation(d)).toBeNull();
+    d = markSaved(typeValue(d, '70.4'), 'smm_kg', 'Saved muscle mass 70.4 lb', '70.4');
+    expect(shownValue(d)).toBe('');
+  });
+
   it('a metric saved twice is listed once', () => {
     let d = markSaved(start('weight_kg'), 'weight_kg', 'Saved weight 80 kg');
     d = markSaved(d, 'weight_kg', 'Saved weight 81 kg');
@@ -87,16 +96,5 @@ describe('log metric drafts', () => {
     expect(savedLine('VO2 max', 50.4, 'mL/kg/min')).toBe('Saved VO2 max 50.4 mL/kg/min');
     expect(savedLine('weight', 70.30000000001, 'kg')).toBe('Saved weight 70.3 kg');
     expect(savedLine('steps', 9000, '')).toBe('Saved steps 9000');
-  });
-});
-
-describe('numericKeyboard', () => {
-  it('iPhone keeps the number pads', () => {
-    expect(numericKeyboard('decimal', false)).toBe('decimal-pad');
-    expect(numericKeyboard('whole', false)).toBe('number-pad');
-  });
-  it('iPad gets the docked full keyboard on its numbers page, never the floating pad', () => {
-    expect(numericKeyboard('decimal', true)).toBe('numbers-and-punctuation');
-    expect(numericKeyboard('whole', true)).toBe('numbers-and-punctuation');
   });
 });

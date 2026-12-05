@@ -32,7 +32,7 @@ import { Divider } from '@/components/ui/divider';
 import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import { TickIcon } from '@/components/forms/form-icons';
 import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
-import { numericKeyboard } from '@/lib/numeric-keyboard';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 
 /** iPad: the docked full keyboard on its numbers page, not the floating number pad (lib/numeric-keyboard.ts). */
 const isPad = Platform.OS === 'ios' && Platform.isPad;
@@ -78,7 +78,21 @@ export function LogMetricSheet({
 }) {
   const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
-  const [drafts, setDrafts] = useState<MetricDrafts<MetricTileKey>>(() => startDrafts(initialKey));
+  const [drafts, setDraftsState] = useState<MetricDrafts<MetricTileKey>>(() => startDrafts(initialKey));
+  // The drafts as of the last change, read by Save and the iPad return key: never an older render's (a return press
+  // right after a save could otherwise save the cleared value again).
+  const draftsRef = useRef(drafts);
+  const setDrafts = (next: MetricDrafts<MetricTileKey> | ((d: MetricDrafts<MetricTileKey>) => MetricDrafts<MetricTileKey>)) => {
+    draftsRef.current = typeof next === 'function' ? next(draftsRef.current) : next;
+    setDraftsState(draftsRef.current);
+  };
+  const refocus = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (refocus.current) clearTimeout(refocus.current);
+    },
+    [],
+  );
   const key = drafts.key;
   const value = shownValue(drafts);
   // "Saved muscle mass 70.3 lb" in place of the value's heading (no extra line: with the keyboard up on an iPhone a
@@ -122,8 +136,13 @@ export function LogMetricSheet({
   const dateText = date === today ? `Today, ${formatShortDate(date, today)}` : formatShortDate(date, today);
 
   async function save() {
-    if (savingRef.current || !units || !workspaceId || !known) return;
-    const parsed = parseMetricInput(def, value, units);
+    // What is saved: the selected metric, its own value, in its own unit (read now from the latest drafts).
+    const now = draftsRef.current;
+    const savedKey = now.key;
+    const savedText = shownValue(now);
+    const sdef = defFor(choicesRef.current, savedKey);
+    if (savingRef.current || !units || !workspaceId || !sdef) return;
+    const parsed = parseMetricInput(sdef, savedText, units);
     if (!parsed.ok) {
       setError({ code: 'metric_invalid', text: parsed.error });
       return;
@@ -131,9 +150,7 @@ export function LogMetricSheet({
     savingRef.current = true;
     setSaving(true);
     setError(null);
-    // What is saved: the selected metric, its own value, in its own unit (read now, before any await).
-    const savedKey = key;
-    const saved = savedLine(wordFor(def), metricInputValue(def, parsed.value, units), unit);
+    const saved = savedLine(wordFor(sdef), metricInputValue(sdef, parsed.value, units), metricUnit(sdef, units));
     try {
       if (editing && kind === 'weighin') {
         await saveMyWeight({ workspaceId, measuredOn: date, weightKg: parsed.value, id: editing.id });
@@ -145,10 +162,15 @@ export function LogMetricSheet({
         onClose();
         return;
       }
-      // Logging: stay open for the next metric.
-      setDrafts((d) => markSaved(d, savedKey, saved));
+      // Logging: stay open for the next metric. Anything typed while saving stays (markSaved compares the text).
+      setDrafts((d) => markSaved(d, savedKey, saved, savedText));
       AccessibilityInfo.announceForAccessibility(saved);
-      inputRef.current?.focus();
+      // The keyboard normally stays up (Save keeps the focus); bring it back only if it went, a moment later, so its
+      // own announcement does not cut "Saved …" short in VoiceOver.
+      if (refocus.current) clearTimeout(refocus.current);
+      refocus.current = setTimeout(() => {
+        if (!inputRef.current?.isFocused()) inputRef.current?.focus();
+      }, 800);
     } catch {
       setError({ code: 'metric_save_failed', text: 'Could not save that. Check your connection and try again.' });
     } finally {
@@ -240,8 +262,9 @@ export function LogMetricSheet({
             <View style={{ gap: space[2] }} onLayout={form.onValue}>
               {confirmation ? (
                 <View style={[styles.row, { gap: space[1] }]} accessibilityLiveRegion="polite">
-                  <TickIcon size={16} color={palette.text} />
-                  <Text style={[text('sectionHeading'), styles.flex]} testID="metric-saved">
+                  <TickIcon size={16} color={palette.copperText} />
+                  {/* One line always: a second line would push the date row under the pinned Save (#184). */}
+                  <Text style={[text('sectionHeading'), styles.flex]} testID="metric-saved" numberOfLines={1} ellipsizeMode="tail">
                     {confirmation}
                   </Text>
                 </View>
@@ -261,8 +284,17 @@ export function LogMetricSheet({
                   }}
                   // iPhone: the number pad, with no return key (React Native would add a "Done" bar that covers the Save
                   // button). iPad: the full keyboard's numbers page, whose return key saves.
-                  keyboardType={numericKeyboard('decimal', isPad)}
-                  {...(isPad ? { returnKeyType: 'done' as const, submitBehavior: 'submit' as const, onSubmitEditing: () => void save() } : null)}
+                  {...numericInputProps('decimal', isPad)}
+                  {...(isPad
+                    ? {
+                        returnKeyType: 'done' as const,
+                        submitBehavior: 'submit' as const,
+                        // Nothing typed (just after a save): nothing to save, no "Enter the …" message.
+                        onSubmitEditing: () => {
+                          if (shownValue(draftsRef.current).trim() !== '') void save();
+                        },
+                      }
+                    : null)}
                   editable={units !== null}
                   autoFocus={!editing}
                   // A dash, not "0": the serif number font made an empty "0" read as the letter "o" (build 13 review).
