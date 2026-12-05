@@ -236,8 +236,9 @@ test('the live view shows the whole workout, where the client is, and updates as
 
   // Take over: the coach now logs it (the existing take-over flow), from the latest copy.
   await page.getByRole('button', { name: 'Take over' }).click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/log/${workout.id}$`));
   await expect(page.getByRole('button', { name: 'Finish session' })).toBeVisible();
+  // The logger opens in place, on the same address.
+  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/logs/${log.id}$`));
   await expect(page.getByText(/14 of 18 sets done · Logged by you/)).toBeVisible();
 });
 
