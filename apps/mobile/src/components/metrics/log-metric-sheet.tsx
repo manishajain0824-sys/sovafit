@@ -31,7 +31,7 @@ import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import { TickIcon } from '@/components/forms/form-icons';
-import { hasUnsaved, markSaved, savedLine, selectMetric, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
+import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
 import { numericKeyboard } from '@/lib/numeric-keyboard';
 
 /** iPad: the docked full keyboard on its numbers page, not the floating number pad (lib/numeric-keyboard.ts). */
@@ -49,7 +49,7 @@ const wordFor = (def: AnyMetricDefinition) => def.label.toLowerCase().replace('v
  * changes or deletes that entry instead (the client's own typed values only: new Metrics entries, or weigh-ins from
  * before Metrics).
  *
- * Logging (not changing an entry), the sheet stays open after each Save: "Saved muscle mass 70.3 lb" shows, that
+ * Logging (not changing an entry), the sheet stays open after each Save: "Saved muscle mass 70.3 lb" shows in place of the value heading, that
  * metric's value is cleared and its chip gets a check, so another metric can be logged at once; Done closes it. Each
  * metric keeps its own typed value (lib/log-metric-drafts.ts): picking another chip never carries a value over.
  */
@@ -81,6 +81,9 @@ export function LogMetricSheet({
   const [drafts, setDrafts] = useState<MetricDrafts<MetricTileKey>>(() => startDrafts(initialKey));
   const key = drafts.key;
   const value = shownValue(drafts);
+  // "Saved muscle mass 70.3 lb" in place of the value's heading (no extra line: with the keyboard up on an iPhone a
+  // line more pushed the date row half under the pinned Save).
+  const confirmation = editing ? null : shownConfirmation(drafts);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [date, setDate] = useState<IsoDate>(today);
   const [error, setError] = useState<ShownError | null>(null);
@@ -92,12 +95,7 @@ export function LogMetricSheet({
   // short: the form scrolls down towards the value and the whole date row above the pinned Save (b11 review: the date
   // row was cut in half), but keeps the selected chip's row in view (useFormInView).
   const choiceKeys = choices.map((c) => c.key);
-  // The "Saved …" line makes the pinned footer taller: steer again then, so the date row stays whole above it.
-  const footerLines = drafts.confirmation ? 1 : 0;
-  const form = useFormInView(
-    { visible, keyboardPad, selected: key, showChips: !editing, keys: choiceKeys, footerLines },
-    { edge: space[1], headingGap: space[2.5], margin: space[2] },
-  );
+  const form = useFormInView({ visible, keyboardPad, selected: key, showChips: !editing, keys: choiceKeys }, { edge: space[1], headingGap: space[2.5], margin: space[2] });
 
   // The choices change with every reload (an Apple Health sync while the sheet is open): read, not a reason to reset.
   const choicesRef = useRef(choices);
@@ -240,7 +238,16 @@ export function LogMetricSheet({
             ) : null}
 
             <View style={{ gap: space[2] }} onLayout={form.onValue}>
-              <Text style={text('sectionHeading')}>{def.label}</Text>
+              {confirmation ? (
+                <View style={[styles.row, { gap: space[1] }]} accessibilityLiveRegion="polite">
+                  <TickIcon size={16} color={palette.text} />
+                  <Text style={[text('sectionHeading'), styles.flex]} testID="metric-saved">
+                    {confirmation}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={text('sectionHeading')}>{def.label}</Text>
+              )}
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
                   ref={inputRef}
@@ -299,14 +306,6 @@ export function LogMetricSheet({
           </ScrollView>
           <View style={{ padding: space[4], gap: space[3] }}>
             <Divider edge="top" />
-            {drafts.confirmation ? (
-              <View style={[styles.row, { gap: space[2] }]} accessibilityLiveRegion="polite">
-                <TickIcon size={16} color={palette.text} />
-                <Text style={[text('body'), styles.flex]} testID="metric-saved">
-                  {drafts.confirmation}
-                </Text>
-              </View>
-            ) : null}
             <View style={[styles.row, { gap: space[3] }]}>
               {drafts.saved.length > 0 && !editing ? (
                 <View style={styles.done}>
@@ -379,14 +378,7 @@ const styles = StyleSheet.create({
  * nothing moves.
  */
 function useFormInView(
-  {
-    visible,
-    keyboardPad,
-    selected,
-    showChips,
-    keys,
-    footerLines,
-  }: { visible: boolean; keyboardPad: number; selected: MetricTileKey; showChips: boolean; keys: readonly string[]; footerLines: number },
+  { visible, keyboardPad, selected, showChips, keys }: { visible: boolean; keyboardPad: number; selected: MetricTileKey; showChips: boolean; keys: readonly string[] },
   { edge, headingGap, margin }: { edge: number; headingGap: number; margin: number },
 ) {
   const active = visible && keyboardPad > 0;
@@ -438,7 +430,7 @@ function useFormInView(
       clearTimeout(t);
       if (scroll) clearTimeout(scroll);
     };
-  }, [active, keyboardPad, selected, footerLines, edge, headingGap, margin]);
+  }, [active, keyboardPad, selected, edge, headingGap, margin]);
 
   const y = (e: LayoutChangeEvent) => e.nativeEvent.layout.y;
   return {

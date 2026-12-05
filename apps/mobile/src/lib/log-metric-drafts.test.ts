@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUnsaved, markSaved, savedLine, selectMetric, shownValue, startDrafts, typeValue } from './log-metric-drafts';
+import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue } from './log-metric-drafts';
 import { numericKeyboard } from './numeric-keyboard';
 
 /** Metric keys as plain strings, so a test can switch between any of them. */
@@ -51,7 +51,7 @@ describe('log metric drafts', () => {
     d = markSaved(d, 'smm_kg', 'Saved muscle mass 70.3 lb');
     expect(shownValue(d)).toBe('');
     expect(d.saved).toEqual(['smm_kg']);
-    expect(d.confirmation).toBe('Saved muscle mass 70.3 lb');
+    expect(shownConfirmation(d)).toBe('Saved muscle mass 70.3 lb');
     expect(d.values).toEqual({ vo2_max: '50.4' });
     expect(hasUnsaved(d)).toBe(true);
     d = markSaved(selectMetric(d, 'vo2_max'), 'vo2_max', 'Saved VO2 max 50.4 mL/kg/min');
@@ -63,7 +63,19 @@ describe('log metric drafts', () => {
     let d = markSaved(start('weight_kg'), 'weight_kg', 'Saved weight 80 kg');
     d = markSaved(d, 'weight_kg', 'Saved weight 81 kg');
     expect(d.saved).toEqual(['weight_kg']);
-    expect(d.confirmation).toBe('Saved weight 81 kg');
+    expect(shownConfirmation(d)).toBe('Saved weight 81 kg');
+  });
+
+  it('shows the saved line only on the saved metric, while its field is empty', () => {
+    let d = markSaved(typeValue(start('smm_kg'), '70.3'), 'smm_kg', 'Saved muscle mass 70.3 lb');
+    expect(shownConfirmation(d)).toBe('Saved muscle mass 70.3 lb');
+    d = selectMetric(d, 'vo2_max');
+    expect(shownConfirmation(d)).toBeNull();
+    d = selectMetric(d, 'smm_kg');
+    expect(shownConfirmation(d)).toBe('Saved muscle mass 70.3 lb');
+    d = typeValue(d, '7');
+    expect(shownConfirmation(d)).toBeNull();
+    expect(shownConfirmation(start('smm_kg'))).toBeNull();
   });
 
   it('whitespace only is not unsaved work', () => {

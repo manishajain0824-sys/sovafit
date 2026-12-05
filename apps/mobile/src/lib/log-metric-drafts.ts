@@ -11,8 +11,8 @@ export type MetricDrafts<K extends string = string> = {
   values: Readonly<Partial<Record<K, string>>>;
   /** Metrics saved since the sheet opened, in order. */
   saved: readonly K[];
-  /** "Saved muscle mass 70.3 lb" after the latest save. */
-  confirmation: string | null;
+  /** "Saved muscle mass 70.3 lb" after the latest save, and the metric it is about (shown while that one is selected). */
+  confirmation: { key: K; text: string } | null;
 };
 
 /** A fresh sheet on `key`; changing an entry starts with its value. */
@@ -41,7 +41,16 @@ export function typeValue<K extends string>(d: MetricDrafts<K>, value: string): 
 export function markSaved<K extends string>(d: MetricDrafts<K>, key: K, confirmation: string): MetricDrafts<K> {
   const values = { ...d.values };
   delete values[key];
-  return { ...d, values, saved: d.saved.includes(key) ? d.saved : [...d.saved, key], confirmation };
+  return { ...d, values, saved: d.saved.includes(key) ? d.saved : [...d.saved, key], confirmation: { key, text: confirmation } };
+}
+
+/**
+ * The "Saved …" line to show in place of the value's heading: only on the metric just saved, and only while its field
+ * is still empty (typing the next value for it, or picking another chip, brings the metric's name back).
+ */
+export function shownConfirmation<K extends string>(d: MetricDrafts<K>): string | null {
+  const c = d.confirmation;
+  return c && c.key === d.key && shownValue(d) === '' ? c.text : null;
 }
 
 /** Typed values not saved yet (closing asks "Discard changes?"). */
