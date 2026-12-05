@@ -171,8 +171,11 @@ test('a card dropped by keyboard onto a busy day, where it folds, leaves focus o
   await page.setViewportSize(IPAD_WIDE);
   await signInAsCoach(page);
   const today = await browserToday(page);
-  const target = addDays(today, 1);
-  const from = addDays(today, 2);
+  // Both days in next week's row of the 2-week view (always shown, always in the future), side by side.
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
+  const nextMonday = addDays(today, 8 - weekday);
+  const target = addDays(nextMonday, 1);
+  const from = addDays(nextMonday, 3);
   const tag = unique();
   // Seeded first, so it stays the day's first card; the moved one folds behind "+1 more".
   const staying = `Staying ${tag}`;
@@ -180,7 +183,7 @@ test('a card dropped by keyboard onto a busy day, where it folds, leaves focus o
   await seedWorkout(clientId, staying, target);
   const movingId = await seedWorkout(clientId, moving, from);
 
-  await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
+  await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
   const handle = page.locator(`[data-date="${from}"]`).getByRole('button', { name: moving, exact: true });
   await handle.focus();
   await page.keyboard.press('Space');
@@ -217,7 +220,8 @@ test('a folded workout is managed from the day\'s pop-up: moved, deleted and log
   const deletingId = await seedWorkout(clientId, deleting, today);
   const loggingId = await seedWorkout(clientId, logging, today);
 
-  await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
+  // Two weeks on screen, so the day the workout moves to (two days on) is always shown.
+  await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
   const day = page.locator(`[data-date="${today}"]`);
   const details = page.getByRole('dialog', { name: formatPlainLongDay(today) });
   const openDetails = async (more: number) => {
