@@ -156,6 +156,8 @@ export function InBodyScanSheet({
             style={styles.flex}
             contentContainerStyle={{ paddingHorizontal: space[4], paddingTop: sheetFormTop, paddingBottom: space[4], gap: space[4] }}
             keyboardShouldPersistTaps="handled"
+            // The number pads have no Return key: dragging the form puts the keyboard away.
+            keyboardDismissMode="on-drag"
             {...header.scrollProps}
           >
             <Text style={[text('body'), styles.muted]}>Type in the numbers from your InBody printout. Fill in what you have.</Text>

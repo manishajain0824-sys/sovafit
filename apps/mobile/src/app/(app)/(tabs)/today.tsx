@@ -429,6 +429,19 @@ export default function Today() {
 
   const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
 
+  // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
+  const tasksTile = tile ? (
+    <TasksTile
+      model={tile}
+      today={tasks.today}
+      coach={coachFirstName}
+      coachName={coach?.name ?? null}
+      coachAvatarUrl={coach?.avatarUrl ?? null}
+      onTick={tasks.tick}
+      onOpenScan={(t) => setScanTask(t)}
+    />
+  ) : null;
+
   return (
     <Screen
       inTabs
@@ -509,6 +522,8 @@ export default function Today() {
               onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
             />
             <TodayTiles refreshKey={refreshKey} />
+            {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
+            {tasksTile}
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
@@ -607,17 +622,7 @@ export default function Today() {
         {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
-        {data?.kind === 'today' && tile ? (
-          <TasksTile
-            model={tile}
-            today={tasks.today}
-            coach={coachFirstName}
-            coachName={coach?.name ?? null}
-            coachAvatarUrl={coach?.avatarUrl ?? null}
-            onTick={tasks.tick}
-            onOpenScan={(t) => setScanTask(t)}
-          />
-        ) : null}
+        {data?.kind === 'today' ? tasksTile : null}
 
         {/* The cards below load on their own, at the same time as today's workout, each from the phone's copy first.
             The notifications banner sits under the workout card, never above it (approved Main board). */}
