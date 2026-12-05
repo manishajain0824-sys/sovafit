@@ -47,7 +47,7 @@ select is((select billing_lock_min_build from public.app_config), null, 'the cli
 select is(
   (select array_agg(c.relname::text order by c.relname::text collate "C") from pg_trigger t join pg_class c on c.oid = t.tgrelid
    where t.tgname = 'billing_client_lock' and not t.tgisinternal),
-  array['body_measurements', 'body_metrics', 'client_flags', 'client_form_answers', 'client_forms', 'client_settings', 'client_task_completions', 'community_blocks', 'community_comments', 'community_posts', 'community_reactions', 'community_reports', 'conversation_reads', 'conversations', 'custom_metrics', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'notification_prefs', 'profiles', 'workout_log_comments', 'workout_logs']::text[] collate "C",
+  array['body_measurements', 'body_metrics', 'client_flags', 'client_form_answers', 'client_forms', 'client_metric_prefs', 'client_settings', 'client_task_completions', 'community_blocks', 'community_comments', 'community_posts', 'community_reactions', 'community_reports', 'conversation_reads', 'conversations', 'custom_metrics', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'notification_prefs', 'profiles', 'workout_log_comments', 'workout_logs']::text[] collate "C",
   'the lock-out guard is on every table a client writes coaching data to');
 select ok(not has_function_privilege('authenticated', 'private.client_lock_on()', 'execute'), 'client_lock_on is private');
 select ok(has_function_privilege('authenticated', 'public.my_access()', 'execute')

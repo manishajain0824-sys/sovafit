@@ -32,6 +32,7 @@ import { ProgressSection } from '../progress/progress-section';
 import { CustomizeSheet } from './customize-sheet';
 import type { MetricLayouts } from './load';
 import { LogMetricDialog } from './log-metric-dialog';
+import { RequiredMetricsSheet } from './required-sheet';
 import { MetricsToast, RangeControl, useMetricRange } from './range-control';
 import layout from '@/components/ui/layout.module.css';
 import styles from './metrics.module.css';
@@ -49,6 +50,7 @@ export function MetricsView({
   units,
   entries,
   layouts,
+  required,
   progress,
   readOnly,
   openScan,
@@ -59,6 +61,8 @@ export function MetricsView({
   units: Units;
   entries: MetricEntry<MetricTileKey>[];
   layouts: MetricLayouts;
+  /** The metrics the coach requires for this client (Client's metrics). */
+  required: readonly string[];
   progress: ProgressData;
   readOnly: boolean;
   openScan: boolean;
@@ -68,6 +72,7 @@ export function MetricsView({
   const [range, setRange] = useMetricRange();
   const [logging, setLogging] = useState<MetricTileKey | null>(null);
   const [customizing, setCustomizing] = useState(false);
+  const [requiring, setRequiring] = useState(false);
   const [scanRequest, setScanRequest] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const customs: CustomMetricRecord[] = progress.customs;
@@ -83,6 +88,10 @@ export function MetricsView({
     if (readOnly) return false;
     if (id === 'customize-metrics') {
       setCustomizing(true);
+      return true;
+    }
+    if (id === 'required-metrics') {
+      setRequiring(true);
       return true;
     }
     if (id !== 'log-metric') return false;
@@ -105,6 +114,9 @@ export function MetricsView({
           <RangeControl range={range} onChange={setRange} />
           {readOnly ? null : (
             <span className={styles.headActions}>
+              <Button variant="secondary" size="compact" onClick={() => setRequiring(true)} data-testid="required-metrics-open">
+                Required metrics
+              </Button>
               <Button variant="secondary" size="compact" onClick={() => setCustomizing(true)} phSafe>
                 Customize
               </Button>
@@ -172,6 +184,15 @@ export function MetricsView({
           onClose={() => setCustomizing(false)}
         />
       ) : null}
+      {requiring ? (
+        <RequiredMetricsSheet
+          client={{ id: client.id, firstName: client.firstName }}
+          units={units}
+          customs={customs}
+          required={required}
+          onClose={() => setRequiring(false)}
+        />
+      ) : null}
       <MetricsToast text={toast} onDismiss={() => setToast(null)} />
     </>
   );
@@ -197,7 +218,7 @@ function MetricCard({
   onLog: () => void;
 }) {
   const { key, latest, change, points } = summary;
-  // "Maya only" on a metric the coach made for this client, "Added by client" on one the client made.
+  // "Maya only" on a metric the coach made for this client, "Added by Maya" on one the client made.
   const chip = metricScopeChip(def, 'coach', client.firstName);
   const label = chip ? (
     <span className={styles.nameRow}>
