@@ -21,7 +21,7 @@ import { loadClientWithDetails, type ClientDetails, type ClientRef } from '@/app
 import type { DocumentRow } from '@/app/(coach)/clients/[clientId]/documents-tab/documents-view';
 import { loadFoodWeek, type FoodWeek } from '@/app/(coach)/clients/[clientId]/food-tab/load';
 import { validTimeZone, weekFromParam } from '@/app/(coach)/clients/[clientId]/food-tab/week';
-import { loadMetricEntries, loadMetricLayouts, type MetricLayouts } from '@/app/(coach)/clients/[clientId]/metrics/load';
+import { loadMetricEntries, loadMetricLayouts, loadRequiredMetrics, type MetricLayouts } from '@/app/(coach)/clients/[clientId]/metrics/load';
 import { loadProgress, type ProgressData } from '@/app/(coach)/clients/[clientId]/progress/load';
 import {
   loadAssessment,
@@ -195,6 +195,8 @@ export async function loadLimitations(supabase: Db, coach: ShellCoach, clientId:
 export type MetricsData = {
   entries: Awaited<ReturnType<typeof loadMetricEntries>>;
   layouts: MetricLayouts;
+  /** The metrics the coach requires for this client (Client's metrics). */
+  required: string[];
   progress: ProgressData;
   strengthRows: StrengthExerciseRow[];
 };
@@ -207,13 +209,14 @@ export async function loadMetrics(supabase: Db, coach: ShellCoach, clientId: str
     Promise.all([
       loadMetricEntries(supabase, workspaceId, clientId),
       loadMetricLayouts(supabase, workspaceId, clientId),
+      loadRequiredMetrics(supabase, workspaceId, clientId),
       loadProgress(supabase, workspaceId, clientId),
       loadClientStrengthIn(supabase, workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [entries, layouts, progress, strength] = done.value;
-  return { entries, layouts, progress, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
+  const [entries, layouts, required, progress, strength] = done.value;
+  return { entries, layouts, required, progress, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
 }
 
 /** Settings: whether the client may swap today's workout (no row yet means off). A past client has none to read. */

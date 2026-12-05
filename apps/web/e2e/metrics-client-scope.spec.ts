@@ -4,7 +4,7 @@ import { serviceClient } from './helpers';
 
 // Metrics for one client or for all (spec 2026-12-02-client-metrics): the coach adds a metric for this client only
 // (with a "<Name> only" chip) or for every client, shows a one-client metric for all clients later, sees the ones a
-// client made ("Added by client"), and edits or deletes every value of the client (an Apple Health value: Delete
+// client made ("Added by Maya"), and edits or deletes every value of the client (an Apple Health value: Delete
 // only). Each test makes its own coach (in kg) with two clients, Maya and Leo.
 const admin = serviceClient();
 const MS_DAY = 86_400_000;
@@ -219,14 +219,14 @@ test('Show for all clients… moves Biceps to "Metrics for every client" after t
   }
 });
 
-test('a client-made metric shows "Added by client", can be renamed and removed, but has no Show for all clients', async ({ page }) => {
+test('a client-made metric shows "Added by Maya", can be renamed and removed, but has no Show for all clients', async ({ page }) => {
   const s = await setup();
   try {
     const id = await seedMetric(s, { name: 'Calf', clientId: s.maya, by: 'client' });
     await seedValue(s, { clientId: s.maya, key: `custom:${id}`, value: 38.2, ago: 0, by: 'client' });
     await signInAs(page, s.email);
     await page.goto(`/clients/${s.maya}/metrics`);
-    await expect(cards(page).getByRole('link', { name: /^Calf\s+Added by client\s+38\.2\s*cm\s+Today · logged by Maya$/ })).toBeVisible();
+    await expect(cards(page).getByRole('link', { name: /^Calf\s+Added by Maya\s+38\.2\s*cm\s+Today · logged by Maya$/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Customize', exact: true }).click();
     // Editing the default: listed under Only for Maya with ⋯ only (no switch, no moves), never in the default layout.
@@ -349,6 +349,42 @@ test('the scan form lists only this client’s and all-client metrics', async ({
       await expect(form.getByLabel(new RegExp(`^${other} \\(`))).toHaveCount(0);
       await form.getByRole('button', { name: 'Cancel' }).click();
     }
+  } finally {
+    await teardown(s);
+  }
+});
+
+test('Maya’s metrics: Required switches save for Maya only; Use for all clients copies them to Leo; a client-made metric is not listed', async ({ page }) => {
+  const s = await setup();
+  try {
+    await seedMetric(s, { name: 'Calf', clientId: s.maya, by: 'client' });
+    await signInAs(page, s.email);
+    await page.goto(`/clients/${s.maya}/metrics`);
+    await page.getByTestId('required-metrics-open').click();
+    const dialog = page.getByRole('dialog', { name: 'Maya’s metrics' });
+    await expect(dialog).toBeVisible();
+    // The six built-in metrics, never the one Maya made (she can delete it).
+    await expect(dialog.getByTestId('required-metric-row')).toHaveCount(6);
+    await expect(dialog.getByText('Maya added 1 metric in the app.', { exact: false })).toBeVisible();
+
+    await dialog.getByRole('switch', { name: 'Required: Weight' }).click();
+    await expect(dialog.getByTestId('required-metrics-status')).toHaveText('Weight required.');
+    await expect
+      .poll(async () => (await admin.from('client_metric_prefs').select('required').eq('client_id', s.maya).maybeSingle()).data?.required)
+      .toEqual(['weight_kg']);
+    // Leo is untouched until "Use for all clients".
+    expect((await admin.from('client_metric_prefs').select('required').eq('client_id', s.leo).maybeSingle()).data).toBeNull();
+
+    await dialog.getByRole('button', { name: 'Use for all clients…' }).click();
+    await dialog.getByRole('button', { name: 'Use for all clients', exact: true }).click();
+    await expect(dialog.getByTestId('required-metrics-status')).toHaveText('Required metrics set for 3 clients.');
+    const leo = await admin.from('client_metric_prefs').select('required').eq('client_id', s.leo).maybeSingle();
+    expect(leo.data?.required).toEqual(['weight_kg']);
+
+    // After a reload the switch is still on.
+    await page.reload();
+    await page.getByTestId('required-metrics-open').click();
+    await expect(page.getByRole('dialog', { name: 'Maya’s metrics' }).getByRole('switch', { name: 'Required: Weight' })).toHaveAttribute('aria-checked', 'true');
   } finally {
     await teardown(s);
   }
