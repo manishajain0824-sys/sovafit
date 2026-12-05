@@ -196,9 +196,13 @@ export const onPhoto = {
   done: '#8AD89E',
   /** Today's overline and "View log ›". */
   copper: '#EDBB96',
-  /** Chips (muscles, Week · Day, Not on the plan, Swapped): a see-through dark fill. */
-  chipFill: 'rgba(23, 21, 19, 0.62)',
-  /** Secondary buttons and pills (Preview, Swap, View summary in the refresh): a see-through dark fill, a faint edge. */
+  /** Chips (muscles, Week · Day, Not on the plan, Swapped): a faint light fill and edge (design review, #209). */
+  chipFill: 'rgba(243, 233, 222, 0.14)',
+  chipEdge: 'rgba(243, 233, 222, 0.1)',
+  /** The card's 1 px hairline. */
+  cardEdge: 'rgba(243, 233, 222, 0.1)',
+  /** Secondary buttons and pills (Preview, Swap, View summary): a see-through dark fill, a faint edge. Only Start
+   * workout (and Resume, Continue) stays solid copper on a photo. */
   pillFill: 'rgba(23, 21, 19, 0.6)',
   pillEdge: 'rgba(243, 233, 222, 0.22)',
   /** The hairline above Today's "Up next" row on a photo. */

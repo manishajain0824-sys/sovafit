@@ -162,7 +162,7 @@ export function WorkoutCard({
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
-    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature'), photo && styles.photoShade]}>
+    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature'), photo && [styles.photoShade, styles.photoEdge]]}>
       {photo ? <CardPhoto photo={photo} testID={`today-photo-${workout.id}`} /> : null}
       <Pressable
         testID={`view-workout-${workout.id}`}
@@ -289,7 +289,7 @@ function DoneRow({
         styles.top,
         { padding: space[4.5], gap: space[3], minHeight: 64 },
         !upNext && [styles.quiet, styles.doneCard, lift('elevated')],
-        photo && !upNext && styles.photoDone,
+        photo && !upNext && [styles.photoDone, styles.photoEdge],
         pressed && styles.pressed,
       ]}
       onLayout={photo ? (e) => setCardWidth(e.nativeEvent.layout.width) : undefined}
@@ -315,7 +315,7 @@ function DoneRow({
   // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board). With
   // a photo, it spans both rows.
   return (
-    <View style={[styles.quiet, styles.doneCard, styles.clip, lift('elevated'), photo && styles.photoShade]}>
+    <View style={[styles.quiet, styles.doneCard, styles.clip, lift('elevated'), photo && [styles.photoShade, styles.photoEdge]]}>
       {photo ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       {summary}
       <UpNextRow upNext={upNext} overPhoto={photo !== null} />
@@ -776,6 +776,7 @@ const styles = StyleSheet.create({
   photoMeta: { maxWidth: '92%' },
   photoOverline: { maxWidth: '58%' },
   photoShade: { backgroundColor: onPhoto.shade },
+  photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
   photoDone: { backgroundColor: onPhoto.shade, overflow: 'hidden' },
   photoTitleText: { color: onPhoto.text, ...photoTextShadow },
   photoMuted: { color: onPhoto.text2, ...photoTextShadow },

@@ -558,7 +558,7 @@ function DayCard({
   return (
     <View
       testID={`day-card-${workout.doc.id}`}
-      style={[styles.dayCard, !done && styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated')]}
+      style={[styles.dayCard, !done && styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated'), p && styles.photoEdge]}
     >
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, { gap: space[2] }]}>
@@ -617,7 +617,7 @@ function DayCard({
               <Button onPhoto={p} variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
             )
           ) : status?.kind === 'done' ? (
-            <Button onPhoto={p} variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+            <Button onPhoto={p} variant={restyled || p ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
             <Button onPhoto={p} title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
           ) : canStart ? (
@@ -657,7 +657,7 @@ function ExtraDayCard({
   const shown = useCardPhoto(photo);
   const p = shown !== null;
   return (
-    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift()]}>
+    <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(), p && styles.photoEdge]}>
       {shown ? <CardPhoto photo={shown} testID={`extra-photo-${extra.id}`} /> : null}
       <View style={[styles.row, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.flex, p && styles.onPhotoMuted]}>{heading}</Text>
@@ -676,7 +676,7 @@ function ExtraDayCard({
       )}
       <View style={{ marginTop: space[1] }}>
         {done ? (
-          <Button onPhoto={p} variant={restyled ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
+          <Button onPhoto={p} variant={restyled || p ? 'secondary' : 'primary'} title="View summary" testID={`extra-view-${extra.id}`} onPress={() => onView(extra.id)} />
         ) : (
           <Button onPhoto={p} title="Resume" testID={`extra-resume-${extra.id}`} onPress={() => onResume(extra.id)} />
         )}
@@ -787,11 +787,12 @@ const styles = StyleSheet.create({
   // to the left (titles 64% of the text column, smaller text 60%: PHOTO_TITLE_EDGE, PHOTO_TEXT_EDGE), over the
   // stronger half of the shade, each with a soft shadow; chips get the see-through dark fill.
   photoCard: { overflow: 'hidden', backgroundColor: onPhoto.shade },
+  photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
   onPhotoTitle: { maxWidth: '64%', color: onPhoto.text, ...photoTextShadow },
   onPhotoMuted: { maxWidth: '60%', color: onPhoto.text2, ...photoTextShadow },
   onPhotoDone: { maxWidth: '60%', color: onPhoto.done, ...photoTextShadow },
-  onPhotoInk: { color: onPhoto.text },
-  photoChip: { backgroundColor: onPhoto.chipFill },
+  onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
+  photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
   photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },
   spread: { justifyContent: 'space-between' },
   elevated: { backgroundColor: elevatedFill },
