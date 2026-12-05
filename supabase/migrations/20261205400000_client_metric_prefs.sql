@@ -23,7 +23,7 @@
 -- 3. delete_my_metric(id): a client deletes a metric they made, with all its entries (body_metrics and any scan value),
 --    and it leaves every layout and prefs row. Returns how many entries went. Only the client who made it, while a
 --    current client (42501 otherwise, the same answer for an unknown id, so nothing leaks). Coach-made metrics are
---    never deleted here (the coach archives them on the web).
+--    never deleted here (the coach archives them on the web). The coach's layouts keep their updated_by.
 -- 4. Reads: the client reads their own row while a current client; coaches of the workspace read every row. Nobody
 --    else (other clients, other workspaces, anon). coach_two_step as on every workspace table.
 -- 5. Paused clients: the billing_client_lock trigger guards the table (as metric_layouts); is_client_in refuses a
@@ -200,6 +200,22 @@ grant execute on function public.set_required_metrics_for_all(uuid, text[]) to a
 
 -- 3. A client deletes their own metric ----------------------------------------------------------------------------------
 
+-- metric_layouts' update trigger stamps the caller as updated_by; during delete_my_metric's cleanup (flag set for that
+-- one statement, inside the function) it keeps the coach who last arranged the layout.
+create or replace function public.metric_layouts_before_update() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  if coalesce(current_setting('caltracker.metric_cleanup', true), '') = 'on' then
+    new.updated_by := old.updated_by;
+  else
+    new.updated_by := (select auth.uid());
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.metric_layouts_before_update() from public, anon, authenticated;
+
 create function public.delete_my_metric(p_id uuid) returns int
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -225,9 +241,12 @@ begin
   get diagnostics v_n = row_count;
   v_count := v_count + v_n;
 
+  -- Taking the key out of the coach's layouts is not the client editing them: keep the coach as their last author.
+  perform set_config('caltracker.metric_cleanup', 'on', true);
   update public.metric_layouts l
   set tile_order = array_remove(l.tile_order, v_key), hidden = array_remove(l.hidden, v_key)
   where l.workspace_id = v_cm.workspace_id and (v_key = any (l.tile_order) or v_key = any (l.hidden));
+  perform set_config('caltracker.metric_cleanup', '', true);
   update public.client_metric_prefs p
   set tile_order = array_remove(p.tile_order, v_key), hidden = array_remove(p.hidden, v_key),
       required = array_remove(p.required, v_key)

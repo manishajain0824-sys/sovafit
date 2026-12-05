@@ -388,3 +388,32 @@ test('Maya’s metrics: Required switches save for Maya only; Use for all client
     await teardown(s);
   }
 });
+
+test('editing a scan keeps a value on a client-made metric (the field shows only on that scan)', async ({ page }) => {
+  const s = await setup();
+  try {
+    const calf = await seedMetric(s, { name: 'Calf', clientId: s.maya, by: 'client' });
+    const scan = await admin.from('body_measurements').insert({ workspace_id: s.workspaceId, client_id: s.maya, measured_on: isoDay(3), source: 'coach' }).select('id').single();
+    if (scan.error) throw scan.error;
+    const v = await admin.from('body_measurement_values').insert([
+      { measurement_id: scan.data.id, metric_key: 'body_fat_pct', value: 22 },
+      { measurement_id: scan.data.id, metric_key: `custom:${calf}`, value: 38.2 },
+    ]);
+    if (v.error) throw v.error;
+    await signInAs(page, s.email);
+    await page.goto(`/clients/${s.maya}/metrics`);
+    await page.getByRole('button', { name: /^Edit scan of/ }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Edit scan' });
+    await expect(dialog.getByLabel(/^Calf \(/)).toHaveValue('38.2');
+    await dialog.getByLabel('Body fat (%)', { exact: true }).fill('19');
+    await dialog.getByRole('button', { name: 'Save scan' }).click();
+    await expect(dialog).toBeHidden();
+    const kept = await admin.from('body_measurement_values').select('metric_key, value').eq('measurement_id', scan.data.id).order('metric_key');
+    expect(kept.data).toEqual([{ metric_key: 'body_fat_pct', value: 19 }, { metric_key: `custom:${calf}`, value: 38.2 }]);
+    // A new scan never offers the client's metric.
+    await page.getByRole('button', { name: 'Add scan' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a scan' }).getByLabel(/^Calf \(/)).toHaveCount(0);
+  } finally {
+    await teardown(s);
+  }
+});

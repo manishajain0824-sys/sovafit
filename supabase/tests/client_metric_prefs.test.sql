@@ -1,5 +1,5 @@
 begin;
-select plan(56);
+select plan(65);
 
 -- Client metric prefs and required metrics (migration 20261205400000_client_metric_prefs.sql): the client's own order
 -- and hidden rows, the coach's required set (one client or all), and a client deleting a metric they made.
@@ -151,6 +151,45 @@ select is((select count(*)::int from public.body_metrics where metric_key = 'cus
 select is((select tile_order || hidden from public.client_metric_prefs where client_id = :'a1'), array['weight_kg'],
   'it left the client''s prefs');
 
+-- ---------- delete_my_metric: scans, other clients, layouts and required ----------
+-- a1's own Ankle: a body_metrics entry, a value on a1's scan (beside Body fat), in the default layout and a1's layout,
+-- and (stale) in a1's required. a3 has a scan of their own. Seeded as the owner, as data the function must clean.
+insert into public.custom_metrics (workspace_id, client_id, name, unit_label, min, max, created_by_role, created_by)
+values (:'ws_a', :'a1', 'Ankle', 'cm', 1, 300, 'client', :'a1') returning id as ankle_id \gset
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role)
+values (:'ws_a', :'a1', 'custom:' || :'ankle_id', 22, current_date, 'manual', 'client');
+insert into public.body_measurements (workspace_id, client_id, measured_on, source)
+values (:'ws_a', :'a1', current_date - 2, 'coach') returning id as scan_a1 \gset
+insert into public.body_measurement_values (measurement_id, metric_key, value)
+values (:'scan_a1', 'body_fat_pct', 21), (:'scan_a1', 'custom:' || :'ankle_id', 23);
+insert into public.body_measurements (workspace_id, client_id, measured_on, source)
+values (:'ws_a', :'a3', current_date - 2, 'coach') returning id as scan_a3 \gset
+insert into public.body_measurement_values (measurement_id, metric_key, value) values (:'scan_a3', 'body_fat_pct', 30), (:'scan_a3', :'hip', 99);
+insert into public.metric_layouts (workspace_id, client_id) values (:'ws_a', null), (:'ws_a', :'a1') on conflict do nothing;
+-- The coach arranges both (the update trigger stamps the coach as updated_by).
+select tests.act_as(:'coach_a');
+update public.metric_layouts set tile_order = array['weight_kg', 'custom:' || :'ankle_id'], hidden = '{}'
+where workspace_id = :'ws_a' and client_id is null;
+update public.metric_layouts set tile_order = array['custom:' || :'ankle_id', 'smm_kg'], hidden = array['custom:' || :'ankle_id']
+where workspace_id = :'ws_a' and client_id = :'a1';
+reset role;
+update public.client_metric_prefs set hidden = '{}', required = required || ('custom:' || :'ankle_id') where client_id = :'a1';
+
+select tests.act_as(:'a1');
+select is(public.delete_my_metric(:'ankle_id'), 2, 'Ankle goes with its entry and its scan value');
+reset role;
+select is((select array_agg(metric_key order by metric_key) from public.body_measurement_values where measurement_id = :'scan_a1'),
+  array['body_fat_pct'], 'the scan keeps its other values');
+select is((select count(*)::int from public.body_measurement_values where measurement_id = :'scan_a3'), 2, 'another client''s scan is untouched');
+select is((select tile_order from public.metric_layouts where workspace_id = :'ws_a' and client_id is null), array['weight_kg'],
+  'the key leaves the default layout');
+select is((select tile_order || hidden from public.metric_layouts where workspace_id = :'ws_a' and client_id = :'a1'), array['smm_kg'],
+  'and a1''s layout');
+select is((select array_agg(distinct updated_by) from public.metric_layouts where workspace_id = :'ws_a' and (client_id is null or client_id = :'a1')),
+  array[:'coach_a']::uuid[], 'the coach stays the layouts'' last author');
+select ok(not exists (select 1 from public.client_metric_prefs where client_id = :'a1' and 'custom:' || :'ankle_id' = any (required)),
+  'and a1''s required');
+
 -- ---------- A removed client and a paused one ----------
 delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'a2';
 select tests.act_as(:'a2');
@@ -158,12 +197,17 @@ select is((select count(*)::int from public.client_metric_prefs), 0, 'a removed 
 select throws_ok(format($$select public.save_my_metric_prefs(%L, '{}', '{}')$$, :'ws_a'), '42501', null, 'and saves nothing');
 reset role;
 
+insert into public.custom_metrics (workspace_id, client_id, name, unit_label, min, max, created_by_role, created_by)
+values (:'ws_a', :'a3', 'Shin', 'cm', 1, 300, 'client', :'a3') returning id as shin_id \gset
 update public.app_config set billing_enforced = true, billing_lock_min_build = 25, ios_min_build = 25;
 insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a3') on conflict do nothing;
 select tests.act_as(:'a3');
 select throws_ok(format($$select public.save_my_metric_prefs(%L, '{}', '{}')$$, :'ws_a'), 'PT429', 'client_paused',
   'a paused client saves nothing');
+select throws_ok(format($$select public.delete_my_metric(%L)$$, :'shin_id'), 'PT429', 'client_paused',
+  'nor deletes their metric');
 reset role;
+select is((select count(*)::int from public.custom_metrics where id = :'shin_id'), 1, 'Shin is still there');
 
 select * from finish();
 rollback;

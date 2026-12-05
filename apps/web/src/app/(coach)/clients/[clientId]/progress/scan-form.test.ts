@@ -9,6 +9,13 @@ describe('scanFields', () => {
     const calf: CustomMetric = { ...waist, id: '33333333-3333-3333-3333-333333333333', name: 'Calf', created_by_role: 'client' };
     expect(scanFields([waist, calf], 'kg').map((f) => f.key)).not.toContain(`custom:${calf.id}`);
   });
+  it('keeps a client-made metric the scan being edited already has a value for, so the edit never drops it', () => {
+    const calf: CustomMetric = { ...waist, id: '33333333-3333-3333-3333-333333333333', name: 'Calf', created_by_role: 'client' };
+    const fields = scanFields([waist, calf], 'kg', new Set([`custom:${calf.id}`]));
+    expect(fields.map((f) => f.key)).toContain(`custom:${calf.id}`);
+    const parsed = parseScanForm({ [`custom:${calf.id}`]: '38.2' }, fields, [waist, calf], 'kg');
+    expect(parsed.ok && parsed.values[`custom:${calf.id}`]).toBe(38.2);
+  });
   it('lists the standard measures, then active custom ones, labelled with the coach units', () => {
     const f = scanFields([waist, old], 'lb');
     expect(f.map((x) => x.label)).toEqual([
