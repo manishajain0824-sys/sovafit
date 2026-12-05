@@ -181,8 +181,18 @@ export async function saveScanFields(fields: string[]): Promise<Outcome> {
   const picked = scanFieldChoice(fields);
   if (picked.length !== new Set(fields).size) return fail('scan_invalid', 'action:progress.saveScanFields');
   const supabase = await createServerSupabase();
-  const { error } = await supabase.from('scan_field_settings').upsert({ workspace_id: workspaceId, fields: picked }, { onConflict: 'workspace_id' });
-  if (error) return failFor(error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  // Update the workspace's row, or add it the first time (no upsert: only `fields` is updatable, not workspace_id).
+  const updated = await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId).select('workspace_id');
+  if (updated.error) return failFor(updated.error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  if (updated.data.length === 0) {
+    const inserted = await supabase.from('scan_field_settings').insert({ workspace_id: workspaceId, fields: picked });
+    // Another coach of the workspace added it a moment ago: write over it.
+    const error =
+      inserted.error?.code === '23505'
+        ? (await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId)).error
+        : inserted.error;
+    if (error) return failFor(error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  }
   refresh();
   return { ok: true };
 }

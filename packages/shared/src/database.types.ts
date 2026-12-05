@@ -1705,9 +1705,9 @@ export type Database = {
           created_by: string | null
           due_on: string | null
           id: string
+          kind: string
           note: string
           repeat: string
-          kind: string
           title: string
           updated_at: string
           workspace_id: string
@@ -1718,9 +1718,9 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
-          kind?: string
           title: string
           updated_at?: string
           workspace_id: string
@@ -1731,9 +1731,9 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
-          kind?: string
           title?: string
           updated_at?: string
           workspace_id?: string

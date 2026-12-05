@@ -195,7 +195,7 @@ test('an InBody scan task: Type › InBody scan fills the title and saves the ki
   const sheet = page.getByRole('dialog', { name: 'New task' });
   const type = sheet.getByRole('radiogroup', { name: 'Type' });
   await expect(type.getByRole('radio', { name: 'To-do' })).toBeChecked();
-  await type.getByText('InBody scan').click();
+  await type.getByRole('radio', { name: 'InBody scan' }).check();
   await expect(sheet.getByLabel('Task')).toHaveValue('InBody scan');
   await expect(sheet.getByText('Ines taps it to open the InBody scan form. Saving the scan marks it done.')).toBeVisible();
   await shot(page, 'desktop-inbody-task');
