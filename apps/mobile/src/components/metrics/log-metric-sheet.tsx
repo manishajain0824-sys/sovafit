@@ -31,7 +31,7 @@ import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 import { SheetHeader, sheetFormTop, useScrolledUnder } from '@/components/ui/sheet-header';
 import { TickIcon } from '@/components/forms/form-icons';
-import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
+import { hasUnsaved, inBodyScanStep, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue, type MetricDrafts } from '@/lib/log-metric-drafts';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 
 /** iPad: the docked full keyboard on its numbers page, not the floating number pad (lib/numeric-keyboard.ts). */
@@ -69,6 +69,7 @@ export function LogMetricSheet({
   editing,
   onClose,
   onSaved,
+  onInBodyScan,
 }: {
   visible: boolean;
   workspaceId: string | null;
@@ -80,6 +81,8 @@ export function LogMetricSheet({
   editing: MetricEntry<MetricTileKey> | null;
   onClose: () => void;
   onSaved: () => void;
+  /** "InBody scan" after the chips: leaves this sheet for the InBody scan form (several values at once). */
+  onInBodyScan?: () => void;
 }) {
   const { text, space, radius, device, sheetTitle, hairline, caret } = useTheme();
   const today = localToday();
@@ -138,6 +141,15 @@ export function LogMetricSheet({
   const startValue = editing && units ? String(metricInputValue(def, editing.value, units)) : '';
   const dirty = !saving && (editing ? value.trim() !== startValue.trim() : hasUnsaved(drafts));
   const close = () => closeAsking(dirty, onClose);
+  // "InBody scan ›": values typed here and not saved yet are lost by leaving, so ask first.
+  const toInBodyScan = () => {
+    if (!onInBodyScan) return;
+    if (inBodyScanStep(dirty) === 'go') return onInBodyScan();
+    Alert.alert('Discard unsaved values?', undefined, [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: onInBodyScan },
+    ]);
+  };
   const dateText = date === today ? `Today, ${formatShortDate(date, today)}` : formatShortDate(date, today);
 
   async function save() {
@@ -264,6 +276,17 @@ export function LogMetricSheet({
                       </Pressable>
                     );
                   })}
+                  {onInBodyScan ? (
+                    <Pressable
+                      testID="metric-chip-inbody-scan"
+                      accessibilityRole="button"
+                      accessibilityHint="Opens the InBody scan form"
+                      onPress={toInBodyScan}
+                      style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[4] }, styles.chipOff, hairline(), pressed && styles.pressed]}
+                    >
+                      <Text style={text('sectionHeading')}>InBody scan ›</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             ) : null}
