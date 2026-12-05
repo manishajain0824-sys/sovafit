@@ -5,7 +5,7 @@ import type { WorkoutHints } from '@caltracker/shared';
 import { WorkoutChoices, type ChoiceWorkout } from '@/components/assign/workout-choices';
 import { formatShortDay } from '@/components/calendar/format';
 import { calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
-import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { swapChoices } from './actions';
 import type { CalendarEntry } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
@@ -81,9 +81,7 @@ export function SwapDialog({
       }
     >
       {loaded === 'failed' ? (
-        <p className={styles.dialogBody} role="alert">
-          Couldn&apos;t load your workouts. Close this and try again.
-        </p>
+        <ErrorText code="swap_load_failed" />
       ) : !choices ? (
         <p className={styles.dialogBody} aria-busy="true">
           Loading your workouts…

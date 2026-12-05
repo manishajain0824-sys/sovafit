@@ -34,7 +34,9 @@ update public.workouts set notes = 'Slow negatives' where id = :'lib_pull';
 insert into public.workout_exercises (block_id, position, exercise_id)
 select b.id, 1, :'ex_squat' from public.workout_blocks b where b.workout_id = :'lib_pull';
 insert into public.workout_substitutes (workout_exercise_id, position, exercise_id, sets)
-select e.id, 0, :'ex_squat', '[]'::jsonb from public.workout_exercises e where e.workout_id = :'lib_pull' and e.position = 0;
+select e.id, 0, :'ex_squat', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'setType', 'normal',
+  'targetRepsMin', 8, 'targetRepsMax', 8, 'targetWeightKg', 20, 'targetDurationS', null, 'targetDistanceM', null,
+  'toFailure', false, 'restSeconds', 90, 'note', null)) from public.workout_exercises e where e.workout_id = :'lib_pull' and e.position = 0;
 select tests.create_workout(:'ws_b', 'SW B Library', null, null, :'ex_row') as lib_b \gset
 
 -- A1: a single workout on d3 (two on that day, to check order), a program copy on d3, a done one, a started one.

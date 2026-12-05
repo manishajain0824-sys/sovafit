@@ -76,6 +76,7 @@ export const ERROR_CODES = {
   swap_started: "This workout was started or done, so it can't be swapped. Add another workout to the day instead.",
   swap_not_allowed: "You can't swap this workout. The client may no longer be yours, or that workout left your Library.",
   swap_save_failed: "Couldn't swap the workout. Please try again.",
+  swap_load_failed: "Couldn't load your workouts. Close this and try again.",
   message_send_failed: "Couldn't send. Please try again.",
   message_read_failed: "Couldn't mark the conversation as read.",
   message_too_long: 'Messages can be up to 4,000 characters.',
