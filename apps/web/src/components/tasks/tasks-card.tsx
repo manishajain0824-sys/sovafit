@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, useTransition } from 'react';
+import { useId, useRef, useState, useTransition } from 'react';
 import { doneTasks, openTasks, taskDoneText, taskMeta, type ClientTask, type ErrorCode, type IsoDate, type TaskState } from '@caltracker/shared';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -45,9 +45,17 @@ export function TasksCard({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [, startSave] = useTransition();
   const doneId = useId();
+  const uid = useId();
   const { ask, dialog } = useConfirm();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const tickRefs = useRef(new Map<string, HTMLButtonElement>());
+  // Set at once (not on the next render), so a double tap's second click is ignored even before React re-renders.
+  const saving = useRef(false);
 
-  function markDone(task: ClientTask, isDone: boolean) {
+  /** `focusNext`: the tick's own list, in order; after the row moves to the other list, focus goes to the next row's tick. */
+  function markDone(task: ClientTask, isDone: boolean, focusNext?: readonly TaskState[]) {
+    if (saving.current) return;
+    saving.current = true;
     setError(null);
     setBusyId(task.id);
     startSave(async () => {
@@ -55,12 +63,23 @@ export function TasksCard({
         const outcome = await setTaskDone(task.id, isDone, today);
         if (!outcome.ok) return setError(outcome.code);
         setStatus(isDone ? { text: `Marked “${task.title}” done.`, undo: task } : { text: `“${task.title}” is open again.`, undo: null });
+        if (focusNext) moveFocusAfter(task.id, focusNext);
       } catch (e) {
         setError(failureCode(e, 'save_offline'));
       } finally {
+        saving.current = false;
         setBusyId(null);
       }
     });
+  }
+
+  // The ticked row leaves its list, so its tick (and the focus with it) would vanish: hand the focus to the next row's
+  // tick in that list (skipping ticks that can't be used yet), or to the "Tasks" heading when it was the last.
+  function moveFocusAfter(taskId: string, list: readonly TaskState[]) {
+    const at = list.findIndex((s) => s.task.id === taskId);
+    const next = list.slice(at + 1).find((s) => s.status !== 'upcoming');
+    const target = next ? tickRefs.current.get(next.task.id) : undefined;
+    (target ?? headingRef.current)?.focus();
   }
 
   function confirmDelete(task: ClientTask) {
@@ -80,8 +99,9 @@ export function TasksCard({
   // The round tick in front of each row: one tap (or Space / Enter) marks the task done, and on a done row it marks it
   // not done, the same as the ⋯ menu. It was a picture only, so coaches tapped it and nothing happened. While a save is
   // in flight it ignores further taps, so a quick double tap can't mark it done and straight away open it again.
-  const tick = (s: TaskState) => {
+  const tick = (s: TaskState, list: readonly TaskState[], metaId?: string) => {
     const isDone = s.status === 'done';
+    const upcoming = s.status === 'upcoming';
     const circle = (
       <span className={cx(styles.tickCircle, isDone && styles.tickDone)} aria-hidden="true">
         {isDone ? <CheckIcon /> : null}
@@ -89,24 +109,32 @@ export function TasksCard({
     );
     if (readOnly) return <span className={styles.tick}>{circle}</span>;
     const busy = busyId === s.task.id;
+    const notYetId = `${uid}-${s.task.id}-not-yet`;
     return (
       <button
+        ref={(el) => {
+          if (el) tickRefs.current.set(s.task.id, el);
+          else tickRefs.current.delete(s.task.id);
+        }}
         type="button"
         role="checkbox"
         aria-checked={isDone}
         aria-label={`Done: ${s.task.title}`}
         aria-busy={busy || undefined}
-        disabled={s.status === 'upcoming'}
-        title={s.status === 'upcoming' ? 'Not started yet' : undefined}
+        aria-describedby={upcoming ? [notYetId, metaId].filter(Boolean).join(' ') : undefined}
+        disabled={upcoming}
+        title={upcoming ? 'Not started yet' : undefined}
         className={cx(styles.tick, styles.tickButton)}
-        onClick={() => {
-          if (busyId) return;
-          markDone(s.task, !isDone);
-        }}
+        onClick={() => markDone(s.task, !isDone, list)}
         data-testid="task-tick"
         data-ph-capture-attribute-label={isDone ? 'task_tick_undone' : 'task_tick_done'}
       >
         {circle}
+        {upcoming ? (
+          <span id={notYetId} className={styles.srOnly}>
+            Not started yet.
+          </span>
+        ) : null}
       </button>
     );
   };
@@ -130,7 +158,7 @@ export function TasksCard({
   return (
     <Card className={cx(styles.card, className)} aria-labelledby="tasks-heading" data-testid="tasks-card">
       <div className={styles.cardHead}>
-        <h2 id="tasks-heading" className={styles.heading} tabIndex={-1}>
+        <h2 id="tasks-heading" ref={headingRef} className={styles.heading} tabIndex={-1}>
           Tasks
           <span className={styles.count} data-ph-safe="">
             {' '}
@@ -152,13 +180,14 @@ export function TasksCard({
         <ul className={styles.rows} aria-label="Open tasks, most urgent first">
           {open.map((s) => {
             const meta = taskMeta(s, today, 'coach');
+            const metaId = meta ? `${uid}-${s.task.id}-meta` : undefined;
             return (
               <li key={s.task.id} className={styles.row} data-testid="task-row" data-status={s.status}>
-                {tick(s)}
+                {tick(s, open, metaId)}
                 <div className={styles.rowText}>
                   <span className={styles.title}>{s.task.title}</span>
                   {meta ? (
-                    <span className={cx(styles.meta, meta.tone === 'overdue' && styles.overdue)}>
+                    <span id={metaId} className={cx(styles.meta, meta.tone === 'overdue' && styles.overdue)}>
                       <TaskMetaIcon icon={meta.icon} />
                       {meta.text}
                     </span>
@@ -183,7 +212,7 @@ export function TasksCard({
           <ul id={doneId} className={styles.rows} hidden={!showDone} aria-label="Done tasks, newest first">
             {done.map((s) => (
               <li key={s.task.id} className={cx(styles.row, styles.rowDone)} data-testid="task-done-row">
-                {tick(s)}
+                {tick(s, done)}
                 <div className={styles.rowText}>
                   <span className={styles.title}>{s.task.title}</span>
                   <span className={styles.meta}>{taskDoneText(s.doneAt!, today, { withTime: true, ...(timeZone ? { timeZone } : {}) })}</span>
