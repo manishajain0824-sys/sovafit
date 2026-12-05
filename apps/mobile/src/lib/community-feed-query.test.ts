@@ -26,6 +26,10 @@ describe('feedQuery', () => {
     expect(url.searchParams.get('recent.deleted_at')).toBe('is.null');
   });
 
+  it('counts live comments only, so the feed agrees with the post page', () => {
+    expect(url.searchParams.get('comments.deleted_at')).toBe('is.null');
+  });
+
   it('still counts all comments and loads reactions and photos', () => {
     const select = url.searchParams.get('select') ?? '';
     expect(select).toContain('comments:community_comments(count)');

@@ -190,6 +190,7 @@ export async function loadLatestPosts(communityId: string, limit: number): Promi
     .from('community_posts')
     .select(POST_SELECT)
     .eq('community_id', communityId)
+    .filter('comments.deleted_at', 'is', null)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) fail(error, 'Couldn’t load the community.');
@@ -217,7 +218,7 @@ export async function sharedWorkout(logId: string): Promise<boolean> {
 }
 
 export async function loadPost(postId: string): Promise<FeedPost | null> {
-  const { data, error } = await supabase.from('community_posts').select(POST_SELECT).eq('id', postId).maybeSingle();
+  const { data, error } = await supabase.from('community_posts').select(POST_SELECT).eq('id', postId).filter('comments.deleted_at', 'is', null).maybeSingle();
   if (error) fail(error, 'Couldn’t load the post.');
   return data ? toFeedPost(data) : null;
 }

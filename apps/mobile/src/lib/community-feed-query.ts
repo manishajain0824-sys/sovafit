@@ -22,6 +22,8 @@ export const feedQuery = (client: SupabaseClient<Database>, communityId: string)
     .select(FEED_SELECT)
     .eq('community_id', communityId)
     .order('created_at', { referencedTable: 'recent', ascending: false })
+    // The count is live comments and replies only: deleted-comment stubs are not counted (the post page and the web agree).
+    .filter('comments.deleted_at', 'is', null)
     // The preview is comments, not replies or deleted-comment stubs.
     .filter('recent.parent_id', 'is', null)
     .filter('recent.deleted_at', 'is', null)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AVATAR_TINTS,
   buildThreads,
+  MORE_LABEL,
   clampLines,
   countComments,
   mentionRuns,
@@ -76,6 +77,22 @@ describe('clampLines', () => {
     expect(out.startsWith('Honestly the best set I have done all month.')).toBe(true);
     expect(out.endsWith('three')).toBe(true);
     expect(out + '… more').toBe('Honestly the best set I have done all month. The warm-up felt slow, the first two working sets moved like paint, and then everything clicked: three… more');
+  });
+  it('with drawn widths, budgets "… more" by width so it never needs a fifth line', () => {
+    // Wide letters (w = 10 pt) on the last line: the same character count takes more room than "… more" would by characters.
+    const laid = [
+      { text: 'wwww wwww ', width: 90 },
+      { text: 'wwww wwww ', width: 90 },
+      { text: 'wwww wwww ', width: 90 },
+      { text: 'wwww wwww ', width: 90 },
+      { text: 'wwww', width: 40 },
+    ];
+    const out = clampLines(laid)!;
+    const perChar = 10;
+    expect((out.split('\n').pop() ?? '').length * perChar).toBeLessThan(4 * 90);
+    // The last line (text up to the cut) plus "… more" at 1.1x the letter width still fits in 90 pt.
+    const lastLine = out.slice(30);
+    expect(lastLine.length * perChar + MORE_LABEL.length * perChar * 1.1).toBeLessThanOrEqual(90);
   });
   it('never splits a word', () => {
     const out = clampLines(['aaaa bbbb ', 'cccc dddd ', 'eeee ffff ', 'gggg hhhh ', 'iiii'], 4)!;

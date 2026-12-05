@@ -21,7 +21,7 @@ export type CommentColors = {
 const LIGHT: CommentColors = {
   mine: '#EBD7C6',
   mineEdge: '#B8734F',
-  highlight: '#E9DACA',
+  highlight: '#F2E8DC',
   accent: '#8F3A16',
   dots: '#5C5148',
   line: '#D6C5B4',

@@ -264,7 +264,10 @@ button.saveButton[aria-disabled='true'] {
 /* Replies: one level, indented under their comment with a thin line (simpler than the phone app). */
 .replies { display: flex; flex-direction: column; margin: var(--ct-space-1) 0 0 var(--ct-space-2); padding: 0 0 0 var(--ct-space-3); list-style: none; border-left: 2px solid var(--ct-border); }
 .reply { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; }
-.replyRow { display: flex; }
+.commentActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.replyingParent { background: var(--ct-info-bg); border-radius: var(--ct-radius-input); padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); }
+.replyFormHere { margin-top: var(--ct-space-2); }
+.authorPill { display: inline-block; margin-left: var(--ct-space-2); padding: 0 var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-bg); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
 .replyButton { min-height: 44px; min-width: 44px; padding: 0 var(--ct-space-2); border: 0; background: none; color: var(--ct-text); font: inherit; font-weight: 700; cursor: pointer; }
 .replyButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .replyingTo { flex-basis: 100%; display: flex; align-items: center; gap: var(--ct-space-2); margin: 0; }

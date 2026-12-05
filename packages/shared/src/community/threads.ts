@@ -63,16 +63,28 @@ export function mentionRuns(body: string, mentionName: string | null | undefined
 export const CLAMP_LINES = 4;
 export const MORE_LABEL = '… more';
 
+/** One laid-out line: its text and how wide it drew (points). */
+export type LaidOutLine = { text: string; width: number };
+
 /**
  * A long comment cut to `maxLines` lines ending on a whole word, with "… more" fitting on the last line. `lines` are the
  * comment as laid out in full (the phone's text layout gives them; each already breaks between words). Returns null when it fits.
+ *
+ * Given widths (the phone), the room is the widest line and "… more" is budgeted by its drawn width (average letter width
+ * of the whole comment), with a 10% margin so it never wraps to a fifth line. Given plain strings, it counts characters.
  */
-export function clampLines(lines: readonly string[], maxLines = CLAMP_LINES, more = MORE_LABEL): string | null {
+export function clampLines(lines: readonly (string | LaidOutLine)[], maxLines = CLAMP_LINES, more = MORE_LABEL): string | null {
   if (lines.length <= maxLines) return null;
-  const budget = Math.max(...lines.map((l) => l.trimEnd().length));
-  const head = lines.slice(0, maxLines - 1).join('');
-  const words = (lines[maxLines - 1] ?? '').trimEnd().split(/(?<=\s)/);
-  while (words.length > 0 && words.join('').trimEnd().length + more.length > budget) words.pop();
+  const laid = lines.map((l) => (typeof l === 'string' ? { text: l, width: l.trimEnd().length } : { text: l.text, width: l.width }));
+  const lastText = laid[maxLines - 1]?.text ?? '';
+  const chars = laid.reduce((n, l) => n + l.text.trimEnd().length, 0);
+  const measured = typeof lines[0] !== 'string';
+  const perChar = measured ? laid.reduce((n, l) => n + l.width, 0) / Math.max(chars, 1) : 1;
+  const budget = Math.max(...laid.map((l) => l.width));
+  const moreWidth = more.length * perChar * (measured ? 1.1 : 1);
+  const head = laid.slice(0, maxLines - 1).map((l) => l.text).join('');
+  const words = lastText.trimEnd().split(/(?<=\s)/);
+  while (words.length > 0 && words.join('').trimEnd().length * perChar + moreWidth > budget) words.pop();
   const last = words.join('').trimEnd();
   // Never end on a dangling mark of punctuation joined to nothing: "three, … more" reads as "three… more".
   return `${head}${last}`.replace(/[\s,;:–-]+$/, '');

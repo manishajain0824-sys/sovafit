@@ -1,6 +1,6 @@
-import { useState, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View, type HostInstance, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native';
-import { CLAMP_LINES, MORE_LABEL, clampLines, commentTimeLabel, mentionRuns, postAge, replyCountLabel, seeMoreRepliesLabel, splitLinks, type Thread } from '@caltracker/shared';
+import { CLAMP_LINES, MORE_LABEL, clampLines, commentTimeLabel, mentionRuns, postAge, replyCountLabel, seeMoreRepliesLabel, splitLinks, type LaidOutLine, type Thread } from '@caltracker/shared';
 import { CoachBadge } from '@/components/community/post-item';
 import { useReactions } from '@/components/community/reactions';
 import { commentColors, tintFor } from '@/theme/comment-colors';
@@ -38,15 +38,16 @@ export function ThreadView({ thread, expanded, onExpand, ...common }: { thread: 
   const { scheme } = useTheme();
   const colors = commentColors(scheme);
   const { comment, replies, shownReplies, olderCount } = thread;
-  const [tail, setTail] = useState({ list: 0, last: 0 });
+  const [tail, setTail] = useState<{ list: number | null; last: number | null }>({ list: null, last: null });
   const shown = expanded ? replies : shownReplies;
   const hidden = expanded ? 0 : olderCount;
   const has = replies.length > 0;
   // The line runs from under the avatar to the middle of the last reply's avatar (14 = half of its 28).
-  const end = tail.list + tail.last + 14;
+  const measured = tail.list !== null && tail.last !== null;
+  const end = (tail.list ?? 0) + (tail.last ?? 0) + 14;
   return (
     <View style={styles.thread} testID={`comment-${comment.id}`}>
-      {has && tail.last > 0 ? (
+      {has && measured ? (
         <View pointerEvents="none" style={[styles.lineBox, { height: end - 42 }]}>
           <View style={[styles.lineV, { backgroundColor: colors.line }]} />
           <View style={[styles.elbow, { borderColor: colors.line }]} />
@@ -60,7 +61,7 @@ export function ThreadView({ thread, expanded, onExpand, ...common }: { thread: 
               testID={`see-more-replies-${comment.id}`}
               accessibilityRole="button"
               onPress={onExpand}
-              hitSlop={{ top: 6, bottom: 6 }}
+              hitSlop={{ top: 8, bottom: 8 }}
               style={({ pressed }) => [styles.seeMore, pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[styles.seeMoreText, { color: palette.text2 }]}>{seeMoreRepliesLabel(hidden)}</Text>
@@ -82,7 +83,8 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
   const colors = commentColors(scheme);
   const highlighted = p.replyingToId === c.id;
   const editing = p.editingId === c.id;
-  const reactions = useReactions({ target: { commentId: c.id }, rows: c.reactions, me: p.me, onChanged: p.onChanged });
+  const box = useRef<HostInstance>(null);
+  const reactions = useReactions({ target: { commentId: c.id }, rows: c.reactions, me: p.me, onChanged: p.onChanged, avoidRef: box });
   const [open, setOpen] = useState(false);
   const stub = c.deletedAt !== null;
 
@@ -146,11 +148,13 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
     <View style={styles.row}>
       <Avatar name={c.authorName} userId={c.authorId} url={p.avatarOf(c.authorAvatarPath)} size={avatar} />
       <View ref={highlighted || editing ? p.revealRef : undefined} collapsable={false} style={styles.col} testID={editing ? 'comment-editing' : undefined}>
+        <View ref={box} collapsable={false}>
         {highlighted || editing ? (
           <View style={[styles.hl, { backgroundColor: colors.highlight, borderColor: editing ? palette.brand : colors.mineEdge }]}>{main}</View>
         ) : (
           main
         )}
+        </View>
       </View>
     </View>
   );
@@ -188,7 +192,7 @@ export function Avatar({ name, userId, url, size }: { name: string; userId: stri
 function ClampedBody({ body, mentionName, expanded, onExpand }: { body: string; mentionName: string | null; expanded: boolean; onExpand: () => void }) {
   const { scheme } = useTheme();
   const colors = commentColors(scheme);
-  const [lines, setLines] = useState<string[] | null>(null);
+  const [lines, setLines] = useState<LaidOutLine[] | null>(null);
   const long = body.length >= MEASURE_FROM;
   const clipped = long && !expanded && lines ? clampLines(lines, CLAMP_LINES, MORE_LABEL) : null;
   const shown = clipped ?? body;
@@ -205,7 +209,7 @@ function ClampedBody({ body, mentionName, expanded, onExpand }: { body: string; 
         // Unseen measuring copy: same width and type, no line limit.
         <Text
           style={[textStyle, styles.measure]}
-          onTextLayout={(e: TextLayoutEvent) => setLines(e.nativeEvent.lines.map((l) => l.text))}
+          onTextLayout={(e: TextLayoutEvent) => setLines(e.nativeEvent.lines.map((l) => ({ text: l.text, width: l.width })))}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >

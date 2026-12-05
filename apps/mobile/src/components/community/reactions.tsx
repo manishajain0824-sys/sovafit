@@ -1,5 +1,5 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Alert, Pressable, type ColorValue, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Alert, Pressable, type ColorValue, StyleSheet, Text, View, type StyleProp, type ViewStyle, type HostInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { commentColors } from '@/theme/comment-colors';
 import {
@@ -27,8 +27,8 @@ const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message :
  * `feedChip` is the feed's one chip (a tap toggles 💪, press and hold opens the bubble); `bar` is the post page's
  * per-emoji chips with "+ React", which opens the same bubble.
  */
-export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]; me: string; onChanged: () => void }) {
-  const { target, rows, me, onChanged } = opts;
+export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]; me: string; onChanged: () => void; avoidRef?: RefObject<HostInstance | null> }) {
+  const { target, rows, me, onChanged, avoidRef } = opts;
   const { text, radius, space, scheme } = useTheme();
   const [shown, setShown] = useState(rows);
   const [seen, setSeen] = useState(rows);
@@ -88,7 +88,7 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
   const inline = (
     <View style={styles.inline} testID="reaction-bar">
       {summary.length === 0 ? (
-        <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} accessibilityLabel="React" accessibilityHint="Opens the reactions" style={styles.inlineButton}>
+        <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} avoidRef={avoidRef} accessibilityLabel="React" accessibilityHint="Opens the reactions" style={styles.inlineButton}>
           <Smiley color={palette.text2} />
           <Text style={[text('caption'), styles.inlineLabel]}>React</Text>
         </ReactionTrigger>
@@ -116,7 +116,7 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
             </Pressable>
           ))}
           {/* At least 44 wide (design review): the smiley is the way to add another reaction. */}
-          <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} accessibilityLabel="Add a reaction" accessibilityHint="Opens the reactions" style={styles.inlineAdd}>
+          <ReactionTrigger testID="reaction-add" mine={mine} onTap={(open) => open()} onPick={toggle} avoidRef={avoidRef} accessibilityLabel="Add a reaction" accessibilityHint="Opens the reactions" style={styles.inlineAdd}>
             <Smiley color={palette.text2} />
           </ReactionTrigger>
         </>

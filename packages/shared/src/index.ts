@@ -789,7 +789,7 @@ export {
   seeMoreRepliesLabel,
   tintIndex,
 } from './community/threads';
-export type { Thread, ThreadComment } from './community/threads';
+export type { LaidOutLine, Thread, ThreadComment } from './community/threads';
 export {
   coachFilterLabel,
   commentCountLabel,
