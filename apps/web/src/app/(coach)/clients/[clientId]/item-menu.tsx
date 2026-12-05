@@ -251,6 +251,8 @@ export function ItemMenu({
               )}
             </li>
           ) : null}
+          {/* Delete: set apart by a line, in the error colour (it can't be undone from here). */}
+          <li role="separator" className={styles.menuSeparator} />
           <li role="none">
             <button
               type="button"
@@ -258,7 +260,7 @@ export function ItemMenu({
               ref={(el) => {
                 itemsRef.current[7] = el;
               }}
-              className={styles.menuItem}
+              className={cx(styles.menuItem, styles.menuItemDanger)}
               onClick={() => {
                 setOpen(false);
                 onDelete();

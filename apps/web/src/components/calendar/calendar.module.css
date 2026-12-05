@@ -285,6 +285,9 @@
   cursor: pointer;
 }
 .menuItem:hover, .menuItem:focus-visible { background: var(--ct-surface); }
+/* Delete, last: the error colour, under a thin line. */
+.menuItemDanger { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.menuSeparator { height: 1px; margin: var(--ct-space-1) var(--ct-space-2); background: var(--ct-divider); }
 /* A menu item shown as already done ("✓ In Library"): greyed, not clickable. */
 .menuItem.menuItemDone { color: var(--ct-ink-muted); cursor: default; }
 

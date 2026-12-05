@@ -21,9 +21,17 @@ export function TodayCard({ data, today, coachId, clientName }: { data: ClientOv
   // The ⋯ menu's messages live here, so "Deleted Legs." stays once the card has nothing planned.
   const [message, setMessage] = useState<ActionMessage | null>(null);
   const dismiss = useCallback(() => setMessage(null), []);
+  // A delete or move took the workout off the card (its menu is gone): focus goes to the card's first control now
+  // ("+ Add workout", or the next workout's ⋯), never to the page.
+  const onGone = useCallback(() => {
+    requestAnimationFrame(() => {
+      const card = document.querySelector<HTMLElement>('section[aria-label="Today"][data-today]');
+      (card?.querySelector<HTMLElement>('a[href], button') ?? card)?.focus();
+    });
+  }, []);
   return (
     <>
-      <TodayCardBody data={data} today={today} coachId={coachId} clientName={clientName} onMessage={setMessage} />
+      <TodayCardBody data={data} today={today} coachId={coachId} clientName={clientName} onMessage={setMessage} onGone={onGone} />
       <ActionToast message={message} onDismiss={dismiss} />
     </>
   );
@@ -35,12 +43,14 @@ function TodayCardBody({
   coachId,
   clientName,
   onMessage,
+  onGone,
 }: {
   data: ClientOverview;
   today: IsoDate;
   coachId: string;
   clientName: string;
   onMessage: (m: ActionMessage | null) => void;
+  onGone: () => void;
 }) {
   const now = useNowMinute();
   // The clock is the browser's: until it is known (server render, hydration) keep the card's place.
@@ -96,14 +106,18 @@ function TodayCardBody({
       <section aria-label="Today" className={styles.today} data-today="planned">
         <div className={styles.todayTop}>
           <Chip tone="neutral">{dayChip}</Chip>
-          <span className={styles.todayTopEnd}>
+          <div className={styles.todayTopEnd}>
             {state}
-            <span className={styles.todayMenu}>
+            <div className={styles.todayMenu}>
               <WorkoutActionsMenu
+                // A new workout on the card is a new menu (the old one's leaving moves focus, see onGone).
+                key={t.workout.id}
                 clientId={data.clientId}
                 clientName={clientName}
                 today={today}
                 onMessage={onMessage}
+                onGone={onGone}
+                dayWorkouts={data.workouts.map((w) => ({ id: w.id, date: w.scheduledOn, name: w.name }))}
                 entry={{
                   id: t.workout.id,
                   name: t.workout.name,
@@ -112,8 +126,8 @@ function TodayCardBody({
                   date: t.workout.scheduledOn,
                 }}
               />
-            </span>
-          </span>
+            </div>
+          </div>
         </div>
         {/* No exercise list here (PO, 2026-11-23): the date, status, name and the button are enough; the workout shows the rest. */}
         <div>

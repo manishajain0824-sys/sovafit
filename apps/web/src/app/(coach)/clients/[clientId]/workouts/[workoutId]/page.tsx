@@ -65,6 +65,7 @@ export default async function ClientWorkoutPage({ params }: { params: Promise<{ 
         pageTitle
         // Save (or Done) goes back to the client's Training tab, near this workout's day.
         doneHref={`/clients/${client.id}/training?from=${loaded.scheduledOn}`}
+        doneScope={client.id}
         // The client's open flags, under the title (board AS10).
         reminder={<FlagReminder clientId={client.id} firstName={client.firstName} flags={flags} />}
       />

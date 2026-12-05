@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage, type IsoDate } from '@caltracker/shared';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { formatShortDay } from '@/components/calendar/format';
 import { ReloadButton } from '@/components/reload-button';
 import { STALE_DEPLOY_MESSAGE, failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { usePageRefresh } from '@/lib/page-refresh';
+import { createBrowserSupabase } from '@/lib/supabase/client';
 import styles from '@/components/calendar/calendar.module.css';
 import { deleteClientWorkout, moveClientWorkout, saveToLibrary } from './actions';
 import type { CalendarEntry } from './client-calendar';
@@ -18,9 +19,11 @@ export type ActionMessage = { text: string; link?: { href: string; label: string
 
 /**
  * One workout's ⋯ menu away from the calendar (the Overview's Today card): the calendar card's options and dialogs
- * (Log session or View log / Edit results, Edit, Move to…, Copy to…, Save to Library, Delete), each saved straight
- * away, then the page's data is read again and `onMessage` says what happened (the page shows it in an ActionToast,
- * which stays when this menu's workout is gone). Focus goes back to the ⋯ afterwards.
+ * (View log / Edit results, Edit, Move to…, Copy to…, Save to Library or a greyed "In Library", Delete), each saved
+ * straight away, then the page's data is read again and `onMessage` says what happened (the page shows it in an
+ * ActionToast, which stays when this menu's workout is gone). No "Log session": the Today card's own copper button is
+ * that. Focus goes back to the ⋯ afterwards; once a delete or move has taken the workout off the card (this menu
+ * goes), `onGone` is told, so the page can put focus on what replaces it.
  */
 export function WorkoutActionsMenu({
   clientId,
@@ -28,8 +31,13 @@ export function WorkoutActionsMenu({
   entry,
   today,
   onMessage,
+  onGone,
+  dayWorkouts = [],
 }: {
   onMessage: (message: ActionMessage | null) => void;
+  onGone?: () => void;
+  /** The client's workouts by day, for the Move window's quick days ("free", "1 workout") and its busy-day note. */
+  dayWorkouts?: readonly { date: IsoDate; name: string; id?: string }[];
   clientId: string;
   clientName: string;
   entry: CalendarEntry;
@@ -43,8 +51,37 @@ export function WorkoutActionsMenu({
   const [copying, setCopying] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const [returnFocus, setReturnFocus] = useState(false);
+  // Deleted or moved here: when this menu leaves the page, focus moves on (onGone).
+  const gone = useRef(false);
+  const goneRef = useRef(onGone);
+  useEffect(() => {
+    goneRef.current = onGone;
+  }, [onGone]);
+  useEffect(
+    () => () => {
+      if (gone.current) goneRef.current?.();
+    },
+    [],
+  );
   const say = (text: string, link?: { href: string; label: string }) => onMessage(link ? { text, link } : { text });
-  const failed = (e: unknown) => say(isStaleDeployError(e) ? STALE_DEPLOY_MESSAGE : errorMessage('save_offline'));
+  // Stale deploy: the reload prompt; no answer at all (the connection): the offline message; a refusal: say what failed.
+  const failed = (e: unknown, what: string) =>
+    say(isStaleDeployError(e) ? STALE_DEPLOY_MESSAGE : e instanceof TypeError ? errorMessage('save_offline') : `Couldn't ${what}. Please try again.`);
+
+  // "In Library" (greyed) like the calendar, for a copy that is still exactly a library workout. Asked once the card
+  // shows; until then (or if the question fails) "Save to Library" stays, and the server still refuses a clash.
+  const [inLibrary, setInLibrary] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void createBrowserSupabase()
+      .rpc('untouched_library_copies', { p_ids: [entry.id] })
+      .then(({ data }) => {
+        if (live) setInLibrary((data ?? []).includes(entry.id));
+      });
+    return () => {
+      live = false;
+    };
+  }, [entry.id]);
 
   // Focus back on the ⋯ once a dialog it opened has gone (after the dialog's own focus step).
   const dialogOpen = moving || deleting || copying || naming !== null;
@@ -61,26 +98,32 @@ export function WorkoutActionsMenu({
   };
 
   async function move(date: IsoDate) {
+    // Set first: the page's data can come back (and this menu go) before the action's own answer does.
+    gone.current = true;
     try {
       const outcome = await moveClientWorkout({ workoutId: entry.id, date, today });
       if (!outcome.ok) {
+        gone.current = false;
         say(errorMessage(outcome.code));
         return;
       }
       say(`Moved ${entry.name} to ${formatShortDay(date)}.`);
       refresh();
     } catch (e) {
-      failed(e);
+      gone.current = false;
+      failed(e, `move ${entry.name}`);
     }
   }
 
   async function remove() {
+    gone.current = true;
     try {
       await deleteClientWorkout(entry.id);
       say(`Deleted ${entry.name}.`);
       refresh();
     } catch (e) {
-      failed(e);
+      gone.current = false;
+      failed(e, `delete ${entry.name}`);
     }
   }
 
@@ -88,7 +131,10 @@ export function WorkoutActionsMenu({
     const saved = (s: { id: string }) => say('Saved to Library', { href: `/workouts/${s.id}`, label: 'Open' });
     try {
       const outcome = await saveToLibrary({ workoutId: entry.id });
-      if (outcome.ok) saved(outcome);
+      if (outcome.ok) {
+        saved(outcome);
+        setInLibrary(true);
+      }
       else if (outcome.code === 'library_name_taken' && outcome.suggestion) {
         setReturnFocus(true);
         setNaming(outcome.suggestion);
@@ -110,18 +156,19 @@ export function WorkoutActionsMenu({
           resultsHref={`${logHref}?edit=1`}
           onCopy={opening(() => setCopying(true))}
           onSaveToLibrary={() => void toLibrary()}
+          inLibrary={inLibrary}
           onDelete={opening(() => setDeleting(true))}
         />
       ) : (
         <ItemMenu
           item={entry}
           buttonId={buttonId}
-          sessionHref={entry.date <= today ? `/clients/${clientId}/log/${entry.id}` : undefined}
           editHref={`/clients/${clientId}/workouts/${entry.id}`}
           onMove={opening(() => setMoving(true))}
           {...(entry.date >= today ? {} : { moveLabel: 'Move to another day' })}
           onCopy={opening(() => setCopying(true))}
           onSaveToLibrary={() => void toLibrary()}
+          inLibrary={inLibrary}
           onDelete={opening(() => setDeleting(true))}
         />
       )}
@@ -131,6 +178,7 @@ export function WorkoutActionsMenu({
           entry={entry}
           clientName={clientName}
           today={today}
+          dayWorkouts={dayWorkouts}
           onMove={(date) => {
             setMoving(false);
             void move(date);

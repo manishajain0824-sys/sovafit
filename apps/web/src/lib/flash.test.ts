@@ -11,9 +11,11 @@ describe('flash message', () => {
 
   it('is taken once', () => {
     vi.stubGlobal('window', { sessionStorage: memoryStorage() });
-    setFlash('Saved Legs.');
-    expect(takeFlash()).toBe('Saved Legs.');
-    expect(takeFlash()).toBeNull();
+    setFlash('client-a', 'Saved Legs.');
+    // Another client's page never takes it.
+    expect(takeFlash('client-b')).toBeNull();
+    expect(takeFlash('client-a')).toBe('Saved Legs.');
+    expect(takeFlash('client-a')).toBeNull();
   });
 
   it('blocked storage means no message, never an error', () => {
@@ -27,7 +29,7 @@ describe('flash message', () => {
       removeItem: () => undefined,
     };
     vi.stubGlobal('window', { sessionStorage: blocked });
-    expect(() => setFlash('Saved Legs.')).not.toThrow();
-    expect(takeFlash()).toBeNull();
+    expect(() => setFlash('client-a', 'Saved Legs.')).not.toThrow();
+    expect(takeFlash('client-a')).toBeNull();
   });
 });

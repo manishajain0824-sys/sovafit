@@ -126,6 +126,8 @@ type Props = {
    * so); on iPad and desktop Save stays on the page (as in the Library) and then turns into Done.
    */
   doneHref?: string;
+  /** Whose page `doneHref` is (a client's id): its "Saved …" message is left for that client's page only. */
+  doneScope?: string;
 };
 
 type Picker =
@@ -237,6 +239,7 @@ export function WorkoutBuilder({
   reminder,
   pageTitle = false,
   doneHref,
+  doneScope = '',
 }: Props) {
   const router = useRouter();
   // One rep count per set: an older range (10–12) shows, and saves, as its top number. Not an unsaved change by itself.
@@ -385,7 +388,7 @@ export function WorkoutBuilder({
   /** Back to `doneHref` (the client's Training tab): the guard's history entry off first; `message` shows there. */
   function leave(message: string | null) {
     if (!doneHref) return;
-    if (message) setFlash(message);
+    if (message) setFlash(doneScope, message);
     void guard.release().then(() => backOrReplace(router, doneHref));
   }
 
@@ -499,8 +502,11 @@ export function WorkoutBuilder({
       setSavedAt(at);
       if (onSaved) onSaved(outcome.id);
       else if (doneHref && leaveAfterSave.current) {
-        // The phone's Save, saved (and nothing typed while it saved): back to the client's Training tab, which says so.
-        if (latestDoc.current === snapshot || JSON.stringify(latestDoc.current) === JSON.stringify(data)) leave(`Saved ${data.name}.`);
+        // The phone's Save, saved: back to the client's Training tab, which says so. Not when it filled blank sets (the
+        // "Filled N sets · Undo" toast stays here, and the button says Done), with an Undo waiting for this save, or
+        // when the coach typed while it saved.
+        const typed = latestDoc.current !== snapshot && JSON.stringify(latestDoc.current) !== JSON.stringify(data);
+        if (filled === 0 && queuedUndo.current === null && !typed) leave(`Saved ${data.name}.`);
       } else if (mode === 'library' && isNew) {
         lastNewSave = { id: outcome.id, at };
         // Saved, so nothing to guard: take the guard's history entry off first, then swap the address.

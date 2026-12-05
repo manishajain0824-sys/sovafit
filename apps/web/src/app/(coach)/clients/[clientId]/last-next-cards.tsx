@@ -58,7 +58,7 @@ function CardHead({ label, menu }: { label: string; menu: ReactNode }) {
   return (
     <header className={styles.lastNextHead}>
       <h3 className={styles.lastNextLabel}>{label}</h3>
-      {menu ? <span className={styles.lastNextMenu}>{menu}</span> : null}
+      {menu ? <div className={styles.lastNextMenu}>{menu}</div> : null}
     </header>
   );
 }

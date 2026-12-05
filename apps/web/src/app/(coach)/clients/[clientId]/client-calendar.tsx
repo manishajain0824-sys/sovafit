@@ -268,20 +268,29 @@ export function ClientCalendar({
 
   // A message left by the page the coach came back from ("Saved Legs." after a workout's Save).
   useEffect(() => {
-    const flash = takeFlash();
+    const flash = takeFlash(client.id);
     // Shown once the page is in the browser (sessionStorage); a toast like any other.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (flash) say(flash);
-  }, []);
+  }, [client.id]);
 
   // A Last/Next card's ⋯ menu opened the dialog: focus goes back to that ⋯ once the dialog is gone (after the dialog's
-  // own focus step, which looks for the calendar's card).
+  // own focus step, which looks for the calendar's card). When the workout has left the card (deleted, or moved past
+  // another one), focus goes to the cards' first ⋯ (the new Last/Next workout), else to "+ Add workout".
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null;
   useEffect(() => {
     if (dialogOpen || returnTo === null) return;
     const id = returnTo;
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
+    requestAnimationFrame(() => {
+      const shown = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0;
+      const target = [
+        document.getElementById(id),
+        document.querySelector('[id^="last-next-menu-"]'),
+        ...document.querySelectorAll('[data-add-workout]'),
+      ].find(shown);
+      target?.focus();
+    });
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setReturnTo(null);
   }, [dialogOpen, returnTo]);
@@ -621,11 +630,11 @@ export function ClientCalendar({
             </Button>
             {addVariant === 'split' ? (
               <>
-                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
-                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
+                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
+                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
               </>
             ) : (
-              <Button variant={addVariant} onClick={() => setAdding(true)}>+ Add workout</Button>
+              <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
             )}
           </div>
         )}

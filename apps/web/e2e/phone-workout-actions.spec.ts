@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { addDays, browserToday, demoWorkspace, freshClient, unique } from './assign-helpers';
+import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
 import { moveButton, seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
 
 // Head coach, 5 Dec: on a phone the Training tab's Last/Next workout cards and the Overview's Today card had only
@@ -81,6 +81,8 @@ test('the Next workout card ⋯: the calendar options, Move to… moves it (save
   await page.getByRole('alertdialog', { name: `Delete ${s.nextName}?` }).getByRole('button', { name: 'Delete workout' }).click();
   await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', s.nextId)).data?.length).toBe(0);
   await expect(cards(page).getByText('Nothing planned')).toBeVisible();
+  // Its ⋯ is gone with it: focus goes to the other card's ⋯, never to the page.
+  await expect(cards(page).getByRole('button', { name: `Options for ${s.lastName}` })).toBeFocused();
   // The done one on the Last card is untouched.
   expect(await scheduledOn(s.lastId)).toBe(addDays(s.today, -1));
 });
@@ -116,7 +118,7 @@ test('the phone calendar (Show calendar) cards keep their ⋯ menu', async ({ pa
   ]);
 });
 
-test('the Overview Today card ⋯: the calendar options; Edit opens the workout; Delete deletes it (saved)', async ({ page }) => {
+test('the Overview Today card ⋯: the calendar options (no second Log session); Edit opens the workout; Delete deletes it (saved)', async ({ page }) => {
   test.slow();
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}`);
@@ -125,7 +127,8 @@ test('the Overview Today card ⋯: the calendar options; Edit opens the workout;
   const button = todayCard.getByRole('button', { name: `Options for ${s.nextName}` });
   await button.click();
   const menu = page.getByRole('menu', { name: `Options for ${s.nextName}` });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
+  // The card's own copper button is Log session: the menu doesn't repeat it.
+  await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', `/clients/${s.clientId}/workouts/${s.nextId}`);
 
   // Cancel goes back to the ⋯ (keyboard users keep their place).
@@ -142,6 +145,8 @@ test('the Overview Today card ⋯: the calendar options; Edit opens the workout;
   await expect(page.getByText(`Deleted ${s.nextName}.`)).toBeVisible();
   await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', s.nextId)).data?.length).toBe(0);
   await expect(todayCard).toHaveAttribute('data-today', 'nothing');
+  // Focus lands on what replaced it ("+ Add workout"), not on the page.
+  await expect(todayCard.getByRole('link', { name: '+ Add workout' })).toBeFocused();
 });
 
 test('a client workout page: Done goes back to Training; a change shows Save at the end, which saves and goes back', async ({ page }) => {
@@ -193,4 +198,72 @@ test("a client's New workout sheet has Save at the end of its bottom bar too", a
   const bottom = (await saves.last().boundingBox())!;
   expect(bottom.y).toBeGreaterThan(top.y + 100);
   await expect(sheet.getByRole('button', { name: '+ Exercise' }).last()).toBeVisible();
+});
+
+test('the Today card ⋯ shows "In Library" (greyed) for a copy that is still exactly a library workout', async ({ page }) => {
+  await signInAsCoach(page);
+  const tag = unique().slice(-7);
+  const clientId = await freshClient(admin, workspaceId, 'Luis', `Library${tag}`);
+  created.push(clientId);
+  const name = `Library legs ${tag}`;
+  libraryNames.push(name);
+  await seedLibraryWorkout(admin, workspaceId, name);
+  // Added from the Library for today: an untouched copy.
+  await page.goto(`/clients/${clientId}/training`);
+  await page.getByRole('button', { name: '+ Add workout' }).first().click();
+  await page.getByRole('dialog', { name: 'Add a workout' }).getByRole('button', { name }).first().click();
+  await expect(page.getByText(new RegExp(`^Added ${name} to`))).toBeVisible();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('client_id', clientId).eq('name', name)).data?.length).toBe(1);
+  await page.goto(`/clients/${clientId}`);
+  const todayCard = page.getByRole('region', { name: 'Today', exact: true });
+  await todayCard.getByRole('button', { name: `Options for ${name}` }).click();
+  const item = page.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem', { name: /In Library/ });
+  await expect(item).toBeVisible();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+});
+
+/** Blanks set 2 of the workout's first exercise, so a save fills it from set 1 ("Filled 1 empty set …"). */
+async function blankSecondSet(workoutId: string) {
+  const ex = await admin.from('workout_exercises').select('id').eq('workout_id', workoutId).order('position').limit(1).single();
+  if (ex.error) throw ex.error;
+  const up = await admin.from('workout_sets').update({ target_reps_min: null, target_reps_max: null, target_weight_kg: null }).eq('workout_exercise_id', ex.data.id).eq('position', 1);
+  if (up.error) throw up.error;
+}
+
+test("the phone's Save stays on the page when it filled blank sets: the fill toast keeps its Undo, and the button says Done", async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await blankSecondSet(s.nextId);
+  await page.goto(`/clients/${s.clientId}/workouts/${s.nextId}`);
+  await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
+  await page.getByLabel('Workout name').fill(`${s.nextName} v2`);
+  const bar = page.getByRole('group', { name: 'Workout actions' });
+  await bar.getByRole('button', { name: 'Save workout' }).click();
+  await expect(page.getByText(/^Filled 1 empty set/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  // Saved, and still here.
+  await expect.poll(async () => (await admin.from('workouts').select('name').eq('id', s.nextId).single()).data?.name).toBe(`${s.nextName} v2`);
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
+  await expect(bar.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+  // Undo puts the blank back (unsaved again): the button says Save.
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(bar.getByRole('button', { name: 'Save workout' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
+});
+
+test("a failed save keeps the coach on the page with the change, and says so", async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/workouts/${s.nextId}`);
+  await page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
+  await page.getByLabel('Workout name').fill(`${s.nextName} v2`);
+  // The save request never gets an answer (offline).
+  await page.route(`**/clients/${s.clientId}/workouts/${s.nextId}`, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  const bar = page.getByRole('group', { name: 'Workout actions' });
+  await bar.getByRole('button', { name: 'Save workout' }).click();
+  await expect(bar.getByRole('button', { name: /^Retry/ })).toBeVisible();
+  await expect(page.getByText('Not saved')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
+  await expect(page.getByLabel('Workout name')).toHaveValue(`${s.nextName} v2`);
+  expect((await admin.from('workouts').select('name').eq('id', s.nextId).single()).data?.name).toBe(s.nextName);
 });
