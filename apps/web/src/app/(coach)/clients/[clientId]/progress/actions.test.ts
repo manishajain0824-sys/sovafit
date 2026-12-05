@@ -9,7 +9,7 @@ vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.re
 vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 vi.mock('../metrics/actions', () => ({ addCustomMetric: (input: unknown) => addCustomMetric(input) }));
 
-import { addCustomMeasure } from './actions';
+import { addCustomMeasure, saveScanFields } from './actions';
 
 const CLIENT = '00000000-0000-4000-8000-000000000002';
 const KEY = 'custom:00000000-0000-4000-8000-0000000000aa';
@@ -34,5 +34,14 @@ describe('addCustomMeasure', () => {
   it('passes a refusal on (a name taken for this client or all clients)', async () => {
     addCustomMetric.mockResolvedValue({ ok: false, code: 'measure_name_taken_scope' });
     expect(await addCustomMeasure({ name: 'Neck', unitLabel: '', min: 10, max: 30, clientId: CLIENT, scope: 'client' })).toEqual({ ok: false, code: 'measure_name_taken_scope' });
+  });
+});
+
+describe('saveScanFields', () => {
+  it('refuses an empty choice or keys that are not InBody sheet fields before writing anything', async () => {
+    expect(await saveScanFields([])).toMatchObject({ ok: false, code: 'scan_invalid' });
+    expect(await saveScanFields(['weight_kg', 'custom:00000000-0000-4000-8000-0000000000aa'])).toMatchObject({ ok: false, code: 'scan_invalid' });
+    expect(await saveScanFields(['shoe_size'])).toMatchObject({ ok: false, code: 'scan_invalid' });
+    expect(await saveScanFields('weight_kg' as unknown as string[])).toMatchObject({ ok: false, code: 'scan_invalid' });
   });
 });
