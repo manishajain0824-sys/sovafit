@@ -64,6 +64,16 @@ export function themeChrome(appearance: Appearance, refresh = false, darkRefresh
 }
 
 /**
+ * The coach pages' viewport (app/(coach)/layout.tsx and app/(coach-shell)/layout.tsx; Next.js merges it into the root
+ * layout's chrome colours): `viewport-fit=cover`. Without it iOS reports every env(safe-area-inset-*) as 0, yet a
+ * home-screen web app on iPad draws the page under its status bar, so the coach sidebar's logo and the page header sat
+ * under the clock. With it the insets are real and the coach frame pads by them (app/(coach)/coach.module.css). Coach
+ * pages only: the public pages (site, legal, sign-in) don't pad for a notch, and without `cover` Safari keeps them clear
+ * of it on an iPhone held sideways. The prebuilt shell pages worker.ts serves come from (coach-shell), so they have it.
+ */
+export const COACH_VIEWPORT = { viewportFit: 'cover' } as const;
+
+/**
  * Switches this browser to an appearance at once: the page's `data-theme`, the cookie the server reads on the next
  * page, and the browser bar colour (`<meta name="theme-color">`), rebuilt for the choice: one colour for Light or
  * Dark, a light and a dark one (by media query) for Match my device.

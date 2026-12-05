@@ -33,30 +33,25 @@
   text-align: center;
 }
 
-/* Each bell shows at its own size only: sidebar (desktop), rail (iPad), page header (iPhone). */
+/* Each bell shows at its own size only: sidebar (desktop), page header (iPad and iPhone). On iPad a page that shows no
+   header bell of its own (a detail page, a form) gets the rail's, on its own row under the owl: bell.tsx renders it only
+   then, so there is exactly one bell on every page. */
 .sidebar { position: absolute; top: 0; right: 0; }
-.rail, .phone { display: none; }
+.phone, .rail { display: none; }
 @media (max-width: 1199.98px) {
   .sidebar { display: none; }
-  .rail { display: inline-grid; }
-}
-/* On the iPad rail the bell sits beside the owl near the rail's edge: keep the count inside the rail (it scrolls, so
-   anything past its edge is clipped). */
-@media (min-width: 600px) and (max-width: 1199.98px) {
-  .rail .badge { right: -2px; }
-}
-@media (max-width: 599.98px) {
-  .rail { display: none; }
   .phone { display: inline-grid; }
 }
-/* The redesigned Home (internal accounts first): iPad and desktop have the bell in the page header beside Messages, so
-   the menu's own bell steps aside while that page is open (one bell on screen). */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .rail { display: inline-grid; }
+}
+/* The redesigned Home (internal accounts first): desktop has the bell in the page header beside Messages, so the
+   menu's own bell steps aside while that page is open (one bell on screen). */
 .pageHeaderBell { display: inline-grid; }
 @media (max-width: 599.98px) {
   .pageHeaderBell { display: none; }
 }
-:global(body:has([data-home-v2])) .sidebar,
-:global(body:has([data-home-v2])) .rail { display: none; }
+:global(body:has([data-home-v2])) .sidebar { display: none; }
 
 /* The panel: beside the menu on iPad and desktop (no dimming), a bottom sheet on an iPhone. */
 .panel {

@@ -3,7 +3,7 @@
   position: fixed;
   z-index: 30;
   left: 50%;
-  bottom: calc(var(--ct-space-4) + var(--coach-menu-room, 0px) + env(safe-area-inset-bottom));
+  bottom: calc(var(--ct-space-4) + max(var(--coach-menu-room, 0px), env(safe-area-inset-bottom)));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 2 * var(--ct-space-4));

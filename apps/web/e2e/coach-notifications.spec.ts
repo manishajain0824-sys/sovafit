@@ -177,11 +177,11 @@ test("an Apple Health import or the coach's own value adds nothing", async ({ pa
 });
 
 // One test per size (each signs in once): looping all three in one test ran past the 30 s limit on CI. The phone has
-// one bell per main page header, so it checks every main page; on iPad and desktop the bell is in the shared menu, so
-// Home and Clients are enough there.
+// one bell per main page header, so it checks every main page; so does the iPad (its rail has no bell: it crowded the
+// owl); on desktop the bell is in the shared menu, so Home and Clients are enough there.
 const SIZES = [
   { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, paths: ['/home', '/clients', '/messages', '/workouts'] },
-  { name: 'iPad rail', viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true, paths: ['/home', '/clients'] },
+  { name: 'iPad rail', viewport: { width: 820, height: 1180 }, isMobile: false, hasTouch: true, paths: ['/home', '/clients', '/messages', '/workouts'] },
   { name: 'desktop', viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, paths: ['/home', '/clients'] },
 ] as const;
 

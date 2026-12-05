@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { PageHeader } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { requireCoach } from '@/lib/auth';
 import { loadInPersonGroups } from '../data';
 import { AssessmentsTop } from '../top';
@@ -16,7 +17,8 @@ export default async function InPersonPage({ searchParams }: { searchParams: Pro
   const [people, choices] = await Promise.all([loadInPersonGroups(), loadAddToClientChoices()]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Assessments" />
+      {/* iPhone and iPad: the bell, as on every Assessments tab (desktop has it in the menu). */}
+      <PageHeader title="Assessments" action={<NotificationBell placement="phone" />} />
       <AssessmentsTop current="in-person" />
       <InPersonTab people={people} clients={choices.clients} openFor={typeof add === 'string' ? add : null} />
     </div>
