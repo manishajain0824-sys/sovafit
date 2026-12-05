@@ -36,6 +36,7 @@ select is(
     'client_goals(client_id)>auth.users:c',
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
+    'client_metric_prefs(client_id)>auth.users:c', 'client_metric_prefs(updated_by)>auth.users:n',
     'client_notes(client_id)>auth.users:c', 'client_notes(created_by)>auth.users:n',
     'client_settings(user_id)>auth.users:c',
     'client_stats(client_id)>auth.users:c',
@@ -222,6 +223,9 @@ from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
+insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
+  (:'ws', :'kay', '{}', :'vic');
 -- Vic's own custom metric (client-made, one-client), and a coach's all-client metric whose creator column holds Vic.
 insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
 values (:'ws', :'vic', 'Vic hips', 1, 300, 'client', :'vic'), (:'ws', null, 'Shared hips', 1, 300, 'coach', :'vic');
