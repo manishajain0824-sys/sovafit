@@ -3204,6 +3204,39 @@ export type Database = {
           },
         ]
       }
+      health_checks: {
+        Row: {
+          baseline: number | null
+          check_key: string
+          detail: Json
+          id: number
+          manual: boolean
+          run_at: string
+          status: string
+          value: number | null
+        }
+        Insert: {
+          baseline?: number | null
+          check_key: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at: string
+          status: string
+          value?: number | null
+        }
+        Update: {
+          baseline?: number | null
+          check_key?: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at?: string
+          status?: string
+          value?: number | null
+        }
+        Relationships: []
+      }
       live_sync_tombstones: {
         Row: {
           assignment_id: string
@@ -5282,6 +5315,7 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_health_latest: { Args: never; Returns: Json }
       admin_invite_log: {
         Args: { p_limit?: number; p_user_id?: string }
         Returns: {
@@ -5348,10 +5382,8 @@ export type Database = {
           user_id: string
         }[]
       }
-      admin_health_latest: { Args: never; Returns: Json }
       admin_overview: { Args: never; Returns: Json }
       admin_owner_overview: { Args: { p_show_test?: boolean }; Returns: Json }
-      admin_run_health_check: { Args: never; Returns: Json }
       admin_people: {
         Args: never
         Returns: {
@@ -5389,6 +5421,7 @@ export type Database = {
         Args: { p_admin_id: string; p_details: Json; p_user_id: string }
         Returns: Json
       }
+      admin_run_health_check: { Args: never; Returns: Json }
       admin_send_test_push: { Args: { p_user_id: string }; Returns: string }
       admin_set_admin: {
         Args: {
