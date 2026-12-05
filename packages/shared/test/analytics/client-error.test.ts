@@ -232,9 +232,27 @@ describe('area reports carry no message text (allowlist only)', () => {
     expect(props?.fingerprint).toMatch(/^[0-9a-f]{12}$/);
   });
 
-  it('crashes carry no kind, code or fingerprint', () => {
-    const props = buildClientErrorProps({ error: new Error('Luca Rossi'), where: 'app:fatal' });
+  it('website crashes carry no kind, code or fingerprint', () => {
+    const props = buildClientErrorProps({ error: new Error('Luca Rossi'), where: 'page:rejection' });
     expect(Object.keys(props ?? {}).sort()).toEqual(['$exception_list', 'code', 'error_source', 'where']);
+  });
+
+  it('phone crashes carry kind, code, status and fingerprint (never the message, never extra)', () => {
+    // An unhandled "Error" on /community (5 Dec) said nothing about what failed: these name it without any text.
+    for (const where of ['app:global', 'app:fatal', 'app:rejection', 'app:boundary'] as const) {
+      const error = Object.assign(new Error('Luca Rossi could not load'), { code: 'PGRST301', status: 401 });
+      const props = buildClientErrorProps({ error, where, extra: { step: 'feed' } });
+      expect(props?.error_kind, where).toBe('unknown');
+      expect(props?.error_code, where).toBe('PGRST301');
+      expect(props?.http_status, where).toBe(401);
+      expect(props?.fingerprint, where).toMatch(/^[0-9a-f]{12}$/);
+      expect(props?.extra, where).toBeUndefined();
+      expect(JSON.stringify(props), where).not.toMatch(/Luca/);
+      const out = sanitizeClientErrorProps({ ...props, extra: { step: 'feed' } });
+      expect(out?.fingerprint, where).toBe(props?.fingerprint);
+      expect(out?.error_code, where).toBe('PGRST301');
+      expect(out?.extra, where).toBeUndefined();
+    }
   });
 
   it('the error class is letters only', () => {
