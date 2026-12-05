@@ -19,14 +19,26 @@ interface OpenTask {
  * Measures how hard each task is: taps, back presses, screens, errors and time from start to finish.
  * Pure (no SDK); the apps feed it taps, back presses, screen changes and app background/foreground.
  */
+export interface TaskTrackerOptions {
+  /**
+   * Tasks a long background does not end: they have their own finish and give-up (a workout is saved on the phone,
+   * so a long rest or a phone call mid-workout is not giving up).
+   */
+  keepThroughBackground?: readonly TaskName[];
+}
+
 export class TaskTracker {
   private open = new Map<TaskName, OpenTask>();
   private backgroundedAt: number | null = null;
+  private readonly keep: ReadonlySet<TaskName>;
 
   constructor(
     private readonly emit: Emit,
     private readonly now: () => number = Date.now,
-  ) {}
+    options: TaskTrackerOptions = {},
+  ) {
+    this.keep = new Set(options.keepThroughBackground ?? []);
+  }
 
   start(task: TaskName, variant?: string): void {
     if (this.open.has(task)) return;
@@ -97,7 +109,7 @@ export class TaskTracker {
     const since = this.backgroundedAt;
     this.backgroundedAt = null;
     if (since === null || this.now() - since <= ABANDON_AFTER_MS) return;
-    for (const task of [...this.open.keys()]) this.abandon(task);
+    for (const task of [...this.open.keys()]) if (!this.keep.has(task)) this.abandon(task);
   }
 
   /** Drops open tasks without reporting them (sign-out). */

@@ -192,9 +192,27 @@ function scrubExtra(extra: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** `app:push` etc.: reports from a named area (they may carry a scrubbed message); crashes never do. */
+/**
+ * A crash's fingerprint: 12 hex of the SHA-256 of its error class and its top in-app stack frame (file and function,
+ * no line or column), so equal crashes group across builds and messages. Nothing in it comes from the message.
+ */
+function crashFingerprint(type: string, frames: ClientErrorFrame[]): string {
+  const top = [...frames].reverse().find((f) => f.in_app);
+  return sha256Hex(top ? `${type}|${top.filename}|${top.function}` : type).slice(0, 12);
+}
+
+/** `app:push` etc.: reports from a named area; only these carry `extra` (small caller-given facts). */
 function isAreaWhere(where: string): boolean {
   return where.startsWith('app:') && !['app:global', 'app:fatal', 'app:rejection', 'app:boundary'].includes(where);
+}
+
+/**
+ * Every phone report (areas and crashes) carries the allowlisted classification: fixed kind, pattern-checked code and
+ * HTTP status, and the message fingerprint (a hash). Never the message. An unhandled "Error" on Community (5 Dec 2026)
+ * said nothing about what failed without them. Website crashes stay as they were.
+ */
+function isClassifiedWhere(where: string): boolean {
+  return where.startsWith('app:');
 }
 
 function errorType(error: unknown): string {
@@ -348,12 +366,17 @@ export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps
   };
   const screen = safeScreen(input.screen);
   if (screen) props.screen = screen;
-  if (isAreaWhere(input.where)) {
+  if (isClassifiedWhere(input.where)) {
     const c = classifyError(input.error);
     props.error_kind = c.kind;
     if (c.errorCode) props.error_code = c.errorCode;
     if (c.httpStatus) props.http_status = c.httpStatus;
-    if (c.fingerprint) props.fingerprint = c.fingerprint;
+    // Crashes can be any error, and some messages hold a name (a workout's, a person's): their fingerprint never reads
+    // the message. Area reports are curated failures and keep the message-based one.
+    const fingerprint = isAreaWhere(input.where) ? c.fingerprint : crashFingerprint(exception.type, frames);
+    if (fingerprint) props.fingerprint = fingerprint;
+  }
+  if (isAreaWhere(input.where)) {
     const extra = scrubExtra(input.extra);
     if (extra) props.extra = extra;
   }
@@ -409,12 +432,14 @@ export function sanitizeClientErrorProps(props: Record<string, unknown>): Record
   };
   const screen = safeScreen(props.screen);
   if (screen) out.screen = screen;
-  if (isAreaWhere(where)) {
+  if (isClassifiedWhere(where)) {
     out.error_kind = (ERROR_KINDS as readonly unknown[]).includes(props.error_kind) ? props.error_kind : 'unknown';
     if (typeof props.error_code === 'string' && CODE_PATTERN.test(props.error_code)) out.error_code = props.error_code;
     const http = props.http_status;
     if (typeof http === 'number' && Number.isInteger(http) && http >= 100 && http <= 599) out.http_status = http;
     if (typeof props.fingerprint === 'string' && /^[0-9a-f]{12}$/.test(props.fingerprint)) out.fingerprint = props.fingerprint;
+  }
+  if (isAreaWhere(where)) {
     const extra = scrubExtra(props.extra);
     if (extra) out.extra = extra;
   }

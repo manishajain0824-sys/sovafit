@@ -10,6 +10,7 @@ import {
   type EventName,
   type OutgoingEvent,
 } from '@caltracker/shared';
+import { FindTodayGate } from './route-tasks';
 
 /**
  * The only door to PostHog in the phone app (ESLint blocks importing posthog-react-native anywhere else).
@@ -188,10 +189,18 @@ export function identifyPerson(person: AnalyticsPerson): void {
   }
 }
 
-const tracker = new TaskTracker((event, props) => track(event, props));
+// A workout has its own finish (and discard): a long rest or a call with the app in the background is not giving up.
+const tracker = new TaskTracker((event, props) => track(event, props), Date.now, { keepThroughBackground: ['log_workout'] });
 
 export function getTaskTracker(): TaskTracker {
   return tracker;
+}
+
+const findToday = new FindTodayGate(() => tracker.start('find_todays_workout'));
+
+/** When "find today's workout" starts: fed app opens (provider), screens (provider) and the workout state (active log). */
+export function getFindTodayGate(): FindTodayGate {
+  return findToday;
 }
 
 /** Sign-out: forget the person and drop any open tasks so the next user on this phone starts clean. */
