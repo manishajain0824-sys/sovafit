@@ -15,7 +15,7 @@ import styles from '../client-page.module.css';
  * The top of the client Overview: what is happening with this client today. A workout planned today (Log session), the
  * client training right now (Watch live, or Continue for the coach's own session), or nothing today (+ Add workout,
  * which opens the Add workout window on the Training tab). The rules are in lib/client-today.ts, shared with Home.
- * A planned workout has the calendar card's ⋯ menu top right (PO, 5 Dec): edit, move, copy, save or delete it here.
+ * A planned workout has the calendar card's ⋯ menu top right (PO, 5 Dec): edit, move, swap, copy, save or delete it here.
  */
 export function TodayCard({ data, today, coachId, clientName }: { data: ClientOverview; today: IsoDate; coachId: string; clientName: string }) {
   // The ⋯ menu's messages live here, so "Deleted Legs." stays once the card has nothing planned.
@@ -124,6 +124,9 @@ function TodayCardBody({
                   programName: programName ?? null,
                   logId: t.status.kind === 'done' ? t.status.logId : null,
                   date: t.workout.scheduledOn,
+                  // No Swap while it is being trained, or once the client did another workout instead.
+                  inProgress: t.status.kind === 'training',
+                  swapped: swapNote?.done === true,
                 }}
               />
             </div>
