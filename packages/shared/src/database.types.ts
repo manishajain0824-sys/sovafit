@@ -6253,6 +6253,10 @@ export type Database = {
           name: string
         }[]
       }
+      swap_client_workout: {
+        Args: { p_library_id: string; p_workout_id: string }
+        Returns: string
+      }
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
