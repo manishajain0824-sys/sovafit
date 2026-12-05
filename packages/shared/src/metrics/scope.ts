@@ -13,13 +13,13 @@ export function customMetricsForClient<T extends Pick<CustomMetricRecord, 'clien
 }
 
 /**
- * The small chip on a custom metric. The coach sees "Added by client" on one the client made and "<Name> only" on one
+ * The small chip on a custom metric. The coach sees "Added by <Name>" on one the client made ("Added by client" without a name) and "<Name> only" on one
  * they made for this client ("This client only" without a name); the client sees "Added by you" on their own.
  * Anything else has no chip.
  */
 export function metricScopeChip(def: AnyMetricDefinition, viewer: MetricEnteredBy, clientFirstName: string): string | null {
   if (!def.custom) return null;
-  if (def.createdBy === 'client') return viewer === 'coach' ? 'Added by client' : 'Added by you';
+  if (def.createdBy === 'client') return viewer === 'coach' ? `Added by ${clientFirstName.trim() || 'client'}` : 'Added by you';
   if (viewer === 'coach' && def.clientId) return `${clientFirstName.trim() || 'This client'} only`;
   return null;
 }
@@ -37,15 +37,16 @@ export const CLIENT_METRIC_RANGES: Record<CustomMetricKind, { min: number; max: 
   number: { min: 0, max: 100000 },
 };
 
-/** A metric a client adds in the app: name and kind (and a number's unit), with its kind's range and 1 decimal. */
+/** A metric a client adds in the app: name and kind (and a number's unit), with its kind's range and 1 decimal unless chosen (0-2). */
 export function validateClientMetric(input: {
   name: string;
   kind: CustomMetricKind;
   unitLabel?: string;
+  decimals?: number;
 }): { ok: true; value: CustomMetricInput } | { ok: false; code: ErrorCode } {
   const name = validateCustomMetricName(input.name);
   if (!name.ok) return name;
   if (!isCustomMetricKind(input.kind)) return { ok: false, code: 'measure_invalid' };
   const range = CLIENT_METRIC_RANGES[input.kind];
-  return validateCustomMetric({ name: name.value, kind: input.kind, unitLabel: input.unitLabel ?? '', ...range, decimals: 1 }, 'kg');
+  return validateCustomMetric({ name: name.value, kind: input.kind, unitLabel: input.unitLabel ?? '', ...range, decimals: input.decimals ?? 1 }, 'kg');
 }
