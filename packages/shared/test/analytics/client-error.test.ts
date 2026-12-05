@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ErrorRateLimiter,
   buildClientErrorProps,
+  ERROR_KINDS,
+  classifyError,
   clientErrorKey,
   parseStack,
   sanitizeClientErrorProps,
@@ -188,5 +190,99 @@ describe('ErrorRateLimiter', () => {
     const b = buildClientErrorProps({ error: chromeError(), where: 'page:boundary' })!;
     expect(clientErrorKey(a)).not.toBe(clientErrorKey(b));
     expect(clientErrorKey(a)).toBe(clientErrorKey(buildClientErrorProps({ error: chromeError(), where: 'page:global' })!));
+  });
+});
+
+const LEAKS: [string, RegExp][] = [
+  ['DETAIL: Key (name)=(Luca Rossi) already exists.', /Luca|Rossi|\(name\)|already exists/],
+  ['Failing row contains (1, Luca Rossi, 80).', /Luca|Rossi|Failing/],
+  ['name=Luca Rossi failed', /Luca|Rossi/],
+  ['File Luca Rossi photo not found', /Luca|Rossi/],
+  ['invalid input syntax for type uuid: "Luca Rossi"', /Luca|Rossi/],
+  ["invalid input syntax for type integer: 'my left knee hurts'", /knee/],
+  ['The file \u201CIMG_4821 Luca at gym.HEIC\u201D couldn\u2019t be opened.', /Luca|gym|IMG/],
+  ['ENOENT /var/mobile/Containers/Data/Application/AAA/Documents/Luca Rossi/photo.jpg', /Luca|Containers/],
+  ['Failed to register: token=abcd1234 sig=xyz bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc', /abcd1234|xyz|eyJ/],
+  ['Network request failed for https://abc.supabase.co/storage/v1/object/sign/photos/u/p.webp?token=eyJabc.def.ghi', /supabase|eyJ|photos/],
+  ['mail luca@example.com 0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b', /luca|example|0b6a8f7e/],
+];
+
+describe('area reports carry no message text (allowlist only)', () => {
+  const ALLOWED = ['$exception_list', 'error_source', 'code', 'where', 'screen', 'error_kind', 'error_code', 'http_status', 'fingerprint', 'extra', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version'];
+
+  for (const [msg, leak] of LEAKS) {
+    it(`nothing of this leaves: ${msg.slice(0, 45)}`, () => {
+      const err = Object.assign(new Error(msg), { code: '23505', status: 409 });
+      const props = buildClientErrorProps({ error: err, where: 'app:sync', screen: '/today', tags: { app_build: '21' }, extra: { step: 'save', who: 'Luca Rossi' } });
+      const sent = JSON.stringify(sanitizeClientErrorProps(props as never));
+      expect(sent).not.toMatch(leak);
+      expect(sent).not.toMatch(new RegExp(msg.slice(0, 12).replace(/[()=.]/g, '.')));
+      expect(Object.keys(props ?? {}).every((k) => ALLOWED.includes(k))).toBe(true);
+      expect(Object.keys(sanitizeClientErrorProps(props as never) ?? {}).every((k) => ALLOWED.includes(k))).toBe(true);
+      expect(props?.extra).toEqual({ step: 'save' });
+    });
+  }
+
+  it('an area report has exactly the allowlisted keys', () => {
+    const props = buildClientErrorProps({ error: Object.assign(new TypeError('boom'), { code: 'PGRST116', status: 404 }), where: 'app:push', screen: '/x', tags: { app_build: '1', app_version: '1.0', ota_update_id: 'a', ota_channel: 'p', ota_runtime_version: 'r', ios_version: '18' }, extra: { step: 'a' } });
+    expect(Object.keys(props ?? {}).sort()).toEqual([...ALLOWED].sort());
+    expect(props?.error_kind).toBe('unknown');
+    expect(props?.error_code).toBe('PGRST116');
+    expect(props?.http_status).toBe(404);
+    expect(props?.fingerprint).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('crashes carry no kind, code or fingerprint', () => {
+    const props = buildClientErrorProps({ error: new Error('Luca Rossi'), where: 'app:fatal' });
+    expect(Object.keys(props ?? {}).sort()).toEqual(['$exception_list', 'code', 'error_source', 'where']);
+  });
+
+  it('the error class is letters only', () => {
+    class Weird_Name1 extends Error {}
+    expect(buildClientErrorProps({ error: new Weird_Name1('x'), where: 'app:other' })?.$exception_list[0].type).toBe('Error');
+  });
+
+  it('smuggled fields are dropped or re-checked on the way out', () => {
+    const props = buildClientErrorProps({ error: new Error('x'), where: 'app:push' });
+    const out = sanitizeClientErrorProps({ ...props, detail: 'Luca', error_kind: 'Luca Rossi', error_code: 'Luca', http_status: 'x', fingerprint: 'Luca', message: 'Luca' });
+    expect(JSON.stringify(out)).not.toMatch(/Luca/);
+    expect(out?.error_kind).toBe('unknown');
+  });
+});
+
+describe('classifyError kinds', () => {
+  const kinds: [unknown, string][] = [
+    [new Error('no valid "aps-environment" entitlement string found for application'), 'aps_entitlement_missing'],
+    [new Error('Authorization not determined for type HKQuantityTypeIdentifierBodyMass'), 'health_not_authorized'],
+    [new Error('The operation couldn\u2019t be completed. (com.apple.healthkit error 5.) Authorization denied'), 'health_not_authorized'],
+    [new TypeError('Network request failed'), 'network'],
+    [new Error('The request timed out'), 'network'],
+    [Object.assign(new Error('The object exceeded the maximum allowed size'), { statusCode: '413' }), 'upload_too_large'],
+    [{ message: 'x', status: 413 }, 'upload_too_large'],
+    [new Error('JWT expired'), 'auth_expired'],
+    [new Error('Live Activities are disabled by the user'), 'live_activity_disabled'],
+    [new Error('Failed to download update'), 'ota_download_failed'],
+    [new Error('permission denied for table x: this token is tied to another device'), 'device_token_conflict'],
+    [new Error('something Luca Rossi did'), 'unknown'],
+    ['Network request failed', 'network'],
+    [undefined, 'unknown'],
+  ];
+  for (const [err, kind] of kinds) it(`${String((err as { message?: string })?.message ?? err)} -> ${kind}`, () => expect(classifyError(err).kind).toBe(kind));
+
+  it('every kind it returns is in ERROR_KINDS', () => {
+    for (const [err] of kinds) expect(ERROR_KINDS).toContain(classifyError(err).kind);
+  });
+
+  it('fingerprint groups equal errors whatever the digits or quoted text', () => {
+    const a = classifyError(new Error('invalid input syntax for type uuid: "Luca Rossi" at 12'));
+    const b = classifyError(new Error('invalid input syntax for type uuid: "Ana" at 99'));
+    expect(a.fingerprint).toBe(b.fingerprint);
+    expect(a.fingerprint).not.toBe(classifyError(new Error('other')).fingerprint);
+  });
+
+  it('codes are pattern-checked', () => {
+    expect(classifyError({ code: '22P02' }).errorCode).toBe('22P02');
+    expect(classifyError({ code: 'Luca Rossi' }).errorCode).toBeUndefined();
+    expect(classifyError({ code: 12 }).errorCode).toBe('12');
   });
 });

@@ -613,7 +613,10 @@ export {
 export type { LadderAward, LadderPick } from './awards/ladder';
 export {
   CARD_REFERENCE_WEIGHT_KG,
+  SEASON_NAMES,
   cardAnimalName,
+  earnedParts,
+  earnedSentence,
   cardReferenceKg,
   equivalenceParts,
   equivalenceText,
@@ -758,8 +761,35 @@ export {
 export type { ReportReason } from './community/schema';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
-export { canBlock, canDelete, canPin, canReport, initialsOf, memberName, postAge, sortFeed, withoutBlocked } from './community/feed';
-export type { FeedPostLike, Viewer } from './community/feed';
+export {
+  canBlock,
+  canDelete,
+  canEditComment,
+  canPin,
+  canReport,
+  checkCommentEdit,
+  commentTimeLabel,
+  initialsOf,
+  memberName,
+  postAge,
+  sortFeed,
+  withoutBlocked,
+} from './community/feed';
+export type { CommentEditCheck, FeedPostLike, Viewer } from './community/feed';
+export {
+  AVATAR_TINTS,
+  CLAMP_LINES,
+  MORE_LABEL,
+  REPLIES_SHOWN,
+  buildThreads,
+  clampLines,
+  countComments,
+  mentionRuns,
+  replyCountLabel,
+  seeMoreRepliesLabel,
+  tintIndex,
+} from './community/threads';
+export type { LaidOutLine, Thread, ThreadComment } from './community/threads';
 export {
   coachFilterLabel,
   commentCountLabel,

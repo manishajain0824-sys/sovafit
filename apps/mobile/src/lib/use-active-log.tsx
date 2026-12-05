@@ -54,6 +54,7 @@ import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
+import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
@@ -357,6 +358,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       // Lock-screen ✓s go in before any auto-finish the sync itself does (a background launch flushes at once).
       // (cleared from the queue by the card's bridge, which applies them again harmlessly first).
       beforeAutoFinish: (l) => withLockTicks(l),
+      onError: (e) => reportError('sync', e),
       onHeldByOther: (doc) => {
         if (!mine()) return;
         heldRef.current = doc.id;

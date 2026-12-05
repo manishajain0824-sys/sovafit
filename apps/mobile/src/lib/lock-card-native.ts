@@ -2,6 +2,7 @@
 // in tests, or on a build without the module it does nothing.
 import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { Platform } from 'react-native';
+import { reportError } from './error-reporting';
 
 type LockCardNative = {
   isSupported(): boolean;
@@ -40,12 +41,13 @@ export const lockCardNative = {
     try {
       await native.show(planJSON);
       return true;
-    } catch {
+    } catch (e) {
+      reportError('live-activity', e, { step: 'show' });
       return false;
     }
   },
   end: async (): Promise<void> => {
-    await native?.end().catch(() => undefined);
+    await native?.end().catch((e: unknown) => reportError('live-activity', e, { step: 'end' }));
   },
   /** The ✓ taps waiting to be applied, as Swift saved them (JSON). */
   pendingTicks: (): string => {

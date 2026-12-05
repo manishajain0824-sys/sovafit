@@ -285,8 +285,8 @@ export function MetricsScreenV2() {
         items={
           menu
             ? [
-                { label: 'Rename…', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
-                { label: 'Remove…', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
+                { label: 'Rename…', icon: 'pencil', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
+                { label: 'Remove…', icon: 'minus', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
               ]
             : []
         }

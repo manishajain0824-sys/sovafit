@@ -22,6 +22,7 @@ import { appleHealthAvailable, askAppleHealth, readAppleHealth } from './apple-h
 import { progressCachePrefix } from './device-cache-keys';
 import { deleteMyAppleHealthMetrics, syncAppleHealthMetrics } from './metrics-api';
 import { isNetworkFailure } from './network-failure';
+import { reportError } from './error-reporting';
 import { useSession } from './session';
 import { supabase } from './supabase';
 
@@ -91,6 +92,7 @@ export function syncAppleHealth(ids: Ids): Promise<AppleHealthState> {
         state = addRead(state, await readAppleHealth(metric, state.anchors[metric]));
       } catch (e) {
         console.warn(`[apple health] read ${metric}: ${e instanceof Error ? e.message : String(e)}`);
+        reportError('health', e, { metric });
       }
     }
     await save(ids, state);

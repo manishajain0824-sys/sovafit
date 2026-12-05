@@ -7,6 +7,8 @@ import { coachAccountOf, type CoachAccount } from './coach-account';
 import { claimedAfterFailure, claimedFromSaved, forgetsSavedClaim, sessionAfterLoad, type Claimed } from './claim-state';
 import { cacheClaim, parseStoredSession, readCachedClaim } from './launch-cache';
 import { readStoredSessionRaw, supabase } from './supabase';
+import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 
 type SessionState = {
   /**
@@ -86,6 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void cacheClaim(id, workspace);
     } catch (e) {
       const forget = forgetsSavedClaim(mode, e);
+      if (!isNetworkFailure(e)) reportError('auth', e, { step: `claim_${mode}` });
       // Only for now (no signal, an outage): the saved link is read here too, because an offline check can fail
       // before the launch's own read of it has finished, and it must still keep the client in.
       const saved = forget ? null : await readCachedClaim(id);

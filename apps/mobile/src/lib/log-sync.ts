@@ -58,6 +58,8 @@ export type LogSyncDeps = {
   onAdopt?: (doc: WorkoutLogDoc) => void;
   /** Called whenever status() changes (for the "Not synced yet" pill). Never after stop(). */
   onStatus?: (status: SyncStatus) => void;
+  /** A save failed for a reason other than the connection (reported to error tracking by the app). */
+  onError?: (e: unknown) => void;
   /**
    * The server's copy replaced the phone's (or a pending log was settled by it) and the phone had ticked sets
    * the server's copy lacks. `local` is the phone's copy, already kept with store.keepRejected.
@@ -386,6 +388,13 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     } catch (e) {
       console.warn(`[log-sync] save failed: ${e instanceof Error ? e.message : String(e)}`);
       if (isNetworkError(e)) networkFailures += 1;
+      else {
+        try {
+          deps.onError?.(e);
+        } catch {
+          // reporting never affects the upload
+        }
+      }
       scheduleRetry();
       return finish(networkFailures >= OFFLINE_AFTER_FAILURES ? 'offline' : 'pending');
     }
