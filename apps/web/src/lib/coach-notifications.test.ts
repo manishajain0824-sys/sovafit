@@ -99,7 +99,7 @@ describe('loadNotifications', () => {
   it('builds "Maya logged Hips 38.2 in" for a coach in lb', async () => {
     const items = await loadNotifications(db([line({ id: 'n1', metric_key: `custom:${HIPS}`, value: 97.03 })]), COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
     expect(items).toEqual([
-      { id: 'n1', clientId: MAYA, clientFirstName: 'Maya', initials: 'MR', line: 'Maya logged Hips 38.2 in', when: '2h ago', unread: true },
+      { id: 'n1', clientId: MAYA, clientFirstName: 'Maya', href: '/clients/client-maya/metrics', initials: 'MR', line: 'Maya logged Hips 38.2 in', when: '2h ago', unread: true },
     ]);
   });
 

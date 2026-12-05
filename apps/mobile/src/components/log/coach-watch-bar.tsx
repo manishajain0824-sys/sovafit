@@ -1,13 +1,13 @@
 // Watching the coach log (single active logger): a slim bar over the normal logging pages, which are read only
 // below it and follow the coach's saves live (coach-watch.ts). "Continue on my phone" appears here once the coach has
 // stopped (20 minutes without activity), as on the full banner.
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui';
 import { idleMinutes } from '@/lib/active-log-logic';
 import type { CoachLogging } from '@/lib/coach-logging';
-import { watchLine } from '@/lib/coach-watch';
+import { askBar } from '@/lib/coach-watch';
 import { contentMaxWidth, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -48,6 +48,25 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
   const { text, space } = useTheme();
   const idle = coach.lastActivityAt ? idleMinutes(coach.lastActivityAt, Date.now()) : 0;
 
+  // "Ask again" turns on by itself when the 2 minutes pass.
+  const [now, setNow] = useState(() => Date.now());
+  const askAgainAt = coach.askAgainAt;
+  useEffect(() => {
+    const left = askAgainAt - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => setNow(Date.now()), left + 50);
+    return () => clearTimeout(t);
+  }, [askAgainAt]);
+  const [askFailed, setAskFailed] = useState(false);
+  const view = askBar({
+    canReclaim: coach.canReclaim,
+    asked: coach.asked,
+    coolingMs: Math.max(0, askAgainAt - now),
+    coachFirst: coach.coachFirst,
+    live: coach.live,
+    failed: askFailed,
+  });
+
   // VoiceOver: say once that the workout became read only (the pages below no longer take changes).
   const said = useRef(false);
   useEffect(() => {
@@ -62,7 +81,7 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
       style={[styles.bar, { paddingTop: top + space[2], paddingBottom: space[2], paddingHorizontal: space[4] }]}
     >
       <View testID="coach-logging-banner" style={[styles.column, { gap: space[2] }]}>
-        {coach.canReclaim ? (
+        {view.mode === 'reclaim' ? (
           <>
             <Text style={[text('sectionHeading'), styles.ink]} accessibilityRole="header" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6}>
               Your coach stopped logging
@@ -71,18 +90,30 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
             <Button title="Continue on my phone" testID="coach-logging-reclaim" busy={coach.reclaiming} onPress={() => void coach.reclaim()} />
           </>
         ) : (
-          // One line (approved LT2 board); screen readers still hear the full sentence, and "Reconnecting…" when it
-          // changes (Android's live region; iOS reads it on focus).
-          <Text
-            testID="coach-watch-read-only"
-            style={[text('sectionHeading'), styles.ink]}
-            accessibilityRole="header"
-            accessibilityLabel={`${READ_ONLY_NOTE}${coach.live ? '' : ' Reconnecting…'}`}
-            accessibilityLiveRegion="polite"
-            maxFontSizeMultiplier={1.6}
-          >
-            {watchLine(coach.live)}
-          </Text>
+          <>
+            {/* One line (approved LT2 board); screen readers still hear the full sentence, and "Reconnecting…" when it
+                changes (Android's live region; iOS reads it on focus). Once the client asked, the line says so. */}
+            <Text
+              testID="coach-watch-read-only"
+              style={[text('sectionHeading'), styles.ink]}
+              accessibilityRole="header"
+              accessibilityLabel={view.mode === 'asked' ? `${view.line}. ${READ_ONLY_NOTE}` : `${READ_ONLY_NOTE}${coach.live ? '' : ' Reconnecting…'}`}
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={1.6}
+            >
+              {view.line}
+            </Text>
+            <Button
+              title={view.button}
+              testID="coach-ask-hand-back"
+              disabled={view.buttonDisabled}
+              busy={coach.asking}
+              onPress={() => {
+                setAskFailed(false);
+                void coach.ask().then((ok) => setAskFailed(!ok));
+              }}
+            />
+          </>
         )}
       </View>
     </View>

@@ -97,6 +97,7 @@ import {
   writeDraft,
 } from '@/lib/session-draft';
 import { handBackSession, loadSession, saveSession } from './actions';
+import { HandBackRequest } from './hand-back-request';
 import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
@@ -1146,6 +1147,14 @@ export function SessionLogger({
           {notice}
         </p>
       ) : null}
+      {/* The client asked, from their phone, to log it themselves (request_workout_hand_back). */}
+      <HandBackRequest
+        logId={log.id}
+        clientFirstName={client.firstName}
+        active={log.status === 'in_progress' && save.kind !== 'final'}
+        busy={handingBack}
+        onHandBack={() => void handBack()}
+      />
 
       <div ref={currentRef} className={styles.current} aria-label="Current exercise">
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}

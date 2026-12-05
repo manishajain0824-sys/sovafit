@@ -334,7 +334,18 @@ export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
 /* ---------- Single active logger (coach-logging.ts) ---------- */
 
 /** What workout_log_logger says about one of the client's logs. */
-export type LoggerState = { status: LogStatus; heldByOther: boolean; canReclaim: boolean; lastActivityAt: string };
+export type LoggerState = {
+  status: LogStatus;
+  heldByOther: boolean;
+  canReclaim: boolean;
+  lastActivityAt: string;
+  /** The coach holding it (first name), when a coach does. */
+  coachFirstName: string | null;
+  /** The client already asked the coach to hand it back (request_workout_hand_back). */
+  handBackAsked: boolean;
+  /** Seconds until the client may ask again (the server's clock, so a wrong phone clock can't matter); 0 = may ask. */
+  handBackWaitSeconds: number;
+};
 
 const LOG_STATUS_VALUES: readonly LogStatus[] = ['in_progress', 'completed', 'discarded'];
 
@@ -348,6 +359,9 @@ export function parseLoggerState(data: unknown): LoggerState | null {
     heldByOther: r.heldByOther,
     canReclaim: r.canReclaim === true,
     lastActivityAt: typeof r.lastActivityAt === 'string' ? r.lastActivityAt : '',
+    coachFirstName: typeof r.coachFirstName === 'string' && r.coachFirstName.trim() ? r.coachFirstName.trim() : null,
+    handBackAsked: r.handBackAsked === true,
+    handBackWaitSeconds: typeof r.handBackWaitSeconds === 'number' && r.handBackWaitSeconds > 0 ? Math.ceil(r.handBackWaitSeconds) : 0,
   };
 }
 

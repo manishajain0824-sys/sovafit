@@ -255,7 +255,7 @@ select tests.act_as(:'coach_a');
 select is(public.coach_save_workout_log(:'a1', tests.cs_doc(:'l4', :'w_a1b', 'in_progress', 1, true))->>'applied', 'true',
   'the coach starts A1''s second workout');
 select tests.act_as(:'a1');
-select is(public.workout_log_logger(:'l4') - 'lastActivityAt',
+select is(public.workout_log_logger(:'l4') - 'lastActivityAt' - 'coachFirstName' - 'handBackAsked' - 'handBackWaitSeconds',
   '{"status": "in_progress", "heldByOther": true, "canReclaim": false}'::jsonb,
   'the phone learns the coach holds it and cannot take it back yet');
 select is(tests.cs_error(format('select public.reclaim_workout_log(%L)', :'l4')), '55000 -',
@@ -283,7 +283,7 @@ select is(public.save_workout_log(tests.cs_doc(:'l4', :'w_a1b', 'in_progress', 7
   'an offline phone''s older copy is refused as stale, so it adopts the coach''s sets');
 select is(public.save_workout_log(tests.cs_doc(:'l4', :'w_a1b', 'in_progress', 1002, true))->>'applied', 'true',
   'the phone carries on from the server copy');
-select is(public.workout_log_logger(:'l4') - 'lastActivityAt',
+select is(public.workout_log_logger(:'l4') - 'lastActivityAt' - 'coachFirstName' - 'handBackAsked' - 'handBackWaitSeconds',
   '{"status": "in_progress", "heldByOther": false, "canReclaim": false}'::jsonb, 'the client holds it now');
 
 -- The coach takes it again and goes quiet for 30 minutes: the client may take it back.
