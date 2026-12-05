@@ -9,10 +9,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import {
   readAllPages,
+  toClientMetricPrefs,
   toMetricEntries,
   toMetricTileEntries,
   validateClientMetric,
   validateCustomMetricName,
+  type ClientMetricPrefs,
   type CustomMetricKind,
   type CustomMetricRecord,
   type IsoDate,
@@ -47,6 +49,8 @@ export const METRIC_ADD_FAILED = 'Could not add that metric. Check your connecti
 export const METRIC_INVALID = 'Enter a name of up to 40 characters, and a unit of up to 10.';
 export const METRIC_RENAME_FAILED = 'Could not rename that metric. Check your connection and try again.';
 export const METRIC_REMOVE_FAILED = 'Could not remove that metric. Check your connection and try again.';
+export const METRIC_PREFS_FAILED = 'Could not save your Metrics. Check your connection and try again.';
+export const METRIC_DELETE_METRIC_FAILED = 'Could not delete that metric. Check your connection and try again.';
 
 /** Adding or renaming a metric to a name the client (or every client) already has: metricNameTakenText says whose. */
 export class MetricNameTakenError extends Error {
@@ -131,13 +135,15 @@ export async function readCachedMetricsBundle(userId: string, workspaceId: strin
  * (archived ones too, so their history still reads), and the tile layout that applies to them. Saves a copy on the phone.
  */
 export async function fetchMyMetricsBundle(userId: string, workspaceId: string): Promise<MetricsBundle> {
-  const [rows, customs, layout] = await Promise.all([
+  const [rows, customs, layout, prefs] = await Promise.all([
     readMyMetricRows(userId, workspaceId),
     supabase.from('custom_metrics').select(CUSTOM_COLUMNS).eq('workspace_id', workspaceId).order('created_at'),
     supabase.rpc('my_metric_layout', { p_workspace: workspaceId }),
+    // The client's own order and hidden rows, and what the coach requires (RLS: their own row only).
+    supabase.from('client_metric_prefs').select('tile_order, hidden, required').eq('workspace_id', workspaceId).eq('client_id', userId).maybeSingle(),
   ]);
-  if (customs.error || layout.error) {
-    warn('load', (customs.error ?? layout.error)!);
+  if (customs.error || layout.error || prefs.error) {
+    warn('load', (customs.error ?? layout.error ?? prefs.error)!);
     throw new Error(METRICS_LOAD_FAILED);
   }
   const bundle: MetricsBundle = {
@@ -147,6 +153,7 @@ export async function fetchMyMetricsBundle(userId: string, workspaceId: string):
       return r ? [r] : [];
     }),
     layout: toMetricLayout(layout.data),
+    prefs: toClientMetricPrefs(prefs.data),
   };
   void AsyncStorage.setItem(bundleCacheKey(userId, workspaceId), serializeMetricsBundle(bundle)).catch(() => undefined);
   return bundle;
@@ -207,7 +214,7 @@ export async function deleteMyMetric(id: string): Promise<void> {
 export async function addMyMetric(
   workspaceId: string,
   userId: string,
-  input: { name: string; kind: CustomMetricKind; unitLabel?: string },
+  input: { name: string; kind: CustomMetricKind; unitLabel?: string; decimals?: number },
 ): Promise<{ id: string }> {
   const checked = validateClientMetric(input);
   if (!checked.ok) throw withCode(METRIC_INVALID, { code: checked.code, message: checked.code });
@@ -266,6 +273,29 @@ export async function removeMyMetric(id: string): Promise<void> {
     if (error) warn('remove', error);
     throw new Error(METRIC_REMOVE_FAILED);
   }
+}
+
+/**
+ * Saves the client's order and hidden rows (save_my_metric_prefs). The database drops a hide of a metric the coach
+ * requires; the answer is what was saved, with the coach's required set.
+ */
+export async function saveMyMetricPrefs(workspaceId: string, prefs: { order: string[]; hidden: string[] }): Promise<ClientMetricPrefs | null> {
+  const { data, error } = await supabase.rpc('save_my_metric_prefs', { p_workspace: workspaceId, p_order: prefs.order, p_hidden: prefs.hidden });
+  if (error) {
+    warn('prefs', error);
+    throw withCode(METRIC_PREFS_FAILED, error);
+  }
+  return toClientMetricPrefs(data);
+}
+
+/** Deletes one of the client's own metrics and all its entries (delete_my_metric). Returns how many entries went. */
+export async function deleteMyMetricForGood(id: string): Promise<number> {
+  const { data, error } = await supabase.rpc('delete_my_metric', { p_id: id });
+  if (error) {
+    warn('delete metric', error);
+    throw withCode(METRIC_DELETE_METRIC_FAILED, error);
+  }
+  return data;
 }
 
 /**
