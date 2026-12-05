@@ -6,14 +6,26 @@ import * as Application from 'expo-application';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { deviceSecret } from './device-secret';
+import { track } from './analytics/client';
+import { reportError } from './error-reporting';
 import { pushDataOf } from './push-logic';
 import { supabase } from './supabase';
 import { parseBuild } from './update-gate';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined';
 
-const warn = (what: string) => (e: unknown) =>
+const warn = (what: string) => (e: unknown) => {
   console.warn(`[push] ${what}: ${e instanceof Error ? e.message : String(e)}`);
+  reportError('push', e, { step: what });
+};
+
+/** push_status goes out once per app session (registration health by build). */
+let statusSent = false;
+function pushStatus(permission: PushPermission | 'unknown', registered: boolean): void {
+  if (statusSent) return;
+  statusSent = true;
+  track('push_status', { permission, registered, build: parseBuild(Application.nativeBuildVersion) ?? 0 });
+}
 
 /** The token registered in this app session, so Sign out can remove it without asking iOS again. */
 let currentToken: string | null = null;
@@ -84,12 +96,15 @@ async function register(token: string): Promise<void> {
 export async function registerDevice(): Promise<void> {
   if (Platform.OS !== 'ios') return;
   try {
-    if ((await osPermission()) !== 'granted') return;
+    const permission = await osPermission();
+    if (permission !== 'granted') return pushStatus(permission, false);
     // On iOS the device token is a hex string (typed any by expo-notifications).
     const data: unknown = (await Notifications.getDevicePushTokenAsync()).data;
     if (typeof data === 'string' && data) await register(data);
+    pushStatus(permission, currentToken !== null);
   } catch (e) {
     warn('register')(e);
+    pushStatus('granted', false);
   }
 }
 

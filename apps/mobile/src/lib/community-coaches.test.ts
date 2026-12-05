@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
 
 type Answer = { data: unknown; error: unknown };
 const { calls, answer } = vi.hoisted(() => {

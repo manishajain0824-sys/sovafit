@@ -9,6 +9,7 @@ export {
   clientErrorKey,
   parseStack,
   sanitizeClientErrorProps,
+  scrubErrorDetail,
   scrubFrameFile,
 } from './client-error';
 export { errorSummary } from './error-summary';

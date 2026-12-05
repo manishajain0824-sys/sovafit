@@ -21,11 +21,20 @@ export const CLIENT_ERROR_WHERE = [
   'app:fatal',
   'app:rejection',
   'app:boundary',
+  // A failure caught on a critical path (apps/mobile/src/lib/error-reporting.ts reportError): the area it happened in.
+  'app:push',
+  'app:health',
+  'app:sync',
+  'app:photo',
+  'app:auth',
+  'app:live-activity',
+  'app:ota',
+  'app:other',
 ] as const;
 export type ClientErrorWhere = (typeof CLIENT_ERROR_WHERE)[number];
 
 /** Build/runtime tags an error may carry (all short, pattern-checked strings). */
-export const CLIENT_ERROR_TAGS = ['app_env', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version'] as const;
+export const CLIENT_ERROR_TAGS = ['app_env', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version'] as const;
 export type ClientErrorTag = (typeof CLIENT_ERROR_TAGS)[number];
 
 export interface ClientErrorFrame {
@@ -50,6 +59,10 @@ export interface ClientErrorProps {
   code: 'client_error';
   where: ClientErrorWhere;
   screen?: string;
+  /** A scrubbed, shortened error message (areas only, see scrubErrorDetail). */
+  detail?: string;
+  /** A few small caller-given facts (e.g. permission: "denied"). */
+  extra?: Record<string, string>;
   [tag: string]: unknown;
 }
 
@@ -59,6 +72,10 @@ export interface ClientErrorInput {
   /** Route or screen name; scrubbed here again (ids, tokens, query strings removed). */
   screen?: string | undefined;
   tags?: Partial<Record<ClientErrorTag, string | null | undefined>> | undefined;
+  /** The error's message; scrubbed and shortened here. Only sent for `app:<area>` reports, never for crashes. */
+  detail?: string | undefined;
+  /** Small facts about the failure: up to 5 short keys with short values (scrubbed). Never content. */
+  extra?: Record<string, string | number | boolean | null | undefined> | undefined;
 }
 
 const TYPE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
@@ -69,6 +86,50 @@ const SCREEN_PATTERN = /^[A-Za-z0-9_./()[\]+-]{1,100}$/;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const MAX_FRAMES = 30;
 const EXTENSION = /^(chrome|moz|safari(-web)?)-extension:/;
+
+const DETAIL_MAX = 160;
+const EXTRA_KEY = /^[a-z][a-z0-9_]{0,23}$/;
+const EXTRA_MAX = 5;
+
+/**
+ * An error message made safe to send: first line only; emails, URLs (query strings included), JWTs, bearer tokens,
+ * ids (UUIDs), long hex strings (device tokens), long token-like runs and long numbers are replaced; cut to 160
+ * characters. A message can still hold a free-text name (nothing can catch that), so only area reports use it, and
+ * only from code paths whose messages come from the system or our own server, never from what a person typed.
+ */
+export function scrubErrorDetail(message: unknown): string {
+  if (typeof message !== 'string') return '';
+  const first = message.slice(0, 2000).split('\n')[0] ?? '';
+  return first
+    .replace(/[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/[^\s)'"]*/g, '[url]')
+    .replace(/eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*/g, '[token]')
+    .replace(/bearer\s+[\w.~+/=-]+/gi, 'bearer [token]')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    .replace(UUID, '[id]')
+    .replace(/\b[0-9a-f]{16,}\b/gi, '[token]')
+    .replace(/[A-Za-z0-9_\-+/=]{24,}/g, '[token]')
+    .replace(/\d{6,}/g, '[n]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, DETAIL_MAX);
+}
+
+function scrubExtra(extra: unknown): Record<string, string> | undefined {
+  if (!extra || typeof extra !== 'object') return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(extra as Record<string, unknown>)) {
+    if (Object.keys(out).length >= EXTRA_MAX) break;
+    if (!EXTRA_KEY.test(k)) continue;
+    if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') continue;
+    out[k] = scrubErrorDetail(String(v)).slice(0, 40);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** `app:push` etc.: reports from a named area (they may carry a scrubbed message); crashes never do. */
+function isAreaWhere(where: string): boolean {
+  return where.startsWith('app:') && !['app:global', 'app:fatal', 'app:rejection', 'app:boundary'].includes(where);
+}
 
 function errorType(error: unknown): string {
   try {
@@ -221,6 +282,12 @@ export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps
   };
   const screen = safeScreen(input.screen);
   if (screen) props.screen = screen;
+  if (isAreaWhere(input.where)) {
+    const detail = scrubErrorDetail(input.detail);
+    if (detail) props.detail = detail;
+    const extra = scrubExtra(input.extra);
+    if (extra) props.extra = extra;
+  }
   for (const tag of CLIENT_ERROR_TAGS) {
     const v = input.tags?.[tag];
     if (typeof v === 'string' && TAG_PATTERN.test(v)) props[tag] = v;
@@ -273,6 +340,12 @@ export function sanitizeClientErrorProps(props: Record<string, unknown>): Record
   };
   const screen = safeScreen(props.screen);
   if (screen) out.screen = screen;
+  if (isAreaWhere(where)) {
+    const detail = scrubErrorDetail(props.detail);
+    if (detail) out.detail = detail;
+    const extra = scrubExtra(props.extra);
+    if (extra) out.extra = extra;
+  }
   for (const tag of CLIENT_ERROR_TAGS) {
     const v = props[tag];
     if (typeof v === 'string' && TAG_PATTERN.test(v)) out[tag] = v;
@@ -281,11 +354,12 @@ export function sanitizeClientErrorProps(props: Record<string, unknown>): Record
 }
 
 /** Same error = same type, same innermost frame and same place caught. */
-export function clientErrorKey(props: Pick<ClientErrorProps, '$exception_list' | 'where'>): string {
+export function clientErrorKey(props: Pick<ClientErrorProps, '$exception_list' | 'where'> & { detail?: string | undefined }): string {
   const e = props.$exception_list[0];
   const frames = e.stacktrace?.frames ?? [];
   const top = frames[frames.length - 1];
-  return `${props.where}|${e.type}|${top ? `${top.filename}:${top.lineno ?? ''}:${top.colno ?? ''}` : ''}`;
+  const place = top ? `${top.filename}:${top.lineno ?? ''}:${top.colno ?? ''}` : '';
+  return `${props.where}|${e.type}|${place}${props.detail ? `|${props.detail}` : ''}`;
 }
 
 /**

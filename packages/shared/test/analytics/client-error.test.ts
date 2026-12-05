@@ -5,6 +5,7 @@ import {
   clientErrorKey,
   parseStack,
   sanitizeClientErrorProps,
+  scrubErrorDetail,
   scrubFrameFile,
 } from '../../src/analytics/client-error';
 import { beforeSend } from '../../src/analytics/before-send';
@@ -188,5 +189,26 @@ describe('ErrorRateLimiter', () => {
     const b = buildClientErrorProps({ error: chromeError(), where: 'page:boundary' })!;
     expect(clientErrorKey(a)).not.toBe(clientErrorKey(b));
     expect(clientErrorKey(a)).toBe(clientErrorKey(buildClientErrorProps({ error: chromeError(), where: 'page:global' })!));
+  });
+});
+
+describe('scrubErrorDetail and area reports', () => {
+  it('removes emails, urls, tokens, ids and long numbers, keeps the first line, cuts to 160', () => {
+    const msg = `Failed https://x.supabase.co/rest?apikey=abc for a@b.co Bearer abc.def-123 eyJhbGciOi.eyJzdWIiOi.sig 0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b ${'a1'.repeat(20)} 1234567\nsecond line`;
+    const out = scrubErrorDetail(msg);
+    expect(out).toBe('Failed [url] for [email] bearer [token] [token] [id] [token] [n]');
+    expect(scrubErrorDetail('x'.repeat(10) + ' y'.repeat(200)).length).toBe(160);
+    expect(scrubErrorDetail(5)).toBe('');
+  });
+
+  it('keeps detail and extra only for area reports, never for crashes', () => {
+    const area = buildClientErrorProps({ error: new Error('m'), where: 'app:push', detail: 'it broke', extra: { step: 'register', 'Bad Key': 'x' } });
+    expect(area?.detail).toBe('it broke');
+    expect(area?.extra).toEqual({ step: 'register' });
+    const crash = buildClientErrorProps({ error: new Error('m'), where: 'app:fatal', detail: 'Luca said hi' });
+    expect(crash?.detail).toBeUndefined();
+    const again = sanitizeClientErrorProps({ ...area, detail: 'mail me a@b.co' });
+    expect(again?.detail).toBe('mail me [email]');
+    expect(sanitizeClientErrorProps({ ...crash, detail: 'smuggled' })?.detail).toBeUndefined();
   });
 });
