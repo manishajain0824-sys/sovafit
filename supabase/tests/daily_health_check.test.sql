@@ -1,6 +1,6 @@
 -- The daily health check (public.health_checks, private.health_run, admin_health_latest, admin_run_health_check).
 begin;
-select plan(24);
+select plan(29);
 
 select tests.create_user('hc-owner@t.local', 'Hana Owner') as owner \gset
 select tests.create_user('hc-nobody@t.local', 'No Body') as nobody \gset
@@ -12,7 +12,7 @@ select ok(not has_table_privilege('anon', 'public.health_checks', 'select'), 'an
 select ok((select relrowsecurity from pg_class where oid = 'public.health_checks'::regclass), 'RLS is on');
 select ok(not has_function_privilege('anon', 'public.admin_health_latest()', 'execute'), 'anon cannot read the latest run');
 select ok(not has_function_privilege('anon', 'public.admin_run_health_check()', 'execute'), 'anon cannot run it');
-select ok(not has_function_privilege('authenticated', 'private.health_run()', 'execute'), 'the run itself is not callable by users');
+select ok(not has_function_privilege('authenticated', 'private.health_run(boolean)', 'execute'), 'the run itself is not callable by users');
 
 select tests.act_as_aal(:'nobody', 'aal2');
 select throws_ok('select public.admin_health_latest()', '42501', 'admin: not authorised', 'a non-admin cannot read');
@@ -42,7 +42,8 @@ select tests.create_user('hc-sam@t.local', 'Sam Lee') as sam \gset
 select tests.add_client(:'ws', :'sam');
 -- One finished log that looks like a save loop, one normal one.
 insert into public.workout_logs (id, workspace_id, client_id, name, status, finished_at, revision)
-values (gen_random_uuid(), :'ws', :'sam', 'A', 'completed', now(), 3046),
+values (gen_random_uuid(), :'ws', :'sam', 'A', 'completed', now(), 3546),
+       (gen_random_uuid(), :'ws', :'sam', 'C', 'completed', now(), 1100), -- coach take-over bump: not a loop
        (gen_random_uuid(), :'ws', :'sam', 'B', 'completed', now() - interval '3 days', 12);
 -- Signed in, one device that has not refreshed in 3 days: the alarm.
 update auth.users set last_sign_in_at = now() where id = :'sam';
@@ -65,10 +66,12 @@ select is((select status from public.health_checks where check_key = 'push_devic
 select is((select status from public.health_checks where check_key = 'push_bad_outcomes' order by id desc limit 1), 'warn',
   'push: 7 of 12 bad is a warn');
 select is((select status || ':' || (detail ->> 'max_revision') from public.health_checks where check_key = 'workout_revisions' order by id desc limit 1),
-  'warn:3046', 'a save loop shows as a warn with the max revision only');
+  'warn:3546', 'a save loop shows as a warn with the max revision only');
 select ok((select value >= 1 from public.health_checks where check_key = 'workouts_24h' order by id desc limit 1), 'workouts are counted');
 select ok((select status in ('ok', 'warn', 'fail') and value is not null from public.health_checks where check_key = 'db_size' order by id desc limit 1),
   'database size is measured');
+select is((select (detail ->> 'logs_over_500')::int from public.health_checks where check_key = 'workout_revisions' order by id desc limit 1),
+  1, 'a +1000 coach bump is not counted as a save loop');
 select ok(not (to_jsonb((select h from public.health_checks h where h.check_key = 'workout_revisions' order by id desc limit 1))::text like '%Sam%'),
   'no personal content in a row');
 
@@ -78,11 +81,27 @@ select is((public.admin_run_health_check() ->> 'run_at'), (:'run1'::jsonb ->> 'r
 select is(jsonb_array_length(public.admin_health_latest() -> 'checks'), 13, 'the latest run is readable by an admin');
 reset role;
 
+-- Run now is marked manual, and manual runs never feed baselines.
+select is((select bool_and(manual) from public.health_checks where run_at = (:'run1'::jsonb ->> 'run_at')::timestamptz), true, 'Run now is marked manual');
+select is((select count(*)::int from public.health_checks where check_key = 'active_users_24h' and baseline is not null and not manual), 0,
+  'no baseline is built from manual runs');
+
 -- 5. Retention and the schedule ----------------------------------------------------------------------------------------
 insert into public.health_checks (run_at, check_key, status) values (now() - interval '91 days', 'old', 'ok');
 select private.health_run();
 select is((select count(*)::int from public.health_checks where check_key = 'old'), 0, 'rows older than 90 days are deleted');
 select is((select schedule from cron.job where jobname = 'health-check'), '40 6 * * *', 'scheduled daily in pg_cron');
+
+-- The trim keeps each job's newest success even when older than 7 days.
+select jobid as hcjob from cron.job where jobname = 'health-check' \gset
+insert into cron.job_run_details (runid, jobid, status, start_time, end_time)
+values (9000001, :hcjob, 'succeeded', now() - interval '30 days', now() - interval '30 days'),
+       (9000002, :hcjob, 'succeeded', now() - interval '20 days', now() - interval '20 days'),
+       (9000003, :hcjob, 'failed', now() - interval '15 days', now() - interval '15 days');
+select private.health_run();
+select is((select array_agg(status || ':' || (end_time < now() - interval '19 days')::text order by end_time) from cron.job_run_details where jobid = :hcjob),
+  array['succeeded:true'], 'the newest success is kept, older runs are trimmed');
+select is((select count(*)::int from cron.job_run_details where jobid = :hcjob and end_time < now() - interval '7 days'), 1, 'exactly one old run remains');
 
 select * from finish();
 rollback;
