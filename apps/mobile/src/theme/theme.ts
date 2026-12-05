@@ -183,87 +183,63 @@ export const photoCard = {
   meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
 } as const;
 
-// ---- Workout photos (the head coach's gym photos on the workout cards, Dec 2026) --------------------------------
-// The photo fills the card's right 60% at (near) full strength. Over it, in the card's own colour: a short left-to-right
-// fade (opaque behind the text column, clear by about 70% of the card) and a soft radial veil behind the title block
-// (top left, as tall as the title block). Measured on all eight photos (the worst pixel each text line can sit on,
-// Light, Dark and both refreshes, cards 230–360 pt tall): every text line stays at least 4.5 : 1, except Today's title
-// in the dark refresh (4.3 : 1, large text), with a soft glow in the card colour behind titles. The cards keep muted
-// text to the left 45% and titles to the left 64% of their text column (Today: overline 55%, title 70%, counts 56%).
+// ---- Workout photos (v2, owner 4 Dec 2026: sovafit-ops/feedback/2026-12-04-workout-photos-v2) ---------------------
+// The photo fills the whole card (cover; workout-photos.ts places its subject), under a subtle see-through shade that
+// is strongest behind the text on the left and nearly clear on the right. The photos are all dark, so a photo card is
+// a dark card in BOTH themes (as Today's workout card always was): its words, chips and buttons use the fixed on-photo
+// colours below, with a soft shadow under the words. Reduce Transparency and the accessibility text sizes get the plain
+// card in the theme's own colours instead (card-photo.tsx, useCardPhoto).
+// Contrast (reviews/2026-12-04-workout-photos-v2/model.py, all six photos, cards 110–380 pt tall): every text line
+// passes at its 99th-percentile pixel and with the shadow; a few lone highlight pixels (metal glints) fall below at the
+// strict worst pixel, listed in that folder's contrast.txt.
 
-/** One photo treatment. `fade`: [stop % of the card width, card colour alpha]; `veil`: the title block's veil alpha. */
-export type PhotoLook = {
-  width: `${number}%`;
-  opacity: number;
-  fade: ReadonlyArray<readonly [number, number]>;
-  veil: number;
-  /** A small card (Today's done row): use the photo's compactDarkOpacity in Dark, if it has one. */
-  compact?: boolean;
-};
+/** The fixed colours on a photo card (both themes). */
+export const onPhoto = {
+  /** The shade over the photo, and the card's own fill under it (while the photo loads). */
+  shade: '#171513',
+  text: '#F3E9DE',
+  /** Overline, counts, sets line: one step brighter than the dark theme's muted text, for the photo behind. */
+  text2: '#E0D6CB',
+  /** "Done ✓ · 44 min". */
+  done: '#8AD89E',
+  /** Today's overline and "View log ›". */
+  copper: '#EDBB96',
+  /** Chips (muscles, Week · Day, Not on the plan, Swapped): a faint light fill and edge (design review, #209). */
+  chipFill: 'rgba(243, 233, 222, 0.14)',
+  chipEdge: 'rgba(243, 233, 222, 0.1)',
+  /** The card's 1 px hairline. */
+  cardEdge: 'rgba(243, 233, 222, 0.1)',
+  /** Secondary buttons and pills (Preview, Swap, View summary): a see-through dark fill, a faint edge. Only Start
+   * workout (and Resume, Continue) stays solid copper on a photo. */
+  pillFill: 'rgba(23, 21, 19, 0.6)',
+  pillEdge: 'rgba(243, 233, 222, 0.22)',
+  /** The hairline above Today's "Up next" row on a photo. */
+  divider: 'rgba(243, 233, 222, 0.16)',
+} as const;
 
-const DAY_FADE = [[0, 1], [48.6, 1], [56.9, 0.6], [63.9, 0.2], [70.8, 0], [100, 0]] as const;
+/** The shade's stops: [% of the card width, shade alpha]. */
+export const PHOTO_SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.8], [50, 0.68], [80, 0.25], [100, 0.08]];
 
-/** Workouts' day card: full strength in Dark (pale photos toned down per photo, workout-photos.ts), 90% in Light. */
-export const dayCardPhoto = {
-  dark: { width: '60%', opacity: 1, fade: DAY_FADE, veil: 0.7 },
-  light: { width: '60%', opacity: 0.9, fade: DAY_FADE, veil: 0.6 },
-} as const satisfies Record<'light' | 'dark', PhotoLook>;
+/** The CSS gradient for PHOTO_SHADE. */
+export function photoShade(): string {
+  const n = parseInt(onPhoto.shade.slice(1), 16);
+  const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
+  return `linear-gradient(90deg, ${PHOTO_SHADE.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
+}
 
-/** Today's workout card (dark in both themes): the same photo, its fade starting under its wider meta row, and a
- * fuller veil behind its larger, wider title. */
-export const heroCardPhoto: PhotoLook = { width: '60%', opacity: 1, fade: [[0, 1], [55.6, 1], [62.5, 0.6], [69.4, 0.2], [76.4, 0], [100, 0]], veil: 1 };
+/** The soft shadow under every word on a photo card. */
+export const photoTextShadow = {
+  textShadowColor: 'rgba(0, 0, 0, 0.6)',
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 3,
+} as const;
 
 /**
- * Today's done row ("Knee strengthening done · 21 of 21 sets · View log ›"): a shorter card (about 90–160 pt). The sets
- * line and View log keep to DONE_TEXT_EDGE of the card width, on the solid card colour (the fade is opaque to there,
- * clear by 80%). The title runs on to DONE_TITLE_EDGE so a name like "Knee strengthening" stays on one line, over the
- * #198 title veil (the Workouts card's strength) and its glow. The photo box is the right 45%: cover-fitted to the
- * box's width it is cropped top and bottom about evenly, so its subject (about 60% across, 40% down) lands near 82%
- * across. `compact`: photos too bright for so small a card are toned down a little more in Dark (compactDarkOpacity).
+ * How far across the card (0–1) words may run over a photo: titles to 64%, smaller text to 60%, so they stay over the
+ * stronger half of the shade, clear of the photo's subject (workout-photos.ts, PHOTO_TARGET).
  */
-const DONE_TEXT_EDGE_PCT = 62;
-export const DONE_TEXT_EDGE = DONE_TEXT_EDGE_PCT / 100;
-export const DONE_TITLE_EDGE = 0.74;
-const DONE_FADE = [[0, 1], [DONE_TEXT_EDGE_PCT, 1], [68, 0.6], [74, 0.2], [80, 0], [100, 0]] as const;
-export const doneRowPhoto = {
-  dark: { width: '45%', opacity: 1, fade: DONE_FADE, veil: dayCardPhoto.dark.veil, compact: true },
-  light: { width: '45%', opacity: 0.9, fade: DONE_FADE, veil: dayCardPhoto.light.veil, compact: true },
-} as const satisfies Record<'light' | 'dark', PhotoLook>;
-
-/** The colour under a Workouts day card's photo (the photo fades into it): the elevated fill while to do, the card colour once done. */
-export function dayCardColor(t: { scheme: 'light' | 'dark'; refresh: boolean; darkRefresh: boolean }, done: boolean): string {
-  if (t.refresh) return done ? REFRESH_LIGHT.card : REFRESH_EXTRA.elevated;
-  if (t.darkRefresh) return done ? REFRESH_DARK.card : XD.elevated;
-  return colors[t.scheme].card;
-}
-
-/** Today's workout card colour as a plain string (photoCard.bg). */
-export function heroCardColor(refresh: boolean, darkRefresh: boolean): string {
-  return darkRefresh ? XD.feature : refresh ? REFRESH_EXTRA.feature : '#131211';
-}
-
-function rgbOf(card: string): string {
-  const n = parseInt(card.slice(1, 7), 16);
-  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-}
-
-/** The card-wide left-to-right CSS fade in a card colour ('#RRGGBB'), opaque at the left. */
-export function photoFade(card: string, look: PhotoLook): string {
-  const rgb = rgbOf(card);
-  return `linear-gradient(90deg, ${look.fade.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
-}
-
-/** The soft veil behind the title block: an ellipse from the card's top-left corner, even to 60% of the way out, gone by 85%. */
-export function photoVeil(card: string, look: PhotoLook): string {
-  const rgb = rgbOf(card);
-  const a = look.veil;
-  return `radial-gradient(ellipse farthest-corner at 0% 0%, rgba(${rgb}, ${a}) 0%, rgba(${rgb}, ${a}) 60%, rgba(${rgb}, 0) 85%)`;
-}
-
-/** A soft glow in the card colour behind a title over the photo (decoration on top of the measured contrast). */
-export function photoTitleGlow(card: string): { textShadowColor: string; textShadowRadius: number; textShadowOffset: { width: number; height: number } } {
-  return { textShadowColor: `rgba(${rgbOf(card)}, 0.9)`, textShadowRadius: 10, textShadowOffset: { width: 0, height: 0 } };
-}
+export const PHOTO_TITLE_EDGE = 0.64;
+export const PHOTO_TEXT_EDGE = 0.6;
 
 /** Today's mountain photo is dimmed to 60% in the dark refresh (restrained, like the website's assessment photo). */
 export const DARK_REFRESH_PHOTO_OPACITY = 0.6;
