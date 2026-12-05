@@ -115,7 +115,7 @@ type EditorProps = {
 /**
  * iPhone: one exercise (or pick-one group) on its own screen. ‹ goes back to the list, ↑ ↓ to the exercise before or
  * after; Measurements are toggle chips; each set is a card with − / + beside its boxes; Tempo, each side and the note
- * fold away. "+ Set" and Done stay at the bottom.
+ * fold away. "+ Set" and Done stay at the bottom (Done alone while the keyboard is open).
  */
 export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets }: EditorProps) {
   const [moving, setMoving] = useState(false);
@@ -237,8 +237,10 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
         ) : null}
       </div>
 
-      <div className={styles.phoneEditorBar} hidden={keyboard || undefined}>
-        {!choice && block.kind === 'superset' ? (
+      {/* With the keyboard open only Done stays (compact, on top of the keyboard), so the rows keep the room and the
+          coach never has to close the keyboard to get out. */}
+      <div className={styles.phoneEditorBar} data-keyboard={keyboard ? '' : undefined}>
+        {keyboard ? null : !choice && block.kind === 'superset' ? (
           <SupersetAddSet
             exerciseName={first.exerciseName}
             badge={card.badge}
@@ -260,7 +262,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
             <span className={styles.addSetHint}>copies last {isCardio(first.trackingType) ? 'interval' : 'set'}</span>
           </button>
         ) : null}
-        <Button className={styles.phoneDoneButton} onClick={onClose} phSafe>
+        <Button className={styles.phoneDoneButton} onClick={onClose} phSafe data-ph-capture-attribute-label="workout_exercise_done">
           Done
         </Button>
       </div>

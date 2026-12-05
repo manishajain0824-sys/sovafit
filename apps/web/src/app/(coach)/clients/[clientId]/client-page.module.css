@@ -263,6 +263,10 @@
 }
 .todayLoading { min-height: 150px; background: var(--ct-card); }
 .todayTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+/* The status chip and the workout's ⋯ menu, at the top right; the ⋯ (44 px) is pulled into the padding so the row
+   keeps its height. */
+.todayTopEnd { display: inline-flex; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
+.todayMenu { position: relative; display: flex; flex: none; margin: -14px -12px -14px 0; }
 .todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
 /* "Client swapped to Upper B" under a swapped workout's name (Swap today's workout). */
 .todaySwap { margin: var(--ct-space-1) 0 0; font-size: 15px; font-weight: 500; color: var(--ct-text); overflow-wrap: anywhere; }
@@ -515,6 +519,10 @@
   box-shadow: var(--ctx-lift, none);
 }
 .lastNextDone { background: var(--ct-success-bg); }
+/* The label row with the workout's ⋯ (44 px tap target) pulled into the card's padding, so the row stays one line tall. */
+.lastNextHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-1); }
+/* 44 - 2 × 15 = 14 px of the row: never taller than the label, so the cards keep their height. */
+.lastNextMenu { position: relative; display: flex; flex: none; margin: -15px -10px -15px 0; }
 .lastNextLabel { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .lastNextDone .lastNextLabel, .lastNextDone .lastNextMeta { color: var(--ct-text); }
 .lastNextDate { display: flex; align-items: center; margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
