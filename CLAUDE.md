@@ -33,3 +33,14 @@ Coaching platform: coaches build and assign workout programs, log in-person sess
 - Permissions: routine read-only commands (git status/log/diff/show, gh pr view/list/diff/checks, gh run view/list, `pnpm check`/test/typecheck/lint) run without asking. Force-pushes and pushes to `main` are denied. Everything else still asks.
 - `.worktreeinclude` copies `supabase/functions/.env` (local, no keys) into new worktrees. Never add files that can hold keys; run `pnpm --filter web env:local` / `pnpm --filter mobile env:local` in the worktree instead.
 - Personal overrides go in `.claude/settings.local.json` (git-ignored).
+
+## Cloud sessions (Claude Code on the web)
+Cloud sessions can't see the owner's Mac (no ops notes, no Keychain, no simulator). These rules stand in for them.
+- **Do:** code changes for app, web and shared code, unit tests, `pnpm check`, code reviews, dependency updates and research. Open a PR; the owner's Mac sessions handle the rest.
+- **Don't:** merge, deploy, publish an OTA, trigger `deploy-production.yml`, change GitHub settings or secrets, or run iOS simulator, TestFlight or Maestro work (that needs the Mac).
+- **Never use production credentials.** Staging only, and only what the environment already provides. Never ask for or paste keys.
+- **$0 on every service.** Don't add paid plans, paid APIs or new third-party services. Never add a scheduled job on GitHub Actions; the repo goes private, with 2,000 free minutes a month, so use Supabase pg_cron instead. Before adding anything that adds storage, uploads, media or background jobs, write a free-tier cost check in the PR.
+- **OTA-safe by default:** don't change native config, `app.json` plugins or native dependencies unless the task says so. A change to the iOS fingerprint needs a new TestFlight build; flag it at the top of the PR.
+- **Review-Record:** a reviewer approves with a PR comment whose first line is exactly `Review-Record: sha=<40-hex head> reviewer=<model id> scope=<full|scoped|security> verdict=<approve|fix-first>`. Builders never post a record on their own PR. DB, RLS, auth or security-definer changes need `scope=security`.
+- **Migrations:** name them after main's latest timestamp, and say in the PR whether they must deploy before the web or app change.
+- **Done means:** typecheck, lint and tests pass, with the output in the PR. The PR lists anything the owner should check on a phone.
