@@ -146,14 +146,16 @@ describe('reportError (areas)', () => {
     storage.get.mockResolvedValue(null);
   });
 
-  it('sends a scrubbed message, area, extra and build tags', async () => {
+  it('sends area, kind, fingerprint, extra and build tags, never message text', async () => {
     reportError('push', new Error('rpc failed for luca@example.com token ' + 'ab'.repeat(32) + ' id 0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b'), { step: 'register' });
     await settle();
     expect(capture).toHaveBeenCalledTimes(1);
     const [name, props] = capture.mock.calls[0] as [string, Record<string, unknown>];
     expect(name).toBe('$exception');
     expect(props.where).toBe('app:push');
-    expect(props.detail).toBe('rpc failed for [email] token [token] id [id]');
+    expect(props.error_kind).toBe('unknown');
+    expect(props.fingerprint).toMatch(/^[0-9a-f]{12}$/);
+    expect(props.detail).toBeUndefined();
     expect(props.extra).toEqual({ step: 'register' });
     expect(props.app_build).toBe('20');
     expect(props.ios_version).toBe('18.2');
@@ -161,12 +163,13 @@ describe('reportError (areas)', () => {
     expect(JSON.stringify(props)).not.toMatch(/luca|example\.com/);
   });
 
-  it('sends a service error as code, status and category only, never its message', async () => {
-    reportError('push', Object.assign(new Error('invalid input syntax for type uuid: "Luca Rossi"'), { code: '22P02' }));
+  it('sends a service error as code, status and kind only, never its message', async () => {
+    reportError('push', Object.assign(new Error('invalid input syntax for type uuid: "Luca Rossi"'), { code: '22P02', status: 400 }));
     await settle();
     const props = capture.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect(props.detail).toBe('service 22P02 http none invalid');
-    expect(JSON.stringify(props)).not.toMatch(/Luca|Rossi/);
+    expect(props.error_code).toBe('22P02');
+    expect(props.http_status).toBe(400);
+    expect(JSON.stringify(props)).not.toMatch(/Luca|Rossi|invalid input/);
   });
 
   it('reports racing on first load all see the saved count', async () => {

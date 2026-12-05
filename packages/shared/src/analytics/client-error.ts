@@ -1,3 +1,4 @@
+import { sha256Hex } from './internal';
 import { scrubUrl } from './scrub-url';
 
 /**
@@ -59,8 +60,13 @@ export interface ClientErrorProps {
   code: 'client_error';
   where: ClientErrorWhere;
   screen?: string;
-  /** A scrubbed, shortened error message (areas only, see scrubErrorDetail). */
-  detail?: string;
+  /** Area reports only: a fixed kind from a table of known failures (never message text), see classifyError. */
+  error_kind?: ErrorKind;
+  /** Area reports only: pattern-checked numeric code / SQLSTATE / PGRST code. */
+  error_code?: string;
+  http_status?: number;
+  /** First 12 hex of SHA-256 of the message with digits and quoted text removed: groups equal errors, shows nothing. */
+  fingerprint?: string;
   /** A few small caller-given facts (e.g. permission: "denied"). */
   extra?: Record<string, string>;
   [tag: string]: unknown;
@@ -72,13 +78,11 @@ export interface ClientErrorInput {
   /** Route or screen name; scrubbed here again (ids, tokens, query strings removed). */
   screen?: string | undefined;
   tags?: Partial<Record<ClientErrorTag, string | null | undefined>> | undefined;
-  /** The error's message; scrubbed and shortened here. Only sent for `app:<area>` reports, never for crashes. */
-  detail?: string | undefined;
   /** Small facts about the failure: up to 5 short keys with short values (scrubbed). Never content. */
   extra?: Record<string, string | number | boolean | null | undefined> | undefined;
 }
 
-const TYPE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
+const TYPE_PATTERN = /^[A-Za-z]{1,40}$/;
 const FUNCTION_PATTERN = /^[A-Za-z_$][\w$.<>]{0,80}$/;
 const FILE_PATTERN = /^[A-Za-z0-9_.:/~+[\]-]{1,200}$/;
 const TAG_PATTERN = /^[A-Za-z0-9_.:+-]{1,64}$/;
@@ -87,74 +91,91 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const MAX_FRAMES = 30;
 const EXTENSION = /^(chrome|moz|safari(-web)?)-extension:/;
 
-const DETAIL_MAX = 160;
-const EXTRA_KEY = /^[a-z][a-z0-9_]{0,23}$/;
+/** The only extra facts a caller may add (all are fixed words set in our own code, never read from user data). */
+const EXTRA_KEYS = new Set(['step', 'metric', 'permission']);
+const EXTRA_VALUE = /^[a-z0-9_-]{1,24}$/;
 const EXTRA_MAX = 5;
 
-const FILE_EXT = 'heic|heif|jpe?g|png|webp|gif|mov|mp4|m4a|pdf|txt|csv|json|plist|js|jsx|ts|tsx|swift|bundle|sqlite|db';
-/** Opening quote must follow a boundary, so an apostrophe inside a word ("install's") is not a quote. */
-const QUOTED = [
-  /(^|[\s([:=,])'[^']*'/g,
-  /(^|[\s([:=,])"[^"]*"/g,
-  /(^|[\s([:=,])`[^`]*`/g,
-  /(^|[\s([:=,])[\u2018\u201C][^\u2019\u201D]*[\u2019\u201D]/g,
-];
-const SECRET_VALUE = /\b(\w*(?:token|secret|key|password|passwd|auth|authorization|code|signature|sig))(\s*[=:]\s*)[^\s,;&)]+/gi;
-const FILE_LIKE = new RegExp(`(?:[^\\s:,;()<>]+\\s+){0,6}[^\\s:,;()<>]*\\.(?:${FILE_EXT})\\b`, 'gi');
+/** The only things an area report says about WHAT failed. Free-text error messages are never sent. */
+export const ERROR_KINDS = [
+  'aps_entitlement_missing',
+  'health_not_authorized',
+  'health_unavailable',
+  'network',
+  'upload_too_large',
+  'auth_expired',
+  'device_token_conflict',
+  'permission_denied',
+  'push_token_failed',
+  'live_activity_disabled',
+  'ota_download_failed',
+  'unknown',
+] as const;
+export type ErrorKind = (typeof ERROR_KINDS)[number];
 
-/**
- * An error message made safe to send: first line only. Every quoted string becomes <q> (database errors quote the
- * offending value), anything path- or file-name-like becomes <path> (up to six words before a file extension, for names
- * with spaces), the value after token/secret/key/password/auth/code/signature is masked, and emails, URLs, JWTs,
- * bearer tokens, UUIDs, long hex strings, long token-like runs and long numbers are replaced; cut to 160 characters.
- * Idempotent (the before-send guard runs it again). Messages from Supabase/PostgREST/storage errors are not sent at
- * all: see serviceErrorDetail. A message can still hold free text nothing can recognise, so only area reports use
- * this, and only for system errors, never for what a person typed.
- */
-export function scrubErrorDetail(message: unknown): string {
-  if (typeof message !== 'string') return '';
-  let out = message.slice(0, 2000).split('\n')[0] ?? '';
-  for (const quoted of QUOTED) out = out.replace(quoted, '$1<q>');
-  // An unterminated quote swallows the rest.
-  out = out.replace(/(^|[\s([:=,])['"`\u2018\u201C].*$/, '$1<q>');
-  return out
-    .replace(/[A-Za-z][A-Za-z0-9+.-]{1,20}:\/\/[^\s)'"]*/g, '[url]')
-    .replace(/eyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*/g, '[token]')
-    .replace(/bearer\s+[\w.~+/=-]+/gi, 'bearer [token]')
-    .replace(SECRET_VALUE, '$1$2<redacted>')
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
-    .replace(FILE_LIKE, '<path>')
-    .replace(/[^\s]*[\\/][^\s]*/g, (m) => (m === '[url]' ? m : '<path>'))
-    .replace(UUID, '[id]')
-    .replace(/\b[0-9a-f]{16,}\b/gi, '[token]')
-    .replace(/[A-Za-z0-9_\-+/=]{24,}/g, '[token]')
-    .replace(/\d{6,}/g, '[n]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, DETAIL_MAX);
+/** Known failures, matched against the raw message on the phone only. The first match wins. */
+const KIND_TABLE: [RegExp, ErrorKind][] = [
+  [/aps-environment/i, 'aps_entitlement_missing'],
+  [/network request failed|failed to fetch|fetch failed|network ?error|load failed|timed? ?out|internet connection|network connection was lost|could not connect to the server/i, 'network'],
+  [/(authori[sz]ation|not authori[sz]ed).*(denied|not determined|not authori[sz]ed)|HKError.*Code=5|HKErrorAuthorizationDenied/i, 'health_not_authorized'],
+  [/health(kit| data)? .*(not available|unavailable)|Apple Health is not available/i, 'health_unavailable'],
+  [/payload too large|entity too large|exceeded the maximum allowed size|\b413\b/i, 'upload_too_large'],
+  [/jwt expired|token.{0,20}expired|refresh token|session expired/i, 'auth_expired'],
+  [/another device/i, 'device_token_conflict'],
+  [/live activit.{0,40}(disabled|not enabled|not allowed)|activities.{0,20}(disabled|not enabled)/i, 'live_activity_disabled'],
+  [/(update|download).{0,40}(download|update).{0,20}fail|failed to download.{0,20}update|update download/i, 'ota_download_failed'],
+  [/remote notifications?|device token|push token|registerForRemoteNotifications/i, 'push_token_failed'],
+  [/permission denied|row-level security|not allowed/i, 'permission_denied'],
+];
+
+const CODE_PATTERN = /^(\d{1,6}|[0-9A-Z]{5}|PGRST\d{3})$/;
+
+function messageOf(error: unknown): string {
+  try {
+    if (typeof error === 'string') return error;
+    const m: unknown = error && typeof error === 'object' ? (error as { message?: unknown }).message : undefined;
+    return typeof m === 'string' ? m : '';
+  } catch {
+    return '';
+  }
+}
+
+export interface ErrorClass {
+  kind: ErrorKind;
+  errorCode?: string;
+  httpStatus?: number;
+  fingerprint?: string;
 }
 
 /**
- * For errors that come from a service (Supabase/PostgREST/storage: they have a `code` and/or an HTTP status) the
- * message is never sent, it can quote a row value. Only the code, the status and a fixed category leave. Null when the
- * error is not one of those.
+ * What an area report says about an error, allowlist only: a fixed kind (from the table of known failures, else
+ * 'unknown'), a pattern-checked code (SQLSTATE, PGRST, numeric) and HTTP status, and a fingerprint (12 hex of the
+ * SHA-256 of the message with quoted text, digits and ids taken out). The message itself never leaves the phone.
  */
-export function serviceErrorDetail(error: unknown): string | null {
-  if (!error || typeof error !== 'object') return null;
-  const e = error as { code?: unknown; status?: unknown; statusCode?: unknown };
-  const code = typeof e.code === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(e.code) ? e.code : '';
-  const rawStatus = e.status ?? e.statusCode;
-  const status = Number(rawStatus);
-  const http = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
-  if (!code && !http) return null;
-  let category = 'other';
-  if (http === 401 || http === 403 || code === '42501' || code === 'PGRST301') category = 'permission';
-  else if (http === 404 || code === 'PGRST116') category = 'not_found';
-  else if (http === 409 || code.startsWith('23')) category = 'conflict';
-  else if (http === 429) category = 'rate_limit';
-  else if (http >= 500) category = 'server';
-  else if (code.startsWith('22') || code.startsWith('PGRST1') || http === 400 || http === 422) category = 'invalid';
-  return `service ${code || 'nocode'} http ${http || 'none'} ${category}`;
+export function classifyError(error: unknown): ErrorClass {
+  const message = messageOf(error).slice(0, 2000);
+  const e = error && typeof error === 'object' ? (error as { code?: unknown; status?: unknown; statusCode?: unknown }) : {};
+  const out: ErrorClass = { kind: 'unknown' };
+  if (typeof e.code === 'string' && CODE_PATTERN.test(e.code)) out.errorCode = e.code;
+  else if (typeof e.code === 'number' && Number.isInteger(e.code) && e.code >= 0 && e.code < 1_000_000) out.errorCode = String(e.code);
+  const status = Number(e.status ?? e.statusCode);
+  if (Number.isInteger(status) && status >= 100 && status <= 599) out.httpStatus = status;
+  const hit = KIND_TABLE.find(([re]) => re.test(message));
+  if (hit) out.kind = hit[1];
+  else if (out.httpStatus === 413) out.kind = 'upload_too_large';
+  else if (out.errorCode === '42501') out.kind = 'permission_denied';
+  if (message) {
+    const normal = message
+      .split('\n')[0]!
+      .replace(/(['"`\u2018\u201C]).*?(['"`\u2019\u201D]|$)/g, '')
+      .replace(UUID, '')
+      .replace(/\d+/g, '0')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    out.fingerprint = sha256Hex(normal).slice(0, 12);
+  }
+  return out;
 }
 
 function scrubExtra(extra: unknown): Record<string, string> | undefined {
@@ -162,9 +183,11 @@ function scrubExtra(extra: unknown): Record<string, string> | undefined {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(extra as Record<string, unknown>)) {
     if (Object.keys(out).length >= EXTRA_MAX) break;
-    if (!EXTRA_KEY.test(k)) continue;
+    if (!EXTRA_KEYS.has(k)) continue;
     if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') continue;
-    out[k] = scrubErrorDetail(String(v)).slice(0, 40);
+    // Short fixed words only (step names, metric names, permission states): anything else is dropped.
+    const value = String(v).toLowerCase().replace(/ /g, '_');
+    if (EXTRA_VALUE.test(value)) out[k] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -326,8 +349,11 @@ export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps
   const screen = safeScreen(input.screen);
   if (screen) props.screen = screen;
   if (isAreaWhere(input.where)) {
-    const detail = scrubErrorDetail(input.detail);
-    if (detail) props.detail = detail;
+    const c = classifyError(input.error);
+    props.error_kind = c.kind;
+    if (c.errorCode) props.error_code = c.errorCode;
+    if (c.httpStatus) props.http_status = c.httpStatus;
+    if (c.fingerprint) props.fingerprint = c.fingerprint;
     const extra = scrubExtra(input.extra);
     if (extra) props.extra = extra;
   }
@@ -384,8 +410,11 @@ export function sanitizeClientErrorProps(props: Record<string, unknown>): Record
   const screen = safeScreen(props.screen);
   if (screen) out.screen = screen;
   if (isAreaWhere(where)) {
-    const detail = scrubErrorDetail(props.detail);
-    if (detail) out.detail = detail;
+    out.error_kind = (ERROR_KINDS as readonly unknown[]).includes(props.error_kind) ? props.error_kind : 'unknown';
+    if (typeof props.error_code === 'string' && CODE_PATTERN.test(props.error_code)) out.error_code = props.error_code;
+    const http = props.http_status;
+    if (typeof http === 'number' && Number.isInteger(http) && http >= 100 && http <= 599) out.http_status = http;
+    if (typeof props.fingerprint === 'string' && /^[0-9a-f]{12}$/.test(props.fingerprint)) out.fingerprint = props.fingerprint;
     const extra = scrubExtra(props.extra);
     if (extra) out.extra = extra;
   }
@@ -397,12 +426,12 @@ export function sanitizeClientErrorProps(props: Record<string, unknown>): Record
 }
 
 /** Same error = same type, same innermost frame and same place caught. */
-export function clientErrorKey(props: Pick<ClientErrorProps, '$exception_list' | 'where'> & { detail?: string | undefined }): string {
+export function clientErrorKey(props: Pick<ClientErrorProps, '$exception_list' | 'where'> & { fingerprint?: string | undefined }): string {
   const e = props.$exception_list[0];
   const frames = e.stacktrace?.frames ?? [];
   const top = frames[frames.length - 1];
   const place = top ? `${top.filename}:${top.lineno ?? ''}:${top.colno ?? ''}` : '';
-  return `${props.where}|${e.type}|${place}${props.detail ? `|${props.detail}` : ''}`;
+  return `${props.where}|${e.type}|${place}${props.fingerprint ? `|${props.fingerprint}` : ''}`;
 }
 
 /**

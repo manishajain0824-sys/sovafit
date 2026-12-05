@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { Platform } from 'react-native';
 import * as Updates from 'expo-updates';
-import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, serviceErrorDetail, type ClientErrorWhere } from '@caltracker/shared';
+import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, type ClientErrorWhere } from '@caltracker/shared';
 import { captureErrorEvent, currentScreen, flushAnalytics, usageSharingOff } from './analytics/client';
 import { otaProps } from './ota-updates';
 
@@ -106,20 +106,18 @@ export function reportAppError(error: unknown, where: AppWhere): void {
  * Reports a failure caught on a critical path, next to its console.warn. Never throws, never blocks.
  * - Opt-out: same switch as all analytics (nothing when "Share anonymous usage statistics" is off; held until the
  *   answer is known).
- * - Privacy: the message is scrubbed (emails, tokens, ids, URLs, long numbers out) and cut to 160 characters;
+ * - Privacy: no error message text is ever sent: only the area, error class, code/status, a fixed kind from a table of known failures and a fingerprint (hash);
  *   `extra` takes small facts only (e.g. { permission: 'denied' }), never workout, meal or message content.
  * - Cost: the same failure once per app session, 5 a minute, DAILY_CAP a day per install.
  */
 export function reportError(area: ErrorArea, error: unknown, extra?: Record<string, string | number | boolean | null | undefined>): void {
   try {
     if (usageSharingOff()) return;
-    const message: unknown = error instanceof Error ? error.message : typeof error === 'string' ? error : (error as { message?: unknown } | null)?.message;
     const props = buildClientErrorProps({
       error: error ?? new Error('unknown'),
       where: `app:${area}`,
       screen: currentScreen(),
       tags: errorTags(),
-      detail: serviceErrorDetail(error) ?? (typeof message === 'string' ? message : undefined),
       extra,
     });
     if (!props) return;

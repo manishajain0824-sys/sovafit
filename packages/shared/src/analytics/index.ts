@@ -9,11 +9,12 @@ export {
   clientErrorKey,
   parseStack,
   sanitizeClientErrorProps,
-  scrubErrorDetail,
-  serviceErrorDetail,
+  ERROR_KINDS,
+  classifyError,
   scrubFrameFile,
 } from './client-error';
 export { errorSummary } from './error-summary';
+export type { ErrorClass, ErrorKind } from './client-error';
 export type { ClientErrorInput, ClientErrorProps, ClientErrorTag, ClientErrorWhere } from './client-error';
 export { ALLOWED_KEYS } from './events';
 export type { AnalyticsProps, EventName, TaskName } from './events';
