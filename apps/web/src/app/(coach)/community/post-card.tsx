@@ -230,6 +230,9 @@ export function PostCard({
                       if (e.key === 'Escape') setEditing(null);
                     }}
                   >
+                    <p className={styles.editingCaption}>
+                      <strong>{c.authorName}</strong> · Editing comment
+                    </p>
                     <label className={styles.commentLabel}>
                       <span className={styles.visuallyHidden}>Edit {c.authorName}’s comment</span>
                       <textarea
@@ -248,6 +251,7 @@ export function PostCard({
                       <Button
                         type="submit"
                         size="compact"
+                        className={styles.saveButton}
                         disabled={pending || checkCommentEdit(editing.original, editing.text, COMMENT_BODY_MAX).status !== 'ok'}
                         disabledReason={editing.text.trim() ? 'No changes yet' : 'Write a comment first'}
                         phSafe
@@ -270,6 +274,7 @@ export function PostCard({
                 <MoreMenu
                   label={`More for ${c.authorName}’s comment`}
                   disabled={pending}
+                  preferUp
                   items={[
                     ...(canEditComment({ userId: viewer.userId, isCoach: true }, c.authorId)
                       ? [{ label: 'Edit comment', onSelect: () => setEditing({ id: c.id, original: c.body, text: c.body }) }]

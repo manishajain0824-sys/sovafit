@@ -251,3 +251,12 @@
   overflow-wrap: anywhere;
 }
 .reportActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); align-items: center; }
+
+.editingCaption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.editingCaption strong { color: var(--ct-ink); }
+/* Save with nothing changed: only the fill dims (65% toward the page); the label stays full strength (4.5:1 or more). */
+button.saveButton[aria-disabled='true'] {
+  opacity: 1;
+  color: var(--ct-ink);
+  background-image: linear-gradient(color-mix(in srgb, var(--ct-bg) 65%, transparent), color-mix(in srgb, var(--ct-bg) 65%, transparent));
+}

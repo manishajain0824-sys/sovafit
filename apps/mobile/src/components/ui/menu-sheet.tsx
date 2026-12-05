@@ -112,10 +112,10 @@ export function MenuSheet({
     <View style={styles.inner}>
       {title ? (
         <View style={styles.title}>
-          <Text style={[text('caption'), subtitle ? styles.titleStrong : null]} accessibilityRole="header">
+          <Text style={[text('caption'), styles.titleText, subtitle ? styles.titleStrong : null]} accessibilityRole="header">
             {title}
           </Text>
-          {subtitle ? <Text style={text('caption')}>{subtitle}</Text> : null}
+          {subtitle ? <Text style={[text('caption'), styles.titleText]}>{subtitle}</Text> : null}
         </View>
       ) : null}
       <View style={[styles.group, groupRadius]}>
@@ -167,31 +167,35 @@ export function MenuSheet({
       onRequestClose={onClose}
       onDismiss={runPending}
     >
-      <Pressable style={place ? StyleSheet.absoluteFill : styles.backdrop} onPress={onClose} accessibilityLabel="Close menu">
-        {place ? <View style={[StyleSheet.absoluteFill, styles.scrim]} /> : null}
-      </Pressable>
+      {/* The dimmer covers the whole screen, behind the sheet, so the sheet's rounded corners sit on it too. */}
+      <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={onClose} accessibilityLabel="Close menu" />
       {place ? (
         <View testID="menu-popover" style={[styles.popover, place, { borderRadius: radius.card }]}>
           {body}
         </View>
       ) : (
-        <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
-          {body}
-        </SafeAreaView>
+        <View style={styles.bottom} pointerEvents="box-none">
+          <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+            {body}
+          </SafeAreaView>
+        </View>
       )}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: palette.scrim },
+  bottom: { flex: 1, justifyContent: 'flex-end' },
   scrim: { backgroundColor: palette.scrim },
-  sheet: { backgroundColor: menuSheetFill },
+  // A hairline along the top so the sheet has an edge on the dimmed page in Dark.
+  sheet: { backgroundColor: menuSheetFill, borderTopWidth: StyleSheet.hairlineWidth * 2, borderColor: palette.border },
   popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, backgroundColor: menuSheetFill, overflow: 'hidden' },
   inner: { padding: space[2], gap: space[2] },
   group: { backgroundColor: menuRowFill, overflow: 'hidden' },
   // The heading sits on the sheet above the first row card, not inside it.
   title: { paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 0, gap: 2 },
+  // Full-strength text: the grey caption colour is only 4.0 : 1 on the Light sheet.
+  titleText: { color: palette.text },
   titleStrong: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   markColumn: { width: ICON_COLUMN, alignItems: 'center', justifyContent: 'center' },

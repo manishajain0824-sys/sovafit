@@ -40,6 +40,7 @@ export function MoreMenu({
   title,
   trigger,
   className,
+  preferUp,
 }: {
   label: string;
   items: MoreMenuItem[];
@@ -56,6 +57,8 @@ export function MoreMenu({
    */
   trigger?: { text: string; className: string } | undefined;
   className?: string | undefined;
+  /** Open above the button when there is room (a menu that would cover the box below it, like a comment's). */
+  preferUp?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -69,8 +72,11 @@ export function MoreMenu({
   useLayoutEffect(() => {
     const button = buttonRef.current;
     const menu = menuRef.current;
-    if (open && button && menu) menu.dataset.placement = shouldOpenUp(button, menu) ? 'up' : 'down';
-  }, [open]);
+    if (open && button && menu) {
+      const roomAbove = button.getBoundingClientRect().top - menu.getBoundingClientRect().height >= 8;
+      menu.dataset.placement = (preferUp && roomAbove) || shouldOpenUp(button, menu) ? 'up' : 'down';
+    }
+  }, [open, preferUp]);
 
   useEffect(() => {
     if (!open) return;

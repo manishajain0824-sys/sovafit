@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { COMMENT_BODY_MAX, CommentInput, checkCommentEdit, commentCountLabel, commentTimeLabel, postAge, withoutBlocked } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { LinkedText } from '@/components/community/parts';
@@ -155,12 +156,17 @@ export default function PostScreen() {
     }
   };
 
+  const sendIsOff = sending || (editing ? edit.status !== 'ok' : !draft.trim());
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const footer = post ? (
     <View style={{ gap: space[1] }}>
       {editing ? (
         <View style={[styles.row, styles.editBar, { gap: space[2], paddingLeft: space[2] }]} testID="comment-edit-bar">
-          <Text style={[text('caption'), styles.flex]} accessibilityRole="header">
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+            <Path d="M4 20h4L19 9l-4-4L4 16v4z" />
+            <Path d="M14 6l4 4" />
+          </Svg>
+          <Text style={[text('caption'), styles.editLabel, styles.flex]} accessibilityRole="header">
             Editing comment
           </Text>
           <Pressable testID="comment-edit-cancel" accessibilityRole="button" onPress={stopEdit} style={({ pressed }) => [styles.editCancel, pressed && { opacity: pressedOpacity }]}>
@@ -197,12 +203,15 @@ export default function PostScreen() {
           style={({ pressed }) => [
             styles.send,
             { borderRadius: radius.pill, paddingHorizontal: space[4] },
+            // Off: only the fill dims (a see-through layer below); the label keeps full strength (4.5 : 1 or more).
+            sendIsOff && styles.sendOffBox,
             // Editing: Save stays at 50% (still pressable, saying why) until the words change.
-            (sending || (editing ? edit.status !== 'ok' : !draft.trim())) && styles.sendOff,
+
             pressed && { opacity: pressedOpacity },
           ]}
         >
-          {sending ? <ActivityIndicator color={palette.onPrimary} /> : <Text style={[text('sectionHeading'), styles.onPrimary]}>{editing ? 'Save' : 'Post'}</Text>}
+          {sendIsOff ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.sendFillOff, { borderRadius: radius.pill }]} /> : null}
+          {sending ? <ActivityIndicator color={sendIsOff ? palette.text : palette.onPrimary} /> : <Text style={[text('sectionHeading'), sendIsOff ? styles.onOff : styles.onPrimary]}>{editing ? 'Save' : 'Post'}</Text>}
         </Pressable>
       </View>
       {/* Under the box it is about (Patterns board: errors sit under the field). */}
@@ -340,6 +349,7 @@ const styles = StyleSheet.create({
   // A full 44 pt target; the negative margins keep the bubble as tight as the mockup draws it.
   // The orange "now editing" ring (the bar above the box says it in words too).
   editingRing: { borderWidth: 2, borderColor: smallPrimary },
+  editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   editBar: { minHeight: 44 },
   editCancel: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
   underline: { textDecorationLine: 'underline' },
@@ -349,6 +359,9 @@ const styles = StyleSheet.create({
   send: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
   onPrimary: { color: palette.onPrimary },
 
-  sendOff: { opacity: 0.5 },
+  // Off = a pale fill (the button colour at 35%) with the usual text colour, so the label stays readable.
+  sendOffBox: { backgroundColor: 'transparent', overflow: 'hidden' },
+  sendFillOff: { backgroundColor: smallPrimary, opacity: 0.35 },
+  onOff: { color: palette.text },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.line, color: palette.ink, textAlignVertical: 'center' },
 });
