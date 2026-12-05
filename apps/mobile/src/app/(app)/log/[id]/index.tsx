@@ -949,9 +949,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const picked = pickOf ? withPick(pickOf)(log) : log;
     const plan = markAllPlan(picked, logExerciseIds, last, { history, units });
     if (plan.tick === 0) {
+      const needsWeight = (plan.waitingForWeight ?? 0) > 0 && plan.waitingForWeight === plan.skip;
       setInfo({
-        title: 'Nothing to tick yet',
-        lines: ['These sets have no numbers yet. Type them in, then tick each one.'],
+        title: needsWeight ? 'Add a weight first' : 'Nothing to tick yet',
+        lines: [needsWeight ? 'These sets need a weight. Type it in, then tick each one.' : 'These sets have no numbers yet. Type them in, then tick each one.'],
         testID: 'mark-all-info',
       });
       return;
