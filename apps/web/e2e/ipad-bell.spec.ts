@@ -14,6 +14,7 @@ const SIZES = [
 // Every Assessments tab has one too, so the bell never moves between header and rail along the tab row.
 const PAGES = [
   '/clients', '/workouts', '/messages', '/home', '/schedule', '/workouts/new', '/programs/new',
+  '/calculators', '/calculators/body-fat', '/calculators/vo2-max',
   '/assessments', '/assessments/in-person', '/assessments/corrective/templates', '/assessments/corrective/exercises', '/assessments/forms',
 ];
 

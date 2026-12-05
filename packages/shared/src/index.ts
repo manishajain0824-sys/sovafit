@@ -1124,3 +1124,21 @@ export {
   workoutSetProgress,
 } from './logs/logger-v2';
 export type { PastRow, PastSummary, SideCard, Stop } from './logs/logger-v2';
+export {
+  BODY_FAT_BANDS,
+  BODY_FAT_BANDS_SOURCE,
+  BODY_FAT_LIMITS,
+  SKINFOLD_METHODS,
+  SKINFOLD_METHOD_KEYS,
+  SKINFOLD_SITES,
+  bodyDensity,
+  bodyFatBand,
+  estimateBodyFat,
+  siriBodyFat,
+  skinfoldSites,
+} from './calculators/body-fat';
+export type { BodyFatInput, BodyFatResult, Sex, SkinfoldMethod, SkinfoldSite } from './calculators/body-fat';
+export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rockportVo2Max, vo2AgeBand, vo2Category, walkMinutes } from './calculators/vo2-max';
+export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
+export { checkNumber, lbRange, parseDecimal, weightInKg } from './calculators/input';
+export type { NumberCheck } from './calculators/input';
