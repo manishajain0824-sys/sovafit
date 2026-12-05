@@ -21,7 +21,9 @@ insert into public.sticker_awards (client_id, workspace_id, sticker_key, count, 
   (:'a1', :'ws', 'cat', 2, :'l_first');
 
 create function pg_temp.card(l uuid) returns jsonb language sql as $$
-  select public.build_community_card(:'ws', :'a1', jsonb_build_object('kind', 'workout', 'logId', l)) $$;
+  select public.build_community_card(
+    (select workspace_id from public.workout_logs where id = l), (select client_id from public.workout_logs where id = l),
+    jsonb_build_object('kind', 'workout', 'logId', l)) $$;
 
 select is(pg_temp.card(:'l_first') -> 'firstEarn', 'true'::jsonb, 'the workout that first earned the sticker says so');
 select is(pg_temp.card(:'l_again') -> 'firstEarn', 'false'::jsonb, 'a repeat says it is not the first');
