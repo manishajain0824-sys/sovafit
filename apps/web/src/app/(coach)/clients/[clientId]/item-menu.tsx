@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { IsoDateSchema, quickDays, scheduleDateError } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, calendarItemDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
+import { calendarAddDomId, calendarItemDomId, calendarMoreDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatShortDay } from '@/components/calendar/format';
 import { shouldOpenUp } from '@/components/calendar/menu-placement';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
@@ -368,12 +368,14 @@ export function DeleteDialog({
   const dialogRef = useRef<AdaptiveDialogHandle>(null);
   const bodyId = useId();
   const done = useRef(false);
-  // The menu that opened this is gone: back to the item if it is still there, else to its day's "+".
+  // The menu that opened this is gone: back to the item if it is still there (or its day's "+N more" when it is folded),
+  // else to its day's "+N more" (it was deleted from a busy day's pop-up), else to its day's "+".
   useEffect(
     () => () => {
-      requestAnimationFrame(() =>
-        (document.getElementById(calendarItemDomId(entry.id)) ?? document.getElementById(calendarAddDomId(entry.date)))?.focus(),
-      );
+      requestAnimationFrame(() => {
+        if (document.getElementById(calendarItemDomId(entry.id))) focusCalendarItem(entry.id);
+        else (document.getElementById(calendarMoreDomId(entry.date)) ?? document.getElementById(calendarAddDomId(entry.date)))?.focus();
+      });
     },
     [entry.id, entry.date],
   );

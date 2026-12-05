@@ -88,9 +88,11 @@ type Props = {
   today: IsoDate | null;
   /**
    * Extra controls shown on each item, beside its name (for example an options menu). `editable` is false on days
-   * before `editableFrom`, so the controls can offer less there.
+   * before `editableFrom`, so the controls can offer less there. `inDayDetails` is set for the cards in a day's
+   * "+N more" pop-up: an action that opens its own dialog must go through `closeFirst`, so the pop-up closes before
+   * that dialog opens in its place (no dialog opens on top of another).
    */
-  renderItem: (item: CalendarItem, date: IsoDate, editable: boolean) => ReactNode;
+  renderItem: (item: CalendarItem, date: IsoDate, editable: boolean, inDayDetails?: DayDetailsContext) => ReactNode;
   /** Where an item's finished log lives, for its "✓" link. */
   logHref?: (logId: string) => string;
   /**
@@ -118,6 +120,9 @@ type Props = {
 const COMPACT_MAX_PX = 600;
 /** Touches this close to the screen's sides are the browser's back and forward swipes, not the calendar's. */
 const EDGE_PX = 24;
+
+/** For a card in a day's details pop-up: run `open` (which opens a dialog) once the pop-up has closed. */
+export type DayDetailsContext = { closeFirst: (open: () => void) => void };
 
 type DragData = { item: CalendarItem; from: IsoDate };
 type DropData = { date: IsoDate };
@@ -320,6 +325,7 @@ export function MonthCalendar({ weeks, month, label, layout, toolbar, days, toda
         logHref={logHref}
         itemHref={itemHref}
         today={today}
+        renderItem={renderItem}
         onClose={() => setMoreDay(null)}
         {...(onAddToDay && editableOn(moreDay) ? { onAdd: () => onAddToDay(moreDay) } : {})}
       />
@@ -713,9 +719,10 @@ function AddButton({ date, onAdd }: { date: IsoDate; onAdd: () => void }) {
 }
 
 /**
- * A week day's details, from its "+N more": every workout on the day as a card with its status (Done, Changed, Missed,
- * Logged by coach, Added by client...). A card's name opens it; options and moves stay on the calendar (one pop-up at
- * a time). "Add workout" closes this first, then opens the usual picker.
+ * A busy day's details, from its "+N more": every workout on the day as a card with its status (Done, Changed, Missed,
+ * Logged by coach, Added by client...) and the same "⋯" options as on the calendar, so a folded workout can be managed
+ * here. A card's name opens it. Options that open a dialog (Move, Copy, Delete) and "+ Add workout" close this first
+ * and open theirs in its place.
  */
 function DayDetails({
   date,
@@ -724,6 +731,7 @@ function DayDetails({
   logHref,
   itemHref,
   today,
+  renderItem,
   onClose,
   onAdd,
 }: {
@@ -733,10 +741,16 @@ function DayDetails({
   logHref: Props['logHref'];
   itemHref: Props['itemHref'];
   today: IsoDate | null;
+  renderItem: Props['renderItem'];
   onClose: () => void;
   onAdd?: () => void;
 }) {
   const dialog = useRef<AdaptiveDialogHandle>(null);
+  const context: DayDetailsContext = {
+    closeFirst: (open) => {
+      void dialog.current?.close().then(open);
+    },
+  };
   return (
     <AdaptiveDialog
       ref={dialog}
@@ -763,7 +777,7 @@ function DayDetails({
           items={items}
           draggable={false}
           editable={editable}
-          renderItem={noControls}
+          renderItem={(item, d, e) => renderItem(item, d, e, context)}
           logHref={logHref}
           itemHref={itemHref}
           today={today}
@@ -774,7 +788,6 @@ function DayDetails({
     </AdaptiveDialog>
   );
 }
-const noControls = () => null;
 
 function DayItem({
   item,
@@ -887,28 +900,8 @@ function DayItem({
     event.preventDefault();
     window.open(to, '_blank', 'noopener');
   };
-  return (
-    // A mouse and touch shortcut: the name button and the "⋯" menu stay the keyboard and screen-reader way in.
-    <li
-      ref={draggable ? setNodeRef : undefined}
-      data-calendar-card
-      {...(draggable ? listeners : lockedHandlers)}
-      className={cx(
-        styles.item,
-        item.programName ? styles.programItem : styles.singleItem,
-        isDragging && styles.dragging,
-        missed && styles.missed,
-        item.logId ? styles.doneItem : !missed && styles.upcomingItem,
-        href && styles.clickable,
-        draggable && styles.grab,
-        lockedDone && styles.locked,
-        folded && styles.folded,
-        lead && styles.foldLead,
-      )}
-      title={lockedDone ? DONE_STAYS : undefined}
-      onClick={openCard}
-      onAuxClick={openCardInTab}
-    >
+  const body = (
+    <>
       <div className={styles.itemRow}>
         {draggable ? (
           <button
@@ -940,7 +933,7 @@ function DayItem({
             </span>
           </span>
         )}
-        {controls ? (
+        {controls && !linkName ? (
           // Its buttons and dialogs keep their own clicks: pressing them never starts a card drag.
           <div className={styles.itemControls} data-item-controls {...keepPress}>
             {controls}
@@ -1004,6 +997,44 @@ function DayItem({
           ) : null}
         </span>
       ) : null}
+    </>
+  );
+  return (
+    // A mouse and touch shortcut: the name button and the "⋯" menu stay the keyboard and screen-reader way in.
+    <li
+      ref={draggable ? setNodeRef : undefined}
+      data-calendar-card
+      {...(draggable ? listeners : lockedHandlers)}
+      className={cx(
+        styles.item,
+        item.programName ? styles.programItem : styles.singleItem,
+        isDragging && styles.dragging,
+        missed && styles.missed,
+        item.logId ? styles.doneItem : !missed && styles.upcomingItem,
+        href && styles.clickable,
+        draggable && styles.grab,
+        lockedDone && styles.locked,
+        folded && styles.folded,
+        lead && styles.foldLead,
+      )}
+      title={lockedDone ? DONE_STAYS : undefined}
+      onClick={openCard}
+      onAuxClick={openCardInTab}
+    >
+      {linkName ? (
+        // The day's pop-up: the card's text in one column, its "⋯" in another, whose menu opens in place (the card grows
+        // to fit it), so it is never cut off by the pop-up's edge.
+        <>
+          <div className={styles.detailsBody}>{body}</div>
+          {controls ? (
+            <div className={styles.detailsControls} data-item-controls {...keepPress}>
+              {controls}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        body
+      )}
     </li>
   );
 }

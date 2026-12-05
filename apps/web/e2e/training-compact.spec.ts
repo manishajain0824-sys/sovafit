@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { formatPlainLongDay } from '@caltracker/shared';
 import { demoWorkspace, freshClient } from './assign-helpers';
-import { seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { COACH_EMAIL, dateField, moveButton, seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
 
 // The client page's Training tab on an iPad (owner feedback, 4 Dec): the Personal bests card shows the 3 newest with
 // "Show all N", its dates are never cut off; a busy day in the week views keeps its column short, folding the other
@@ -196,4 +196,67 @@ test('a card dropped by keyboard onto a busy day, where it folds, leaves focus o
   await expect(busy.getByRole('listitem').filter({ hasText: moving })).toBeHidden();
   await expect(busy.getByRole('button', { name: /^\+1 more/ })).toBeFocused();
   await expect.poll(async () => (await admin.from('workouts').select('scheduled_on').eq('id', movingId).single()).data?.scheduled_on).toBe(target);
+});
+
+test('a folded workout is managed from the day\'s pop-up: moved, deleted and logged, each dialog in the pop-up\'s place', async ({ page }) => {
+  // Three round trips through dialogs and the session page: more than the default 30 s on a busy runner.
+  test.slow();
+  const clientId = await newClient('Manage');
+  const coach = (await admin.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === COACH_EMAIL)!;
+  await page.setViewportSize(IPAD_WIDE);
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const later = addDays(today, 2);
+  const tag = unique();
+  const lead = `Lead ${tag}`;
+  const moving = `Moving ${tag}`;
+  const deleting = `Deleting ${tag}`;
+  const logging = `Logging ${tag}`;
+  await seedWorkout(clientId, lead, today);
+  const movingId = await seedWorkout(clientId, moving, today);
+  const deletingId = await seedWorkout(clientId, deleting, today);
+  const loggingId = await seedWorkout(clientId, logging, today);
+
+  await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
+  const day = page.locator(`[data-date="${today}"]`);
+  const details = page.getByRole('dialog', { name: formatPlainLongDay(today) });
+  const openDetails = async (more: number) => {
+    await day.getByRole('button', { name: new RegExp(`^\\+${more} more`) }).click();
+    await expect(details).toBeVisible();
+  };
+  const options = async (name: string, item: string) => {
+    await details.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await details.getByRole('menuitem', { name: item }).click();
+  };
+
+  // Move: the pop-up closes and the Move dialog opens in its place; focus lands on the moved card.
+  await openDetails(3);
+  await options(moving, 'Move to…');
+  const move = page.getByRole('dialog', { name: `Move ${moving}` });
+  await expect(move).toBeVisible();
+  await expect(details).toBeHidden();
+  await (await dateField(move)).fill(later);
+  await moveButton(move).click();
+  await expect(move).toBeHidden();
+  await expect.poll(async () => (await admin.from('workouts').select('scheduled_on').eq('id', movingId).single()).data?.scheduled_on).toBe(later);
+  await expect(page.locator(`[data-date="${later}"]`).getByRole('button', { name: moving, exact: true })).toBeFocused();
+
+  // Delete: confirmed in its own dialog; focus comes back to the day's "+N more".
+  await openDetails(2);
+  await options(deleting, 'Delete');
+  const confirm = page.getByRole('alertdialog', { name: `Delete ${deleting}?` });
+  await expect(details).toBeHidden();
+  await confirm.getByRole('button', { name: 'Delete workout' }).click();
+  await expect(confirm).toBeHidden();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', deletingId).maybeSingle()).data).toBeNull();
+  await expect(day.getByRole('button', { name: /^\+1 more/ })).toBeFocused();
+
+  // Log session: a link, straight from the pop-up to the session page.
+  await openDetails(1);
+  await options(logging, 'Log session');
+  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/log/${loggingId}$`));
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect
+    .poll(async () => (await admin.from('workout_logs').select('logged_by, status').eq('workout_id', loggingId).maybeSingle()).data)
+    .toEqual({ logged_by: coach.id, status: 'in_progress' });
 });
