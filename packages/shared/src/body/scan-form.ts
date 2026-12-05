@@ -120,7 +120,7 @@ export function parseScanForm(
       values[key] = kept;
       continue;
     }
-    const typed = /^[+-]?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : Number.NaN;
+    const typed = /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text) ? Number(text) : Number.NaN;
     if (whole && !Number.isInteger(typed)) {
       const def = METRICS[key as BuiltInMetricKey];
       errors[key] = `${label}: enter a whole number from ${def.min} to ${def.max}, like ${Math.min(def.max, Math.max(def.min, 2))}.`;
