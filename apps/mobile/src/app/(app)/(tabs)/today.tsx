@@ -2,7 +2,9 @@ import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { localToday, logSetCount, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
+import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
@@ -65,6 +67,8 @@ export default function Today() {
   const [today, setToday] = useState<IsoDate>(() => localToday());
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
+  // An InBody scan task opens the scan form; saving the scan completes the task.
+  const [scanTask, setScanTask] = useState<ClientTask | null>(null);
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   // A form from the coach (board QN6): one tile at the top of Today until she sends it.
   const formTile = useFormTile(refreshKey);
@@ -611,6 +615,7 @@ export default function Today() {
             coachName={coach?.name ?? null}
             coachAvatarUrl={coach?.avatarUrl ?? null}
             onTick={tasks.tick}
+            onOpenScan={(t) => setScanTask(t)}
           />
         ) : null}
 
@@ -634,6 +639,13 @@ export default function Today() {
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+      />
+
+      <InBodyScanSheet
+        visible={scanTask !== null}
+        task={scanTask ? scanTaskFor(scanTask, tasks.ticks, localToday()) : null}
+        onClose={() => setScanTask(null)}
+        onSaved={() => void tasks.reload()}
       />
     </Screen>
   );

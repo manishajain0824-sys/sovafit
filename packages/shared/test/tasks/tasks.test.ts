@@ -11,6 +11,7 @@ import {
   rowToTask,
   taskDoneText,
   taskMeta,
+  taskOpensScan,
   taskState,
   taskTodayFor,
   taskZoneFor,
@@ -27,6 +28,7 @@ const task = (over: Partial<ClientTask> = {}): ClientTask => ({
   note: '',
   dueOn: null,
   repeat: 'none',
+  kind: 'general',
   createdBy: 'coach',
   createdAt: '2026-11-10T10:00:00Z',
   completions: [],
@@ -203,10 +205,36 @@ describe('rowToTask', () => {
         client_task_completions: [{ occurred_on: '2026-11-02', completed_at: '2026-11-02T08:00:00Z', completed_by: 'c' }],
       }),
     ).toEqual({
-      id: 't', clientId: 'c', title: 'Walk', note: '', dueOn: '2026-11-01', repeat: 'daily', createdBy: 'k', createdAt: '2026-11-01T00:00:00Z',
+      id: 't', clientId: 'c', title: 'Walk', note: '', dueOn: '2026-11-01', repeat: 'daily', kind: 'general', createdBy: 'k', createdAt: '2026-11-01T00:00:00Z',
       completions: [{ occurredOn: '2026-11-02', completedAt: '2026-11-02T08:00:00Z', completedBy: 'c' }],
     });
     expect(rowToTask({ id: 't', client_id: 'c', title: 'x', note: '', due_on: null, repeat: 'hourly', created_by: null, created_at: 'z', client_task_completions: null }).repeat).toBe('none');
+  });
+
+  it('reads the kind, and a row without one (or an unknown one) is a to-do', () => {
+    const row = { id: 't', client_id: 'c', title: 'x', note: '', due_on: null, repeat: 'none', created_by: null, created_at: 'z', client_task_completions: null };
+    expect(rowToTask({ ...row, kind: 'inbody_scan' }).kind).toBe('inbody_scan');
+    expect(rowToTask(row).kind).toBe('general');
+    expect(rowToTask({ ...row, kind: 'form' }).kind).toBe('general');
+  });
+});
+
+describe('task kinds', () => {
+  const base = { title: 'Get scanned', note: '', dueOn: null, repeat: 'none' };
+  it('validateTask keeps the kind, defaults to a to-do and refuses unknown kinds', () => {
+    expect(validateTask(base, TODAY)).toMatchObject({ ok: true, value: { kind: 'general' } });
+    expect(validateTask({ ...base, kind: 'inbody_scan' }, TODAY)).toMatchObject({ ok: true, value: { kind: 'inbody_scan' } });
+    expect(validateTask({ ...base, kind: 'form' }, TODAY)).toMatchObject({ ok: false, field: 'kind' });
+  });
+
+  it('an InBody scan task, or a to-do titled like one, opens the scan form', () => {
+    expect(taskOpensScan(task({ kind: 'inbody_scan', title: 'Monthly check-in' }))).toBe(true);
+    for (const title of ['InBody Scan', 'Do your inbody scan', 'In-Body scan please', 'in body']) {
+      expect(taskOpensScan(task({ title }))).toBe(true);
+    }
+    for (const title of ['Send me a photo of your fridge', 'Walk 8,000 steps', 'Bring your water bottle', 'Within bodyweight goals']) {
+      expect(taskOpensScan(task({ title }))).toBe(false);
+    }
   });
 });
 

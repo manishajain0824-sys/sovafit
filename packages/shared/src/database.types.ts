@@ -1707,6 +1707,7 @@ export type Database = {
           id: string
           note: string
           repeat: string
+          kind: string
           title: string
           updated_at: string
           workspace_id: string
@@ -1719,6 +1720,7 @@ export type Database = {
           id?: string
           note?: string
           repeat?: string
+          kind?: string
           title: string
           updated_at?: string
           workspace_id: string
@@ -1731,6 +1733,7 @@ export type Database = {
           id?: string
           note?: string
           repeat?: string
+          kind?: string
           title?: string
           updated_at?: string
           workspace_id?: string
@@ -4399,6 +4402,35 @@ export type Database = {
             foreignKeyName: "referrals_referrer_workspace_fkey"
             columns: ["referrer_workspace"]
             isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scan_field_settings: {
+        Row: {
+          fields: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          fields: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          fields?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_field_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },

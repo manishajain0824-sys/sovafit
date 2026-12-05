@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { taskDoneText, type TaskState } from '@caltracker/shared';
+import { localToday, taskDoneText, taskOpensScan, type ClientTask, type TaskState } from '@caltracker/shared';
+import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
+import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { CoachAvatar } from '@/components/coach-avatar';
-import { TaskMetaLine, TaskTick, TaskUndoBar } from '@/components/today/tasks-tile';
+import { ScanTaskButton, TaskMetaLine, TaskTick, TaskUndoBar } from '@/components/today/tasks-tile';
 import { Screen } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -26,6 +28,7 @@ export default function Tasks() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [scanTask, setScanTask] = useState<ClientTask | null>(null);
   const tasks = useTasks(refreshKey);
   const list = useMemo(() => (tasks.tasks ? listModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   const toastTask = tasks.ticks.toast ? tasks.tasks?.find((t) => t.id === tasks.ticks.toast!.taskId) ?? null : null;
@@ -37,10 +40,19 @@ export default function Tasks() {
     setRefreshing(false);
   }
 
-  const row = (s: TaskState, done: boolean) => (
+  // An open InBody scan task leads to the scan form (tap the task or "Add scan"); a done one keeps its tick (Undo).
+  const row = (s: TaskState, done: boolean) => {
+    const scan = !done && taskOpensScan(s.task);
+    return (
     <View key={s.task.id} testID={done ? 'task-done-row' : 'task-row'} style={[styles.row, { paddingVertical: space[3], gap: space[3] }]}>
       <Divider edge="top" />
-      <View style={[styles.flex, { gap: 2 }]}>
+      <Pressable
+        disabled={!scan}
+        onPress={() => setScanTask(s.task)}
+        accessibilityRole={scan ? 'button' : undefined}
+        accessibilityHint={scan ? 'Opens the InBody scan form' : undefined}
+        style={({ pressed }) => [styles.flex, { gap: 2 }, pressed && styles.pressed]}
+      >
         <Text style={[text('sectionHeading'), done && styles.struck]}>{s.task.title}</Text>
         {done ? (
           <Text style={[text('caption'), styles.bold]}>{taskDoneText(s.doneAt!, tasks.today, { withTime: false })}</Text>
@@ -48,10 +60,15 @@ export default function Tasks() {
           <TaskMetaLine state={s} today={tasks.today} />
         )}
         {!done && s.task.note.trim() ? <Text style={[text('caption'), styles.muted]}>{s.task.note.trim()}</Text> : null}
-      </View>
-      <TaskTick task={s.task} done={done} onPress={() => (done ? tasks.undo(s.task) : tasks.tick(s.task))} />
+      </Pressable>
+      {scan ? (
+        <ScanTaskButton testID="task-scan" task={s.task} onPress={() => setScanTask(s.task)} />
+      ) : (
+        <TaskTick task={s.task} done={done} onPress={() => (done ? tasks.undo(s.task) : tasks.tick(s.task))} />
+      )}
     </View>
-  );
+    );
+  };
 
   return (
     <Screen
@@ -96,6 +113,13 @@ export default function Tasks() {
           ) : null}
         </View>
       ) : null}
+
+      <InBodyScanSheet
+        visible={scanTask !== null}
+        task={scanTask ? scanTaskFor(scanTask, tasks.ticks, localToday()) : null}
+        onClose={() => setScanTask(null)}
+        onSaved={() => void tasks.reload()}
+      />
     </Screen>
   );
 }

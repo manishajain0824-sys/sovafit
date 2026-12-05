@@ -11,7 +11,6 @@ import { STALE_DEPLOY_MESSAGE, failureCode } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import { deleteScan } from './actions';
 import type { ProgressData, ScanRow } from './load';
-import { MeasuresDialog } from './measures-dialog';
 import { ScanDialog } from './scan-dialog';
 import { customKey } from './scan-form';
 import calendar from '@/components/calendar/calendar.module.css';
@@ -47,7 +46,6 @@ export function ProgressSection({
 }) {
   const today = useLocalToday();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [managing, setManaging] = useState(false);
   const [deleting, setDeleting] = useState<ScanRow | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ErrorCode | null>(null);
@@ -296,6 +294,7 @@ export function ProgressSection({
           clientId={client.id}
           units={units}
           customs={customs}
+          enabledFields={data.scanFields}
           scan={editing.scan}
           today={today}
           {...(editing.presetDate ? { presetDate: editing.presetDate } : {})}
@@ -303,13 +302,11 @@ export function ProgressSection({
             setEditing(null);
             setToast(message);
           }}
-          onManage={() => setManaging(true)}
           onWarning={setToast}
           onClose={() => setEditing(null)}
         />
       ) : null}
 
-      {managing ? <MeasuresDialog client={{ id: client.id, firstName: client.firstName }} customs={customs} onClose={() => setManaging(false)} /> : null}
 
       {deleting ? (
         <DeleteScanDialog
