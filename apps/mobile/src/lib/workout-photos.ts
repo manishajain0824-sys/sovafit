@@ -13,7 +13,12 @@ import photo8 from '../../assets/images/workouts/photo-8.webp';
 // (originals and the crop table: sovafit-ops/feedback/2026-12-04-workout-photos, reviews/2026-12-04-workout-photos).
 
 /** A photo, and how strongly it shows on a dark card: the pale ones (1, 2, 4, 7) are toned down so they don't glare. */
-export type WorkoutPhoto = { source: ImageSourcePropType; darkOpacity: number };
+export type WorkoutPhoto = {
+  source: ImageSourcePropType;
+  darkOpacity: number;
+  /** On a small card (Today's done row, PhotoLook.compact) in Dark, when it differs: photo-8's bright plate rim. */
+  compactDarkOpacity?: number;
+};
 
 /** The photos, in the head coach's order. */
 export const WORKOUT_PHOTOS: readonly WorkoutPhoto[] = [
@@ -24,8 +29,13 @@ export const WORKOUT_PHOTOS: readonly WorkoutPhoto[] = [
   { source: photo5, darkOpacity: 1 },
   { source: photo6, darkOpacity: 1 },
   { source: photo7, darkOpacity: 0.75 },
-  { source: photo8, darkOpacity: 1 },
+  { source: photo8, darkOpacity: 1, compactDarkOpacity: 0.8 },
 ];
+
+/** How strongly a photo shows on a dark card; `compact`: on a small card (Today's done row), where set. */
+export function darkTone(photo: WorkoutPhoto, compact = false): number {
+  return (compact ? photo.compactDarkOpacity : undefined) ?? photo.darkOpacity;
+}
 
 const DAY_MS = 86_400_000;
 /**
