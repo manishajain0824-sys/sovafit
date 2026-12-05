@@ -40,7 +40,7 @@ describe('saved Metrics bundle (v2: custom metrics and layout)', () => {
     client_id: 'me', created_by_role: 'client',
   };
   const customEntry: MetricEntry<MetricTileKey> = { ...entry, id: 'h', metricKey: `custom:${HIPS}`, value: 97.03 };
-  const bundle: MetricsBundle = { entries: [entry, customEntry], customs: [hips], layout: { order: ['weight_kg', `custom:${HIPS}`], hidden: ['vo2_max'] } };
+  const bundle: MetricsBundle = { entries: [entry, customEntry], customs: [hips], layout: { order: ['weight_kg', `custom:${HIPS}`], hidden: ['vo2_max'] }, prefs: { order: [`custom:${HIPS}`], hidden: ['smm_kg'], required: ['weight_kg'] } };
 
   it('a cached bundle round-trips and a malformed one reads as null', () => {
     expect(parseCachedMetricsBundle(serializeMetricsBundle(bundle))).toEqual(bundle);
@@ -52,9 +52,14 @@ describe('saved Metrics bundle (v2: custom metrics and layout)', () => {
     expect(parseCachedMetricsBundle(JSON.stringify({ v: 2, entries: [entry] }))).toBe(null);
     expect(parseCachedMetricsBundle(JSON.stringify({ v: 2, entries: 'x', customs: [], layout: null }))).toBe(null);
   });
+  it('a copy saved before client prefs reads as no prefs', () => {
+    const old = JSON.parse(serializeMetricsBundle(bundle)) as Record<string, unknown>;
+    delete old.prefs;
+    expect(parseCachedMetricsBundle(JSON.stringify(old))).toEqual({ ...bundle, prefs: null });
+  });
   it('leaves out entries and metrics it cannot read, and a broken layout', () => {
     const raw = JSON.stringify({ v: 2, entries: [entry, { ...entry, metricKey: 'steps' }, 5], customs: [hips, { id: 1 }, null], layout: { order: 'x' } });
-    expect(parseCachedMetricsBundle(raw)).toEqual({ entries: [entry], customs: [hips], layout: null });
+    expect(parseCachedMetricsBundle(raw)).toEqual({ entries: [entry], customs: [hips], layout: null, prefs: null });
   });
   it('the v1 copy is still read by the old reader only', () => {
     expect(parseCachedMetrics(serializeMetricsBundle(bundle))).toBe(null);

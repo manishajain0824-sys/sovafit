@@ -1536,6 +1536,44 @@ export type Database = {
           },
         ]
       }
+      client_metric_prefs: {
+        Row: {
+          client_id: string
+          hidden: string[]
+          required: string[]
+          tile_order: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          hidden?: string[]
+          required?: string[]
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          hidden?: string[]
+          required?: string[]
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_metric_prefs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_notes: {
         Row: {
           body: string
@@ -5758,6 +5796,7 @@ export type Database = {
         Returns: string
       }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
+      delete_my_metric: { Args: { p_id: string }; Returns: number }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
         Args: { p_assessment: string }
@@ -6141,6 +6180,10 @@ export type Database = {
         }
         Returns: string
       }
+      save_my_metric_prefs: {
+        Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
+        Returns: Json
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -6156,6 +6199,10 @@ export type Database = {
           p_workout_id: string
         }
         Returns: string
+      }
+      set_client_required_metrics: {
+        Args: { p_client: string; p_required: string[]; p_workspace: string }
+        Returns: undefined
       }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
@@ -6219,6 +6266,10 @@ export type Database = {
       }
       set_program_weeks: {
         Args: { p_program_id: string; p_weeks: number }
+        Returns: number
+      }
+      set_required_metrics_for_all: {
+        Args: { p_required: string[]; p_workspace: string }
         Returns: number
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
