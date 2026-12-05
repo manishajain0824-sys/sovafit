@@ -1,0 +1,196 @@
+import { devices, expect, test, type Page } from '@playwright/test';
+import { addDays, browserToday, demoWorkspace, freshClient, unique } from './assign-helpers';
+import { moveButton, seedLog, seedSectionedWorkout, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+
+// Head coach, 5 Dec: on a phone the Training tab's Last/Next workout cards and the Overview's Today card had only
+// Open / Log session; they now carry the calendar card's ⋯ menu. And a client's workout page has a Save / Done at
+// the end of the bottom bar that goes back to the Training tab. Each test makes its own client.
+
+const admin = serviceClient();
+const created: string[] = [];
+const libraryNames: string[] = [];
+let workspaceId: string;
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const { defaultBrowserType, ...iphone13 } = devices['iPhone 13'];
+test.use({ ...iphone13, viewport: { width: 390, height: 844 } });
+
+test.beforeAll(async () => {
+  workspaceId = await demoWorkspace(admin);
+});
+
+test.afterAll(async () => {
+  if (created.length > 0) {
+    await admin.from('workout_logs').delete().in('client_id', created);
+    await admin.from('workouts').delete().in('client_id', created);
+    for (const id of created) await admin.auth.admin.deleteUser(id);
+  }
+  if (libraryNames.length > 0) await admin.from('workouts').delete().is('client_id', null).in('name', libraryNames);
+});
+
+const blocks = [{ exercises: ['Barbell Squat'] }, { exercises: ['Barbell Squat'] }];
+
+async function setUp(page: Page) {
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const tag = unique().slice(-7);
+  const clientId = await freshClient(admin, workspaceId, 'Luis', `Actions${tag}`);
+  created.push(clientId);
+  const lastName = `Knee ${tag}`;
+  const lastId = await seedSectionedWorkout(admin, { workspaceId, clientId, name: lastName, scheduledOn: addDays(today, -1), sections: [], blocks });
+  await seedLog(admin, { workspaceId, clientId, name: lastName, plannedWorkoutId: lastId, startedAt: `${addDays(today, -1)}T09:00:00Z`, loggedBy: clientId });
+  const nextName = `Corrective ${tag}`;
+  const nextId = await seedSectionedWorkout(admin, { workspaceId, clientId, name: nextName, scheduledOn: today, sections: [], blocks });
+  return { today, clientId, lastId, lastName, nextId, nextName };
+}
+
+const cards = (page: Page) => page.getByRole('region', { name: 'Last and next workout' });
+const scheduledOn = async (id: string) => (await admin.from('workouts').select('scheduled_on').eq('id', id).maybeSingle()).data?.scheduled_on ?? null;
+
+test('the Next workout card ⋯: the calendar options, Move to… moves it (saved), Delete deletes it (saved)', async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/training`);
+  const button = cards(page).getByRole('button', { name: `Options for ${s.nextName}` });
+  await expect(button).toBeVisible();
+  // Keyboard: Enter opens it on the first option; Escape closes it back onto ⋯.
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: `Options for ${s.nextName}` });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem', { name: 'Log session' })).toBeFocused();
+  for (const item of await menu.getByRole('menuitem').all()) await expect(item).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // Move to… (the first quick day, picked to start with): saved, the card follows, focus comes back to the ⋯.
+  await button.click();
+  await menu.getByRole('menuitem', { name: 'Move to…' }).click();
+  const dialog = page.getByRole('dialog', { name: `Move ${s.nextName}` });
+  await moveButton(dialog).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(new RegExp(`^Moved ${s.nextName} to `))).toBeVisible();
+  await expect.poll(() => scheduledOn(s.nextId)).not.toBe(s.today);
+  await expect(cards(page).getByText('Today', { exact: true })).toBeHidden();
+  await expect(cards(page).getByRole('button', { name: `Options for ${s.nextName}` })).toBeFocused();
+
+  // Delete: gone from the database and from the card.
+  await cards(page).getByRole('button', { name: `Options for ${s.nextName}` }).click();
+  await page.getByRole('menu', { name: `Options for ${s.nextName}` }).getByRole('menuitem', { name: 'Delete' }).click();
+  await page.getByRole('alertdialog', { name: `Delete ${s.nextName}?` }).getByRole('button', { name: 'Delete workout' }).click();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', s.nextId)).data?.length).toBe(0);
+  await expect(cards(page).getByText('Nothing planned')).toBeVisible();
+  // The done one on the Last card is untouched.
+  expect(await scheduledOn(s.lastId)).toBe(addDays(s.today, -1));
+});
+
+test('the Last workout card ⋯ (done): View log, Edit results, Copy, Save to Library (saved), Delete', async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/training`);
+  await cards(page).getByRole('button', { name: `Options for ${s.lastName}` }).click();
+  const menu = page.getByRole('menu', { name: `Options for ${s.lastName}` });
+  await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+  libraryNames.push(s.lastName);
+  await menu.getByRole('menuitem', { name: 'Save to Library' }).click();
+  await expect(page.getByText('Saved to Library')).toBeVisible();
+  await expect
+    .poll(async () => (await admin.from('workouts').select('id').eq('workspace_id', workspaceId).is('client_id', null).eq('name', s.lastName)).data?.length)
+    .toBe(1);
+});
+
+test('the phone calendar (Show calendar) cards keep their ⋯ menu', async ({ page }) => {
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/training`);
+  await showPhoneCalendar(page);
+  const button = page.locator('[data-date]').getByRole('button', { name: `Options for ${s.nextName}` }).filter({ visible: true }).first();
+  await button.click();
+  await expect(page.getByRole('menu', { name: `Options for ${s.nextName}` }).getByRole('menuitem')).toHaveText([
+    'Log session',
+    'Edit',
+    'Move to…',
+    'Copy to…',
+    'Save to Library',
+    'Delete',
+  ]);
+});
+
+test('the Overview Today card ⋯: the calendar options; Edit opens the workout; Delete deletes it (saved)', async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}`);
+  const todayCard = page.getByRole('region', { name: 'Today', exact: true });
+  await expect(todayCard).toHaveAttribute('data-today', 'planned');
+  const button = todayCard.getByRole('button', { name: `Options for ${s.nextName}` });
+  await button.click();
+  const menu = page.getByRole('menu', { name: `Options for ${s.nextName}` });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', `/clients/${s.clientId}/workouts/${s.nextId}`);
+
+  // Cancel goes back to the ⋯ (keyboard users keep their place).
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  const confirm = page.getByRole('alertdialog', { name: `Delete ${s.nextName}?` });
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(button).toBeFocused();
+  expect(await scheduledOn(s.nextId)).toBe(s.today);
+
+  await button.click();
+  await menu.getByRole('menuitem', { name: 'Delete' }).click();
+  await confirm.getByRole('button', { name: 'Delete workout' }).click();
+  await expect(page.getByText(`Deleted ${s.nextName}.`)).toBeVisible();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('id', s.nextId)).data?.length).toBe(0);
+  await expect(todayCard).toHaveAttribute('data-today', 'nothing');
+});
+
+test('a client workout page: Done goes back to Training; a change shows Save at the end, which saves and goes back', async ({ page }) => {
+  test.slow();
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/training`);
+  await cards(page).getByRole('link', { name: `Open ${s.nextName}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
+  const bar = page.getByRole('group', { name: 'Workout actions' });
+  const done = bar.getByRole('button', { name: 'Done', exact: true });
+  await expect(done).toBeVisible();
+  await expect(done).toBeInViewport({ ratio: 1 });
+
+  // The dev server's badge sits on the bar's right end (local runs only).
+  const noBadge = () => page.evaluate(() => document.querySelectorAll('nextjs-portal').forEach((e) => e.remove()));
+  await noBadge();
+  // Nothing changed: Done goes straight back.
+  await done.click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/training`));
+  await expect(cards(page)).toBeVisible();
+
+  // A change: the same button says Save; it saves, goes back and says so.
+  await page.goto(`/clients/${s.clientId}/workouts/${s.nextId}`);
+  const renamed = `${s.nextName} v2`;
+  await page.getByLabel('Workout name').fill(renamed);
+  const save = bar.getByRole('button', { name: 'Save workout' });
+  await expect(save).toBeVisible();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await noBadge();
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/training`));
+  await expect(page.getByText(`Saved ${renamed}.`)).toBeVisible();
+  await expect.poll(async () => (await admin.from('workouts').select('name').eq('id', s.nextId).single()).data?.name).toBe(renamed);
+  await expect(cards(page).getByText(renamed)).toBeVisible();
+});
+
+test("a client's New workout sheet has Save at the end of its bottom bar too", async ({ page }) => {
+  const s = await setUp(page);
+  await page.goto(`/clients/${s.clientId}/training`);
+  await page.getByRole('button', { name: '+ Add workout' }).first().click();
+  await page.getByRole('dialog', { name: 'Add a workout' }).getByRole('button', { name: /New workout/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'New workout' });
+  await expect(sheet).toBeVisible();
+  const saves = sheet.getByRole('button', { name: 'Save', exact: true });
+  // The top bar's and the bottom bar's (beside More and + Exercise, sticking to the sheet's bottom as it scrolls).
+  await expect(saves).toHaveCount(2);
+  await expect(saves.last()).toBeInViewport({ ratio: 1 });
+  const top = (await saves.first().boundingBox())!;
+  const bottom = (await saves.last().boundingBox())!;
+  expect(bottom.y).toBeGreaterThan(top.y + 100);
+  await expect(sheet.getByRole('button', { name: '+ Exercise' }).last()).toBeVisible();
+});
