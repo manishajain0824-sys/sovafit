@@ -51,6 +51,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.form.',
   'caltracker.lockCard.',
   'caltracker.shareUsage.',
+  // Error reports sent today on this install (the daily cap; forgotten on Sign out, which only resets the count).
+  'caltracker.errorReports.day',
   'caltracker.todayLogs.',
   'caltracker.todayDetail.',
   'caltracker.activeLog.',
@@ -106,6 +108,7 @@ const KNOWN_WRITERS = new Set([
   'lib/lock-card-pref.ts',
   'lib/usage-sharing-logic.ts',
   'lib/usage-sharing.ts',
+  'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
   'lib/workouts-api.ts',

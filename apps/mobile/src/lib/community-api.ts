@@ -22,7 +22,9 @@ import {
 import { reportPausedRefusal } from './access';
 import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
 import { postErrorMessage } from './community-share';
+import { reportError } from './error-reporting';
 import { requireMyId } from './me';
+import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 import type { PreparedPhoto } from './community-photo';
 
@@ -260,7 +262,10 @@ async function upload(path: string, uri: string, contentType: string) {
   }
   // No overwrite (the bucket allows no updates): on a retry, the photo already there counts as uploaded.
   const { error } = await supabase.storage.from(COMMUNITY_BUCKET).upload(path, body, { contentType, upsert: false });
-  if (error && !alreadyUploaded(error)) fail(error, 'Couldn’t upload a photo. Please try again.');
+  if (error && !alreadyUploaded(error)) {
+    if (!isNetworkFailure(error)) reportError('photo', error, { step: 'upload' });
+    fail(error, 'Couldn’t upload a photo. Please try again.');
+  }
 }
 
 /**
