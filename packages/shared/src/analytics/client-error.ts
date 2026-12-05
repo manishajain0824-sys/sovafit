@@ -192,6 +192,15 @@ function scrubExtra(extra: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/**
+ * A crash's fingerprint: 12 hex of the SHA-256 of its error class and its top in-app stack frame (file and function,
+ * no line or column), so equal crashes group across builds and messages. Nothing in it comes from the message.
+ */
+function crashFingerprint(type: string, frames: ClientErrorFrame[]): string {
+  const top = [...frames].reverse().find((f) => f.in_app);
+  return sha256Hex(top ? `${type}|${top.filename}|${top.function}` : type).slice(0, 12);
+}
+
 /** `app:push` etc.: reports from a named area; only these carry `extra` (small caller-given facts). */
 function isAreaWhere(where: string): boolean {
   return where.startsWith('app:') && !['app:global', 'app:fatal', 'app:rejection', 'app:boundary'].includes(where);
@@ -362,7 +371,10 @@ export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps
     props.error_kind = c.kind;
     if (c.errorCode) props.error_code = c.errorCode;
     if (c.httpStatus) props.http_status = c.httpStatus;
-    if (c.fingerprint) props.fingerprint = c.fingerprint;
+    // Crashes can be any error, and some messages hold a name (a workout's, a person's): their fingerprint never reads
+    // the message. Area reports are curated failures and keep the message-based one.
+    const fingerprint = isAreaWhere(input.where) ? c.fingerprint : crashFingerprint(exception.type, frames);
+    if (fingerprint) props.fingerprint = fingerprint;
   }
   if (isAreaWhere(input.where)) {
     const extra = scrubExtra(input.extra);

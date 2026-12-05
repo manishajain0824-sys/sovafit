@@ -232,6 +232,33 @@ describe('area reports carry no message text (allowlist only)', () => {
     expect(props?.fingerprint).toMatch(/^[0-9a-f]{12}$/);
   });
 
+  it('a phone crash fingerprint comes from the error class and top app frame, never the message', () => {
+    const crash = (message: string, top: string, Cls: ErrorConstructor = Error) => {
+      const e = new Cls(message);
+      e.stack = `${Cls.name}: ${message}\n    at ${top} (app:///index.bundle:10:5)\n    at run (app:///index.bundle:20:3)\n    at f (native)`;
+      return buildClientErrorProps({ error: e, where: 'app:rejection' })!.fingerprint;
+    };
+    // A message with a workout name in it (finishOtherFirst): the name must not change or feed the hash.
+    const a = crash('Finish or discard Leg day first.', 'loadFeed');
+    expect(a).toMatch(/^[0-9a-f]{12}$/);
+    expect(crash('Finish or discard Luca Rossi first.', 'loadFeed')).toBe(a);
+    expect(a).not.toBe(classifyError(new Error('Finish or discard Leg day first.')).fingerprint);
+    expect(crash('x', 'loadPost')).not.toBe(a);
+    expect(crash('x', 'loadFeed', TypeError)).not.toBe(a);
+    // Line and column numbers are not part of it.
+    const moved = new Error('y');
+    moved.stack = 'Error: y\n    at loadFeed (app:///index.bundle:99:1)\n    at run (app:///index.bundle:20:3)';
+    expect(buildClientErrorProps({ error: moved, where: 'app:global' })!.fingerprint).toBe(a);
+  });
+
+  it('a phone crash with no stack is fingerprinted by its class alone', () => {
+    const e = Object.assign(new RangeError('Luca'), { stack: '' });
+    const f = buildClientErrorProps({ error: e, where: 'app:fatal' })!.fingerprint;
+    const g = Object.assign(new RangeError('other words'), { stack: '' });
+    expect(f).toMatch(/^[0-9a-f]{12}$/);
+    expect(buildClientErrorProps({ error: g, where: 'app:fatal' })!.fingerprint).toBe(f);
+  });
+
   it('website crashes carry no kind, code or fingerprint', () => {
     const props = buildClientErrorProps({ error: new Error('Luca Rossi'), where: 'page:rejection' });
     expect(Object.keys(props ?? {}).sort()).toEqual(['$exception_list', 'code', 'error_source', 'where']);
