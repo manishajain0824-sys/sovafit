@@ -1,4 +1,4 @@
-/** The daily health check: shape of admin_health_latest (20261204200000_daily_health_check.sql) and its wording. */
+/** The daily health check: shape of admin_health_latest (20261204400000_daily_health_check.sql) and its wording. */
 
 export type HealthStatus = 'ok' | 'warn' | 'fail';
 
