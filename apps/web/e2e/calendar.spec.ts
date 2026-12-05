@@ -684,7 +684,7 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   await cell.getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
   const menu = cell.getByRole('menu', { name: `Options for ${workout}` });
   // A missed workout can still be logged with the client (coach session logging), or edited.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'View log' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Log session' })).toBeFocused();
 

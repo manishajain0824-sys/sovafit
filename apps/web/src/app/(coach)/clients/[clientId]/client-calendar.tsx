@@ -21,7 +21,8 @@ import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
+import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
@@ -203,6 +204,7 @@ export function ClientCalendar({
   );
   const [deleting, setDeleting] = useState<CalendarEntry | null>(null);
   const [copying, setCopying] = useState<CalendarEntry | null>(null);
+  const [swapping, setSwapping] = useState<CalendarEntry | null>(null);
   // A refresh or shared link with ?sheet=<id> opens that pop-up again (UI rules §8.3), if what it was about is still
   // on screen.
   useSheetOnLoad((id) => {
@@ -224,6 +226,11 @@ export function ClientCalendar({
     const toDelete = find('delete-workout-');
     if (toDelete) {
       setDeleting(toDelete);
+      return true;
+    }
+    const toSwap = find('swap-');
+    if (toSwap && canSwap(toSwap)) {
+      setSwapping(toSwap);
       return true;
     }
     const toCopy = find('assign-copy-');
@@ -278,7 +285,7 @@ export function ClientCalendar({
   // own focus step, which looks for the calendar's card). When the workout has left the card (deleted, or moved past
   // another one), focus goes to the cards' first ⋯ (the new Last/Next workout), else to "+ Add workout".
   const [returnTo, setReturnTo] = useState<string | null>(null);
-  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null;
+  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null;
   useEffect(() => {
     if (dialogOpen || returnTo === null) return;
     const id = returnTo;
@@ -368,6 +375,34 @@ export function ClientCalendar({
     const entry = move(known.id, date, known);
     if (!entry) return;
     say(`Moved ${entry.name} to ${formatShortDay(date)}.`, entry.date >= today ? { kind: 'move', entry, from: entry.date, to: date } : null);
+  }
+
+  /**
+   * "Swap…": the library workout takes this one's place on its day at once (same card, new name), saved in one step
+   * (swap_client_workout); a failed save puts the old one back with a message. The server's refresh brings the new
+   * exercises. No Undo: the old workout's own changes are gone once it is replaced (Delete has none either).
+   */
+  function swap(entry: CalendarEntry, workout: LibraryWorkout) {
+    const before = items.find((x) => x.id === entry.id) ?? entry;
+    // After the workout's previous add or move has landed.
+    const pending = saves.current.get(entry.id) ?? Promise.resolve();
+    const swapped: CalendarEntry = { ...before, name: workout.name, inLibrary: before.programName === null };
+    delete swapped.preview;
+    optimistic(
+      (s) => (s.some((x) => x.id === entry.id) ? s.map((x) => (x.id === entry.id ? swapped : x)) : [...s, swapped]),
+      () => {
+        const save = pending
+          .catch(() => undefined)
+          .then(async () => {
+            const outcome = await swapClientWorkout({ workoutId: entry.id, libraryId: workout.id });
+            if (!outcome.ok) throw new ActionRefusedError(outcome.code);
+          });
+        saves.current.set(entry.id, save);
+        return save;
+      },
+      (s) => s.map((x) => (x.id === entry.id ? before : x)),
+    );
+    say(`Swapped ${before.name} for ${workout.name} on ${formatShortDay(before.date)}.`);
   }
 
   function remove(entry: CalendarEntry) {
@@ -545,6 +580,7 @@ export function ClientCalendar({
         editHref={`/clients/${client.id}/workouts/${item.id}`}
         onMove={via(() => setMoving({ ...item, date }))}
         {...(editable ? {} : { moveLabel: 'Move to another day' })}
+        onSwap={canSwap(item) ? via(() => setSwapping({ ...item, date })) : undefined}
         onCopy={via(() => setCopying({ ...item, date }))}
         onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
         inLibrary={(item as CalendarEntry).inLibrary === true}
@@ -790,6 +826,20 @@ export function ClientCalendar({
             setMoving(null);
           }}
           onClose={() => setMoving(null)}
+        />
+      ) : null}
+
+      {swapping ? (
+        <SwapDialog
+          entry={swapping}
+          clientName={client.name}
+          library={library}
+          hints={hints}
+          onPick={(w) => {
+            swap(swapping, w);
+            setSwapping(null);
+          }}
+          onClose={() => setSwapping(null)}
         />
       ) : null}
 
