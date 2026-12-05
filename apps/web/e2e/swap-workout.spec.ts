@@ -118,7 +118,8 @@ test.describe('phone (390)', () => {
     // The card shows the new workout, still today, and focus is on its ⋯.
     const swapped = cards(page).getByRole('button', { name: `Options for ${s.libName}` });
     await expect(swapped).toBeFocused();
-    await expect(cards(page).getByText('Today', { exact: true })).toBeVisible();
+    // The Next card's tag reads ", Today" to a screen reader.
+    await expect(cards(page).getByText(/^,?\s*Today$/)).toBeVisible();
     await page.getByRole('button', { name: 'Dismiss' }).click();
     await shot(page, 'after-swap-card');
   });
@@ -145,8 +146,9 @@ test.describe('phone (390)', () => {
 
     // Started (in progress): the menu has no Swap.
     await seedLog(admin, { workspaceId, clientId: s.clientId, name: s.libName, plannedWorkoutId: id, status: 'in_progress', startedAt: new Date(Date.now() - 600_000).toISOString(), loggedBy: s.clientId });
+    // The week view's card (on a phone, an open calendar hides the Last/Next cards).
     await page.goto(`/clients/${s.clientId}/training?view=1w&from=${s.today}`);
-    const live = cards(page).getByRole('button', { name: `Options for ${s.libName}` });
+    const live = page.locator(`[data-date="${s.today}"]`).getByRole('button', { name: `Options for ${s.libName}` });
     await live.click();
     const liveMenu = page.getByRole('menu', { name: `Options for ${s.libName}` });
     await expect(liveMenu.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
