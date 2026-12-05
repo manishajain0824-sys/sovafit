@@ -12,7 +12,7 @@ import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
-import { QUICK_REPLIES, buildChatRows, coachFirstName, showQuickReplies, type WorkoutComment } from '@/lib/coach-tab';
+import { buildChatRows, coachFirstName, type WorkoutComment } from '@/lib/coach-tab';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useMessages } from '@/lib/use-messages';
@@ -172,7 +172,6 @@ export default function CoachChat() {
           <Composer
             onSend={chat.send}
             placeholder={first ? `Message ${first}` : 'Message your coach'}
-            quickReplies={showQuickReplies(items ?? [], chat.me) ? QUICK_REPLIES : []}
           />
         )}
       </KeyboardAvoid>
