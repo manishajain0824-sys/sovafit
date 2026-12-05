@@ -128,7 +128,7 @@ test.describe('iPad (820, touch, dark)', () => {
     await shot(page, 'after-5-saving');
     release();
     await expect.poll(() => completions(inbody)).toBe(1);
-    await expect(tick).toHaveCount(1);
+    await expect(card.getByRole('button', { name: 'Done (1)' })).toBeVisible();
     await expect(card.getByRole('status')).toHaveText('Marked “InBody Scan” done.Undo');
   });
 
