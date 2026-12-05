@@ -104,6 +104,7 @@ export function MetricsTab({ client, coach, data, openScan }: { client: Client; 
       units={coach.units}
       entries={data.entries}
       layouts={data.layouts}
+      required={data.required}
       progress={data.progress}
       readOnly={readOnlyOf(client)}
       openScan={openScan}

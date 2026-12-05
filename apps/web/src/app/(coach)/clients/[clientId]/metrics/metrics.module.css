@@ -180,7 +180,7 @@
 .scopeLegend { font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 .scopeChoice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .scopeChoice .range { white-space: normal; text-align: center; }
-/* A custom metric's chip on its card: "Maya only", "Added by client". */
+/* A custom metric's chip on its card: "Maya only", "Added by Maya". */
 .nameRow { grid-area: name; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
 .nameRow .name { grid-area: auto; }
 /* Ink text on the blue tint, like the app's chip (text on info-bg is held ≥ 4.5 : 1 by the token contrast test). */
@@ -190,3 +190,7 @@
 .handleSpace { flex: none; width: var(--ct-tap-min); }
 /* On hold while a metric is being put on the layouts. */
 .onHold[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+/* Client's metrics (required): the word beside each switch, and the "Use for all clients" confirm. */
+.requiredWord { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.requiredAll { display: grid; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-fill); }
+.requiredAllButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); }
