@@ -5,47 +5,67 @@ import photo3 from '../../assets/images/workouts/photo-3.webp';
 import photo4 from '../../assets/images/workouts/photo-4.webp';
 import photo5 from '../../assets/images/workouts/photo-5.webp';
 import photo6 from '../../assets/images/workouts/photo-6.webp';
-import photo7 from '../../assets/images/workouts/photo-7.webp';
-import photo8 from '../../assets/images/workouts/photo-8.webp';
 
-// The head coach's gym photos behind the workout cards (Workouts' day card, Today's workout card), Dec 2026. Each is
-// a 4:5 crop, 960 × 1200 px, WebP, framed so its subject sits about 60% across and 40% down, clear of the buttons
-// (originals and the crop table: sovafit-ops/feedback/2026-12-04-workout-photos, reviews/2026-12-04-workout-photos).
+// The head coach's gym photos behind the workout cards (Workouts' day card, its "Not on the plan" card, Today's workout
+// card and done row), v2, 4 Dec 2026: WebP, 1200 px on the long side. Each fills the whole card (cover), placed so its
+// subject sits right of the text and above the buttons (originals: sovafit-ops/feedback/2026-12-04-workout-photos-v2,
+// contrast model: reviews/2026-12-04-workout-photos-v2/model.py).
 
-/** A photo, and how strongly it shows on a dark card: the pale ones (1, 2, 4, 7) are toned down so they don't glare. */
+/** A photo: its file, its size in pixels, and where its subject is (`x`, `y`: 0–1 across and down; `zoom` ≥ 1). */
 export type WorkoutPhoto = {
   source: ImageSourcePropType;
-  darkOpacity: number;
-  /** On a small card (Today's done row, PhotoLook.compact) in Dark, when it differs: photo-8's bright plate rim. */
-  compactDarkOpacity?: number;
+  width: number;
+  height: number;
+  focus: { x: number; y: number; zoom: number };
 };
 
-/** The photos, in the head coach's order. */
+/** The photos, in the head coach's order: 30 lb dumbbell, dumbbells, medicine ball, battle ropes, kettlebell, plate. */
 export const WORKOUT_PHOTOS: readonly WorkoutPhoto[] = [
-  { source: photo1, darkOpacity: 0.6 },
-  { source: photo2, darkOpacity: 0.55 },
-  { source: photo3, darkOpacity: 1 },
-  { source: photo4, darkOpacity: 0.65 },
-  { source: photo5, darkOpacity: 1 },
-  { source: photo6, darkOpacity: 1 },
-  { source: photo7, darkOpacity: 0.75 },
-  { source: photo8, darkOpacity: 1, compactDarkOpacity: 0.8 },
+  { source: photo1, width: 1200, height: 801, focus: { x: 0.66, y: 0.5, zoom: 1 } },
+  { source: photo2, width: 900, height: 1200, focus: { x: 0.55, y: 0.45, zoom: 1 } },
+  { source: photo3, width: 1200, height: 677, focus: { x: 0.72, y: 0.55, zoom: 1 } },
+  { source: photo4, width: 1200, height: 676, focus: { x: 0.62, y: 0.55, zoom: 1 } },
+  { source: photo5, width: 1200, height: 800, focus: { x: 0.56, y: 0.6, zoom: 1 } },
+  { source: photo6, width: 1200, height: 800, focus: { x: 0.62, y: 0.45, zoom: 1 } },
 ];
 
-/** How strongly a photo shows on a dark card; `compact`: on a small card (Today's done row), where set. */
-export function darkTone(photo: WorkoutPhoto, compact = false): number {
-  return (compact ? photo.compactDarkOpacity : undefined) ?? photo.darkOpacity;
+/** Where a photo's subject lands on a card (0–1 across and down): right of the text column, above the buttons. */
+export const PHOTO_TARGET = { x: 0.78, y: 0.42 } as const;
+
+/**
+ * The photo's frame inside a `w` × `h` card (pt): cover-fitted (times its zoom), then moved so its subject sits as near
+ * PHOTO_TARGET as it can without uncovering an edge.
+ */
+export function photoFrame(photo: WorkoutPhoto, w: number, h: number): { width: number; height: number; left: number; top: number } {
+  const s = Math.max(w / photo.width, h / photo.height) * Math.max(1, photo.focus.zoom);
+  const width = photo.width * s;
+  const height = photo.height * s;
+  const clamp = (v: number, min: number) => Math.min(0, Math.max(min, v));
+  return {
+    width,
+    height,
+    left: clamp(PHOTO_TARGET.x * w - photo.focus.x * width, w - width),
+    top: clamp(PHOTO_TARGET.y * h - photo.focus.y * height, h - height),
+  };
 }
 
 const DAY_MS = 86_400_000;
 /**
- * Days are spread 3 photos apart: 3 shares no factor with 8, so a run of one-workout days walks through all eight
- * photos before one repeats, and a second or third workout on a day (+1, +2) never matches the day before or after.
+ * The first photo of each day, over a 6-day cycle. A plain step can't do it with six photos: a step coprime with 6 is
+ * 1 or 5, and either puts a day's second workout (+1) on the next or the previous day's first photo. In this order
+ * neighbouring days are always 2 or 3 photos apart, so a run of one-workout days walks through all six before one
+ * repeats, and a day's first two workouts never share a photo with the day before or after (a third may, when the
+ * gap is 2: six photos can't keep five cards apart).
  */
-const DAY_STEP = 3;
+const DAY_ORDER = [0, 2, 5, 3, 1, 4] as const;
 
 function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
+}
+
+/** The first photo of a day (days since 1970). */
+function dayStart(day: number, count: number): number {
+  return count === DAY_ORDER.length ? DAY_ORDER[mod(day, DAY_ORDER.length)] : mod(day, count);
 }
 
 /** Days since 1 Jan 1970 of a 'YYYY-MM-DD' date (a calendar day, no time zone); null when it isn't one. */
@@ -68,15 +88,15 @@ export function hashId(id: string): number {
 
 /**
  * Which photo a workout gets (0-based), the same on every screen and phone:
- * - planned for a day: (3 × days since 1970 + its place among that day's workouts) mod 8. The place is by id, so
- *   Today and Workouts agree whatever order they list the day in;
- * - no day (a workout logged that isn't on the plan): its id's hash mod 8.
+ * - planned for a day: (the day's first photo, DAY_ORDER, + its place among that day's workouts) mod 6. The place is
+ *   by id, so Today and Workouts agree whatever order they list the day in;
+ * - no day (a workout logged that isn't on the plan): its id's hash mod 6.
  */
 export function workoutPhotoIndex(id: string, scheduledOn: string | null | undefined, dayIds: readonly string[] = [id], count = WORKOUT_PHOTOS.length): number {
   const day = epochDay(scheduledOn);
   if (day === null) return mod(hashId(id), count);
   const place = Math.max(0, [...new Set(dayIds)].sort().indexOf(id));
-  return mod(DAY_STEP * day + place, count);
+  return mod(dayStart(day, count) + place, count);
 }
 
 /**
@@ -87,7 +107,7 @@ export function extraPhotoIndex(id: string, day: string | null | undefined, plan
   const d = epochDay(day);
   if (d === null) return mod(hashId(id), count);
   const place = new Set(plannedIds).size + Math.max(0, [...new Set(extraIds)].sort().indexOf(id));
-  return mod(DAY_STEP * d + place, count);
+  return mod(dayStart(d, count) + place, count);
 }
 
 /** The photo for a workout (workoutPhotoIndex). */
