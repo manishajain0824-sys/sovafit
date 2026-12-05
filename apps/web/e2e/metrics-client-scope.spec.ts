@@ -381,9 +381,8 @@ test('Maya’s metrics: Required switches save for Maya only; Use for all client
     const leo = await admin.from('client_metric_prefs').select('required').eq('client_id', s.leo).maybeSingle();
     expect(leo.data?.required).toEqual(['weight_kg']);
 
-    // After a reload the switch is still on.
+    // After a reload the sheet opens again (?sheet=required-metrics) and the switch is still on.
     await page.reload();
-    await page.getByTestId('required-metrics-open').click();
     await expect(page.getByRole('dialog', { name: 'Maya’s metrics' }).getByRole('switch', { name: 'Required: Weight' })).toHaveAttribute('aria-checked', 'true');
   } finally {
     await teardown(s);

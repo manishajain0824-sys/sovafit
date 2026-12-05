@@ -89,7 +89,7 @@ export function RequiredMetricsSheet({
           {list.map((d) => {
             const on = required.includes(d.key);
             const unit = d.kind === 'percent' ? '%' : metricUnit(d, units);
-            const sub = [unit, d.custom ? (d.clientId ? `only for ${name}` : 'your metric') : null].filter(Boolean).join(' · ');
+            const sub = [unit, d.custom ? (d.clientId ? `only for ${name}` : 'all clients') : null].filter(Boolean).join(' · ');
             return (
               <li key={d.key} className={pin.pinRow} data-testid="required-metric-row" data-key={d.key} data-required={on}>
                 <span className={pin.dragSpace} aria-hidden="true" />
@@ -118,7 +118,9 @@ export function RequiredMetricsSheet({
         </ul>
         {ownCount > 0 ? (
           <p className={styles.groupNote} data-ph-safe="">
-            {`${name} added ${ownCount} ${ownCount === 1 ? 'metric' : 'metrics'} in the app. They show on the Metrics tab as “Added by ${name}” and can’t be required.`}
+            {ownCount === 1
+              ? `${name} added 1 metric in the app. It shows on the Metrics tab as “Added by ${name}” and can’t be required.`
+              : `${name} added ${ownCount} metrics in the app. They show on the Metrics tab as “Added by ${name}” and can’t be required.`}
           </p>
         ) : null}
 
