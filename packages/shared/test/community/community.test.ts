@@ -73,6 +73,7 @@ describe('notifications', () => {
       ['c2', 'c', ['sam', 'kim']],
     ]);
     expect(notificationText(items[1]!, (id) => names[id] ?? '?')).toBe('Sam and Kim reacted to your comment');
+    expect(notificationText({ ...items[1]!, kind: 'reply', actorIds: ['a'] }, (id) => names[id] ?? '?')).toMatch(/ replied to your comment$/);
     expect(notificationText(items[0]!, (id) => names[id] ?? '?')).toBe('Sam reacted to your post');
   });
 

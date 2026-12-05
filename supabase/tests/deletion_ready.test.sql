@@ -54,6 +54,7 @@ select is(
     'coach_trusted_devices(user_id)>auth.users:c',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
+    'community_comments(mention_user_id)>profiles:n',
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',
     'community_notifications(actor_id)>auth.users:c', 'community_notifications(recipient_id)>auth.users:c',
     'community_posts(author_id)>profiles:c', 'community_posts(pinned_by)>auth.users:n',

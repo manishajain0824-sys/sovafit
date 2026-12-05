@@ -613,7 +613,10 @@ export {
 export type { LadderAward, LadderPick } from './awards/ladder';
 export {
   CARD_REFERENCE_WEIGHT_KG,
+  SEASON_NAMES,
   cardAnimalName,
+  earnedParts,
+  earnedSentence,
   cardReferenceKg,
   equivalenceParts,
   equivalenceText,
@@ -773,6 +776,23 @@ export {
   withoutBlocked,
 } from './community/feed';
 export type { CommentEditCheck, FeedPostLike, Viewer } from './community/feed';
+export {
+  AVATAR_TINTS,
+  CLAMP_LINES,
+  MORE_LABEL,
+  REPLIES_SHOWN,
+  buildThreads,
+  clampLines,
+  countComments,
+  isOnlyMention,
+  mentionPrefix,
+  mentionRuns,
+  replyCountLabel,
+  replyTarget,
+  seeMoreRepliesLabel,
+  tintIndex,
+} from './community/threads';
+export type { Thread, ThreadComment } from './community/threads';
 export {
   coachFilterLabel,
   commentCountLabel,

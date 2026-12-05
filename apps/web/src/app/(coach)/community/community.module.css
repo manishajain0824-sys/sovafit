@@ -221,7 +221,7 @@
 }
 .commentEditInput:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .commentEditActions { display: flex; justify-content: flex-end; gap: var(--ct-space-2); }
-.commentForm { display: flex; gap: var(--ct-space-2); }
+.commentForm { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .commentLabel { flex: 1; display: block; }
 .commentInput {
   width: 100%;
@@ -260,3 +260,11 @@ button.saveButton[aria-disabled='true'] {
   color: var(--ct-ink);
   background-image: linear-gradient(color-mix(in srgb, var(--ct-bg) 65%, transparent), color-mix(in srgb, var(--ct-bg) 65%, transparent));
 }
+
+/* Replies: one level, indented under their comment with a thin line (simpler than the phone app). */
+.replies { display: flex; flex-direction: column; margin: var(--ct-space-1) 0 0 var(--ct-space-2); padding: 0 0 0 var(--ct-space-3); list-style: none; border-left: 2px solid var(--ct-border); }
+.reply { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; }
+.replyRow { display: flex; }
+.replyButton { min-height: 44px; min-width: 44px; padding: 0 var(--ct-space-2); border: 0; background: none; color: var(--ct-text); font: inherit; font-weight: 700; cursor: pointer; }
+.replyButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.replyingTo { flex-basis: 100%; display: flex; align-items: center; gap: var(--ct-space-2); margin: 0; }

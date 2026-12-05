@@ -1,4 +1,5 @@
 import { STICKERS } from '../awards/catalogue';
+import { earnedSentence } from '../awards/card-wording';
 import { animalAmount } from '../awards/ladder';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
 import type { CardPr, CardRequest, CommunityCard } from './schema';
@@ -125,7 +126,8 @@ export function cardText(card: CommunityCard, units: Units, posterName: string):
         title: card.shiny
           ? `${who} earned a shiny ${name} sticker ✨`
           : withEmoji(`${who} earned the ${name} sticker`, card.stickerKey),
-        lines: [],
+        // Why it was earned, for stickers that are not about weight ("Luis set 3 personal bests in one workout").
+        lines: ((d) => (d ? [earnedSentence(d, who, units)].filter((l): l is string => l !== null) : []))(STICKERS.find((s) => s.key === card.stickerKey)),
         stickerKey: card.stickerKey,
         shiny: card.shiny,
       };

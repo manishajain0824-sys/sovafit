@@ -1,15 +1,15 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { COMMENT_BODY_MAX, CommentInput, checkCommentEdit, commentCountLabel, commentTimeLabel, postAge, withoutBlocked } from '@caltracker/shared';
-import { CoachAvatar } from '@/components/coach-avatar';
-import { LinkedText } from '@/components/community/parts';
-import { CoachBadge, PostItem, openPostMenu, useContentMenu, type PostContext } from '@/components/community/post-item';
-import { useReactions } from '@/components/community/reactions';
+import { COMMENT_BODY_MAX, CommentInput, buildThreads, checkCommentEdit, commentCountLabel, countComments, isOnlyMention, replyTarget, withoutBlocked } from '@caltracker/shared';
+import { ThreadView } from '@/components/community/comment-thread';
+import { commentColors } from '@/theme/comment-colors';
+import { PostItem, openPostMenu, useContentMenu, type PostContext } from '@/components/community/post-item';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { useRevealOnFocus } from '@/components/ui/screen';
 import { addComment, deleteComment, editComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
@@ -20,11 +20,26 @@ import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import type { ShownError } from '@/lib/error-shown';
 
+/**
+ * Scrolls the comment being replied to or edited (its ref) into view when that starts. The keyboard would otherwise
+ * push the list up and leave it off-screen; Screen scrolls it again once the keyboard is fully shown.
+ */
+function RevealWhen({ target, keyId }: { target: React.RefObject<HostInstance | null>; keyId: string | null }) {
+  const reveal = useRevealOnFocus();
+  useEffect(() => {
+    if (!keyId) return;
+    const t = setTimeout(() => reveal(target), 80);
+    return () => clearTimeout(t);
+  }, [keyId, reveal, target]);
+  return null;
+}
+
 /** One post with its reactions and comments, and a comment box pinned at the bottom. */
 export default function PostScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { text, space, radius, caret } = useTheme();
+  const { text, space, radius, caret, scheme } = useTheme();
+  const colors = commentColors(scheme);
   const { session } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -38,7 +53,12 @@ export default function PostScreen() {
   const [sending, setSending] = useState(false);
   // The comment being edited (its words as they are now), and the new-comment words set aside while editing.
   const [editing, setEditing] = useState<{ id: string; original: string; aside: string } | null>(null);
+  // The comment being answered (a reply goes under its top-level comment), and the words the reply starts with ("@Name ").
+  const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; prefix: string } | null>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState(() => Date.now());
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const revealRef = useRef<HostInstance>(null);
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +92,8 @@ export default function PostScreen() {
   );
 
   const visibleComments = useMemo(() => withoutBlocked(comments, blocked), [comments, blocked]);
+  const threads = useMemo(() => buildThreads(visibleComments), [visibleComments]);
+  const names = useMemo(() => new Map(visibleComments.map((c) => [c.authorId, c.authorName])), [visibleComments]);
   const posts = useMemo(() => (post ? [post] : []), [post]);
   const commentAvatars = useMemo(() => visibleComments.map((c) => c.authorAvatarPath), [visibleComments]);
   const media = usePostMedia(posts, commentAvatars);
@@ -107,7 +129,26 @@ export default function PostScreen() {
   const postMenu = useContentMenu({ ...(ctx ?? fallbackCtx), onChanged: () => (router.canGoBack() ? router.back() : router.replace('/community')) });
   const showPost = post && ctx && !blocked.has(post.authorId) && !reported.has(post.id);
 
+  const startReply = (c: FeedComment) => {
+    if (editing) {
+      setDraft(editing.aside);
+      setEditing(null);
+    }
+    const target = replyTarget({ id: c.id, parentId: c.parentId, authorId: c.authorId, authorName: c.authorName }, me);
+    setError(null);
+    setReplyingTo({ id: c.id, name: c.authorName, prefix: target.prefix });
+    // Keep a half-written comment out of the reply: the box starts with the mention (or empty).
+    setDraft(target.prefix);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
+  const stopReply = () => {
+    if (replyingTo && isOnlyMention(draft, replyingTo.prefix)) setDraft('');
+    setReplyingTo(null);
+    setError(null);
+  };
+
   const startEdit = (c: FeedComment) => {
+    setReplyingTo(null);
     setError(null);
     setEditing((prev) => ({ id: c.id, original: c.body, aside: prev ? prev.aside : draft }));
     setDraft(c.body);
@@ -139,6 +180,10 @@ export default function PostScreen() {
       return;
     }
     const parsed = CommentInput.safeParse(draft);
+    if (replyingTo && isOnlyMention(draft, replyingTo.prefix)) {
+      setError({ code: 'comment_empty', text: 'Write something' });
+      return;
+    }
     if (!parsed.success) {
       setError({ code: 'comment_empty', text: parsed.error.issues[0]?.message });
       return;
@@ -146,8 +191,9 @@ export default function PostScreen() {
     setSending(true);
     setError(null);
     try {
-      await addComment(id, parsed.data);
+      await addComment(id, parsed.data, replyingTo?.id);
       setDraft('');
+      setReplyingTo(null);
       await load();
     } catch {
       setError({ code: 'comment_save_failed' });
@@ -160,6 +206,16 @@ export default function PostScreen() {
   const circle = [styles.circle, { borderRadius: radius.pill }];
   const footer = post ? (
     <View style={{ gap: space[1] }}>
+      {replyingTo ? (
+        <View style={[styles.row, styles.replyBar, { backgroundColor: colors.highlight, borderColor: palette.divider, paddingLeft: space[4] }]} testID="reply-bar">
+          <Text style={[text('caption'), styles.flex, { color: palette.text2 }]} numberOfLines={1}>
+            Replying to <Text style={{ color: palette.ink, fontFamily: fontFamilyFor('sans', 800) }}>{replyingTo.name}</Text>
+          </Text>
+          <Pressable testID="reply-cancel" accessibilityRole="button" accessibilityLabel="Cancel reply" onPress={stopReply} style={({ pressed }) => [styles.replyCancel, pressed && { opacity: pressedOpacity }]}>
+            <Text style={[text('sectionHeading'), { fontSize: 18 }]}>✕</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {editing ? (
         <View style={[styles.row, styles.editBar, { gap: space[2], paddingLeft: space[2] }]} testID="comment-edit-bar">
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
@@ -177,10 +233,11 @@ export default function PostScreen() {
       <View style={[styles.row, { gap: space[2] }]}>
         <TextInput
           selectionColor={caret}
+          ref={inputRef}
           testID="comment-input"
-          accessibilityLabel={editing ? 'Edit your comment' : 'Write a comment'}
+          accessibilityLabel={editing ? 'Edit your comment' : replyingTo ? `Reply to ${replyingTo.name}` : 'Write a comment'}
           autoFocus={Boolean(editing)}
-          placeholder="Write a comment…"
+          placeholder={replyingTo ? 'Add a reply…' : 'Write a comment…'}
           placeholderTextColor={palette.text2}
           multiline
           maxLength={COMMENT_BODY_MAX}
@@ -195,7 +252,7 @@ export default function PostScreen() {
         <Pressable
           testID="comment-send"
           accessibilityRole="button"
-          accessibilityLabel={editing ? 'Save comment' : 'Post comment'}
+          accessibilityLabel={editing ? 'Save comment' : replyingTo ? 'Post reply' : 'Post comment'}
           accessibilityHint={editing && edit.status === 'unchanged' ? 'No changes yet' : undefined}
           accessibilityState={{ disabled: sending || (editing ? edit.status === 'empty' : !draft.trim()), busy: sending }}
           disabled={sending || (editing ? edit.status === 'empty' : !draft.trim())}
@@ -247,20 +304,27 @@ export default function PostScreen() {
       {post ? (
         <View style={{ gap: space[3] }}>
           <Text style={[text('caption'), styles.eyebrow]} accessibilityRole="header">
-            {visibleComments.length === 0 ? 'Comments' : commentCountLabel(visibleComments.length)}
+            {visibleComments.length === 0 ? 'Comments' : commentCountLabel(countComments(visibleComments))}
           </Text>
           {visibleComments.length === 0 ? <Text style={text('caption')}>No comments yet</Text> : null}
-          {visibleComments.map((c) => (
-            <CommentItem
-              key={c.id}
-              comment={c}
+          {threads.map((t) => (
+            <ThreadView
+              key={t.comment.id}
+              thread={t}
+              expanded={expanded.has(t.comment.id)}
+              onExpand={() => setExpanded((prev) => new Set([...prev, t.comment.id]))}
               me={me}
-              isCoach={coaches.has(c.authorId)}
-              avatarUrl={media.avatarOf(c.authorAvatarPath)}
               now={now}
-              editing={editing?.id === c.id}
+              postAuthorId={post.authorId}
+              coaches={coaches}
+              nameOf={(uid) => names.get(uid) ?? null}
+              avatarOf={media.avatarOf}
+              editingId={editing?.id ?? null}
+              replyingToId={replyingTo?.id ?? null}
+              revealRef={revealRef}
               onChanged={() => void load()}
-              onMenu={() =>
+              onReply={startReply}
+              onMenu={(c) =>
                 menu.open({
                   kind: 'comment',
                   id: c.id,
@@ -269,6 +333,7 @@ export default function PostScreen() {
                   onEdit: () => startEdit(c),
                   onDelete: async () => {
                     if (editing?.id === c.id) stopEdit();
+                    if (replyingTo?.id === c.id) setReplyingTo(null);
                     await deleteComment(c.id);
                   },
                 })
@@ -277,63 +342,10 @@ export default function PostScreen() {
           ))}
         </View>
       ) : null}
+      <RevealWhen target={revealRef} keyId={replyingTo?.id ?? editing?.id ?? null} />
       {menu.element}
       {postMenu.element}
     </Screen>
-  );
-}
-
-/** One comment as a bubble beside its author's photo: press and hold (or "+") to react. */
-function CommentItem({
-  comment: c,
-  me,
-  isCoach,
-  avatarUrl,
-  now,
-  editing,
-  onChanged,
-  onMenu,
-}: {
-  comment: FeedComment;
-  me: string;
-  isCoach: boolean;
-  avatarUrl: string | null;
-  now: number;
-  /** This is the comment being edited: ringed so you can see which one. */
-  editing: boolean;
-  onChanged: () => void;
-  onMenu: () => void;
-}) {
-  const { text, space } = useTheme();
-  const reactions = useReactions({ target: { commentId: c.id }, rows: c.reactions, me, onChanged });
-  return (
-    <View style={[styles.commentRow, { gap: space[2.5] }]} testID={`comment-${c.id}`}>
-      <CoachAvatar name={c.authorName} url={avatarUrl} size={34} ring={2} self={c.authorId === me} />
-      <View style={[styles.flex, { gap: space[1] }]}>
-        <View style={[styles.bubble, { paddingVertical: space[2], paddingLeft: space[3], gap: 2 }, editing && styles.editingRing]} testID={editing ? 'comment-editing' : undefined}>
-          <View style={styles.row}>
-            <View style={[styles.row, styles.wrap, styles.flex, { gap: space[1] }]}>
-              <Text style={text('sectionHeading')}>{c.authorName}</Text>
-              {isCoach ? <CoachBadge /> : null}
-              <Text style={text('caption')}>· {commentTimeLabel(postAge(c.createdAt, now), c.editedAt)}</Text>
-            </View>
-            <Pressable
-              testID="comment-menu"
-              accessibilityRole="button"
-              accessibilityLabel={`More options for ${c.authorName}’s comment`}
-              onPress={onMenu}
-              style={({ pressed }) => [styles.menuButton, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={text('body')}>•••</Text>
-            </Pressable>
-          </View>
-          <View style={{ paddingRight: space[3] }}>
-            <LinkedText text={c.body} />
-          </View>
-        </View>
-        {reactions.bar}
-      </View>
-    </View>
   );
 }
 
@@ -351,6 +363,8 @@ const styles = StyleSheet.create({
   editingRing: { borderWidth: 2, borderColor: smallPrimary },
   editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   editBar: { minHeight: 44 },
+  replyBar: { minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
+  replyCancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   editCancel: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
   underline: { textDecorationLine: 'underline' },
   menuButton: { minWidth: 44, minHeight: 44, marginVertical: -10, alignItems: 'center', justifyContent: 'center' },
