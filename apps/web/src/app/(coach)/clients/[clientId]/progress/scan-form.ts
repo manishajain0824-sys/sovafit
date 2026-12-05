@@ -25,13 +25,14 @@ function builtInLabel(key: BuiltInMetricKey, units: Units): string {
 
 /**
  * The fields of the scan form, in order: the standard measures, then the workspace's custom ones. An archived custom
- * measure is listed only when the scan being edited already has a value for it.
+ * measure, or one the client made, is listed only when the scan being edited already has a value for it (so saving the
+ * edit never drops that value); otherwise a client-made metric never is.
  */
 export function scanFields(customs: ReadonlyArray<CustomMetric>, units: Units, keepArchived: ReadonlySet<string> = new Set()): ScanField[] {
   return [
     ...BUILT_IN_METRIC_KEYS.map((key) => ({ key, label: builtInLabel(key, units) })),
     ...customs
-      .filter((c) => c.archived_at === null || keepArchived.has(customKey(c.id)))
+      .filter((c) => keepArchived.has(customKey(c.id)) || ((c.created_by_role ?? 'coach') === 'coach' && c.archived_at === null))
       .map((c) => ({ key: customKey(c.id), label: customLabel(c, units) })),
   ];
 }

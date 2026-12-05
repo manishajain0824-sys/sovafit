@@ -1,12 +1,13 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, clientCustomTiles, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricRange, type MetricTileKey } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, clientMetricItems, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricRange, type MetricTileKey, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
+import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { Badge } from '@/components/ui/badge';
@@ -17,8 +18,8 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
-import { METRIC_DELETE_FAILED, METRIC_REMOVE_FAILED, deleteMyMetric, removeMyMetric } from '@/lib/metrics-api';
-import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRows, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
+import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
@@ -40,7 +41,7 @@ const customId = (key: MetricTileKey) => key.slice('custom:'.length);
  * range, one row per metric (latest value in the client's units, a trend line, the change over the range and where the
  * latest came from), the custom metrics shown (the coach's, and the client's own with "Added by you"), "+ Add metric",
  * and the coach's latest InBody scan with its printout. Tapping a row opens its entries: the client changes or deletes
- * only what they typed in, deletes their Apple Health imports, and renames or removes a metric they made (⋯).
+ * only what they typed in, deletes their Apple Health imports, and renames or deletes a metric they made (⋯). Customize sets their own order and hidden metrics.
  */
 export function MetricsScreenV2() {
   const { text, space, radius, refresh, restyled, lift } = useTheme();
@@ -68,11 +69,24 @@ export function MetricsScreenV2() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const today = localToday();
   const entries = metrics.data?.entries ?? null;
-  const customTiles = useMemo(() => (metrics.data ? clientCustomTiles(metrics.data.layout, metrics.data.customs) : []), [metrics.data]);
+  const deleting = useDeleteOwnMetric(reload);
+  // The client's own order and hidden metrics (Customize), the coach's required ones always shown.
+  const shownDefs = useMemo(
+    () => (metrics.data ? shownClientMetrics(clientMetricItems(metrics.data.layout, metrics.data.customs, metrics.data.prefs)).filter((d) => d.key !== deleting.hiddenKey) : []),
+    [metrics.data, deleting.hiddenKey],
+  );
+  // Back from Customize: read again, so its changes show.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) reload();
+      focused.current = true;
+    }, [reload]),
+  );
 
   const rows = useMemo(
-    () => (entries && units ? metricRows(entries, range, units, today, coachFirst, customTiles) : null),
-    [entries, units, range, today, coachFirst, customTiles],
+    () => (entries && units ? metricRowsOf(shownDefs, entries, range, units, today, coachFirst) : null),
+    [entries, units, range, today, coachFirst, shownDefs],
   );
   const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
 
@@ -111,22 +125,9 @@ export function MetricsScreenV2() {
 
   const healthOn = health.state?.enabled === true;
 
-  function confirmRemove(row: MetricRow) {
-    Alert.alert(`Remove ${row.label}?`, 'Its tile goes away; your coach still sees its history.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove metric',
-        style: 'destructive',
-        onPress: () => {
-          void removeMyMetric(customId(row.key))
-            .then(() => {
-              setOpen(null);
-              reload();
-            })
-            .catch(() => Alert.alert(METRIC_REMOVE_FAILED));
-        },
-      },
-    ]);
+  /** Delete… on a metric of the client's own: it and its entries go, after a confirm, with Undo. */
+  function confirmDelete(row: MetricRow) {
+    deleting.ask({ key: row.key, label: row.label }, (entries ?? []).filter((e) => e.metricKey === row.key).length);
   }
 
   /** An Apple Health value of the client's: deleted here (it can't be changed; a re-sync would undo that). */
@@ -146,12 +147,14 @@ export function MetricsScreenV2() {
   }
 
   return (
-    <Screen refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
+    <Screen refreshing={pull.refreshing} onRefresh={pull.onRefresh} footer={deleting.toast}>
       <View style={{ gap: space[3.5] }}>
         <SectionHeader
           title="Metrics"
           offline={metrics.status === 'offline' && entries !== null}
           right={
+            <View style={[styles.headerActions, { gap: space[3] }]}>
+            <TextButton testID="metric-customize-top" title="Customize" onPress={() => router.push('/progress-detail/metrics-customize')} />
             <Pressable
               testID="metric-log-open"
               accessibilityRole="button"
@@ -161,6 +164,7 @@ export function MetricsScreenV2() {
             >
               <Text style={[text('sectionHeading'), styles.onCreate, restyled && styles.onSmallPrimary]}>+ Log</Text>
             </Pressable>
+            </View>
           }
         />
 
@@ -221,6 +225,7 @@ export function MetricsScreenV2() {
             {userId && workspace && units ? (
               <Button testID="metric-add-open" variant="secondary" title="+ Add metric" onPress={() => setAddOpen(true)} />
             ) : null}
+            <Button testID="metric-customize-open" variant="secondary" title="Customize" onPress={() => router.push('/progress-detail/metrics-customize')} />
           </>
         ) : null}
 
@@ -286,7 +291,7 @@ export function MetricsScreenV2() {
           menu
             ? [
                 { label: 'Rename…', icon: 'pencil', testID: 'metric-menu-rename', onPress: () => setRenaming({ id: customId(menu.row.key), name: menu.row.label }) },
-                { label: 'Remove…', icon: 'minus', testID: 'metric-menu-remove', destructive: true, onPress: () => confirmRemove(menu.row) },
+                { label: 'Delete…', icon: 'bin', testID: 'metric-menu-delete', destructive: true, onPress: () => confirmDelete(menu.row) },
               ]
             : []
         }
@@ -475,6 +480,7 @@ function EntryAction({
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   baseline: { flexDirection: 'row', alignItems: 'baseline' },

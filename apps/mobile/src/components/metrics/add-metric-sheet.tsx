@@ -29,6 +29,9 @@ const NAME_MAX = 40;
 const UNIT_MAX = 10;
 const NAME_INVALID = 'Enter a name of up to 40 characters.';
 const UNIT_INVALID = 'Enter a unit of up to 10 characters.';
+/** Decimal places a client's metric may show (custom_metrics.decimals: 0-2), each shown as an example. */
+const DECIMAL_CHOICES = [0, 1, 2] as const;
+const DECIMAL_EXAMPLE: Record<number, string> = { 0: '12', 1: '12.5', 2: '12.25' };
 
 /** A problem with the name itself (too long, or taken): shown under the Name field, which gets the error border. */
 function nameError(error: ShownError | null): ShownError | null {
@@ -37,7 +40,8 @@ function nameError(error: ShownError | null): ShownError | null {
 
 /**
  * "Add a metric" (approved app-add board): the client's own metric, for them alone. Name, what it is measured as
- * (Length / Weight / Percent / Number; a number may have its own unit, like reps), then Add metric.
+ * (Length / Weight / Percent / Number; a number may have its own unit, like reps), decimal places (12 / 12.5 / 12.25,
+ * 1 unless changed), then Add metric.
  */
 export function AddMetricSheet({
   visible,
@@ -61,6 +65,7 @@ export function AddMetricSheet({
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CustomMetricKind>('length');
   const [unit, setUnit] = useState('');
+  const [decimals, setDecimals] = useState(1);
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
@@ -70,6 +75,7 @@ export function AddMetricSheet({
     setName('');
     setKind('length');
     setUnit('');
+    setDecimals(1);
     setError(null);
   }, [visible]);
 
@@ -78,7 +84,7 @@ export function AddMetricSheet({
 
   async function add() {
     if (savingRef.current) return;
-    const input = { name, kind, unitLabel: kind === 'number' ? unit : undefined };
+    const input = { name, kind, unitLabel: kind === 'number' ? unit : undefined, decimals };
     const checked = validateClientMetric(input);
     if (!checked.ok) {
       setError(checked.code === 'measure_unit_too_long' ? { code: checked.code, text: UNIT_INVALID } : { code: 'measure_name_invalid', text: NAME_INVALID });
@@ -171,6 +177,27 @@ export function AddMetricSheet({
           textContentType="none"
         />
       ) : null}
+      <View style={{ gap: space[2.5] }}>
+        <Text style={text('sectionHeading')}>Decimal places</Text>
+        <View style={[styles.wrap, { gap: space[2] }]} accessibilityRole="radiogroup" accessibilityLabel="Decimal places">
+          {DECIMAL_CHOICES.map((d) => {
+            const on = d === decimals;
+            return (
+              <Pressable
+                key={d}
+                testID={`add-metric-decimals-${d}`}
+                accessibilityRole="radio"
+                accessibilityLabel={`${d} decimal places, like ${DECIMAL_EXAMPLE[d]}`}
+                accessibilityState={{ selected: on }}
+                onPress={() => setDecimals(d)}
+                style={({ pressed }) => [styles.chip, styles.kindChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }, on ? styles.chipOn : styles.chipOff, hairline(), pressed && styles.pressed]}
+              >
+                <Text style={[text('sectionHeading'), on && styles.onText]}>{DECIMAL_EXAMPLE[d]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
       {error && !nameError(error) ? (
         <ErrorText testID="add-metric-error" code={error.code}>
           {error.text}

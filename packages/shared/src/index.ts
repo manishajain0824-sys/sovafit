@@ -1031,6 +1031,8 @@ export type {
   ParsedMetricInput,
 } from './metrics/catalogue';
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { clientMetricItems, clientPrefsOf, moveClientMetric, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
+export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export { coachNotificationLine, notificationWhen } from './metrics/notifications';
 export type { CoachNotificationKind } from './metrics/notifications';
