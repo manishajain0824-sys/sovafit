@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasUnsaved, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue } from './log-metric-drafts';
+import { hasUnsaved, inBodyScanStep, markSaved, savedLine, selectMetric, shownConfirmation, shownValue, startDrafts, typeValue } from './log-metric-drafts';
 
 /** Metric keys as plain strings, so a test can switch between any of them. */
 const start = (key: string, value?: string) => startDrafts<string>(key, value);
@@ -96,5 +96,15 @@ describe('log metric drafts', () => {
     expect(savedLine('VO2 max', 50.4, 'mL/kg/min')).toBe('Saved VO2 max 50.4 mL/kg/min');
     expect(savedLine('weight', 70.30000000001, 'kg')).toBe('Saved weight 70.3 kg');
     expect(savedLine('steps', 9000, '')).toBe('Saved steps 9000');
+  });
+});
+
+describe('InBody scan › from Log a metric', () => {
+  it('asks first when a typed value is not saved yet, else opens straight away', () => {
+    const typed = typeValue(startDrafts('weight_kg'), '80.5');
+    expect(inBodyScanStep(hasUnsaved(typed))).toBe('ask');
+    expect(inBodyScanStep(hasUnsaved(startDrafts('weight_kg')))).toBe('go');
+    const saved = markSaved(typed, 'weight_kg', 'Saved weight 80.5 kg');
+    expect(inBodyScanStep(hasUnsaved(saved))).toBe('go');
   });
 });

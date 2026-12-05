@@ -22,8 +22,18 @@ ignoredBuiltDependencies:
 # Patched versions of vulnerable transitive dependencies (pnpm audit). Build-time only:
 # - @xmldom/xmldom: Expo prebuild's plist parser (apps/mobile > @bacons/apple-targets > @bacons/xcode > @expo/plist
 #   still asks for 0.7.x). 0.8 has the same DOMParser/XMLSerializer API.
-# (The vulnerable glob 10.3 under OpenNext's minifier, @opennextjs/cloudflare 1.20.16, is build-time only and has no
-# override: 1.20.18 drops it but builds a Worker that throws on every request with a cookie, so it was rolled back.)
+# (Left open, no override can fix them without a major bump of a pinned parent: glob 13 -> 14 under @opennextjs/cloudflare
+# (pinned exactly) and minimatch 9/10 -> 11 under glob. All build-time only. @opennextjs/cloudflare 1.20.18 was tried
+# earlier and rolled back: it builds a Worker that throws on every request with a cookie.)
 # Remove an entry once nothing in the lockfile resolves to the vulnerable range without it.
 overrides:
   '@xmldom/xmldom@<0.8.15': 0.8.15
+  # Dependabot alerts (Dec 2026), each scoped to the vulnerable major line so no parent is forced onto a new major.
+  'cross-spawn@>=7 <7.1.0': 7.1.0
+  'dompurify@<3.5.0': ^3.5.0
+  'glob@>=10 <10.5.0': ^10.5.0
+  'glob@>=13 <13.0.7': ^13.0.7
+  'ws@>=7 <7.5.14': ^7.5.14
+  'ws@>=8 <8.23.0': ^8.23.0
+  'node-forge@<1.4.4': ^1.4.4
+  'terser@>=5 <5.51.3': ^5.51.3

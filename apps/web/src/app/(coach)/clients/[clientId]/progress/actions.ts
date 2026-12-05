@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { BUILT_IN_METRIC_KEYS, scanFieldChoice } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -164,6 +165,34 @@ export async function archiveCustomMeasure(id: string): Promise<Outcome> {
     .is('archived_at', null)
     .select('id');
   if (error || data.length === 0) return fail('measure_archive_failed', 'action:progress.archiveCustomMeasure');
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * "Fields": which InBody sheet fields the workspace's scan form shows (the coach's form here and the
+ * clients' in the app). Only a coach of the workspace may write it (RLS); the database checks every key.
+ */
+export async function saveScanFields(fields: string[]): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  if (!Array.isArray(fields) || fields.length === 0 || fields.length > BUILT_IN_METRIC_KEYS.length) {
+    return fail('scan_invalid', 'action:progress.saveScanFields');
+  }
+  const picked = scanFieldChoice(fields);
+  if (picked.length !== new Set(fields).size) return fail('scan_invalid', 'action:progress.saveScanFields');
+  const supabase = await createServerSupabase();
+  // Update the workspace's row, or add it the first time (no upsert: only `fields` is updatable, not workspace_id).
+  const updated = await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId).select('workspace_id');
+  if (updated.error) return failFor(updated.error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  if (updated.data.length === 0) {
+    const inserted = await supabase.from('scan_field_settings').insert({ workspace_id: workspaceId, fields: picked });
+    // Another coach of the workspace added it a moment ago: write over it.
+    const error =
+      inserted.error?.code === '23505'
+        ? (await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId)).error
+        : inserted.error;
+    if (error) return failFor(error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  }
   refresh();
   return { ok: true };
 }

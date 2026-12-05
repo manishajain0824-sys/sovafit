@@ -4,7 +4,7 @@
 // database allows only on the client's own entries.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
-import type { IsoDate } from '@caltracker/shared';
+import { scanFieldChoice, type BuiltInMetricKey, type IsoDate } from '@caltracker/shared';
 import { parseCachedProgress, serializeProgress, type ProgressRows } from './progress';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
@@ -108,6 +108,57 @@ export async function saveMyWeight(input: {
     warn('save weight', error);
     throw new Error(WEIGHT_SAVE_FAILED);
   }
+}
+
+export const SCAN_SAVE_FAILED = 'Could not save your scan. Check your connection and try again.';
+export const SCAN_LIMIT = 'You can add up to 3 InBody scans a day. Try again tomorrow.';
+export const SCAN_PAUSED = 'Your coach has paused your account. Please contact your coach to continue.';
+
+/** Why a scan save failed, in words for the client; the code tells the analytics which. */
+export class ScanSaveError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'scan_limit' | 'scan_save_failed',
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Saves the client's own InBody scan (the coach's scan form: packages/shared scan-form). `id` is made when the form
+ * opens, so a retry after a dropped connection returns the same scan instead of adding a second. With `task`, the
+ * InBody scan task (its current occurrence for a repeating one) is completed in the same save.
+ */
+export async function saveMyScan(input: {
+  id: string;
+  workspaceId: string;
+  measuredOn: IsoDate;
+  values: Record<string, number>;
+  task?: { id: string; occurredOn: IsoDate | null } | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc('save_body_measurement', {
+    p: {
+      id: input.id,
+      workspace_id: input.workspaceId,
+      client_id: await myId(),
+      measured_on: input.measuredOn,
+      values: input.values,
+      ...(input.task ? { task_id: input.task.id, task_occurred_on: input.task.occurredOn } : {}),
+    },
+  });
+  if (error) {
+    warn('save scan', error);
+    if (error.message === 'scan_limit') throw new ScanSaveError(SCAN_LIMIT, 'scan_limit');
+    if (error.message === 'client_paused') throw new ScanSaveError(SCAN_PAUSED, 'scan_save_failed');
+    throw new ScanSaveError(SCAN_SAVE_FAILED, 'scan_save_failed');
+  }
+}
+
+/** The InBody fields the coach has on for the scan form (the default seven when not chosen, or unreadable). */
+export async function fetchScanFields(workspaceId: string): Promise<BuiltInMetricKey[]> {
+  const { data, error } = await supabase.from('scan_field_settings').select('fields').eq('workspace_id', workspaceId).maybeSingle();
+  if (error) warn('scan fields', error);
+  return scanFieldChoice(data?.fields);
 }
 
 /** Deletes one of the client's own weight entries (the database refuses anything else). */

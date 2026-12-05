@@ -48,6 +48,7 @@ function checkInput(input: unknown, today: string) {
       note: typeof i.note === 'string' ? i.note : '',
       dueOn: typeof i.dueOn === 'string' ? i.dueOn : null,
       repeat: typeof i.repeat === 'string' ? i.repeat : '',
+      ...(typeof i.kind === 'string' ? { kind: i.kind } : {}),
     },
     today,
   );
