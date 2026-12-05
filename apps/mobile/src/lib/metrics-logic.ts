@@ -1,7 +1,7 @@
 // The Metrics screen's plumbing that needs no phone: the saved copies, the database rows read as types, and the Apple
 // Health import batches. Pure, so it is unit tested. The numbers on the cards come from metricSummary in @caltracker/shared.
-import { isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toMetricEntry, toMetricTileEntries } from '@caltracker/shared';
-import type { CustomMetricRecord, IsoDate, MetricEntry, MetricEntryRow, MetricKey, MetricLayout, MetricTileKey } from '@caltracker/shared';
+import { isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toClientMetricPrefs, toMetricEntry, toMetricTileEntries } from '@caltracker/shared';
+import type { ClientMetricPrefs, CustomMetricRecord, IsoDate, MetricEntry, MetricEntryRow, MetricKey, MetricLayout, MetricTileKey } from '@caltracker/shared';
 
 /** Everything the client's Metrics screen shows: their values, the custom metrics they can see, and their tile layout. */
 export type MetricsBundle = {
@@ -10,6 +10,8 @@ export type MetricsBundle = {
   customs: CustomMetricRecord[];
   /** my_metric_layout: the client's own layout, else the coach's default, else null. */
   layout: MetricLayout | null;
+  /** client_metric_prefs: the client's order and hidden rows, and what the coach requires; null when none saved. */
+  prefs: ClientMetricPrefs | null;
 };
 
 /** The first saved copy (built-in metrics only). Kept as it is: older builds still write and read it. */
@@ -61,7 +63,7 @@ export function parseCachedMetrics(raw: string | null): MetricEntry[] | null {
 }
 
 export function serializeMetricsBundle(b: MetricsBundle): string {
-  return JSON.stringify({ v: 2, entries: b.entries, customs: b.customs, layout: b.layout });
+  return JSON.stringify({ v: 2, entries: b.entries, customs: b.customs, layout: b.layout, prefs: b.prefs });
 }
 
 /**
@@ -82,6 +84,8 @@ export function parseCachedMetricsBundle(raw: string | null): MetricsBundle | nu
       return r ? [r] : [];
     }),
     layout: toMetricLayout(copy.layout),
+    // Copies saved before 5 Dec have none: nothing required, the usual order.
+    prefs: toClientMetricPrefs(copy.prefs),
   };
 }
 
