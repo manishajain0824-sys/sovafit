@@ -110,6 +110,8 @@ test.describe('phone (390)', () => {
     await button.click();
     await menu.getByRole('menuitem', { name: 'Swap…' }).click();
     await expect(dialog.getByRole('button', { name: s.libName }).first()).toBeVisible();
+    // It says what is lost: no Undo.
+    await expect(dialog.getByText(/exercises and changes are removed, and this can.t be undone/)).toBeVisible();
     await shot(page, 'picker');
     await dialog.getByRole('button', { name: s.libName }).first().click();
     await expect(dialog).toBeHidden();
@@ -120,6 +122,7 @@ test.describe('phone (390)', () => {
     await expect(swapped).toBeFocused();
     // The Next card's tag reads ", Today" to a screen reader.
     await expect(cards(page).getByText(/^,?\s*Today$/)).toBeVisible();
+    await shot(page, 'toast');
     await page.getByRole('button', { name: 'Dismiss' }).click();
     await shot(page, 'after-swap-card');
   });
@@ -139,7 +142,7 @@ test.describe('phone (390)', () => {
     const dialog = page.getByRole('dialog', { name: `Swap ${name}` });
     // The Overview has no library loaded: the picker reads it.
     await dialog.getByRole('button', { name: s.libName }).first().click();
-    await expect(page.getByText(`Swapped ${name} for ${s.libName}.`)).toBeVisible();
+    await expect(page.getByText(`Swapped ${name} for ${s.libName} on `)).toBeVisible();
     await expectSwapped({ workoutId: id, clientId: s.clientId, date: s.today, libName: s.libName, oldName: name });
     await expect(todayCard.getByRole('heading', { name: s.libName })).toBeVisible();
     await expect(todayCard.getByRole('button', { name: `Options for ${s.libName}` })).toBeFocused();
@@ -181,6 +184,8 @@ test.describe('wide (1440)', () => {
     // Shown at once on the same day, and saved.
     await expect(cell.getByText(s.libName, { exact: true })).toBeVisible();
     await expect(cell.getByText(name, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(`Swapped ${name} for ${s.libName} on `)).toBeVisible();
+    await shot(page, 'toast');
     await expectSwapped({ workoutId: id, clientId: s.clientId, date: day, libName: s.libName, oldName: name });
     await expect(cell.getByRole('button', { name: `Options for ${s.libName}` })).toBeFocused();
     await expect(page.getByText('All changes saved')).toBeVisible();

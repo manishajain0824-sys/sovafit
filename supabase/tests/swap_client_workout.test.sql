@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(37);
 
 -- swap_client_workout: "Swap…" on a client's calendar workout replaces it with a library workout, in place (same row,
 -- day and place within the day), in one transaction. A program copy keeps its program links and is marked customised
@@ -57,12 +57,20 @@ select tests.create_log(:'ws_a', :'a1', :'started', 'in_progress');
 select tests.create_workout(:'ws_a', 'SW Swapped by client', :'a1', :'today', :'ex_squat') as client_swapped \gset
 select tests.create_log(:'ws_a', :'a1', null, 'completed') as own_log \gset
 update public.workout_logs set replaces_workout_id = :'client_swapped', swap_kind = 'own' where id = :'own_log';
+-- A2 (one live log per client: A1 already has one): training a workout of their own instead of this one, now.
+select tests.create_user('sw-a2@t.local', 'Client A2') as a2 \gset
+select tests.add_client(:'ws_a', :'a2');
+select tests.create_workout(:'ws_a', 'SW Client training instead', :'a2', :'today', :'ex_squat') as client_training \gset
+select tests.create_log(:'ws_a', :'a2', null, 'in_progress') as own_live \gset
+update public.workout_logs set replaces_workout_id = :'client_training', swap_kind = 'own' where id = :'own_live';
 select tests.create_workout(:'ws_a', 'SW Discarded', :'a1', :'d3', :'ex_squat') as discarded \gset
 select tests.create_log(:'ws_a', :'a1', :'discarded', 'discarded');
 select tests.create_workout(:'ws_b', 'SW B workout', :'b1', :'d3', :'ex_row') as b_workout \gset
 
 select created_at as single_created from public.workouts where id = :'single' \gset
 select id as old_block from public.workout_blocks where workout_id = :'single' \gset
+select array_agg(id)::text as old_exercises from public.workout_exercises where workout_id = :'single' \gset
+select array_agg(id)::text as old_sets from public.workout_sets where workout_id = :'single' \gset
 
 -- ---------- Structure ----------
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.swap_client_workout(uuid, uuid)'::regprocedure),
@@ -87,6 +95,8 @@ select is((select count(*)::int from public.workout_sets where workout_id = :'si
 select is((select count(*)::int from public.workout_substitutes s join public.workout_exercises e on e.id = s.workout_exercise_id where e.workout_id = :'single'), 1,
   'and its substitutes');
 select is((select count(*)::int from public.workout_blocks where id = :'old_block'), 0, 'the old exercises are gone');
+select is((select count(*)::int from public.workout_exercises where id = any(:'old_exercises'::uuid[])), 0, 'none of the old exercise rows is left');
+select is((select count(*)::int from public.workout_sets where id = any(:'old_sets'::uuid[])), 0, 'none of the old set rows is left');
 select is((select client_id from public.workout_sets where workout_id = :'single' limit 1), :'a1'::uuid, 'the copied rows belong to the client');
 select ok((select customised_at is null and source_hash = public.workout_content_hash(:'lib_pull') from public.workouts where id = :'single'),
   'an untouched copy of the library workout (not customised, its hash)');
@@ -127,6 +137,7 @@ select tests.act_as(:'coach_a');
 select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'done', :'lib_pull'), '55000', 'workout_started', 'not a done workout');
 select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'started', :'lib_pull'), '55000', 'workout_started', 'not one in progress');
 select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'client_swapped', :'lib_pull'), '55000', 'workout_started', 'not one the client did something else instead of');
+select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'client_training', :'lib_pull'), '55000', 'workout_started', 'not one the client is training something else instead of right now');
 select lives_ok(format($$select public.swap_client_workout(%L, %L)$$, :'discarded', :'lib_pull'), 'a discarded log doesn''t count as started');
 select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'lib_prog', :'lib_pull'), '42501', null, 'not a library workout');
 select throws_ok(format($$select public.swap_client_workout(%L, %L)$$, :'single', :'single'), '42501', null, 'the new one must be a library workout');

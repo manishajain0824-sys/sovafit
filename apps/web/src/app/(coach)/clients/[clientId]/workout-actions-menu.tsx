@@ -125,7 +125,7 @@ export function WorkoutActionsMenu({
         say(errorMessage(outcome.code));
         return;
       }
-      say(`Swapped ${entry.name} for ${workout.name}.`);
+      say(`Swapped ${entry.name} for ${workout.name} on ${formatShortDay(entry.date)}.`);
       refresh();
     } catch (e) {
       failed(e, `swap ${entry.name}`);

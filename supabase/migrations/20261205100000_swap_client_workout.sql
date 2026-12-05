@@ -15,9 +15,9 @@
 --
 -- Refused (raises; nothing changes):
 --   42501 unless the caller coaches the workout's workspace (is_coach_of: a secure coach session too), the workout's
---         client is a current client of it (is_client_in), and p_library_id is a library workout of the same workspace;
+--         client is a current client of it (is_client_in), and p_library_id is a library workout of the same workspace (read FOR SHARE, so it can't change or go while copied);
 --   55000 'workout_started' when the workout has an in-progress or completed log, or the client finished another
---         workout instead of it (a completed log with replaces_workout_id). The row is locked first, so a log the client
+--         workout instead of it or is training one instead now (a completed or in-progress log with replaces_workout_id). The row is locked first, so a log the client
 --         starts meanwhile either waits for the swap (and starts on the new workout) or makes the swap refuse;
 --   PT429 'client_paused' from the billing pause guard (a trigger on every row written here), as for any coach write.
 -- Returns p_workout_id.
@@ -38,7 +38,8 @@ begin
   end if;
 
   select * into v_library from public.workouts w
-  where w.id = p_library_id and w.client_id is null and w.workspace_id = v_workout.workspace_id;
+  where w.id = p_library_id and w.client_id is null and w.workspace_id = v_workout.workspace_id
+  for share;
   if not found then
     raise exception 'Pick a workout from this workspace''s library' using errcode = '42501';
   end if;
@@ -46,7 +47,7 @@ begin
   if exists (select 1 from public.workout_logs l
              where l.workout_id = p_workout_id and l.status in ('in_progress', 'completed'))
      or exists (select 1 from public.workout_logs l
-                where l.replaces_workout_id = p_workout_id and l.status = 'completed') then
+                where l.replaces_workout_id = p_workout_id and l.status in ('in_progress', 'completed')) then
     raise exception 'workout_started' using errcode = '55000',
       detail = 'This workout was started or done, so it can''t be swapped.';
   end if;

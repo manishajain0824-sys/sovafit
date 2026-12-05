@@ -89,7 +89,10 @@ export function SwapDialog({
       ) : (
         <>
           {choices.library.length > 0 ? (
-            <p className={styles.caption}>Tap a workout to put it in place of this one, on the same day.</p>
+            <p className={styles.caption}>
+              Tap a workout to replace this one on the same day. This workout&rsquo;s exercises and changes are removed, and
+              this can&rsquo;t be undone.
+            </p>
           ) : null}
           <WorkoutChoices
             library={choices.library}
