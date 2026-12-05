@@ -70,6 +70,11 @@ export const CommunityCard = z.discriminatedUnion('kind', [
     multiple: z.number().positive().nullable(),
     shiny: z.boolean(),
     volumeKg: z.number().nonnegative().nullable().optional(),
+    /**
+     * With a sticker (20261205950000): this workout first earned it (true: NEW STICKER!), the author already had it
+     * (false), or unknown (null). Missing on cards built before then: the apps show no NEW bubble.
+     */
+    firstEarn: z.boolean().nullable().optional(),
   }),
   z.object({
     kind: z.literal('pr'),

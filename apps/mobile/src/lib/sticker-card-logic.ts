@@ -392,13 +392,35 @@ const sourceType = (def: StickerDef): Exclude<CardSource['type'], 'ladder'> =>
   def.kind === 'legend' || def.kind === 'rare' || def.kind === 'drop' || def.kind === 'landmark' ? def.kind : 'special';
 
 /**
+ * A sticker post, or a workout post that carries a sticker (shared from the reveal), as one sticker post. The workout
+ * is the earning one, so its numbers are the card's own. A first earning says count 1 (NEW STICKER!); a card without
+ * firstEarn (built before 20261205950000) or a repeat says 2, which gives no NEW bubble (SHINY! when shiny). Null for
+ * any other card.
+ */
+export function asStickerPost(card: CommunityCard): StickerPost | null {
+  if (card.kind === 'sticker') return card;
+  if (card.kind !== 'workout' || !card.stickerKey) return null;
+  return {
+    kind: 'sticker',
+    stickerKey: card.stickerKey,
+    shiny: card.shiny,
+    count: card.firstEarn === true ? 1 : 2,
+    volumeKg: card.volumeKg ?? null,
+    setCount: card.setCount,
+    numbersFrom: 'latest',
+  };
+}
+
+/**
  * A sticker post in the Community feed (approved mock-up, 2026-12-04: sovafit-ops/mockups/feed-sticker-card): the
  * sticker card as it was earned, worded for readers ("Parv’s first", "Luis lifted"), in the reader's units, without
  * the workout's name. The numbers are the earning workout's, which the database copied onto the post. "You" (the
  * composer's own preview) keeps the owner's words. Null when the card needs a number the post doesn't carry (posts
  * from before 2026-12-04, or a workout since deleted): those keep the older card.
  */
-export function feedStickerCard(card: StickerPost, units: Units, posterName: string): StickerCardData | null {
+export function feedStickerCard(post: CommunityCard, units: Units, posterName: string): StickerCardData | null {
+  const card = asStickerPost(post);
+  if (!card) return null;
   const def = byKey.get(card.stickerKey);
   if (!def) return null;
   const volume = card.volumeKg ?? null;

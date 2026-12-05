@@ -1,7 +1,8 @@
 name: E2E (full suite)
 
-# The web e2e suite over 8 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
-# to main (except docs-only changes) and on manual runs. Policy: docs/runbooks/ci.md.
+# The web e2e suite over 8 runners plus the admin e2e. Not triggered on its own: ci.yml always calls it, on every PR,
+# push to main and manual run. On docs-only changes (input full=false) every job skips and the aggregate `e2e` job
+# passes, so the required check still reports. Policy: docs/runbooks/ci.md.
 on:
   workflow_call:
     inputs:
