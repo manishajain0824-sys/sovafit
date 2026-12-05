@@ -31,18 +31,18 @@ insert into public.custom_metrics (workspace_id, client_id, name, min, max) valu
 -- ---------- The one-time update of old tasks (the migration's statement, again, with billing enforced and no user) ----------
 update public.app_config set billing_enforced = true;
 insert into public.client_tasks (workspace_id, client_id, title) values
-  (:'ws_a', :'a1', '  InBody Scan '), (:'ws_a', :'a1', 'Book your InBody appointment');
+  (:'ws_a', :'a1', 'INBODY Scan'), (:'ws_a', :'a1', 'Book your InBody appointment');
 select lives_ok($$update public.client_tasks set kind = 'inbody_scan'
   where kind = 'general' and lower(trim(title)) in ('inbody scan', 'inbody')$$,
   'the migration''s update of old tasks runs with no signed-in user (billing guard and touch triggers allow it)');
-select is((select kind from public.client_tasks where title = '  InBody Scan '), 'inbody_scan', 'a to-do titled "InBody scan" became a scan task');
+select is((select kind from public.client_tasks where title = 'INBODY Scan'), 'inbody_scan', 'a to-do titled "InBody scan" became a scan task');
 select is((select kind from public.client_tasks where title = 'Book your InBody appointment'), 'general',
   'a to-do that only mentions InBody keeps its tick');
 update public.app_config set billing_enforced = false;
 
 -- ---------- Structure ----------
 select has_column('public', 'client_tasks', 'kind', 'client_tasks has kind');
-select is((select kind from public.client_tasks where id = :'t_a2'), 'general', 'a task is a to-do by default');
+select is((select kind from public.client_tasks where id = :'t_todo'), 'general', 'a task is a to-do by default');
 select throws_ok(format($$insert into public.client_tasks (workspace_id, client_id, title, kind) values (%L, %L, 'x', 'form')$$,
   :'ws_a', :'a1'), '23514', null, 'an unknown task kind is refused');
 select ok((select relrowsecurity from pg_class where oid = 'public.scan_field_settings'::regclass), 'scan_field_settings has RLS');
@@ -162,8 +162,11 @@ select throws_ok(format($$select public.save_body_measurement(jsonb_build_object
 reset role;
 
 -- ---------- A client's own metric (created_by_role 'client') is not part of a scan ----------
-insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
-  values (:'ws_a', :'a1', 'My hips', 1, 300, 'client', :'a1') returning id as cm_own \gset
+-- Made by the client themself (the write trigger sets created_by_role from the caller).
+select tests.act_as(:'a1');
+insert into public.custom_metrics (workspace_id, client_id, name, min, max)
+  values (:'ws_a', :'a1', 'My hips', 1, 300) returning id as cm_own \gset
+reset role;
 select gen_random_uuid() as c1, gen_random_uuid() as c2 \gset
 -- An older coach scan that already holds a value of it (as postgres).
 insert into public.body_measurements (id, workspace_id, client_id, measured_on, entered_by, source)
@@ -180,8 +183,9 @@ select lives_ok(format($$select public.save_body_measurement(jsonb_build_object(
 select lives_ok(format($$select public.save_body_measurement(jsonb_build_object('id', %L, 'workspace_id', %L, 'client_id', %L,
   'measured_on', (current_date - 2)::text, 'values', jsonb_build_object('weight_kg', 78)))$$, :'c2', :'ws_a', :'a1'),
   'an edit that leaves it out saves');
-select is((select value from public.body_measurement_values where measurement_id = :'c2' and metric_key = 'custom:' || :'cm_own'),
-  101::numeric, 'and keeps it (never removed by being left out)');
+select is((select created_by_role from public.custom_metrics where id = :'cm_own') || ' ' ||
+  (select value from public.body_measurement_values where measurement_id = :'c2' and metric_key = 'custom:' || :'cm_own')::text,
+  'client 101', 'and keeps it (never removed by being left out)');
 reset role;
 
 -- ---------- Scan field settings ----------
