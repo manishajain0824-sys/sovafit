@@ -349,9 +349,9 @@ test('the scan form lists only InBody fields; custom metrics stay scoped where t
     ]);
     if (vals.error) throw vals.error;
     await signInAs(page, s.email);
-    for (const [id, mine, other] of [
-      [s.maya, 'Biceps', 'Thigh'],
-      [s.leo, 'Thigh', 'Biceps'],
+    for (const [id, first, mine, other] of [
+      [s.maya, 'Maya', 'Biceps', 'Thigh'],
+      [s.leo, 'Leo', 'Thigh', 'Biceps'],
     ] as const) {
       // Add a scan: the InBody sheet fields only, no custom metric of any scope.
       await page.goto(`/clients/${id}/metrics`);
@@ -362,9 +362,9 @@ test('the scan form lists only InBody fields; custom metrics stay scoped where t
       await form.getByRole('button', { name: 'Cancel' }).click();
       // Client scoping where custom metrics live (Customize): this client's and all-client ones, never another's.
       await openCustomize(page, id);
-      await expect(sheet(page).getByRole('switch', { name: 'Neck' })).toHaveCount(1);
-      await expect(sheet(page).getByRole('switch', { name: mine })).toHaveCount(1);
-      await expect(sheet(page).getByRole('switch', { name: other })).toHaveCount(0);
+      await expect(group(page, 'Metrics for every client').getByRole('switch', { name: 'Neck' })).toHaveCount(1);
+      await expect(group(page, `Only for ${first}`).getByText(mine, { exact: true })).toBeVisible();
+      await expect(sheet(page).getByText(other, { exact: true })).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(sheet(page)).toBeHidden();
     }
