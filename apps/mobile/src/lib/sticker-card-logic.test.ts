@@ -351,3 +351,54 @@ describe('feed cards say what earned a sticker that is not about weight', () => 
     expect(said('pink-river-dolphin')).toBe('Luis found a surprise visitor');
   });
 });
+
+describe('feedStickerCard for a workout post that carries a sticker (shared from the reveal)', () => {
+  const workoutPost = (stickerKey: string | null, extra: Record<string, unknown> = {}) =>
+    ({
+      kind: 'workout' as const,
+      logId: '00000000-0000-4000-8000-000000000001',
+      workoutName: 'Parv - Lower',
+      finishedAt: null,
+      exerciseCount: 11,
+      setCount: 25,
+      stickerKey,
+      multiple: null,
+      shiny: false,
+      volumeKg: 2854.5,
+      ...extra,
+    }) as Parameters<typeof feedStickerCard>[0];
+
+  it('Otter pair, first superset: NEW STICKER!, third person, no workout name', () => {
+    const c = feedStickerCard(workoutPost('otter-pair', { firstEarn: true }), 'lb', 'Parv Jain')!;
+    expect(c).toMatchObject({ head: 'Parv’s first', pill: 'Superset', sub: null, badge: { lines: ['NEW', 'STICKER!'] } });
+    expect(info(c)).toBe('For finishing a first superset.');
+    expect(c.label).not.toMatch(/Lower|6,293/);
+  });
+
+  it('Chimera: why earned', () => {
+    const c = feedStickerCard(workoutPost('chimera', { firstEarn: true }), 'lb', 'Ece K')!;
+    expect(c).toMatchObject({ head: 'Ece set', pill: '3 personal bests in one workout' });
+  });
+
+  it('a weight sticker uses the workout’s own total and sets', () => {
+    const c = feedStickerCard(workoutPost('giraffe', { firstEarn: true, volumeKg: lb(3175) }), 'lb', 'Vaishali K')!;
+    expect(c).toMatchObject({ head: 'Vaishali lifted', pill: '3,175 lb', badge: { lines: ['NEW', 'STICKER!'] } });
+  });
+
+  it('a shiny repeat: SHINY!, never NEW or a count', () => {
+    const c = feedStickerCard(workoutPost('giraffe', { firstEarn: false, shiny: true, volumeKg: lb(4000) }), 'lb', 'Vaishali K')!;
+    expect(c.badge?.lines).toEqual(['SHINY!']);
+    expect(feedStickerCard(workoutPost('giraffe', { firstEarn: false, volumeKg: lb(4000) }), 'lb', 'Vaishali K')!.badge).toBeNull();
+  });
+
+  it('an older post without firstEarn shows no NEW bubble; one without a volume or a sticker keeps the older card', () => {
+    expect(feedStickerCard(workoutPost('giraffe', { volumeKg: lb(4000) }), 'lb', 'Vaishali K')!.badge).toBeNull();
+    expect(feedStickerCard(workoutPost('giraffe', { volumeKg: null }), 'lb', 'Vaishali K')).toBeNull();
+    expect(feedStickerCard(workoutPost(null), 'lb', 'Vaishali K')).toBeNull();
+    expect(feedStickerCard({ kind: 'pr', logId: '00000000-0000-4000-8000-000000000001', workoutName: 'x', finishedAt: null, prs: [{ exerciseName: 'Squat', prKind: 'heaviest', valueKg: 100, reps: null }] }, 'lb', 'V')).toBeNull();
+  });
+
+  it('the composer’s preview ("You") keeps the owner’s words', () => {
+    expect(feedStickerCard(workoutPost('otter-pair', { firstEarn: true }), 'lb', 'You')!.head).toBe('Your first');
+  });
+});
