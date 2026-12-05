@@ -5315,8 +5315,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_health_latest: { Args: never; Returns: Json }
       admin_overview: { Args: never; Returns: Json }
       admin_owner_overview: { Args: { p_show_test?: boolean }; Returns: Json }
+      admin_run_health_check: { Args: never; Returns: Json }
       admin_people: {
         Args: never
         Returns: {
