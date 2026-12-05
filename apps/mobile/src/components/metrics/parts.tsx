@@ -75,10 +75,17 @@ export function SwitchRow({
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
-      <View style={[styles.track, on ? styles.trackOn : styles.trackOff]}>
-        <View style={[styles.knob, on && styles.knobOn]} />
-      </View>
+      <SwitchTrack on={on} />
     </Pressable>
+  );
+}
+
+/** The switch's track and knob alone (decorative: the button around it is the switch). */
+export function SwitchTrack({ on }: { on: boolean }) {
+  return (
+    <View style={[styles.track, on ? styles.trackOn : styles.trackOff]} {...hidden}>
+      <View style={[styles.knob, on && styles.knobOn]} />
+    </View>
   );
 }
 

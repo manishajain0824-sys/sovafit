@@ -10,7 +10,8 @@ import { STALE_DEPLOY_MESSAGE, failureCode, isStaleDeployError } from '@/lib/act
 import { usePageRefresh } from '@/lib/page-refresh';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import styles from '@/components/calendar/calendar.module.css';
-import { deleteClientWorkout, moveClientWorkout, saveToLibrary } from './actions';
+import { deleteClientWorkout, moveClientWorkout, saveToLibrary, swapClientWorkout } from './actions';
+import { SwapDialog, canSwap } from './swap-dialog';
 import type { CalendarEntry } from './client-calendar';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 
@@ -19,7 +20,7 @@ export type ActionMessage = { text: string; link?: { href: string; label: string
 
 /**
  * One workout's ⋯ menu away from the calendar (the Overview's Today card): the calendar card's options and dialogs
- * (View log / Edit results, Edit, Move to…, Copy to…, Save to Library or a greyed "In Library", Delete), each saved
+ * (View log / Edit results, Edit, Move to…, Swap…, Copy to…, Save to Library or a greyed "In Library", Delete), each saved
  * straight away, then the page's data is read again and `onMessage` says what happened (the page shows it in an
  * ActionToast, which stays when this menu's workout is gone). No "Log session": the Today card's own copper button is
  * that. Focus goes back to the ⋯ afterwards; once a delete or move has taken the workout off the card (this menu
@@ -49,6 +50,7 @@ export function WorkoutActionsMenu({
   const [moving, setMoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [copying, setCopying] = useState(false);
+  const [swapping, setSwapping] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const [returnFocus, setReturnFocus] = useState(false);
   // Deleted or moved here: when this menu leaves the page, focus moves on (onGone).
@@ -84,7 +86,7 @@ export function WorkoutActionsMenu({
   }, [entry.id]);
 
   // Focus back on the ⋯ once a dialog it opened has gone (after the dialog's own focus step).
-  const dialogOpen = moving || deleting || copying || naming !== null;
+  const dialogOpen = moving || deleting || copying || swapping || naming !== null;
   useEffect(() => {
     if (dialogOpen || !returnFocus) return;
     requestAnimationFrame(() => document.getElementById(buttonId)?.focus());
@@ -112,6 +114,21 @@ export function WorkoutActionsMenu({
     } catch (e) {
       gone.current = false;
       failed(e, `move ${entry.name}`);
+    }
+  }
+
+  // The same row is replaced in place, so this menu stays (focus comes back to its ⋯); the page's data is read again.
+  async function swap(workout: { id: string; name: string }) {
+    try {
+      const outcome = await swapClientWorkout({ workoutId: entry.id, libraryId: workout.id });
+      if (!outcome.ok) {
+        say(errorMessage(outcome.code));
+        return;
+      }
+      say(`Swapped ${entry.name} for ${workout.name} on ${formatShortDay(entry.date)}.`);
+      refresh();
+    } catch (e) {
+      failed(e, `swap ${entry.name}`);
     }
   }
 
@@ -166,6 +183,7 @@ export function WorkoutActionsMenu({
           editHref={`/clients/${clientId}/workouts/${entry.id}`}
           onMove={opening(() => setMoving(true))}
           {...(entry.date >= today ? {} : { moveLabel: 'Move to another day' })}
+          onSwap={canSwap(entry) ? opening(() => setSwapping(true)) : undefined}
           onCopy={opening(() => setCopying(true))}
           onSaveToLibrary={() => void toLibrary()}
           inLibrary={inLibrary}
@@ -184,6 +202,17 @@ export function WorkoutActionsMenu({
             void move(date);
           }}
           onClose={() => setMoving(false)}
+        />
+      ) : null}
+      {swapping ? (
+        <SwapDialog
+          entry={entry}
+          clientName={clientName}
+          onPick={(w) => {
+            setSwapping(false);
+            void swap(w);
+          }}
+          onClose={() => setSwapping(false)}
         />
       ) : null}
       {copying ? (

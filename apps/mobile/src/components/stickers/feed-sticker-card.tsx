@@ -78,9 +78,10 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card' }: { data: 
           <Text testID={`${testID}-info`} maxFontSizeMultiplier={1.3} style={[styles.ink, styles.body]}>
             {data.info.map((p, i) =>
               p.bold ? (
-                // Bold words stay on one line ("almost 10 times"), as on the shipped card.
+                // Short bold phrases ("almost 10 times") stay on one line; a long one ("personal bests on 3
+                // exercises") must wrap inline with the sentence, not jump to its own line.
                 <Text key={i} style={{ fontFamily: SANS_800 }}>
-                  {p.text.replace(/ /g, ' ')}
+                  {p.text.length <= 18 ? p.text.replace(/ /g, '\u00A0') : p.text}
                 </Text>
               ) : (
                 p.text

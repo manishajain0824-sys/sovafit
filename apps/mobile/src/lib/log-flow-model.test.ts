@@ -78,6 +78,7 @@ import {
   LAST_SET_REASON,
   roundOfSet,
 } from './log-flow-model';
+import { tickLine } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -502,6 +503,38 @@ describe('markAll and an exercise added into a superset', () => {
     log = updateActual(log, fly().sets[0].id, { actualWeightKg: 20 * LB });
     done = markAll(log, [fly().id], {}, NOW);
     expect(done.blocks[1].exercises[2].sets.every((s) => s.completedAt !== null)).toBe(true);
+  });
+});
+
+describe('markAll and an added bodyweight (+LB) exercise', () => {
+  const setup = (name: string) => {
+    let log = mockLog();
+    log = addLogExerciseToSuperset(log, { id: uuid(), name, trackingType: 'weight_reps' }, log.blocks[1].id, uuid, NOW);
+    const ex = () => log.blocks[1].exercises[2];
+    log = updateActual(log, ex().sets[0].id, { actualReps: 8 });
+    return { log, ex };
+  };
+
+  it('ticks reps 8 with no added weight (null means bodyweight), and the plan counts nothing as waiting', () => {
+    const { log, ex } = setup('Hyperextensions (Back Extensions)');
+    const plan = markAllPlan(log, [ex().id], {});
+    expect(plan).toMatchObject({ tick: ex().sets.length, skip: 0 });
+    const done = markAll(log, [ex().id], {}, NOW).blocks[1].exercises[2].sets;
+    expect(done.every((s) => s.completedAt !== null && s.actualWeightKg === null)).toBe(true);
+    expect(done[0].actualReps).toBe(8);
+  });
+
+  it('a round tick (tickLine) ticks it too', () => {
+    const { log, ex } = setup('Hyperextensions (Back Extensions)');
+    const lines = ex().sets.map((s) => ({ setId: s.id, logExerciseId: ex().id }));
+    const out = tickLine(log, lines, false, { last: {}, progression: { history: {}, units: 'lb' }, nowIso: NOW } as never);
+    expect(out.blocks[1].exercises[2].sets[0].completedAt).not.toBeNull();
+  });
+
+  it('a real weight exercise added still waits, and the plan says it waits for a weight', () => {
+    const { log, ex } = setup('Barbell Squat');
+    expect(markAllPlan(log, [ex().id], {})).toMatchObject({ tick: 0, waitingForWeight: ex().sets.length });
+    expect(markAll(log, [ex().id], {}, NOW)).toBe(log);
   });
 });
 

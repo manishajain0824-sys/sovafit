@@ -1,4 +1,7 @@
 export {
+  INBODY_TASK_TITLE,
+  TASK_KINDS,
+  TASK_KIND_LABELS,
   TASK_MAX_CLIENTS,
   TASK_NOTE_MAX_LENGTH,
   TASK_REPEATS,
@@ -16,9 +19,10 @@ export {
   rowToTask,
   taskDoneText,
   taskMeta,
+  taskOpensScan,
   taskState,
   taskTodayFor,
   taskZoneFor,
   validateTask,
 } from './tasks';
-export type { ClientTask, DueChoice, TaskCheck, TaskCompletion, TaskInput, TaskMeta, TaskMetaTone, TaskRepeat, TaskRow, TaskState, TaskStatus } from './tasks';
+export type { ClientTask, DueChoice, TaskCheck, TaskCompletion, TaskInput, TaskKind, TaskMeta, TaskMetaTone, TaskRepeat, TaskRow, TaskState, TaskStatus } from './tasks';

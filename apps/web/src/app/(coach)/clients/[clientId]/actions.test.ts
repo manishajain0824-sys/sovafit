@@ -36,7 +36,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws' }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { assignProgram, moveClientWorkout, scheduleWorkout } from './actions';
+import { assignProgram, moveClientWorkout, scheduleWorkout, swapClientWorkout } from './actions';
 
 const ASSIGNMENT = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -132,5 +132,29 @@ describe('assignProgram', () => {
     });
     expect(await assignProgram({ ...input, today: '2026-11-08' })).toMatchObject({ ok: false });
     expect(rpcs()).toHaveLength(0);
+  });
+});
+
+describe('swapClientWorkout', () => {
+  const LIBRARY = '00000000-0000-4000-8000-000000000006';
+  it('swaps in one database call (swap_client_workout), all or nothing', async () => {
+    expect(await swapClientWorkout({ workoutId: WORKOUT, libraryId: LIBRARY })).toEqual({ ok: true });
+    expect(rpcs()).toEqual([{ op: 'rpc', rpc: 'swap_client_workout', payload: { p_workout_id: WORKOUT, p_library_id: LIBRARY } }]);
+  });
+
+  it('says why when the database refuses: started or done, not allowed, paused', async () => {
+    rpcError = { code: '55000', message: 'workout_started' };
+    expect(await swapClientWorkout({ workoutId: WORKOUT, libraryId: LIBRARY })).toEqual({ ok: false, code: 'swap_started' });
+    rpcError = { code: '42501', message: 'no' };
+    expect(await swapClientWorkout({ workoutId: WORKOUT, libraryId: LIBRARY })).toEqual({ ok: false, code: 'swap_not_allowed' });
+    rpcError = { code: 'PT429', message: 'client_paused' };
+    expect(await swapClientWorkout({ workoutId: WORKOUT, libraryId: LIBRARY })).toEqual({ ok: false, code: 'client_paused' });
+    rpcError = { code: 'XX000', message: 'boom' };
+    expect(await swapClientWorkout({ workoutId: WORKOUT, libraryId: LIBRARY })).toEqual({ ok: false, code: 'swap_save_failed' });
+  });
+
+  it('refuses ids that are not ids, without calling the database', async () => {
+    expect(await swapClientWorkout({ workoutId: 'nope', libraryId: WORKOUT })).toEqual({ ok: false, code: 'swap_not_allowed' });
+    expect(rpcs()).toEqual([]);
   });
 });

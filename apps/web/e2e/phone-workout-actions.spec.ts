@@ -57,7 +57,7 @@ test('the Next workout card ⋯: the calendar options, Move to… moves it (save
   await button.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: `Options for ${s.nextName}` });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to…', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'Log session' })).toBeFocused();
   for (const item of await menu.getByRole('menuitem').all()) await expect(item).toBeInViewport();
   await page.keyboard.press('Escape');
@@ -112,6 +112,7 @@ test('the phone calendar (Show calendar) cards keep their ⋯ menu', async ({ pa
     'Log session',
     'Edit',
     'Move to…',
+    'Swap…',
     'Copy to…',
     'Save to Library',
     'Delete',
@@ -128,7 +129,7 @@ test('the Overview Today card ⋯: the calendar options (no second Log session);
   await button.click();
   const menu = page.getByRole('menu', { name: `Options for ${s.nextName}` });
   // The card's own copper button is Log session: the menu doesn't repeat it.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Move to…', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Edit', 'Move to…', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', `/clients/${s.clientId}/workouts/${s.nextId}`);
 
   // Cancel goes back to the ⋯ (keyboard users keep their place).
