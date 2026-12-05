@@ -155,6 +155,8 @@ export const ERROR_CODES = {
   scan_edit_denied: "This scan can't be changed. Add a new scan instead.",
   scan_save_denied: "You can't save measurements for this client.",
   scan_save_failed: "Couldn't save the scan. Please try again.",
+  scan_fields_save_failed: "Couldn't save the InBody fields. Please try again.",
+  scan_limit: 'You can add up to 3 InBody scans a day. Try again tomorrow.',
   scan_already_gone: 'That scan is already gone.',
   scan_delete_failed: "Couldn't delete the scan. Please try again.",
   scan_delete_denied: "You can't delete that scan.",
