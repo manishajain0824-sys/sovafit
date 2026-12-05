@@ -38,7 +38,7 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
-import { workoutPhoto } from '@/lib/workout-photos';
+import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
 import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -281,6 +281,8 @@ export default function Today() {
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
+  // A done extra workout's photo carries on today's rotation after the planned ones, as on its Workouts card.
+  const extraIds = useMemo(() => extras.map((x) => x.id), [extras]);
   // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
   const withoutStart = useSwapWithoutStart();
   const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
@@ -494,7 +496,7 @@ export default function Today() {
           <>
             {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
             {extras.map((x) => (
-              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} />
+              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} />
             ))}
             <RestCard
               next={null}
@@ -525,7 +527,7 @@ export default function Today() {
               }
               if (card.kind === 'extra-done' || card.kind === 'extra-in-progress') {
                 const x = extras.find((e) => e.id === card.id);
-                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} /> : null;
+                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} /> : null;
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;

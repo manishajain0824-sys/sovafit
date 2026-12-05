@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epochDay, extraPhotoIndex, hashId, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
+import { darkTone, epochDay, extraPhotoIndex, hashId, WORKOUT_PHOTOS, workoutPhoto, workoutPhotoIndex } from './workout-photos';
 
 function addDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -85,5 +85,13 @@ describe('workout photos', () => {
     // Spread: 200 ids land on every photo.
     const seen = new Set(Array.from({ length: 200 }, (_, i) => workoutPhotoIndex(`log-${i}`, null)));
     expect(seen.size).toBe(8);
+  });
+
+  it('tones photo-8 down a little more on a small card in Dark, and only there', () => {
+    const p8 = WORKOUT_PHOTOS[7];
+    expect(darkTone(p8)).toBe(1);
+    expect(darkTone(p8, true)).toBe(0.8);
+    // The others keep their tone on every card.
+    for (const p of WORKOUT_PHOTOS.slice(0, 7)) expect(darkTone(p, true)).toBe(p.darkOpacity);
   });
 });
