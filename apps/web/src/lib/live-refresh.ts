@@ -9,9 +9,8 @@
  *   it, or move what the coach is reading); the page refreshes once on `resume()` if anything changed meanwhile.
  * - After the channel drops (error, timeout, closed) and joins again, the page refreshes once, because changes made
  *   while disconnected were never sent.
- * - The first join always refreshes (through the same debounce, so one refresh about `delayMs` later): a change made
- *   between the server render and the join was never sent either, and there is no safe window in which it cannot
- *   happen (an earlier 1 s grace left exactly that blind spot). The cost is one extra fetch per page open.
+ * - The first join refreshes only when the server render is older than `firstJoinGraceMs` (1 s): a change made
+ *   between the render and the join was never sent either. A quick join right after the render does not refresh.
  */
 export type RefreshScheduler = {
   /** A matching row changed. */
@@ -33,6 +32,9 @@ export type RefreshSchedulerOptions = {
   isPaused?: () => boolean;
   delayMs?: number | undefined;
   maxWaitMs?: number | undefined;
+  /** When the server rendered the page (ms since epoch); omit to never refresh on the first join. */
+  renderedAt?: number | undefined;
+  firstJoinGraceMs?: number | undefined;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -40,6 +42,9 @@ export type RefreshSchedulerOptions = {
 
 export const LIVE_REFRESH_DELAY_MS = 500;
 export const LIVE_REFRESH_MAX_WAIT_MS = 2000;
+export const LIVE_REFRESH_FIRST_JOIN_GRACE_MS = 1000;
+
+const DROPPED = new Set(['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']);
 
 export function createRefreshScheduler({
   refresh,
@@ -47,6 +52,8 @@ export function createRefreshScheduler({
   isPaused = () => false,
   delayMs = LIVE_REFRESH_DELAY_MS,
   maxWaitMs = LIVE_REFRESH_MAX_WAIT_MS,
+  renderedAt,
+  firstJoinGraceMs = LIVE_REFRESH_FIRST_JOIN_GRACE_MS,
   now = Date.now,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -54,6 +61,8 @@ export function createRefreshScheduler({
   let timer: unknown = null;
   let firstChangeAt = 0;
   let stale = false;
+  let dropped = false;
+  let joined = false;
   let disposed = false;
 
   // Visible and not paused.
@@ -101,8 +110,16 @@ export function createRefreshScheduler({
     resume: catchUp,
     status(status) {
       if (disposed) return;
-      // Every join refreshes: the first one for changes between render and join, a rejoin for changes while away.
-      if (status === 'SUBSCRIBED') change();
+      if (DROPPED.has(status)) {
+        dropped = true;
+      } else if (status === 'SUBSCRIBED') {
+        const first = !joined;
+        joined = true;
+        if (dropped || (first && renderedAt !== undefined && now() - renderedAt > firstJoinGraceMs)) {
+          dropped = false;
+          change();
+        }
+      }
     },
     dispose() {
       disposed = true;

@@ -36,8 +36,8 @@ const RESUME_CHECK_MS = 1000;
  * changes, e.g. `<LiveRefresh on={[{ table: 'workout_logs', filter: `workspace_id=eq.${id}` }]} renderedAt={Date.now()} />`.
  * Supabase Realtime applies the signed-in coach's RLS, so a filter only narrows what they may already see.
  *
- * - The first join always refreshes once (changes between the server render and the join were never sent), so
- *   `renderedAt` is no longer needed; it is accepted and ignored so existing callers keep compiling.
+ * - `renderedAt`: when the server rendered the page; a join more than 1 s later refreshes once (changes in between
+ *   were never sent). A later render's new value does not resubscribe.
  * - `maxWaitMs`: the longest a steady stream of changes waits for a refresh (2 s by default; busy pages use more).
  *
  * While any dialog is open the refresh waits, and happens once the dialog has closed: a re-render under an open
@@ -49,11 +49,11 @@ const RESUME_CHECK_MS = 1000;
  */
 export function LiveRefresh({
   on,
+  renderedAt,
   maxWaitMs,
   onRefresh,
 }: {
   on: LiveSource[];
-  /** Ignored (kept so callers compile); the first join always refreshes. */
   renderedAt?: number | undefined;
   maxWaitMs?: number | undefined;
   /** Instead of router.refresh(): a page that reads its data in the browser (a coach shell page) reloads it itself. */
@@ -66,6 +66,7 @@ export function LiveRefresh({
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
   const scheduler = useRef<RefreshScheduler | null>(null);
+  const firstRender = useRef(renderedAt);
   const refreshRef = useRef(onRefresh);
   useEffect(() => {
     refreshRef.current = onRefresh;
@@ -78,6 +79,7 @@ export function LiveRefresh({
       refresh: () => (refreshRef.current ? refreshRef.current() : pageRefresh()),
       isVisible: () => document.visibilityState === 'visible',
       isPaused: dialogOpen,
+      renderedAt: firstRender.current,
       maxWaitMs,
     });
     scheduler.current = s;
