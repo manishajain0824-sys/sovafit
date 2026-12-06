@@ -86,6 +86,7 @@ export const ERROR_CODES = {
   workout_fields_invalid: 'Check the highlighted fields.',
   workout_already_done: 'This workout is already done, so its plan stays as it was (the log was done against it). Open its log to edit the results.',
   workout_invalid: "This workout can't be saved as it is. Check each section and exercise, then try again.",
+  workout_substitute_invalid: "A substitute's sets can't be saved as they are. Check each substitute's sets, then try again.",
   workout_edit_denied: "You can't edit this workout.",
   workout_not_in_library: "Couldn't find that workout in your library. It may have been deleted.",
   workout_copy_failed: "Couldn't copy. Please try again.",
