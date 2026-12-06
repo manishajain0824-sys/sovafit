@@ -3,7 +3,7 @@ name: Mobile e2e (iOS Simulator)
 # The iPhone app's Maestro smoke suite (apps/mobile/.maestro/smoke/: sign in, log a set, rest-day past workout,
 # offline log then sync, sign out) on a GitHub macOS runner, against a throwaway local Supabase stack on the runner.
 # Optional and slow (a full simulator build), so it is NOT run on pull requests: manual (Actions -> Mobile e2e ->
-# Run workflow) and nightly. No secrets: the stack is local to the runner and seeded with made-up demo users.
+# Run workflow) only, never on a schedule (macOS minutes cost 10x once the repo is private). No secrets: the stack is local to the runner and seeded with made-up demo users.
 # Runbook: docs/runbooks/mobile-e2e.md.
 on:
   workflow_dispatch:
@@ -12,9 +12,6 @@ on:
         description: 'How many times to run the suite (all must pass)'
         type: string
         default: '1'
-  schedule:
-    # 06:30 UTC nightly.
-    - cron: '30 6 * * *'
 
 permissions:
   contents: read

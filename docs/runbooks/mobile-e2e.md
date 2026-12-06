@@ -67,8 +67,8 @@ The suite uses existing `testID`s only: `email-input`, `password-input`, `today-
 
 ## In CI
 
-`.github/workflows/mobile-e2e.yml`: manual (Actions › Mobile e2e › Run workflow, optional repeat count) and nightly,
-**not** on pull requests (a simulator build takes a long time). It runs on GitHub's free macOS runner (public repo),
+`.github/workflows/mobile-e2e.yml`: manual only (Actions › Mobile e2e › Run workflow, optional repeat count): no nightly run
+(macOS minutes cost 10x once the repo is private) and **not** on pull requests (a simulator build takes a long time). It runs on GitHub's free macOS runner (public repo),
 starts its own Supabase stack in Docker (Colima) with the CI project id, seeds it, installs Maestro and runs
 `pnpm mobile:e2e`. No secrets. On failure the Maestro output is uploaded for 7 days. GitHub's Apple-silicon macOS
 runners may not allow the VM Colima needs; if the "Start Docker" step fails, the suite is local-only until that
