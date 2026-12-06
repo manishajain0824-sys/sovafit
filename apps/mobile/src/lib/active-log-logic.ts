@@ -18,6 +18,7 @@ import {
   skippedSetCount,
   withoutUntouchedAdded,
   parseClock, parseIncline, parseLevel,
+  typedNumberText,
   shouldAutoFinish,
   startLogFromWorkout,
   type LogStatus,
@@ -124,12 +125,16 @@ export type ActualField = 'reps' | 'weight' | 'duration' | 'distance' | 'incline
  * Blank is null (no value); anything that can't be saved is undefined, and the box keeps the last saved value.
  */
 export function parseActualInput(text: string, field: ActualField): number | null | undefined {
-  const t = text.trim().replace(',', '.');
-  if (t === '') return null;
   if (field === 'duration') {
-    const s = parseClock(t);
+    const d = text.trim();
+    if (d === '') return null;
+    const s = parseClock(d);
     return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
   }
+  // A comma read as #211 reads it (typedNumberText): "80,5" is 80.5, "1,200" is 1200; anything else with a comma, a
+  // minus, a letter or an "e" (the iPad's numbers keyboard has them all) fails the checks below.
+  const t = typedNumberText(text);
+  if (t === '') return null;
   // Treadmill incline: 0-40 %, one decimal. Machine level: a whole number, 0-100.
   if (field === 'incline') {
     const p = parseIncline(t);

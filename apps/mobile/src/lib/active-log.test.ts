@@ -153,6 +153,28 @@ describe('parseActualInput', () => {
     expect(parseActualInput('190', 'duration')).toBeUndefined();
     expect(parseActualInput('5.2', 'distance')).toBe(5.2);
   });
+
+  it("refuses or reads the iPad numbers keyboard's extra characters (comma, minus, letters, e) safely", () => {
+    // Decimal comma, as #211: "80,5" is 80.5 in every decimal field.
+    expect(parseActualInput('80,5', 'weight')).toBe(80.5);
+    expect(parseActualInput('5,25', 'distance')).toBe(5.25);
+    expect(parseActualInput('2,5', 'incline')).toBe(2.5);
+    // Thousands grouping (typedNumberText): "1,200" is 1200, never 1.2; over the limit it is refused.
+    expect(parseActualInput('1,200', 'weight')).toBe(1200);
+    expect(parseActualInput('1,200', 'reps')).toBeUndefined();
+    expect(parseActualInput('1,2,3', 'weight')).toBeUndefined();
+    for (const field of ['weight', 'reps', 'distance', 'incline', 'level'] as const) {
+      for (const typed of ['-5', '5e2', '1e3', 'abc', '8a', '8 kg', '+5', '5.5.5']) {
+        expect(parseActualInput(typed, field), `${field} "${typed}"`).toBeUndefined();
+      }
+    }
+    expect(parseActualInput('8,', 'reps')).toBe(8); // a trailing comma reads like a trailing point, as before
+    expect(parseActualInput('8,0', 'level')).toBeUndefined();
+    expect(parseActualInput('12', 'level')).toBe(12);
+    // Duration never sees them: clockTyping keeps digits only (see set-keyboard.test.ts); a typed colon still reads.
+    expect(parseActualInput('1:30', 'duration')).toBe(90);
+    expect(parseActualInput('1,30', 'duration')).toBeUndefined();
+  });
 });
 
 describe('workoutStatuses', () => {

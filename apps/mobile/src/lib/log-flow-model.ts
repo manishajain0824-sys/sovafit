@@ -75,6 +75,7 @@ import {
   rowWords,
   stepName,
   type CardioSpeed,
+  typedNumberText,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
 import { parseActualInput } from './active-log-logic';
@@ -1413,9 +1414,9 @@ export function readTyped(field: StepField, text: string, units: UnitsLike, tick
   }
   const v = parseActualInput(text, field);
   if (v === undefined || v === null) {
-    const tooBig =
-      (field === 'reps' && /^\d+$/.test(text.trim())) ||
-      ((field === 'weight' || field === 'distance') && /^\d+([.,]\d*)?$/.test(text.trim()));
+    // Read with the comma as parseActualInput reads it ("1,500" reps is a number, just too many).
+    const n = typedNumberText(text);
+    const tooBig = (field === 'reps' && /^\d+$/.test(n)) || ((field === 'weight' || field === 'distance') && /^\d+(\.\d*)?$/.test(n));
     return { kind: 'invalid', message: tooBig ? 'That’s more than a set can hold' : FIELD_HINT[field] };
   }
   const patch = typedPatch(field, v, units);
