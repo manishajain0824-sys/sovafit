@@ -1,0 +1,83 @@
+# Smoke: a set ticked with no connection is kept on the phone and reaches the server once the connection is back.
+# The runner bundles the app with a relay to the local stack (scripts/mobile-e2e.sh); net-down closes it, so only
+# the app loses its server. Start online, go offline, tick set 1: "Not synced yet" shows and the server still has
+# 0 done sets. Back online and the app reopened (it uploads on start): the server has 1 and the pill is gone.
+appId: app.caltracker.client
+name: offline-sync
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow:
+    file: ../helpers/start-first-section.yaml
+    env: { NAME: 'E2E Log' }
+# The started workout is on the server before the connection goes.
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: log-sets, EMAIL: '${EMAIL}', NAME: '0' }
+- assertTrue: '${output.call == "0"}'
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- extendedWaitUntil:
+    visible:
+      id: sync-pill
+    timeout: 30000
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: log-sets, EMAIL: '${EMAIL}', NAME: '0' }
+- assertTrue: '${output.call == "0"}'
+# Back online. Reopening uploads straight away (no waiting out the retry backoff).
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- stopApp
+- launchApp
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: log-sets, EMAIL: '${EMAIL}', NAME: '1' }
+- assertTrue: '${output.call == "1"}'
+- extendedWaitUntil:
+    visible:
+      id: 'today-progress-.*'
+      text: '1 of 3 sets.*'
+    timeout: 30000
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- extendedWaitUntil:
+    notVisible:
+      id: sync-pill
+    timeout: 20000
+- tapOn:
+    id: close-section
+- tapOn: 'Discard workout'
+- tapOn: 'Discard'
+- extendedWaitUntil:
+    visible: 'Start workout'
+    timeout: 20000
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

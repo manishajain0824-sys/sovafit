@@ -1,0 +1,57 @@
+# Smoke: on a rest day (nothing planned, nothing coming up) Today's rest card offers "Log a workout anyway". It opens
+# the Log a workout sheet: Build my own, and Do a past workout listing the client's finished "E2E Past Squat"
+# (seeded two days ago). Tapping it starts that workout; it is then discarded and the rows removed.
+appId: app.caltracker.client
+name: rest-day-past
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: seed-rest-day, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: today-rest
+    timeout: 20000
+- tapOn:
+    id: today-log-anyway
+- extendedWaitUntil:
+    visible:
+      id: swap-sheet
+    timeout: 10000
+- assertVisible: 'Log a workout'
+- assertVisible:
+    id: swap-build-own
+- assertVisible: 'Do a past workout'
+- extendedWaitUntil:
+    visible:
+      id: 'swap-past-.*'
+      text: 'E2E Past Squat.*'
+    timeout: 15000
+- assertNotVisible:
+    id: swap-past-empty
+- tapOn:
+    id: 'swap-past-.*'
+# The past workout starts as an ordinary log with its exercises.
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- assertVisible:
+    id: exercise-name-0
+    text: 'Barbell Squat'
+- tapOn:
+    id: close-section
+- tapOn: 'Discard workout'
+- tapOn: 'Discard'
+- extendedWaitUntil:
+    visible:
+      id: today-rest
+    timeout: 20000
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-logs, EMAIL: '${EMAIL}' }
