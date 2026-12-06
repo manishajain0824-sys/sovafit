@@ -41,8 +41,12 @@ describe('typing on the iPad keyboard in a set box', () => {
       for (const t of ['-5', '5e2', 'abc']) expect(readTyped(f, t, units, false).kind, `${f} ${t}`).toBe('invalid');
     }
   });
-  it('a grouped number over the limit says it is too much for a set', () => {
-    expect(readTyped('reps', '1,500', units, false)).toEqual({ kind: 'invalid', message: 'That’s more than a set can hold' });
+  it('an ambiguous "1,250" saves nothing and says both ways to type it', () => {
+    expect(readTyped('weight', '1,250', units, false)).toEqual({ kind: 'invalid', message: 'Type 1250 or 1.25' });
+    expect(readTyped('weight', '2,000', units, false)).toEqual({ kind: 'invalid', message: 'Type 2000 or 2' });
+    expect(readTyped('distance', '1,000', units, false)).toEqual({ kind: 'invalid', message: 'Type 1000 or 1' });
+    expect(readTyped('reps', '1,500', units, false)).toEqual({ kind: 'invalid', message: 'Whole reps only' });
+    expect(readTyped('weight', '1,25', units, false)).toMatchObject({ kind: 'ok' });
   });
   it('duration keeps digits only and puts the colon in as before, whatever else the keyboard types', () => {
     expect(clockTyping('130')).toBe('1:30');

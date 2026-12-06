@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -23,6 +23,7 @@ import {
   foregroundCheck,
   formatTimeOfDay,
   parseActualInput,
+  ambiguousComma,
   startOrResume,
   within,
   workoutStatuses,
@@ -154,26 +155,77 @@ describe('parseActualInput', () => {
     expect(parseActualInput('5.2', 'distance')).toBe(5.2);
   });
 
-  it("refuses or reads the iPad numbers keyboard's extra characters (comma, minus, letters, e) safely", () => {
-    // Decimal comma, as #211: "80,5" is 80.5 in every decimal field.
-    expect(parseActualInput('80,5', 'weight')).toBe(80.5);
-    expect(parseActualInput('5,25', 'distance')).toBe(5.25);
-    expect(parseActualInput('2,5', 'incline')).toBe(2.5);
-    // Thousands grouping (typedNumberText): "1,200" is 1200, never 1.2; over the limit it is refused.
-    expect(parseActualInput('1,200', 'weight')).toBe(1200);
-    expect(parseActualInput('1,200', 'reps')).toBeUndefined();
-    expect(parseActualInput('1,2,3', 'weight')).toBeUndefined();
-    for (const field of ['weight', 'reps', 'distance', 'incline', 'level'] as const) {
-      for (const typed of ['-5', '5e2', '1e3', 'abc', '8a', '8 kg', '+5', '5.5.5']) {
-        expect(parseActualInput(typed, field), `${field} "${typed}"`).toBeUndefined();
+  it("reads a set box's comma as the decimal mark, refuses the ambiguous 1,250 shape, and refuses iPad-only characters", () => {
+    // [typed, weight, distance, incline, reps, level]; undefined = refused, nothing saved.
+    const cases: [string, ...(number | undefined)[]][] = [
+      ['1,250', undefined, undefined, undefined, undefined, undefined],
+      ['2,000', undefined, undefined, undefined, undefined, undefined],
+      ['1,000', undefined, undefined, undefined, undefined, undefined],
+      ['80,5', 80.5, 80.5, undefined, undefined, undefined], // incline over 40
+      ['1,25', 1.25, 1.25, 1.3, undefined, undefined], // incline keeps one decimal
+      ['1.25', 1.25, 1.25, 1.3, undefined, undefined],
+      ['1250', 1250, undefined, undefined, undefined, undefined], // distance over 1000, reps over 1000, level over 100
+      ['1,200.5', undefined, undefined, undefined, undefined, undefined],
+      ['1.200,5', undefined, undefined, undefined, undefined, undefined],
+      [' 80 ', 80, 80, undefined, 80, 80],
+      ['-5', undefined, undefined, undefined, undefined, undefined],
+      ['8e1', undefined, undefined, undefined, undefined, undefined],
+      ['abc', undefined, undefined, undefined, undefined, undefined],
+      ['8 kg', undefined, undefined, undefined, undefined, undefined],
+      ['+5', undefined, undefined, undefined, undefined, undefined],
+      ['8,', 8, 8, 8, 8, undefined], // a trailing comma reads like a trailing point, as before
+    ];
+    const fields = ['weight', 'distance', 'incline', 'reps', 'level'] as const;
+    for (const [typed, ...want] of cases) {
+      fields.forEach((f, k) => expect(parseActualInput(typed, f), `${f} "${typed}"`).toBe(want[k]));
+    }
+    // Duration is unchanged (its box keeps digits only, clockTyping).
+    expect(parseActualInput('1:30', 'duration')).toBe(90);
+    expect(parseActualInput('130', 'duration')).toBe(90);
+  });
+
+  it('is the same as before this change for every input but the ambiguous 1,250 shape', () => {
+    // parseActualInput as it was on main before the iPad keyboard change, copied whole.
+    const original = (text: string, field: 'weight' | 'distance' | 'incline' | 'reps' | 'level' | 'duration') => {
+      const t = text.trim().replace(',', '.');
+      if (t === '') return null;
+      if (field === 'duration') {
+        const s = parseClock(t);
+        return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
+      }
+      if (field === 'incline') {
+        const p = parseIncline(t);
+        return p === null || Number.isNaN(p) ? undefined : p;
+      }
+      if (field === 'level') {
+        const l = parseLevel(t);
+        return l === null || Number.isNaN(l) ? undefined : l;
+      }
+      if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return undefined;
+      const v = Number(t);
+      if (field === 'reps') return Number.isInteger(v) && v <= 1000 ? v : undefined;
+      return v <= (field === 'weight' ? 2000 : 1000) ? v : undefined;
+    };
+    const inputs = ['', ' ', '0', '8', ' 80 ', '80,5', '80.5', '1,25', '1.25', ',5', '.5', '8,', '8.', '1250', '2000', '2001',
+      '1,250', '2,000', '1,000', '0,250', '12,345', '1,2500', '1,200.5', '1.200,5', '1,2,3', '-5', '+5', '8e1', '5e2', 'abc',
+      '8 kg', '2,5', '40', '40,1', '100', '101', '1:30', '130', '190', '1,30', '12:00:00'];
+    const fields = ['weight', 'distance', 'incline', 'reps', 'level', 'duration'] as const;
+    for (const t of inputs) {
+      for (const f of fields) {
+        const now = parseActualInput(t, f);
+        if (ambiguousComma(t)) expect(now, `${f} "${t}"`).toBeUndefined();
+        else expect(now, `${f} "${t}"`).toBe(original(t, f));
       }
     }
-    expect(parseActualInput('8,', 'reps')).toBe(8); // a trailing comma reads like a trailing point, as before
-    expect(parseActualInput('8,0', 'level')).toBeUndefined();
-    expect(parseActualInput('12', 'level')).toBe(12);
-    // Duration never sees them: clockTyping keeps digits only (see set-keyboard.test.ts); a typed colon still reads.
-    expect(parseActualInput('1:30', 'duration')).toBe(90);
-    expect(parseActualInput('1,30', 'duration')).toBeUndefined();
+  });
+});
+
+describe('ambiguousComma', () => {
+  it('names both readings of a comma before exactly three digits, and nothing else', () => {
+    expect(ambiguousComma('1,250')).toEqual({ whole: '1250', decimal: '1.25' });
+    expect(ambiguousComma('2,000')).toEqual({ whole: '2000', decimal: '2' });
+    expect(ambiguousComma(' 0,250 ')).toEqual({ whole: '250', decimal: '0.25' });
+    for (const t of ['1,25', '1,2500', '1.250', '1250', '1,200.5', '-1,250']) expect(ambiguousComma(t), t).toBeNull();
   });
 });
 
