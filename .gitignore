@@ -63,3 +63,9 @@ pnpm-debug.log*
 
 # Generated copy of packages/shared for Edge Functions (scripts/sync-functions-shared.sh)
 supabase/functions/_shared/caltracker/
+
+# Maestro smoke runs (apps/mobile/scripts/mobile-e2e.sh). Kept here, not in apps/mobile/.gitignore, because that file is
+# part of the iOS native fingerprint (expo-updates runtime version): changing it would strand OTA updates.
+/apps/mobile/.maestro/out
+/apps/mobile/.expo-e2e-metro.log
+/apps/mobile/.expo-e2e-build.log
