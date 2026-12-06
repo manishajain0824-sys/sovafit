@@ -50,7 +50,6 @@ export function MessagesShell({
   const [now, refreshNow] = useNow();
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const joined = useRef(false);
   const refresh = useCallback(() => {
     refreshNow();
     router.refresh();
@@ -71,11 +70,10 @@ export function MessagesShell({
     ],
     {
       onChange: soon,
-      // The first join is the page load itself; later ones are reconnects, which may have missed events.
-      onReady: () => {
-        if (joined.current) refresh();
-        joined.current = true;
-      },
+      // Every join refetches, the first one too: a message sent between the server render and the join was never
+      // pushed, so its row kept the old preview until the next change while the unread badge (which refetches on
+      // every join) already counted it (messages.spec.ts:130). Rejoins after a drop refetch for the same reason.
+      onReady: refresh,
     },
   );
   useOnWake(refresh);
