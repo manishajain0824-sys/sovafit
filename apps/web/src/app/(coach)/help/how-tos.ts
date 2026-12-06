@@ -1,3 +1,5 @@
+import { SCAN_PRINTOUT_UPLOAD } from '../clients/[clientId]/progress/scan-printout';
+
 /** The Help page's how-tos. Keep each step in the words the app's own buttons use. */
 /** `icon` overrides the icon of the linked page, when two how-tos would otherwise share one ("scan": a body scan). */
 export type HowTo = { title: string; steps: string[]; link: { href: string; label: string }; icon?: 'scan' };
@@ -44,7 +46,7 @@ export const HOW_TOS: HowTo[] = [
     icon: 'scan',
     steps: [
       'Open the client and go to their Metrics tab.',
-      'Tap Add scan and type in the numbers from the InBody printout. You can attach the printout too.',
+      `Tap Add scan and type in the numbers from the InBody printout.${SCAN_PRINTOUT_UPLOAD ? ' You can attach the printout too.' : ''}`,
       'Tap Save scan. Once there are two scans, charts show how each number changed.',
     ],
     link: { href: '/clients', label: 'Go to Clients' },
