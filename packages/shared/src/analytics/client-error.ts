@@ -144,13 +144,12 @@ export interface ErrorClass {
   kind: ErrorKind;
   errorCode?: string;
   httpStatus?: number;
-  fingerprint?: string;
 }
 
 /**
  * What an area report says about an error, allowlist only: a fixed kind (from the table of known failures, else
- * 'unknown'), a pattern-checked code (SQLSTATE, PGRST, numeric) and HTTP status, and a fingerprint (12 hex of the
- * SHA-256 of the message with quoted text, digits and ids taken out). The message itself never leaves the phone.
+ * 'unknown'), and a pattern-checked code (SQLSTATE, PGRST, numeric) and HTTP status. The message is only matched
+ * against the kind table here; it never leaves the phone and is never hashed (see errorFingerprint).
  */
 export function classifyError(error: unknown): ErrorClass {
   const message = messageOf(error).slice(0, 2000);
@@ -164,17 +163,6 @@ export function classifyError(error: unknown): ErrorClass {
   if (hit) out.kind = hit[1];
   else if (out.httpStatus === 413) out.kind = 'upload_too_large';
   else if (out.errorCode === '42501') out.kind = 'permission_denied';
-  if (message) {
-    const normal = message
-      .split('\n')[0]!
-      .replace(/(['"`\u2018\u201C]).*?(['"`\u2019\u201D]|$)/g, '')
-      .replace(UUID, '')
-      .replace(/\d+/g, '0')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
-    out.fingerprint = sha256Hex(normal).slice(0, 12);
-  }
   return out;
 }
 
@@ -193,12 +181,16 @@ function scrubExtra(extra: unknown): Record<string, string> | undefined {
 }
 
 /**
- * A crash's fingerprint: 12 hex of the SHA-256 of its error class and its top in-app stack frame (file and function,
- * no line or column), so equal crashes group across builds and messages. Nothing in it comes from the message.
+ * A phone report's fingerprint: 12 hex of the SHA-256 of its error class and its top in-app stack frame (file and
+ * function, no line or column), so equal failures group across builds and messages. With no in-app frame: the class
+ * alone for a crash, and class + area + code for an area report. Nothing in it ever comes from the message, not even
+ * hashed: a message can hold what a person typed (a workout's or a client's name), and a short one can be guessed back
+ * from its hash.
  */
-function crashFingerprint(type: string, frames: ClientErrorFrame[]): string {
+function errorFingerprint(type: string, frames: ClientErrorFrame[], where: string, errorCode: string | undefined): string {
   const top = [...frames].reverse().find((f) => f.in_app);
-  return sha256Hex(top ? `${type}|${top.filename}|${top.function}` : type).slice(0, 12);
+  if (top) return sha256Hex(`${type}|${top.filename}|${top.function}`).slice(0, 12);
+  return sha256Hex(isAreaWhere(where) ? `${type}|${where}|${errorCode ?? ''}` : type).slice(0, 12);
 }
 
 /** `app:push` etc.: reports from a named area; only these carry `extra` (small caller-given facts). */
@@ -208,7 +200,7 @@ function isAreaWhere(where: string): boolean {
 
 /**
  * Every phone report (areas and crashes) carries the allowlisted classification: fixed kind, pattern-checked code and
- * HTTP status, and the message fingerprint (a hash). Never the message. An unhandled "Error" on Community (5 Dec 2026)
+ * HTTP status, and a fingerprint from the error class and stack (never the message, not even hashed). An unhandled "Error" on Community (5 Dec 2026)
  * said nothing about what failed without them. Website crashes stay as they were.
  */
 function isClassifiedWhere(where: string): boolean {
@@ -371,10 +363,8 @@ export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps
     props.error_kind = c.kind;
     if (c.errorCode) props.error_code = c.errorCode;
     if (c.httpStatus) props.http_status = c.httpStatus;
-    // Crashes can be any error, and some messages hold a name (a workout's, a person's): their fingerprint never reads
-    // the message. Area reports are curated failures and keep the message-based one.
-    const fingerprint = isAreaWhere(input.where) ? c.fingerprint : crashFingerprint(exception.type, frames);
-    if (fingerprint) props.fingerprint = fingerprint;
+    // Any message can hold a name (a workout's, a person's): the fingerprint never reads it.
+    props.fingerprint = errorFingerprint(exception.type, frames, input.where, c.errorCode);
   }
   if (isAreaWhere(input.where)) {
     const extra = scrubExtra(input.extra);

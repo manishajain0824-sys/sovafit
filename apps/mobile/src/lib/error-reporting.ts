@@ -106,7 +106,8 @@ export function reportAppError(error: unknown, where: AppWhere): void {
  * Reports a failure caught on a critical path, next to its console.warn. Never throws, never blocks.
  * - Opt-out: same switch as all analytics (nothing when "Share anonymous usage statistics" is off; held until the
  *   answer is known).
- * - Privacy: no error message text is ever sent: only the area, error class, code/status, a fixed kind from a table of known failures and a fingerprint (hash);
+ * - Privacy: no error message text is ever sent: only the area, error class, code/status, a fixed kind from a table of known failures and a fingerprint
+ *   (hash of the error class and top in-app frame, or class + area + code; never of the message);
  *   `extra` takes small facts only (e.g. { permission: 'denied' }), never workout, meal or message content.
  * - Cost: the same failure once per app session, 5 a minute, DAILY_CAP a day per install.
  */

@@ -242,13 +242,46 @@ describe('area reports carry no message text (allowlist only)', () => {
     const a = crash('Finish or discard Leg day first.', 'loadFeed');
     expect(a).toMatch(/^[0-9a-f]{12}$/);
     expect(crash('Finish or discard Luca Rossi first.', 'loadFeed')).toBe(a);
-    expect(a).not.toBe(classifyError(new Error('Finish or discard Leg day first.')).fingerprint);
     expect(crash('x', 'loadPost')).not.toBe(a);
     expect(crash('x', 'loadFeed', TypeError)).not.toBe(a);
     // Line and column numbers are not part of it.
     const moved = new Error('y');
     moved.stack = 'Error: y\n    at loadFeed (app:///index.bundle:99:1)\n    at run (app:///index.bundle:20:3)';
     expect(buildClientErrorProps({ error: moved, where: 'app:global' })!.fingerprint).toBe(a);
+  });
+
+  it('an area report fingerprint is the same class + top app frame hash as a crash, never the message', () => {
+    const report = (message: string, top: string, where: 'app:sync' | 'app:rejection' = 'app:sync') => {
+      const e = new Error(message);
+      e.stack = `Error: ${message}\n    at ${top} (app:///index.bundle:10:5)\n    at run (app:///index.bundle:20:3)`;
+      return buildClientErrorProps({ error: e, where })!;
+    };
+    // Two messages that differ only in what a person typed (a workout name, a client name, a note).
+    const a = report('Could not save "Leg day" for Luca Rossi', 'saveWorkout');
+    const b = report('Could not save "Push A" for Ana Ito', 'saveWorkout');
+    expect(a.fingerprint).toMatch(/^[0-9a-f]{12}$/);
+    expect(b.fingerprint).toBe(a.fingerprint);
+    // Even with nothing quoted and no digits to take out, the words themselves never reach the hash.
+    expect(report('Luca', 'saveWorkout').fingerprint).toBe(a.fingerprint);
+    expect(report('x', 'saveWorkout', 'app:rejection').fingerprint).toBe(a.fingerprint);
+    expect(report('x', 'loadFeed').fingerprint).not.toBe(a.fingerprint);
+    const sent = JSON.stringify(sanitizeClientErrorProps(a));
+    expect(sent).not.toMatch(/Leg day|Luca|Rossi|Could not save/);
+  });
+
+  it('an area report with no app frame is fingerprinted by class, area and code, never the message', () => {
+    const area = (message: string, where: 'app:sync' | 'app:push', code?: string, Cls: ErrorConstructor = Error) =>
+      buildClientErrorProps({ error: Object.assign(new Cls(message), { stack: '' }, code ? { code } : {}), where })!.fingerprint;
+    const f = area('Luca Rossi', 'app:sync', '23505');
+    expect(f).toMatch(/^[0-9a-f]{12}$/);
+    expect(area('Ana Ito wrote something else', 'app:sync', '23505')).toBe(f);
+    expect(area('Luca Rossi', 'app:push', '23505')).not.toBe(f);
+    expect(area('Luca Rossi', 'app:sync', '42501')).not.toBe(f);
+    expect(area('Luca Rossi', 'app:sync')).not.toBe(f);
+    expect(area('Luca Rossi', 'app:sync', '23505', TypeError)).not.toBe(f);
+    // A stack with no in-app frame (only unknown places) counts as no stack.
+    const lib = Object.assign(new Error('Luca'), { code: '23505', stack: 'Error: Luca\n    at f (<unknown>)' });
+    expect(buildClientErrorProps({ error: lib, where: 'app:sync' })!.fingerprint).toBe(f);
   });
 
   it('a phone crash with no stack is fingerprinted by its class alone', () => {
@@ -318,11 +351,8 @@ describe('classifyError kinds', () => {
     for (const [err] of kinds) expect(ERROR_KINDS).toContain(classifyError(err).kind);
   });
 
-  it('fingerprint groups equal errors whatever the digits or quoted text', () => {
-    const a = classifyError(new Error('invalid input syntax for type uuid: "Luca Rossi" at 12'));
-    const b = classifyError(new Error('invalid input syntax for type uuid: "Ana" at 99'));
-    expect(a.fingerprint).toBe(b.fingerprint);
-    expect(a.fingerprint).not.toBe(classifyError(new Error('other')).fingerprint);
+  it('never makes a fingerprint (nothing is hashed from the message)', () => {
+    expect(Object.keys(classifyError(Object.assign(new Error('Luca Rossi'), { code: '23505', status: 409 })))).not.toContain('fingerprint');
   });
 
   it('codes are pattern-checked', () => {
