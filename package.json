@@ -9,6 +9,7 @@
     "check": "turbo typecheck lint test",
     "test": "turbo test",
     "test:e2e": "pnpm --filter web test:e2e",
+    "mobile:e2e": "bash apps/mobile/scripts/mobile-e2e.sh",
     "test:visual": "bash scripts/visual-tests.sh",
     "test:visual:update": "bash scripts/visual-tests.sh --update",
     "test:integration": "pnpm --filter @caltracker/scripts test:integration",
@@ -30,11 +31,11 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint-config-next": "16.4.5",
-    "eslint": "10.14.0",
-    "prettier": "3.9.10",
-    "turbo": "2.11.10",
+    "eslint-config-next": "16.4.6",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.74.0"
   }
 }

@@ -25,7 +25,7 @@ export type UsageSharingLookup = {
   apiKey: string | undefined;
   /** The caller's own access token: RLS returns only their row. */
   accessToken: string | null | undefined;
-  fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+  fetchImpl?: (url: string, init?: RequestInit) => Promise<Pick<Response, 'ok' | 'json'>>;
   timeoutMs?: number;
 };
 

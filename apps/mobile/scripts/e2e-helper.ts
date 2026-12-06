@@ -40,10 +40,13 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-form vera.e2e@x.com   coach "Luca Bravo" (own workspace) sends
 //                    client "Vera Kim" the ready-made "Initial client interview" with a note (QN6/QN7); cleanup-form
 //                    deletes both accounts and the workspace; form-status prints the form's status and progress
-// `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh).
+//   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
+// `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
+// it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect, createServer as createNetServer, type Server, type Socket } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
 import {
   LOG_TREE_SELECT,
@@ -341,18 +344,24 @@ export async function assignTodayProgression(email: string): Promise<void> {
   await cleanupLogs(email);
   const range = (): PlanSet => ({ ...plan('normal', 8, null, 90), targetRepsMax: 10 });
   await assignWorkout(email, 'E2E Progress', squat([range(), range(), range()]));
-  const clientId = (await findUserId(email))!;
+  await insertFinishedLog(email, 'E2E Yesterday', 1);
+}
+
+/** A finished log `name` for the client, `daysAgo` days back: Barbell Squat 3 × 10 @ 60 kg, every set done. */
+async function insertFinishedLog(email: string, name: string, daysAgo: number): Promise<void> {
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`No user with email ${email}`);
   const { data: m, error: mErr } = await admin.from('workspace_members').select('workspace_id').eq('user_id', clientId).eq('role', 'client').single();
   if (mErr) throw mErr;
   const { data: ex, error: exErr } = await admin.from('exercises').select('id').eq('source', 'builtin').eq('name', 'Barbell Squat').single();
   if (exErr) throw exErr;
-  const finished = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const finished = new Date(Date.now() - daysAgo * 24 * 3600_000).toISOString();
   const logId = randomUUID();
   const { error: logErr } = await admin.from('workout_logs').insert({
     id: logId,
     workspace_id: m.workspace_id,
     client_id: clientId,
-    name: 'E2E Yesterday',
+    name,
     status: 'completed',
     started_at: finished,
     finished_at: finished,
@@ -1037,6 +1046,101 @@ export async function confirmLink(email: string): Promise<string> {
   throw new Error(`No confirmation email found for ${email}`);
 }
 
+/**
+ * A rest day for the demo client with one finished workout to repeat (smoke/rest-day-past.yaml): no logs or "E2E "
+ * plans left, then "E2E Past Squat" finished two days ago, so Today shows the rest card's "Log a workout anyway" and
+ * its sheet lists that workout under Do a past workout. The seed client may swap (supabase/seed.sql client_settings).
+ */
+export async function seedRestDay(email: string): Promise<void> {
+  await cleanupLogs(email);
+  await cleanupWorkouts();
+  await insertFinishedLog(email, 'E2E Past Squat', 2);
+}
+
+/**
+ * How many sets of the client's workout in progress the server has as done, waiting up to `waitS` seconds for
+ * `expected` (the phone uploads a second after a change, and retries with backoff while offline). Returns the count,
+ * or "none" when the server has no workout in progress for them yet.
+ */
+export async function logSets(email: string, expected: string, waitS = 45): Promise<string> {
+  const id = await findUserId(email);
+  if (!id) throw new Error(`No user with email ${email}`);
+  let last = 'none';
+  for (let i = 0; i < waitS * 2; i += 1) {
+    const { data, error } = await admin
+      .from('workout_logs')
+      .select('id')
+      .eq('client_id', id)
+      .eq('status', 'in_progress')
+      .order('started_at', { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const log = data[0];
+    if (log) {
+      const { count, error: setErr } = await admin
+        .from('log_sets')
+        .select('id', { count: 'exact', head: true })
+        .eq('log_id', log.id)
+        .not('completed_at', 'is', null);
+      if (setErr) throw setErr;
+      last = String(count ?? 0);
+    } else last = 'none';
+    if (last === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
+// ---- Offline switch (smoke/offline-sync.yaml) ----
+// With E2E_PROXY_PORT set, `serve` also runs a plain TCP relay from 127.0.0.1:E2E_PROXY_PORT to the local Supabase
+// API, and the app under test is bundled with that address (scripts/mobile-e2e.sh). net-down closes the relay and
+// every open connection, so the app alone loses its server (the shared local stack keeps running for everyone else);
+// net-up opens it again.
+let relay: Server | null = null;
+const relaySockets = new Set<Socket>();
+
+function relayTarget(): { host: string; port: number } {
+  const u = new URL(localUrl());
+  return { host: u.hostname, port: Number(u.port || 80) };
+}
+
+function openRelay(port: number): Promise<void> {
+  const target = relayTarget();
+  const server = createNetServer((client) => {
+    const upstream = connect(target.port, target.host);
+    for (const s of [client, upstream]) {
+      relaySockets.add(s);
+      s.on('close', () => relaySockets.delete(s));
+      s.on('error', () => s.destroy());
+    }
+    client.pipe(upstream).pipe(client);
+    client.on('close', () => upstream.destroy());
+    upstream.on('close', () => client.destroy());
+  });
+  relay = server;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve());
+  });
+}
+
+async function netSwitch(up: boolean): Promise<string> {
+  const port = Number(process.env.E2E_PROXY_PORT);
+  if (!port) throw new Error('net-up / net-down need the relay (run through scripts/mobile-e2e.sh).');
+  if (up) {
+    if (!relay) await openRelay(port);
+    return 'up';
+  }
+  const server = relay;
+  relay = null;
+  if (server) {
+    for (const s of relaySockets) s.destroy();
+    relaySockets.clear();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  return 'down';
+}
+
 const BUDDY_EMAIL = 'community-buddy@demo.local';
 
 /** The demo workspace and its community. */
@@ -1223,6 +1327,10 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'invitelink') return inviteLink(email, name);
   if (action === 'log-notes') return logNotes(email);
   if (action === 'form-status') return formStatus(email);
+  // For log-sets the "name" is the expected count.
+  if (action === 'log-sets') return logSets(email, name);
+  if (action === 'net-down') return netSwitch(false);
+  if (action === 'net-up') return netSwitch(true);
   if (action === 'invite') await invite(email, name);
   else if (action === 'confirm') await confirm(email);
   else if (action === 'create-user') await createUser(email, name);
@@ -1268,6 +1376,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-tick') await coachTick(email, name);
   else if (action === 'seed-form') await seedForm(email);
   else if (action === 'cleanup-form') await cleanupForm(email);
+  else if (action === 'seed-rest-day') await seedRestDay(email);
   else throw new Error(`Unknown action ${action}`);
 }
 
@@ -1282,6 +1391,15 @@ if (cmd === 'serve') {
       .then((out) => res.writeHead(200).end(out ?? 'ok'))
       .catch((e: unknown) => res.writeHead(500).end(e instanceof Error ? e.message : String(e)));
   }).listen(port, '127.0.0.1', () => console.log(`e2e helper listening on ${port}`));
+  if (process.env.E2E_PROXY_PORT) {
+    void netSwitch(true).then(
+      () => console.log(`e2e relay ${process.env.E2E_PROXY_PORT} -> local Supabase`),
+      (e: unknown) => {
+        console.error(e);
+        process.exit(1);
+      },
+    );
+  }
 } else if (cmd) {
   const [email, name] = args;
   if (!email) throw new Error(`Usage: e2e-helper.ts ${cmd} <email> [name]`);

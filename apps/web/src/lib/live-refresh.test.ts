@@ -132,17 +132,18 @@ describe('createRefreshScheduler', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('the first join does not refresh, a rejoin after a drop does', () => {
+  it('the first join refreshes once, and so does each rejoin after a drop', () => {
     const s = make();
     s.status('SUBSCRIBED');
-    vi.advanceTimersByTime(1000);
-    expect(refresh).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Each rejoin after a drop refreshes once more.
     for (const dropped of ['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED']) {
       s.status(dropped);
       s.status('SUBSCRIBED');
       vi.advanceTimersByTime(500);
     }
-    expect(refresh).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(4);
   });
 
   it('a first join that only succeeds after an error refreshes (changes may have been missed)', () => {
@@ -165,22 +166,34 @@ describe('createRefreshScheduler', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('the first join refreshes when the server render is more than 1 s old', () => {
-    const s = createRefreshScheduler({ refresh, isVisible: () => visible, now: () => Date.now(), renderedAt: Date.now() - 1500 });
+  it('a change landing between the render and the first join is fetched (no 1 s blind spot)', () => {
+    const s = make();
+    // Join 300 ms after the render: inside the old grace window. The change in that gap was never sent.
+    vi.advanceTimersByTime(300);
     s.status('SUBSCRIBED');
-    vi.advanceTimersByTime(500);
-    expect(refresh).toHaveBeenCalledTimes(1);
-    // Only the first join: a second SUBSCRIBED without a drop does nothing.
-    s.status('SUBSCRIBED');
+    expect(refresh).not.toHaveBeenCalled();
     vi.advanceTimersByTime(500);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('the first join right after the render does not refresh', () => {
-    const s = createRefreshScheduler({ refresh, isVisible: () => visible, now: () => Date.now(), renderedAt: Date.now() - 300 });
+  it('a first join that happens while hidden refreshes when the tab is visible', () => {
+    const s = make();
+    visible = false;
     s.status('SUBSCRIBED');
     vi.advanceTimersByTime(1000);
     expect(refresh).not.toHaveBeenCalled();
+    visible = true;
+    s.visibility();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a live change right after the first join shares the one refresh', () => {
+    const s = make();
+    s.status('SUBSCRIBED');
+    vi.advanceTimersByTime(200);
+    s.change();
+    vi.advanceTimersByTime(500);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('a longer maxWaitMs lets a steady stream wait longer (8 s on Home)', () => {

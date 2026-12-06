@@ -42,6 +42,10 @@
 //   seed-form          coach "Luca Bravo" (own workspace) sends client "Vera Kim" (EMAIL, made if missing) the ready-made
 //                      "Initial client interview"; form-status returns "<status> <progress> <answers>" of her newest
 //                      form; cleanup-form deletes the workspace and both accounts
+//   seed-rest-day      a rest day for client@demo.local: no logs or "E2E " plans, and "E2E Past Squat" finished 2 days ago
+//   log-sets           the done-set count of EMAIL's workout in progress on the server ("none" if there is none),
+//                      waiting up to 45 s for NAME (the expected count)
+//   net-down / net-up  closes / reopens the app's relay to local Supabase (offline test; needs scripts/mobile-e2e.sh)
 //   sim-push           delivers a coach-message push (EMAIL = its text) to the booted simulator (xcrun simctl push)
 var url = HELPER_URL + '/' + ACTION + '?email=' + encodeURIComponent(EMAIL);
 if (typeof NAME !== 'undefined') url += '&name=' + encodeURIComponent(NAME);
