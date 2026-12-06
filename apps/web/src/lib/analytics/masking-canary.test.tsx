@@ -33,6 +33,7 @@ const POSTHOG_RRWEB_DEFAULTS: Record<string, unknown> = {
   maskAllInputs: true,
   maskInputOptions: { password: true },
   maskInputFn: undefined,
+  selectMaskingFn: undefined,
   maskAllElementAttributes: false,
   maskAttributeFn: undefined,
   slimDOMOptions: {},
@@ -122,7 +123,7 @@ describe('masking canary (session recordings)', () => {
   it('runs against the posthog-js version it was written for', () => {
     // POSTHOG_RRWEB_DEFAULTS is copied from this version's `_startRecorder`. After an upgrade, re-derive it from
     // node_modules/posthog-js/lib/src/extensions/replay/external/lazy-loaded-session-recorder.js, then bump this.
-    expect(posthogVersion, 'posthog-js was upgraded: re-check the recording options (see comment)').toBe('1.447.3');
+    expect(posthogVersion, 'posthog-js was upgraded: re-check the recording options (see comment)').toBe('1.455.4');
   });
 
   it('records nothing of the client: names, notes, typed values, photos, labels, emails', () => {
