@@ -10,6 +10,7 @@ import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { saveScan, saveScanFields } from './actions';
 import { preparePrintout, type Printout } from './compress';
+import { SCAN_PRINTOUT_UPLOAD } from './scan-printout';
 import type { ScanRow } from './load';
 import { inputsFor, parseScanForm, scanFields, type CustomMetric } from './scan-form';
 import calendar from '@/components/calendar/calendar.module.css';
@@ -17,7 +18,8 @@ import styles from './progress.module.css';
 
 /**
  * The scan form: a date, the InBody results-sheet measures (packages/shared scan-form, the same as the client app's
- * InBody scan form; segmental lean folded under "Segmental lean") and one printout. Custom measures are not part of a
+ * InBody scan form; segmental lean folded under "Segmental lean") and, while SCAN_PRINTOUT_UPLOAD is on, one printout.
+ * With it off (now), the form never sends a printout change, so a saved scan keeps the printout it has. Custom measures are not part of a
  * scan (they live on Metrics); one shows here only when the scan being edited already has a value for it. `scan` is the
  * scan being edited, or null for a new one. The scan's id is made once when the form opens, so a retry after a
  * dropped connection saves the same scan instead of adding a second.
@@ -260,16 +262,18 @@ export function ScanDialog({
           </details>
         ) : null}
 
-        <div className={styles.fileRow}>
-          <label className={styles.fileLabel} htmlFor={`${titleId}-file`}>Printout (image or PDF, up to 5 MB)</label>
-          <input id={`${titleId}-file`} type="file" accept="image/*,application/pdf" onChange={(e) => void onFile(e.target.files?.[0])} />
-          {fileError ? <ErrorText code={fileError} /> : null}
-          {scan?.hasPrintout && !printout ? (
-            <label>
-              <input type="checkbox" checked={removePrintout} onChange={(e) => setRemovePrintout(e.target.checked)} /> Remove the current printout
-            </label>
-          ) : null}
-        </div>
+        {SCAN_PRINTOUT_UPLOAD ? (
+          <div className={styles.fileRow}>
+            <label className={styles.fileLabel} htmlFor={`${titleId}-file`}>Printout (image or PDF, up to 5 MB)</label>
+            <input id={`${titleId}-file`} type="file" accept="image/*,application/pdf" onChange={(e) => void onFile(e.target.files?.[0])} />
+            {fileError ? <ErrorText code={fileError} /> : null}
+            {scan?.hasPrintout && !printout ? (
+              <label>
+                <input type="checkbox" checked={removePrintout} onChange={(e) => setRemovePrintout(e.target.checked)} /> Remove the current printout
+              </label>
+            ) : null}
+          </div>
+        ) : null}
 
         {formError ? <ErrorText code={formError.code}>{formError.text}</ErrorText> : null}
       </form>
