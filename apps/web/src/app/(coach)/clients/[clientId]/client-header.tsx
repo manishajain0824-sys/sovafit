@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { BackLink } from '@/components/back-link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
@@ -13,8 +12,18 @@ import { initials } from '../avatar';
 import { RemoveClientDialog } from '../row-actions';
 import styles from './client-page.module.css';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const CLIENT_NAME_ID = 'client-name';
+
+/**
+ * Another of this client's page addresses, opened in place: the client page is one prebuilt shell
+ * (app/(coach-shell)/client-shell) that follows the address, so no request to the server is needed.
+ */
+function openInPlace(href: string) {
+  window.history.pushState(null, '', href);
+  window.scrollTo(0, 0);
+}
 
 function MessageIcon() {
   return (
@@ -35,7 +44,6 @@ export function ClientHeader({
   client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null };
 }) {
   const past = client.removedAt !== null;
-  const router = useRouter();
   const [removing, setRemoving] = useState(false);
   // A refresh or shared link with ?sheet=remove-<id> asks again (UI rules §8.3).
   useSheetOnLoad((id) => {
@@ -62,8 +70,12 @@ export function ClientHeader({
       </h1>
       {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
       <div className={styles.barActions}>
+        {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
+        <span className={styles.barBell}>
+          <NotificationBell placement="phone" />
+        </span>
         {past ? (
-          <Link href={`/clients/${client.id}/training#message-history`} className={styles.barIconButton} aria-label="Message history" title="Message history">
+          <Link href={`/clients/${client.id}/training#message-history`} prefetch={false} className={styles.barIconButton} aria-label="Message history" title="Message history">
             <MessageIcon />
           </Link>
         ) : (
@@ -77,9 +89,9 @@ export function ClientHeader({
           label="More for this client"
           className={styles.menuWrap}
           items={[
-            { label: 'Client settings', onSelect: () => router.push(`/clients/${client.id}/settings`) },
+            { label: 'Client settings', onSelect: () => openInPlace(`/clients/${client.id}/settings`) },
             // Questionnaires (QN5): opens the Forms tab with the Send form pop-up.
-            ...(past ? [] : [{ label: 'Send form', onSelect: () => router.push(`/clients/${client.id}/forms?sheet=send-form`) }]),
+            ...(past ? [] : [{ label: 'Send form', onSelect: () => openInPlace(`/clients/${client.id}/forms?sheet=send-form`) }]),
             ...(past ? [] : [{ label: 'Remove client…', onSelect: () => setRemoving(true), danger: true }]),
           ]}
         />

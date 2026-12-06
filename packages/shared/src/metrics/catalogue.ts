@@ -1,3 +1,4 @@
+import { typedNumberText } from '../calculators/input';
 import { KG_PER_LB } from '../units/units';
 import type { Units } from '../units/units';
 import type { ErrorCode } from '../analytics/error-codes';
@@ -96,6 +97,10 @@ export interface AnyMetricDefinition {
   sources: readonly MetricSource[];
   /** True for a coach's own metric. */
   custom?: boolean;
+  /** A custom metric's client when it is on one client's Metrics only; null for every client. */
+  clientId?: string | null;
+  /** Who made a custom metric: the coach, or the client in the app. */
+  createdBy?: MetricEnteredBy;
 }
 
 /** A metric given by its built-in key or by its definition. */
@@ -129,6 +134,10 @@ export interface CustomMetricRecord {
   max: number;
   decimals: number;
   archived_at: string | null;
+  /** Only this client's Metrics; null (or not read) for every client of the workspace. */
+  client_id?: string | null;
+  /** Who made it ('coach' when not read: before client metrics only coaches made them). */
+  created_by_role?: MetricEnteredBy;
 }
 
 const CUSTOM_KEY = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -164,6 +173,8 @@ export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefiniti
     max: c.max,
     sources: ['manual', 'inbody_scan'],
     custom: true,
+    clientId: c.client_id ?? null,
+    createdBy: c.created_by_role ?? 'coach',
   };
 }
 
@@ -331,7 +342,7 @@ export function metricWordFor(metric: MetricRef): string {
 /** What a person typed ("80,5", " 176.4 ") in their units, as the stored value; or the plain message to show. */
 export function parseMetricInput(metric: MetricRef, input: string, units: Units): ParsedMetricInput {
   const def = defOf(metric);
-  const t = input.trim().replace(',', '.');
+  const t = typedNumberText(input);
   const name = metricWordFor(def);
   if (t === '') return { ok: false, error: `Enter the ${name}.` };
   const number = def.min < 0 ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;

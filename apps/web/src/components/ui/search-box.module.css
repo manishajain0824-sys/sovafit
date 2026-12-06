@@ -25,7 +25,8 @@
   padding: 0 48px 0 46px;
   border: var(--ct-border-width-secondary-button) solid var(--search-border);
   border-radius: var(--ct-radius-input);
-  background: transparent;
+  /* White in the light refresh (lib/light-refresh.ts). */
+  background: var(--ctx-input, transparent);
   color: var(--ct-text);
   font: inherit;
   /* 16 px keeps iOS Safari from zooming into the box. */

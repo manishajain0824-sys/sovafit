@@ -44,7 +44,7 @@ export default async function SessionPage({
   params: Promise<{ clientId: string; workoutId: string }>;
   searchParams: Promise<{ with?: string | string[] }>;
 }) {
-  const { userId, units, workspaceId } = await requireCoach();
+  const { userId, unitPrefs: units, workspaceId } = await requireCoach();
   const [{ clientId, workoutId }, query] = await Promise.all([params, searchParams]);
   const [client, workout] = await Promise.all([getClient(clientId), getWorkoutDoc(workoutId)]);
   // RLS limits both to the coach's workspace; the workout must also be on this client's calendar. A past client's

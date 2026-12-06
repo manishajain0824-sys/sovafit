@@ -4,7 +4,7 @@ import { addDays, diffDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import { compareByLastName } from '../names';
 import type { PersonName } from '../names';
-import { LAST_WORKOUT_LOOKBACK_DAYS, endingPrograms, weekProgress, workoutStatus } from './home';
+import { LAST_WORKOUT_LOOKBACK_DAYS, endingPrograms, isDealtWith, weekProgress, workoutSwap } from './home';
 import type { HomeAssignment, HomeClient, HomeWorkout } from './home';
 
 /**
@@ -75,10 +75,12 @@ export type ClientCheck = {
 
 function missedReason(workouts: HomeWorkout[], today: IsoDate, joinedOn: IsoDate): AttentionReason | null {
   const from = addDays(today, -MISSED_RUN_LOOKBACK_DAYS);
-  const isDone = (w: HomeWorkout) => workoutStatus(w).kind === 'done';
+  // Swap today's workout: a workout swapped for one the client did counts as done (it breaks a run); a swap chosen but
+  // not done is never Missed (the Training tab says "Swapped · not done") and doesn't break a run either.
+  const isDone = isDealtWith;
   // Nothing before the client joined counts: a re-added client had no access to those days.
   const past = workouts
-    .filter((w) => w.scheduledOn < today && w.scheduledOn >= from && w.scheduledOn >= joinedOn)
+    .filter((w) => w.scheduledOn < today && w.scheduledOn >= from && w.scheduledOn >= joinedOn && !(workoutSwap(w) && !isDone(w)))
     // Newest day first; within a day, done workouts first, so a day with any workout done breaks the run.
     .sort((a, b) => (a.scheduledOn < b.scheduledOn ? 1 : a.scheduledOn > b.scheduledOn ? -1 : Number(isDone(b)) - Number(isDone(a))));
   const windowStart = addDays(today, -MISSED_LOOKBACK_DAYS);
@@ -98,7 +100,7 @@ function missedReason(workouts: HomeWorkout[], today: IsoDate, joinedOn: IsoDate
 function hasSomethingPlanned(workouts: HomeWorkout[], today: IsoDate): boolean {
   const last = addDays(today, PLANNED_AHEAD_DAYS);
   return workouts.some(
-    (w) => (w.scheduledOn > today && w.scheduledOn <= last) || (w.scheduledOn === today && workoutStatus(w).kind !== 'done'),
+    (w) => (w.scheduledOn > today && w.scheduledOn <= last) || (w.scheduledOn === today && !isDealtWith(w)),
   );
 }
 

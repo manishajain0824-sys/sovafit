@@ -1,0 +1,130 @@
+name: Deploy production
+
+# Promotes a commit that already passed Deploy staging to PRODUCTION: Supabase project vfjnnofocxbpnhwpvkva, the web
+# Worker caltracker-web-staging (coach.sovafit.app, staging.sovafit.app, sovafit.app; the Worker keeps its old name)
+# and the admin Worker caltracker-admin (admin.sovafit.app). Same steps as staging (_deploy.yml). Manual only:
+# Actions -> Deploy production -> Run workflow (branch main). The deploy job runs in the GitHub Environment
+# `production`, which has no required reviewer on purpose: an independent approver agent checks each release before
+# the run is started, and escalates to the owner (docs/runbooks/environments.md, "Who approves production").
+#
+# Fail safe: the deploy refuses to run unless PROD_SUPABASE_PROJECT_REF is vfjnnofocxbpnhwpvkva and the URL and keys
+# belong to that project. Before anything changes it also records the live Worker versions (a failed or cancelled
+# deploy rolls the changed Workers back to them), refuses pending migrations that the destructive lint flags unless
+# allow_destructive is ticked, and checks the nightly backup is < 26 h old when migrations are pending. allow_unstaged, skip_migrations and allow_destructive are shown as
+# ESCALATION flags at the top of the run summary, before the approval.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit to promote (empty = the newest commit on main that passed Deploy staging)'
+        type: string
+        required: false
+        default: ''
+      allow_unstaged:
+        description: 'Promote a commit that has NOT passed Deploy staging (only the first run before staging exists, or an emergency)'
+        type: boolean
+        default: false
+      skip_migrations:
+        description: 'Skip supabase db push (rolling back to an older commit whose migrations are behind production)'
+        type: boolean
+        default: false
+      allow_destructive:
+        description: 'Apply migrations the destructive-migration lint flags (DROP, DELETE, UPDATE of existing rows, type change, rename, NOT NULL). Owner decision only'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# No concurrency group on purpose: GitHub would silently cancel a run that is waiting for approval when another one
+# queues behind it. The resolve job refuses to start while another Deploy production run is active instead.
+
+jobs:
+  # No secrets and no Environment: picks and checks the commit before the deploy job gets production secrets.
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
+      actions: read
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Pick the commit and check it passed staging
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          RUN_ID: ${{ github.run_id }}
+          INPUT_SHA: ${{ inputs.sha }}
+          ALLOW_UNSTAGED: ${{ inputs.allow_unstaged }}
+          SKIP_MIGRATIONS: ${{ inputs.skip_migrations }}
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          # First, so whoever is asked to approve sees them on the run page (also if a check below fails).
+          flags=()
+          [ "$ALLOW_UNSTAGED" != "true" ] || flags+=("allow_unstaged=true: promote a commit that has NOT passed Deploy staging.")
+          [ "$SKIP_MIGRATIONS" != "true" ] || flags+=("skip_migrations=true: supabase db push is skipped (code-only deploy).")
+          [ "$ALLOW_DESTRUCTIVE" != "true" ] || flags+=("allow_destructive=true: migrations that drop, delete or rewrite existing data may run.")
+          {
+            echo "## Deploy production: inputs"
+            echo
+            if [ "${#flags[@]}" -gt 0 ]; then
+              echo "> [!CAUTION]"
+              echo "> **ESCALATION flags set on this run.** Approve only with the owner's explicit yes to each:"
+              for f in "${flags[@]}"; do echo "> - **ESCALATION** \`${f%%:*}\`:${f#*:}"; done
+            else
+              echo "No escalation flags: \`allow_unstaged\`, \`skip_migrations\` and \`allow_destructive\` are all false."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "${flags[@]}"; do echo "::warning title=ESCALATION::$f"; done
+          [ "$REF" = "refs/heads/main" ] || fail "Run this workflow from main."
+          # One production deploy at a time, without GitHub cancelling anything: refuse while another run is active.
+          others="$(gh api "repos/$REPO/actions/workflows/deploy-production.yml/runs?per_page=50" \
+            --jq "[.workflow_runs[] | select(.id != $RUN_ID and (.status == \"queued\" or .status == \"in_progress\" or .status == \"waiting\" or .status == \"pending\" or .status == \"requested\"))] | length")"
+          [ "$others" = "0" ] || fail "Another Deploy production run is still queued, waiting for approval or running. Approve/finish or cancel it first."
+          staged() {
+            [ "$(gh api "repos/$REPO/commits/$1/statuses?per_page=100" \
+              --jq '[.[] | select(.context == "deploy/staging" and .state == "success")] | length')" -gt 0 ]
+          }
+          if [ -n "$INPUT_SHA" ]; then
+            printf '%s' "$INPUT_SHA" | grep -Eq '^[0-9a-f]{7,40}$' || fail "sha must be a commit hash."
+            sha="$(gh api "repos/$REPO/commits/$INPUT_SHA" --jq .sha)" || fail "Commit $INPUT_SHA not found."
+          else
+            sha=""
+            for c in $(gh api "repos/$REPO/commits?sha=main&per_page=50" --jq '.[].sha'); do
+              if staged "$c"; then sha="$c"; break; fi
+            done
+            [ -n "$sha" ] || fail "No commit among the last 50 on main has passed Deploy staging. Pass a sha and allow_unstaged for the very first run."
+          fi
+          # Only commits that are on main (the commit itself or an ancestor of the tip).
+          status="$(gh api "repos/$REPO/compare/$sha...main" --jq .status)"
+          case "$status" in identical|ahead) ;; *) fail "$sha is not on main (compare: $status)." ;; esac
+          if staged "$sha"; then
+            echo "::notice::Promoting $sha (passed Deploy staging)."
+          elif [ "$ALLOW_UNSTAGED" = "true" ]; then
+            echo "::warning::Promoting $sha WITHOUT a passed Deploy staging run (allow_unstaged)."
+          else
+            fail "$sha has not passed Deploy staging (no deploy/staging status). Wait for staging, or pick another commit."
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: resolve
+    permissions:
+      contents: read
+      statuses: write
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      target: production
+      sha: ${{ needs.resolve.outputs.sha }}
+      newest_only: false
+      strict_smoke: true
+      skip_migrations: ${{ inputs.skip_migrations }}
+      allow_destructive: ${{ inputs.allow_destructive }}
+      allow_unstaged: ${{ inputs.allow_unstaged }}
+    secrets: inherit

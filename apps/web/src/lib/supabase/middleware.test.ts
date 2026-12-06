@@ -7,9 +7,11 @@ const getClaims = vi.fn();
 const getUser = vi.fn();
 type CookieOpts = { cookies: { setAll: (c: Array<{ name: string; value: string; options: Record<string, unknown> }>) => void } };
 let opts: CookieOpts | null = null;
+let usedKey = '';
 vi.mock('@supabase/ssr', () => ({
-  createServerClient: (_url: string, _key: string, o: CookieOpts) => {
+  createServerClient: (_url: string, key: string, o: CookieOpts) => {
     opts = o;
+    usedKey = key;
     return { auth: { getClaims, getUser } };
   },
 }));
@@ -23,6 +25,9 @@ import { updateSession } from './middleware';
 import { SESSION_STEP_COOKIE, sessionStepToken } from '@/lib/coach-security/tokens';
 
 vi.stubEnv('TRUSTED_DEVICE_SECRET', 'unit-test-secret-unit-test-secret-1234');
+// Both set, as during the move to the new API keys (docs/runbooks/supabase-api-keys.md): the publishable key wins.
+vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_unit_test');
+vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'legacy-anon');
 
 let checkedCookie = '';
 const req = (path: string, headers: Record<string, string> = {}) =>
@@ -46,6 +51,11 @@ describe('updateSession', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(getUser).not.toHaveBeenCalled();
   });
+  it('talks to Supabase with the publishable key when it is set (not the legacy anon key)', async () => {
+    getClaims.mockResolvedValue({ data: { claims: secure }, error: null });
+    await updateSession(req('/workouts'));
+    expect(usedKey).toBe('sb_publishable_unit_test');
+  });
   it('sends a visitor without a valid session to /sign-in', async () => {
     getClaims.mockResolvedValue({ data: null, error: new Error('invalid JWT') });
     const res = await updateSession(req('/workouts?x=1'));
@@ -62,6 +72,12 @@ describe('updateSession', () => {
     const res = await updateSession(req('/workouts'));
     expect(res.headers.get('location')).toBeNull();
     expect(res.cookies.get('sb-test-auth-token')?.value).toBe('fresh');
+  });
+  it('writes the session cookies Secure, SameSite=Lax and for 30 days (not @supabase/ssr\'s 400)', async () => {
+    getClaims.mockImplementation(refreshThen({ data: { claims: secure }, error: null }));
+    const res = await updateSession(req('/workouts'));
+    const c = res.cookies.get('sb-test-auth-token');
+    expect(c).toMatchObject({ secure: true, sameSite: 'lax', maxAge: 30 * 24 * 60 * 60 });
   });
   it('keeps the refreshed cookies on the sign-in redirect too', async () => {
     getClaims.mockImplementation(refreshThen({ data: null, error: new Error('refresh token revoked') }));

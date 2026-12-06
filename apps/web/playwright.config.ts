@@ -11,7 +11,7 @@ export default defineConfig({
   fullyParallel: true,
   // Locally: two workers. More than that exhausts the local auth container's outgoing ports on a Mac (each auth request
   // opens a new database connection, which then sits in TIME_WAIT), and sign-ins fail with "Database error". CI runs
-  // on GitHub-hosted Linux, shards the suite over 4 jobs (each with its own Supabase) and signs in once per run, so it
+  // on GitHub-hosted Linux, shards the suite over 8 jobs (each with its own Supabase) and signs in once per run, so it
   // can use E2E_WORKERS (set in .github/workflows/ci.yml).
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: isCI,
@@ -23,12 +23,33 @@ export default defineConfig({
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
+    // A few race-prone client page tests again, with the browser's database reads ~300 ms late (e2e/slow-db.ts): the
+    // coach shell pages read in the browser, so a late read landing under the next tap shows up here every time.
+    {
+      name: 'slow-db',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+      testMatch: ['phone-client-page.spec.ts', 'phone-quick-b.spec.ts', 'screen-state.spec.ts'],
+      grep: /stays clear of the stuck bar and of the toast|a workout deleted since is not "moved back"|without the Navigation API/,
+    },
   ],
   webServer: [
     {
       // CI builds the app in its own step first (cached), so here it only starts it.
       command: isCI ? `pnpm exec next start -p ${port}` : `pnpm exec next dev -p ${port}`,
       url: `${baseURL}/sign-in`,
+      // The public site's tests (e2e/public-site.spec.ts) use 127.0.0.1 as the root domain, with this preview token.
+      // Coach sign-up emails (code, welcome) go to local Supabase's Mailpit (lib/marketing/mailer.ts).
+      // CI runs a production build, where sign-up fails closed without a code pepper and a visitor salt: these are fake,
+      // public, test-only values (never real secrets). The catcher is accepted in production only on loopback
+      // (lib/marketing/mailer.ts).
+      env: {
+        MARKETING_DEV_HOST: '127.0.0.1',
+        MARKETING_PREVIEW_TOKEN: 'e2e-preview-token-0123456789abcdef',
+        MAIL_CATCHER_URL: process.env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
+        SIGNUP_CODE_PEPPER: 'e2e-only-fake-signup-pepper-not-a-secret-0123',
+        SITE_FORM_IP_SALT: 'e2e-only-fake-salt-not-a-secret',
+      },
       reuseExistingServer: !isCI,
       timeout: 180_000,
     },

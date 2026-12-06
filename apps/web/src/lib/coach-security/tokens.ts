@@ -7,6 +7,13 @@ import { signToken, verifyToken } from './signing';
 export const TRUSTED_DEVICE_COOKIE = 'ct_trusted_device';
 /** Facts about the current Supabase session that the JWT can't carry (bound to its session_id). */
 export const SESSION_STEP_COOKIE = 'ct_session_step';
+/**
+ * "This session proved it's the coach in the last 10 minutes": set only by the server after it checked a code itself
+ * (verifyCode, stepUpCode, with the lock-out) or after a passkey sign-in passed the method check. Changing sign-in
+ * methods and making new recovery codes need it. Not the JWT's amr time: codes sent straight to Supabase Auth move it.
+ */
+export const FRESH_PROOF_COOKIE = 'ct_fresh_proof';
+export const FRESH_PROOF_SECONDS = 10 * 60;
 
 export const TRUSTED_DEVICE_DAYS = 30;
 export const TRUSTED_DEVICE_SECONDS = TRUSTED_DEVICE_DAYS * 24 * 60 * 60;
@@ -26,7 +33,22 @@ export type TrustedDevice = { k: 'td'; uid: string; ep: number; exp: number };
 export type SessionStepKind = 'checked' | 'verified' | 'recovery' | 'email';
 export type SessionStep = { k: 'ss'; uid: string; sid: string; kind: SessionStepKind; exp: number };
 
+export type FreshProof = { k: 'fp'; uid: string; sid: string; exp: number };
+
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+export function freshProofToken(secret: string, uid: string, sid: string, now = nowSeconds()): Promise<string> {
+  const payload: FreshProof = { k: 'fp', uid, sid, exp: now + FRESH_PROOF_SECONDS };
+  return signToken(secret, payload);
+}
+
+/** A correctly signed fresh-proof payload for this user and session that hasn't run out, else null. */
+export async function readFreshProof(secret: string, token: string | undefined, uid: string, sid: string | null, now = nowSeconds()): Promise<FreshProof | null> {
+  const p = await verifyToken(secret, token);
+  if (!isRecord(p) || p.k !== 'fp' || p.uid !== uid || typeof p.sid !== 'string' || p.sid !== sid || typeof p.exp !== 'number') return null;
+  if (p.exp <= now) return null;
+  return { k: 'fp', uid: p.uid, sid: p.sid, exp: p.exp };
+}
 
 export function trustedDeviceToken(secret: string, uid: string, epoch: number, now = nowSeconds()): Promise<string> {
   const payload: TrustedDevice = { k: 'td', uid, ep: epoch, exp: now + TRUSTED_DEVICE_SECONDS };

@@ -1,0 +1,47 @@
+name: CodeQL
+
+# Static analysis of the TypeScript/JavaScript code and of the workflows themselves (GitHub's default query suite).
+# This is CodeQL "advanced setup": leave Settings -> Code security -> CodeQL "default setup" off, or GitHub rejects
+# this workflow's results. Findings appear under Security -> Code scanning.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays 05:17 UTC: new queries also run against code that has not changed.
+    - cron: '17 5 * * 1'
+
+# A newer push to the same PR cancels the PR run still in progress; runs on main are never cancelled.
+concurrency:
+  group: codeql-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      # The only write: upload the results to code scanning. Nothing in this job can push code or touch secrets.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Interpreted languages: CodeQL reads the source, nothing is built and no dependency is installed.
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: /language:${{ matrix.language }}

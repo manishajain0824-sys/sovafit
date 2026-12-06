@@ -1,6 +1,7 @@
 // Pure helpers for the Workouts tab and its Preview: the week strip, the plan's totals and time estimate, muscle
 // tags and the exercise lines. No network or React, so they are unit tested. Units, PRs and results are worded by
 // @caltracker/shared.
+import type { UnitsLike } from '@caltracker/shared';
 import {
   addDays,
   countExercises,
@@ -23,7 +24,6 @@ import {
   type SetRange,
   type IsoDate,
   type MuscleChip,
-  type Units,
   type WorkoutDoc,
   type WorkoutExerciseDoc,
 } from '@caltracker/shared';
@@ -102,12 +102,20 @@ export function weekStrip(
   selected: IsoDate | null,
   workouts: ReadonlyArray<{ id: string; scheduledOn: IsoDate }>,
   statuses: Readonly<Record<string, WorkoutStatus>>,
+  /** Extra workouts (not on the plan) by the day they belong to (extraLogDay): they mark their day too. */
+  extras: ReadonlyArray<{ day: IsoDate; status: 'in_progress' | 'completed' }> = [],
 ): StripDay[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
     const mine = workouts.filter((w) => w.scheduledOn === date);
-    const hasWorkout = mine.length > 0;
-    const done = hasWorkout && mine.every((w) => statuses[w.id]?.kind === 'done');
+    const extra = extras.filter((x) => x.day === date);
+    const hasWorkout = mine.length > 0 || extra.length > 0;
+    // Planned workouts decide a planned day: once they're all done it keeps its ✓ while an extra one is still going
+    // (Fable review of #99). A day with only extras is done once every extra is finished.
+    const done =
+      hasWorkout &&
+      mine.every((w) => statuses[w.id]?.kind === 'done') &&
+      (mine.length > 0 || extra.every((x) => x.status === 'completed'));
     const isToday = date === today;
     const label = [formatDayLabel(date), hasWorkout ? 'workout' : 'rest day', done ? 'done' : null, isToday ? 'today' : null]
       .filter(Boolean)
@@ -173,7 +181,7 @@ export type PlanPart = { kind: 'warmup' | 'work' | 'drop'; text: string };
 type Side = { weightPerSide: boolean };
 
 /** "3 × 8 at 60 kg" (weight and reps), "3 × 30 s at 12 lb" (weight and time), "3 × 30 s"; null when the working sets don't share one target. */
-function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: Units, side: Side): string | null {
+function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string | null {
   const first = sets[0];
   if (!first) return null;
   const text = formatSetTarget(first, trackingType, units, side);
@@ -190,7 +198,7 @@ function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], track
 }
 
 /** A drop's target: "25 kg to failure", "25 kg × 8". */
-function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutExerciseDoc['trackingType'], units: Units, side: Side): string {
+function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
   if (s.toFailure) return s.targetWeightKg !== null ? `${formatSideWeight(s.targetWeightKg, units, side.weightPerSide)} to failure` : 'to failure';
   return formatSetsSummary([{ ...s, setType: 'normal' }], trackingType, units, side).text;
 }
@@ -208,7 +216,7 @@ export function weightUnitNote(e: Pick<WorkoutExerciseDoc, 'trackingType' | 'wei
  * 8 at 60 lb [↓ Drop] 25 lb to failure". Every set shows, so the line agrees with the set count and the logger. Every
  * weight keeps its unit; a dumbbell's "each" is said once beside the name (weightUnitNote), so the line leaves it out.
  */
-export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: Units): PlanPart[] {
+export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: UnitsLike): PlanPart[] {
   const side = { weightPerSide: false };
   // Board WB3: an exercise the coach left open reads "3 sets · your pick" (the last time follows on its own line).
   const pick = openPick(e.sets.map(targetOf), e.trackingType);
@@ -243,7 +251,7 @@ export function planLineSpoken(parts: readonly PlanPart[]): string {
 export function lastTimeLine(
   e: Pick<WorkoutExerciseDoc, 'exerciseId' | 'trackingType'>,
   last: LastResults | null,
-  units: Units,
+  units: UnitsLike,
 ): string | null {
   if (last === null) return null;
   const entry = last[e.exerciseId];

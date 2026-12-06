@@ -2,6 +2,7 @@
   "expo": {
     "name": "Sovafit",
     "slug": "caltracker",
+    "owner": "sovafit",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -9,7 +10,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.caltracker.client",
-      "buildNumber": "16",
+      "buildNumber": "18",
       "icon": {
         "light": "./assets/images/icon.png",
         "dark": "./assets/images/icon-dark.png",
@@ -101,6 +102,11 @@
       ],
       "@bacons/apple-targets",
       "./plugins/with-lock-card-app-flag"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d0b72316-e5ea-4bc6-88e6-e0c697037850"
+      }
+    }
   }
 }

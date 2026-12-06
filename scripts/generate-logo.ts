@@ -2,9 +2,9 @@
 // logo design.
 //   pnpm --filter @caltracker/scripts exec tsx generate-logo.ts
 // Re-run after changing the logo; commit the outputs. The geometry lives in packages/design-tokens/src/logo.ts
-// (Luis's Sova owl, round-4 redraw + the drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
+// (Luca's Sova owl, round-4 redraw + the drawn "sovafit" wordmark, PO 2026-11-28), shared with the Logo components.
 // The shiny copper look of the app icon (pattern + bevel filter) is ported from the round-4 build (build.py,
-// "shiny-luis"); sharp renders with librsvg, the same engine as that build's rsvg-convert.
+// "shiny-luca"); sharp renders with librsvg, the same engine as that build's rsvg-convert.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,7 +44,7 @@ export function tileTransform(box: Box, h: number, cy: number): string {
 
 /** The standard placement (73% of the tile, a hair above the middle, for the pointed bottom). */
 const STANDARD = tileTransform(LOGO_MARK.box, 0.73 * TILE, 0.494 * TILE);
-/** The shiny icon's placement (as Luis drew it: 75% of the tile, 2% above the middle). */
+/** The shiny icon's placement (as Luca drew it: 75% of the tile, 2% above the middle). */
 const SHINY = tileTransform(LOGO_MARK.box, 0.75 * TILE, 0.483 * TILE);
 /** The tiny owl on its tile (80%, centred). */
 const TINY = tileTransform(LOGO_TINY_MARK.box, 0.8 * TILE, 0.5 * TILE);
@@ -64,10 +64,10 @@ export function svgDoc(body: string, viewBox = `0 0 ${TILE} ${TILE}`, label = 'S
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">${body}</svg>\n`;
 }
 
-// --- the shiny copper app icon ("shiny-luis": matched to Luis's render) --------------------------------------------
-const LUIS_BASE = '#DA6320';
-/** Lighter / darker patches (cx, cy, r, kind) in the 1254 canvas, where Luis's render is lighter or darker. */
-const LUIS_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'lo2'])[] = [
+// --- the shiny copper app icon ("shiny-luca": matched to Luca's render) --------------------------------------------
+const LUCA_BASE = '#DA6320';
+/** Lighter / darker patches (cx, cy, r, kind) in the 1254 canvas, where Luca's render is lighter or darker. */
+const LUCA_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'lo2'])[] = [
   [430, 205, 150, 'hi'], [560, 200, 110, 'hi'], [740, 320, 130, 'hi'], [395, 420, 110, 'hi'], [430, 830, 150, 'hi'],
   [830, 820, 150, 'hi'], [935, 470, 100, 'hi'], [735, 470, 90, 'hi'], [630, 615, 80, 'hi'],
   [790, 205, 140, 'lo'], [450, 320, 120, 'lo'], [310, 580, 150, 'lo'], [760, 570, 110, 'lo'], [900, 640, 90, 'lo'],
@@ -75,12 +75,12 @@ const LUIS_PATCHES: readonly (readonly [number, number, number, 'hi' | 'lo' | 'l
 ];
 
 function shinyDefs(): string {
-  const pats = LUIS_PATCHES.map(([x, y, r, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lp-${k})"/>`).join('');
+  const pats = LUCA_PATCHES.map(([x, y, r, k]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#lp-${k})"/>`).join('');
   return (
     '<radialGradient id="lp-hi"><stop offset="0" stop-color="#FF9A52" stop-opacity="0.85"/><stop offset="1" stop-color="#FFA058" stop-opacity="0"/></radialGradient>' +
     '<radialGradient id="lp-lo"><stop offset="0" stop-color="#A63E06" stop-opacity="0.95"/><stop offset="1" stop-color="#A63E06" stop-opacity="0"/></radialGradient>' +
     '<radialGradient id="lp-lo2"><stop offset="0" stop-color="#7E2A02" stop-opacity="1"/><stop offset="1" stop-color="#7E2A02" stop-opacity="0"/></radialGradient>' +
-    `<pattern id="cuL" patternUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><rect width="1254" height="1254" fill="${LUIS_BASE}"/>${pats}</pattern>` +
+    `<pattern id="cuL" patternUnits="userSpaceOnUse" x="0" y="0" width="1254" height="1254"><rect width="1254" height="1254" fill="${LUCA_BASE}"/>${pats}</pattern>` +
     // soft warm glow far out, deep dark halo close in, drop shadow down; emboss lit from the top-left; bright rim
     '<filter id="bevelL" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">' +
     '<feGaussianBlur in="SourceAlpha" stdDeviation="34" result="gl"/>' +
@@ -120,6 +120,13 @@ const shinyOwl = (transform: string) =>
 
 /** The main app icon: the shiny copper owl on its near-black tile (full square; iOS rounds it). */
 export const shinyIconSvg = () => svgDoc(SHINY_BG + shinyOwl(SHINY));
+
+/** The app icon with iOS-like rounded corners drawn in (browser tabs, which don't round icons themselves). */
+export const roundedShinyIconSvg = () =>
+  svgDoc(
+    `<clipPath id="tileR"><rect width="${TILE}" height="${TILE}" rx="${TILE_RADIUS.toFixed(1)}"/></clipPath>` +
+      `<g clip-path="url(#tileR)">${SHINY_BG}${shinyOwl(SHINY)}</g>`,
+  );
 
 /** A flat owl on an optional square tile. */
 const flatIconSvg = (fg: string, bg: string | null, transform = STANDARD) =>
@@ -226,18 +233,20 @@ export const OUTPUTS: Output[] = [
     svg: () => lockupSvg('full', DEEP, OBSIDIAN),
     background: WHITE,
   },
-  // Browser tabs: the hand-pixelled owl at 16 and 32 px (Next serves app/icon1.png, icon2.png).
+  // Browser tabs (Next serves app/icon1.png, icon2.png): the app icon itself at 32 px (PO 2026-11-29: the iPhone app
+  // logo everywhere; its S-O-V-A face still reads at 32). At 16 px the letters are mush, so 16 stays the hand-pixelled
+  // tiny owl on the same obsidian tile.
   ...['apps/web/src/app', 'apps/admin/src/app'].flatMap((dir) => [
     { path: `${dir}/icon1.png`, size: 16, svg: () => pixelFaviconSvg(16) },
-    { path: `${dir}/icon2.png`, size: 32, svg: () => pixelFaviconSvg(32) },
+    { path: `${dir}/icon2.png`, size: 32, svg: roundedShinyIconSvg },
   ]),
 ];
 
 /** SVG files written as they are. */
 export const SVG_OUTPUTS: { path: string; svg: () => string }[] = [
-  // Browser tabs at other sizes (Next serves app/icon.svg): the tiny owl on its rounded tile.
-  { path: 'apps/web/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
-  { path: 'apps/admin/src/app/icon.svg', svg: () => tinyIconSvg(COPPER, OBSIDIAN) },
+  // Browser tabs at other sizes (Next serves app/icon.svg): the app icon, corners rounded.
+  { path: 'apps/web/src/app/icon.svg', svg: roundedShinyIconSvg },
+  { path: 'apps/admin/src/app/icon.svg', svg: roundedShinyIconSvg },
   // Master files (design-tokens/assets): the app icon, the flat / light / one-colour marks, the lockups.
   { path: 'packages/design-tokens/assets/logo-mark.svg', svg: shinyIconSvg },
   { path: 'packages/design-tokens/assets/logo-mark-flat.svg', svg: () => flatIconSvg(COPPER, OBSIDIAN) },
@@ -289,10 +298,11 @@ async function main() {
     writeFileSync(join(root, path), svg());
     console.log(`wrote ${path}`);
   }
-  // favicon.ico (16 + 32, the hand-pixelled owl) for browsers and tools that only ask for /favicon.ico
-  const ico = icoFromPngs(
-    await Promise.all(([16, 32] as const).map(async (size) => ({ size, data: await renderPng(pixelFaviconSvg(size), size) }))),
-  );
+  // favicon.ico for browsers and tools that only ask for /favicon.ico: 16 = the hand-pixelled tiny owl, 32 = the app icon
+  const ico = icoFromPngs([
+    { size: 16, data: await renderPng(pixelFaviconSvg(16), 16) },
+    { size: 32, data: await renderPng(roundedShinyIconSvg(), 32) },
+  ]);
   for (const dir of ['apps/web/src/app', 'apps/admin/src/app']) {
     writeFileSync(join(root, dir, 'favicon.ico'), ico);
     console.log(`wrote ${dir}/favicon.ico`);

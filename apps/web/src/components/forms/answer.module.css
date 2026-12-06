@@ -26,7 +26,7 @@
 }
 .chip[aria-checked='true'],
 .big[aria-checked='true'],
-.box[aria-checked='true'] { border-color: var(--ct-selected); background: var(--ct-selected); color: var(--ct-on-selected); }
+.box[aria-checked='true'] { border-color: var(--ctx-selected-edge, var(--ct-selected)); background: var(--ct-selected); color: var(--ct-on-selected); }
 .chip:focus-visible,
 .big:focus-visible,
 .box:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
@@ -47,7 +47,7 @@
   padding: 0 var(--ct-space-3);
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   color: var(--ct-text);
   font: inherit;
   font-weight: var(--ct-weight-button);

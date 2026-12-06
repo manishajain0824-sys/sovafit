@@ -8,14 +8,18 @@
  */
 
 /**
- * The site that hosts the email images. The one value to change when the coach site moves to the apex
- * (https://sovafit.app): then update the three supabase/templates/*.html (their test names the line), re-paste them
- * in the Supabase dashboard (docs/runbooks/staging.md) and redeploy the Edge Functions.
+ * The site that hosts the email images. The coach site (moved from https://staging.sovafit.app, which keeps
+ * serving /email/ for emails already sent). The one value to change if the coach site moves again: then update the three supabase/templates/*.html (their test names the line), re-paste them
+ * in the Supabase dashboard (docs/runbooks/environments.md) and redeploy the Edge Functions.
  */
-export const EMAIL_SITE_URL = 'https://staging.sovafit.app';
+export const EMAIL_SITE_URL = 'https://coach.sovafit.app';
 
-/** Served from apps/web/public, outside the sign-in check (apps/web/src/proxy.ts). */
-export const EMAIL_LOGO_PATH = '/email/sovafit-logo@2x.png';
+/**
+ * Served from apps/web/public, outside the sign-in check (apps/web/src/proxy.ts). Only URL-safe characters: the live
+ * site redirects an '@' to '%40'. The old copy, public/email/sovafit-logo@2x.png, stays until the hosted Supabase
+ * templates are re-pasted and the emails already sent with it no longer matter.
+ */
+export const EMAIL_LOGO_PATH = '/email/sovafit-logo-2x.png';
 export const EMAIL_LOGO_URL = `${EMAIL_SITE_URL}${EMAIL_LOGO_PATH}`;
 
 /** Display size in the email (CSS px); the PNG is twice this for sharp screens. Width : height of the full lockup. */

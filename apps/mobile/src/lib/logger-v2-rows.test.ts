@@ -1,0 +1,100 @@
+import { WorkoutDoc, startLogFromWorkout, toKg, updateActual, type LogExerciseDoc, type WorkoutLogDoc } from '@caltracker/shared';
+import { describe, expect, it } from 'vitest';
+import { BW_PLACEHOLDER, setsCard } from './logger-v2-rows';
+
+let n = 0;
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
+const set = (setType: 'normal' | 'warmup' | 'drop' = 'normal', weight: number | null = 60) => ({
+  id: uuid(),
+  setType,
+  targetRepsMin: 8,
+  targetRepsMax: 10,
+  targetWeightKg: weight,
+  targetDurationS: null,
+  targetDistanceM: null,
+  toFailure: false,
+  restSeconds: 90,
+  note: null,
+});
+
+function logWith(name: string, trackingType: string, sets: unknown[], over: Record<string, unknown> = {}): WorkoutLogDoc {
+  const doc = WorkoutDoc.parse({
+    id: uuid(),
+    name: 'Upper',
+    notes: null,
+    blocks: [{ id: uuid(), kind: 'straight', exercises: [{ id: uuid(), exerciseId: uuid(), exerciseName: name, trackingType, note: null, sets, ...over }] }],
+  });
+  return startLogFromWorkout(doc, uuid, '2026-11-30T10:00:00.000Z');
+}
+const ex = (l: WorkoutLogDoc): LogExerciseDoc => l.blocks[0].exercises[0];
+
+describe('setsCard', () => {
+  it('a loaded lift: SET · LB · REPS, no Last time column, a drop tagged ↓', () => {
+    const l = logWith('Bench Press', 'weight_reps', [set(), set(), set('drop', 40)]);
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.headings).toEqual(['SET', 'LB', 'REPS']);
+    expect(card.rows.map((r) => r.tag)).toEqual(['1', '2', '↓']);
+    expect(card.rows.every((r) => r.last === null)).toBe(true);
+    expect(card.bodyweight).toBe(false);
+    expect(card.pill).toBeNull();
+  });
+  it('each side: the pill says it, the headings stay short', () => {
+    const l = logWith('Split Squat', 'weight_reps', [set(), set()], { eachSide: true });
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.headings).toEqual(['SET', 'LB', 'REPS']);
+    expect(card.pill).toBe('Each side');
+  });
+  it('the first open set is the one outlined', () => {
+    const l = logWith('Bench Press', 'weight_reps', [set(), set()]);
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.rows.map((r) => r.current)).toEqual([true, false]);
+  });
+  it('a reps-only exercise gets the optional +LB box before REPS, faint BW', () => {
+    const l = logWith('Hanging Leg Raise', 'reps', [set('normal', null), set('normal', null)]);
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.bodyweight).toBe(true);
+    expect(card.headings).toEqual(['SET', '+LB', 'REPS']);
+    expect(card.rows[0].cells[0]).toMatchObject({ field: 'weight', value: '', placeholder: BW_PLACEHOLDER, prefix: '+' });
+  });
+  it('added weight shows as its number (the + is drawn beside it); 0 reads as BW', () => {
+    let l = logWith('Push-Up', 'reps', [set('normal', null), set('normal', null)]);
+    l = updateActual(l, ex(l).sets[0].id, { actualWeightKg: toKg(25, 'lb') });
+    l = updateActual(l, ex(l).sets[1].id, { actualWeightKg: 0 });
+    const cells = setsCard(ex(l), 'lb', []).rows.map((r) => r.cells[0].value);
+    expect(cells).toEqual(['25', '']);
+  });
+  it('a weighted pull-up keeps its weight box, relabelled +LB with BW for its word hint', () => {
+    const l = logWith('Weighted Pull-up', 'weight_reps', [set('normal', null)]);
+    const card = setsCard(ex(l), 'kg', []);
+    expect(card.headings).toEqual(['SET', '+KG', 'REPS']);
+    expect(card.rows[0].cells[0]).toMatchObject({ placeholder: BW_PLACEHOLDER, prefix: '+' });
+  });
+  it('bodyweight rows offer Add drop set only once a set has added weight', () => {
+    let l = logWith('Dips', 'reps', [set('normal', null), set('normal', null)]);
+    expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.canDrop)).toEqual([false, false]);
+    l = updateActual(l, ex(l).sets[0].id, { actualWeightKg: toKg(25, 'lb'), actualReps: 8 });
+    expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.canDrop)).toEqual([true, true]);
+  });
+  it('the +LB box pre-fills like a weight: carried forward from an earlier set, else last time', () => {
+    let l = logWith('Push-Up', 'reps', [set('normal', null), set('normal', null)]);
+    const last = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: toKg(20, 'lb'), actualDurationS: null, actualDistanceM: null }];
+    expect(setsCard(ex(l), 'lb', last).rows.map((r) => r.cells[0].placeholder)).toEqual(['20', '20']);
+    l = updateActual(l, ex(l).sets[0].id, { actualWeightKg: toKg(25, 'lb') });
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.rows[1].cells[0].placeholder).toBe('25');
+    expect(card.rows[1].values.weightKg).toBeCloseTo(toKg(25, 'lb'));
+  });
+  it('a timed exercise: TIME, no drops', () => {
+    const l = logWith('Plank', 'time', [{ ...set('normal', null), targetRepsMin: null, targetRepsMax: null, targetDurationS: 60 }]);
+    const card = setsCard(ex(l), 'lb', []);
+    expect(card.headings).toEqual(['SET', 'TIME']);
+    expect(card.rows[0].canDrop).toBe(false);
+  });
+  it('a superset step outlines its round’s rows, not the first open one', () => {
+    const l = logWith('Bench Press', 'weight_reps', [set(), set(), set()]);
+    const ids = ex(l).sets.map((x) => x.id);
+    const card = setsCard(ex(l), 'lb', [], [], [ids[1]]);
+    expect(card.rows.map((r) => r.current)).toEqual([false, true, false]);
+    expect(setsCard(ex(l), 'lb', []).rows.map((r) => r.current)).toEqual([true, false, false]);
+  });
+});

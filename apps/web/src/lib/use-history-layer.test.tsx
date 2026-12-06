@@ -9,17 +9,18 @@ import { useHistoryLayer } from './use-history-layer';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** jsdom runs history.back() later and then fires popstate: wait for it. */
-const back = () =>
-  act(
-    () =>
-      new Promise<void>((resolve) => {
-        window.addEventListener('popstate', () => setTimeout(resolve, 0), { once: true });
-        window.history.back();
-      }),
-  );
 /** One macrotask, inside act, so React and the history module run what they queued. */
 const tick = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
+/**
+ * jsdom runs history.back() later and then fires popstate: wait until the entry has changed. (Not by listening for
+ * popstate: closing a pop-up's ?sheet= is hidden from later listeners, as from Next's router.)
+ */
+const back = async () => {
+  const before = window.history.state as unknown;
+  window.history.back();
+  await until(() => expect(window.history.state).not.toBe(before));
+  await tick();
+};
 /**
  * Waits until `check` passes (history steps and their popstate land later in jsdom, later still on a slow CI runner),
  * instead of a fixed sleep. Fails after 3 s.

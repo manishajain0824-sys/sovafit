@@ -37,12 +37,15 @@ begin
   insert into public.workspace_members (workspace_id, user_id, role) values
     (ws, coach, 'owner'),
     (ws, cl, 'client');
+  -- Swap today's workout is on for the demo client, so this build still shows "+ Log a workout not on the plan" to the
+  -- Maestro flows that use it (log-unplanned.yaml). Real clients start with it off.
+  insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (ws, cl, true);
 end;
 $$;
 
 -- Local only: where the award catch-up job (pg_cron) calls award-workout, and the shared secret it sends.
 -- Not a real secret: put the same value in supabase/functions/.env as AWARD_WORKOUT_SECRET.
--- Staging and production create their own in Vault: see docs/runbooks/staging.md.
+-- Staging and production create their own in Vault: see docs/runbooks/environments.md.
 select vault.create_secret('http://host.docker.internal:54521/functions/v1/award-workout', 'award_workout_url',
   'award-workout Edge Function URL for the catch-up job');
 select vault.create_secret('local-award-workout-secret', 'award_workout_secret',
@@ -50,7 +53,7 @@ select vault.create_secret('local-award-workout-secret', 'award_workout_secret',
 
 -- Local only: where the push jobs (pg_cron, public.push_dispatch) call send-push, and the shared secret they send.
 -- Not a real secret: put the same value in supabase/functions/.env as SEND_PUSH_SECRET. Without APNS_* secrets the
--- local function answers 'send' with 503 and leaves the outbox alone. Staging: docs/runbooks/staging.md.
+-- local function answers 'send' with 503 and leaves the outbox alone. Staging: docs/runbooks/environments.md.
 select vault.create_secret('http://host.docker.internal:54521/functions/v1/send-push', 'send_push_url',
   'send-push Edge Function URL for the push cron jobs');
 select vault.create_secret('local-send-push-secret', 'send_push_secret',

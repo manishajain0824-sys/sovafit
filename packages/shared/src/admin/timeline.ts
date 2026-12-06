@@ -98,6 +98,8 @@ const LABELS: Record<EventName, (props: Props) => string | null> = {
     return code ? `Saw an error (${code})` : 'Saw an error';
   },
   task_started: () => null,
+  ota_update_failed: () => null,
+  push_status: () => null,
   rage_tap: () => null,
   quick_undo: () => null,
   slow_screen: () => null,

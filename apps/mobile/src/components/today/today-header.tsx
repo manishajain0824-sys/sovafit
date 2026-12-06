@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { badgeLabel } from '@caltracker/shared';
-import { heroButtonFill, heroDateText, palette, pressedOpacity, space as SPACE, TITLE_MAX_SCALE, todayHeroScrim } from '@/theme/theme';
+import { DARK_REFRESH_PHOTO_OPACITY, heroButtonFill, heroDateText, palette, pressedOpacity, space as SPACE, TITLE_MAX_SCALE, todayHeroScrim } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
 import { PhotoCircle, useMyPhotoUrl } from '@/components/profile/profile-photo';
@@ -41,7 +41,7 @@ const PHOTO_PEAK = 0.574;
  * and in Dark a left-side fade keeps the greeting readable. Decorative: VoiceOver skips it.
  */
 export function TodayBackdrop() {
-  const { scheme } = useTheme();
+  const { scheme, refresh, darkRefresh } = useTheme();
   const { width } = useWindowDimensions();
   const top = useSafeAreaInsets().top;
   const height = top + SPACE[1] + TODAY_HEADER_MIN + TODAY_GAP + CARD_OVERLAP;
@@ -53,10 +53,11 @@ export function TodayBackdrop() {
     <View style={[styles.backdrop, { height }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="today-hero">
       <Image
         source={scheme === 'dark' ? mountainDark : mountainLight}
-        style={{ position: 'absolute', right: 0, top: photoTop, width: photoWidth, height: photoHeight }}
+        // Dark-theme refresh: the mountain is dimmed (restrained, like the website's assessment photo).
+        style={{ position: 'absolute', right: 0, top: photoTop, width: photoWidth, height: photoHeight, ...(darkRefresh && { opacity: DARK_REFRESH_PHOTO_OPACITY }) }}
         resizeMode="cover"
       />
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: todayHeroScrim(scheme) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: todayHeroScrim(scheme, refresh, darkRefresh) }]} />
     </View>
   );
 }
@@ -65,21 +66,24 @@ export function TodayBackdrop() {
  * Today's header (TD1): three round buttons on the right, over the photo: the chat bubble (unread messages count;
  * opens the chat with the coach), the bell (in-app notifications; a dot when something is new) and the profile photo or
  * initials (opens Profile). Under them "Hi <name>" in the serif and the date. `offline`: the grey Offline pill beside the
- * greeting while Today shows the workouts saved on the phone. `workspaceName` / `onSignOut` are no longer used (kept
+ * greeting while Today shows the workouts saved on the phone; `updating`: "Updating…" there while Today shows its saved
+ * copy and the fresh read is on its way (build 18). `workspaceName` / `onSignOut` are no longer used (kept
  * so Today's call stays as it is).
  */
 export function TodayHeader({
   date,
   greeting,
   offline = false,
+  updating = false,
 }: {
   date: string;
   greeting: string;
   offline?: boolean;
+  updating?: boolean;
   workspaceName?: string;
   onSignOut?: () => void;
 }) {
-  const { text, space, colors } = useTheme();
+  const { text, space, colors, lift, restyled } = useTheme();
   const router = useRouter();
   const unread = badgeLabel(useUnreadCount());
   // The bell always shows (review, build 12): while the community loads or is offline it has no count.
@@ -104,7 +108,7 @@ export function TodayHeader({
           onPress={() => router.push(COACH_HREF)}
           accessibilityRole="button"
           accessibilityLabel={unread ? `Coach, ${unread} unread` : 'Coach'}
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           <Svg {...icon}>
             <Path d={CHAT} />
@@ -116,7 +120,7 @@ export function TodayHeader({
           onPress={() => router.push(NOTIFICATIONS_HREF)}
           accessibilityRole="button"
           accessibilityLabel={news > 0 ? `Notifications, ${badgeLabel(news)} new` : 'Notifications'}
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           <Svg {...icon}>
             {BELL.map((d) => (
@@ -130,7 +134,7 @@ export function TodayHeader({
           onPress={() => router.push(PROFILE_HREF)}
           accessibilityRole="button"
           accessibilityLabel="Profile"
-          style={({ pressed }) => [styles.round, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.round, lift(), pressed && styles.pressed]}
         >
           {photo.url ? (
             <PhotoCircle url={photo.url} initials={initials} size={tapTarget.min} testID="today-profile-photo" />
@@ -142,8 +146,8 @@ export function TodayHeader({
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: space[1], gap: space[1] }}>
-        <OfflineTitle offline={offline}>
-          <Text style={[text('screenTitle'), styles.greeting]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
+        <OfflineTitle offline={offline} updating={updating}>
+          <Text style={[text('screenTitle'), styles.greeting, restyled && styles.greetingRefresh]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
             {greeting}
           </Text>
         </OfflineTitle>
@@ -161,6 +165,8 @@ const styles = StyleSheet.create({
   backdrop: { width: '100%', overflow: 'hidden' },
   date: { fontSize: 15, color: heroDateText, fontFamily: fontFamilyFor('sans', 700) },
   greeting: { fontSize: 44, letterSpacing: -0.4 },
+  // Light/dark-theme refresh: a moderate greeting (34 pt, the mockups).
+  greetingRefresh: { fontSize: 34, letterSpacing: -0.3 },
   round: {
     width: tapTarget.min,
     height: tapTarget.min,

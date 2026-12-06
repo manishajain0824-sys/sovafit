@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { DOCUMENT_MAX_BYTES, codeForMessage, validateDocumentName, type ErrorCode } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -16,6 +16,19 @@ const BUCKET = 'client-documents';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TYPES: Record<string, string> = { pdf: 'application/pdf', webp: 'image/webp', jpg: 'image/jpeg' };
 const refresh = () => revalidatePath('/clients/[clientId]', 'layout');
+const UUID_SRC = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/** A new upload's exact shape: `<this workspace>/<this client>/<random uuid>.<pdf|webp|jpg>`, nothing else. */
+function isNewUploadPath(path: unknown, workspaceId: string, clientId: unknown): boolean {
+  if (typeof path !== 'string' || typeof clientId !== 'string' || !UUID.test(clientId) || !UUID.test(workspaceId)) return false;
+  return new RegExp(`^${workspaceId}/${clientId}/${UUID_SRC}\\.(pdf|webp|jpg)$`, 'i').test(path);
+}
+
+/** Does a document record (any the caller can see) point at this file? On a read error, assume yes (keep the file). */
+async function referenced(supabase: Awaited<ReturnType<typeof createServerSupabase>>, path: string): Promise<boolean> {
+  const { data, error } = await supabase.from('client_documents').select('id').eq('storage_path', path).limit(1);
+  return Boolean(error) || (data ?? []).length > 0;
+}
 
 export type NewDocument = { id: string; clientId: string; name: string; path: string; contentType: string; sizeBytes: number; shared: boolean };
 
@@ -24,12 +37,11 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
   const { id, clientId, path, contentType, sizeBytes, shared } = input;
   const prefix = `${workspaceId}/${clientId}/`;
   const ext = typeof path === 'string' ? path.split('.').pop() ?? '' : '';
+  const strictPath = isNewUploadPath(path, workspaceId, clientId);
   const valid =
+    typeof id === 'string' &&
     UUID.test(id) &&
-    UUID.test(clientId) &&
-    typeof path === 'string' &&
-    path.startsWith(prefix) &&
-    UUID.test(path.slice(prefix.length, prefix.length + 36)) &&
+    strictPath &&
     TYPES[ext] === contentType &&
     Number.isInteger(sizeBytes) &&
     sizeBytes > 0 &&
@@ -38,8 +50,9 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
   const supabase = await createServerSupabase();
   const takeBack = async (code: ErrorCode): Promise<DocumentOutcome> => {
     const failed = fail(code, 'action:documents.createDocument');
-    // The file was uploaded for a record that wasn't made: remove it (only ever inside this client's folder).
-    if (typeof path === 'string' && path.startsWith(prefix)) {
+    // The file was uploaded for a record that wasn't made: remove it. Only a path of the exact new-upload shape for
+    // this client, and only when no document points at it, so a forged path can't delete another document's file.
+    if (strictPath && !(await referenced(supabase, path))) {
       const removed = await supabase.storage.from(BUCKET).remove([path]);
       if (removed.error) return { ...failed, warning: 'The uploaded file could not be removed.' };
     }
@@ -52,7 +65,7 @@ export async function createDocument(input: NewDocument): Promise<DocumentOutcom
   // Trust what Storage holds, not what the browser said: the size and type must match the uploaded object.
   const fileName = path.slice(prefix.length);
   const listed = await supabase.storage.from(BUCKET).list(`${workspaceId}/${clientId}`, { search: fileName, limit: 1 });
-  if (listed.error) return fail('document_save_failed', 'action:documents.createDocument');
+  if (listed.error) return failFor(listed.error, 'document_save_failed', 'action:documents.createDocument');
   const stored = listed.data.find((o) => o.name === fileName);
   const meta = (stored?.metadata ?? {}) as { size?: unknown; mimetype?: unknown };
   if (!stored || meta.size !== sizeBytes || meta.mimetype !== contentType) {
@@ -82,10 +95,10 @@ export async function documentLink(id: string): Promise<{ ok: true; url: string 
   if (!UUID.test(id)) return fail('request_invalid', 'action:documents.documentLink');
   const supabase = await createServerSupabase();
   const row = await supabase.from('client_documents').select('storage_path').eq('id', id).eq('workspace_id', workspaceId).maybeSingle();
-  if (row.error) return fail('document_open_failed', 'action:documents.documentLink');
+  if (row.error) return failFor(row.error, 'document_open_failed', 'action:documents.documentLink');
   if (!row.data) return fail('document_gone', 'action:documents.documentLink');
   const signed = await supabase.storage.from(BUCKET).createSignedUrl(row.data.storage_path, LINK_FOR_S);
-  if (signed.error) return fail('document_open_failed', 'action:documents.documentLink');
+  if (signed.error) return failFor(signed.error, 'document_open_failed', 'action:documents.documentLink');
   return { ok: true, url: signed.data.signedUrl };
 }
 
@@ -123,7 +136,7 @@ export async function deleteDocument(id: string): Promise<DocumentOutcome> {
   if (!UUID.test(id)) return fail('request_invalid', 'action:documents.deleteDocument');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_documents').delete().eq('id', id).eq('workspace_id', workspaceId).select('storage_path');
-  if (error) return fail('document_delete_failed', 'action:documents.deleteDocument');
+  if (error) return failFor(error, 'document_delete_failed', 'action:documents.deleteDocument');
   if (data.length === 0) return fail('document_already_gone', 'action:documents.deleteDocument');
   refresh();
   const removed = await supabase.storage.from(BUCKET).remove([data[0]!.storage_path]);

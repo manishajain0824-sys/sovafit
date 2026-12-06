@@ -18,7 +18,7 @@ import { lockCardNative } from './lock-card-native';
 import { useLockCardPref } from './lock-card-pref';
 import { lastResultsFor, progressionFor } from './prefill-cache';
 import { useActiveLog } from './use-active-log';
-import { useUnits } from './use-units';
+import { useUnitPrefs } from './use-units';
 
 /** Typing in a box changes the log on every key: wait for a pause before redrawing the card. */
 const SHOW_AFTER_MS = 250;
@@ -34,7 +34,7 @@ type Prefill = { key: string; last: LastResults; history: ProgressionHistory };
 
 function Bridge(): null {
   const { log, ready, markDone, heldByOther } = useActiveLog();
-  const units = useUnits();
+  const units = useUnitPrefs();
   const { on } = useLockCardPref();
   const live = log !== null && log.status === 'in_progress' && !heldByOther ? log : null;
 

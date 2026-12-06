@@ -1,13 +1,23 @@
 import 'server-only';
-import { buildServerErrorEvent, type ServerErrorEvent } from '@caltracker/shared';
+import {
+  ErrorRateLimiter,
+  applyUsageSharing,
+  buildServerErrorEvent,
+  fetchUsageSharing,
+  type ServerErrorEvent,
+  type ServerErrorInput,
+} from '@caltracker/shared';
 import { headers } from 'next/headers';
 import { after } from 'next/server';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 
 /**
  * Server-side error reporting to PostHog (server actions, request errors). Plain `fetch` to PostHog's capture API
  * and Next's `after()`: nothing host-specific, so it works on Cloudflare (OpenNext) and Vercel alike.
  * Privacy: the event comes only from `buildServerErrorEvent` (fixed fields; never the error's message or stack).
  * No `POSTHOG_SERVER_KEY` = no-op. Nothing here ever throws or delays the user's response.
+ * Usage statistics switch (public.privacy_prefs): for a signed-in coach the switch is read first (PostgREST with their
+ * own token from the auth cookie, RLS); off = nothing is sent, unreadable = sent without their id or session.
  */
 
 const DEFAULT_HOST = 'https://us.i.posthog.com';
@@ -33,26 +43,57 @@ export async function send(event: ServerErrorEvent, opts: SendOptions = {}): Pro
   }
 }
 
-/** User id (from the auth cookie, no network call) and PostHog session id of the current request. */
-async function currentIds(): Promise<{ distinctId: string | null; sessionId: string | null }> {
+/** Access token and PostHog session id of the current request (from the cookie; no network call). */
+async function currentIds(): Promise<{ accessToken: string | null; sessionId: string | null }> {
   try {
     const h = await headers();
-    return { distinctId: userIdFromCookieHeader(h.get('cookie')), sessionId: h.get(SESSION_HEADER) };
+    return { accessToken: accessTokenFromCookieHeader(h.get('cookie')), sessionId: h.get(SESSION_HEADER) };
   } catch {
-    return { distinctId: null, sessionId: null };
+    return { accessToken: null, sessionId: null };
+  }
+}
+
+function publicKeyOrUndefined(): string | undefined {
+  try {
+    return supabasePublicKey();
+  } catch {
+    return undefined;
   }
 }
 
 /**
+ * The event input as this person's usage switch allows it: null = send nothing. Without a person there is nothing to
+ * look up. The lookup is a PostgREST read with the caller's own token (RLS), not a Supabase Auth call.
+ */
+export async function withUsageSharing(
+  input: ServerErrorInput,
+  accessToken: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<ServerErrorInput | null> {
+  if (!input.distinctId) return input;
+  const sharing = await fetchUsageSharing({
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    apiKey: publicKeyOrUndefined(),
+    accessToken,
+    ...(fetchImpl ? { fetchImpl } : {}),
+  });
+  return applyUsageSharing(input, sharing);
+}
+
+/**
  * Reports a server failure after the response is sent (`after()`), with the signed-in user's id (decoded from the
- * auth cookie: no Supabase Auth call) and the browser's PostHog session id when there is one. For server actions and route handlers. Never throws.
+ * auth cookie: no Supabase Auth call) and the browser's PostHog session id when there is one, unless the coach switched
+ * usage statistics off. For server actions and route handlers. Never throws.
  */
 export function reportServerError(input: { error?: unknown; code: string; where: string }): void {
   try {
     if (!process.env.POSTHOG_SERVER_KEY) return;
     after(async () => {
       try {
-        await send(buildServerErrorEvent({ ...input, ...(await currentIds()) }));
+        const { accessToken, sessionId } = await currentIds();
+        const allowed = await withUsageSharing({ ...input, distinctId: userIdFromToken(accessToken), sessionId }, accessToken);
+        // Counted only once it may be sent: opted-out coaches do not use up the budget.
+        if (allowed && limiter.allow(`${input.where}|${input.code}`, Date.now())) await send(buildServerErrorEvent(allowed));
       } catch {
         // Best effort.
       }
@@ -75,10 +116,11 @@ function base64UrlDecode(value: string): string {
 }
 
 /**
- * The user id (`sub`) from the Supabase auth cookie, decoded but NOT verified: attribution only, never used to
- * grant anything. Handles chunked (`.0`, `.1` …) and `base64-` cookies. Anything unreadable = null.
+ * The access token from the Supabase auth cookie, NOT verified: used only to read the person's own usage switch
+ * (PostgREST checks it) and, decoded, for attribution. Handles chunked (`.0`, `.1` …) and `base64-` cookies.
+ * Anything unreadable = null.
  */
-export function userIdFromCookieHeader(cookieHeader: string | null): string | null {
+export function accessTokenFromCookieHeader(cookieHeader: string | null): string | null {
   try {
     if (!cookieHeader) return null;
     const parts = new Map<string, string>();
@@ -98,12 +140,26 @@ export function userIdFromCookieHeader(cookieHeader: string | null): string | nu
     raw = decodeURIComponent(raw);
     const json = raw.startsWith('base64-') ? base64UrlDecode(raw.slice('base64-'.length)) : raw;
     const token: unknown = (JSON.parse(json) as { access_token?: unknown }).access_token;
-    if (typeof token !== 'string') return null;
+    return typeof token === 'string' ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The user id (`sub`) of an access token, decoded but NOT verified: attribution only, never used to grant anything. */
+function userIdFromToken(token: string | null): string | null {
+  try {
+    if (!token) return null;
     const sub: unknown = (JSON.parse(base64UrlDecode(token.split('.')[1] ?? '')) as { sub?: unknown }).sub;
     return typeof sub === 'string' ? sub : null;
   } catch {
     return null;
   }
+}
+
+/** The user id (`sub`) from the Supabase auth cookie (see accessTokenFromCookieHeader). Anything unreadable = null. */
+export function userIdFromCookieHeader(cookieHeader: string | null): string | null {
+  return userIdFromToken(accessTokenFromCookieHeader(cookieHeader));
 }
 
 /** `/(coach)/clients/[clientId]/page` → `clients/[clientId]` (route pattern, never real ids or query text). */
@@ -132,10 +188,48 @@ function requestWaitUntil(): ((p: Promise<unknown>) => void) | undefined {
   }
 }
 
+/** Request kinds reported, and the `where` prefix each gets. Middleware/proxy errors are left to Workers Logs. */
+const ROUTE_KINDS: Record<string, string> = { action: 'action', render: 'render', route: 'route' };
+
 /**
- * Next's `onRequestError` for a thrown server action error, with the user id from the auth cookie and the session
- * id header. Next does NOT await this hook, so the send is handed to the request context's `waitUntil` (keeps the
- * Worker alive until it finishes); without one it is awaited here. Never throws.
+ * Next's control-flow "errors" (redirect(), notFound(), forbidden(), dynamic-rendering bail-outs) are not failures.
+ * Only the digest is read (never the message).
+ */
+export function isNextControlFlow(error: unknown): boolean {
+  try {
+    const digest: unknown = error && typeof error === 'object' ? (error as { digest?: unknown }).digest : undefined;
+    return typeof digest === 'string' && /^(NEXT_|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING)/.test(digest);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One server instance sends the same failure (same kind, page and error type) at most once a minute, and at most
+ * 30 a minute in all: a page that breaks for everyone must not use up PostHog's free monthly quota in an afternoon.
+ */
+const newLimiter = () => new ErrorRateLimiter({ sameEveryMs: 60_000, maxPerWindow: 30, windowMs: 60_000 });
+let limiter = newLimiter();
+
+/** For tests: a fresh limiter. */
+export function resetServerErrorLimiter(): void {
+  limiter = newLimiter();
+}
+
+function errorName(error: unknown): string {
+  try {
+    const name: unknown = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+    return typeof name === 'string' ? name.slice(0, 40) : 'Error';
+  } catch {
+    return 'Error';
+  }
+}
+
+/**
+ * Next's `onRequestError` for a thrown server action, page render or route handler error, with the user id from the
+ * auth cookie and the session id header (unless the coach switched usage statistics off). Next does NOT await this
+ * hook, so the send is handed to the request context's `waitUntil` (keeps the Worker alive until it finishes);
+ * without one it is awaited here. Never throws.
  */
 export async function reportRequestError(
   error: unknown,
@@ -144,17 +238,24 @@ export async function reportRequestError(
   opts: SendOptions = {},
 ): Promise<void> {
   try {
-    if (context.routeType !== 'action') return;
-    const pending = send(
-      buildServerErrorEvent({
-        error,
-        code: 'server_error',
-        where: `action:${scrubRoutePath(context.routePath)}`,
-        distinctId: userIdFromCookieHeader(header(request.headers, 'cookie')),
-        sessionId: header(request.headers, SESSION_HEADER),
-      }),
-      opts,
-    );
+    const kind = ROUTE_KINDS[context.routeType];
+    if (!kind || isNextControlFlow(error)) return;
+    const where = `${kind}:${scrubRoutePath(context.routePath)}`;
+    const accessToken = accessTokenFromCookieHeader(header(request.headers, 'cookie'));
+    const pending = (async () => {
+      const allowed = await withUsageSharing(
+        {
+          error,
+          code: 'server_error',
+          where,
+          distinctId: userIdFromToken(accessToken),
+          sessionId: header(request.headers, SESSION_HEADER),
+        },
+        accessToken,
+        opts.fetchImpl,
+      );
+      if (allowed && limiter.allow(`${where}|${errorName(error)}`, Date.now())) await send(buildServerErrorEvent(allowed), opts);
+    })().catch(() => undefined);
     const waitUntil = requestWaitUntil();
     if (waitUntil) waitUntil(pending);
     else await pending;

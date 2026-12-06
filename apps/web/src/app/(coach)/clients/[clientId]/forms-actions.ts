@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { FORM_NOTE_MAX, type Database, type ErrorCode } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -21,7 +21,6 @@ type FormInsert = { workspace_id: string; client_id: string; note: string } & ({
 const insertable = (row: FormInsert) => row as unknown as Database['public']['Tables']['client_forms']['Insert'];
 const refresh = () => {
   revalidatePath('/clients/[clientId]', 'layout');
-  revalidatePath('/home');
 };
 
 function sendFailure(code: string | undefined): ErrorCode {
@@ -48,7 +47,7 @@ export async function sendForm(clientId: string, templateId: string, note: unkno
   if (text.length > FORM_NOTE_MAX) return fail('form_invalid', 'action:forms.send');
   const supabase = await createServerSupabase();
   const { data, error } = await insertForm(supabase, { workspace_id: workspaceId, client_id: clientId, template_id: templateId, note: text });
-  if (error) return fail(sendFailure(error.code), 'action:forms.send');
+  if (error) return failFor(error, sendFailure(error.code), 'action:forms.send');
   refresh();
   return { ok: true, id: data.id };
 }
@@ -72,7 +71,7 @@ export async function sendFormAgain(formId: string): Promise<{ ok: true; id: str
     ...(src.template_id ? { template_id: src.template_id } : { source_form_id: formId }),
     note: src.note,
   });
-  if (error) return fail(sendFailure(error.code), 'action:forms.sendAgain');
+  if (error) return failFor(error, sendFailure(error.code), 'action:forms.sendAgain');
   refresh();
   return { ok: true, id: data.id };
 }
@@ -83,7 +82,7 @@ export async function cancelForm(formId: string): Promise<{ ok: true } | ActionF
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.cancel');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_forms').delete().eq('workspace_id', workspaceId).eq('id', formId).select('id');
-  if (error) return fail('form_delete_failed', 'action:forms.cancel');
+  if (error) return failFor(error, 'form_delete_failed', 'action:forms.cancel');
   // Nothing deleted: already submitted (locked) or gone.
   if (data.length === 0) return fail('form_locked', 'action:forms.cancel');
   refresh();
@@ -116,7 +115,8 @@ export async function markFormReviewed(formId: string): Promise<void> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(formId)) return;
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  // Home reads Needs attention in the browser (a shell page), so there is nothing to revalidate.
+  await supabase
     .from('client_forms')
     .update({ reviewed_at: new Date().toISOString() })
     .eq('workspace_id', workspaceId)
@@ -124,5 +124,4 @@ export async function markFormReviewed(formId: string): Promise<void> {
     .eq('status', 'submitted')
     .is('reviewed_at', null)
     .select('id');
-  if (data && data.length > 0) revalidatePath('/home');
 }

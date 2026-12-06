@@ -14,6 +14,15 @@ const fixMigration = await readFile(
   'utf8',
 );
 
+const auditMigration = await readFile(
+  path.join(here, '../supabase/migrations/20261202120200_exercise_library_audit.sql'),
+  'utf8',
+);
+const extras = JSON.parse(await readFile(path.join(here, 'caltracker-extra-exercises.json'), 'utf8')) as Array<{
+  id: string;
+  trackingType: string;
+}>;
+
 describe('exercise tracking overrides', () => {
   it('uses only known tracking types', () => {
     for (const [id, t] of Object.entries(overrides)) expect(TRACKING_TYPES, id).toContain(t);
@@ -28,5 +37,18 @@ describe('exercise tracking overrides', () => {
     const pairs = [...fixMigration.matchAll(/\('([^']+)', '([a-z_]+)'\)/g)].map((m) => [m[1], m[2]]);
     expect(pairs.length).toBeGreaterThan(0);
     for (const [id, t] of pairs) expect(overrides[id!], id).toBe(t);
+  });
+
+  it('agrees with the library audit migration, so a re-import keeps its tracking types', () => {
+    const section = auditMigration.slice(auditMigration.lastIndexOf('-- 1. tracking_type'), auditMigration.lastIndexOf('-- 2. tracking_type_v2'));
+    const rows = [...section.matchAll(/\('([^']+)', '([a-z_]+)', '([a-z_]+)'\)/g)].map((m) => [m[1]!, m[3]!] as const);
+    expect(rows.length).toBeGreaterThan(100);
+    for (const [id, t] of rows) {
+      if (id.startsWith('caltracker:')) {
+        expect(extras.find((e) => `caltracker:${e.id}` === id || e.id === id)?.trackingType, id).toBe(t);
+      } else {
+        expect(overrides[id], id).toBe(t);
+      }
+    }
   });
 });

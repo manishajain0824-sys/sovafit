@@ -3,12 +3,14 @@
 // client_id filter also keeps library workouts out if a coach ever signs in to the phone app.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
-import type { IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
+import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
+import { requireMyId } from './me';
+import { isPostgrestShapeError } from './network-failure';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
-import { WORKOUT_SUMMARY_SELECT, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
+import { WORKOUT_DETAIL_SELECT, WORKOUT_SUMMARY_SELECT, embeddedVideoRows, resolveVideoUrls, toWorkoutSummary, type WorkoutSummary, type WorkoutSummaryRow } from './workouts';
 
 /** What the client sees when a read fails: plain words, never the server's message. */
 export const LOAD_FAILED = 'Something went wrong. Pull down to try again.';
@@ -17,17 +19,14 @@ export const SAVE_UNITS_FAILED = 'Could not save your units. Try again.';
 /** Keeps the server's detail in the developer log and gives the screen plain words. */
 function failed(what: string, error: { message: string }, shown: string = LOAD_FAILED): Error {
   console.warn(`[workouts] ${what}: ${error.message}`);
-  return new Error(shown);
+  // The server's error stays as `cause`, so a screen can tell no signal from a refusal (isOfflineError).
+  return Object.assign(new Error(shown), { cause: error });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 function summaries(data: unknown): WorkoutSummary[] {
   // The select string is a plain constant, so supabase-js cannot infer its shape; WorkoutSummaryRow describes it.
@@ -72,11 +71,24 @@ export async function fetchWorkoutDetail(
   id: string,
 ): Promise<{ doc: WorkoutDoc; scheduledOn: IsoDate; videoUrls: Record<string, string> } | null> {
   if (!UUID.test(id)) return null;
+  const me = await myId();
+  // Build 18: one request. Should PostgREST ever refuse the embedded videos (a PGRST2xx shape error), the earlier
+  // three-step read is used; any other failure (no signal, a refusal) fails as before.
+  const one = await supabase.from('workouts').select(`${WORKOUT_DETAIL_SELECT}, workspace_id`).eq('id', id).eq('client_id', me).maybeSingle();
+  if (!one.error) {
+    if (!one.data) return null;
+    const row = one.data as unknown as WorkoutTreeRow & { workspace_id: string };
+    const doc = workoutRowToDoc(row);
+    const { own, pinned } = embeddedVideoRows(row, row.workspace_id);
+    return { doc, scheduledOn: row.scheduled_on ?? '', videoUrls: resolveVideoUrls(doc.blocks.flatMap((b) => b.exercises), own, pinned) };
+  }
+  if (!isPostgrestShapeError(one.error)) throw failed('workout detail', one.error);
+  console.warn(`[workouts] workout detail (one request): ${one.error.message}`);
   const { data, error } = await supabase
     .from('workouts')
     .select(`${WORKOUT_TREE_SELECT}, workspace_id`)
     .eq('id', id)
-    .eq('client_id', await myId())
+    .eq('client_id', me)
     .maybeSingle();
   if (error) throw failed('workout detail', error);
   if (!data) return null;
@@ -113,6 +125,19 @@ export async function fetchMyUnits(): Promise<Units> {
 export async function setMyUnits(units: Units): Promise<void> {
   const { error } = await supabase.from('profiles').update({ units }).eq('id', await myId());
   if (error) throw failed('save units', error, SAVE_UNITS_FAILED);
+}
+
+/** The signed-in user's own distance choice ('km' / 'mi'), or null when they never picked one. */
+export async function fetchMyDistanceUnit(): Promise<DistanceUnit | null> {
+  const { data, error } = await supabase.from('profiles').select('distance_unit').eq('id', await myId()).single();
+  if (error) throw failed('distance unit', error);
+  return data.distance_unit === 'km' || data.distance_unit === 'mi' ? data.distance_unit : null;
+}
+
+/** Saves the signed-in user's own distance unit (the database only lets anyone change their own). */
+export async function setMyDistanceUnit(distanceUnit: DistanceUnit): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ distance_unit: distanceUnit }).eq('id', await myId());
+  if (error) throw failed('save distance unit', error, SAVE_UNITS_FAILED);
 }
 
 /** The name of the client's coach (the workspace owner), or null if there is none or it can't be read. */

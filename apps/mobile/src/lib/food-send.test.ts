@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { onPausedRefusal } from './access';
 import type { FoodOp } from './food-queue';
 import { GONE, SAVE_REFUSED, mealFields, sendFoodOpWith, type FoodBackend } from './food-send';
 import { parseFoodQueue } from './food-queue';
@@ -71,6 +73,15 @@ describe('sendFoodOpWith', () => {
     await expect(sendFoodOpWith(offline.db, save())).rejects.toMatchObject({ kind: 'network' });
     const refused = fakeDb({ insertMeal: () => Promise.resolve(({ code: '23514', message: 'check' })) });
     await expect(sendFoodOpWith(refused.db, save())).rejects.toEqual(new OutboxSendError('refused', SAVE_REFUSED));
+  });
+
+  it('never drops a meal refused because the coach paused the account: it waits like no signal, and the paused screen is told', async () => {
+    const told = vi.fn();
+    const off = onPausedRefusal(told);
+    const paused = fakeDb({ insertMeal: () => Promise.resolve({ code: 'PT429', message: 'client_paused', hint: 'client_paused' }) });
+    await expect(sendFoodOpWith(paused.db, save())).rejects.toEqual(new OutboxSendError('network', CLIENT_PAUSED_MESSAGE));
+    expect(told).toHaveBeenCalledTimes(1);
+    off();
   });
 
   it('deletes a meal, then its photo files', async () => {

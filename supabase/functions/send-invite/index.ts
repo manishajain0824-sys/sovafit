@@ -7,7 +7,9 @@ import {
 import { renderInviteEmail } from './email.ts';
 import { upgradeLegacyInvites } from './legacy.ts';
 import { createMailer, type Mailer } from './mailer.ts';
+import { reserveSeat } from './seat.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 export interface HandlerDeps {
   mailer: Mailer;
@@ -40,6 +42,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOT_SENT_MESSAGE = 'Not sent — add this client again';
 const ANOTHER_COACH_MESSAGE =
   "This person already trains with another coach on Sovafit. They'll need to leave that coach first.";
+/**
+ * The database's invite quota (take_invite_quota, migration 20261128200000_rate_limits.sql) refuses with HTTP 429
+ * (SQLSTATE PT429) and one of these keywords as the message. Shown on the row instead of "try Resend".
+ */
+export const INVITE_LIMIT_MESSAGES: Record<string, string> = {
+  invite_limit_workspace: 'Daily invite limit reached (200 emails a day). Try again tomorrow.',
+  invite_limit_address: 'This email has already been invited 3 times today. Try again tomorrow.',
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -136,6 +146,8 @@ export function createHandler(deps: HandlerDeps) {
     // admin_can_invite raises 42501 for anyone else and writes the admin's audit row. The invite is sent as the
     // workspace owner: their name is in the email and the invite is theirs (created_by), as if they had sent it.
     let senderId = userId;
+    // Admins (support) see who is a coach or trains elsewhere; coaches don't (see processOne).
+    let asAdmin = false;
     if (isCoach !== true) {
       const { data: canInvite, error: adminError } = await caller.rpc(
         'admin_can_invite',
@@ -159,6 +171,7 @@ export function createHandler(deps: HandlerDeps) {
       if (ownerError) return json({ error: 'Could not verify permissions' }, 500);
       if (!owner) return json({ error: 'Forbidden' }, 403);
       senderId = owner.user_id;
+      asAdmin = true;
     }
 
     const [{ data: workspace }, { data: profile }] = await Promise.all([
@@ -206,15 +219,24 @@ export function createHandler(deps: HandlerDeps) {
     ): Promise<Result> {
       const { email, firstName, lastName } = invite;
       try {
-        if (memberships.some((m) => m.role === 'owner' || m.role === 'staff')) {
+        const isCoachAccount = memberships.some((m) => m.role === 'owner' || m.role === 'staff');
+        if (isCoachAccount) {
           // Inviting yourself: point at the +client address that reaches the same inbox.
           if (callerEmail && email === callerEmail)
             return { email, status: 'is_coach', message: selfInviteMessage(callerEmail) };
-          return { email, status: 'is_coach' };
+          // A coach of this workspace is no secret to its coaches, nor to an admin.
+          if (asAdmin || memberships.some((m) => m.role !== 'client' && m.workspace_id === workspaceId))
+            return { email, status: 'is_coach' };
+          // Security review L5: a coach must not learn whether an address belongs to a coach of another workspace,
+          // so the answer and the stored invite are the same as for anyone else. No email goes out (accept-invite
+          // refuses coach accounts, so the link could never be used).
         }
         const clientOf = memberships.find((m) => m.role === 'client');
         if (clientOf?.workspace_id === workspaceId)
           return { email, status: 'already_member' };
+        // Likewise (L5): only an admin is told that the person trains with another coach. The invitee finds out when
+        // they open the link (accept-invite answers other_coach).
+        const tellOtherCoach = asAdmin && clientOf !== undefined;
 
         const { data: existing, error: findError } = await admin
           .from('client_invites')
@@ -229,8 +251,8 @@ export function createHandler(deps: HandlerDeps) {
         // Do not rotate the token (that would kill the link already in the inbox) and do not email again.
         const sentMomentAgo = (): Result => ({
           email,
-          status: clientOf ? 'with_another_coach' : 'resent',
-          message: clientOf
+          status: tellOtherCoach ? 'with_another_coach' : 'resent',
+          message: tellOtherCoach
             ? ANOTHER_COACH_MESSAGE
             : 'Already sent a moment ago. The link in that email still works.',
         });
@@ -238,42 +260,57 @@ export function createHandler(deps: HandlerDeps) {
           return sentMomentAgo();
         }
 
+        // Security review M1: at most 200 invite emails per workspace and 3 per address per day, counted in the
+        // database before anything is written (a refused row keeps its old link and gets no email).
+        const { error: quotaError } = await admin.rpc('take_invite_quota', {
+          p_workspace_id: workspaceId,
+          p_email: email,
+        });
+        if (quotaError) {
+          const limit = INVITE_LIMIT_MESSAGES[quotaError.message];
+          if (limit) return { email, status: 'error', message: limit };
+          throw quotaError;
+        }
+        // Counted, but no email will go out after all: hand it back so failures don't use up the day's quota.
+        // Best effort: a failure here only costs one count.
+        const giveBack = async () => {
+          const { error } = await admin.rpc('give_back_invite_quota', { p_workspace_id: workspaceId, p_email: email });
+          if (error) console.error('send-invite: give_back_invite_quota failed', error.code, error.message);
+        };
+
         const token = newToken();
         const now = new Date();
-        const sentAt = now.toISOString();
         const expiresAt = new Date(now.getTime() + 14 * DAY_MS);
         const tokenHash = await sha256Hex(token);
 
-        if (existing) {
-          // Only rotate if nobody else did since we read the row (compare-and-swap on sent_at).
-          // Otherwise a concurrent request already sent a fresh link, and rotating again would kill it.
-          const { data: rotated, error } = await admin
-            .from('client_invites')
-            .update({
-              token_hash: tokenHash,
-              first_name: firstName,
-              last_name: lastName,
-              sent_at: sentAt,
-              expires_at: expiresAt.toISOString(),
-            })
-            .eq('id', existing.id)
-            .eq('sent_at', existing.sent_at)
-            .select('id');
-          if (error) throw error;
-          if (!rotated || rotated.length === 0) return sentMomentAgo();
-        } else {
-          const { error } = await admin.from('client_invites').insert({
-            workspace_id: workspaceId,
-            email,
-            first_name: firstName,
-            last_name: lastName,
-            token_hash: tokenHash,
-            sent_at: sentAt,
-            expires_at: expiresAt.toISOString(),
-            created_by: senderId,
-          });
-          if (error) throw error;
+        // Insert, rotate or re-activate through reserve_invite_seat (coach billing step 4): it takes a seat only when one
+        // is free (while billing is enforced), and writes only if the invite is still as read above (compare-and-swap
+        // on sent_at). Otherwise a concurrent request already sent a fresh link, and rotating again would kill it.
+        const reserved = await reserveSeat(admin, {
+          p_ws: workspaceId,
+          p_email: email,
+          p_token_hash: tokenHash,
+          p_expires_at: expiresAt.toISOString(),
+          p_first_name: firstName,
+          p_last_name: lastName,
+          p_created_by: senderId,
+          p_expect_sent_at: existing?.sent_at ?? null,
+        });
+        if (reserved.kind === 'limit') {
+          await giveBack();
+          return { email, status: 'client_limit', message: reserved.message };
         }
+        if (reserved.kind === 'lost') {
+          await giveBack();
+          // Lost to the client accepting the invite just now (not to another send): say they joined.
+          if (existing) {
+            const { data: now } = await admin.from('client_invites').select('accepted_at').eq('id', existing.id).maybeSingle();
+            if (now?.accepted_at) return { email, status: 'already_member' };
+          }
+          return sentMomentAgo();
+        }
+
+        if (isCoachAccount) return { email, status: existing ? 'resent' : 'sent' };
 
         const message = renderInviteEmail({
           clientFirstName: firstName,
@@ -292,6 +329,7 @@ export function createHandler(deps: HandlerDeps) {
             'send-invite: email failed',
             err instanceof Error ? err.message : 'unknown',
           );
+          await giveBack();
           // Nothing was delivered, so Resend must not be blocked by the cooldown: backdate the send.
           // (expires_at must stay within 14 days of sent_at, so it moves with it.)
           const backdated = new Date(
@@ -313,7 +351,7 @@ export function createHandler(deps: HandlerDeps) {
           };
         }
 
-        if (clientOf)
+        if (tellOtherCoach)
           return {
             email,
             status: 'with_another_coach',
@@ -345,11 +383,11 @@ if (import.meta.main) {
         mailer: createMailer(env),
         supabaseAdmin: createClient(
           env.get('SUPABASE_URL')!,
-          env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+          secretKey(env),
           { auth: { persistSession: false, autoRefreshToken: false } },
         ),
         supabaseUrl: env.get('SUPABASE_URL')!,
-        anonKey: env.get('SUPABASE_ANON_KEY')!,
+        anonKey: publishableKey(env),
         publicSiteUrl:
           env.get('PUBLIC_SITE_URL') ??
           (usesResend ? undefined : 'http://localhost:3000'),

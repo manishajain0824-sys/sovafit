@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { roleAtLeast, type AdminRole } from '@/lib/roles';
+import { sessionState } from '@/lib/admin-security/store';
 
 export type AdminContext = { userId: string; name: string; role: AdminRole };
 
@@ -17,8 +18,10 @@ function displayName(user: User): string {
 }
 
 /**
- * Who is signed in, once per request. Signed out → /sign-in; not an admin → /auth/denied (signs out, then shows
- * "Not authorised"); password only (aal1) → /mfa. The database checks all of this again on every admin_* call.
+ * Who is signed in, once per request. Signed out → /sign-in; not an admin → "Not authorised" (with a sign-out button);
+ * password only (aal1), or aal2 without a code this server checked (codes guessed straight against Supabase Auth), →
+ * /mfa; a checked session older than 12 hours → /mfa, which asks them to sign in again. The database checks all of
+ * this again on every admin_* call.
  */
 const loadAdmin = cache(async (): Promise<AdminContext> => {
   const supabase = await createServerSupabase();
@@ -28,17 +31,21 @@ const loadAdmin = cache(async (): Promise<AdminContext> => {
   const me = await supabase.rpc('admin_me');
   if (me.error) throw new Error(`Could not check admin access: ${me.error.message}`);
   const row = me.data[0];
-  if (!row) redirect('/auth/denied');
+  if (!row) redirect('/not-authorised?reason=account');
 
   const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal.data?.currentLevel !== 'aal2') redirect('/mfa');
+  const { data: claims } = await supabase.auth.getClaims();
+  const sessionId = typeof claims?.claims.session_id === 'string' ? claims.claims.session_id : null;
+  const state = await sessionState(auth.user.id, sessionId);
+  if (state !== 'ok') redirect(state === 'expired' ? '/mfa?ended=1' : '/mfa');
 
   return { userId: auth.user.id, name: displayName(auth.user), role: row.role };
 });
 
 /**
  * The signed-in admin, or a redirect. An admin below `min` sees "Not authorised" but stays signed in (only
- * non-admins are signed out, through /auth/denied).
+ * non-admins are offered a sign-out, on /not-authorised?reason=account).
  */
 export async function requireAdmin(min: AdminRole = 'readonly'): Promise<AdminContext> {
   const admin = await loadAdmin();

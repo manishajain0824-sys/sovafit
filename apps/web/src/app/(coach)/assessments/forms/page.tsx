@@ -6,6 +6,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { AssessmentsTop } from '../top';
 import { formClientChoices } from './filled/actions';
 import { FormsView } from './forms-view';
+import { errorSummary } from '@caltracker/shared';
 
 export const metadata: Metadata = { title: 'Forms · Assessments' };
 
@@ -23,7 +24,7 @@ export default async function FormsPage() {
     formClientChoices(),
     // Pins only add the Pin to Home / Unpin from Home choice: a failed read must not take the Forms page down.
     loadFormPins(supabase, workspaceId, userId).catch((e: unknown) => {
-      console.warn(`[forms] ${e instanceof Error ? e.message : 'could not load pinned forms'}`);
+      console.warn(`[forms] could not load pinned forms: ${errorSummary(e)}`);
       return [];
     }),
   ]);

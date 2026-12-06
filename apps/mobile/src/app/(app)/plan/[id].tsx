@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
@@ -7,15 +7,17 @@ import {
   canStartSessionOn,
   localToday,
   sectionRuns,
-  type Units,
   type WorkoutBlockDoc,
   type WorkoutExerciseDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
-import { Button, Card, ErrorText, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { isOfflineError } from '@/lib/network-failure';
+import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -32,7 +34,10 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useStartWorkout } from '@/lib/use-start-workout';
-import { useUnits } from '@/lib/use-units';
+import { useUnitPrefs } from '@/lib/use-units';
+import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
+import { swapPreviewAction } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
@@ -57,21 +62,38 @@ import { Divider } from '@/components/ui/divider';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 
-type Loaded = { kind: 'loading' } | { kind: 'missing' } | { kind: 'failed' } | { kind: 'ok'; workout: PlannedWorkout };
+type Loaded =
+  | { kind: 'loading' }
+  | { kind: 'missing' }
+  | { kind: 'failed' }
+  /**
+   * `saved`: the copy saved on the phone, drawn while the server's is on its way ("Updating…"; build 18). `offline`: the
+   * saved copy because the server could not be reached (the Offline pill).
+   */
+  | { kind: 'ok'; workout: PlannedWorkout; saved?: boolean; offline?: boolean };
 
-/** The server's copy, else the one the Workouts tab or Today saved on the phone (no signal). */
-async function loadWorkout(id: string): Promise<PlannedWorkout | null> {
+/** The copy the Workouts tab or Today saved on the phone, or null. */
+async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
+  const plan = await readCachedPlan();
+  const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
+  if (hit) return hit;
+  const today = await readCachedDetail(localToday(), id);
+  return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
+}
+
+/** The server's copy, else the one the Workouts tab or Today saved on the phone (`offline` when there was no signal). */
+async function loadWorkout(id: string): Promise<{ workout: PlannedWorkout; offline: boolean } | null> {
   try {
-    return await fetchPlannedWorkout(id);
+    const w = await fetchPlannedWorkout(id);
+    return w ? { workout: w, offline: false } : null;
   } catch (e) {
-    const plan = await readCachedPlan();
-    const hit = plan ? [...plan.week, ...plan.comingUp].find((w) => w.doc.id === id) : undefined;
-    if (hit) return hit;
-    const today = await readCachedDetail(localToday(), id);
-    if (today) return { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null };
+    const saved = await savedWorkout(id);
+    if (saved) return { workout: saved, offline: isOfflineError(e) };
     throw e;
   }
 }
+
+const exerciseIdsOf = (w: PlannedWorkout) => w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
 
 /**
  * The workout's logs as last saved (the Workouts tab's week, else Today's), so without signal a finished or
@@ -88,34 +110,67 @@ async function savedLogs(workoutId: string): Promise<LogForDay[]> {
  * to bring, the coach's note, last time per exercise, and Start pinned at the bottom (approved Preview board).
  */
 export default function PlanPreview() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
+  // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
+  // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
+  const { id, swapFor: swapForParam } = useLocalSearchParams<{ id: string; swapFor?: string }>();
+  // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
+  const withoutStart = useSwapWithoutStart();
+  const swapFor = withoutStart ? swapForParam : undefined;
   const { text, space, radius } = useTheme();
-  const units = useUnits() ?? 'lb';
+  const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned } = useStartWorkout();
+  const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
+  const swapIds = useMemo(() => (swapFor ? [swapFor] : []), [swapFor]);
+  const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
   // Null until read, or when history can't be read (then no "Last time" lines at all).
   const [last, setLast] = useState<LastResults | null>(null);
   const [infoFor, setInfoFor] = useState<WorkoutExerciseDoc | null>(null);
+  // A copy is on screen already (coming back to the screen): the saved one is not needed again.
+  const shown = useRef(false);
 
   const load = useCallback(async () => {
-    try {
-      const w = await loadWorkout(id ?? '');
-      if (!w) {
-        setLoaded({ kind: 'missing' });
-        return;
-      }
-      setLoaded({ kind: 'ok', workout: w });
-      const ids = w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-      // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
-      void fetchLastResults(ids).then(setLast, () => setLast(null));
+    // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
+    const decorate = (w: PlannedWorkout) => {
+      void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
       void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
         .catch(() => savedLogs(w.doc.id))
         .then(setLogs, () => undefined);
+    };
+    // Build 18 ("stale-while-revalidate"): the copy saved on the phone shows at once and its last-time lines and logs
+    // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
+    const sameAs = (a: PlannedWorkout, b: PlannedWorkout) =>
+      a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
+    let answered = false;
+    let early: PlannedWorkout | null = null;
+    const savedRead = savedWorkout(id ?? '')
+      .catch(() => null)
+      .then((saved) => {
+        if (!saved || answered || shown.current) return;
+        shown.current = true;
+        early = saved;
+        setLoaded((l) => (l.kind === 'loading' ? { kind: 'ok', workout: saved, saved: true } : l));
+        decorate(saved);
+      });
+    try {
+      const got = await loadWorkout(id ?? '');
+      answered = true;
+      if (!got) {
+        setLoaded({ kind: 'missing' });
+        return;
+      }
+      const w = got.workout;
+      shown.current = true;
+      setLoaded({ kind: 'ok', workout: w, offline: got.offline });
+      const shownEarly: PlannedWorkout | null = early;
+      if (!shownEarly || !sameAs(shownEarly, w)) decorate(w);
     } catch {
-      setLoaded((l) => (l.kind === 'ok' ? l : { kind: 'failed' }));
+      answered = true;
+      await savedRead;
+      setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
   }, [id]);
 
@@ -126,15 +181,45 @@ export default function PlanPreview() {
   );
 
   const workout = loaded.kind === 'ok' ? loaded.workout : null;
+  // "Updating…" / Offline beside the name, with the 15 s cap (useSavedCopyStatus).
+  const savedStatus = useSavedCopyStatus({
+    fromSaved: loaded.kind === 'ok' && !!loaded.saved,
+    loading: loaded.kind === 'ok' && !!loaded.saved,
+    offline: loaded.kind === 'ok' && !!loaded.offline,
+  });
   const exerciseIds = useMemo(
     () => workout?.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)) ?? [],
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
-  const status = workout ? (workoutStatuses(logs, active, finished, pending)[workout.doc.id] ?? null) : null;
+  const statuses = workoutStatuses(logs, active, finished, pending);
+  const status = workout ? (statuses[workout.doc.id] ?? null) : null;
+  const swapAction =
+    workout && swapFor
+      ? swapPreviewAction({
+          ownStatus: statuses[swapFor] ?? null,
+          swapLog: swapState.swaps[swapFor] ?? null,
+          planned: swapState.planned[swapFor] ?? null,
+          sourceId: workout.doc.id,
+        })
+      : null;
 
   const footer = workout ? (
-    status?.kind === 'done' ? (
+    swapAction?.kind === 'start' && swapFor ? (
+      <Button
+        title="Start workout"
+        testID="plan-start"
+        ph-label="log_start_workout"
+        onPress={() => void startCoachPlan(workout.doc, swapFor)}
+        busy={starting === `coach:${workout.doc.id}`}
+      />
+    ) : swapAction?.kind === 'summary' ? (
+      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
+    ) : swapAction?.kind === 'continue' ? (
+      <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
+    ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
+    // workout is never started as itself (no swap recorded).
+    swapFor ? null : status?.kind === 'done' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
     ) : status?.kind === 'in_progress' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => openLog(status.logId)} />
@@ -174,9 +259,12 @@ export default function PlanPreview() {
             <Text style={[text('body'), styles.bold, styles.muted]}>
               {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
             </Text>
-            <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
-              {workout.doc.name}
-            </Text>
+            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
+                {workout.doc.name}
+              </Text>
+            </OfflineTitle>
             <Text testID="plan-meta" style={[text('body'), styles.bold]}>
               {planMeta(planTotals(workout.doc), true)}
             </Text>
@@ -237,7 +325,7 @@ function BlockRows({
   onInfo,
 }: {
   block: WorkoutBlockDoc;
-  units: Units;
+  units: UnitsLike;
   last: LastResults | null;
   details: Record<string, ExerciseDetail>;
   onInfo: (e: WorkoutExerciseDoc) => void;
@@ -304,7 +392,7 @@ function ExerciseRow({
   exercise: WorkoutExerciseDoc;
   /** In a superset: its place, drawn as its number on its colour on the photo's corner (no A1 / B1 any more). */
   dotIndex?: number | null;
-  units: Units;
+  units: UnitsLike;
   last: LastResults | null;
   detail: ExerciseDetail | undefined;
   onInfo: () => void;
@@ -379,6 +467,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
   },
   title: { fontSize: 30 },
+  shrink: { flexShrink: 1 },
   sectionTitle: { fontSize: 18, marginTop: 4 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },

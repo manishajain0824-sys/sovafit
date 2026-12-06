@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { BackCircle } from '@/components/settings/settings-list';
-import { Button, ErrorText, Screen } from '@/components/ui';
-import { DELETE_LIST, DELETE_WORD, canConfirmDelete, deleteMyAccount, historyWarning } from '@/lib/delete-account';
+import { Button, ErrorText, Screen, TextField } from '@/components/ui';
+import { grantAccountDeletedPass } from '@/lib/account-deleted-pass';
+import { DELETE_LIST, DELETE_WORD, canConfirmDelete, deleteMyAccount, deleteWithReauth, historyWarning, type DeleteResult } from '@/lib/delete-account';
+import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { palette, pressedOpacity, white } from '@/theme/theme';
@@ -18,24 +20,40 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function DeleteAccountScreen() {
   const router = useRouter();
-  const { text, space } = useTheme();
+  const { text, space, caret } = useTheme();
   const coach = useCoachProfile();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
-  const ready = canConfirmDelete(typed) && !busy;
+  // Set when the server asked for a fresh sign-in (reauth_required): its message, shown above a password field.
+  const [reauth, setReauth] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  const email = useSession().session?.user.email ?? null;
+  const ready = canConfirmDelete(typed) && !busy && (reauth === null || password.length > 0);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/privacy'));
 
   async function confirm() {
     setBusy(true);
     setError(null);
-    const result = await deleteMyAccount(supabase);
+    // After a reauth_required answer: sign in again with the password, then retry the deletion.
+    const result: DeleteResult = reauth === null ? await deleteMyAccount(supabase) : await deleteWithReauth(supabase, email, password);
     if (result.status === 'deleted') {
+      grantAccountDeletedPass();
       router.replace('/account-deleted');
       return;
     }
     setBusy(false);
+    if (result.status === 'reauth_required') {
+      // First time: ask for the password (the message says why). Again after signing in: say so under the button.
+      if (reauth !== null) setError({ code: 'delete_reauth_required', text: result.message });
+      setReauth(result.message);
+      return;
+    }
+    if (result.status === 'reauth_failed') {
+      setError({ code: 'delete_reauth_failed', text: result.message });
+      return;
+    }
     setError({ code: result.status === 'coach_account' ? 'delete_coach_account' : 'delete_account_failed', text: result.message });
   }
 
@@ -58,7 +76,11 @@ export default function DeleteAccountScreen() {
       </Pressable>
       {error ? <ErrorText testID="delete-account-error" code={error.code}>{error.text}</ErrorText> : null}
       {/* Only while it's off: any letter case works, so "type DELETE" next to an on button read as wrong (b11 review). */}
-      {ready ? null : <Text style={[text('caption'), styles.centre, styles.hint]}>The button turns on once you type {DELETE_WORD}.</Text>}
+      {ready || busy ? null : (
+        <Text style={[text('caption'), styles.centre, styles.hint]}>
+          {canConfirmDelete(typed) ? 'The button turns on once you enter your password.' : `The button turns on once you type ${DELETE_WORD}.`}
+        </Text>
+      )}
       {/* A real button, not a "Cancel" link: the way out is the ‹ at the top or this. */}
       <Button testID="delete-account-cancel" variant="secondary" title="Keep my account" onPress={back} />
     </View>
@@ -91,6 +113,7 @@ export default function DeleteAccountScreen() {
           Type {DELETE_WORD} to confirm
         </Text>
         <TextInput
+          selectionColor={caret}
           testID="delete-account-input"
           value={typed}
           onChangeText={(v) => {
@@ -107,6 +130,26 @@ export default function DeleteAccountScreen() {
           accessibilityLabelledBy="delete-confirm-label"
           style={[text('sectionHeading'), styles.input, { paddingHorizontal: space[3.5] }]}
         />
+        {reauth !== null ? (
+          <View style={{ gap: space[2] }} testID="delete-account-reauth">
+            <Text style={[text('body'), styles.body]}>{reauth}</Text>
+            <TextField
+              testID="delete-account-password"
+              label={email ? `Password for ${email}` : 'Password'}
+              password
+              eyeTestID="delete-account-toggle-password"
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
+              editable={!busy}
+              value={password}
+              onChangeText={(v) => {
+                setPassword(v);
+                setError(null);
+              }}
+            />
+          </View>
+        ) : null}
       </View>
     </Screen>
   );

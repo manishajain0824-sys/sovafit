@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthShell } from '@/components/ui';
 import { coachNextPath } from '@/lib/coach-security/next-path';
-import { redirectIfStale, securityContext } from '../context';
+import { codeForNewPassword, redirectIfStale, securityContext } from '../context';
 import { VerifyForm } from './verify-form';
 
 export const metadata: Metadata = { title: 'Enter code' };
@@ -16,12 +16,13 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   redirectIfStale(ctx);
   const to = coachNextPath(next);
   const v = ctx.state.verdict;
-  if (v.kind === 'secure') redirect(to);
-  if (v.kind !== 'not_secure') redirect(ctx.state.route ?? '/security');
+  const forPassword = codeForNewPassword(ctx, to);
+  if (v.kind === 'secure' && !forPassword) redirect(to);
+  if (v.kind !== 'not_secure' && !forPassword) redirect(ctx.state.route ?? '/security');
   const methods = await ctx.methods();
   if (!methods.passkey && !methods.totp) redirect('/security/setup');
 
-  const recovery = mode === 'recovery';
+  const recovery = mode === 'recovery' && !forPassword;
   const kind = recovery ? 'recovery' : methods.totp ? 'code' : 'passkey';
   const title = kind === 'recovery' ? 'Recovery code' : kind === 'code' ? 'Enter code' : 'Use your passkey';
   const note = kind === 'recovery' ? 'Each code works once.' : kind === 'code' ? 'From your authenticator app.' : 'Face ID, Touch ID or your phone.';

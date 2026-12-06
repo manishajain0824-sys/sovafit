@@ -137,6 +137,29 @@ describe('last workout and four weeks', () => {
   it('ignores discarded logs', () => {
     expect(fourWeekCompletion([wk('2026-11-04', { logs: [log({ status: 'discarded' })] })], TODAY, '2026-09-01').percent).toBe(0);
   });
+
+  it('counts a workout swapped for one the client did as done (today too), never a swap only chosen', () => {
+    const ws = [
+      wk('2026-11-03', { swap: { name: 'Upper B', logId: 'swap-1' } }),
+      wk('2026-11-04', { swap: { name: 'Upper B', logId: null } }),
+      wk(TODAY, { swap: { name: 'Hotel gym', logId: 'swap-2', own: true } }),
+    ];
+    expect(fourWeekCompletion(ws, TODAY, '2026-09-01')).toEqual({ done: 2, due: 3, percent: 67 });
+  });
+});
+
+describe('a swapped workout the client did', () => {
+  it('counts as done in "X of Y this week"; a swap only chosen does not', () => {
+    const r = only({
+      workouts: [wk('2026-11-03', { swap: { name: 'Upper B', logId: 'swap-1' } }), wk('2026-11-04', { swap: { name: 'Upper B', logId: null } }), tomorrow()],
+      assignments: [asg()],
+    });
+    expect(r.week).toEqual({ done: 1, planned: 3, missed: 0 });
+  });
+  it('is not the next single workout still to do', () => {
+    const r = only({ workouts: [wk(TODAY, { assignmentId: null, swap: { name: 'Upper B', logId: 'swap-1' } }), wk('2026-11-07', { assignmentId: null, name: 'Legs' })] });
+    expect(r.plan).toEqual({ kind: 'single', name: 'Legs', on: '2026-11-07' });
+  });
 });
 
 describe('filters, counts and sort', () => {
@@ -219,5 +242,26 @@ describe('invitedShortLabel', () => {
 
   it('never goes negative', () => {
     expect(invitedShortLabel('2026-11-06', TODAY)).toBe('Invited today');
+  });
+});
+
+describe('swapped workouts (Swap today\'s workout)', () => {
+  it('are never counted as missed this week, done or not done yet', () => {
+    const r = only({
+      workouts: [
+        wk('2026-11-02', { swap: { name: 'Upper B', logId: 'swap-log' } }),
+        wk('2026-11-03', { swap: { name: 'Lower A', logId: null } }),
+        tomorrow(),
+      ],
+      assignments: [asg()],
+    });
+    expect(r.week.missed).toBe(0);
+    expect(r.flags.missed).toBe(false);
+    expect(r.status.kind).toBe('active');
+    expect(directoryChip(r)).toEqual({ kind: 'on_track' });
+  });
+  it('other misses still count', () => {
+    const r = only({ workouts: [wk('2026-11-02'), wk('2026-11-03', { swap: { name: 'Lower A', logId: null } }), tomorrow()], assignments: [asg()] });
+    expect(r.status).toEqual({ kind: 'missed', count: 1 });
   });
 });

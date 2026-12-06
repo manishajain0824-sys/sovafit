@@ -4,11 +4,13 @@
 //   inserts the meal; a meal already there (23505: an earlier try, or an edit) is updated instead, and an update that
 //   changes nothing (the meal is gone, or no longer the client's to change) is a refusal, never a silent success;
 // - old photo files the meal no longer uses, and a deleted meal's files, are removed afterwards, best effort.
+import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
 import type { FoodOp } from './food-queue';
 import { isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 
-export type DbError = { code?: string | undefined; message: string };
+export type DbError = { code?: string | undefined; message: string; hint?: string | undefined };
 
 export type MealFields = {
   eaten_at: string;
@@ -40,8 +42,18 @@ export type FoodBackend = {
 export const SAVE_REFUSED = "Couldn't save this meal. Please try again.";
 export const GONE = "This meal can't be changed any more. Discard it, or log it again.";
 
-const fail = (error: DbError, refusal: string): OutboxSendError =>
-  isNetworkFailure(error) ? new OutboxSendError('network', error.message) : new OutboxSendError('refused', refusal);
+/**
+ * No signal: try again later. client_paused (coach billing: the coach paused this account): never dropped, it waits
+ * the same way and goes once the account is active again. Anything else: a refusal.
+ */
+const fail = (error: DbError, refusal: string): OutboxSendError => {
+  if (isNetworkFailure(error)) return new OutboxSendError('network', error.message);
+  if (isPausedRefusal(error)) {
+    reportPausedRefusal();
+    return new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  }
+  return new OutboxSendError('refused', refusal);
+};
 
 export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
   const m = op.meal;

@@ -40,7 +40,7 @@ env:
     id: open-coach-site
 - assertVisible:
     id: coach-site-host
-    text: 'staging.sovafit.app'
+    text: 'coach.sovafit.app'
 - assertNotVisible:
     id: check-again
 - assertNotVisible: 'Ask your coach for an invite'
@@ -49,5 +49,10 @@ env:
 - takeScreenshot: b13-coach-account
 - tapOn:
     id: sign-out
+# Every Sign out asks first (and warns about unsent items): confirm with the alert's own button.
+- assertVisible: 'Sign out of Sovafit?'
+- tapOn:
+    text: 'Sign out'
+    rightOf: 'Cancel'
 - assertVisible:
     id: email-input

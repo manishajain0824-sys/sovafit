@@ -1,9 +1,11 @@
 // Takes or chooses a meal photo and shrinks it on the phone (1600 px long edge plus a 320 px thumbnail), ready for
 // the meal editor. Null when the person cancels.
+import { Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { FULL_MAX_EDGE, fitWithin } from '@caltracker/shared';
 import { PhotoError, compressPhoto } from './compress-photo';
 import type { LocalMealPhoto } from './food-queue';
+import { createMealPhotoHandoff } from './meal-photo-handoff';
 
 export type PickedMealPhoto = { local: LocalMealPhoto; width: number; height: number };
 
@@ -23,17 +25,12 @@ export async function pickMealPhoto(source: 'camera' | 'library'): Promise<Picke
   return { local, width: size.width, height: size.height };
 }
 
-/** The picked photo as route params for the meal editor (and back). */
-export function photoParams(p: PickedMealPhoto): Record<string, string> {
-  return { photoId: p.local.id, full: p.local.fullUri, thumb: p.local.thumbUri, ext: p.local.ext, w: String(p.width), h: String(p.height) };
-}
+// Route params carry only the photo's id; the photo stays in memory and must be the app's own cache copy
+// (meal-photo-handoff.ts), so a caltracker:// link can never attach an arbitrary file or URL as a meal photo.
+const handoff = createMealPhotoHandoff(() => Paths.cache.uri);
 
-export function photoFromParams(q: Record<string, string | string[] | undefined>): PickedMealPhoto | null {
-  const one = (k: string) => (typeof q[k] === 'string' ? q[k] : undefined);
-  const [id, full, thumb, ext, w, h] = ['photoId', 'full', 'thumb', 'ext', 'w', 'h'].map(one);
-  if (!id || !full || !thumb || (ext !== 'webp' && ext !== 'jpg')) return null;
-  const width = Number(w);
-  const height = Number(h);
-  if (!(width > 0 && height > 0)) return null;
-  return { local: { id, fullUri: full, thumbUri: thumb, ext }, width, height };
-}
+/** The picked photo as route params for the meal editor (and back): its id only. */
+export const photoParams = (p: PickedMealPhoto): Record<string, string> => handoff.toParams(p);
+
+/** The photo those params stand for, or null when this app run did not pick it. */
+export const photoFromParams = (q: Record<string, string | string[] | undefined>): PickedMealPhoto | null => handoff.fromParams(q);

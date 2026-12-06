@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { FirstName, LastName, NAME_MAX_LENGTH, type Database } from '@caltracker/shared';
+import { FirstName, LastName, NAME_MAX_LENGTH, secretSupabaseKey, type Database } from '@caltracker/shared';
 
 type Admin = SupabaseClient<Database>;
 
@@ -138,7 +138,8 @@ export function parseProvisionArgs(args: string[]): Required<ProvisionInput> {
 async function main(): Promise<void> {
   const input = parseProvisionArgs(process.argv.slice(2));
   const url = requireEnv('SUPABASE_URL');
-  const key = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
+  // The secret key (sb_secret_…) when set, else the legacy service_role key (docs/runbooks/supabase-api-keys.md).
+  const key = secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY);
   requireEnv('PUBLIC_SITE_URL');
 
   const admin = createClient<Database>(url, key, {

@@ -5,13 +5,23 @@ const USER = '0b6a8f7e-3c2d-4e1f-9a8b-7c6d5e4f3a2b';
 const b64url = (s: string) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const jwt = (payload: unknown) => `${b64url('{"alg":"HS256"}')}.${b64url(JSON.stringify(payload))}.sig`;
 
-/** Captures fetch calls and the promises handed to waitUntil. */
-function harness(opts: { key?: string; fetchFails?: boolean } = {}) {
+/** Captures PostHog sends, the usage-switch lookups (PostgREST) and the promises handed to waitUntil. */
+function harness(opts: { key?: string; fetchFails?: boolean; prefs?: () => Response } = {}) {
   const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const lookups: { url: string; headers: Record<string, string> }[] = [];
   const pending: Promise<unknown>[] = [];
+  const envVars: Record<string, string | undefined> = {
+    POSTHOG_SERVER_KEY: opts.key,
+    SUPABASE_URL: 'http://db.local',
+    SUPABASE_ANON_KEY: 'anon-key',
+  };
   const deps = {
-    env: { get: (k: string) => (k === 'POSTHOG_SERVER_KEY' ? opts.key : undefined) },
+    env: { get: (k: string) => envVars[k] },
     fetch: (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).includes('/rest/v1/')) {
+        lookups.push({ url: String(url), headers: init?.headers as Record<string, string> });
+        return Promise.resolve(opts.prefs ? opts.prefs() : Response.json([]));
+      }
       calls.push({ url: String(url), body: JSON.parse(init?.body as string) as Record<string, unknown> });
       return opts.fetchFails ? Promise.reject(new Error('down')) : Promise.resolve(new Response('{}'));
     },
@@ -19,7 +29,7 @@ function harness(opts: { key?: string; fetchFails?: boolean } = {}) {
       pending.push(p);
     },
   };
-  return { calls, deps, settle: () => Promise.all(pending) };
+  return { calls, lookups, deps, settle: () => Promise.all(pending) };
 }
 
 const request = (headers: Record<string, string> = {}) =>
@@ -162,4 +172,59 @@ Deno.test('withErrorReporting: anonymous never sends the user id and skips the p
     assertEquals((call.body.properties as Record<string, unknown>).$process_person_profile, false);
   }
   assert(!JSON.stringify(calls).includes(USER));
+});
+
+Deno.test("withErrorReporting: reads the caller's usage switch with their own token before sending", async () => {
+  const { calls, lookups, deps, settle } = harness({ key: 'phc_x' });
+  const token = jwt({ sub: USER });
+  await withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps)(request({ Authorization: `Bearer ${token}` }));
+  await settle();
+  assertEquals(lookups.length, 1);
+  assertEquals(lookups[0].url, 'http://db.local/rest/v1/privacy_prefs?select=share_usage&limit=1');
+  assertEquals(lookups[0].headers.Authorization, `Bearer ${token}`);
+  assertEquals(lookups[0].headers.apikey, 'anon-key');
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].body.distinct_id, USER);
+});
+
+Deno.test('withErrorReporting: a caller who switched usage statistics off is not reported', async () => {
+  const { calls, deps, settle } = harness({ key: 'phc_x', prefs: () => Response.json([{ share_usage: false }]) });
+  const auth = { Authorization: `Bearer ${jwt({ sub: USER })}`, 'x-posthog-session-id': 'sess-1' };
+  await withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps)(request(auth));
+  await withErrorReporting('fn:a', () => Promise.resolve(new Response('x', { status: 500 })), deps)(request(auth));
+  await settle();
+  assertEquals(calls.length, 0);
+});
+
+Deno.test('withErrorReporting: an unreadable switch sends the error without the person or session', async () => {
+  const { calls, deps, settle } = harness({ key: 'phc_x', prefs: () => new Response('{}', { status: 401 }) });
+  const auth = { Authorization: `Bearer ${jwt({ sub: USER })}`, 'x-posthog-session-id': 'sess-1' };
+  await withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps)(request(auth));
+  await settle();
+  assertEquals(calls.length, 1);
+  assertEquals(calls[0].body.distinct_id, 'server');
+  const props = calls[0].body.properties as Record<string, unknown>;
+  assertEquals(props.$session_id, undefined);
+  assertEquals(props.$process_person_profile, false);
+  assert(!JSON.stringify(calls).includes(USER));
+});
+
+Deno.test('withErrorReporting: no caller (or anonymous) means no lookup', async () => {
+  const { lookups, deps, settle } = harness({ key: 'phc_x' });
+  await withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps)(request());
+  await withErrorReporting('fn:a', () => Promise.reject(new Error('x')), { ...deps, anonymous: true })(
+    request({ Authorization: `Bearer ${jwt({ sub: USER })}` }),
+  );
+  await settle();
+  assertEquals(lookups.length, 0);
+});
+
+Deno.test('withErrorReporting: the same failure is sent at most once a minute (rate limit)', async () => {
+  const { calls, deps, settle } = harness({ key: 'phc_x' });
+  const wrapped = withErrorReporting('fn:a', () => Promise.reject(new Error('x')), deps);
+  for (let i = 0; i < 5; i++) assertEquals((await wrapped(request())).status, 500);
+  const failing = withErrorReporting('fn:b', () => Promise.resolve(new Response('x', { status: 502 })), deps);
+  for (let i = 0; i < 3; i++) await failing(request());
+  await settle();
+  assertEquals(calls.length, 2);
 });

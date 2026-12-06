@@ -22,7 +22,8 @@ import {
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
-import { Button, ButtonLink, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
+import { useRefreshWhenNotificationsRead } from '../notifications/use-coach-notifications';
+import { Button, buttonClassName, Chip, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery, type ChipTone } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { HomeData } from '@/lib/coach-home';
 import { homeClients, localDateOf } from '@/lib/daily-check';
@@ -30,6 +31,8 @@ import { useBrowserToday } from '@/lib/local-today';
 import { useRememberUrl } from '@/lib/history-back';
 import { useUrlChoice } from '@/lib/url-state';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { NAV_ICONS } from '../nav-icons';
+import { assignChoices } from './assign-choices';
 import { initials } from './avatar';
 import { INVITE_CLOSED_EVENT } from './invite-dialog';
 import { LOW_COMPLETION_PERCENT, lastWorkoutText, planLines, statusText } from './directory-copy';
@@ -80,7 +83,7 @@ const SORT_LABEL: Record<DirectorySort, string> = {
 };
 const SORTS = Object.keys(SORT_LABEL) as DirectorySort[];
 const STATUS_CLASS: Record<DirectoryRow['status']['kind'], string | undefined> = {
-  training: styles.statusAlert,
+  training: styles.statusLive,
   missed: styles.statusAlert,
   plan_ending: styles.statusWarn,
   nothing_planned: styles.statusMuted,
@@ -126,13 +129,19 @@ const Dash = () => (
 /** The wide list's columns (a table with headers from about 720 px of list width; the meta line says it below that). */
 const COLUMNS = ['Client', 'Status', 'Last workout', '4 weeks', 'Plan'];
 
-function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null }) {
+function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null, paused = false, newValue = false }: { id: string; name: string; row: DirectoryRow | null; today: IsoDate | null; lookbackDays: number; avatarUrl?: string | null; paused?: boolean; newValue?: boolean }) {
   const plan = row && today ? planLines(row.plan, today) : null;
   const pct = row?.fourWeeks.percent ?? null;
-  const chip = row && today ? directoryChip(row) : null;
+  // A paused client (over the plan's limit, billing step 4) shows "Paused" instead, and no Assign: their training can't
+  // be changed until they are active again.
+  const chip = row && today && !paused ? directoryChip(row) : null;
   const last = row && today ? lastWorkoutText(row, today, lookbackDays) : null;
   const router = useRouter();
-  const chipEl = chip ? (
+  const chipEl = paused ? (
+    <Chip tone="warning" className={styles.rowChip} phSafe>
+      Paused
+    </Chip>
+  ) : chip ? (
     <Chip tone={CHIP_VIEW[chip.kind].tone} className={styles.rowChip}>
       {CHIP_VIEW[chip.kind].text(chip)}
     </Chip>
@@ -140,7 +149,19 @@ function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null }: { i
   return (
     <ListRow
       href={`/clients/${id}`}
-      title={name || 'Client'}
+      title={
+        newValue ? (
+          <>
+            <span className={styles.newValueName}>{name || 'Client'}</span>
+            {/* A value logged in the app the coach hasn't looked at yet (it goes once they open the client's Metrics). */}
+            <Chip tone="info" className={styles.newValue} data-new-value="" phSafe>
+              New value
+            </Chip>
+          </>
+        ) : (
+          name || 'Client'
+        )
+      }
       leading={<Avatar name={name} url={avatarUrl} />}
       itemProps={{ 'data-client-id': id }}
       className={styles.clientRow}
@@ -196,24 +217,25 @@ function ClientRow({ name, row, today, lookbackDays, id, avatarUrl = null }: { i
           'Nothing planned'
         ) : null,
       ]}
-      // The same end on every row, so the columns line up: Assign where nothing is planned, else an empty slot.
+      // The same end on every row, so the columns line up: Assign where nothing is planned, else an empty slot. Assign
+      // asks "Program or Workout?" in a short menu (a sheet on a phone); each choice opens its pop-up on Training.
       action={
         chip?.kind === 'nothing_planned' ? (
-          <ButtonLink href={`/clients/${id}/training?add=program`} variant="quiet" size="compact" className={styles.rowAction} aria-label={`Assign a program to ${name}`}>
-            Assign
-          </ButtonLink>
+          <MoreMenu
+            label={`Assign to ${name}`}
+            title={`Assign to ${name}`}
+            sheetOnPhone
+            trigger={{ text: 'Assign', className: cx(buttonClassName('quiet', 'compact'), styles.rowAction) }}
+            items={assignChoices(id).map((c) => ({
+              label: c.label,
+              hint: c.hint,
+              icon: c.kind === 'program' ? NAV_ICONS.programs : NAV_ICONS.workouts,
+              onSelect: () => router.push(c.href),
+            }))}
+          />
         ) : (
           <span aria-hidden="true" className={styles.rowActionSlot} />
         )
-      }
-      // Nothing planned: a single workout is the other way to start, in ⋯ (one visible action per row, UI rules §7.3).
-      more={
-        chip?.kind === 'nothing_planned' ? (
-          <MoreMenu
-            label={`More for ${name}`}
-            items={[{ label: 'Add a workout', onSelect: () => router.push(`/clients/${id}/training?add=workout`) }]}
-          />
-        ) : undefined
       }
     />
   );
@@ -299,6 +321,8 @@ export function ClientDirectory({
   initialQuery = '',
   planOptions,
   avatarUrls = {},
+  pausedIds = [],
+  newValueIds = [],
 }: {
   data: HomeData;
   invites: DirectoryInvite[];
@@ -308,7 +332,15 @@ export function ClientDirectory({
   planOptions: PlanOptions;
   /** Signed thumbnail links to clients' own photos, by client id (no entry: initials). */
   avatarUrls?: Readonly<Record<string, string>>;
+  /** Clients paused because the coach is over their plan's limit (billing step 4; empty while billing is off). */
+  pausedIds?: readonly string[];
+  /** Clients with an unread notification (a value they logged that the coach hasn't seen): "New value" under the name. */
+  newValueIds?: readonly string[];
 }) {
+  const paused = new Set(pausedIds);
+  const newValues = new Set(newValueIds);
+  // "Mark all read" in the bell (or a line opened) clears the marks at once, not after a reload.
+  useRefreshWhenNotificationsRead(newValueIds.length > 0);
   const today = useBrowserToday();
   const { query: typed, setQuery, debounced: query } = useSearchQuery({ initial: initialQuery, urlParam: 'q' });
   // Filter and sort are kept in the address (?filter=&sort=), so Back from a client, a reload or a shared link keeps them.
@@ -481,7 +513,7 @@ export function ClientDirectory({
       {shownClients.length > 0 ? (
         <RowList aria-label="Clients" columns={COLUMNS} className={styles.clientList}>
           {shownClients.map((c) => (
-            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} />
+            <ClientRow key={c.id} id={c.id} name={c.name} row={c.row} today={today} lookbackDays={lookbackDays} avatarUrl={avatarUrls[c.id] ?? null} paused={paused.has(c.id)} newValue={newValues.has(c.id)} />
           ))}
         </RowList>
       ) : null}

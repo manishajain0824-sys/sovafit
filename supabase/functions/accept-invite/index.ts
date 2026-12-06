@@ -1,8 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AcceptInviteRequest, type AcceptInviteResponse } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey } from '../_shared/keys.ts';
 
 // Join from the invite link (docs/superpowers/specs/2026-11-05-invite-join-design.md).
+// verify_jwt is off (supabase/config.toml): callers are signed out and, with a publishable key, send no JWT at all.
 // The raw invite token is the proof: it was emailed to the invited address, so holding it proves the
 // client owns that inbox, and the account can be created already confirmed (no second email).
 // The app then signs in with the email and password itself; no session is minted here.
@@ -140,7 +142,7 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:accept-invite',
       createHandler({
-        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, secretKey(env), {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
       }),

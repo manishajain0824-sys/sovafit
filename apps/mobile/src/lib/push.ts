@@ -6,20 +6,37 @@ import * as Application from 'expo-application';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { deviceSecret } from './device-secret';
+import { track } from './analytics/client';
+import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 import { pushDataOf } from './push-logic';
 import { supabase } from './supabase';
 import { parseBuild } from './update-gate';
 
 export type PushPermission = 'granted' | 'denied' | 'undetermined';
 
-const warn = (what: string) => (e: unknown) =>
+const warn = (what: string) => (e: unknown) => {
   console.warn(`[push] ${what}: ${e instanceof Error ? e.message : String(e)}`);
+  // No signal is not a bug.
+  if (!isNetworkFailure(e)) reportError('push', e, { step: what });
+};
+
+/** push_status goes out once per app session (registration health by build). */
+let statusSent = false;
+function pushStatus(permission: PushPermission | 'unknown', registered: boolean): void {
+  if (statusSent) return;
+  statusSent = true;
+  track('push_status', { permission, registered, build: parseBuild(Application.nativeBuildVersion) ?? 0 });
+}
 
 /** The token registered in this app session, so Sign out can remove it without asking iOS again. */
 let currentToken: string | null = null;
 
 function toPermission(p: Notifications.NotificationPermissionsStatus): PushPermission {
   if (p.granted) return 'granted';
+  // Android 13+ reports 'denied' before the app has ever asked; canAskAgain says the system prompt can still show
+  // (the Android emulator check, 1 Dec 2026: Profile said "Turn on in Settings" on a fresh install). iOS unchanged.
+  if (Platform.OS === 'android' && p.canAskAgain) return 'undetermined';
   return p.status === Notifications.PermissionStatus.UNDETERMINED ? 'undetermined' : 'denied';
 }
 
@@ -35,6 +52,11 @@ export async function osPermission(): Promise<PushPermission> {
 /** Asks iOS (alerts, sounds and the app-icon badge). iOS shows its alert once; later calls just answer. */
 export async function requestPushPermission(): Promise<boolean> {
   try {
+    // Android 13+ shows its prompt only once the app has a notification channel (Expo docs); none existed yet, so
+    // "Turn on" did nothing on the Android emulator (1 Dec 2026). Named channels per kind come with FCM push.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', { name: 'Sovafit', importance: Notifications.AndroidImportance.DEFAULT });
+    }
     const asked = await Notifications.requestPermissionsAsync({
       ios: { allowAlert: true, allowSound: true, allowBadge: true },
     });
@@ -68,20 +90,25 @@ async function register(token: string): Promise<void> {
     // The build number (CFBundleVersion), so the admin Overview can count people on a build below the minimum.
     ...(build !== null ? { p_app_build: build } : {}),
   });
-  if (error) throw new Error(registerErrorMessage(error, secret !== null));
+  // The code travels with the error: error tracking sends it (never the message, which can quote a row value).
+  if (error) throw Object.assign(new Error(registerErrorMessage(error, secret !== null)), { code: error.code });
   currentToken = clean;
 }
 
 /** Registers this iPhone for the signed-in user (moving the token from an earlier account on this phone). Only when allowed. */
 export async function registerDevice(): Promise<void> {
   if (Platform.OS !== 'ios') return;
+  let permission: PushPermission | undefined;
   try {
-    if ((await osPermission()) !== 'granted') return;
+    permission = await osPermission();
+    if (permission !== 'granted') return pushStatus(permission, false);
     // On iOS the device token is a hex string (typed any by expo-notifications).
     const data: unknown = (await Notifications.getDevicePushTokenAsync()).data;
     if (typeof data === 'string' && data) await register(data);
+    pushStatus(permission, currentToken !== null);
   } catch (e) {
     warn('register')(e);
+    pushStatus(permission ?? 'unknown', false);
   }
 }
 

@@ -1,0 +1,43 @@
+# Dependabot version updates (security updates are switched on in Settings -> Advanced Security).
+# Weekly, with a 7-day cooldown that matches pnpm's minimumReleaseAge in pnpm-workspace.yaml: a release is only
+# proposed once it has been public for a week, which is when most malicious versions have been caught and pulled.
+version: 2
+updates:
+  # The whole pnpm workspace (one lockfile at the root).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    ignore:
+      # Majors are planned by hand (they can change app behaviour or the iPhone build).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # OpenNext 1.20.18 crashed the live Worker on any request with a cookie (29 Nov 2026). Upgrade only by hand,
+      # after a local `wrangler dev` cookie test (apps/web/scripts/check-worker-cookies.mjs).
+      - dependency-name: '@opennextjs/*'
+    groups:
+      # One PR a week for all minor and patch bumps; majors come one PR each.
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # SHA-pinned actions in .github/workflows (Dependabot keeps the pin and updates the version comment).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: chore
+      include: scope

@@ -7,6 +7,7 @@ import { adminErrorMessage, GENERIC_ERROR, UUID, type ActionResult } from '@/lib
 import { fromJson, type ClientDetail } from '@/lib/admin-data';
 import { sendInviteAsAdmin } from '@/lib/send-invite';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 
 async function loadClient(userId: string) {
   const supabase = await createServerSupabase();
@@ -23,7 +24,7 @@ export async function sendPasswordReset(userId: string): Promise<ActionResult> {
   const logged = await supabase.rpc('admin_log_action', { p_action: 'password_reset', p_target: userId, p_details: {} });
   if (logged.error) return { ok: false, error: adminErrorMessage(logged.error) };
   // A throwaway client with no session, so the request is the plain public one and the admin's cookies stay as they are.
-  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, supabasePublicKey(), {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
   });
   const reset = await anon.auth.resetPasswordForEmail(client.email);

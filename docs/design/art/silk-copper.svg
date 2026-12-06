@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" width="800" height="520" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sk-base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2B160C"/><stop offset=".5" stop-color="#7A4226"/><stop offset="1" stop-color="#2E180D"/>
+    </linearGradient>
+    <linearGradient id="sk-fold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#EDB894" stop-opacity=".95"/><stop offset=".4" stop-color="#C07A52" stop-opacity=".6"/><stop offset="1" stop-color="#3A1E10" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sk-fold2" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#D9976C" stop-opacity=".8"/><stop offset=".55" stop-color="#8E5030" stop-opacity=".45"/><stop offset="1" stop-color="#2B160C" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="sk-soft" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="sk-fold-blur" x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+  <rect width="400" height="260" fill="url(#sk-base)"/>
+  <g filter="url(#sk-soft)">
+    <path d="M-30 40 C50 -5 120 85 210 35 S350 -25 430 10 L430 95 C340 55 280 128 195 98 S60 62 -30 118 Z" fill="url(#sk-fold)"/>
+    <path d="M-30 140 C70 95 150 180 245 128 S365 72 430 112 L430 190 C330 152 265 214 185 194 S45 160 -30 210 Z" fill="url(#sk-fold2)"/>
+    <path d="M-30 82 C65 44 128 128 212 80 S350 24 430 60" fill="none" stroke="#1A0C05" stroke-width="26" opacity=".6"/>
+    <path d="M-30 178 C80 138 150 218 250 168 S370 118 430 148" fill="none" stroke="#1A0C05" stroke-width="30" opacity=".5"/>
+  </g>
+  <g filter="url(#sk-fold-blur)" fill="none" stroke-linecap="round">
+    <path d="M60 46 C120 30 160 70 215 50 S330 6 410 18" stroke="#F2C6A4" stroke-width="12" opacity=".35"/>
+    <path d="M140 142 C185 124 220 160 265 140 S350 104 420 114" stroke="#E7B08A" stroke-width="10" opacity=".25"/>
+  </g>
+</svg>

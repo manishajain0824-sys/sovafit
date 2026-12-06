@@ -20,11 +20,17 @@ env:
 - assertVisible:
     id: settings-workspace
     text: 'client@demo.local · coached by .+'
-- assertVisible: 'Units'
+- assertVisible: 'Weight'
 - assertVisible:
     id: units-kg
 - assertVisible:
     id: units-lb
+# Distance is its own choice (km / mi), separate from kg / lb.
+- assertVisible: 'Distance'
+- assertVisible:
+    id: distance-km
+- assertVisible:
+    id: distance-mi
 - assertNotVisible:
     id: settings-delete-account
 - takeScreenshot: settings-top

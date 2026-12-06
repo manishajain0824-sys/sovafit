@@ -2,8 +2,9 @@
 
 import { ParentBackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
+import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
-import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type Units } from '@caltracker/shared';
+import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type UnitsLike } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { SessionLogger } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session-logger';
 import sessionStyles from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session.module.css';
@@ -21,7 +22,7 @@ const SWIPE_MIN_PX = 60;
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable="true"]') !== null;
 
-function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pane: SessionPane; units: Units; coachId: string; workspaceId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
+function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pane: SessionPane; units: UnitsLike; coachId: string; workspaceId: string; onProgress: (logId: string, done: number, total: SetRange) => void }) {
   const report = useCallback((done: number, total: SetRange) => onProgress(pane.logId, done, total), [onProgress, pane.logId]);
   return (
     <div className={sessionStyles.wide}>
@@ -68,12 +69,14 @@ export function TrainingNowHost({
   inProgressIds: string[];
   activeLogId: string;
   workspaceId: string;
-  units: Units;
+  units: UnitsLike;
   renderedAt: number;
   /** The signed-in coach (whose copies of a session this device keeps). */
   coachId: string;
 }) {
   const router = useRouter();
+  const refresh = usePageRefresh();
+  const afterAction = useAfterAction();
   const [active, setActive] = useState(activeLogId);
   // Screens are mounted the first time someone is opened and then kept (hidden) while you look at someone else.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([activeLogId]));
@@ -99,8 +102,11 @@ export function TrainingNowHost({
     // The workout on screen finished (or was discarded): open its log, as the single-log page does.
     // (A session the coach finishes here opens its own log.)
     const gone = lastShown.current;
-    if (gone?.kind === 'watch') router.replace(`/clients/${gone.clientId}/logs/${gone.logId}`);
-  }, [current, router]);
+    if (gone?.kind !== 'watch') return;
+    // Often the address already open (only ?with= drops): a shell page reads its data again (afterAction).
+    router.replace(`/clients/${gone.clientId}/logs/${gone.logId}`);
+    void afterAction();
+  }, [current, router, afterAction]);
 
   const switchTo = useCallback((logId: string) => {
     setActive(logId);
@@ -152,7 +158,7 @@ export function TrainingNowHost({
       if (document.visibilityState !== 'visible') return;
       const { data, error } = await supabase.from('workout_logs').select('id').eq('workspace_id', workspaceId).eq('status', 'in_progress');
       if (stopped || error) return;
-      if (data.map((r) => r.id).sort().join(',') !== known) router.refresh();
+      if (data.map((r) => r.id).sort().join(',') !== known) refresh();
     }
     const onVisible = () => void check();
     const timer = setInterval(onVisible, POLL_MS);
@@ -162,7 +168,7 @@ export function TrainingNowHost({
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [known, workspaceId, router]);
+  }, [known, workspaceId, refresh]);
 
   const live: LiveSource[] = panes
     .filter((p) => p.kind === 'watch')

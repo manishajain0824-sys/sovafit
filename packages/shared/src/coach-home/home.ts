@@ -16,7 +16,21 @@ export type HomeLog = {
   /** Who is logging it (workout_logs.logged_by); left out when the caller doesn't track it. */
   loggedBy?: string | null;
 };
-export type HomeWorkout = { id: string; clientId: string; name: string; scheduledOn: IsoDate; logs: HomeLog[] };
+/**
+ * A planned workout the client swapped for another (Swap today's workout). `logId`: the completed log done instead of
+ * it (workout_logs.replaces_workout_id), or null while the swap is chosen but not done yet (planned_swaps). `name`: the
+ * workout done or chosen. `own`: "Build my own" (only ever done: it starts at once).
+ */
+export type HomeSwap = { name: string; logId: string | null; own?: boolean };
+export type HomeWorkout = {
+  id: string;
+  clientId: string;
+  name: string;
+  scheduledOn: IsoDate;
+  logs: HomeLog[];
+  /** Left out (or null) when the client didn't swap it. */
+  swap?: HomeSwap | null;
+};
 export type HomeClient = {
   id: string;
   firstName: string;
@@ -52,6 +66,76 @@ export function workoutStatus(w: HomeWorkout): WorkoutStatus {
   return { kind: 'not_started' };
 }
 
+/**
+ * The workout's swap, when it decides what the coach sees: the planned workout's own log (done or in progress) wins,
+ * so a swap kept after that (planned_swaps rows stay) shows nothing. Null when there is none.
+ */
+export function workoutSwap(w: HomeWorkout): HomeSwap | null {
+  return w.swap && workoutStatus(w).kind === 'not_started' ? w.swap : null;
+}
+
+/** A completed log done instead of a planned workout (workout_logs.replaces_workout_id; `own`: swap_kind 'own'). */
+export type DoneSwapLog = { logId: string; replacesWorkoutId: string; name: string; own: boolean; finishedAt: string };
+/** A swap the client chose but hasn't done (a planned_swaps row: the planned workout and the chosen workout's name). */
+export type ChosenSwap = { workoutId: string; name: string };
+
+/**
+ * Each swapped planned workout's swap, by planned workout id: the newest completed log done instead of it, else the
+ * swap chosen but not done yet. (A chosen swap stays stored after it is done, so the done log must win.)
+ */
+export function plannedWorkoutSwaps(done: readonly DoneSwapLog[], chosen: readonly ChosenSwap[]): Map<string, HomeSwap> {
+  const out = new Map<string, HomeSwap>();
+  const newest = new Map<string, DoneSwapLog>();
+  for (const l of done) {
+    const seen = newest.get(l.replacesWorkoutId);
+    if (!seen || Date.parse(l.finishedAt) > Date.parse(seen.finishedAt)) newest.set(l.replacesWorkoutId, l);
+  }
+  for (const c of chosen) out.set(c.workoutId, { name: c.name, logId: null });
+  for (const [id, l] of newest) out.set(id, { name: l.name, logId: l.logId, ...(l.own ? { own: true } : {}) });
+  return out;
+}
+
+/** A finished workout_logs row with its swap columns (null on every log that isn't a swap), as doneSwapLogs reads it. */
+export type SwapLogRow = { id: string; name: string; finished_at: string | null; replaces_workout_id: string | null; swap_kind: string | null };
+
+/** The completed logs among `rows` done instead of a planned workout, for plannedWorkoutSwaps and withDoneSwaps. */
+export function doneSwapLogs(rows: readonly SwapLogRow[]): DoneSwapLog[] {
+  return rows.flatMap((l) =>
+    l.replaces_workout_id && l.finished_at && (l.swap_kind === 'past' || l.swap_kind === 'own')
+      ? [{ logId: l.id, replacesWorkoutId: l.replaces_workout_id, name: l.name, own: l.swap_kind === 'own', finishedAt: l.finished_at }]
+      : [],
+  );
+}
+
+/**
+ * The planned workouts with the swap done instead of each attached (`swap`), so they count as done (isDealtWith).
+ * Only done swaps: a swap chosen but not done never counts. Returns new objects; the input is left as it was.
+ */
+export function withDoneSwaps<T extends HomeWorkout>(workouts: readonly T[], done: readonly DoneSwapLog[]): T[] {
+  const swaps = plannedWorkoutSwaps(done, []);
+  return workouts.map((w) => {
+    const swap = swaps.get(w.id);
+    return swap ? { ...w, swap } : w;
+  });
+}
+
+/**
+ * The done swap logs standing in for one of these planned workouts: they count as that workout done, so they are
+ * never also counted as a workout the client added (a swap whose planned workout isn't loaded stays an added one).
+ */
+export function swapLogIdsOnPlan(workouts: readonly { id: string }[], done: readonly DoneSwapLog[]): Set<string> {
+  const ids = new Set(workouts.map((w) => w.id));
+  return new Set(done.filter((l) => ids.has(l.replacesWorkoutId)).map((l) => l.logId));
+}
+
+/**
+ * Done, or swapped for a workout the client did: the client trained either way, so it is never Missed and it counts
+ * as a completed workout in every completion figure (this week, 4 weeks, tracked, Consistency).
+ */
+export function isDealtWith(w: HomeWorkout): boolean {
+  return workoutStatus(w).kind === 'done' || Boolean(workoutSwap(w)?.logId);
+}
+
 export function todayRows(workouts: HomeWorkout[], clients: HomeClient[], today: IsoDate): TodayRow[] {
   const byId = new Map(clients.map((c) => [c.id, c]));
   const rows: TodayRow[] = [];
@@ -74,7 +158,7 @@ export function weekProgress(workouts: HomeWorkout[], today: IsoDate): { done: n
   for (const w of workouts) {
     if (w.scheduledOn < start || w.scheduledOn > end) continue;
     planned += 1;
-    if (workoutStatus(w).kind === 'done') done += 1;
+    if (isDealtWith(w)) done += 1;
   }
   return { done, planned };
 }

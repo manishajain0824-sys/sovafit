@@ -1,0 +1,25 @@
+{
+  "cli": {
+    "version": ">= 27.11.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "production": {
+      "channel": "production",
+      "distribution": "store",
+      "env": {
+        "SOVAFIT_RELEASE_TARGET": "production"
+      }
+    },
+    "staging": {
+      "channel": "staging",
+      "distribution": "internal",
+      "env": {
+        "SOVAFIT_RELEASE_TARGET": "staging"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { codeForMessage, isPlausibleToday, localToday, programStartError, scheduleDateError } from '@caltracker/shared';
 import type { Database, ErrorCode, IsoDate } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 
 // Server-only helpers behind every "put this on a client's calendar" action: the calendar's own dialogs and the
 // library's Assign to several clients. Each call is one database function (schedule_workout or assign_program),
@@ -37,7 +37,7 @@ export async function scheduleOne(
   if (error) {
     if (error.code === '42501') return fail('client_not_current', 'action:assign.scheduleOne');
     if (error.code === '23505') return fail('schedule_conflict', 'action:assign.scheduleOne');
-    return fail('schedule_save_failed', 'action:assign.scheduleOne');
+    return failFor(error, 'schedule_save_failed', 'action:assign.scheduleOne');
   }
   return { ok: true };
 }
@@ -58,7 +58,7 @@ export async function assignOne(
   if (error) {
     if (error.code === '42501') return fail('client_not_current', 'action:assign.assignOne');
     if (error.code === '23505') return fail('assign_conflict', 'action:assign.assignOne');
-    return fail('assign_save_failed', 'action:assign.assignOne');
+    return failFor(error, 'assign_save_failed', 'action:assign.assignOne');
   }
   const { count, error: countError } = await supabase
     .from('workouts')
@@ -86,7 +86,7 @@ export async function copyOne(
   if (error) {
     if (error.code === '42501') return fail('copy_not_client', 'action:assign.copyOne');
     if (error.code === '23505') return fail('copy_conflict', 'action:assign.copyOne');
-    return fail('copy_save_failed', 'action:assign.copyOne');
+    return failFor(error, 'copy_save_failed', 'action:assign.copyOne');
   }
   return { ok: true };
 }

@@ -1,4 +1,4 @@
-import { StyleSheet, Text, useWindowDimensions, type ColorValue } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, type ColorValue, type StyleProp, type TextStyle } from 'react-native';
 import { typeScale } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
@@ -12,9 +12,9 @@ export function useStacked(): boolean {
 }
 
 /** Small bold capitals over a card ("TODAY'S WORKOUT"), in the secondary text colour (TH2) or the one given (TD: copper). */
-export function Overline({ children, color }: { children: string; color?: ColorValue }) {
+export function Overline({ children, color, style }: { children: string; color?: ColorValue; style?: StyleProp<TextStyle> }) {
   return (
-    <Text style={[styles.overline, color !== undefined && { color }]} accessibilityRole="header">
+    <Text style={[styles.overline, color !== undefined && { color }, style]} accessibilityRole="header">
       {children}
     </Text>
   );

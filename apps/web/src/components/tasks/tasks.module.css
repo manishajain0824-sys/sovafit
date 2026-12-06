@@ -17,18 +17,54 @@
   padding-block: var(--ct-space-2-5);
   border-top: 1px solid var(--ct-divider);
 }
+/* The tick is a 44px tap target; the 22px circle inside it sits where the old one did (negative margins). */
 .tick {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  margin: calc((22px - var(--ct-tap-min)) / 2 + 1px) calc((22px - var(--ct-tap-min)) / 2);
+}
+.tickButton {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tickButton:disabled { cursor: default; opacity: 0.5; }
+.tickButton[aria-busy='true'] { cursor: progress; }
+.tickButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
+.tickCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
   height: 22px;
-  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px var(--ct-border-strong);
 }
+@media (hover: hover) { .tickButton:not(:disabled):hover .tickCircle:not(.tickDone) { box-shadow: inset 0 0 0 2px var(--ct-ink); } }
 .tickDone { background: var(--ct-success); color: var(--ct-on-success); box-shadow: none; }
+/* Touch feedback, no mouse needed: pressed, the circle shrinks a little on a tinted disc; while the save is in flight
+   (aria-busy) its ring turns green and gently pulses (held still, slightly faded, with reduced motion). */
+.tickButton:not(:disabled):active { background: var(--ct-surface); }
+.tickButton:not(:disabled):active .tickCircle { transform: scale(0.86); }
+.tickButton[aria-busy='true'] { background: var(--ct-surface); }
+.tickButton[aria-busy='true'] .tickCircle:not(.tickDone) { box-shadow: inset 0 0 0 3px var(--ct-success); }
+.tickButton[aria-busy='true'] .tickCircle { opacity: 0.7; }
+@media (prefers-reduced-motion: no-preference) {
+  .tickCircle { transition: transform 90ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out; }
+  .tickButton[aria-busy='true'] .tickCircle { animation: tick-saving 900ms ease-in-out infinite alternate; }
+}
+@keyframes tick-saving { from { opacity: 1; } to { opacity: 0.45; } }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .title { font-weight: 800; overflow-wrap: anywhere; }
 .rowDone .title { color: var(--ct-ink-muted); }
@@ -157,6 +193,6 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.chip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.chip[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 .chip:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .deleteButton { color: var(--ct-error); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-error); }

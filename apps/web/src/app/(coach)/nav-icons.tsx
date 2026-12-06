@@ -39,6 +39,13 @@ export const NAV_ICONS = {
       <path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H19M9 8.5h6" />
     </Icon>
   ),
+  // A calculator: Library > Calculators (body fat, VO2 max).
+  calculators: (
+    <Icon>
+      <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+      <path d="M8.5 6h7v3.5h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />
+    </Icon>
+  ),
   meals: (
     <Icon>
       <path d="M3.5 12h17a8.5 8.5 0 0 1-17 0Z" />

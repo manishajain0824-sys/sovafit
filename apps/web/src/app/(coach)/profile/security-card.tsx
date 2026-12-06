@@ -4,9 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Card, ErrorText, TextField, type AdaptiveDialogHandle } from '@/components/ui';
-import { createRecoveryCodes } from '@/app/security/actions';
+import { checkFreshProof, createRecoveryCodes, stepUpCode } from '@/app/security/actions';
 import { AuthenticatorEnrol } from '@/app/security/authenticator-enrol';
-import { addPasskey, stepUpWithCode } from '@/app/security/passkey-client';
+import { addPasskey } from '@/app/security/passkey-client';
+import { createBrowserSupabase } from '@/lib/supabase/client';
 import { RecoveryCodesPanel } from '@/app/security/recovery-codes-panel';
 import { removePasskey, signOutEverywhere, turnOffAuthenticator, type SecurityOutcome } from './security-actions';
 import styles from './security-card.module.css';
@@ -25,7 +26,9 @@ type Dialog =
   | { kind: 'authOff' }
   | { kind: 'codes' }
   | { kind: 'everywhere' }
-  | { kind: 'stepUp' };
+  | { kind: 'stepUp' }
+  /** Changing methods needs a fresh check (a code or passkey in the last 10 minutes); then `after` runs. */
+  | { kind: 'fresh'; after: () => void };
 
 const PhoneIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -49,13 +52,29 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
   const [adding, setAdding] = useState(false);
   const headingId = useId();
 
+  /** Runs `go` now if this session was freshly checked, else after the code (or passkey) step. */
+  async function withFresh(go: () => void) {
+    setError(null);
+    const r = await checkFreshProof().catch((): SecurityOutcome => ({ ok: false, code: 'server_error' }));
+    if (r.ok) go();
+    else if (r.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: go });
+    else setError(r.code);
+  }
+
   async function add() {
     setAdding(true);
     setError(null);
     try {
+      const fresh = await checkFreshProof();
+      if (!fresh.ok) {
+        if (fresh.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: () => void add() });
+        else setError(fresh.code);
+        return;
+      }
       const r = await addPasskey();
       if (r.ok) router.refresh();
       else if (r.needsCode) setDialog({ kind: 'stepUp' });
+      else if (r.code === 'two_step_fresh_needed') setDialog({ kind: 'fresh', after: () => void add() });
       else if (!r.cancelled) setError(r.code);
     } catch {
       setError('server_error');
@@ -114,7 +133,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           className={styles.switch}
           disabled={data.authenticator && data.passkeys.length === 0}
           title={data.authenticator && data.passkeys.length === 0 ? 'Add a passkey first: one way to sign in must stay' : undefined}
-          onClick={() => setDialog({ kind: data.authenticator ? 'authOff' : 'authOn' })}
+          onClick={() => (data.authenticator ? setDialog({ kind: 'authOff' }) : void withFresh(() => setDialog({ kind: 'authOn' })))}
         >
           <span className={styles.knob} />
         </button>
@@ -125,7 +144,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           <span className={styles.name}>Recovery codes</span>
           <span className={styles.sub}>{data.codesLeft} of 10 left</span>
         </span>
-        <Button variant="secondary" size="compact" onClick={() => setDialog({ kind: 'codes' })}>New codes</Button>
+        <Button variant="secondary" size="compact" onClick={() => void withFresh(() => setDialog({ kind: 'codes' }))}>New codes</Button>
       </div>
 
       <div className={`${styles.row} ${styles.rowWrap}`}>
@@ -143,6 +162,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           body="This passkey stops working for Sovafit. You can add it again later."
           confirmLabel="Remove"
           onConfirm={() => removePasskey(dialog.id)}
+          onFreshNeeded={() => setDialog({ kind: 'fresh', after: () => setDialog(dialog) })}
           onClose={close}
           onDone={() => router.refresh()}
         />
@@ -154,6 +174,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           body="You'll sign in with your passkey instead. Codes from the app stop working."
           confirmLabel="Turn off"
           onConfirm={turnOffAuthenticator}
+          onFreshNeeded={() => setDialog({ kind: 'fresh', after: () => setDialog(dialog) })}
           onClose={close}
           onDone={() => router.refresh()}
         />
@@ -174,14 +195,25 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
       ) : null}
       {dialog?.kind === 'authOn' ? <AuthenticatorOn onClose={close} onDone={() => router.refresh()} /> : null}
       {dialog?.kind === 'codes' ? <NewCodes email={data.email} onClose={close} onDone={() => router.refresh()} /> : null}
-      {dialog?.kind === 'stepUp' ? <StepUp onClose={close} onDone={() => void add()} /> : null}
+      {dialog?.kind === 'stepUp' ? <StepUp reason="To add a passkey, enter the 6-digit code from your authenticator app." onClose={close} onDone={() => void add()} /> : null}
+      {dialog?.kind === 'fresh' && data.authenticator ? (
+        <StepUp
+          reason="To change how you sign in, first enter the 6-digit code from your authenticator app."
+          onClose={close}
+          onDone={() => {
+            setDialog(null);
+            dialog.after();
+          }}
+        />
+      ) : null}
+      {dialog?.kind === 'fresh' && !data.authenticator ? <FreshPasskey onClose={close} /> : null}
     </Card>
   );
 }
 
-function Confirm({ historyId, title, body, confirmLabel, onConfirm, onClose, onDone }: {
+function Confirm({ historyId, title, body, confirmLabel, onConfirm, onFreshNeeded, onClose, onDone }: {
   historyId: string; title: string; body: string; confirmLabel: string;
-  onConfirm: () => Promise<SecurityOutcome>; onClose: () => void; onDone: () => void;
+  onConfirm: () => Promise<SecurityOutcome>; onFreshNeeded?: () => void; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const bodyId = useId();
@@ -207,6 +239,10 @@ function Confirm({ historyId, title, body, confirmLabel, onConfirm, onClose, onD
             onClick={() => start(async () => {
               setError(null);
               const r = await onConfirm();
+              if (!r.ok && r.code === 'two_step_fresh_needed' && onFreshNeeded) {
+                await ref.current?.close();
+                return onFreshNeeded();
+              }
               if (!r.ok) return setError(r.code);
               await ref.current?.close();
               onDone();
@@ -285,8 +321,11 @@ function NewCodes({ email, onClose, onDone }: { email: string; onClose: () => vo
   );
 }
 
-/** Supabase wants the 6-digit code before a passkey is added while the authenticator app is on. */
-function StepUp({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/**
+ * The 6-digit code: before a passkey is added while the authenticator app is on (Supabase wants AAL2), and before a
+ * sign-in method is removed. Checked on the server, with the code step's lock-out.
+ */
+function StepUp({ reason, onClose, onDone }: { reason: string; onClose: () => void; onDone: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -295,16 +334,19 @@ function StepUp({ onClose, onDone }: { onClose: () => void; onDone: () => void }
     e.preventDefault();
     setPending(true);
     setError(null);
-    const ok = await stepUpWithCode(code).catch(() => false);
+    const r = await stepUpCode({ code }).catch((): SecurityOutcome => ({ ok: false, code: 'server_error' }));
     setPending(false);
-    if (!ok) return setError('two_step_code_wrong');
+    if (!r.ok) {
+      setCode('');
+      return setError(r.code);
+    }
     await ref.current?.close();
     onDone();
   }
   return (
     <AdaptiveDialog ref={ref} historyId="passkey-code" title="Enter your code" titleSafe busy={pending} onClose={onClose}>
       <form className={styles.dialogForm} onSubmit={(e) => void submit(e)}>
-        <p className={styles.dialogBody}>To add a passkey, enter the 6-digit code from your authenticator app.</p>
+        <p className={styles.dialogBody}>{reason}</p>
         <TextField
           label="6-digit code"
           inputMode="numeric"
@@ -317,6 +359,34 @@ function StepUp({ onClose, onDone }: { onClose: () => void; onDone: () => void }
         {error ? <ErrorText code={error} /> : null}
         <Button type="submit" pending={pending}>Continue</Button>
       </form>
+    </AdaptiveDialog>
+  );
+}
+
+/**
+ * A passkey-only coach proves it's them again before removing a passkey: a new passkey sign-in, then the usual method
+ * check, back to Profile.
+ */
+function FreshPasskey({ onClose }: { onClose: () => void }) {
+  const [error, setError] = useState<ErrorCode | null>(null);
+  const [pending, setPending] = useState(false);
+  async function go() {
+    setPending(true);
+    setError(null);
+    const { error: err } = await createBrowserSupabase().auth.signInWithPasskey().catch(() => ({ error: new Error('passkey') }));
+    if (err) {
+      setPending(false);
+      return setError('sign_in_passkey_failed');
+    }
+    window.location.assign('/security/check?next=%2Fprofile');
+  }
+  return (
+    <AdaptiveDialog historyId="fresh-passkey" title="Confirm it's you" titleSafe busy={pending} onClose={onClose}>
+      <div className={styles.dialogForm}>
+        <p className={styles.dialogBody}>To change how you sign in, first use your passkey again. Then try once more.</p>
+        {error ? <ErrorText code={error} /> : null}
+        <Button onClick={() => void go()} pending={pending}>{pending ? 'Waiting for passkey…' : 'Use your passkey'}</Button>
+      </div>
     </AdaptiveDialog>
   );
 }

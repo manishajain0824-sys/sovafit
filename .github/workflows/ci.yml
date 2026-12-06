@@ -1,7 +1,7 @@
 name: CI
 
 # Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
-# 4 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
+# 8 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
 # public, so Actions minutes are free. Deploy staging waits for this workflow on main.
 on:
   pull_request:
@@ -9,15 +9,15 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to the same branch or PR cancels the run still in progress.
+# A newer push to the same PR cancels the PR run still in progress. Pushes to main never cancel or replace each
+# other: each main commit gets its own group (its sha), so every merge is tested (docs/runbooks/review-records.md).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# dorny/paths-filter reads the PR's changed files through the API.
+# Read-only by default; each job asks only for what it needs.
 permissions:
   contents: read
-  pull-requests: read
 
 # Jobs run on GitHub-hosted runners, side by side. Jobs that start Supabase first run scripts/ci-isolate-supabase.sh,
 # which moves the checkout to project "fitness-tracker-ci" on ports 545xx (web app on 3300). That only matters on a
@@ -37,6 +37,10 @@ jobs:
   # Decides which jobs this run needs. Anything shared (lockfile, root config, workflows) counts for every job.
   changes:
     runs-on: ubuntu-latest
+    # dorny/paths-filter reads the PR's changed files through the API.
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       db: ${{ github.event_name != 'pull_request' && steps.code.outputs.code != 'false' || steps.filter.outputs.db == 'true' }}
       # The full e2e suite (web shards + admin).
@@ -80,6 +84,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: code
@@ -96,9 +101,12 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # turbo --affected compares against the PR's base branch, so it needs the history.
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -131,6 +139,8 @@ jobs:
   db:
     needs: changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       RUN: ${{ needs.changes.outputs.db }}
     steps:
@@ -139,6 +149,8 @@ jobs:
         run: echo "This PR does not change supabase/, packages/shared, scripts/ or shared config, so the db tests are skipped."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.RUN == 'true'
+        with:
+          persist-credentials: false
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         if: env.RUN == 'true'
         with:
@@ -146,6 +158,13 @@ jobs:
       - name: Use the CI project id and ports (never the developers' stacks)
         if: env.RUN == 'true'
         run: bash scripts/ci-isolate-supabase.sh
+      # Linux gives outgoing connections local ports 32768-60999, which covers the CI stack's 545xx. Now and then one
+      # (a Docker image pull, say) still holds 54522 when Supabase starts, and `supabase start` fails with "failed to
+      # bind host port 0.0.0.0:54522/tcp: address already in use" (see e2e.yml). Reserved ports are never
+      # handed out that way, but can still be bound on purpose.
+      - name: Keep the CI Supabase ports out of the outgoing-connection range
+        if: env.RUN == 'true'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         if: env.RUN == 'true'
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
@@ -168,9 +187,10 @@ jobs:
         if: env.RUN == 'true'
         run: |
           bash scripts/sync-functions-shared.sh
-          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|DB_URL)=')"
           : "${API_URL:?supabase status gave no API_URL (is the API running?)}"
-          SUPABASE_URL=$API_URL SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY \
+          # DB_URL: the send-invite race test opens two direct database sessions (race.test.ts).
+          SUPABASE_URL=$API_URL SUPABASE_ANON_KEY=$ANON_KEY SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY SUPABASE_DB_URL=$DB_URL \
             deno test --allow-all --config supabase/functions/deno.json supabase/functions/
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.RUN == 'true'
@@ -193,12 +213,17 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Skipped only for
-  # docs-only changes. A newer push cancels the run still in progress for the same PR.
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Always called, so the
+  # required check `e2e / e2e` always reports: on docs-only changes (full=false) the suite's jobs skip and the
+  # aggregate `e2e` job passes. A newer push cancels the run still in progress for the same PR; main runs are never
+  # cancelled.
   e2e:
     needs: changes
-    if: needs.changes.outputs.full == 'true'
     concurrency:
-      group: full-e2e-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
+      group: full-e2e-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/e2e.yml
+    with:
+      full: ${{ needs.changes.outputs.full == 'true' }}

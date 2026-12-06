@@ -6,7 +6,7 @@ import { PASSWORD_MIN_LENGTH } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
-import { stepUpWithCode } from '@/app/security/passkey-client';
+import { stepUpCode } from '@/app/security/actions';
 import { changePassword } from './actions';
 import styles from './profile.module.css';
 
@@ -29,9 +29,14 @@ export function PasswordForm() {
     if (next !== confirm) return setError('password_mismatch');
     setPending(true);
     try {
-      if (needsCode && !(await stepUpWithCode(code))) {
-        setError('two_step_code_wrong');
-        return;
+      if (needsCode) {
+        // Checked on the server, with the code step's lock-out (5 tries, then 15 minutes).
+        const stepped = await stepUpCode({ code });
+        if (!stepped.ok) {
+          setCode('');
+          setError(stepped.code);
+          return;
+        }
       }
       const outcome = await changePassword({ current, next, confirm });
       if (!outcome.ok) {

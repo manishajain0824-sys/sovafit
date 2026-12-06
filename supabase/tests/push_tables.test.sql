@@ -1,6 +1,6 @@
 -- Push notifications: device, preference and outbox tables (spec docs/superpowers/specs/2026-11-09-client-push-notifications-design.md).
 begin;
-select plan(36);
+select plan(37);
 
 select tests.create_user('pt-coach@t.local', 'Luca Banks') as coach \gset
 select tests.create_workspace('PT Coaching', :'coach') as ws \gset
@@ -44,18 +44,20 @@ select throws_ok(format($$insert into public.push_devices (token, user_id) value
 select throws_ok(format($$update public.push_devices set user_id = %L$$, :'kim'), '42501', null, 'clients cannot update devices directly');
 reset role;
 
+-- A token with no device secret cannot be moved to someone else (20261128200100_grants_and_push_claim.sql).
 select tests.act_as(:'kim');
-select public.register_push_device(repeat('a', 64), '1.0.1');
+select throws_ok(format('select public.register_push_device(%L, %L)', repeat('a', 64), '1.0.1'), '42501', null,
+  'register cannot move a no-secret token from another user');
 reset role;
-select is((select user_id from public.push_devices where token = repeat('a', 64)), :'kim'::uuid,
-  'register moves a token from another user');
+select is((select user_id from public.push_devices where token = repeat('a', 64)), :'sam'::uuid,
+  'the token stays with its owner');
 select is((select count(*)::int from public.push_devices), 1, 'still one row for that token');
 
-select tests.act_as(:'sam');
+select tests.act_as(:'kim');
 select public.unregister_push_device(repeat('a', 64));
 reset role;
 select is((select count(*)::int from public.push_devices where token = repeat('a', 64)), 1, 'unregister only removes own row');
-select tests.act_as(:'kim');
+select tests.act_as(:'sam');
 select public.unregister_push_device(repeat('a', 64));
 select is((select count(*)::int from public.push_devices), 0, 'unregister removes the caller''s row');
 select throws_ok($$select public.register_push_device('not-hex', null)$$, '23514', null, 'bad token refused');

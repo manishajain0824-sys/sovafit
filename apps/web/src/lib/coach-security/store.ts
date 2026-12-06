@@ -1,8 +1,11 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { secretSupabaseKey, type Database } from '@caltracker/shared';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 
-// The ONLY place the coach website uses the service-role key (SUPABASE_SERVICE_ROLE_KEY, a Worker secret). Server-only
+// One of two places the coach website uses the secret key (the other, lib/marketing/quota.ts, only takes the public
+// site's form quota). Worker secret SUPABASE_SECRET_KEY, sb_secret_… (the legacy
+// SUPABASE_SERVICE_ROLE_KEY is the fallback until the cut-over, docs/runbooks/supabase-api-keys.md). Server-only
 // (`import 'server-only'` above makes a browser import a build error): imported from server actions, route handlers and server components, never from a 'use client' file (a unit test
 // checks). Every function takes the user id from the caller's verified session (requireCoach or the security pages),
 // never from the browser, and touches only that user's sign-in security:
@@ -17,8 +20,13 @@ let cached: SupabaseClient<Database> | null = null;
 function service(): SupabaseClient<Database> {
   if (cached) return cached;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('coach-security: SUPABASE_SERVICE_ROLE_KEY is not set');
+  if (!url) throw new Error('coach-security: NEXT_PUBLIC_SUPABASE_URL is not set');
+  let key: string;
+  try {
+    key = secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  } catch (e) {
+    throw new Error(`coach-security: SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) is not usable: ${(e as Error).message}`, { cause: e });
+  }
   cached = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;
 }
@@ -166,6 +174,41 @@ export async function removePasskey(userId: string, passkeyId: string): Promise<
   check(row.error, 'forget passkey');
 }
 
+/**
+ * A passkey the browser just registered but the server refused to approve (no fresh check): takes it off the account
+ * again. Never one that is already approved (coach_passkeys), so a forged id can't remove a working passkey.
+ */
+export async function removeUnapprovedPasskey(userId: string, passkeyId: string): Promise<void> {
+  const db = service();
+  const approved = await db.from('coach_passkeys').select('passkey_id').eq('user_id', userId).eq('passkey_id', passkeyId).maybeSingle();
+  check(approved.error, 'check approved passkey');
+  if (approved.data) return;
+  const del = await db.auth.admin.passkey.deletePasskey({ userId, passkeyId });
+  if (del.error && del.error.status !== 404) check(del.error, 'remove unapproved passkey');
+}
+
+/**
+ * An authenticator the browser just enrolled from Profile but the server refused to approve: removed again. Only one
+ * that isn't the approved authenticator, was created in the last 15 minutes, and never on a Sovafit admin's account
+ * (their admin-site authenticator must stay).
+ */
+export async function removeNewAuthenticator(userId: string, factorId: string): Promise<void> {
+  const db = service();
+  const [state, admin, listed] = await Promise.all([
+    db.from('coach_security').select('totp_factor_id').eq('user_id', userId).maybeSingle(),
+    db.from('admin_users').select('user_id').eq('user_id', userId).maybeSingle(),
+    db.auth.admin.mfa.listFactors({ userId }),
+  ]);
+  check(state.error, 'load approved authenticator');
+  check(admin.error, 'check admin');
+  check(listed.error, 'list factors');
+  if (admin.data || state.data?.totp_factor_id === factorId) return;
+  const factor = (listed.data?.factors ?? []).find((f) => f.id === factorId && f.factor_type === 'totp');
+  if (!factor || Date.now() - Date.parse(factor.created_at) > 15 * 60_000) return;
+  const del = await db.auth.admin.mfa.deleteFactor({ userId, id: factorId });
+  if (del.error && del.error.status !== 404) check(del.error, 'remove new authenticator');
+}
+
 let passkeysOn: { value: boolean; at: number } | null = null;
 
 /**
@@ -175,8 +218,8 @@ let passkeysOn: { value: boolean; at: number } | null = null;
 export async function passkeysEnabled(): Promise<boolean> {
   if (passkeysOn && Date.now() - passkeysOn.at < 5 * 60_000) return passkeysOn.value;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error('coach-security: Supabase URL or key missing');
+  const key = supabasePublicKey();
+  if (!url) throw new Error('coach-security: Supabase URL missing');
   const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`coach-security: auth settings ${res.status}`);
   const value = ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;
@@ -309,7 +352,9 @@ export async function recordSignIn(userId: string, method: SignInMethod): Promis
 
 // ---- Vouching for a session (database-level two-step, 20261121010000_coach_db_enforcement.sql) ----
 
-export type SecureVia = 'passkey' | 'totp' | 'verified' | 'trusted_device' | 'setup';
+// The `via` values live in facts.ts (shared with the Worker's /api/vouch).
+export type { SecureVia } from './facts';
+import type { SecureVia } from './facts';
 
 /**
  * Tells the database this Supabase session passed the coach-site rule, so its token may reach the coach's workspace

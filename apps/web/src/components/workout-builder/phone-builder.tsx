@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, supersetExerciseMark } from '@caltracker/shared';
-import type { Units, WorkoutBlockDoc } from '@caltracker/shared';
+import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, isCardio, supersetExerciseMark, type UnitsLike } from '@caltracker/shared';
+import type { WorkoutBlockDoc } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import { Button, ErrorText } from '@/components/ui';
 import { AddSectionMenu } from './add-section-menu';
@@ -21,7 +21,7 @@ import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon } from './icons';
 import { MeasurementChips } from './measurements-menu';
 import { SupersetAddSet } from './superset-add-set';
-import { SupersetSwitch, type Link } from './superset-switch';
+import type { Link } from './superset-switch';
 import { useKeyboardOpen, useSheetKeyboardInset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 import { openLayer } from '@/lib/open-layer';
@@ -73,10 +73,6 @@ export function PhoneRow({ card, hasErrors, onOpen, selected }: { card: Card; ha
   );
 }
 
-export function PhoneLink({ link }: { link: Link }) {
-  return <SupersetSwitch link={link} variant="icon" />;
-}
-
 /** A full-screen window on the phone (a <dialog>, so focus stays inside), kept above the keyboard. */
 function FullScreen({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -107,7 +103,7 @@ type EditorProps = {
   count: number;
   onGo: (delta: -1 | 1) => void;
   onClose: () => void;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
   restOff: ReadonlySet<string>;
@@ -119,7 +115,7 @@ type EditorProps = {
 /**
  * iPhone: one exercise (or pick-one group) on its own screen. ‹ goes back to the list, ↑ ↓ to the exercise before or
  * after; Measurements are toggle chips; each set is a card with − / + beside its boxes; Tempo, each side and the note
- * fold away. "+ Set" and Done stay at the bottom.
+ * fold away. "+ Set" and Done stay at the bottom (Done alone while the keyboard is open).
  */
 export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets }: EditorProps) {
   const [moving, setMoving] = useState(false);
@@ -214,7 +210,9 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
               {restState(block, ei, restOff) === false ? (
                 <p className={styles.caption}>Rest is off: the client&apos;s phone shows no rest after this exercise.</p>
               ) : null}
-              {choice ? <AddSetButton label={`Add a set to ${ex.exerciseName}`} onClick={() => actions.onAddSet(ex.id)} /> : null}
+              {choice ? (
+                <AddSetButton label={`Add a set to ${ex.exerciseName}`} trackingType={ex.trackingType} onClick={() => actions.onAddSet(ex.id)} />
+              ) : null}
               <details className={styles.phoneDetails} open={(errors.get(`tempo:${ex.id}`)?.length ?? 0) > 0 || undefined}>
                 <summary className={styles.phoneDetailsSummary} id={`${optionsId}-${ei}`}>
                   Tempo, each side, note
@@ -239,8 +237,10 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
         ) : null}
       </div>
 
-      <div className={styles.phoneEditorBar} hidden={keyboard || undefined}>
-        {!choice && block.kind === 'superset' ? (
+      {/* With the keyboard open only Done stays (compact, on top of the keyboard), so the rows keep the room and the
+          coach never has to close the keyboard to get out. */}
+      <div className={styles.phoneEditorBar} data-keyboard={keyboard ? '' : undefined}>
+        {keyboard ? null : !choice && block.kind === 'superset' ? (
           <SupersetAddSet
             exerciseName={first.exerciseName}
             badge={card.badge}
@@ -251,11 +251,18 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
             phone
           />
         ) : !choice ? (
-          <button type="button" className={styles.phoneAddSet} aria-label={`Add a set to ${first.exerciseName}`} onClick={() => actions.onAddSet(first.id)} data-ph-capture-attribute-label="workout_add_set">
-            + Set <span className={styles.addSetHint}>copies last set</span>
+          <button
+            type="button"
+            className={styles.phoneAddSet}
+            aria-label={isCardio(first.trackingType) ? `Add an interval to ${first.exerciseName}` : `Add a set to ${first.exerciseName}`}
+            onClick={() => actions.onAddSet(first.id)}
+            data-ph-capture-attribute-label="workout_add_set"
+          >
+            {isCardio(first.trackingType) ? '+ Interval' : '+ Set'}{' '}
+            <span className={styles.addSetHint}>copies last {isCardio(first.trackingType) ? 'interval' : 'set'}</span>
           </button>
         ) : null}
-        <Button className={styles.phoneDoneButton} onClick={onClose} phSafe>
+        <Button className={styles.phoneDoneButton} onClick={onClose} phSafe data-ph-capture-attribute-label="workout_exercise_done">
           Done
         </Button>
       </div>
@@ -310,7 +317,7 @@ export function MoreSheet({
           <Icon name="reorder" />
           <span className={styles.moreText}>
             <strong>Reorder</strong>
-            <span className={styles.caption}>Change the order of exercises</span>
+            <span className={styles.caption}>Change the order of exercises and sections</span>
           </span>
         </button>
         <button type="button" className={styles.moreRow} disabled={full} onClick={onPickOne}>

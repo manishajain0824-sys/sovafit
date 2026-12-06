@@ -29,8 +29,11 @@ We use dev builds on the iPhone, not Expo Go, because Expo Go cannot open `caltr
 and email confirmation). Short version (full steps in "Install on your own iPhone against staging" below):
 
 ```bash
-pnpm --filter mobile env:staging     # staging URL + anon key only; it refuses a service_role key
-pnpm --filter mobile exec expo prebuild
+pnpm --filter mobile env:production  # production URL + publishable key only; it refuses a secret / service_role key
+# or: pnpm --filter mobile env:staging (the separate staging project)
+# A Release build must use the database of its update channel (plugins/release-env.js): production values need
+# SOVAFIT_UPDATE_CHANNEL=production at prebuild; without it the build asks for channel staging and needs env:staging.
+SOVAFIT_UPDATE_CHANNEL=production pnpm --filter mobile exec expo prebuild
 # Xcode: open apps/mobile/ios/Sovafit.xcworkspace (named from app.json `name`; after the 2026-11-28 rename run `expo prebuild --clean` once), set Signing & Capabilities -> Team to your Apple ID
 pnpm --filter mobile exec expo run:ios --configuration Release --device <udid>
 ```
@@ -61,19 +64,24 @@ then repeat the last step.
 1. Xcode -> Settings -> Accounts -> **+** -> sign in with your Apple ID.
 2. Plug the iPhone into the Mac, unlock it and tap **Trust**. On the iPhone: Settings -> Privacy &
    Security -> **Developer Mode** -> on (the phone restarts).
-3. Point the app at staging (asks for the staging **anon** key; never use the service_role key):
+3. Point the app at staging (asks for the staging project URL and **publishable** key, `sb_publishable_…`; never a
+   secret key). Environments: `docs/runbooks/environments.md`.
    ```bash
-   pnpm --filter mobile env:staging
+   pnpm --filter mobile env:staging      # the staging project (made-up data)
+   # pnpm --filter mobile env:production # the real one (what TestFlight builds use)
    ```
-4. Build and install a Release build (JS embedded, no Mac needed afterwards):
+4. Build and install a Release build (JS embedded, no Mac needed afterwards). A Release build refuses any database
+   but the one of its update channel (`plugins/release-env.js`); a build prebuilt without `SOVAFIT_UPDATE_CHANNEL`
+   asks for channel `staging`, so with `env:staging`:
    ```bash
    pnpm --filter mobile exec expo run:ios --configuration Release --device
    ```
+   It has the same bundle id as the real app, so it replaces Sovafit on that phone until you reinstall from TestFlight.
    Pick the iPhone from the list. If Xcode reports a signing error, open
    `apps/mobile/ios/Sovafit.xcworkspace`, select the Sovafit target -> Signing & Capabilities ->
    Team = your Apple ID ("Personal Team"), then run the command again.
 5. First launch only: iPhone Settings -> General -> VPN & Device Management -> your Apple ID -> **Trust**.
-6. Test: invite your own address (e.g. `you+client@example.com`) from https://staging.sovafit.app,
+6. Test: invite your own address (e.g. `you+client@example.com`) from https://coach.sovafit.app,
    open the invite email **on the iPhone** (the link opens the app) and join.
 
 Switch back to local with `pnpm --filter mobile env:local` and rebuild.

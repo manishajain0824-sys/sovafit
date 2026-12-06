@@ -140,6 +140,28 @@ test('the client tabs swipe with no arrows, and the bar and tabs fit the phone',
   await expectNoSidewaysScroll(page);
 });
 
+test('a swipe on the client tabs made before the page has loaded its scripts is kept', async ({ page }) => {
+  await page.goto('/clients');
+  // Scripts held back (a slow phone, a busy CI runner): the tabs are drawn and swiped before React takes the page over.
+  // Taking over used to snap the strip back to the current tab (Overview), so the swipe was lost.
+  await page.route(/\/_next\/static\/chunks\/.*\.js(\?|$)/, async (route) => {
+    await new Promise((r) => setTimeout(r, 3000));
+    await route.continue();
+  });
+  await page.goto(CLIENT, { waitUntil: 'commit' });
+  const tabs = page.getByRole('navigation', { name: 'Client sections' });
+  // Swiped as soon as the stylesheet makes the strip scroll (the scripts are still held back then). The client page is
+  // a prebuilt shell: before its scripts run, the strip is its loading placeholder's (the same tabs, drawn the same).
+  const strip = page.locator('[data-tabs-strip]').first();
+  await expect.poll(() => strip.evaluate((el) => (el.scrollTo({ left: el.scrollWidth }), el.scrollLeft))).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.readyState)).not.toBe('complete');
+  await page.waitForLoadState('load');
+  // Taken over: the arrows' state (set by an effect) now says there is more before the end.
+  await expect(tabs).toHaveAttribute('data-more-before', '');
+  await page.unrouteAll();
+  await expect(tabs.getByRole('link', { name: 'Documents' })).toBeInViewport({ ratio: 1 });
+});
+
 test('the invite window fits, has no zooming fields and big enough choices', async ({ page }) => {
   await page.goto('/clients');
   await page.getByRole('button', { name: 'Invite client', exact: true }).click();

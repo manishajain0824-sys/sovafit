@@ -1,5 +1,5 @@
 /* global process, console */
-// Turns on what skew protection needs at deploy time (docs/runbooks/staging.md, "Keep open tabs working across
+// Turns on what skew protection needs at deploy time (docs/runbooks/environments.md, "Keep open tabs working across
 // deploys"), only in the deploy workflow and only when WEB_SKEW_PROTECTION is on:
 // - `preview_urls` (and `workers_dev: false`): every uploaded version gets its own address (<version>-<worker>.<subdomain>.workers.dev), which is
 //   where requests from an older tab are sent;

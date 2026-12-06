@@ -4,6 +4,7 @@ import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_sha
 import { renderClientDeletedEmail } from './email.ts';
 import { createPosthogEraser, type PosthogEraser } from './posthog.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 // "Delete my account" from the phone (Apple requires it in the app; go-live plan Task 3).
 // POST, no body, the signed-in client's JWT. Only that client can delete themselves: the user comes from the JWT.
@@ -180,11 +181,11 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:delete-account',
       createHandler({
-        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        supabaseAdmin: createClient(env.get('SUPABASE_URL')!, secretKey(env), {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
         supabaseUrl: env.get('SUPABASE_URL')!,
-        anonKey: env.get('SUPABASE_ANON_KEY')!,
+        anonKey: publishableKey(env),
         mailer: createMailer(env),
         posthog: createPosthogEraser(env),
       }),

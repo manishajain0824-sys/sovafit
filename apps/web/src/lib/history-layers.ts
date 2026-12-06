@@ -14,6 +14,12 @@
  * - While this module is stepping back, other history writes (a Link's push, router.replace) wait until it is done,
  *   so a "close the menu, then go to the page" can't be undone by the close.
  * - Stepping back over layers that didn't change the address is hidden from the router (same page, nothing to load).
+ * - A layer's `?sheet=<id>` is kept from the router too: written with the router's own history state, so its
+ *   history patch doesn't take it for a navigation, and its closing step is hidden. Told, the router "restores" to
+ *   the new address, which throws away a server action still saving (its fresh data is never shown) and loads the
+ *   page again from a request that can start before the save has landed: the calendar lost a workout just added
+ *   when its ⋯ "Move to…" opened while the add was still saving. The router's own writes while one is open keep the
+ *   `?sheet=` (withOpen).
  *
  * `useHistoryLayer` (AdaptiveDialog) is built on the same stack: its entries also put `?sheet=<id>` in the address.
  */
@@ -32,6 +38,8 @@ type Entry = {
   onBack?: () => BackResult;
   /** The address when it was pushed. */
   href: string;
+  /** The address under it (where closing it lands): its own minus `?<param>=<id>`, the one Next's router knows. */
+  under?: string;
   /** Closed by the app: step back over it once nothing open is above it. */
   closing: boolean;
   /** Written to history (false while a push waits its turn). */
@@ -81,6 +89,10 @@ let deciding = 0;
 /** History writes waiting for the traversals and decisions above to finish. */
 let deferred: (() => void)[] = [];
 let settleQueued = false;
+/** Since when historySettling() has said yes (0: it doesn't). */
+let settlingSince = 0;
+/** The longest historySettling() says yes in one go (longer than any step's own timeout). */
+const SETTLING_MAX_MS = 5_000;
 
 /** True while this module writes history itself (so the wrappers don't treat it as the page's). */
 let writing = false;
@@ -183,6 +195,62 @@ function withoutClosed(url: string | URL | null | undefined): string | URL | nul
 /** The page a deferred push will land on: a write asked meanwhile belongs to that page. */
 let pendingPushPath: string | null = null;
 
+/**
+ * The keys of Next.js's own part of a history entry's state: `__NA` (the app router can handle the entry) and its tree.
+ * Its history patch passes a write that carries them straight through. Internal to Next, so a unit test reads them
+ * from the installed Next (history-layers-next.test.ts): an upgrade that renames them fails there.
+ */
+export const NEXT_HISTORY_KEYS = ['__NA', '__PRIVATE_NEXTJS_INTERNALS_TREE'] as const;
+
+/** Next.js's own part of the current entry's history state, empty before it has written one. */
+function routerState(): Record<string, unknown> {
+  const state = window.history.state as Record<string, unknown> | null;
+  const own: Record<string, unknown> = {};
+  for (const key of NEXT_HISTORY_KEYS) if (state?.[key] !== undefined) own[key] = state[key];
+  return own;
+}
+
+/** The pop-up in the address that is open now (the top-most pushed one), if any. */
+function openAddress(): { param: string; id: string } | undefined {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const e = stack[i]!;
+    if (e.pushed && e.address) return e.address;
+  }
+  return undefined;
+}
+
+/**
+ * The router writing the address while a pop-up in it is the current entry (a server action's refresh): it doesn't
+ * know the `?sheet=<id>` (rawPush kept it out), so it is put back, or the address would show the pop-up as closed.
+ */
+function withOpen(url: string | URL | null | undefined): string | URL | null | undefined {
+  const open = openAddress();
+  if (url == null || !open || !topIsCurrent()) return url;
+  const u = new URL(String(url), window.location.href);
+  // Its own id, not just any: a leftover ?sheet= (a reload) names another pop-up.
+  if (u.pathname !== window.location.pathname || u.searchParams.get(open.param) === open.id) return url;
+  u.searchParams.set(open.param, open.id);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
+/** The same page and parameters, whatever their order. */
+function sameHref(a: string, b: string): boolean {
+  const x = new URL(a, window.location.href);
+  const y = new URL(b, window.location.href);
+  const sorted = (u: URL) => [...u.searchParams].map(([k, v]) => `${k}=${v}`).sort().join('&');
+  return x.origin === y.origin && x.pathname === y.pathname && x.hash === y.hash && sorted(x) === sorted(y);
+}
+
+/** `url` without the open pop-up's `?sheet=<id>`: the page's own address, for the page's entry under the layers. */
+function withoutOpen(url: string | URL | null | undefined): string | URL | null | undefined {
+  const open = openAddress();
+  if (url == null || !open) return url;
+  const u = new URL(String(url), window.location.href);
+  if (u.searchParams.get(open.param) !== open.id) return url;
+  u.searchParams.delete(open.param);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
 /** Writes history ourselves, through the (Next-patched) methods so the router's state and address stay in step. */
 function write(fn: () => void) {
   writing = true;
@@ -205,14 +273,23 @@ function rawPush(entry: Entry) {
     const { param, id } = entry.address;
     closedAddresses.delete(param);
     // A leftover ?sheet= (a shared link, a reload while open): off this entry first, so Back lands on the plain page.
-    if (new URL(window.location.href).searchParams.has(param)) {
+    // Not the ?sheet= of a pop-up still open under this one: Back lands on that pop-up, with its address.
+    const under = stack.some((e) => e !== entry && e.pushed && e.address?.param === param);
+    if (!under && new URL(window.location.href).searchParams.has(param)) {
       const plain = withParam(window.location.href, param, null);
-      write(() => window.history.replaceState(window.history.state, '', plain));
+      // Without the router's state, so the router takes the plain address too (it loaded the page with the
+      // ?sheet=, and never hears the closing step that lands here).
+      const state = { ...(window.history.state as Record<string, unknown> | null) };
+      for (const key of NEXT_HISTORY_KEYS) delete state[key];
+      write(() => window.history.replaceState(state, '', plain));
     }
     url = withParam(window.location.href, param, id);
   }
+  entry.under = window.location.href;
   entry.href = url ? new URL(url, window.location.href).href : window.location.href;
-  write(() => window.history.pushState({ [SEQ]: entry.seq }, '', url));
+  // With the router's own state (Next's __NA and tree, as its patch would copy), so the patch passes it straight
+  // through instead of making it a navigation (see the top of this file).
+  write(() => window.history.pushState({ ...routerState(), [SEQ]: entry.seq }, '', url));
   currentSeq = entry.seq;
 }
 
@@ -385,15 +462,14 @@ function onPopState(e: PopStateEvent) {
   }
   for (const g of gone) if (g.address) closedAddresses.set(g.address.param, g.address.id);
   const t = traversals[0];
-  // Same address under the layers that went: the router has nothing to do (and nothing waiting must be undone).
+  // Back on the address under the layers that went (a pop-up's ?sheet= gone, which the router never knew): the router
+  // has nothing to do (and nothing waiting must be undone).
   const lowest = gone[gone.length - 1];
-  const sameAddress = lowest !== undefined && window.location.href === lowest.href;
+  const sameAddress = lowest !== undefined && window.location.href === (lowest.under ?? lowest.href);
   if (t?.own) {
     // Never hidden when it left the page: the router must show where it landed.
-    // Nor when it closed a pop-up that was in the address (?sheet=): the router must drop it from its own state too.
     const samePage = window.location.pathname === t.fromPath;
-    const inAddress = gone.some((g) => g.address);
-    if (samePage && !inAddress && (t.hide || sameAddress || deferred.length > 0)) e.stopImmediatePropagation();
+    if (samePage && (t.hide || sameAddress || deferred.length > 0)) e.stopImmediatePropagation();
     t.done(true);
     return;
   }
@@ -604,11 +680,19 @@ export function installHistoryLayers() {
         // not above them, or Back would land on their dead entries.
         const leaving = target.pathname !== window.location.pathname;
         if (leaving) for (const g of guards) if (g.active) g.bypassed = true;
-        void rewriteUnder(ours, () => {
+        const pushHere = () => {
           const seq = nextSeq();
           innerPush.call(h, { ...base, [SEQ]: seq }, unused, url);
           currentSeq = seq;
-        }, { keep: !leaving });
+        };
+        void rewriteUnder(ours, pushHere, {
+          keep: !leaving,
+          stuck: () => {
+            pushHere();
+            stack.length = 0;
+            for (const g of guards) g.entry = null;
+          },
+        });
         return;
       }
       const seq = nextSeq();
@@ -632,27 +716,31 @@ export function installHistoryLayers() {
     const run = () => {
       // Asked on a page the tab has since left (a Back raced it): it belongs to that page, not this one.
       if (window.location.pathname !== fromPath) return;
-      url = withoutClosed(url);
+      url = withOpen(withoutClosed(url));
       const base = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
       const cur = h.state && typeof h.state === 'object' ? (h.state as Record<string, unknown>) : {};
       // Keep the entry's number whatever the caller passed (often null).
       const next: Record<string, unknown> = { ...base, [SEQ]: typeof cur[SEQ] === 'number' ? cur[SEQ] : nextSeq() };
       const target = url != null ? new URL(String(url), window.location.href).href : window.location.href;
       const ours = stack.filter((s) => s.pushed);
-      if (target !== window.location.href && ours.length > 0 && topIsCurrent() && ours.every((s) => !s.address)) {
+      // The same address in another order (Next's canonical URL against ours, ?sheet= last): nothing to move under.
+      if (sameHref(target, window.location.href)) url = window.location.href;
+      else if (ours.length > 0 && topIsCurrent()) {
         // The page changed its own address (a search, a tab, a save) while layers or the guard are on top: write it
-        // on the page's entry, then put ours back on top of it.
+        // on the page's entry, then put ours back on top of it. Also under a pop-up in the address: written on its
+        // entry only, Back (hidden from the router, which has the new address) would land on the old one.
         // A different page (router.replace after a delete): the layers don't come back on top of it.
         const leaving = new URL(target).pathname !== window.location.pathname;
         if (leaving) for (const g of guards) if (g.active) g.bypassed = true;
+        const pageUrl = withoutOpen(url);
         void rewriteUnder(
           ours,
           () => {
             const c = h.state && typeof h.state === 'object' ? (h.state as Record<string, unknown>) : {};
-            innerReplace.call(h, { ...base, [SEQ]: typeof c[SEQ] === 'number' ? c[SEQ] : nextSeq() }, unused, url);
+            innerReplace.call(h, { ...base, [SEQ]: typeof c[SEQ] === 'number' ? c[SEQ] : nextSeq() }, unused, pageUrl);
             currentSeq = seqOf(h.state);
           },
-          { keep: !leaving },
+          { keep: !leaving, stuck: () => innerReplace.call(h, next, unused, url) },
         );
         return;
       }
@@ -691,10 +779,17 @@ export function installHistoryLayers() {
 
 /**
  * Steps back to the page's entry (hidden from the router), applies `apply` there, then pushes `entries` again on top
- * (same layers, new address), unless `keep` is false (the page is being left).
+ * (same layers, new address), unless `keep` is false (the page is being left). A step the browser never reports (out of
+ * range) leaves everything where it was: the entries go back on the stack (nothing is pushed twice) and `stuck` writes
+ * on the current entry instead.
  */
-async function rewriteUnder(entries: Entry[], apply: () => void, { keep = true }: { keep?: boolean } = {}) {
+async function rewriteUnder(
+  entries: Entry[],
+  apply: () => void,
+  { keep = true, stuck }: { keep?: boolean; stuck: () => void },
+) {
   const again = keep ? entries.filter((e) => !e.closing) : [];
+  const guarded = new Map([...guards].map((g) => [g, g.entry] as const));
   for (const e of entries) {
     const i = stack.indexOf(e);
     if (i >= 0) stack.splice(i, 1);
@@ -703,7 +798,13 @@ async function rewriteUnder(entries: Entry[], apply: () => void, { keep = true }
   await traverse(-entries.length, {
     hide: true,
     own: true,
-    then: () => {
+    then: (arrived) => {
+      if (!arrived) {
+        for (const e of entries) if (!stack.includes(e)) stack.push(e);
+        for (const [g, entry] of guarded) g.entry = entry;
+        stuck();
+        return;
+      }
       apply();
       for (const e of again) {
         // A guard whose page is saved and leaving stays off.
@@ -714,6 +815,8 @@ async function rewriteUnder(entries: Entry[], apply: () => void, { keep = true }
             continue;
           }
         }
+        // Closed while it was off (release() during the step back): it stays off.
+        if (e.closing) continue;
         rawPush(e);
       }
     },
@@ -733,6 +836,10 @@ export function pushLayer(onBack: () => BackResult, options: { address?: { param
     release: () => {
       if (!stack.includes(entry)) {
         if (armed?.entry === entry) armed.released = true;
+        // Taken off for a moment by rewriteUnder: it isn't put back, and a router write still carrying its ?sheet=
+        // (replaceParam builds on the address) drops it.
+        entry.closing = true;
+        if (entry.pushed && entry.address) closedAddresses.set(entry.address.param, entry.address.id);
         return Promise.resolve();
       }
       entry.closing = true;
@@ -867,7 +974,26 @@ export function resetHistoryLayersForTests() {
   deferred = [];
   deciding = 0;
   guards.clear();
+  settlingSince = 0;
   currentSeq = seqOf(window.history.state);
+}
+
+/**
+ * A layer has closed but its step back hasn't landed yet (or a write waits behind one). Until it lands, the router
+ * still holds the old address (`?sheet=` of a pop-up already gone): a router.refresh() now renders that address and,
+ * when it arrives after the step, Next reloads the whole page to it (the next pop-up vanishes mid-use). Seen on slow
+ * machines, where the step takes a few hundred ms. Code that refreshes on its own (LiveRefresh) waits for this.
+ */
+export function historySettling(now = Date.now()): boolean {
+  // A closed layer on top is stepped over in a microtask (settle): count it from the moment it closed.
+  const settling = blocked() || deferred.length > 0 || stack[stack.length - 1]?.closing === true;
+  if (!settling) {
+    settlingSince = 0;
+    return false;
+  }
+  if (settlingSince === 0) settlingSince = now;
+  // Something stuck (a step the browser never reports): stop holding refreshes back after a while.
+  return now - settlingSince < SETTLING_MAX_MS;
 }
 
 /** Whether Back would close a layer of ours (tests and the page's own checks). */

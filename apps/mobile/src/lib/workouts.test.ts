@@ -221,3 +221,46 @@ describe('orList', () => {
     expect(orList([])).toBe('');
   });
 });
+
+describe('workout detail in one request (build 18)', () => {
+  it('embeds each exercise’s video link and the coach’s pinned links in the tree select', async () => {
+    const { WORKOUT_DETAIL_SELECT } = await import('./workouts');
+    const { WORKOUT_TREE_SELECT } = await import('@caltracker/shared');
+    expect(WORKOUT_DETAIL_SELECT).not.toBe(WORKOUT_TREE_SELECT);
+    expect(WORKOUT_DETAIL_SELECT).toContain('exercises(name, tracking_type, tracking_type_v2, per_side, youtube_url, exercise_overrides(workspace_id, youtube_url))');
+    // Substitutes keep the plain exercise embed.
+    expect(WORKOUT_DETAIL_SELECT).toContain('workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2))');
+  });
+
+  it('reads the video rows from the tree: only this workspace’s pinned links, odd values skipped', async () => {
+    const { embeddedVideoRows, resolveVideoUrls } = await import('./workouts');
+    const row = {
+      workout_blocks: [
+        {
+          workout_exercises: [
+            { exercise_id: 'e1', exercises: { youtube_url: 'https://youtu.be/own1', exercise_overrides: [{ workspace_id: 'ws1', youtube_url: 'https://youtu.be/pin1' }, { workspace_id: 'other', youtube_url: 'https://youtu.be/x' }] } },
+            { exercise_id: 'e2', exercises: { youtube_url: null, exercise_overrides: [{ workspace_id: 'other', youtube_url: 'https://youtu.be/x' }] } },
+            { exercise_id: 'e3', exercises: null },
+            { exercise_id: 7 },
+          ],
+        },
+        { workout_exercises: 'nope' },
+      ],
+    };
+    const { own, pinned } = embeddedVideoRows(row, 'ws1');
+    expect(own).toEqual([
+      { id: 'e1', youtube_url: 'https://youtu.be/own1' },
+      { id: 'e2', youtube_url: null },
+    ]);
+    expect(pinned).toEqual([{ exercise_id: 'e1', youtube_url: 'https://youtu.be/pin1' }]);
+    expect(embeddedVideoRows({}, 'ws1')).toEqual({ own: [], pinned: [] });
+    // Same answer as the earlier three-step read would give for the same rows.
+    const exercises = [
+      { exerciseId: 'e1', exerciseName: 'Squat' },
+      { exerciseId: 'e2', exerciseName: 'Row' },
+    ];
+    expect(resolveVideoUrls(exercises, own, pinned)).toEqual(
+      resolveVideoUrls(exercises, [{ id: 'e1', youtube_url: 'https://youtu.be/own1' }, { id: 'e2', youtube_url: null }], [{ exercise_id: 'e1', youtube_url: 'https://youtu.be/pin1' }]),
+    );
+  });
+});

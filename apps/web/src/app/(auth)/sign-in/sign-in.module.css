@@ -1,7 +1,7 @@
 /* Sign-in (restyled on the UI kit). */
 .signInForm { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .submit { width: 100%; margin-top: var(--ct-space-2); }
-.forgot { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); align-self: center; font-weight: var(--ct-weight-section-heading); padding: var(--ct-space-1) var(--ct-space-2); }
+.forgot { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); align-self: center; font-weight: var(--ct-weight-section-heading); padding: var(--ct-space-1) var(--ct-space-2); color: var(--ct-copper-text); text-underline-offset: 4px; }
 .notice {
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-input);
@@ -10,20 +10,20 @@
 
 .lead { margin: 0; }
 
-/* "Privacy · Terms" under the form. */
-.legal { display: flex; justify-content: center; gap: var(--ct-space-4); margin-top: calc(-1 * var(--ct-space-4)); }
+/* "Privacy · Terms" in the panel's footer, left of the copyright. */
+.legal { display: flex; gap: var(--ct-space-1); margin-left: calc(-1 * var(--ct-space-2-5)); }
 .legal a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: var(--ct-tap-min);
+  min-width: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2-5);
   font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-section-heading);
   color: var(--ct-ink-muted);
+  text-decoration: none;
 }
-/* Touch screens: each link is at least 44 px wide too ("Terms" was 36 px), with the 16 px gap kept. */
-@media (max-width: 899.98px), (hover: none) and (pointer: coarse) {
-  .legal a { justify-content: center; min-width: var(--ct-tap-min); }
-}
+.legal a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 /* "or" between the passkey button and the email form (SEC1). */
 .or { display: flex; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }

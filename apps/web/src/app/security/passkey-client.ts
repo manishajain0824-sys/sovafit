@@ -28,13 +28,3 @@ export async function addPasskey(): Promise<AddPasskeyResult> {
   const done = await finishPasskeySetup({ passkeyId: registered.data.id });
   return done.ok ? { ok: true } : { ok: false, code: done.code };
 }
-
-/** The step-up for the case above: the 6-digit code makes this session AAL2. True when it worked. */
-export async function stepUpWithCode(code: string): Promise<boolean> {
-  const supabase = createBrowserSupabase();
-  const factors = await supabase.auth.mfa.listFactors();
-  const factor = factors.data?.totp.find((f) => f.status === 'verified');
-  if (!factor) return false;
-  const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });
-  return !verified.error;
-}

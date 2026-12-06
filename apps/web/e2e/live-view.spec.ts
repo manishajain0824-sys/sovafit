@@ -12,7 +12,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn } from './helpers';
+import { seedLog, seedSectionedWorkout, serviceClient, fillSignIn, expectHome } from './helpers';
 
 // The coach's live view of a workout in progress, and the Training now tabs for switching between people training at
 // the same time (including the coach's own session). Each test has its own coach and workspace, so the tabs only ever
@@ -47,7 +47,7 @@ async function newCoach(page: Page): Promise<{ id: string; workspaceId: string }
   const units = await admin.from('profiles').update({ units: 'lb' }).eq('id', coach.id);
   if (units.error) throw units.error;
   await fillSignIn(page, coach.email, PASSWORD);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   return { id: coach.id, workspaceId: ws.data.id };
 }
 
@@ -236,8 +236,9 @@ test('the live view shows the whole workout, where the client is, and updates as
 
   // Take over: the coach now logs it (the existing take-over flow), from the latest copy.
   await page.getByRole('button', { name: 'Take over' }).click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/log/${workout.id}$`));
   await expect(page.getByRole('button', { name: 'Finish session' })).toBeVisible();
+  // The logger opens in place, on the same address.
+  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/logs/${log.id}$`));
   await expect(page.getByText(/14 of 18 sets done · Logged by you/)).toBeVisible();
 });
 
@@ -266,7 +267,7 @@ test('with two people training, tabs switch between watching one and logging the
   await expect(vTab).toHaveAttribute('aria-selected', 'true');
   await expect(vTab).toHaveAccessibleName('Vera, 3 of 18 sets');
   await expect(pTab).toHaveAccessibleName('Pat, 1 of 3 sets');
-  // The bubbles keep the same room under them as above (Luis, iPad): they don't sit on the live header's edge.
+  // The bubbles keep the same room under them as above (Luca, iPad): they don't sit on the live header's edge.
   const tabsBox = (await tabs.boundingBox())!;
   const headBox = (await page.locator('header').filter({ hasText: 'LIVE · VERA KIM' }).boundingBox())!;
   expect(headBox.y - (tabsBox.y + tabsBox.height)).toBeGreaterThanOrEqual(16);

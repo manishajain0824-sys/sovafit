@@ -12,5 +12,5 @@ export default defineConfig({
   },
   // Components under test are rendered to static markup; Next's own JSX transform is not in play here.
   oxc: { jsx: { runtime: 'automatic' } },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: { include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'] },
 });

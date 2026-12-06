@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { localToday } from '@caltracker/shared';
 import { fetchAlbum, readCachedAlbum } from './album-api';
 import { fetchMyProgress, readCachedProgress } from './body-api';
-import { fetchMyMetrics, readCachedMetrics } from './metrics-api';
+import { fetchMyMetrics, fetchMyMetricsBundle, readCachedMetrics, readCachedMetricsBundle } from './metrics-api';
 import { fetchMyFlags } from './my-flags-api';
 import { fetchFoodRange, fetchHub, readCachedFoodRange, readCachedHub } from './progress-hub-api';
 import { useSession } from './session';
@@ -52,6 +52,17 @@ export function useMetrics(refreshKey: number) {
     key,
     () => (userId && workspaceId ? readCachedMetrics(userId, workspaceId) : Promise.resolve(null)),
     () => fetchMyMetrics(userId!, workspaceId!),
+    refreshKey,
+  );
+}
+
+/** The Metrics screen's data: every value (custom metrics' too), the custom metrics and the tile layout. */
+export function useMetricsBundle(refreshKey: number) {
+  const { userId, workspaceId, key } = useIds();
+  return useCachedLoad(
+    key,
+    () => (userId && workspaceId ? readCachedMetricsBundle(userId, workspaceId) : Promise.resolve(null)),
+    () => fetchMyMetricsBundle(userId!, workspaceId!),
     refreshKey,
   );
 }

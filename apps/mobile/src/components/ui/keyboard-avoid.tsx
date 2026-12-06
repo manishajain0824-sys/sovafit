@@ -26,6 +26,18 @@ export function KeyboardAvoid({ style, children, testID, safeBottom = false }: {
   const inset = useSafeAreaInsets().bottom;
 
   useEffect(() => {
+    if (Platform.OS === 'android') {
+      // Android (edge to edge) doesn't shrink the window for the keyboard and has no keyboardWill* events: measure once
+      // it is up (the Android emulator check, 1 Dec 2026: the coach chat's composer sat under the keyboard).
+      const show = Keyboard.addListener('keyboardDidShow', (e) => {
+        ref.current?.measureInWindow((_x, y, _w, h) => setPad(keyboardOverlap(y, h, e.endCoordinates.screenY)));
+      });
+      const hide = Keyboard.addListener('keyboardDidHide', () => setPad(0));
+      return () => {
+        show.remove();
+        hide.remove();
+      };
+    }
     if (Platform.OS !== 'ios') return;
     const animate = (e: KeyboardEvent) => {
       if (e.duration > 0) LayoutAnimation.configureNext(LayoutAnimation.create(e.duration, LayoutAnimation.Types.keyboard, LayoutAnimation.Properties.opacity));

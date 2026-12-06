@@ -73,6 +73,7 @@ describe('notifications', () => {
       ['c2', 'c', ['sam', 'kim']],
     ]);
     expect(notificationText(items[1]!, (id) => names[id] ?? '?')).toBe('Sam and Kim reacted to your comment');
+    expect(notificationText({ ...items[1]!, kind: 'reply', actorIds: ['a'] }, (id) => names[id] ?? '?')).toMatch(/ replied to your comment$/);
     expect(notificationText(items[0]!, (id) => names[id] ?? '?')).toBe('Sam reacted to your post');
   });
 
@@ -198,6 +199,21 @@ describe('cards and input', () => {
     expect(parseCard({ kind: 'sticker', stickerKey: 'cat', shiny: false, count: 1 })).not.toBeNull();
     expect(parseCard({ kind: 'inbody', bodyFat: 20 })).toBeNull();
     expect(parseCard(null)).toBeNull();
+  });
+
+  it('a sticker card keeps the earning workout’s volume and sets (20261204100000); older cards have none', () => {
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: 8541.2, setCount: 12 })).toEqual({
+      kind: 'sticker',
+      stickerKey: 'bull',
+      shiny: false,
+      count: 1,
+      volumeKg: 8541.2,
+      setCount: 12,
+    });
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: null, setCount: null })).not.toBeNull();
+    expect(parseCard({ kind: 'sticker', stickerKey: 'bull', shiny: false, count: 1, volumeKg: -1 })).toBeNull();
+    expect(parseCard({ kind: 'sticker', stickerKey: 'cat', shiny: false, count: 3, volumeKg: 12, setCount: 1, numbersFrom: 'latest' })).toMatchObject({ numbersFrom: 'latest' });
+    expect(parseCard({ kind: 'sticker', stickerKey: 'cat', shiny: false, count: 3, numbersFrom: 'someone' })).toBeNull();
   });
 
   it('asks to share only which sticker or workout, nothing else', () => {

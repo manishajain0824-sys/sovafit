@@ -43,7 +43,9 @@ select is(
      and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation)'),
   array[
     'admin_me',                    -- the caller's own admin row
+    'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
+    'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach
@@ -51,10 +53,14 @@ select is(
     'has_blocked',                 -- the caller's own blocks
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'my_access',                   -- the caller's own pause status as a client (active / paused / none)
+    'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
+    'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
     'save_workout_log',            -- the caller logging their own workout as a client
+    'set_share_usage',             -- the caller's own usage-statistics switch
     'shares_workspace_with',       -- yes/no about one given person; no data
     'unregister_push_device'       -- the caller's own device
   ]::text[] collate "C",
@@ -365,7 +371,8 @@ select is((select count(*)::int from public.workouts where workspace_id = :'ws_a
 reset role;
 
 -- Ada is an admin (aal2, admin-site authenticator) with no coach session vouched for.
-select tests.act_as_session(:'ada', gen_random_uuid(), 'aal2');
+select tests.vouch_admin_session(:'ada', '0000ada0-0000-4000-8000-000000000001');
+select tests.act_as_session(:'ada', '0000ada0-0000-4000-8000-000000000001', 'aal2');
 select is((public.admin_coach(:'ann') ->> 'user_id')::uuid, :'ann'::uuid, 'admin: admin_coach works without a coach session');
 select lives_ok($$select public.admin_overview()$$, 'admin: admin_overview works');
 

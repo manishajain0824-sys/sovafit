@@ -28,7 +28,7 @@ const groupOf = (rows: OutboxRowInput[]): OutboxGroup => {
 const one = (type: ServerPushType, data: unknown) => groupOf([row(type, data)]);
 const msgs = (n: number) => groupOf(Array.from({ length: n }, () => row('message', { actorName: 'Luca', conversationId: C })));
 const actorId = (i: number) => `10000000-0000-4000-8000-00000000000${i}`;
-const activity = (kind: 'reaction' | 'comment') => (names: string[]) =>
+const activity = (kind: 'reaction' | 'comment' | 'reply') => (names: string[]) =>
   groupOf(
     names.map((actorName, i) =>
       row('community_activity', { actorId: actorId(i), actorName, postId: P, activity: kind, notificationId: N }, `community_activity:${kind}:${P}`),
@@ -36,6 +36,7 @@ const activity = (kind: 'reaction' | 'comment') => (names: string[]) =>
   );
 const reactions = activity('reaction');
 const comments = activity('comment');
+const replies = activity('reply');
 
 describe('pushText', () => {
   it.each<[ServerPushType, unknown, string, string]>([
@@ -72,6 +73,8 @@ describe('pushText', () => {
     expect(pushText(reactions(['Sam', 'Ana', 'Bo', 'Cy', 'Di'])).body).toBe('Sam and 4 others reacted to your post.');
     expect(pushText(comments(['Sam', 'Ana'])).body).toBe('Sam and 1 other commented on your post.');
     expect(pushText(comments(['Sam'])).title).toBe('Community');
+    expect(pushText(replies(['Sam'])).body).toBe('Sam replied to your comment.');
+    expect(pushText(replies(['Sam', 'Ana', 'Lee'])).body).toBe('Sam and 2 others replied to your comment.');
   });
 
   it('counts people, not reactions', () => {

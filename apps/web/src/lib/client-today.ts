@@ -1,4 +1,4 @@
-import { formatNearDay, workoutStatus } from '@caltracker/shared';
+import { formatNearDay, isDealtWith, workoutStatus } from '@caltracker/shared';
 import type { HomeWorkout, IsoDate, TodayRow, WorkoutStatus } from '@caltracker/shared';
 import { liveAction, todayAction, type TodayAction } from './home-actions';
 import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from './home-live';
@@ -7,7 +7,8 @@ import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from './home
  * The client Overview's Today card, in one of three states:
  * - live: the client is training right now (Home's "Training now" rule), with Watch live, or Continue when it is the
  *   coach's own session;
- * - planned: a workout on today's calendar, with Home's Today-row button (Log session, Continue, Watch, View);
+ * - planned: a workout on today's calendar, with Home's Today-row button (Log session, Continue, Watch, View); a
+ *   workout the client swapped shows the swap (workoutSwap), with View once the workout done instead is saved;
  * - nothing: no workout today, with the last one done and the next one planned.
  * The buttons come from the same functions Home uses (home-actions.ts), so the two pages can't disagree.
  */
@@ -34,7 +35,8 @@ export function clientToday({ clientId, coachId, today, nowMs, workouts, live }:
   if (now) return { kind: 'live', log: now, minutes: minutesSince(now.startedAt, nowMs), action: liveAction(clientId, now, coachId) };
 
   const todays = workouts.filter((w) => w.clientId === clientId && w.scheduledOn === today).map((w) => ({ w, status: workoutStatus(w) }));
-  const pick = todays.find((t) => t.status.kind !== 'done') ?? todays[0];
+  // One still to do first: neither done nor swapped for a workout the client did.
+  const pick = todays.find((t) => !isDealtWith(t.w)) ?? todays[0];
   if (pick) {
     // todayAction reads only the client's id from the row's client.
     const row: TodayRow = { workout: pick.w, status: pick.status, client: { id: clientId, firstName: '', lastName: '', joinedOn: today, lastFinishedOn: null } };

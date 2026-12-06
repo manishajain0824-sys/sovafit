@@ -4,6 +4,12 @@ import { TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
 import { BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
+import { MAX_INCLINE_PCT, MAX_LEVEL } from '../workouts/cardio';
+
+/** Incline % (cardio_incline only). Optional: logs from before cardio, and older builds' saves, have no key. */
+const InclinePct = z.number().min(0).max(MAX_INCLINE_PCT).nullable().optional();
+/** Machine level (cardio_level only), optional like incline. */
+const Level = z.number().int().min(0).max(MAX_LEVEL).nullable().optional();
 
 /** The most pages (blocks: an exercise, a superset or a pick-one group) one log holds (the server refuses more). */
 export const MAX_LOG_BLOCKS = 30;
@@ -22,6 +28,8 @@ export const LogSetTarget = z.object({
   weightKg: z.number().min(0).max(1000).nullable(),
   durationS: z.number().int().min(1).max(86400).nullable(),
   distanceM: z.number().gt(0).max(1_000_000).nullable(),
+  inclinePct: InclinePct,
+  level: Level,
   toFailure: z.boolean(),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
 });
@@ -35,6 +43,8 @@ export const LogSetDoc = z.object({
   actualWeightKg: z.number().min(0).max(1000).nullable(),
   actualDurationS: z.number().int().min(0).max(86400).nullable(),
   actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+  actualInclinePct: InclinePct,
+  actualLevel: Level,
   completedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type LogSetDoc = z.infer<typeof LogSetDoc>;
@@ -87,6 +97,8 @@ export const LogSwapSnapshot = z.object({
         actualWeightKg: z.number().min(0).max(1000).nullable(),
         actualDurationS: z.number().int().min(0).max(86400).nullable(),
         actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+        actualInclinePct: InclinePct,
+        actualLevel: Level,
       }),
     )
     .max(30),
@@ -119,6 +131,8 @@ export const LogExerciseDoc = z.object({
    */
   weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
+  /** The library's per-side wording ("REPS / LEG"), a display field read with the log (never saved). */
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   sets: z.array(LogSetDoc).min(1).max(30),
   /** Logs saved before substitutes have neither. */
   substituteId: z.uuid().nullable().default(null),
@@ -142,6 +156,18 @@ export const LogBlockDoc = z.object({
 export type LogBlockDoc = z.infer<typeof LogBlockDoc>;
 
 /**
+ * A log done instead of the client's planned workout of today (Swap today's workout): the planned workout it replaced
+ * (it stays on its day) and how: 'past' (a past workout done again) or 'own' (built their own). The server stores it
+ * only for today's own planned workout while the coach allows swapping. Optional: older builds and the coach website
+ * never send it, and the server keeps what it has when a doc leaves it out.
+ */
+export const LogSwap = z.object({
+  replacesWorkoutId: z.uuid(),
+  kind: z.enum(['past', 'own']),
+});
+export type LogSwap = z.infer<typeof LogSwap>;
+
+/**
  * Superset round equality is deliberately not enforced: a client may add a set
  * to one exercise mid-workout.
  */
@@ -159,6 +185,7 @@ export const WorkoutLogDoc = z
     notes: z.string().max(2000).nullable(),
     sections: z.array(WorkoutSectionDoc).max(10).default([]),
     blocks: z.array(LogBlockDoc).max(MAX_LOG_BLOCKS),
+    swap: LogSwap.nullable().optional(),
   })
   .superRefine((doc, ctx) => {
     let completedSets = 0;
@@ -265,10 +292,18 @@ function withReadableSwap(e: RawObject): RawObject {
   return rest;
 }
 
+/** A log's swap as this build can read it: an unreadable one is dropped, never the whole log. */
+function withReadableLogSwap(raw: RawObject): RawObject {
+  if (raw.swap === undefined || raw.swap === null || LogSwap.safeParse(raw.swap).success) return raw;
+  const rest = { ...raw };
+  delete rest.swap;
+  return rest;
+}
+
 /** A log saved on the phone or sent by the server, with unknown tracking types read as the fallback. */
 export function parseWorkoutLogDocLenient(raw: unknown) {
   if (!isRawObject(raw)) return WorkoutLogDoc.safeParse(raw);
-  const fixed = mapRawArray(raw, 'blocks', (b) =>
+  const fixed = mapRawArray(withReadableLogSwap(raw), 'blocks', (b) =>
     mapRawArray(b, 'exercises', (e) =>
       mapRawArray(withReadableSwap(withReadableExerciseOptions(withKnownTrackingType(e))), 'substituteOptions', (o) =>
         withReadableExerciseOptions(withKnownTrackingType(o)),

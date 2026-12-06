@@ -1,0 +1,174 @@
+# The #170 Metrics screen (client-metrics-flag.ts): runs only with CLIENT_METRICS_EVERYONE = true (the demo client is not
+# an internal account). metrics-log.yaml covers the screen every other client sees until then.
+# Metrics: the selected chip stays in view with the keyboard up (b13); the client logs a waist (in, their units), it shows as "logged by you"; changes it; a value out of range is
+# refused in plain words; the date stops at today; deletes it again. The coach's InBody scan values have no Edit.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-scans, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-progress
+- extendedWaitUntil:
+    visible:
+      id: progress-metrics
+    timeout: 20000
+- tapOn:
+    id: progress-metrics
+- extendedWaitUntil:
+    visible:
+      id: metric-row-waist_cm
+    timeout: 20000
+- assertVisible:
+    id: metric-meta-waist_cm
+    text: 'Not logged yet'
+# Log a waist: pick Waist, type 32.5 (inches), Save.
+- tapOn:
+    id: metric-log-open
+# The chips always wrap (keyboard up or down), so every metric, custom ones too, can be picked without scrolling
+# sideways; with the keyboard up the form scrolls the value and the whole date row above Save.
+- scrollUntilVisible:
+    element:
+      id: metric-chip-resting_hr_bpm
+    direction: UP
+- tapOn:
+    id: metric-chip-resting_hr_bpm
+- assertVisible:
+    id: metric-save
+    text: 'Save resting heart rate'
+- takeScreenshot: b13-metrics-chips-wrap
+- scrollUntilVisible:
+    element:
+      id: metric-chip-waist_cm
+    direction: UP
+- tapOn:
+    id: metric-chip-waist_cm
+- assertVisible:
+    id: metric-save
+    text: 'Save waist'
+- assertVisible:
+    id: metric-date-next
+# The date steps back and forward but never past today.
+- tapOn:
+    id: metric-date-prev
+- tapOn:
+    id: metric-date-next
+- assertVisible: 'Date .*, today'
+# Out of range is refused in plain words.
+- tapOn:
+    id: metric-input
+- eraseText: 10
+- inputText: '5'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-1
+# Put the pad away first: with it up the Save tap can land on a key (5 became 50).
+- hideKeyboard
+- tapOn:
+    id: metric-save
+- assertVisible:
+    id: metric-error
+- assertVisible: 'Enter a waist between .* in\.'
+- eraseText: 3
+- inputText: '32.5'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-2
+# Put the pad away first: with it up the Save tap can land on a key (5 became 50).
+- hideKeyboard
+- tapOn:
+    id: metric-save
+# The sheet stays open for the next metric (head coach, 5 Dec 2026): "Saved waist 32.5 in", the field is empty, the
+# Waist chip has a check; switching chips never carries a value over. Done closes it.
+- extendedWaitUntil:
+    visible:
+      id: metric-saved
+      text: 'Saved waist 32.5 in'
+    timeout: 20000
+- assertVisible:
+    id: metric-chip-waist_cm
+    text: 'Waist, saved'
+- tapOn:
+    id: metric-input
+- inputText: '15'
+- tapOn:
+    id: metric-chip-resting_hr_bpm
+- assertNotVisible:
+    id: metric-input
+    text: '15'
+- tapOn:
+    id: metric-chip-waist_cm
+- assertVisible:
+    id: metric-input
+    text: '15'
+- tapOn:
+    id: metric-input
+- eraseText: 3
+- hideKeyboard
+- tapOn:
+    id: metric-done
+- extendedWaitUntil:
+    visible:
+      id: metric-value-waist_cm
+      text: '32.5'
+    timeout: 20000
+- assertVisible:
+    id: metric-meta-waist_cm
+    text: 'Today · logged by you'
+- takeScreenshot: metrics-logged
+# Change it: open the row, Edit, type 32.0, Save change.
+- tapOn:
+    id: metric-row-waist_cm
+- tapOn:
+    id: 'metric-edit-.*'
+- assertVisible:
+    id: metric-sheet-title
+    text: 'Change waist from .*'
+- tapOn:
+    id: metric-input
+- eraseText: 6
+- inputText: '32'
+# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+- takeScreenshot: b11-metrics-log-kb-3
+# Put the pad away first: with it up the Save tap can land on a key (5 became 50).
+- hideKeyboard
+- tapOn:
+    id: metric-save
+- extendedWaitUntil:
+    visible:
+      id: metric-value-waist_cm
+      text: '32.0'
+    timeout: 20000
+# The coach's scan has no Edit.
+- tapOn:
+    id: metric-row-weight_kg
+- assertNotVisible:
+    id: 'metric-edit-.*'
+    childOf:
+      id: metric-history-weight_kg
+- tapOn:
+    id: metric-row-weight_kg
+# Delete the waist again (one row's entries show at a time).
+- tapOn:
+    id: metric-row-waist_cm
+- tapOn:
+    id: 'metric-edit-.*'
+- tapOn:
+    id: metric-delete
+- tapOn: 'Delete entry'
+- extendedWaitUntil:
+    visible:
+      id: metric-meta-waist_cm
+      text: 'Not logged yet'
+    timeout: 20000
+# Tidy up.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-scans, EMAIL: '${EMAIL}' }

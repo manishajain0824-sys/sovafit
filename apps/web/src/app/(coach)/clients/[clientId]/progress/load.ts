@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isCustomMetricKind, type Database } from '@caltracker/shared';
+import { scanFieldChoice, type BuiltInMetricKey, type Database } from '@caltracker/shared';
+import { loadCustomMetrics } from '../metrics/load';
 import type { CustomMetric } from './scan-form';
 
 export type ScanRow = {
@@ -12,14 +13,15 @@ export type ScanRow = {
   hasPrintout: boolean;
   values: Record<string, number>;
 };
-export type ProgressData = { scans: ScanRow[]; customs: CustomMetric[] };
+/** scanFields: the InBody fields the coach has on for the scan form (the default seven when not chosen). */
+export type ProgressData = { scans: ScanRow[]; customs: CustomMetric[]; scanFields: BuiltInMetricKey[] };
 
 const SIGNED_FOR_S = 3600;
 const LIMIT = 1000;
 
-/** Every scan of one client (newest first) with its values, and the workspace's custom measures. Reads go through RLS. */
+/** Every scan of one client (newest first) with its values, and the custom measures for this client or all clients. Reads go through RLS. */
 export async function loadProgress(supabase: SupabaseClient<Database>, workspaceId: string, clientId: string): Promise<ProgressData> {
-  const [scans, customs] = await Promise.all([
+  const [scans, customs, fields] = await Promise.all([
     supabase
       .from('body_measurements')
       .select('id, measured_on, created_at, source, attachment_path, body_measurement_values(metric_key, value)')
@@ -28,10 +30,11 @@ export async function loadProgress(supabase: SupabaseClient<Database>, workspace
       .order('measured_on', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(LIMIT),
-    supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').eq('workspace_id', workspaceId).order('created_at'),
+    loadCustomMetrics(supabase, workspaceId, clientId),
+    supabase.from('scan_field_settings').select('fields').eq('workspace_id', workspaceId).maybeSingle(),
   ]);
   if (scans.error) throw new Error(`Could not load scans: ${scans.error.message}`);
-  if (customs.error) throw new Error(`Could not load custom measures: ${customs.error.message}`);
+  if (fields.error) throw new Error(`Could not load scan fields: ${fields.error.message}`);
 
   const paths = scans.data.flatMap((s) => (s.attachment_path ? [s.attachment_path] : []));
   const urls = new Map<string, string>();
@@ -51,6 +54,7 @@ export async function loadProgress(supabase: SupabaseClient<Database>, workspace
       hasPrintout: s.attachment_path !== null,
       values: Object.fromEntries(s.body_measurement_values.map((v) => [v.metric_key, Number(v.value)])),
     })),
-    customs: customs.data.map((c) => ({ ...c, kind: isCustomMetricKind(c.kind) ? c.kind : 'number', min: Number(c.min), max: Number(c.max) })),
+    customs,
+    scanFields: scanFieldChoice(fields.data?.fields),
   };
 }

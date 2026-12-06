@@ -77,6 +77,7 @@
 .pill-tape { background: var(--ct-tape); }
 .pill-blue { background: var(--ct-blue); }
 .pill-grey { background: var(--ct-surface); }
+.pill-red { background: var(--ct-danger-bg); color: var(--ct-danger); }
 
 .linkButton {
   padding: 0;
@@ -305,9 +306,16 @@ li.searchResult { cursor: pointer; }
 .statNote { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); }
 .healthList { display: flex; flex-direction: column; }
 .healthItem { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 2px solid var(--ct-border); }
+.healthItem > :first-child { flex: 0 0 58px; text-align: center; }
+.healthRun { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .healthText { display: flex; flex-direction: column; min-width: 0; }
 .healthMain { font-size: 15px; font-weight: 700; }
 .healthSub { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); }
+.healthFoot { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-top: 10px; }
+.healthBanner {
+  margin-bottom: 16px; padding: 14px 16px; border: 2px solid var(--ct-danger); border-radius: 16px;
+  background: var(--ct-danger-bg); color: var(--ct-danger); font-size: 15px; font-weight: 800;
+}
 .healthOk { padding: 10px 0 0; font-size: 14px; font-weight: 500; color: var(--ct-ink-muted); }
 .healthList > .healthOk:first-child { padding-top: 0; }
 
@@ -339,3 +347,16 @@ li.searchResult { cursor: pointer; }
   align-self: flex-start; min-height: 44px; padding: 0 18px; border: 2px solid var(--ct-danger); border-radius: 14px;
   background: var(--ct-bg); color: var(--ct-danger); font: inherit; font-weight: 800; cursor: pointer;
 }
+
+/* Billing (coach page card, Coaches flags, Billing log, Overview). */
+.flagList { display: flex; flex-wrap: wrap; gap: 6px; }
+.subTitle { margin: 4px 0 0; font-size: 15px; font-weight: 800; }
+.filterForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.filterField { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; flex: 0 1 260px; }
+.filterSelect {
+  min-height: 44px; padding: 0 12px; border: 2px solid var(--ct-ink); border-radius: 12px; background: var(--ct-bg);
+  color: var(--ct-ink); font: inherit; font-size: 15px; font-weight: 600; max-width: 100%;
+}
+.filterSelect:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.planCounts { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 900px) { .planCounts { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

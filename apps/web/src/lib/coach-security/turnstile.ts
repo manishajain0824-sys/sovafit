@@ -1,12 +1,18 @@
-// Cloudflare Turnstile on the coach sign-in and forgot-password forms (SEC1). The browser widget hands us a token; the
-// server checks it with Cloudflare before calling Supabase. Only the coach website does this: Supabase's own captcha
-// setting stays off, because it would also demand a token from the iPhone app's client sign-in.
+// Cloudflare Turnstile on the coach sign-in and forgot-password forms (SEC1). The browser widget hands us a token.
+//
+// Two modes (SUPABASE_AUTH_CAPTCHA, a Worker var):
+//   * unset (today): the server checks the token with Cloudflare (site and form too) before calling Supabase. Someone
+//     calling Supabase Auth's API directly skips this, because Supabase's own CAPTCHA setting is off.
+//   * "on": Supabase Auth's CAPTCHA protection (dashboard) is on and checks the token itself; the server only passes it
+//     on as captchaToken. A Turnstile token works once, so the server must not spend it first. Turn the dashboard
+//     setting and this var on together (docs/runbooks/coach-signin-security.md, "Supabase CAPTCHA"): either one alone
+//     refuses every website sign-in.
 //
 // TURNSTILE_SITE_KEY (public) and TURNSTILE_SECRET_KEY (secret) are runtime env (Worker vars/secrets). Locally and in
 // CI they are Cloudflare's test keys (always pass), written by apps/web/scripts/write-local-env.sh.
 
 import 'server-only';
-import { TURNSTILE_FIELD } from './turnstile-field';
+import { TURNSTILE_FIELD, type TurnstileAction } from './turnstile-field';
 
 export { TURNSTILE_FIELD };
 
@@ -15,22 +21,32 @@ export const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile
 export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA';
 export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA';
 
-export type TurnstileEnv = { secret: string | undefined; production: boolean };
+export type TurnstileEnv = { secret: string | undefined; production: boolean; supabaseChecks?: boolean };
 
 export function turnstileEnv(): TurnstileEnv {
-  return { secret: process.env.TURNSTILE_SECRET_KEY || undefined, production: process.env.NODE_ENV === 'production' };
+  return {
+    secret: process.env.TURNSTILE_SECRET_KEY || undefined,
+    production: process.env.NODE_ENV === 'production',
+    supabaseChecks: process.env.SUPABASE_AUTH_CAPTCHA === 'on',
+  };
 }
 
-/** The site key for the widget, or null when Turnstile is not configured (development without keys). */
+/**
+ * The site key for the widget, or null when Turnstile is not configured (development without keys). A site key is
+ * public by design (every sign-in page shows it). The deploy build bakes in each target's own key
+ * (NEXT_PUBLIC_TURNSTILE_SITE_KEY, .github/workflows/_deploy.yml), so the prebuilt sign-in pages carry it
+ * (src/lib/static-pages.ts); the TURNSTILE_SITE_KEY Worker var is the fallback (local, CI). Verification still uses
+ * TURNSTILE_SECRET_KEY on the server, unchanged.
+ */
 export function turnstileSiteKey(): string | null {
-  return process.env.TURNSTILE_SITE_KEY || null;
+  return process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || process.env.TURNSTILE_SITE_KEY || null;
 }
 
 export type TurnstileExpect = {
   /** The site the visitor is on (request Host, without the port). Null skips the check. */
   hostname: string | null;
-  /** The widget's action: 'sign_in' or 'forgot_password', so a token from one form can't be spent on the other. */
-  action: 'sign_in' | 'forgot_password';
+  /** The widget's action, so a token from one form can't be spent on another. */
+  action: TurnstileAction;
 };
 
 /**
@@ -66,11 +82,30 @@ export async function verifyTurnstile(
   }
 }
 
+export type HumanCheck = { ok: false } | { ok: true; captchaToken: string | undefined };
+
+/**
+ * The form's Turnstile check. `captchaToken`: pass it to Supabase Auth (signInWithPassword / resetPasswordForEmail
+ * options.captchaToken); set only when Supabase checks it (SUPABASE_AUTH_CAPTCHA=on).
+ */
+export async function checkHuman(
+  token: unknown,
+  remoteIp: string | null,
+  expect: TurnstileExpect,
+  env: TurnstileEnv = turnstileEnv(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<HumanCheck> {
+  if (env.supabaseChecks) {
+    return typeof token === 'string' && token.length > 0 && token.length <= 2048 ? { ok: true, captchaToken: token } : { ok: false };
+  }
+  return (await verifyTurnstile(token, remoteIp, expect, env, fetchImpl)) ? { ok: true, captchaToken: undefined } : { ok: false };
+}
+
 function isLocalHost(hostname: string | null): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
-/** "staging.sovafit.app:443" → "staging.sovafit.app". */
+/** "coach.sovafit.app:443" → "coach.sovafit.app". */
 export function hostnameOf(host: string | null): string | null {
   if (!host) return null;
   return host.replace(/:\d+$/, '').toLowerCase() || null;

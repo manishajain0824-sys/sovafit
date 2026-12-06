@@ -1,6 +1,7 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout } from './assign-helpers';
 import { COACH_EMAIL, seedLog, serviceClient, showPhoneCalendar, signInAsCoach } from './helpers';
+import { slowDatabase } from './slow-db';
 
 // The client page on an iPhone (approved redesign, rows 2A and 3A): one small bar (back, initials, name, Message, ⋯)
 // that stays at the top with the tabs, Settings and Remove client in ⋯, the Training calendar on the first screen,
@@ -57,6 +58,12 @@ async function expectNoSidewaysScroll(page: Page) {
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
   expect(scrollWidth, `page is ${scrollWidth}px wide on a ${innerWidth}px screen`).toBeLessThanOrEqual(innerWidth);
 }
+
+
+// The slow-db project replays some of these with late database reads (e2e/slow-db.ts).
+test.beforeEach(async ({ page }, info) => {
+  await slowDatabase(page, info);
+});
 
 test('the bar and the tabs stay at the top while scrolling; ⋯ has Client settings and Remove client', async ({ page }) => {
   test.slow();
@@ -211,11 +218,11 @@ test('a calendar card\'s ⋯ menu stays clear of the stuck bar and of the toast'
   await page.goto(`/clients/${client.id}/training?view=2w&from=${today}`);
 
   // Today's card a little under the bar, with a bit less room below it than its menu needs and more above it if the
-  // bar were not there: the menu must not flip up under the bar.
+  // bar were not there: the menu must not flip up under the bar. (317: its menu has seven items, Swap… included.)
   const card = page.locator(`[data-date="${today}"]`).getByRole('listitem').filter({ hasText: near });
   await expect(card).toBeVisible();
   const box = (await card.boundingBox())!;
-  await page.evaluate((dy) => window.scrollBy(0, dy), box.y + box.height - 361);
+  await page.evaluate((dy) => window.scrollBy(0, dy), box.y + box.height - 317);
   await card.getByRole('button', { name: `Options for ${near}` }).click();
   await expectMenuWithin(page, `Options for ${near}`, await barBottom(page), 667);
   await page.keyboard.press('Escape');

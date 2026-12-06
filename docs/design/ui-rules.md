@@ -3,7 +3,7 @@
 Version 1.0, 2026-11-17, approved by the product owner. Drawn from three UX reviews of the coach website (findings are cited as A#n / B#n / C#n), `packages/design-tokens` and `apps/web/src/components/ui`.
 Every screen change follows these rules. If a rule does not fit, raise it with the PO; no one-off exceptions.
 
-**Two themes (2026-11-23, TH boards).** Every screen ships **Light and Dark** from the same tokens (`packages/design-tokens`, copper / ivory / obsidian). Defaults: client app **Match my phone**, coach site **Dark**. The Appearance switch (Light / Dark / Match my phone) is stored per device (phone) or per browser (cookie, so the first paint is already right: no flash). The colour and type rules in §1.10, §2, §3 and §4 cover the client app too (same tokens package). The name is **Sovafit** everywhere people see it, the client app's own name and icons included (rebrand, 2026-11-28; logo: Luis's Sova owl (PO 2026-11-28, replaced "Step Up" R1), geometry in `packages/design-tokens/src/logo.ts`; lockups under 48 px tall use the tiny owl).
+**Two themes (2026-11-23, TH boards).** Every screen ships **Light and Dark** from the same tokens (`packages/design-tokens`, copper / ivory / obsidian). Defaults: client app **Match my phone**, coach site **Dark**. The Appearance switch (Light / Dark / Match my phone) is stored per device (phone) or per browser (cookie, so the first paint is already right: no flash). The colour and type rules in §1.10, §2, §3 and §4 cover the client app too (same tokens package). The name is **Sovafit** everywhere people see it, the client app's own name and icons included (rebrand, 2026-11-28; logo: Luca's Sova owl (PO 2026-11-28, replaced "Step Up" R1), geometry in `packages/design-tokens/src/logo.ts`; the full S-O-V-A owl of the iPhone app icon everywhere it is drawn 20 px tall or more, PO 2026-11-29; the tiny owl only below that: the 16 px favicon, the Android notification icon, the lock-screen card).
 
 ---
 
@@ -23,7 +23,7 @@ The gutters live in `coach.module.css` `.content` as `--coach-content-x` / `--co
 4. No sideways page scroll at any size. Wide content scrolls in its own box or becomes a list.
 5. Desktop page content max width ~1100px, centred. Long text ≤ 70ch; feeds/chat/forms ≤ 640–760px.
 6. Tablet portrait (820) is its own layout: decide per screen "list → full-screen detail" or two panes.
-   - iPad app, workout logger (`apps/mobile/src/lib/log-layout-logic.ts`): upright = one centred 720pt column with bigger boxes (64pt), numbers and logging text (×1.2); sideways (≥ 1000pt and wider than tall) = two columns, the exercise (photo, chips, notes, Note/Swap/···) left and its sets (or a superset's rounds), Add set/Drop set and Mark all right, the bottom button and Undo bar under the sets. The coach's notes (the workout's and the exercise's) and "Last time" show in a card ("NOTE FROM <coach>"): under Mark all when upright, under Note/Swap/··· on the left when sideways; "Last time: first time" without history (luis-batch-1 item 5); on a superset, each exercise's note with its number and name and no last-time line. Columns get explicit widths (never flex), so rotating keeps 42/58; LAST TIME widens with the text on iPad. The phone keeps the coach's line at the top. Below 600pt (Split View, Slide Over) it is the phone layout. Today and the summary use the same 720pt column (`tabletColumnMaxWidth`).
+   - iPad app, workout logger (`apps/mobile/src/lib/log-layout-logic.ts`): upright = one centred 720pt column with bigger boxes (64pt), numbers and logging text (×1.2); sideways (≥ 1000pt and wider than tall) = two columns, the exercise (photo, chips, notes, Note/Swap/···) left and its sets (or a superset's rounds), Add set/Drop set and Mark all right, the bottom button and Undo bar under the sets. The coach's notes (the workout's and the exercise's) and "Last time" show in a card ("NOTE FROM <coach>"): under Mark all when upright, under Note/Swap/··· on the left when sideways; "Last time: first time" without history (luca-batch-1 item 5); on a superset, each exercise's note with its number and name and no last-time line. Columns get explicit widths (never flex), so rotating keeps 42/58; LAST TIME widens with the text on iPad. The phone keeps the coach's line at the top. Below 600pt (Split View, Slide Over) it is the phone layout. Today and the summary use the same 720pt column (`tabletColumnMaxWidth`).
 7. Spacing only from `--ct-space-N` (4pt grid): 1=4, 2=8, 2.5=10, 3=12, 3.5=14, 4=16, 4.5=18, 6=24. **Add** 8=32, 10=40, 12=48. No raw px.
 8. Rhythm: 12 between rows/fields, 24 between sections, pop-up padding 16 (phone) / 24 (larger).
 9. Radius from tokens only: `--ct-radius-button` 16, `--ct-radius-input` 12, card 20, pill 999.
@@ -106,7 +106,7 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 
 ## 8. Navigation, headers, phone actions
 
-**Canonical nav order (from `layout.tsx` / `phone-tab-bar.tsx`):** Home · Clients · Library (Workouts, Exercise library, Programs) · Messages · Meals · Activity · Community · Assessments (clipboard icon; Clients, In person, Corrective, Forms inside); bottom: Help · Profile.
+**Canonical nav order (from `layout.tsx` / `phone-tab-bar.tsx`):** Home · Clients · Library (Workouts, Exercise library, Programs, Calculators) · Messages · Meals · Activity · Community · Assessments (clipboard icon; Clients, In person, Corrective, Forms inside); bottom: Help · Profile.
 - iPhone tab bar: Home, Clients, Library, Messages, More. More's tiles: **Assessments first**, then Meals, Activity, Community, Help, Profile (AS1).
 - Corrective and Forms live in Assessments, not Library (AS1). Their old addresses (`/corrective…`, `/forms…`) redirect to `/assessments/corrective…` and `/assessments/forms…` (`next.config.ts`), so old links and notifications still work. On the iPad rail its label breaks as "Assess-ments".
 - Rail and sidebar show the same items in the same order. **Fix:** the sidebar renders Messages last; move it to straight after Library.
@@ -129,10 +129,10 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 5. **Exception to the header rule (PO/coach request, Luca):** on tablet/desktop the builder header keeps Reorder, "+ Pick one" and "+ Section" visible as `secondary` (outline) buttons beside "+ Exercise". "+" marks any add action; only the main add ("+ Exercise") is copper (primary). On phone they live in the More sheet.
 
 **Library menu**
-1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
+1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs, Calculators as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
 2. Tablet (icon rail): a small **menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
 3. Phone: the Library sheet (tab bar).
-4. Labels: "Workouts", "Exercise library", "Programs" everywhere. Library has only these three (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
+4. Labels: "Workouts", "Exercise library", "Programs", "Calculators" everywhere, each with its line icon (dumbbell, book, calendar, calculator; `NAV_ICONS`), never a letter badge. Library has only these four (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
 
 **Back and swipe-back go exactly one step**
 1. Every full-screen editor, sheet or pop-up that covers the page **pushes a history entry** (e.g. `?exercise=<id>`, `?sheet=assign`), so Back / iOS swipe-back closes that layer and returns to the page under it — never jumps to the previous page.

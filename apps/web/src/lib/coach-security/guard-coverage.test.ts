@@ -63,7 +63,7 @@ function pageDataImports(sf: ts.SourceFile): Set<string> {
 }
 
 // Pages that only redirect to another coach page (which checks) and show no data.
-const REDIRECT_ONLY = ['corrective/page.tsx', 'clients/[clientId]/(tabs)/body/page.tsx'];
+const REDIRECT_ONLY = ['corrective/page.tsx'];
 
 describe('requireCoach guards the whole coach site', () => {
   const files = walk(COACH);

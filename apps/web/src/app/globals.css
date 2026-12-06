@@ -96,3 +96,10 @@ input[type='month'] {
 [data-tone='exercise2'] { --ct-tone: var(--ct-exercise2); }
 [data-tone='exercise3'] { --ct-tone: var(--ct-exercise3); }
 [data-tone='exercise4'] { --ct-tone: var(--ct-exercise4); }
+
+/* Dark refresh (lib/dark-refresh.ts): text-field placeholders in the muted text colour (6.8 : 1 on the field) instead
+   of the browser's grey. :where() keeps it below any field's own placeholder colour. */
+:where(:root[data-look-dark='refresh'][data-theme='dark']) ::placeholder { color: var(--ctx-placeholder); opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :where(:root[data-look-dark='refresh'][data-theme='system']) ::placeholder { color: var(--ctx-placeholder); opacity: 1; }
+}

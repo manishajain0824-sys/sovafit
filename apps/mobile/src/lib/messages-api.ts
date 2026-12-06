@@ -1,9 +1,12 @@
 // Server calls for the Coach tab. RLS limits everything to the signed-in client's own conversation while they are
 // still a client. Writes are the narrow message insert and mark_conversation_read; nothing else.
-import { isAlreadyUploaded, photoPaths, type Database, type Message } from '@caltracker/shared';
+import { billingRefusal, CLIENT_PAUSED_MESSAGE, errorMessage, isAlreadyUploaded, isRateLimited, photoPaths, type Database, type Message } from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
+import { confirmPaused } from './access-check';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
+import { requireMyId } from './me';
 import { supabase } from './supabase';
 
 type MessageInsert = Database['public']['Tables']['messages']['Insert'];
@@ -27,12 +30,8 @@ export const toMessage = (r: MessageRowLite): Message => ({
   createdAt: r.created_at,
 });
 
-async function myId(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const id = data.session?.user.id;
-  if (!id) throw new Error('You are signed out. Sign in again.');
-  return id;
-}
+// The user id from supabase-js's auth events (me.ts): no extra session read per request; works without signal.
+const myId = (): Promise<string> => requireMyId();
 
 /** The conversation with my coach, created on first use. Null when I am not a client of anyone. */
 export async function openConversation(): Promise<string | null> {
@@ -108,6 +107,13 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   if (error && !isAlreadyUploaded(error)) {
     // No signal keeps the message "Sending…" (it goes out when the phone reconnects); anything else needs a tap on Retry.
     if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+    // Coach billing: the coach paused this account. The photo waits like no signal (never dropped).
+    if (isPausedRefusal(error)) {
+      reportPausedRefusal();
+      throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+    }
+    // Storage refuses a paused client's upload without saying why: ask, and wait (auto-send) if that is the reason.
+    if (await confirmPaused()) throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
     throw new OutboxSendError('photo', "Couldn't upload the photo. Please try again.");
   }
 }
@@ -133,6 +139,14 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
     throw new OutboxSendError('refused', "Couldn't send. Please try again.");
   }
   if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  // The per-user message limit: a tap on Retry in a minute sends it.
+  if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
+  // Coach billing (step 4): the coach paused this account. Never dropped: it waits like a message with no signal and
+  // goes out once the account is active again; the paused screen shows straight away.
+  if (billingRefusal(error) === 'client_paused') {
+    reportPausedRefusal();
+    throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  }
   if (error.code === '42501') throw new OutboxSendError('refused', "You can't message your coach any more.");
   throw new OutboxSendError('refused', "Couldn't send. Please try again.");
 }

@@ -3,7 +3,8 @@
 // short text box and a number box. Follow-ups are indented with a rule on the left. Every tap is saved at once (the
 // screen hands it to the queue); typed text is saved a moment after typing stops and when the box loses focus.
 import { useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
   FORM_TEXT_ANSWER_MAX,
   OTHER_CHOICE,
@@ -23,7 +24,7 @@ import {
   sliderRange,
   sliderValue,
 } from '@/lib/forms-logic';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { TickIcon } from './form-icons';
@@ -93,10 +94,10 @@ export function QuestionBlock({ question: q, answer, onAnswer, missing }: Props)
           testID={`number-${q.id}`}
           initial={answer?.n !== undefined ? String(answer.n) : ''}
           onTyping={setTyped}
-          keyboardType="decimal-pad"
+          numeric={numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
           placeholder={q.unit ? `Number (${q.unit})` : 'Number'}
           onSave={(t) => {
-            const a = numberAnswer(t);
+            const a = numberAnswer(t, q.min !== undefined && q.min < 0);
             if (a) onAnswer(a);
           }}
         />
@@ -116,7 +117,7 @@ export function FollowUp({ children }: { children: React.ReactNode }) {
 }
 
 function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID: string }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -124,9 +125,9 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.chip, on && styles.chipOn, hairline(), pressed && styles.pressed]}
     >
-      {on ? <TickIcon size={14} color={palette.onSelected} /> : null}
+      {on ? <TickIcon size={14} color={chipOnText} /> : null}
       <Text style={[text('body'), styles.chipText, on && styles.onText]}>{label}</Text>
     </Pressable>
   );
@@ -178,7 +179,7 @@ function Squares({
   onPick: (id: string) => void;
   testPrefix: string;
 }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   const [width, onLayout] = useWidth();
   const cols = values.length <= 7 ? values.length : 6;
   // Rounded down: a fraction of a point too wide wraps the last square onto a new row.
@@ -196,7 +197,7 @@ function Squares({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={v.label}
-                style={({ pressed }) => [styles.square, { width: size }, on && styles.chipOn, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.square, { width: size }, on && styles.chipOn, hairline(), pressed && styles.pressed]}
               >
                 <Text style={[text('body'), styles.squareText, on && styles.onText]}>{v.label}</Text>
               </Pressable>
@@ -218,7 +219,7 @@ function Ends({ ends }: { ends: [string, string] }) {
 }
 
 function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | undefined; onAnswer: (a: FormAnswer) => void }) {
-  const { text } = useTheme();
+  const { text, hairline } = useTheme();
   return (
     <View style={styles.yesNo}>
       {([true, false] as const).map((yes) => {
@@ -232,9 +233,9 @@ function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | 
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             accessibilityLabel={label}
-            style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, hairline(), pressed && styles.pressed]}
           >
-            {on ? <TickIcon size={15} color={palette.onSelected} /> : null}
+            {on ? <TickIcon size={15} color={chipOnText} /> : null}
             <Text style={[text('body'), styles.yesNoText, on && styles.onText]}>{label}</Text>
           </Pressable>
         );
@@ -323,7 +324,7 @@ function TypedBox({
   onSave,
   testID,
   placeholder,
-  keyboardType,
+  numeric,
   autoFocus,
   onTyping,
 }: {
@@ -333,10 +334,11 @@ function TypedBox({
   onTyping?: (hasText: boolean) => void;
   testID: string;
   placeholder: string;
-  keyboardType?: 'decimal-pad';
+  /** A number box: its keyboard and no word suggestions (numericInputProps). */
+  numeric?: ReturnType<typeof numericInputProps>;
   autoFocus?: boolean;
 }) {
-  const { text } = useTheme();
+  const { text, caret } = useTheme();
   const [value, setValue] = useState(initial);
   const [focused, setFocused] = useState(false);
   const saved = useRef(initial);
@@ -368,6 +370,7 @@ function TypedBox({
 
   return (
     <TextInput
+      selectionColor={caret}
       testID={testID}
       value={value}
       onChangeText={(t) => {
@@ -385,7 +388,7 @@ function TypedBox({
       placeholder={placeholder}
       placeholderTextColor={palette.text2}
       maxLength={FORM_TEXT_ANSWER_MAX}
-      keyboardType={keyboardType}
+      {...numeric}
       autoFocus={autoFocus}
       returnKeyType="done"
       blurOnSubmit
@@ -408,22 +411,22 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   // Selected (UI rules §2.4): the solid ink (dark: ivory) fill.
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text },
-  onText: { color: palette.onSelected },
+  onText: { color: chipOnText },
   squares: { flexDirection: 'row', flexWrap: 'wrap', gap: SQUARE_GAP, marginTop: 10 },
   square: {
     height: 44,
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -437,7 +440,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -454,7 +457,7 @@ const styles = StyleSheet.create({
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     borderWidth: 2.5,
     borderColor: palette.brand,
   },

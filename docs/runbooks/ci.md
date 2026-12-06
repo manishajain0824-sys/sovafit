@@ -5,25 +5,47 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 
 ## What runs when
 
-| Event | changes, check, db | Full e2e (4 web shards + admin) |
+| Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
-| Docs-only change (`docs/**`, `*.md`) | check only | no |
+| Docs-only change (`docs/**`, `*.md`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
 
 Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,
-reusable).
+reusable). The visual regression job compares screenshots with committed baselines: docs/runbooks/visual-tests.md.
 
 ## Habits
 
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
 - Keep PRs small and focused; merge to staging when reviewed and green.
 - A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
-- A newer push cancels the run still in progress for that branch (concurrency).
+- A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
+  each merge commit is tested on its own.
 - User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
 
 ## Security properties (keep them)
 
-Every action pinned to a commit SHA; `permissions: contents: read` (plus `pull-requests: read` for the path filter);
-no `pull_request_target`; no secrets in CI jobs.
+Every action pinned to a commit SHA; `permissions: contents: read` per job (plus `pull-requests: read` for the path
+filter, and `security-events: write` for CodeQL's upload only); `persist-credentials: false` on every checkout, so the
+token is not left in `.git/config` for dependency code to read; no `pull_request_target`; no secrets in CI jobs. In
+the deploy workflows (`_deploy.yml`), secrets are set per step (never job-level env) and the jobs run in the `staging` or `production` Environment (docs/runbooks/environments.md).
+
+CodeQL (`codeql.yml`) scans the TypeScript/JavaScript and the workflows on PRs, pushes to main and weekly. It is the
+"advanced setup", so CodeQL "default setup" in the repo settings must stay off.
+
+## Dependencies
+
+`pnpm-workspace.yaml` holds the supply-chain guards:
+
+- `minimumReleaseAge: 10080`: pnpm only resolves versions published at least 7 days ago. If you need a fix that is
+  newer, add the package to `minimumReleaseAgeExclude` in the same PR and say why (remove it once it is a week old).
+- `strictDepBuilds: true` with `ignoredBuiltDependencies` (esbuild, workerd, core-js): no dependency install script
+  runs, and `pnpm install` fails if a new or updated dependency asks to run one. Decide in the PR: add it to
+  `ignoredBuiltDependencies` (works without the script) or `onlyBuiltDependencies` (must run; check what it does).
+  If an older checkout's `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` for the three listed packages, delete
+  `node_modules` once and install again (stale install state).
+- `overrides`: patched versions of vulnerable transitive packages, each with a comment saying why.
+
+Dependabot (`.github/dependabot.yml`) opens one grouped PR a week for npm minor/patch updates (majors one each) and
+one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when reviewing.

@@ -1,13 +1,17 @@
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { clearSessionStep, sessionClaims } from '@/lib/coach-security/server';
+import { clearLookHints } from '@/lib/dark-refresh';
 import { forgetSession } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { errorSummary } from '@caltracker/shared';
 
 export async function POST() {
   const supabase = await createServerSupabase();
   // This session's two-step facts go with it. The trusted-device cookie stays: that is what "trust this device" means.
   clearSessionStep(await cookies(), (await headers()).get('host'));
+  // The light and dark refreshes' paint hints (lib/light-refresh.ts, lib/dark-refresh.ts) belong to this coach: the next one on this browser starts clean.
+  clearLookHints(await cookies());
   // The database stops letting this session's token reach coach data now, not when the token expires (up to an hour).
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims ? sessionClaims(data.claims) : null;
@@ -16,7 +20,7 @@ export async function POST() {
     // One retry; if it still fails the sign-out goes on (the token expires within the hour) and the failure is logged.
     await forgetSession(userId, sessionId)
       .catch(() => forgetSession(userId, sessionId))
-      .catch((e: unknown) => console.error('sign-out: could not forget the two-step session', e instanceof Error ? e.message : e));
+      .catch((e: unknown) => console.error('sign-out: could not forget the two-step session', errorSummary(e)));
   }
   // 'local': end only this browser's session. The default ('global') would also sign the coach out of the
   // mobile/iPad app and every other browser.

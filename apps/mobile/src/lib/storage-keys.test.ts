@@ -1,0 +1,153 @@
+// Guards Sign out / Delete account (device-cache-keys.ts): every saved key must be under the app prefix (so it is
+// forgotten by default) or a named phone-wide setting. This reads the source, so a new key or a new place that
+// writes to storage fails here until it is listed below and checked.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { DEVICE_SETTING_KEYS } from './device-cache-keys';
+
+const SRC = join(__dirname, '..');
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === '__snapshots__' ? [] : sourceFiles(path);
+    return /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+/** Source without comments, so key names in prose don't count. */
+const code = (path: string) =>
+  readFileSync(path, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/([^:])\/\/.*$/gm, '$1');
+
+const files = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text: code(path) }));
+
+/**
+ * Every `caltracker.…` name the source spells (up to its first `${`). Each is forgotten on Sign out by the prefix
+ * rule unless it is a DEVICE_SETTING_KEYS entry. Add a new one here once you've decided which it is.
+ */
+const KNOWN_NAMES = new Set([
+  'caltracker.',
+  // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
+  'caltracker.access.',
+  'caltracker.today.',
+  'caltracker.album.',
+  'caltracker.ladderAwards.',
+  'caltracker.pendingReveals.',
+  'caltracker.progress.',
+  'caltracker.strength.',
+  'caltracker.coach.',
+  'caltracker.coachRevealed.',
+  'caltracker.exerciseDetail.',
+  'caltracker.exerciseIndex.v1',
+  'caltracker.exerciseIndexUser.v1',
+  'caltracker.food.',
+  'caltracker.foodQueue.',
+  'caltracker.formQueue.',
+  'caltracker.forms.',
+  'caltracker.form.',
+  'caltracker.lockCard.',
+  'caltracker.shareUsage.',
+  // Error reports sent today on this install (the daily cap; forgotten on Sign out, which only resets the count).
+  'caltracker.errorReports.day',
+  'caltracker.todayLogs.',
+  'caltracker.todayDetail.',
+  'caltracker.activeLog.',
+  'caltracker.messageOutbox.',
+  'caltracker.pushCardSnoozedUntil.',
+  'caltracker.pushCardDismissals.',
+  'caltracker.conversation.',
+  'caltracker.units.',
+  'caltracker.distanceUnit.',
+  'caltracker.notificationPrefs.',
+  'caltracker.community.reported.',
+  'caltracker.progressHub.',
+  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
+  'caltracker.loggerV2Preview',
+  // Logger v2: each signed-in user's internal-account answer (forgotten on Sign out; asked again next sign-in).
+  'caltracker.loggerV2Internal.',
+  // Phone-wide settings (kept).
+  'caltracker.appearance',
+  'caltracker.newStickers',
+  'caltracker.stickerSet2',
+  // Notification identifiers, not storage keys.
+  'caltracker.rest-end',
+  'caltracker.reminder',
+]);
+
+/**
+ * Every file that writes to a key-value store. A new writer must save under the `caltracker.` prefix (or be the
+ * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
+ */
+const KNOWN_WRITERS = new Set([
+  'lib/logger-v2-flag.ts',
+  'lib/use-access.ts',
+  'components/today/push-card.tsx',
+  'theme/appearance.ts',
+  'lib/form-queue.ts',
+  'lib/outbox.ts',
+  'lib/progress-hub-api.ts',
+  'lib/workout-swap-api.ts',
+  'lib/use-forms.tsx',
+  'lib/history-api.ts',
+  'lib/log-api.ts',
+  'lib/metrics-api.ts',
+  'lib/coach-reveal.ts',
+  'lib/notification-prefs.ts',
+  'lib/awards.ts',
+  'lib/awards-logic.ts',
+  'lib/exercise-index.ts',
+  'lib/exercise-detail.ts',
+  'lib/apple-health-sync.ts',
+  'lib/food-queue.ts',
+  'lib/body-api.ts',
+  'lib/use-community.tsx',
+  'lib/lock-card-pref.ts',
+  'lib/usage-sharing-logic.ts',
+  'lib/usage-sharing.ts',
+  'lib/error-reporting.ts',
+  'lib/coach-profile.ts',
+  'lib/food-api.ts',
+  'lib/workouts-api.ts',
+  'lib/album-api.ts',
+  'lib/use-units.ts',
+  'lib/today-api.ts',
+  'lib/use-messages.tsx',
+  'lib/log-store.ts',
+  'lib/use-new-stickers.ts',
+  'lib/launch-cache.ts', // caltracker.today.claim.<user> (build 18)
+  'lib/today-cache.ts', // caltracker.today.main.<user> (build 18)
+  'lib/community-cache.ts', // caltracker.today.community / .feed.<user> (build 18)
+  'lib/signed-url-cache.ts', // caltracker.today.signedUrls.<user> (build 18)
+  'lib/log-fixtures.ts', // test fixture store
+  'lib/secure-storage.ts', // the encrypted session (sb-… keys; supabase signOut removes them)
+  'lib/supabase.ts', // the PKCE verifier, through secure-storage
+  'lib/device-secret.ts', // the per-install push secret in the Keychain (device-level, kept)
+]);
+
+describe('saved keys', () => {
+  it('every caltracker.* name in the source is known (forgotten on Sign out unless a phone-wide setting)', () => {
+    const found = new Set<string>();
+    for (const f of files) {
+      for (const m of f.text.matchAll(/['"`](caltracker\.[^'"`$]*)/g)) {
+        const name = m[1];
+        if (name !== undefined) found.add(name);
+      }
+    }
+    const unknown = [...found].filter((n) => !KNOWN_NAMES.has(n));
+    expect(unknown, 'New saved key: decide whether Sign out forgets it, then add it to KNOWN_NAMES').toEqual([]);
+  });
+
+  it('every phone-wide setting is spelled somewhere in the source', () => {
+    for (const k of DEVICE_SETTING_KEYS) expect(KNOWN_NAMES.has(k)).toBe(true);
+  });
+
+  it('every file that writes to storage is known', () => {
+    const writers = files.filter((f) => /\.(setItem|setItemAsync|multiSet|mergeItem|multiMerge)\(/.test(f.text)).map((f) => f.path);
+    const unknown = writers.filter((p) => !KNOWN_WRITERS.has(p));
+    expect(unknown, 'New storage writer: make its keys start with caltracker. and add the file to KNOWN_WRITERS').toEqual([]);
+  });
+});

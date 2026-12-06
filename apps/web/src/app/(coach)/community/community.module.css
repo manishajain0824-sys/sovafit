@@ -43,7 +43,8 @@
   /* The stronger input border, ≥ 3:1 (UI rules §2.8), like every other field. */
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-surface);
+  /* Dark refresh (lib/dark-refresh.ts): the near-page field fill. */
+  background: var(--ctx-input-field, var(--ct-surface));
   color: var(--ct-ink);
   font: inherit;
   resize: vertical;
@@ -59,7 +60,7 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-4);
   border-radius: var(--ct-radius-input);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-control-edge, var(--ct-ink));
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
@@ -90,6 +91,7 @@
   padding: var(--ct-space-4);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift-soft, none);
   border: var(--ct-border-width-card) solid var(--ct-border);
   scroll-margin-top: var(--ct-space-6);
 }
@@ -206,7 +208,20 @@
 .commentTop { display: flex; align-items: flex-start; gap: var(--ct-space-2); }
 .commentText { flex: 1; min-width: 0; }
 .commentBody { margin: 0; overflow-wrap: anywhere; }
-.commentForm { display: flex; gap: var(--ct-space-2); }
+.commentEdit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.commentEditInput {
+  width: 100%;
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+  color: var(--ct-ink);
+  font: inherit;
+  resize: vertical;
+}
+.commentEditInput:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.commentEditActions { display: flex; justify-content: flex-end; gap: var(--ct-space-2); }
+.commentForm { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .commentLabel { flex: 1; display: block; }
 .commentInput {
   width: 100%;
@@ -236,3 +251,23 @@
   overflow-wrap: anywhere;
 }
 .reportActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); align-items: center; }
+
+.editingCaption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.editingCaption strong { color: var(--ct-ink); }
+/* Save with nothing changed: only the fill dims (65% toward the page); the label stays full strength (4.5:1 or more). */
+button.saveButton[aria-disabled='true'] {
+  opacity: 1;
+  color: var(--ct-ink);
+  background-image: linear-gradient(color-mix(in srgb, var(--ct-bg) 65%, transparent), color-mix(in srgb, var(--ct-bg) 65%, transparent));
+}
+
+/* Replies: one level, indented under their comment with a thin line (simpler than the phone app). */
+.replies { display: flex; flex-direction: column; margin: var(--ct-space-1) 0 0 var(--ct-space-2); padding: 0 0 0 var(--ct-space-3); list-style: none; border-left: 2px solid var(--ct-border); }
+.reply { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; }
+.commentActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.replyingParent { background: color-mix(in srgb, var(--ct-mine) 40%, var(--ct-card)); border-radius: var(--ct-radius-input); padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); }
+.replyFormHere { margin-top: var(--ct-space-2); }
+.authorPill { display: inline-block; margin-left: var(--ct-space-2); padding: 0 var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-bg); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
+.replyButton { min-height: 44px; min-width: 44px; padding: 0 var(--ct-space-2); border: 0; background: none; color: var(--ct-text); font: inherit; font-weight: 700; cursor: pointer; }
+.replyButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.replyingTo { flex-basis: 100%; display: flex; align-items: center; gap: var(--ct-space-2); margin: 0; }

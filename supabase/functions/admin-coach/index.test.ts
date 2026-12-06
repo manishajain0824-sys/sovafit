@@ -35,6 +35,10 @@ function fakeCaller(token: string, rpcs: Record<string, Result> = {}, calls: Cal
     rpc: (name: string, args?: unknown) => {
       calls.push({ name, args });
       if (name === 'admin_require_owner') {
+        return Promise.resolve(token === 'owner' || token === 'owner-stale' ? ok(true) : fail('42501', 'admin: not authorised'));
+      }
+      if (name === 'admin_require_owner_fresh') {
+        if (token === 'owner-stale') return Promise.resolve(fail('42501', 'admin: fresh code needed'));
         return Promise.resolve(token === 'owner' ? ok(true) : fail('42501', 'admin: not authorised'));
       }
       return Promise.resolve(rpcs[name] ?? fail('XX000', `unexpected rpc ${name}`));
@@ -284,7 +288,7 @@ Deno.test('delete: files, then the workspace, then the coaches’ accounts, then
     accountsNotDeleted: 0,
   });
   // The preview runs as the caller (owner + aal2 checked by the database again).
-  assertEquals(callerCalls.map((c) => c.name), ['admin_require_owner', 'admin_coach_delete_preview']);
+  assertEquals(callerCalls.map((c) => c.name), ['admin_require_owner', 'admin_require_owner_fresh', 'admin_coach_delete_preview']);
   assertEquals(admin.calls.map((c) => c.name), ['admin_coach_delete_files', 'admin_delete_coach', 'admin_coach_delete_files']);
   assertEquals(admin.calls[0]!.args, { p_workspace_id: WS, p_user_ids: [COACH, STAFF] });
   assertEquals(admin.calls[1]!.args, { p_admin_id: OWNER, p_workspace_id: WS, p_confirm_name: 'Luca Banks Coaching' });
@@ -510,3 +514,16 @@ Deno.test('reset: says so when the database could not end the sessions', async (
   assertEquals((await res.json()).sessionsEnded, false);
 });
 
+
+// ---- A fresh code (last 10 minutes) for deletes and two-step resets ----
+
+Deno.test('delete and reset: a stale code gets 428 fresh_code and nothing is touched', async () => {
+  for (const body of [RESET, deleteBody]) {
+    const admin = fakeAdmin({ rpcs: { admin_reset_two_step: recorded } });
+    const { call } = setup({ admin, token: 'owner-stale' });
+    const res = await call(body);
+    assertEquals(res.status, 428);
+    assertEquals(await res.json(), { error: 'fresh_code', message: 'Enter the 6-digit code from your authenticator app to confirm.' });
+    assertEquals(admin.calls, []);
+  }
+});

@@ -37,8 +37,11 @@ export const ERROR_CODES = {
   two_step_email_limit: 'Too many emails for now. Wait 15 minutes, then try again.',
   two_step_email_failed: "Couldn't send the email. Wait a minute, then try again.",
   two_step_code_needed: 'Enter the 6-digit code from your authenticator app first.',
+  two_step_fresh_needed: "For your safety, confirm it's you first.",
+  set_password_link_needed: 'To set a new password, use "Forgot password?" for a fresh email link, or change it from your Profile.',
   two_step_last_method: 'Keep at least one way to sign in: add a passkey or the authenticator app first.',
   sign_in_timeout: 'Signing in is taking too long. Check your connection and try again.',
+  coach_gate_unavailable: "We couldn't check your sign-in. Check your connection and try again.",
   otp_expired: 'This link has expired. Ask for a new one.',
   session_expired: 'You were signed out. Please sign in again.',
   permission_denied: "You don't have access to this.",
@@ -70,6 +73,10 @@ export const ERROR_CODES = {
   assign_input_invalid: 'Pick a program and a valid start date.',
   schedule_input_invalid: 'Pick a workout and a valid date.',
   workout_move_done: "You can't move a workout that's already done: it stays on the day it was done. View its log instead.",
+  swap_started: "This workout was started or done, so it can't be swapped. Add another workout to the day instead.",
+  swap_not_allowed: "You can't swap this workout. The client may no longer be yours, or that workout left your Library.",
+  swap_save_failed: "Couldn't swap the workout. Please try again.",
+  swap_load_failed: "Couldn't load your workouts. Close this and try again.",
   message_send_failed: "Couldn't send. Please try again.",
   message_read_failed: "Couldn't mark the conversation as read.",
   message_too_long: 'Messages can be up to 4,000 characters.',
@@ -101,6 +108,7 @@ export const ERROR_CODES = {
   program_week_empty: 'That week has no workouts to copy.',
   live_sync_save_failed: "Couldn't change Live Sync. Please try again.",
   auto_progression_save_failed: "Couldn't change Auto progression. Please try again.",
+  client_swap_save_failed: "Couldn't change this setting. Please try again.",
   business_name_owner_only: 'Only the business owner can change the business name.',
   business_name_save_failed: "Couldn't save the business name. Please try again.",
   avatar_unusable: "That image couldn't be used. Try a JPEG or PNG.",
@@ -138,6 +146,8 @@ export const ERROR_CODES = {
   comment_too_long: 'Keep comments to 1000 characters.',
   comment_denied: "You can't comment on this workout.",
   comment_save_failed: "Couldn't add the comment. Please try again.",
+  comment_unchanged: 'No changes yet.',
+  comment_edit_failed: "Couldn't save the comment. Please try again.",
   comment_delete_failed: "Couldn't delete the comment. Please try again.",
   scan_invalid: 'The scan is not valid.',
   scan_printout_invalid: 'The printout does not belong to this client.',
@@ -145,16 +155,26 @@ export const ERROR_CODES = {
   scan_edit_denied: "This scan can't be changed. Add a new scan instead.",
   scan_save_denied: "You can't save measurements for this client.",
   scan_save_failed: "Couldn't save the scan. Please try again.",
+  scan_fields_save_failed: "Couldn't save the InBody fields. Please try again.",
+  scan_limit: 'You can add up to 3 InBody scans a day. Try again tomorrow.',
   scan_already_gone: 'That scan is already gone.',
   scan_delete_failed: "Couldn't delete the scan. Please try again.",
   scan_delete_denied: "You can't delete that scan.",
   metric_invalid: 'That value is not valid.',
+  calc_value_invalid: 'Check this value.',
+  calc_client_required: 'Pick a client to save to.',
+  calc_clients_load_failed: "Couldn't load your clients. Reload the page to save a result.",
   metric_save_denied: "You can't log metrics for this client.",
   metric_edit_denied: "You can't change that entry.",
   metric_save_failed: "Couldn't save the metric. Please try again.",
   metric_already_gone: 'That entry is already gone.',
   metric_delete_failed: "Couldn't delete the entry. Please try again.",
   metric_layout_save_failed: "Couldn't save the change. Please try again.",
+  metric_widen_denied: 'Metrics a client made stay theirs.',
+  metric_widen_failed: 'Could not show it for all clients. Try again.',
+  metric_widen_name_taken: 'That name is already used by another metric, for all clients or for one client.',
+  notifications_load_failed: "Couldn't load notifications. Check your connection and try again.",
+  notifications_mark_failed: "Couldn't mark them read. Check your connection and try again.",
   assessment_invalid: 'Check the assessment and try again.',
   assessment_denied: "You can't assess this client.",
   assessment_order: 'Finish the assessment before this one first.',
@@ -179,6 +199,7 @@ export const ERROR_CODES = {
   measure_range_invalid: 'The smallest value must be below the largest.',
   measure_percent_range: 'A percent goes from 0 to 100.',
   measure_name_taken: 'You already have a measure with that name.',
+  measure_name_taken_scope: 'There is already a metric with that name for this client or for all clients.',
   measure_invalid: 'The measure is not valid.',
   measure_archive_failed: "Couldn't archive that measure.",
   measure_rename_failed: "Couldn't rename the metric. Please try again.",
@@ -294,6 +315,7 @@ export const ERROR_CODES = {
   delete_account_failed: 'Something went wrong. Try again.',
   today_load_failed: 'Couldn’t load today. Check your connection and try again.',
   workouts_load_failed: 'Couldn’t load your workouts. Check your connection and try again.',
+  swap_past_load_failed: 'Couldn’t load your past workouts. Check your connection and try again.',
   photo_prepare_failed: "Couldn't prepare that photo. Please try another.",
   weight_invalid: 'Check the weight and try again.',
   weight_save_failed: 'Could not save your weight.',
@@ -338,7 +360,25 @@ export const ERROR_CODES = {
   invite_email_same: 'That is the email this invite already went to.',
   invite_email_plan_kept: "Sent to the new email, but its plan couldn't be copied, so the old invite and its plan are kept and the old link still works. Set the plan on the new invite, then cancel the old one.",
   invite_old_link_failed: "Sent to the new email, but the old invite couldn't be cancelled, so its link may still work. Cancel it from the list.",
+  // Per-user limits on messages, community posts, comments and reports (Postgres PT429 / P0429 / rate_limited).
+  rate_limited: "You're going a bit fast. Try again in a minute.",
+  // Coach billing (step 4): PT429 client_limit / client_paused / active_choice_wait (billing/limits.ts).
+  client_limit: "You've reached your plan's client limit. Upgrade, remove a client or cancel an invite to free a seat.",
+  client_paused: 'This client is paused. Make them active, or upgrade, to change their training or message them.',
+  active_choice_wait: 'You can change who is active once every 30 days. See Subscription for the next date.',
+  choose_active_failed: "Couldn't save who's active. Please try again.",
+  choose_active_load_failed: "Couldn't load your clients' recent activity. Reload the page to try again.",
+  // Delete account asked for a fresh sign-in (delete-account 403 reauth_required).
+  delete_reauth_required: 'For your security, enter your password again to delete your account.',
+  delete_reauth_failed: 'That password didn’t work. Try again.',
   missing_code: SERVER_ERROR_MESSAGE,
+  // Coach Home (redesign): the Client overview's custom range and saving the layout.
+  home_period_dates: 'Pick both dates.',
+  home_period_reversed: 'The end date is before the start date.',
+  home_period_too_long: 'Pick a range of a year or less.',
+  home_overview_failed: "Couldn't load the overview.",
+  home_layout_save_failed: "Couldn't save your Home layout. Check your connection and try again.",
+  home_layout_load_failed: "Couldn't load your Home layout, so Edit Home can't open yet. Check your connection and try again.",
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
@@ -363,3 +403,15 @@ export function codeForMessage(message: string | null | undefined, fallback: Err
 
 /** Button label rule: `<area>_<action>[_<thing>]`, never an id, name or typed value. */
 export const LABEL_PATTERN = /^[a-z]+(_[a-z0-9]+)+$/;
+
+/**
+ * True for the database's per-user rate limit (messages, community posts, comments, reports): SQLSTATE PT429 (PostgREST
+ * answers HTTP 429) or P0429, or the
+ * `rate_limited` message it raises. Screens then show ERROR_CODES.rate_limited instead of a generic failure.
+ */
+export function isRateLimited(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  // Billing refusals share PT429 but are not "going too fast" (billing/limits.ts).
+  if (error.code === 'PT429' && /^(client_limit|client_paused|active_choice_wait)$/.test(error.message ?? '')) return false;
+  return error.code === 'PT429' || error.code === 'P0429' || /\brate_limited\b/.test(error.message ?? '');
+}

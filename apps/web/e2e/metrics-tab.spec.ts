@@ -107,7 +107,7 @@ for (const size of SIZES) {
   });
 }
 
-test('each card says who logged its latest value; the client’s own entries can’t be edited here', async ({ page }) => {
+test('each card says who logged its latest value; the coach edits the client’s typed values, and an Apple Health value has Delete only', async ({ page }) => {
   const c = await newCoach();
   try {
     await seedEntry(c, { key: 'weight_kg', value: 71, ago: 1, by: 'client' });
@@ -121,7 +121,17 @@ test('each card says who logged its latest value; the client’s own entries can
     await cards(page).getByRole('link', { name: /^Weight\s/ }).click();
     await expect(page).toHaveURL(/\/metrics\/body\/weight_kg\?range=3m$/);
     await expect(page.getByTestId('metric-entries').getByText('71.0 kg', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^More for / })).toHaveCount(0);
+    // Cleo typed it in: Edit and Delete.
+    await page.getByRole('button', { name: /^More for 71\.0 kg/ }).click();
+    await expect(page.getByRole('menuitem', { name: 'Edit entry' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Delete entry…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // From Apple Health: Delete, never Edit (a re-sync would undo it).
+    await page.goto(`/clients/${c.clientId}/metrics/body/body_fat_pct?range=3m`);
+    await page.getByRole('button', { name: /^More for 22\.0\s?%/ }).click();
+    await expect(page.getByRole('menuitem', { name: 'Delete entry…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Edit entry' })).toHaveCount(0);
   } finally {
     await deleteCoach(admin, c);
   }

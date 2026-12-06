@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
-import { UPDATE_GATE_COPY, type GateConfig } from '@/lib/update-gate';
+import { UPDATE_GATE_COPY, updateButtonLabel, updateStore, type GateConfig } from '@/lib/update-gate';
 import { useUpdateGate } from '@/lib/use-update-gate';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -26,13 +26,14 @@ async function openUpdate(url: string) {
   try {
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Open TestFlight', `Open ${url} on this phone to update Sovafit.`);
+    Alert.alert(`Open ${updateStore(url)}`, `Open ${url} on this phone to update Sovafit.`);
   }
 }
 
 export function UpdateGateScreen({ config }: { config: GateConfig }) {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
+  const buttonLabel = updateButtonLabel(config.updateUrl);
   return (
     <View style={styles.screen} testID="update-gate">
       <ScrollView bounces={false} contentContainerStyle={[styles.scroll, { paddingTop: insets.top + space[6], paddingBottom: insets.bottom + space[6] }]}>
@@ -50,11 +51,11 @@ export function UpdateGateScreen({ config }: { config: GateConfig }) {
             testID="update-gate-open"
             onPress={() => void openUpdate(config.updateUrl)}
             accessibilityRole="button"
-            accessibilityLabel={UPDATE_GATE_COPY.button}
+            accessibilityLabel={buttonLabel}
             style={({ pressed }) => [styles.button, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('button'), styles.buttonText]} maxFontSizeMultiplier={MAX_SCALE}>
-              {UPDATE_GATE_COPY.button}
+            <Text style={[text('button'), styles.buttonText, bigLabel()]} maxFontSizeMultiplier={MAX_SCALE}>
+              {buttonLabel}
             </Text>
           </Pressable>
         </View>

@@ -1,11 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  // admin.sovafit.app. Until go-live it is built against the STAGING Supabase project (NEXT_PUBLIC_APP_ENV=staging
-  // shows the STAGING tag); at go-live the build switches to production values. No Cloudflare bindings in app code.
+  // PRODUCTION admin Worker: admin.sovafit.app on the production Supabase project, deployed by Deploy production
+  // (NEXT_PUBLIC_APP_ENV=production, no STAGING tag). Staging is wrangler.staging.jsonc. No Cloudflare bindings in
+  // app code. docs/runbooks/environments.md.
   "name": "caltracker-admin",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Workers Logs (free: 200,000 log lines a day across the account, kept 3 days; docs/runbooks/monitoring.md).
+  // Every request is kept (sampling 1) because traffic is far below the cap; lower head_sampling_rate if the daily
+  // total ever nears it. Query strings are removed from logged URLs (invite tokens, sign-in codes).
+  "observability": { "enabled": true, "head_sampling_rate": 1, "redact_query_string": true },
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "caltracker-admin" }],
   "routes": [{ "pattern": "admin.sovafit.app", "custom_domain": true, "zone_name": "sovafit.app" }]

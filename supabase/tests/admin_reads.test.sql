@@ -11,7 +11,8 @@ insert into public.admin_users (user_id, role)
 values (:'owner', 'owner'), (:'support', 'support'), (:'ro', 'readonly');
 
 -- The overview before this file's seed (the local seed may hold other data): counts are checked as differences.
-select set_config('request.jwt.claims', json_build_object('sub', :'owner', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select tests.vouch_admin_session(:'owner', tests.session_of(:'owner'));
+select set_config('request.jwt.claims', json_build_object('sub', :'owner', 'role', 'authenticated', 'aal', 'aal2', 'session_id', tests.session_of(:'owner'))::text, true);
 select public.admin_overview() as base \gset
 select set_config('request.jwt.claims', '', true);
 

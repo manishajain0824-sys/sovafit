@@ -1,20 +1,22 @@
 import { createServerClient } from '@supabase/ssr';
+import { supabasePublicKey } from './keys';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
-import { cookies } from 'next/headers';
+import { COACH_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
+import { cookies, headers } from 'next/headers';
 
 export async function createServerSupabase(): Promise<SupabaseClient<Database>> {
-  const cookieStore = await cookies();
+  const [cookieStore, h] = await Promise.all([cookies(), headers()]);
+  const host = h.get('host');
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabasePublicKey(),
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
         setAll(cookiesToSet) {
           try {
             for (const { name, value, options } of cookiesToSet) {
-              cookieStore.set(name, value, options);
+              cookieStore.set(name, value, sessionCookieOptions(options, { host, maxAge: COACH_SESSION_COOKIE_SECONDS }));
             }
           } catch {
             // Called from a Server Component, where cookies are read-only. The proxy refreshes the session.

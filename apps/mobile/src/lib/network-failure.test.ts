@@ -23,3 +23,42 @@ describe('isNetworkFailure', () => {
     expect(isNetworkFailure('Network request failed')).toBe(false);
   });
 });
+
+describe('isOfflineError / isPostgrestShapeError (build 18)', () => {
+  it('looks one level into cause, as the read helpers keep the server error there', async () => {
+    const { isOfflineError } = await import('./network-failure');
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: { message: 'TypeError: Network request failed', code: '' } }))).toBe(true);
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: { message: 'denied', code: '42501' } }))).toBe(false);
+    expect(isOfflineError(new Error('Something went wrong.'))).toBe(false);
+    expect(isOfflineError({ message: 'TypeError: Network request failed', code: '' })).toBe(true);
+  });
+
+  it('PGRST2xx only', async () => {
+    const { isPostgrestShapeError } = await import('./network-failure');
+    expect(isPostgrestShapeError({ code: 'PGRST200', message: 'Could not find a relationship' })).toBe(true);
+    expect(isPostgrestShapeError({ code: 'PGRST201' })).toBe(true);
+    expect(isPostgrestShapeError({ code: 'PGRST116' })).toBe(false);
+    expect(isPostgrestShapeError({ code: '', message: 'TypeError: Network request failed' })).toBe(false);
+    expect(isPostgrestShapeError(null)).toBe(false);
+  });
+});
+
+describe('AbortError / TimeoutError count as no signal (re-review)', () => {
+  it('matches by name', async () => {
+    const { isNetworkFailure } = await import('./network-failure');
+    expect(isNetworkFailure(Object.assign(new Error('Aborted'), { name: 'AbortError' }))).toBe(true);
+    expect(isNetworkFailure(Object.assign(new Error('x'), { name: 'TimeoutError' }))).toBe(true);
+  });
+});
+
+describe('iOS fetch wording of this React Native (seen on the simulator, build 18)', () => {
+  it('a dropped or refused connection is no signal', async () => {
+    const { isNetworkFailure, isOfflineError } = await import('./network-failure');
+    const dropped = { message: 'Error: fetch failed: The network connection was lost.', details: 'Error: The network connection was lost.', hint: '', code: '' };
+    expect(isNetworkFailure(dropped)).toBe(true);
+    expect(isNetworkFailure({ message: 'TypeError: Could not connect to the server.', code: '' })).toBe(true);
+    expect(isOfflineError(Object.assign(new Error('Something went wrong.'), { cause: dropped }))).toBe(true);
+    // An answer from the server still isn't.
+    expect(isNetworkFailure({ message: 'fetch failed', code: '42501' })).toBe(false);
+  });
+});

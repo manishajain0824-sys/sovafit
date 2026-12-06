@@ -10,13 +10,27 @@ import { createClient } from '@supabase/supabase-js';
 import { deviceLabel } from '@/lib/coach-security/device-label';
 import { sessionClaims, setTrustedDevice } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
+import { supabasePublicKey } from '@/lib/supabase/keys';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 /** `partial`: the name, bio and units were saved even though the business rename was refused. */
 export type ProfileOutcome = { ok: true } | (ActionFailure & { partial?: true });
 
 
-/** The name, business, bio and units. Only what changed is written; nothing changed means no write and no error. */
+/**
+ * Profile › Privacy: "Share anonymous usage statistics" for this coach, on every device they use (the iPhone app
+ * reads the same switch). The browser stops or restarts PostHog itself once this answers.
+ */
+export async function setShareUsage(on: boolean): Promise<{ ok: true; on: boolean } | ActionFailure> {
+  await requireCoach();
+  if (typeof on !== 'boolean') return fail('request_invalid', 'action:profile.setShareUsage');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_share_usage', { p_on: on });
+  if (error) return fail('save_failed', 'action:profile.setShareUsage');
+  return { ok: true, on };
+}
+
+/** The name, business, bio, units and distance unit. Only what changed is written; nothing changed means no write and no error. */
 export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> {
   const coach = await requireCoach();
   const parsed = ProfileInput.safeParse(input);
@@ -24,12 +38,18 @@ export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> 
   const next = parsed.data;
   const supabase = await createServerSupabase();
 
+  // Null while the coach never chose one (the form's Distance follows Weight): nothing is pinned for them.
+  const distanceUnit = next.distanceUnit;
   const profileChanged =
-    next.firstName !== coach.firstName || next.lastName !== coach.lastName || next.bio !== coach.bio || next.units !== coach.units;
+    next.firstName !== coach.firstName ||
+    next.lastName !== coach.lastName ||
+    next.bio !== coach.bio ||
+    next.units !== coach.units ||
+    distanceUnit !== coach.distanceUnit;
   if (profileChanged) {
     const { error } = await supabase
       .from('profiles')
-      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units })
+      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units, distance_unit: distanceUnit })
       .eq('id', coach.userId);
     if (error) return fail('profile_save_failed', 'action:profile.saveProfile');
   }
@@ -107,7 +127,7 @@ export async function changePassword(input: { current: string; next: string; con
   // Re-authenticate first: a stolen open session alone must not be enough to take over the account. The check runs on
   // a throwaway client and that session is ended straight away, so this browser keeps its own (two-step) session:
   // signing in again on it would replace it with a password-only one and lock the coach out of the coach site.
-  const check = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  const check = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, supabasePublicKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const signedIn = await check.auth.signInWithPassword({ email: coach.email, password: current });

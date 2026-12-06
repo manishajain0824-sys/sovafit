@@ -1,19 +1,48 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { calls } = vi.hoisted(() => ({ calls: [] as string[] }));
+type FakeSession = { user: { id: string } } | null;
+const { calls, store, session, signOutFails } = vi.hoisted(() => {
+  const session: { current: FakeSession } = { current: { user: { id: 'u1' } } };
+  return { calls: [] as string[], store: new Map<string, string>(), session, signOutFails: { current: false } };
+});
 vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: { getAllKeys: () => Promise.resolve([]), multiRemove: () => Promise.resolve() },
+  default: {
+    getAllKeys: () => Promise.resolve([...store.keys()]),
+    multiRemove: (keys: string[]) => {
+      calls.push('forget');
+      for (const k of keys) store.delete(k);
+      return Promise.resolve();
+    },
+  },
 }));
-vi.mock('./exercise-index', () => ({ forgetIndexUser: () => Promise.resolve() }));
+vi.mock('./outbox-files', () => ({
+  deleteAllLocalPhotos: () => {
+    calls.push('photos');
+  },
+}));
 vi.mock('./analytics/client', () => ({ resetAnalytics: () => undefined }));
+vi.mock('./log-notifications', () => ({
+  clearAllLocalNotifications: () => {
+    calls.push('notifications');
+    return Promise.resolve();
+  },
+}));
 vi.mock('./supabase', () => ({
   supabase: {
     auth: {
-      getSession: () => Promise.resolve({ data: { session: { user: { id: 'u1' } } } }),
+      getSession: () => Promise.resolve({ data: { session: session.current } }),
       signOut: () => {
         calls.push('signOut');
-        return Promise.resolve({ error: null });
+        if (!signOutFails.current) session.current = null;
+        return Promise.resolve({ error: signOutFails.current ? { message: 'x' } : null });
       },
+    },
+  },
+}));
+vi.mock('./secure-storage', () => ({
+  largeSecureStore: {
+    forgetMemory: () => {
+      calls.push('forgetMemory');
     },
   },
 }));
@@ -29,6 +58,9 @@ import { signOutAndForget } from './sign-out';
 
 beforeEach(() => {
   calls.length = 0;
+  store.clear();
+  session.current = { user: { id: 'u1' } };
+  signOutFails.current = false;
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -40,6 +72,68 @@ describe('signOutAndForget', () => {
     expect(calls).toEqual(['unregister']);
     await vi.advanceTimersByTimeAsync(1);
     await done;
-    expect(calls).toEqual(['unregister', 'signOut']);
+    expect(calls.filter((c) => c === 'unregister' || c === 'signOut')).toEqual(['unregister', 'signOut']);
+  });
+
+  it('removes every saved key of the app (queues and form answers too) and the queued photo files, keeping phone settings', async () => {
+    for (const k of [
+      'caltracker.form.u1.f1',
+      'caltracker.formQueue.u1',
+      'caltracker.messageOutbox.u1',
+      'caltracker.foodQueue.u1.w1',
+      'caltracker.activeLog.u1.pending',
+      'caltracker.todayLogs.u1',
+      'caltracker.appearance',
+      'sb-x-auth-token',
+    ])
+      store.set(k, '[]');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await done;
+    expect([...store.keys()].sort()).toEqual(['caltracker.appearance', 'sb-x-auth-token']);
+    expect(calls).toContain('photos');
+  });
+
+  it('sweeps again once signed out, so a queue that saved during sign-out does not survive', async () => {
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await done;
+    store.set('caltracker.messageOutbox.u1', '[{}]'); // a late write from a screen still closing
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(store.has('caltracker.messageOutbox.u1')).toBe(false);
+  });
+
+  it('the late sweep does nothing once someone has signed in again', async () => {
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await done;
+    session.current = { user: { id: 'u2' } };
+    store.set('caltracker.today.name.u2', '"Ana"');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(store.has('caltracker.today.name.u2')).toBe(true);
+  });
+
+  it('signs out first and wipes only once the session is gone (also the scheduled notifications)', async () => {
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toBe(true);
+    expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forget'));
+    expect(calls).toContain('notifications');
+    // The session kept in memory (build 18) is dropped too, so the next account never reads the last one's.
+    expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forgetMemory'));
+  });
+
+  it('wipes nothing and returns false when the sign-out did not take', async () => {
+    signOutFails.current = true;
+    store.set('caltracker.form.u1.f1', '{}');
+    const done = signOutAndForget();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(done).resolves.toBe(false);
+    expect(store.has('caltracker.form.u1.f1')).toBe(true);
+    expect(calls).not.toContain('forget');
+    expect(calls).not.toContain('notifications');
+    expect(calls).not.toContain('photos');
+    expect(calls).not.toContain('forgetMemory');
   });
 });

@@ -13,9 +13,9 @@ const CHEVRON: Record<'left' | 'right' | 'up' | 'down', string> = {
   down: 'M6 9l6 6 6-6',
 };
 
-export function ChevronIcon({ size = 20, direction = 'right' }: { size?: number; direction?: 'left' | 'right' | 'up' | 'down' }) {
+export function ChevronIcon({ size = 20, direction = 'right', color = palette.ink }: { size?: number; direction?: 'left' | 'right' | 'up' | 'down'; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d={CHEVRON[direction]} />
     </Svg>
   );
@@ -58,6 +58,18 @@ export function TrashIcon({ size = 18, color = palette.ink }: { size?: number; c
       <Path d="M10 11v6M14 11v6" />
       <Path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
       <Path d="M9 7V4h6v3" />
+    </Svg>
+  );
+}
+
+/** Two arrows going opposite ways, for Swap today's workout (the approved swap mockup's icon). */
+export function SwapIcon({ size = 16, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
+      <Path d="M7 4 3 8l4 4" />
+      <Path d="M3 8h13a4 4 0 0 1 4 4" />
+      <Path d="m17 20 4-4-4-4" />
+      <Path d="M21 16H8a4 4 0 0 1-4-4" />
     </Svg>
   );
 }

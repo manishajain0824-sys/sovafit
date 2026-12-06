@@ -194,7 +194,7 @@ test('coaches table and coach page', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Coaches' }).click();
   const row = page.getByRole('row', { name: new RegExp(`Luca Banks${t}`) });
   await expect(row).toContainText(`Table Coaching ${t}`);
-  await expect(row).toContainText('1 · no plan yet');
+  await expect(row).toContainText('1 / 15');
   await expect(row).toContainText('Inactive');
   await row.getByRole('link', { name: `Luca Banks${t}` }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Luca Banks${t}` })).toBeVisible();

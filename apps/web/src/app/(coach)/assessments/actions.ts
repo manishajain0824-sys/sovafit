@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { ASSESSMENT_NOTE_MAX, FOOT_ARCHES, type FootArch } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadInitialKeys } from '../clients/[clientId]/assessments/load';
@@ -21,7 +21,6 @@ const KEY = /^[a-z][a-z0-9_]{1,60}$/;
 const refresh = () => {
   revalidatePath('/assessments', 'layout');
   revalidatePath('/clients/[clientId]', 'layout');
-  revalidatePath('/home');
 };
 
 export type StartInPersonInput = {
@@ -59,7 +58,7 @@ export async function startInPersonAssessment(input: StartInPersonInput): Promis
     p_note: note.trim(),
     p_test_keys: testKeys,
   });
-  if (error) return fail(error.code === '42501' ? 'assessment_denied' : error.code === '22023' ? 'assessment_invalid' : 'assessment_start_failed', 'action:assessments.startInPerson');
+  if (error) return failFor(error, error.code === '42501' ? 'assessment_denied' : error.code === '22023' ? 'assessment_invalid' : 'assessment_start_failed', 'action:assessments.startInPerson');
   refresh();
   return { ok: true, id: data };
 }

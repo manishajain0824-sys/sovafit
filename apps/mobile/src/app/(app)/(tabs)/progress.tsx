@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   bestsRow,
@@ -13,7 +13,7 @@ import {
   zooRow,
 } from '@caltracker/shared';
 import { Hero, OfflineTitle, Screen } from '@/components/ui';
-import { ChevronRight, TrophyIcon } from '@/components/today/icons';
+import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, TrophyIcon } from '@/components/today/icons';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
@@ -22,7 +22,8 @@ import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
-import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { elevatedFill, featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { REFRESH_EXTRA } from '@/theme/light-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
@@ -38,7 +39,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
  * the phone first, so it shows with no signal.
  */
 export default function ProgressScreen() {
-  const { text, space, radius, colors } = useTheme();
+  const { text, space, radius, colors, refresh, darkRefresh, restyled, lift } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -100,8 +101,8 @@ export default function ProgressScreen() {
         {stats ? (
           <View style={[styles.statRow, { gap: space[2] }]}>
             {stats.map((st) => (
-              <View key={st.small} style={[styles.stat, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
-                <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+              <View key={st.small} style={[styles.stat, refresh && styles.statInset, darkRefresh && styles.statInsetDark, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
+                <Text style={[text('bigNumber'), styles.statBig, restyled && styles.statBigRefresh]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {st.big}
                 </Text>
                 <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
@@ -124,7 +125,7 @@ export default function ProgressScreen() {
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
       {model.goal ? (
-        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }]}>
+        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>
           <View style={styles.well}>
             <TrophyIcon color={colors.copperText} />
           </View>
@@ -147,8 +148,15 @@ export default function ProgressScreen() {
         </View>
       ) : null}
 
-      <View style={[styles.grid, { borderRadius: radius.card }]}>
-        {rows.map((r, i) => (
+      {/* Light-theme refresh: the tiles are separate lifted cards with a 12 pt gap; Strength is the charcoal feature card.
+          The dark refresh keeps one joined card (its hairline and #39332E dividers), values in the bold sans. */}
+      <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }, lift()]}>
+        {rows.map((r, i) => {
+          const feature = refresh && r.key === 'strength';
+          // The refresh splits the Strength tile's lift name from its weight ("Barbell Deadlift" / "110 lb"), as the mockup.
+          const split = feature || (darkRefresh && r.key === 'strength') ? splitWeight(r.value) : null;
+          const Icon = TILE_ICONS[r.key];
+          return (
           <Pressable
             key={r.key}
             testID={r.testID}
@@ -158,32 +166,79 @@ export default function ProgressScreen() {
             accessibilityHint={`Opens ${r.title}`}
             style={({ pressed }) => [
               styles.tile,
+              refresh && [styles.tileRefresh, { borderRadius: radius.card }, feature && styles.feature],
               { padding: space[4], gap: 2 },
+              refresh && lift(feature ? 'feature' : 'card'),
               pressed && { opacity: pressedOpacity },
             ]}
           >
-            {i % 2 === 0 ? <Divider edge="right" /> : null}
-            {i >= 2 ? <Divider edge="top" /> : null}
+            {!refresh && i % 2 === 0 ? <Divider edge="right" /> : null}
+            {!refresh && i >= 2 ? <Divider edge="top" /> : null}
             <View style={styles.tileHead}>
-              <Text style={[text('sectionHeading'), styles.rowTitle, r.achievement && styles.copper]} numberOfLines={1}>
+              {refresh && Icon ? <Icon color={feature ? REFRESH_EXTRA.orangeOnFeature : colors.primary} size={18} /> : null}
+              <Text
+                style={[
+                  text('sectionHeading'),
+                  styles.rowTitle,
+                  // Refresh: every tile title in dark text (Strength's in light orange on charcoal); today, achievements are copper.
+                  refresh ? [styles.rowTitleRefresh, feature && styles.onFeatureAccent] : r.achievement && styles.copper,
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit={refresh}
+                minimumFontScale={0.8}
+              >
                 {r.title}
               </Text>
-              <ChevronRight color={colors.text2} size={16} />
+              <ChevronRight color={feature ? REFRESH_EXTRA.onFeature2 : colors.text2} size={16} />
             </View>
-            <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={2}>
-              {r.value}
-            </Text>
-            <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={2}>
+            {split ? (
+              <View testID={`${r.testID}-value`} accessible accessibilityLabel={r.value}>
+                <Text style={[text('sectionHeading'), styles.liftName, styles.onFeatureText]} numberOfLines={2}>
+                  {split.name}
+                </Text>
+                <Text style={[text('sectionHeading'), styles.rowValue, styles.liftWeight, styles.onFeatureText]} numberOfLines={1}>
+                  {split.weight}
+                </Text>
+              </View>
+            ) : (
+              <Text
+                style={[text('sectionHeading'), styles.rowValue, restyled && styles.rowValueRefresh, feature && styles.onFeatureText]}
+                testID={`${r.testID}-value`}
+                numberOfLines={refresh ? 1 : 2}
+                adjustsFontSizeToFit={refresh}
+                minimumFontScale={0.75}
+              >
+                {r.value}
+              </Text>
+            )}
+            <Text style={[text('caption'), styles.muted, feature && styles.onFeatureMuted]} testID={`${r.testID}-sub`} numberOfLines={2}>
               {r.sub}
             </Text>
           </Pressable>
-        ))}
+          );
+        })}
       </View>
     </Screen>
   );
 }
 
 const loading = { value: '…', sub: 'Loading' };
+
+/** The refresh's tile icons (bright orange strokes; light orange on the charcoal Strength tile). */
+const TILE_ICONS: Record<string, ((p: { color: string; size?: number }) => ReactNode) | undefined> = {
+  strength: TrendIcon,
+  metrics: BarsIcon,
+  bests: TrophyIcon,
+  consistency: ClockIcon,
+  zoo: PawIcon,
+  food: AppleIcon,
+};
+
+/** "Barbell Deadlift 110 lb" → name and weight; null when the value doesn't end in a weight. */
+function splitWeight(value: string): { name: string; weight: string } | null {
+  const m = /^(.+?)\s+(\d[\d.,]*\s?(?:lb|kg))$/.exec(value);
+  return m ? { name: m[1], weight: m[2] } : null;
+}
 
 const styles = StyleSheet.create({
   overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
@@ -205,4 +260,19 @@ const styles = StyleSheet.create({
   tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
   rowValue: { fontSize: 18 },
+  // ---- Light-theme refresh (useTheme().refresh) ----
+  statInset: { backgroundColor: palette.fill },
+  // Dark-theme refresh: the insets are the elevated charcoal on the plain card.
+  statInsetDark: { backgroundColor: elevatedFill },
+  statBigRefresh: { fontSize: 26 },
+  gridRefresh: { flexDirection: 'row', flexWrap: 'wrap' },
+  tileRefresh: { width: undefined, flexBasis: '45%', flexGrow: 1, backgroundColor: palette.card },
+  feature: { backgroundColor: featureFill },
+  rowTitleRefresh: { fontSize: 15, color: palette.text, flex: 1 },
+  liftName: { fontSize: 16 },
+  liftWeight: { fontSize: 24, fontFamily: fontFamilyFor('sans', 800), marginTop: 2 },
+  rowValueRefresh: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
+  onFeatureAccent: { color: orangeOnFeature },
+  onFeatureText: { color: onFeature },
+  onFeatureMuted: { color: onFeature2 },
 });

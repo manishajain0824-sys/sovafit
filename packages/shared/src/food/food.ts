@@ -1,6 +1,7 @@
 // Food tab rules (docs/superpowers/specs/2026-11-07-food-design.md): macro limits and parsing, daily totals against
 // the coach's targets, the kcal-from-macros hint, and the labels both apps show. Pure, no time zone unless given.
 
+import { typedNumberText } from '../calculators/input';
 import { addDays, startOfWeek, type IsoDate } from '../dates/dates';
 import { formatPlainDayInYear, formatPlainWeekday, formatRelativeDay, formatTimeOfDay } from '../dates/format';
 
@@ -62,7 +63,7 @@ export function kcalHint(m: MealMacros): string | null {
 
 /** A typed macro: blank is null; calories are whole, grams one decimal; 0 up to the limit. */
 export function parseMacroInput(key: MacroKey, text: string): { value: number | null } | { error: string } {
-  const trimmed = text.trim().replace(',', '.');
+  const trimmed = typedNumberText(text);
   if (trimmed === '') return { value: null };
   const n = /^\d+(\.\d*)?$|^\.\d+$/.test(trimmed) ? Number(trimmed) : NaN;
   const kcal = key === 'calories';

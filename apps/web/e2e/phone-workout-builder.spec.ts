@@ -2,8 +2,8 @@ import { devices, expect, test, type Page } from '@playwright/test';
 import { demoWorkspace } from './assign-helpers';
 import { serviceClient, signInAsCoach, answerBlankExercises } from './helpers';
 
-// The workout builder on an iPhone (Luca's builder changes, approved iPhone mockups): one row per exercise with a link
-// icon between two (the superset switch); a tap opens the exercise on its own screen (sets as cards with − / +,
+// The workout builder on an iPhone (Luca's builder changes, approved iPhone mockups): one row per exercise with a small
+// "Superset" chip between two (a superset's rows share one box, Luis board 29 Nov); a tap opens the exercise on its own screen (sets as cards with − / +,
 // Measurements as chips, + Set and Done at the bottom). The name is the title at the top; More, + Exercise and (only
 // while there are unsaved changes) Save sit in the bottom bar.
 // iPhone 13 sizes and touch, on Chromium like the rest of the suite (the browser can't be chosen per spec).
@@ -81,7 +81,8 @@ async function openSeeded(page: Page): Promise<string> {
 }
 
 async function saveAndWait(page: Page) {
-  await page.getByRole('button', { name: 'Save workout' }).click();
+  // dispatchEvent: in `next dev` its corner badge sits over the phone's Save (as in superset-set-slim-rows.spec.ts).
+  await page.getByRole('button', { name: 'Save workout' }).dispatchEvent('click');
   // Blank exercises on purpose (board WB2's question).
   await answerBlankExercises(page);
   await expect(page.getByText('Saved')).toBeVisible();
@@ -125,7 +126,7 @@ async function savedKinds(id: string): Promise<string[]> {
   return data.map((b) => b.kind);
 }
 
-test('an 8-exercise workout is one row each, with link icons, the first on screen, and More / + Exercise (+ Save when changed) at the bottom', async ({ page }) => {
+test('an 8-exercise workout is one row each, with Superset chips, the first on screen, and More / + Exercise (+ Save when changed) at the bottom', async ({ page }) => {
   await openSeeded(page);
   // The first exercise is on the first screen, above the bottom bar (B#2).
   const firstBox = (await row(page, EXERCISES[0]!).boundingBox())!;
@@ -204,7 +205,7 @@ test('the Rest chip off hides the rest boxes and saves no rest; it reads back of
   await expect(editor(page, ex).getByRole('button', { name: `Rest for ${ex}` })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('the link icon makes two exercises a superset (1, 2 on their colours) and unlinks them again', async ({ page }) => {
+test('the Superset chip makes two exercises a superset (1, 2 on their colours) and unlinks them again', async ({ page }) => {
   const id = await openSeeded(page);
   const link = page.getByRole('button', { name: `Superset ${EXERCISES[0]} with ${EXERCISES[1]}` });
   await link.click();
@@ -229,7 +230,7 @@ test('More: Reorder moves exercise 8 to the top with the arrows, and + Section a
   const last = EXERCISES[7]!;
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Reorder exercises' });
+  const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
   for (let i = 0; i < 7; i++) await dialog.getByRole('button', { name: `Move ${last} up` }).click();
   await expect(dialog.getByRole('button', { name: `Move ${last} up` })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Done' }).click();

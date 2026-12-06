@@ -7,6 +7,7 @@ const COPY: Record<InviteResultStatus, string> = {
   already_member: 'Already your client',
   with_another_coach: "This person already trains with another coach on Sovafit. They'll need to leave that coach first.",
   is_coach: 'This email belongs to a coach account',
+  client_limit: "You've reached your plan's client limit. Upgrade, remove a client or cancel an invite to free a seat.",
   error: "Couldn't send — try Resend",
 };
 
@@ -17,6 +18,7 @@ const TONE: Record<InviteResultStatus, ChipTone> = {
   already_member: 'neutral',
   with_another_coach: 'error',
   is_coach: 'neutral',
+  client_limit: 'warning',
   error: 'warning',
 };
 

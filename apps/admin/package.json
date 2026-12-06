@@ -12,7 +12,9 @@
     "test:e2e": "playwright test",
     "env:local": "bash scripts/write-local-env.sh",
     "cf:build": "opennextjs-cloudflare build",
-    "cf:deploy": "opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare deploy",
+    "cf:build:staging": "opennextjs-cloudflare build --config wrangler.staging.jsonc",
+    "cf:deploy:staging": "opennextjs-cloudflare deploy --config wrangler.staging.jsonc"
   },
   "dependencies": {
     "@caltracker/design-tokens": "workspace:*",

@@ -1,6 +1,5 @@
 import { cache } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { thumbPathOf, type Database } from '@caltracker/shared';
+import { thumbPathOf } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { withVersion } from './avatar-version';
@@ -23,23 +22,4 @@ export const coachAvatarUrl = cache(async (): Promise<string | null> => {
   return withVersion(data.signedUrl, coach.profileUpdatedAt);
 });
 
-/**
- * Signed thumbnail links for other people's photos (clients set their own in the app, build 13), by person id, in one
- * request. People without a photo, or whose photo the coach may not see (the bucket's policy decides), are left out.
- */
-export async function signAvatarThumbs(
-  supabase: SupabaseClient<Database>,
-  people: readonly { id: string; avatarPath?: string | null; avatarUpdatedAt?: string | null }[],
-): Promise<Record<string, string>> {
-  const withPhoto = people.filter((p): p is typeof p & { avatarPath: string } => Boolean(p.avatarPath));
-  if (withPhoto.length === 0) return {};
-  const { data, error } = await supabase.storage.from('avatars').createSignedUrls(withPhoto.map((p) => thumbPathOf(p.avatarPath)), SIGNED_URL_SECONDS);
-  if (error || !data) return {}; // initials instead
-  const byPath = new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
-  const out: Record<string, string> = {};
-  for (const p of withPhoto) {
-    const link = byPath.get(thumbPathOf(p.avatarPath));
-    if (link) out[p.id] = withVersion(link, p.avatarUpdatedAt);
-  }
-  return out;
-}
+export { signAvatarThumbs } from './avatar-sign';

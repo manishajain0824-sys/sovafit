@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { fillSignIn } from './helpers';
+import { fillSignIn, expectHome } from './helpers';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
@@ -42,22 +42,29 @@ test('"Forgot password?" on sign-in is a 44 px tap target', async ({ page }) => 
   expect(box!.height).toBeGreaterThanOrEqual(44);
 });
 
-for (const [width, height] of [[1024, 768], [1180, 820], [1280, 800]] as const) {
-  test(`brand panel preview tiles fit inside the panel at ${width}px`, async ({ page }) => {
+// Approved design D (2026-11-30): a coaching photo with a solid espresso panel docked on the right on desktop and a
+// landscape iPad; on iPad portrait and phones the photo is a band on top. The heading stays modest (28 / 24 px).
+for (const [width, height, docked] of [[390, 844, false], [768, 1024, false], [1024, 768, true], [1440, 900, true]] as const) {
+  test(`sign-in photo and panel lay out at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/sign-in');
-    const panel = await page.locator('[data-auth-panel]').boundingBox();
-    expect(panel).not.toBeNull();
-    const tiles = page.locator('[data-preview-tile]');
-    await expect(tiles).toHaveCount(3);
-    for (const tile of await tiles.all()) {
-      const box = await tile.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(panel!.x);
-      expect(box!.y).toBeGreaterThanOrEqual(panel!.y);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(panel!.y + panel!.height);
+    const photo = (await page.locator('picture img').boundingBox())!;
+    const panel = (await page.locator('[data-auth-panel]').boundingBox())!;
+    expect(await page.locator('picture img').getAttribute('alt')).toBe('');
+    if (docked) {
+      // Side by side: the photo fills the page height, the panel is on the right (tucked 28 px under the photo).
+      expect(panel.x).toBeGreaterThan(width / 3);
+      expect(Math.round(panel.x + panel.width)).toBe(width);
+      expect(photo.height).toBeGreaterThanOrEqual(height - 1);
+    } else {
+      // Stacked: a full-width photo band, then the panel overlapping it by its rounded top.
+      expect(Math.round(photo.width)).toBe(width);
+      expect(panel.y).toBeGreaterThan(photo.y);
+      expect(Math.round(panel.width)).toBe(width);
     }
+    const h1 = await page.getByRole('heading', { name: 'Sign in' }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(h1).toBe(width < 700 ? 24 : 28);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 
@@ -93,7 +100,7 @@ for (const p of PAGES) {
 
 async function signInAsDemoCoach(page: Page) {
   await fillSignIn(page, 'coach@demo.local', 'demo-password-123');
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   await page.goto('/clients');
 }
 
@@ -136,7 +143,7 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   const sidebar = page.locator('[data-coach-sidebar]');
   // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
   expect((await sidebar.boundingBox())!.width).toBe(76);
-  // Luis (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
+  // Luca (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
   const items = await sidebar.evaluate((rail) => {
     const r = rail.getBoundingClientRect();
     return Array.from(rail.querySelectorAll<HTMLElement>('nav[aria-label="Main"] > *, a[href="/help"], a[href="/profile"]'))
@@ -285,7 +292,7 @@ test('the browser tab and home-screen icons are the Sovafit owl, served without 
   const html = await (await request.get('/sign-in')).text();
   const icons = [...html.matchAll(/<link rel="icon" href="([^"]+)"/g)].map((m) => m[1]!);
   const apple = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(html)?.[1];
-  // favicon.ico (16 + 32), the tiny owl as SVG, and the hand-pixelled 16 / 32 px PNGs (scripts/generate-logo.ts).
+  // favicon.ico (16 + 32), the app icon as SVG and at 32 px, and the hand-pixelled 16 px PNG (scripts/generate-logo.ts).
   expect(icons.length, 'favicon links').toBeGreaterThanOrEqual(4);
   expect(apple, 'apple-touch-icon link').toBeTruthy();
   for (const href of icons) {
@@ -296,7 +303,10 @@ test('the browser tab and home-screen icons are the Sovafit owl, served without 
   expect(svgHref, 'svg favicon').toBeTruthy();
   const svg = await request.get(svgHref!, { maxRedirects: 0 });
   expect(svg.headers()['content-type']).toContain('image/svg+xml');
-  expect(await svg.text()).toContain('#B8734F'); // the copper owl on obsidian (PO, 2026-11-28)
+  // The iPhone app icon itself: the shiny owl with its O eye (the full S-O-V-A mark; PO, 2026-11-29).
+  const svgText = await svg.text();
+  expect(svgText).toContain('filter="url(#bevelL)"');
+  expect(svgText).toContain('<circle cx="455" cy="600" r="69"');
   const png = await request.get(apple!, { maxRedirects: 0 });
   expect(png.status()).toBe(200);
   expect(png.headers()['content-type']).toContain('image/png');

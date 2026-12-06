@@ -5,6 +5,7 @@ import { CreateLink, PageHeader } from '@/components/ui';
 import { ExerciseBrowser } from './exercise-browser';
 import styles from './exercises.module.css';
 import { LibraryTabs } from '../library-tabs';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Exercises' };
 
@@ -19,7 +20,7 @@ export default async function ExercisesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Exercises" action={<CreateLink href="/exercises/new" thing="exercise" data-ph-capture-attribute-label="exercise_new" />} />
+      <PageHeader title="Exercises" action={<><NotificationBell placement="phone" /><CreateLink href="/exercises/new" thing="exercise" data-ph-capture-attribute-label="exercise_new" /></>} />
       <LibraryTabs current="/exercises" />
       <ExerciseBrowser
         workspaceId={workspaceId}

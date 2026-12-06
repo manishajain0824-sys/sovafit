@@ -24,3 +24,8 @@ export function useLogLayout(): LogLayout {
   const { width, height } = Dimensions.get('window');
   return logLayoutFor(width, height);
 }
+
+/** A screen that draws with other sizes (logger v2: logger-v2-layout.ts) gives its own layout to everything inside. */
+export function LogLayoutOverride({ layout, children }: { layout: LogLayout; children: ReactNode }) {
+  return createElement(LogLayoutContext.Provider, { value: layout }, children);
+}

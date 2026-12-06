@@ -226,10 +226,84 @@ describe('identifyPerson (web)', () => {
     vi.doMock('posthog-js', () => ({ default: { init: vi.fn(), capture: vi.fn(), identify, unsetPersonProperties } }));
     const { identifyPerson, initAnalytics } = await import('./client');
     initAnalytics();
-    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false });
-    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false });
+    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false, shareUsage: true });
+    identifyPerson({ id: 'u1', workspaceId: 'w1', internal: false, shareUsage: true });
     expect(identify).toHaveBeenCalledTimes(1);
     expect(identify).toHaveBeenCalledWith('u1', { role: 'coach', workspace_id: 'w1', internal: false });
     expect(unsetPersonProperties).toHaveBeenCalledWith(expect.arrayContaining(['name', 'email', 'workspace_name']));
+  });
+});
+
+describe('usage statistics switch (web)', () => {
+  const person = { id: 'u1', workspaceId: 'w1', internal: false, shareUsage: false };
+  const fake = () => ({
+    init: vi.fn(),
+    capture: vi.fn(),
+    identify: vi.fn(),
+    unsetPersonProperties: vi.fn(),
+    opt_out_capturing: vi.fn(),
+    opt_in_capturing: vi.fn(),
+    has_opted_out_capturing: vi.fn(() => false),
+    stopSessionRecording: vi.fn(),
+    reset: vi.fn(),
+  });
+
+  it('switched off before start: PostHog is never started and nothing is sent', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = fake();
+    vi.doMock('posthog-js', () => ({ default: ph }));
+    const { identifyPerson, initAnalytics, setUsageSharing, track } = await import('./client');
+    setUsageSharing(false);
+    initAnalytics();
+    identifyPerson(person);
+    track('app_opened');
+    expect(ph.init).not.toHaveBeenCalled();
+    expect(ph.capture).not.toHaveBeenCalled();
+    expect(ph.identify).not.toHaveBeenCalled();
+  });
+
+  it('switched off while running: opts out at once; back on: opts in without an opt-in event', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = fake();
+    vi.doMock('posthog-js', () => ({ default: ph }));
+    const { initAnalytics, setUsageSharing, track } = await import('./client');
+    initAnalytics();
+    setUsageSharing(false);
+    expect(ph.opt_out_capturing).toHaveBeenCalledOnce();
+    track('app_opened');
+    expect(ph.capture).not.toHaveBeenCalled();
+    setUsageSharing(true);
+    expect(ph.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
+    track('app_opened');
+    expect(ph.capture).toHaveBeenCalledOnce();
+  });
+
+  it('on after being off in this browser earlier: the remembered opt-out is lifted', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = { ...fake(), has_opted_out_capturing: vi.fn(() => true) };
+    vi.doMock('posthog-js', () => ({ default: ph }));
+    const { initAnalytics } = await import('./client');
+    initAnalytics();
+    expect(ph.opt_in_capturing).toHaveBeenCalledWith({ captureEventName: false });
+  });
+
+  it('switched on later in a page that started with it off: PostHog starts then', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = fake();
+    vi.doMock('posthog-js', () => ({ default: ph }));
+    const { initAnalytics, setUsageSharing } = await import('./client');
+    setUsageSharing(false);
+    initAnalytics();
+    setUsageSharing(true);
+    expect(ph.init).toHaveBeenCalledOnce();
+  });
+
+  it('never sends an IP address', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSTHOG_KEY', 'phc_test');
+    const ph = fake();
+    vi.doMock('posthog-js', () => ({ default: ph }));
+    const { initAnalytics } = await import('./client');
+    initAnalytics();
+    expect(ph.init.mock.calls[0]![1]).toMatchObject({ property_denylist: ['$ip'] });
   });
 });

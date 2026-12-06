@@ -1,8 +1,9 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { Redirect, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { accountDeletedPassed, clearAccountDeletedPass } from '@/lib/account-deleted-pass';
 import { signOutAndForget } from '@/lib/sign-out';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -10,21 +11,28 @@ import { useTheme } from '@/theme/use-theme';
 /**
  * "Your account has been deleted" (approved account-canvas Deleted board). Outside the signed-in area, so it stays on
  * screen while it signs out and forgets what this phone kept for the account; "Back to sign in" then opens sign-in.
+ * Only after this app run's Delete account succeeded (account-deleted-pass.ts): a link alone goes to "/" and signs no one out.
  */
 export default function AccountDeletedScreen() {
   const router = useRouter();
-  const { text, space } = useTheme();
-  const signedOut = useRef<Promise<void> | null>(null);
+  const { text, space, bigLabel } = useTheme();
+  const signedOut = useRef<Promise<unknown> | null>(null);
+  const [allowed] = useState(accountDeletedPassed);
 
   useEffect(() => {
+    if (!allowed) return;
     // The account no longer exists, so signing out can fail on the server: the local session goes either way.
-    signedOut.current ??= signOutAndForget().catch(() => {});
-  }, []);
+    signedOut.current ??= signOutAndForget()
+      .catch(() => {})
+      .finally(clearAccountDeletedPass);
+  }, [allowed]);
 
   async function backToSignIn() {
     await signedOut.current;
     router.replace('/sign-in');
   }
+
+  if (!allowed) return <Redirect href="/" />;
 
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
@@ -43,7 +51,7 @@ export default function AccountDeletedScreen() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Text style={[text('button'), styles.buttonLabel]}>Back to sign in</Text>
+          <Text style={[text('button'), styles.buttonLabel, bigLabel()]}>Back to sign in</Text>
         </Pressable>
       </View>
     </SafeAreaView>

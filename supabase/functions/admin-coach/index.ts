@@ -4,6 +4,7 @@ import { createMailer, type Mailer } from '../send-invite/mailer.ts';
 import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_shared/purge-storage.ts';
 import { renderWorkspaceClosedEmail } from './email.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey, publishableKey } from '../_shared/keys.ts';
 
 // Admin site "Add coach" and "Delete coach" (owner admins only, two-step sign-in). The admin site has no service-role
 // key: it calls this function with the admin's JWT, as it does send-invite. Migration 20261110004000_admin_coach.sql.
@@ -64,6 +65,7 @@ type DeleteResult = {
 };
 
 export const MESSAGES = {
+  freshCode: 'Enter the 6-digit code from your authenticator app to confirm.',
   isCoach: 'That email already belongs to a coach or staff member.',
   isAdmin: 'That email belongs to a Sovafit admin.',
   hasAccount:
@@ -206,6 +208,15 @@ export function createHandler(deps: HandlerDeps) {
     const parsed = AdminCoachRequest.safeParse(raw);
     if (!parsed.success) return json({ error: 'invalid_request', issues: parsed.error.issues }, 400);
     const body = parsed.data;
+
+    // Deleting a workspace and resetting a coach's two-step need a code from the last 10 minutes (and the admin site's
+    // checked session), checked by the database from the caller's JWT.
+    if (body.action === 'delete' || body.action === 'reset_two_step') {
+      const { data: fresh, error: freshError } = await caller.rpc('admin_require_owner_fresh');
+      if (freshError?.message === 'admin: fresh code needed') return json({ error: 'fresh_code', message: MESSAGES.freshCode }, 428);
+      if (freshError && freshError.code !== '42501') logFailure('fresh code check', freshError);
+      if (freshError || fresh !== true) return json({ error: 'forbidden' }, 403);
+    }
 
     if (body.action === 'create') {
       if (!siteUrl) {
@@ -358,7 +369,7 @@ if (import.meta.main) {
   const env = Deno.env;
   const usesResend = Boolean(env.get('RESEND_API_KEY'));
   const supabaseUrl = env.get('SUPABASE_URL')!;
-  const anonKey = env.get('SUPABASE_ANON_KEY')!;
+  const publicKey = publishableKey(env);
   // Client emails come from hello@ (mockup); invites keep invites@. The domain is verified once in Resend.
   const mailerEnv = {
     get: (key: string) =>
@@ -368,18 +379,18 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:admin-coach',
       createHandler({
-        supabaseAdmin: createClient(supabaseUrl, env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+        supabaseAdmin: createClient(supabaseUrl, secretKey(env), {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
         createCallerClient: (authHeader) =>
-          createClient(supabaseUrl, anonKey, {
+          createClient(supabaseUrl, publicKey, {
             global: { headers: { Authorization: authHeader } },
             auth: { persistSession: false, autoRefreshToken: false },
           }),
         mailer: createMailer(mailerEnv),
         publicSiteUrl: env.get('PUBLIC_SITE_URL') ?? (usesResend ? undefined : 'http://localhost:3000'),
         passkeysEnabled: async () => {
-          const res = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: anonKey } });
+          const res = await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: publicKey } });
           if (!res.ok) throw new Error(`auth settings ${res.status}`);
           return ((await res.json()) as { passkeys_enabled?: unknown }).passkeys_enabled === true;
         },

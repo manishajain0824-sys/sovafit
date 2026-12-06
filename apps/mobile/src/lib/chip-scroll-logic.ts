@@ -1,3 +1,4 @@
+// The old log sheet's chip row (log-metric-sheet-legacy.tsx). Delete it with that sheet once CLIENT_METRICS_EVERYONE is true.
 /** Where a chip sits in a sideways-scrolling row, and how much of the row shows. All in the row's own points. */
 export interface ChipScrollInput {
   /** The chip's left edge inside the scroll content. */

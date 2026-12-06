@@ -9,6 +9,7 @@
 import {
   addedLabel,
   isAddedExercise,
+  isBodyweightLoad,
   targetFieldsFor,
   countsWeightTimesReps,
   exerciseBadges,
@@ -63,11 +64,20 @@ import {
   type ProgressionHistory,
   type SetValues,
   type StepField,
-  type Units,
   type WorkoutLogDoc,
+  exerciseSetProgress,
+  weightUnitOf,
+  type UnitsLike,
+  cardioSpeed,
+  inclineInput,
+  isCardio,
+  levelInput,
+  rowWords,
+  stepName,
+  type CardioSpeed,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
-import { parseActualInput } from './active-log-logic';
+import { ambiguousComma, parseActualInput } from './active-log-logic';
 import type { LastResultSet, LastResults } from './log-api';
 import { orList, supersetLetters } from './workouts';
 import './weight-wording';
@@ -349,6 +359,11 @@ export type StartItem = {
   /** "or: Machine Assisted Pull Up" when the coach added a substitute. */
   substitute: string | null;
   done: boolean;
+  /** Where it is in the log (logger v2's overview jumps there). */
+  blockIndex: number;
+  exerciseIndex: number;
+  /** Its rows ticked of all its rows (shared exerciseSetProgress; logger v2's overview shows "2/3"). */
+  progress: { done: number; total: number; started: boolean; complete: boolean };
 };
 
 export type StartGroup =
@@ -403,7 +418,7 @@ export type SubstituteCard = {
 };
 
 /** The cards of the "Which one are you doing?" sheet: the planned exercise first, then the coach's substitutes. */
-export function substituteCards(ex: LogExerciseDoc, units: Units): SubstituteCard[] {
+export function substituteCards(ex: LogExerciseDoc, units: UnitsLike): SubstituteCard[] {
   return substituteChoices(ex).map((c) => {
     const option = ex.substituteOptions.find((o) => o.substituteId === c.substituteId)!;
     return {
@@ -417,7 +432,7 @@ export function substituteCards(ex: LogExerciseDoc, units: Units): SubstituteCar
   });
 }
 
-function startItem(ex: LogExerciseDoc, units: Units): StartItem {
+function startItem(ex: LogExerciseDoc, units: UnitsLike, blockIndex: number, exerciseIndex: number): StartItem {
   const summary = formatSetsSummary(ex.sets.map(asPlanSet), ex.trackingType, units, sideOpts(ex));
   const sub = substituteOf(ex);
   return {
@@ -428,13 +443,16 @@ function startItem(ex: LogExerciseDoc, units: Units): StartItem {
     count: `×${summary.count}`,
     substitute: sub ? `or: ${sub.otherNames}` : null,
     done: ex.sets.every((s) => s.completedAt !== null),
+    blockIndex,
+    exerciseIndex,
+    progress: exerciseSetProgress(ex),
   };
 }
 
-export function startGroups(log: WorkoutLogDoc, section: FlowSection, units: Units): StartGroup[] {
+export function startGroups(log: WorkoutLogDoc, section: FlowSection, units: UnitsLike): StartGroup[] {
   return section.blockIndexes.map((bi) => {
     const block = log.blocks[bi];
-    const items = block.exercises.map((ex) => startItem(ex, units));
+    const items = block.exercises.map((ex, i) => startItem(ex, units, bi, i));
     if (block.kind === 'superset') return { kind: 'superset', key: block.id, items };
     if (block.kind === 'choice') return { kind: 'choice', key: block.id, items };
     return { kind: 'straight', key: block.id, item: items[0] };
@@ -454,7 +472,18 @@ export type CellModel = {
   value: string;
   /** What ✓ would save (the pre-fill), shown greyed in an empty box. */
   placeholder: string;
+  /** Drawn before a number in the box ("+" for weight added to the body, logger v2); none on the current logger. */
+  prefix?: string;
 };
+
+/**
+ * The faint text in an empty box. A ticked row shows none (only what was saved), except logger v2's added weight
+ * (`prefix`): a ticked bodyweight set with no added weight (empty or 0, e.g. ticked before a swap to a bodyweight
+ * exercise) reads "BW", never a blank box.
+ */
+export function cellPlaceholder(cell: Pick<CellModel, 'placeholder' | 'prefix'>, done: boolean): string {
+  return done && cell.prefix === undefined ? '' : cell.placeholder;
+}
 
 export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
 
@@ -478,11 +507,13 @@ export type RowModel = {
   last: string | null;
   /** The next set to do on a superset page: the set after the last tick (ticking exercise 1 moves this to exercise 2). */
   current: boolean;
-  /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up. */
+  /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up (never cardio). */
   canDrop: boolean;
+  /** Cardio only: the average speed and pace from the row's time and distance (typed or pre-filled), else null. */
+  speed?: CardioSpeed | null;
 };
 
-const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance'];
+const FIELD_ORDER: readonly StepField[] = ['weight', 'reps', 'duration', 'distance', 'incline', 'level'];
 
 /**
  * Weight per side (approved LG3 board): every weight of the exercise reads "35 lb each", the column "LB EACH". The
@@ -492,13 +523,13 @@ export function sideOpts(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSid
   return { weightPerSide: showsWeightPerSide(ex) };
 }
 
-function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Units, eachSide: boolean, perSide = false): CellModel {
+function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: UnitsLike, eachSide: boolean, perSide = false): CellModel {
   const each = eachSide ? ' each' : '';
   switch (field) {
     case 'weight': {
-      const show = (v: number | null) => (v === null ? '' : String(kgToInput(v, units)));
+      const show = (v: number | null) => (v === null ? '' : String(kgToInput(v, weightUnitOf(units))));
       // "lb each" says it all for Weight per side ("each" is about the reps then).
-      return { field, heading: units.toUpperCase(), unit: perSide ? weightUnitLabel(units, true) : `${units}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
+      return { field, heading: weightUnitOf(units).toUpperCase(), unit: perSide ? weightUnitLabel(units, true) : `${weightUnitOf(units)}${each}`, value: show(set.actualWeightKg), placeholder: show(values.weightKg) };
     }
     case 'reps': {
       const show = (v: number | null) => (v === null ? '' : String(v));
@@ -513,6 +544,11 @@ function cellFor(field: StepField, set: LogSetDoc, values: SetValues, units: Uni
       const show = (v: number | null) => (v === null ? '' : String(fromMeters(v, unit)));
       return { field, heading: unit.toUpperCase(), unit, value: show(set.actualDistanceM), placeholder: show(values.distanceM) };
     }
+    // Cardio extras (optional): treadmill incline in %, a bike / rower / stair machine's level.
+    case 'incline':
+      return { field, heading: 'INCLINE %', unit: '%', value: inclineInput(set.actualInclinePct), placeholder: inclineInput(values.inclinePct) };
+    case 'level':
+      return { field, heading: 'LEVEL', unit: 'level', value: levelInput(set.actualLevel), placeholder: levelInput(values.level) };
   }
 }
 
@@ -539,7 +575,7 @@ function lastFor(sets: readonly LogSetDoc[], lastSets: readonly LastResultSet[])
 }
 
 /** "57.5 × 8", "12", "0:45": last time's set without units (the column heading says them). */
-export function lastCellText(l: LastResultSet | null, trackingType: LogExerciseDoc['trackingType'], units: Units): string | null {
+export function lastCellText(l: LastResultSet | null, trackingType: LogExerciseDoc['trackingType'], units: UnitsLike): string | null {
   if (!l) return null;
   const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, trackingType, units);
   return text ? text.replace(/ (kg|lb)\b/g, '').replace(/ reps?\b/g, '') : null;
@@ -555,7 +591,7 @@ const isBodyweight = (ex: Pick<LogExerciseDoc, 'exerciseName'>) => loadStyleOf(e
  */
 export function setRows(
   ex: LogExerciseDoc,
-  units: Units,
+  units: UnitsLike,
   lastSets: readonly LastResultSet[],
   setIndexes?: readonly number[],
   lastTime: readonly LastResultSet[] = lastSets,
@@ -564,21 +600,24 @@ export function setRows(
   const eachSide = ex.eachSide === true;
   const { weightPerSide } = sideOpts(ex);
   // The headings are the shared set columns' ("LB EACH | REPS EACH | TIME"; "LB EACH"), one per field logged.
-  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide }).map((c) => [c.field, c.heading]));
+  const headings = new Map(setColumns(ex.trackingType, units, { eachSide, weightPerSide, perSide: ex.perSide }).map((c) => [c.field, c.heading]));
+  const cardio = isCardio(ex.trackingType);
   const indexes = setIndexes ?? ex.sets.map((_, i) => i);
   const lastBySet = lastFor(ex.sets, lastTime);
   const bodyweight = isBodyweight(ex);
   return indexes.map((si) => {
     const set = ex.sets[si];
-    const values = resolveSetValues(ex, set.id, lastSets, units);
+    const values = resolveSetValues(ex, set.id, lastSets, weightUnitOf(units));
     const working = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'normal').length;
     const warmups = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'warmup').length;
     // A drop (to failure or not) reads "↓ Drop" and sits indented; F is a normal set to failure (the builder's F).
     const isDrop = set.setType === 'drop';
     const tagKind: RowTag = set.setType === 'warmup' ? 'warmup' : isDrop ? 'drop' : set.target.toFailure ? 'failure' : 'normal';
     const tag = tagKind === 'warmup' ? 'W' : tagKind === 'drop' ? '↓ Drop' : tagKind === 'failure' ? 'F' : String(working);
-    const name =
-      tagKind === 'warmup'
+    // Cardio is one session ("Session"), or intervals once there is more than one row.
+    const name = cardio
+      ? stepName(ex, si)
+      : tagKind === 'warmup'
         ? `Warm-up ${warmups}`
         : tagKind === 'normal'
           ? `Set ${working}`
@@ -602,14 +641,17 @@ export function setRows(
         // Nothing to suggest: say what goes in the box ("max" reps on a drop to failure, "+ kg" added weight, which is
         // optional). Short, so they fit a phone's box; the screen reader hears it in full (set-table.tsx).
         if (cell.placeholder === '' && f === 'reps' && isDrop && set.target.toFailure) cell = { ...cell, placeholder: 'max' };
-        if (cell.placeholder === '' && f === 'weight' && bodyweight) cell = { ...cell, placeholder: `+ ${units}` };
+        if (cell.placeholder === '' && f === 'weight' && bodyweight) cell = { ...cell, placeholder: `+ ${weightUnitOf(units)}` };
         return set.completedAt === null ? cell : { ...cell, placeholder: '' };
       }),
       values,
       deletable: deletableSets(ex).has(set.id),
       last: lastCellText(lastBySet[si] ?? null, ex.trackingType, units),
       current: false,
-      canDrop: dropPlan(ex, set.id, units, lastSets) !== null,
+      // Cardio has intervals, never drop sets.
+      canDrop: !cardio && dropPlan(ex, set.id, weightUnitOf(units), lastSets) !== null,
+      // In the user's distance unit (both unit preferences, #157): km/h or mph.
+      speed: cardio ? cardioSpeed(set.actualDurationS ?? values.durationS, set.actualDistanceM ?? values.distanceM, units) : null,
     };
   });
 }
@@ -618,7 +660,7 @@ export function setRows(
  * The sets the "Delete a set" sheet offers for an exercise: every set the shared rule lets go (not the only one),
  * named with its numbers so two drop sets can be told apart ("Set 2 · 135 lb × 8").
  */
-export function deleteChoices(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[]): Array<{ setId: string; title: string }> {
+export function deleteChoices(ex: LogExerciseDoc, units: UnitsLike, lastSets: readonly LastResultSet[]): Array<{ setId: string; title: string }> {
   return setRows(ex, units, lastSets)
     .filter((r) => r.deletable)
     .map((r) => {
@@ -628,7 +670,8 @@ export function deleteChoices(ex: LogExerciseDoc, units: Units, lastSets: readon
         if (!v) return [];
         return [c.field === 'duration' ? v : `${v} ${c.unit}`];
       });
-      return { setId: r.setId, title: parts.length > 0 ? `${r.name} · ${parts.join(' × ')}` : r.name };
+      // Cardio's numbers aren't multiplied: "Session · 30:00 · 3 km".
+      return { setId: r.setId, title: parts.length > 0 ? `${r.name} · ${parts.join(isCardio(ex.trackingType) ? ' · ' : ' × ')}` : r.name };
     });
 }
 
@@ -643,6 +686,10 @@ export function restLine(ex: LogExerciseDoc): string | null {
 
 export type ExerciseModel = {
   exerciseIndex: number;
+  /** Cardio (treadmill, bike...): one session with intervals, no sets or drop sets. */
+  cardio: boolean;
+  /** "Sets" / "+ Add set", or "Session" / "+ Add interval" for cardio (shared rowWords). */
+  words: { heading: string; add: string };
   logExerciseId: string;
   exerciseId: string;
   name: string;
@@ -664,12 +711,12 @@ export type ExerciseModel = {
 };
 
 /** Auto progression for the pre-fill: the client's recent sessions (empty when off) and their units. */
-export type Progression = { history: ProgressionHistory; units: Units };
+export type Progression = { history: ProgressionHistory; units: UnitsLike };
 
 /** Last time as the pre-fill reads it for this exercise: with Auto progression's suggested weight, if any. */
 export function prefillSets(ex: LogExerciseDoc, last: LastResults, progression?: Progression): readonly LastResultSet[] {
   const sets = last[ex.exerciseId]?.sets ?? [];
-  return progression ? prefillLastTime(ex, sets, progression.history, progression.units) : sets;
+  return progression ? prefillLastTime(ex, sets, progression.history, weightUnitOf(progression.units)) : sets;
 }
 
 /**
@@ -679,11 +726,11 @@ export function prefillSets(ex: LogExerciseDoc, last: LastResults, progression?:
  */
 export function progressionLine(ex: LogExerciseDoc, last: LastResults, progression?: Progression): string | null {
   if (!progression) return null;
-  const s = suggestionForLogExercise(ex, progression.history, progression.units);
+  const s = suggestionForLogExercise(ex, progression.history, weightUnitOf(progression.units));
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
-  if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression), progression.units).weightKg !== prefillWeightKg(s.weightKg, progression.units)) return null;
-  return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, progression.units)}`;
+  if (resolveSetValues(ex, first.id, prefillSets(ex, last, progression), weightUnitOf(progression.units)).weightKg !== prefillWeightKg(s.weightKg, weightUnitOf(progression.units))) return null;
+  return `Suggested ${formatSideWeight(s.weightKg, progression.units, sideOpts(ex).weightPerSide)} · ${progressionHint(s, weightUnitOf(progression.units))}`;
 }
 
 export type StraightPageModel = { kind: 'straight'; exercise: ExerciseModel; rows: RowModel[]; allDone: boolean; /** "↓ Drop set" beside "+ Add set". */ drop: DropButton };
@@ -710,9 +757,10 @@ export type RoundModel = {
   entries: Array<{ exerciseIndex: number; rows: RowModel[] }>;
   /**
    * The folded line's numbers, exercise by exercise (LG1 board, numbered: "(1) 90 × 8  (2) 90 × 12"): what was done
-   * or typed, else the plan. A drop adds " +↓ 45 × 8".
+   * or typed, else the plan. A drop adds " +↓ 45 × 8" (`text`, for VoiceOver); `main` leaves the drops out and
+   * `drops` counts them, for the folded line.
    */
-  parts: Array<{ exerciseIndex: number; label: string; text: string }>;
+  parts: Array<{ exerciseIndex: number; label: string; text: string; main: string; drops: number }>;
   /** A round partly done: "1 of 3 done · next (1) ↓ Drop" on its folded line; null otherwise. */
   progress: { done: number; total: number; next: { exerciseIndex: number; label: string; tag: string | null } } | null;
   /** "Rest 1:30", only when the rounds rest differently (else the page's intro says it once). */
@@ -740,12 +788,12 @@ export type SupersetPageModel = {
 };
 
 /** A done set in short: "45 × 12", "12", "0:45" (the units are on the exercise rows). */
-function setShort(set: LogSetDoc, trackingType: LogExerciseDoc['trackingType'], units: Units): string {
+function setShort(set: LogSetDoc, trackingType: LogExerciseDoc['trackingType'], units: UnitsLike): string {
   return lastCellText({ setType: set.setType, actualReps: set.actualReps, actualWeightKg: set.actualWeightKg, actualDurationS: set.actualDurationS, actualDistanceM: set.actualDistanceM }, trackingType, units) ?? '–';
 }
 
 /** A row in short for a folded line: its numbers when done or typed, else what ✓ would save. */
-function rowShort(row: RowModel, trackingType: LogExerciseDoc['trackingType'], units: Units, set: LogSetDoc): string {
+function rowShort(row: RowModel, trackingType: LogExerciseDoc['trackingType'], units: UnitsLike, set: LogSetDoc): string {
   const typed = set.actualReps !== null || set.actualWeightKg !== null || set.actualDurationS !== null || set.actualDistanceM !== null;
   const v = row.done || typed
     ? { actualReps: set.actualReps, actualWeightKg: set.actualWeightKg, actualDurationS: set.actualDurationS, actualDistanceM: set.actualDistanceM }
@@ -757,7 +805,7 @@ function rowShort(row: RowModel, trackingType: LogExerciseDoc['trackingType'], u
  * A folded round's line: each exercise's set in round order, a drop added as "+↓" ("60 × 6 +↓ 45 × 8 · 20 × 12").
  * The screen cuts a long one short with "…".
  */
-export function roundSummary(block: LogBlockDoc, entries: ReadonlyArray<{ exerciseIndex: number; setIndexes: readonly number[] }>, units: Units): string {
+export function roundSummary(block: LogBlockDoc, entries: ReadonlyArray<{ exerciseIndex: number; setIndexes: readonly number[] }>, units: UnitsLike): string {
   return entries
     .map((e) => {
       const ex = block.exercises[e.exerciseIndex];
@@ -836,7 +884,7 @@ export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 
   return { badges, badgeHelp: help };
 }
 
-function lastLineOf(ex: LogExerciseDoc, sets: readonly LastResultSet[], units: Units): string | null {
+function lastLineOf(ex: LogExerciseDoc, sets: readonly LastResultSet[], units: UnitsLike): string | null {
   const l = sets.find((x) => x.setType === 'normal') ?? sets[0] ?? null;
   if (!l) return null;
   const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, sideOpts(ex));
@@ -849,13 +897,16 @@ function exerciseModel(
   label: string | null,
   last: LastResults,
   progression: Progression | undefined,
-  units: Units,
+  units: UnitsLike,
   /** "Added today" on an exercise added for this session only (shared addedLabel), else null. */
   added: string | null = null,
 ): ExerciseModel {
   const { badges, badgeHelp } = badgesOf(ex);
+  const words = rowWords(ex.trackingType);
   return {
     exerciseIndex,
+    cardio: isCardio(ex.trackingType),
+    words: { heading: words.heading, add: words.add },
     logExerciseId: ex.id,
     exerciseId: ex.exerciseId,
     name: ex.exerciseName,
@@ -887,7 +938,7 @@ export function roundOfSet(block: LogBlockDoc, setId: string): number | null {
   return null;
 }
 
-export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last: LastResults, history?: ProgressionHistory): PageModel {
+export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: UnitsLike, last: LastResults, history?: ProgressionHistory): PageModel {
   const block = log.blocks[page.blockIndex];
   const progression: Progression | undefined = history ? { history, units } : undefined;
   const lastOf = (ex: LogExerciseDoc) => prefillSets(ex, last, progression);
@@ -916,13 +967,12 @@ export function buildPage(log: WorkoutLogDoc, page: FlowPage, units: Units, last
       const labelOf = (i: number) => exercises[i]?.label ?? '';
       const parts = rows.map((e) => {
         const ex = block.exercises[e.exerciseIndex];
-        const text = e.rows
-          .map((r) => {
-            const short = rowShort(r, ex.trackingType, units, ex.sets[r.setIndex]);
-            return r.tagKind === 'drop' ? ` +↓ ${short}` : short;
-          })
-          .join('');
-        return { exerciseIndex: e.exerciseIndex, label: labelOf(e.exerciseIndex), text };
+        const shorts = e.rows.map((r) => ({ drop: r.tagKind === 'drop', short: rowShort(r, ex.trackingType, units, ex.sets[r.setIndex]) }));
+        const text = shorts.map((x) => (x.drop ? ` +↓ ${x.short}` : x.short)).join('');
+        // The folded line shows the main numbers only, and the round's drops as one count at its end (owner, 30 Nov).
+        const main = shorts.filter((x) => !x.drop).map((x) => x.short).join(' ');
+        const drops = shorts.filter((x) => x.drop).length;
+        return { exerciseIndex: e.exerciseIndex, label: labelOf(e.exerciseIndex), text, main, drops };
       });
       const firstOpen = rows.flatMap((e) => e.rows.map((r) => ({ e, r }))).find((x) => !x.r.done);
       const doneCount = all.length - left;
@@ -1034,43 +1084,6 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * The set the exercise ··· menu's "Add drop set" follows: the last ticked working set, else the set the outline is
- * on (cursorStep) when it is this exercise's working set or drop, else the exercise's last working set.
- */
-export function exerciseDropSetId(block: LogBlockDoc, ex: LogExerciseDoc): string | null {
-  const ticked = ex.sets
-    .filter((s) => s.setType === 'normal' && s.completedAt !== null)
-    .reduce<LogSetDoc | null>((a, s) => (a === null || Date.parse(s.completedAt!) >= Date.parse(a.completedAt!) ? s : a), null);
-  if (ticked) return ticked.id;
-  // The outline, only on a working set or a drop (a warm-up under it would hide "Add drop set").
-  const cursor = cursorStep(block);
-  if (cursor && cursor.kind !== 'warmup' && block.exercises[cursor.exerciseIndex]?.id === ex.id) return cursor.setId;
-  return [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
-}
-
-export type MenuKey = 'note' | 'history' | 'info' | 'add-set' | 'add-drop' | 'delete-set' | 'remove';
-
-/**
- * An exercise's ··· menu, in order (approved SS5 board): Note for Demo, Last time, How to do it, Add set, Add drop
- * set, Delete set, Remove exercise. Last time only with a last time; Add drop set only when its set can have one
- * (dropPlan); Delete set only when a set may go.
- */
-export function exerciseMenu(
-  ex: LogExerciseDoc,
-  o: { coachName: string | null; hasLastTime: boolean; deletable: boolean; canDrop: boolean },
-): Array<{ key: MenuKey; title: string; destructive?: boolean }> {
-  return [
-    { key: 'note' as const, title: `Note for ${o.coachName ?? 'your coach'}` },
-    ...(o.hasLastTime ? [{ key: 'history' as const, title: 'Last time' }] : []),
-    { key: 'info' as const, title: 'How to do it' },
-    { key: 'add-set' as const, title: 'Add set' },
-    ...(o.canDrop ? [{ key: 'add-drop' as const, title: 'Add drop set' }] : []),
-    ...(o.deletable ? [{ key: 'delete-set' as const, title: 'Delete set', destructive: true }] : []),
-    { key: 'remove' as const, title: 'Remove exercise', destructive: true },
-  ];
-}
-
-/**
  * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */
@@ -1086,20 +1099,22 @@ export function setMenu(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// ↓ Drop set button, superset drop picker, delete with Undo (approved logger-changes board, coach Luis)
+// ↓ Drop set button, superset drop picker, delete with Undo (approved logger-changes board, coach Luca)
 
 /** Why a set's "Delete set" is off: the shared rule keeps an exercise's last working set. */
 export const LAST_SET_REASON = 'An exercise keeps at least 1 set. To drop the exercise, use Remove exercise in its ··· menu.';
 
-export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string };
+export type DropButton = { kind: 'ready'; afterSetId: string; hint: string } | { kind: 'off'; reason: string } | { kind: 'none' };
 
 /**
- * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the last set you ticked
- * (and its drops). Off, with its reason, until a working set is ticked, for an exercise with no weight, and when 75%
- * is under one plate step.
+ * The visible "↓ Drop set" beside "+ Add set" (shared dropButtonState): the drop goes after the exercise's last set
+ * (and its drops), ticked or not (owner, 30 Nov). Off, with its reason, for an exercise with no weight and when 75% is
+ * under one plate step.
  */
-export function dropButton(ex: LogExerciseDoc, units: Units, lastSets: readonly LastResultSet[]): DropButton {
-  const state = dropButtonState(ex, units, lastSets);
+export function dropButton(ex: LogExerciseDoc, units: UnitsLike, lastSets: readonly LastResultSet[]): DropButton {
+  // Cardio has intervals, never drop sets: no button at all (not a greyed one).
+  if (isCardio(ex.trackingType)) return { kind: 'none' };
+  const state = dropButtonState(ex, weightUnitOf(units), lastSets);
   return state.kind === 'ready' ? { kind: 'ready', afterSetId: state.setId, hint: dropHint(state) } : { kind: 'off', reason: dropHint(state) };
 }
 
@@ -1114,7 +1129,7 @@ export type DropChoice = {
   /** The set in that round the drop follows (its working set), or null when it can't take one. */
   afterSetId: string | null;
   name: string;
-  /** "60 → 45 lb" when it can take one, else why not ("tick its round 3 set first"). */
+  /** "60 → 45 lb" when it can take one, else why not ("no round 3 set"). */
   detail: string;
   enabled: boolean;
 };
@@ -1133,13 +1148,14 @@ export type SupersetDrop =
     };
 
 /**
- * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round you ticked takes the
- * drop. One not ticked in that round is greyed with its reason; "Both / All exercises" only when all of them can.
+ * "↓ Drop set" beside "+ Add round" (shared supersetDropState): which exercise of the last round takes the drop
+ * (owner, 30 Nov: always the last round, ticked or not). One with no set in it is greyed with its reason; "Both / All
+ * exercises" only when all of them can.
  */
-export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
+export function supersetDrop(block: LogBlockDoc, units: UnitsLike, lastOf: (ex: LogExerciseDoc) => readonly LastResultSet[]): SupersetDrop {
   // Keyed by the log exercise: the same exercise can sit in a superset twice.
   const byLogId = new Map(block.exercises.map((e) => [e.id, e]));
-  const state = supersetDropState(block, units, (_exerciseId, logExerciseId) => {
+  const state = supersetDropState(block, weightUnitOf(units), (_exerciseId, logExerciseId) => {
     const ex = byLogId.get(logExerciseId);
     return ex ? lastOf(ex) : [];
   });
@@ -1151,10 +1167,10 @@ export function supersetDrop(block: LogBlockDoc, units: Units, lastOf: (ex: LogE
     if (c.reason !== null || !c.plan || !ex) return { ...base, detail: c.reason ?? '', enabled: false };
     // From the set just above (the working set, or its last drop) to where the drop starts.
     const above = ex.sets.find((x) => x.id === c.plan!.afterId) ?? ex.sets[0];
-    const values = resolveSetValues(ex, above.id, lastOf(ex), units);
+    const values = resolveSetValues(ex, above.id, lastOf(ex), weightUnitOf(units));
     const fromKg = above.actualWeightKg ?? values.weightKg;
     const unit = cellFor('weight', above, values, units, ex.eachSide === true, sideOpts(ex).weightPerSide).unit;
-    const detail = c.plan.weightKg === null || fromKg === null ? 'weight to type' : `${kgToInput(fromKg, units)} → ${kgToInput(c.plan.weightKg, units)} ${unit}`;
+    const detail = c.plan.weightKg === null || fromKg === null ? 'weight to type' : `${kgToInput(fromKg, weightUnitOf(units))} → ${kgToInput(c.plan.weightKg, weightUnitOf(units))} ${unit}`;
     return { ...base, detail, enabled: true };
   });
   return {
@@ -1191,6 +1207,8 @@ export type MarkAllPlan = {
   tick: number;
   /** Open sets it leaves: no numbers to save yet (nothing typed, no coach target, no last time). */
   skip: number;
+  /** Of the skipped sets, how many have reps or time but wait for a weight (an added weight exercise): not "no numbers". */
+  waitingForWeight?: number;
   /**
    * Of the sets it ticks, weight-and-reps ones (shared countsWeightTimesReps) that get no weight (reps only: could be
    * bodyweight, so allowed).
@@ -1214,7 +1232,16 @@ export function markAllPlan(
     .flatMap((e) => e.sets)
     .filter((x) => wasOpen.has(x.id) && x.completedAt !== null && x.actualWeightKg === null).length;
   const tick = open(log) - open(done);
-  return { tick, skip: open(done), noWeight };
+  const waitingForWeight = exercises(done).reduce((sum, e) => {
+    const rows = prefillSets(e, last, progression);
+    const unit = progression ? weightUnitOf(progression.units) : undefined;
+    return sum + e.sets.filter((x) => {
+      if (x.completedAt !== null || !wasOpen.has(x.id)) return false;
+      const values = resolveSetValues(e, x.id, rows, unit);
+      return !isEmpty(values) && waitsForWeight(done, e, values);
+    }).length;
+  }, 0);
+  return { tick, skip: open(done), ...(waitingForWeight > 0 ? { waitingForWeight } : {}), noWeight };
 }
 
 /** "Tick 4 sets with these numbers?" and, when some get no weight or are left, says so. */
@@ -1222,8 +1249,13 @@ export function markAllQuestion(plan: MarkAllPlan): { title: string; message: st
   const title = `Tick ${plural(plan.tick, 'set')} with these numbers?`;
   const lines: string[] = [];
   if (plan.noWeight > 0) lines.push(`${plural(plan.noWeight, 'set')} ${plan.noWeight === 1 ? 'has' : 'have'} no weight.`);
-  if (plan.skip > 0) {
-    lines.push(`${plural(plan.skip, 'set')} ${plan.skip === 1 ? 'has' : 'have'} no numbers yet, so ${plan.skip === 1 ? 'it stays' : 'they stay'} unticked.`);
+  const waiting = plan.waitingForWeight ?? 0;
+  const bare = plan.skip - waiting;
+  if (bare > 0) {
+    lines.push(`${plural(bare, 'set')} ${bare === 1 ? 'has' : 'have'} no numbers yet, so ${bare === 1 ? 'it stays' : 'they stay'} unticked.`);
+  }
+  if (waiting > 0) {
+    lines.push(`${plural(waiting, 'set')} ${waiting === 1 ? 'needs' : 'need'} a weight, so ${waiting === 1 ? 'it stays' : 'they stay'} unticked.`);
   }
   return { title, message: lines.length > 0 ? lines.join(' ') : null };
 }
@@ -1247,12 +1279,22 @@ export function markAll(
       const ex = next.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
       const set = ex?.sets.find((s) => s.id === setId);
       if (!ex || !set || set.completedAt !== null) continue;
-      const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression), progression?.units);
-      if (isEmpty(values)) continue;
+      const values = resolveSetValues(ex, setId, prefillSets(ex, last, progression), (progression ? weightUnitOf(progression.units) : undefined));
+      if (isEmpty(values) || waitsForWeight(next, ex, values)) continue;
       next = completeSetWith(next, setId, values, nowIso);
     }
   }
   return next;
+}
+
+/**
+ * An exercise added this session (+ Exercise, e.g. into a superset) whose set has no weight to save: nothing typed
+ * and no last time or plan to pre-fill it. A round ✓ or Mark all leaves such a set open (not done) rather than ticking
+ * reps with no weight that the client never gave (code review, #96).
+ */
+export function waitsForWeight(log: WorkoutLogDoc, ex: LogExerciseDoc, values: SetValues): boolean {
+  // A bodyweight (+LB) exercise's weight is optional: none means bodyweight alone, so it never waits.
+  return isAddedExercise(log, ex) && targetFieldsFor(ex.trackingType).includes('weight') && values.weightKg === null && !isBodyweightLoad(ex);
 }
 
 /** The sets an edit ticked: open in `before`, ticked in `after`. */
@@ -1352,23 +1394,31 @@ export function sheetDraft(o: { wasVisible: boolean; visible: boolean; draft: Fi
 
 export type TypedResult = { kind: 'ok'; patch: ActualPatch } | { kind: 'invalid'; message: string };
 
+/** Set boxes that take a decimal (a comma in them is the decimal mark). */
+const DECIMAL_FIELDS: ReadonlySet<StepField> = new Set(['weight', 'distance', 'incline']);
+
 const FIELD_HINT: Record<StepField, string> = {
   weight: 'Numbers only',
   reps: 'Whole reps only',
   duration: 'Use m:ss, like 1:30',
   distance: 'Numbers only',
+  incline: 'Incline is 0 to 40',
+  level: 'Whole levels, 0 to 100',
 };
 
 /**
  * What a box's text means. Blank clears the field, except on a ticked set, where it is refused (the saved number
  * comes back when the box is left). Anything that can't be stored says why instead of being dropped silently.
  */
-export function readTyped(field: StepField, text: string, units: Units, ticked: boolean): TypedResult {
+export function readTyped(field: StepField, text: string, units: UnitsLike, ticked: boolean): TypedResult {
   if (text.trim() === '') {
     return ticked ? { kind: 'invalid', message: 'A ticked set needs a number' } : { kind: 'ok', patch: typedPatch(field, null, units)! };
   }
   const v = parseActualInput(text, field);
   if (v === undefined || v === null) {
+    // "1,250" in a decimal box: 1.25 or 1250? Never guessed; the hint gives both ways to type it.
+    const both = DECIMAL_FIELDS.has(field) ? ambiguousComma(text) : null;
+    if (both) return { kind: 'invalid', message: `Type ${both.whole} or ${both.decimal}` };
     const tooBig =
       (field === 'reps' && /^\d+$/.test(text.trim())) ||
       ((field === 'weight' || field === 'distance') && /^\d+([.,]\d*)?$/.test(text.trim()));
@@ -1437,11 +1487,32 @@ export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => 
 
 /** True when switching this exercise to another option would clear numbers typed into its sets. */
 export function hasTypedValues(ex: LogExerciseDoc): boolean {
-  return ex.sets.some((s) => s.actualReps !== null || s.actualWeightKg !== null || s.actualDurationS !== null || s.actualDistanceM !== null);
+  return ex.sets.some(
+    (s) =>
+      s.actualReps !== null ||
+      s.actualWeightKg !== null ||
+      s.actualDurationS !== null ||
+      s.actualDistanceM !== null ||
+      (s.actualInclinePct ?? null) !== null ||
+      (s.actualLevel ?? null) !== null,
+  );
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The day of last time on the history sheet, in the phone's time zone: "Sun, Nov 29", with the year when it isn't this
+ * year ("Sat, Nov 29, 2025"), so a client back after a break doesn't read an old session as recent (#93 review).
+ */
+export function historyDate(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const day = `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear() ? day : `${day}, ${d.getFullYear()}`;
 }
 
 /** "Last time" rows for the history sheet: one line per set ("W · 20 lb × 10", "1 · 35 lb × 12"). */
-export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>, sets: readonly LastResultSet[], units: Units): string[] {
+export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPerSide'>, sets: readonly LastResultSet[], units: UnitsLike): string[] {
   let working = 0;
   return sets.map((s) => {
     const tag = s.setType === 'warmup' ? 'W' : s.setType === 'drop' ? 'D' : String((working += 1));
@@ -1454,11 +1525,11 @@ export function historyLines(ex: Pick<LogExerciseDoc, 'trackingType' | 'weightPe
  * A number typed in a box (in the box's own unit: lb or kg, mi or km, seconds) as the stored patch, or null when
  * it can't be stored (over the log's limits). Blank clears the field.
  */
-export function typedPatch(field: StepField, typed: number | null, units: Units): ActualPatch | null {
+export function typedPatch(field: StepField, typed: number | null, units: UnitsLike): ActualPatch | null {
   switch (field) {
     case 'weight': {
       if (typed === null) return { actualWeightKg: null };
-      const kg = toKg(typed, units);
+      const kg = toKg(typed, weightUnitOf(units));
       return kg <= 1000 ? { actualWeightKg: kg } : null;
     }
     case 'reps':
@@ -1470,5 +1541,9 @@ export function typedPatch(field: StepField, typed: number | null, units: Units)
       const m = toMeters(typed, distanceUnitFor(units));
       return m <= 1_000_000 ? { actualDistanceM: m } : null;
     }
+    case 'incline':
+      return { actualInclinePct: typed };
+    case 'level':
+      return { actualLevel: typed };
   }
 }

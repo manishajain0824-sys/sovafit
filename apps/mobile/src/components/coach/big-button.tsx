@@ -18,7 +18,7 @@ export function BigButton({ label, icon, tone, badge, onPress, testID, accessibi
   testID?: string;
   accessibilityLabel?: string;
 }) {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const primary = tone === 'primary';
   return (
     <Pressable
@@ -29,7 +29,7 @@ export function BigButton({ label, icon, tone, badge, onPress, testID, accessibi
       style={({ pressed }) => [styles.face, primary ? styles.primary : styles.secondary, pressed && styles.pressed]}
     >
       {icon}
-      <Text style={[text('button'), styles.label, { color: primary ? palette.onPrimary : palette.text }]} numberOfLines={1}>
+      <Text style={[text('button'), styles.label, { color: primary ? palette.onPrimary : palette.text }, primary && bigLabel()]} numberOfLines={1}>
         {label}
       </Text>
       {badge ? (

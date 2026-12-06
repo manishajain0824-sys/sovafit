@@ -3,6 +3,7 @@ import { ladderHistoryBefore, pickLadderAnimal, type AwardResult, type LadderAwa
 import {
   LEGEND_PILL,
   NEW_PILL,
+  awardOrNull,
   buildRevealCards,
   emptyLadderCache,
   ladderAwardsFrom,
@@ -44,7 +45,8 @@ describe('buildRevealCards', () => {
   it('shows the ladder animal from the local log with no server answer, without a pill', () => {
     const cards = buildRevealCards(weightedLog(1440), null, 'lb', []);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ type: 'ladder', lead: 'You lifted 3,175 lb', lead2: 'that’s about', pill: null });
+    expect(cards[0]).toMatchObject({ type: 'ladder', lead: 'You lifted 3,175 lb', pill: null });
+    expect(cards[0].card?.badge).toBeNull(); // "new" isn't known until the server answers
     expect(cards[0].headline).toMatch(/^\d+(,\d{3})*(\.\d)? .+!$/);
   });
 
@@ -82,7 +84,11 @@ describe('buildRevealCards', () => {
     };
     const cards = buildRevealCards(weightedLog(1440), award, 'lb', []);
     expect(cards.map((c) => c.type)).toEqual(['ladder', 'drop', 'rare', 'landmark']);
-    expect(cards[0]).toMatchObject({ headline: '1.4 Giraffes!', pill: NEW_PILL });
+    // The headline follows the card's never-round-up rule on the workout's own weight (1,440 kg ÷ 1,200 kg = 1.2).
+    expect(cards[0]).toMatchObject({ headline: '1.2 Giraffes!', pill: NEW_PILL });
+    expect(cards[0].card).toMatchObject({ stickerKey: 'giraffe', pill: '3,175 lb', badge: { lines: ['NEW', 'STICKER!'] } });
+    expect(cards[1].card).toMatchObject({ stickerKey: 'axolotl', badge: { lines: ['SURPRISE!'] } });
+    expect(cards[3].card).toMatchObject({ stickerKey: 'petra', badge: { lines: ['LANDMARK!'] }, pill: '3 weeks' });
     expect(cards[1].pill).toBe(NEW_PILL);
   });
 
@@ -97,10 +103,37 @@ describe('buildRevealCards', () => {
 describe('buildRevealCards: an award with no animal (one sticker per workout)', () => {
   it('drops the preview animal once the award says there is none, and shows its bonus sticker alone', () => {
     const log = weightedLog(1440);
-    expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // before the server answers
+    expect(buildRevealCards(log, null, 'lb', [])[0]?.type).toBe('ladder'); // no answer in time (offline)
     const bonusOnly: AwardResult = { ...empty, rare: ['quokka'], oneSticker: true };
     const cards = buildRevealCards(log, bonusOnly, 'lb', []);
     expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['rare', 'quokka']]);
+  });
+  // Owner, 2 Dec 2026 ("Lower - Parv", 8,535 lb): the reveal showed a bison, then Petra, and the summary only Petra.
+  // The server gave Petra in the animal's place (one sticker per workout); the bison was the phone's preview, shown
+  // while the server was still being asked. An animal that may not be given must never be shown.
+  it('shows no preview animal while the server is still being asked, so a landmark in its place is the only card', () => {
+    const log = weightedLog(3871.5);
+    expect(previewLadder(log, [])).not.toBeNull(); // the phone could preview an animal for this volume
+    expect(buildRevealCards(log, null, 'lb', [], true, false, true)).toEqual([]); // asking: no card yet
+    const petraOnly: AwardResult = { ...empty, landmarks: ['petra'], oneSticker: true, volumeKg: 3871.5 };
+    const cards = buildRevealCards(log, petraOnly, 'lb', [], true, false, true);
+    expect(cards.map((c) => [c.type, c.stickerKey])).toEqual([['landmark', 'petra']]);
+    // The summary shows the same single sticker the reveal did.
+    expect(summaryHero(petraOnly, 3871.5, 'lb')?.key).toBe('petra');
+    expect(summaryStickers(petraOnly).map((s) => s.key)).toEqual(['petra']);
+  });
+  it('stops waiting when the award call fails: a rejection or a throw is "no answer", so the preview shows', async () => {
+    await expect(awardOrNull(() => Promise.reject(new Error('storage full')))).resolves.toBeNull();
+    await expect(
+      awardOrNull(() => {
+        throw new Error('sync throw');
+      }),
+    ).resolves.toBeNull();
+    const petraOnly: AwardResult = { ...empty, landmarks: ['petra'], oneSticker: true };
+    await expect(awardOrNull(() => Promise.resolve(petraOnly))).resolves.toBe(petraOnly);
+  });
+  it('shows the preview animal once the wait is over with no answer (offline), as before', () => {
+    expect(buildRevealCards(weightedLog(3871.5), null, 'lb', [], true, false, false)[0]?.type).toBe('ladder');
   });
   it('shows nothing for an award with no sticker at all, even when the phone could preview one', () => {
     expect(buildRevealCards(weightedLog(1440), empty, 'lb', [])).toEqual([]);
@@ -114,25 +147,24 @@ describe('buildRevealCards: an award with no animal (one sticker per workout)', 
 describe('the summary hero sticker', () => {
   it('is the animal when there is one, as before', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'giraffe', multiple: 1.4, isNew: true, count: 1, shiny: true }, rare: ['quokka'] };
-    expect(summaryHero(award, 1440, 'lb')).toEqual({
+    expect(summaryHero(award, 1440, 'lb', 'Wednesday – Lower')).toMatchObject({
       key: 'giraffe',
       shiny: true,
       heading: 'New sticker: Giraffe',
-      sentence: '3,175 lb is about 1.4 giraffes.',
-      shareLine: '3,175 lb ≈ 1.4 Giraffes',
+      card: { stickerKey: 'giraffe', pill: '3,175 lb', sub: 'Wednesday – Lower', badge: { lines: ['SHINY!'] }, shiny: true },
     });
   });
   it('is the bonus sticker for a workout whose bonus took the place of the animal, so it can still be saved', () => {
-    expect(summaryHero({ ...empty, rare: ['quokka'] }, 1440, 'lb')).toEqual({
+    expect(summaryHero({ ...empty, rare: ['quokka'] }, 1440, 'lb')).toMatchObject({
       key: 'quokka',
       shiny: false,
       heading: 'New sticker: Quokka',
-      sentence: 'Rare find! You lifted 3,175 lb.',
-      shareLine: '3,175 lb · Rare find!',
+      card: { stickerKey: 'quokka', head: 'Your streak', pill: '4 weeks', badge: { lines: ['RARE', 'FIND!'] } },
     });
     expect(summaryHero({ ...empty, landmarks: ['petra'] }, 1440, 'kg')).toMatchObject({ key: 'petra', heading: 'Sticker: Petra' });
-    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', sentence: 'A Legend appears!' });
-    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.sentence).toMatch(/^A surprise visitor! You lifted/);
+    expect(summaryHero({ ...empty, legends: ['phoenix'] }, 0, 'kg')).toMatchObject({ key: 'phoenix', heading: 'New Legend: Phoenix', card: { gold: true, pill: 'after 14 days off' } });
+    expect(summaryHero({ ...empty, drop: 'kakapo' }, 1440, 'kg')?.card).toMatchObject({ pill: 'a surprise visitor', badge: { lines: ['SURPRISE!'] } });
+    expect(summaryHero({ ...empty, specials: ['bull'] }, 8600, 'lb')?.card.info.at(-1)).toEqual({ text: 'almost 10 times', bold: true });
   });
   it('is nothing with no sticker', () => {
     expect(summaryHero(empty, 1440, 'lb')).toBeNull();
@@ -305,7 +337,8 @@ describe('Legends and dinosaurs on the reveal', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'cat', multiple: 2, isNew: false, count: 2, shiny: false }, legends: ['phoenix'] };
     const cards = buildRevealCards(weightedLog(8), award, 'kg', []);
     expect(cards.map((c) => c.type)).toEqual(['ladder', 'legend']);
-    expect(cards[1]).toMatchObject({ stickerKey: 'phoenix', headline: 'Phoenix!', pill: LEGEND_PILL, reason: 'Back after 14+ days off' });
+    expect(cards[1]).toMatchObject({ stickerKey: 'phoenix', headline: 'Phoenix!', pill: LEGEND_PILL });
+    expect(cards[1].card?.info.map((p) => p.text).join('')).toBe('A Legend, for coming back after 14 or more days off.');
     expect(cards[1].fact).toMatch(/^In Greek and Egyptian legend/);
     expect(summaryStickers(award).map((s) => s.label)).toEqual(['Cat ×2', 'Phoenix']);
   });
@@ -313,8 +346,10 @@ describe('Legends and dinosaurs on the reveal', () => {
     const award: AwardResult = { ...empty, legends: ['roc'] };
     const card = surpriseCards(award, 'kg', 0)[0];
     expect(card).toMatchObject({ type: 'legend', lead: 'Surprise!' });
-    expect(card?.reason).toMatch(/^2,500,000 kg/);
-    expect(surpriseCards(award, 'lb', 0)[0].reason).toMatch(/lb/);
+    expect(card?.card).toMatchObject({ pill: '2,500,000+ kg', badge: { lines: ['LEGEND!'] } });
+    expect(surpriseCards(award, 'lb', 0)[0].card?.pill).toMatch(/\+ lb$/);
+    // A later rare find says SURPRISE! on the card itself.
+    expect(surpriseCards({ ...empty, rare: ['quokka'] }, 'kg', 0)[0].card?.badge?.lines).toEqual(['SURPRISE!']);
   });
   it('previews a dinosaur only once the server grants them', () => {
     const log = weightedLog(1); // 1 kg: only the microraptor reaches
@@ -328,18 +363,18 @@ describe('sticker set 2 on the reveal and the summary', () => {
     expect(previewLadder(cardioLog(), [])).toBeNull();
     expect(previewLadder(cardioLog(), [], false, true)?.sticker.key).toBe('hummingbird');
     const cards = buildRevealCards(cardioLog(), null, 'lb', [], false, true);
-    expect(cards[0]).toMatchObject({ stickerKey: 'hummingbird', headline: 'Hummingbird!', lead: 'You did 1 set', lead2: null });
+    expect(cards[0]).toMatchObject({ stickerKey: 'hummingbird', headline: 'Hummingbird!', lead: 'You did 1 set' });
   });
   it('shows a light animal by its sets, not a weight multiple', () => {
     const award: AwardResult = { ...empty, ladder: { key: 'squirrel', multiple: 1, isNew: true, count: 1, shiny: false, sets: 12 } };
     expect(buildRevealCards(cardioLog(), award, 'lb', [], false, true)[0]).toMatchObject({ headline: 'Squirrel!', lead: 'You did 12 sets', pill: NEW_PILL });
-    expect(summaryHero(award, 0, 'kg')).toMatchObject({ key: 'squirrel', sentence: '12 sets: Squirrel!' });
+    expect(summaryHero(award, 0, 'kg')).toMatchObject({ key: 'squirrel', card: { head: 'You completed', pill: '12 sets' } });
   });
   it('shows a special as its own card, gold ones with the Legend pill', () => {
     const fox: AwardResult = { ...empty, milestone: 5, specials: ['red-fox'] };
-    expect(buildRevealCards(weightedLog(1440), fox, 'lb', [])).toEqual([
-      expect.objectContaining({ type: 'special', stickerKey: 'red-fox', lead: 'Milestone!', pill: NEW_PILL, reason: 'Workout #5' }),
-    ]);
+    const foxCards = buildRevealCards(weightedLog(1440), fox, 'lb', []);
+    expect(foxCards).toHaveLength(1);
+    expect(foxCards[0]).toMatchObject({ type: 'special', stickerKey: 'red-fox', lead: 'Milestone!', pill: NEW_PILL, card: { pill: '5 workouts' } });
     const simurgh: AwardResult = { ...empty, milestone: 750, specials: ['simurgh'] };
     expect(buildRevealCards(weightedLog(1440), simurgh, 'lb', [])[0]).toMatchObject({ pill: LEGEND_PILL });
     expect(summaryStickers(fox)).toEqual([{ key: 'red-fox', label: 'Red fox', shiny: false }]);

@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function WorkoutPage({ params }: { params: Promise<{ id: string }> }) {
-  const { units, workspaceId } = await requireCoach();
+  const { unitPrefs: units, workspaceId } = await requireCoach();
   const { id } = await params;
   const [loaded, prefs] = await Promise.all([
     getWorkoutDoc(id),
