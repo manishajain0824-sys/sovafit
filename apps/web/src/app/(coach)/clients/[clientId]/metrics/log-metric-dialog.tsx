@@ -33,7 +33,7 @@ export const metricWord = metricWordFor;
 const BUILT_IN: readonly AnyMetricDefinition[] = METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]);
 
 /**
- * "+ Log metric" (and Edit on a metric's page): pick one of the metrics the tab shows (the coach's own ones too), type the value in the coach's units (the
+ * "+ Log metric" (and Edit on a metric's page): pick one of the metrics the tab shows (custom ones too), type the value in the coach's units (the
  * unit sits inside the box), pick the day (today by default, never later). Shows the metric's last value as a hint.
  * "Add a full InBody scan" closes this and opens the scan form instead (never one pop-up on another). The entry's id
  * is made when the form opens, so a retry after a dropped connection saves the same entry instead of a second one.
@@ -60,7 +60,7 @@ export function LogMetricDialog({
   /** The metrics to pick from, in the tab's order (must include initialMetric and the entry's metric). */
   metrics?: readonly AnyMetricDefinition[];
   initialMetric?: MetricTileKey;
-  /** The coach's own entry being changed (its metric is fixed), or none for a new one. */
+  /** A typed-in entry being changed, the coach's or the client's (its metric is fixed; who entered it stays), or none. */
   entry?: MetricEntry<MetricTileKey> | undefined;
   onSaved: (message: string) => void;
   onClose: () => void;

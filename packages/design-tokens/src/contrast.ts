@@ -61,6 +61,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'onPrimary', bg: 'primary', min: 4.5, use: 'Label on a primary (copper) button' },
   ...plain.map((bg) => ({ fg: 'brand' as const, bg, min: 3, use: 'Copper marks: active tab bar, rings (graphics only)' })),
   { fg: 'onBrand', bg: 'brand', min: 4.5, use: 'Small text on copper (calendar Today, community sticker cards)' },
+  { fg: 'onBrand', bg: 'brandDot', min: 4.5, use: 'Label on the logger overview hero ivory pill (Back to your sets)' },
   ...plain.map((bg) => ({ fg: 'logoMark' as const, bg, min: 3, use: 'The Sova owl in the logo (graphic)' })),
   { fg: 'meter', bg: 'fill', min: 3, use: 'Progress bar fill on its track' },
   ...plain.map((bg) => ({ fg: 'line' as const, bg, min: 3, use: 'Input, chip and tick outlines' })),
@@ -96,4 +97,10 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'text', bg: 'heroEnd', min: 4.5, use: 'Text on the hero card' },
   { fg: 'text2', bg: 'heroEnd', min: 4.5, use: 'Secondary text on the hero card' },
   { fg: 'text', bg: 'heroGlow', min: 4.5, use: "Text over the hero card's copper glow" },
+  // The picture card: the words sit on its dark fade (the rendered page is measured too: apps/web/e2e/home-picture-card.spec.ts).
+  { fg: 'onPhoto', bg: 'photoCard', min: 4.5, use: 'Text on the picture card' },
+  { fg: 'onPhoto2', bg: 'photoCard', min: 4.5, use: 'Secondary text on the picture card' },
+  { fg: 'onPhotoPrimary', bg: 'photoPrimary', min: 4.5, use: 'Label on the picture card button' },
+  { fg: 'photoPrimary', bg: 'photoCard', min: 3, use: 'Picture card button shape' },
+  { fg: 'photoLine', bg: 'photoCard', min: 3, use: 'Input outline on the picture card' },
 ];

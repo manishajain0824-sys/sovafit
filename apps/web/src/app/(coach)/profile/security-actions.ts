@@ -6,6 +6,7 @@ import type { ErrorCode } from '@caltracker/shared';
 import { requireCoach } from '@/lib/auth';
 import { clearSessionStep, clearTrustedDevice, hasFreshProof, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
+import { clearLookHints } from '@/lib/dark-refresh';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // Profile › Sign-in security (SEC3). requireCoach first: only a secure session may change how it signs in.
@@ -85,5 +86,6 @@ export async function signOutEverywhere(): Promise<never> {
   const host = (await headers()).get('host');
   clearSessionStep(jar, host);
   clearTrustedDevice(jar, host);
+  clearLookHints(jar);
   redirect('/sign-in?error=signed-out');
 }

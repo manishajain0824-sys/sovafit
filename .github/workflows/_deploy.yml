@@ -308,6 +308,11 @@ jobs:
           # Staging has no analytics: its events would land in production's PostHog project.
           NEXT_PUBLIC_POSTHOG_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_KEY || '' }}
           NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
+          # Each target's Cloudflare Turnstile SITE key: public by design (every sign-in page shows it), the same value
+          # as that Worker's TURNSTILE_SITE_KEY. Baked in so the sign-in pages can be prebuilt (apps/web/src/lib/
+          # static-pages.ts, CPU per request on the Workers free plan). The secret key stays a Worker secret.
+          # Changing the widget means changing both this and the Worker var.
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ inputs.target == 'production' && '0x4AAAAAAGWe4YMwfw0Hm8NZ' || '0x4AAAAAAGZPkld9p264nsTC' }}
           # NEXT_PUBLIC_SESSION_REPLAY is deliberately not set: coach-site recordings are off (they show client data)
           # until there is a consent banner. Security batch, 2026-11-21.
           # Skew protection (docs/runbooks/environments.md): only when the repository variable WEB_SKEW_PROTECTION is
@@ -360,6 +365,10 @@ jobs:
             for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 2; done
             status=0
             node apps/web/scripts/check-worker-cookies.mjs "http://127.0.0.1:$port" / /sign-in /home || status=$?
+            # The routes worker.ts answers itself (POST /api/vouch, the coach shell page) reach worker.ts, not Next.js.
+            if [ "$status" -eq 0 ] && [ "$app" = "web" ] && [ -f apps/web/scripts/check-worker-routes.mjs ]; then
+              node apps/web/scripts/check-worker-routes.mjs "http://127.0.0.1:$port" --build "$TARGET:$BUILD_SHA" || status=$?
+            fi
             # The built Worker must name this commit (X-Sovafit-Build), or the live check after the deploy can't pass.
             # A commit from before the header (a rollback) has nothing to check.
             if [ "$status" -eq 0 ] && grep -q "process.env.SOVAFIT_BUILD " "apps/$app/next.config.ts"; then
@@ -688,6 +697,9 @@ jobs:
           # /.well-known/apple-app-site-association (staging serves 404 there: no app claims test.sovafit.app yet).
           POSTHOG_SERVER_KEY: ${{ inputs.target == 'production' && secrets.PROD_POSTHOG_KEY || '' }}
           ANALYTICS_INTERNAL_EMAILS: ${{ inputs.target == 'production' && secrets.ANALYTICS_INTERNAL_EMAILS || '' }}
+          # The same list as hashes in the database (20261201100000_analytics_internal_flag.sql), for coach pages filled
+          # in the browser (public.analytics_internal()).
+          SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           APPLE_TEAM_ID: ${{ inputs.target == 'production' && secrets.APPLE_TEAM_ID || '' }}
           # Production only: the marketing site's forms on sovafit.app send through Resend with the same key as the Edge
           # Functions (docs/runbooks/public-site.md). The gate requires it. MARKETING_PREVIEW_TOKEN and SITE_FORM_IP_SALT
@@ -695,19 +707,62 @@ jobs:
           RESEND_API_KEY: ${{ inputs.target == 'production' && secrets.PROD_RESEND_API_KEY || '' }}
         working-directory: apps/web
         run: |
-          printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$WEB_WORKER"
+          set -eo pipefail
+          # `wrangler secret put` refuses ("the latest version of your Worker isn't currently deployed") after a failed
+          # run rolled the Worker back: the live version is then older than the newest upload. In that case each secret
+          # goes on a new, undeployed version instead (`wrangler versions secret put`), and the deploy step below uploads
+          # this run's build on top of it, so the new code still gets every secret. Live traffic never moves to the failed
+          # run's code (safe for production). Otherwise the secrets are set (and go live) exactly as before.
+          # shellcheck disable=SC2016 # JavaScript, not shell expansions
+          secret_mode() {
+            local live latest
+            live="$(pnpm exec wrangler deployments status --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const d = JSON.parse(s.slice(s.indexOf("{")));
+                  console.log([...(d.versions ?? [])].sort((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "");
+                } catch { console.log(""); }
+              });')"
+            latest="$(pnpm exec wrangler versions list --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const v = JSON.parse(s.slice(s.indexOf("[")));
+                  const t = (x) => Date.parse(x?.metadata?.created_on ?? "") || 0;
+                  console.log([...v].sort((a, b) => t(b) - t(a))[0]?.id ?? "");
+                } catch { console.log(""); }
+              });')"
+            if [ -n "$live" ] && [ -n "$latest" ] && [ "$live" != "$latest" ]; then
+              echo "::notice::$1 serves $live but its newest upload is $latest (an earlier run rolled back): secrets go on a new undeployed version; this run's deploy carries them." >&2
+              echo "versions"
+            fi
+          }
+          mode="$(secret_mode "$WEB_WORKER")"
+          put() { printf '%s' "$2" | pnpm exec wrangler ${mode:+"$mode"} secret put "$1" --name "$WEB_WORKER"; }
+          put SUPABASE_SECRET_KEY "$SUPABASE_SECRET_KEY"
           if [ "$TARGET" = "production" ]; then
             if [ -n "$RESEND_API_KEY" ]; then
-              printf '%s' "$RESEND_API_KEY" | pnpm exec wrangler secret put RESEND_API_KEY --name "$WEB_WORKER"
+              put RESEND_API_KEY "$RESEND_API_KEY"
             fi
             if [ -n "$POSTHOG_SERVER_KEY" ]; then
-              printf '%s' "$POSTHOG_SERVER_KEY" | pnpm exec wrangler secret put POSTHOG_SERVER_KEY --name "$WEB_WORKER"
+              put POSTHOG_SERVER_KEY "$POSTHOG_SERVER_KEY"
             fi
             if [ -n "$ANALYTICS_INTERNAL_EMAILS" ]; then
-              printf '%s' "$ANALYTICS_INTERNAL_EMAILS" | pnpm exec wrangler secret put ANALYTICS_INTERNAL_EMAILS --name "$WEB_WORKER"
+              put ANALYTICS_INTERNAL_EMAILS "$ANALYTICS_INTERNAL_EMAILS"
+              # SHA-256 of each trimmed, lower-cased address (never the addresses), replacing the database's list.
+              # shellcheck disable=SC2016 # JavaScript template literals, not shell expansions
+              node -e '
+                const { createHash } = require("node:crypto");
+                const hashes = [...new Set(process.env.ANALYTICS_INTERNAL_EMAILS.split(",").map((e) => e.trim().toLowerCase())
+                  .filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)).map((e) => createHash("sha256").update(e).digest("hex")))];
+                fetch(`${process.env.SUPABASE_URL}/rest/v1/rpc/replace_analytics_internal_hashes`, {
+                  method: "POST",
+                  headers: { apikey: process.env.SUPABASE_SECRET_KEY, "Content-Type": "application/json",
+                    ...(process.env.SUPABASE_SECRET_KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${process.env.SUPABASE_SECRET_KEY}` }) },
+                  body: JSON.stringify({ p_hashes: hashes }),
+                }).then((r) => { if (!r.ok) { console.log(`::warning::Could not update the internal analytics list (${r.status}).`); } },
+                  () => console.log("::warning::Could not reach the database to update the internal analytics list."));
+              '
             fi
             if [ -n "$APPLE_TEAM_ID" ]; then
-              printf '%s' "$APPLE_TEAM_ID" | pnpm exec wrangler secret put APPLE_TEAM_ID --name "$WEB_WORKER"
+              put APPLE_TEAM_ID "$APPLE_TEAM_ID"
             else
               echo "::warning::APPLE_TEAM_ID is not set: invite links won't open the iPhone app as universal links."
             fi
@@ -764,7 +819,36 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SUPABASE_SECRET_KEY: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_SECRET_KEY || secrets.PROD_SUPABASE_SECRET_KEY }}
         working-directory: apps/admin
-        run: printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler secret put SUPABASE_SECRET_KEY --name "$ADMIN_WORKER"
+        run: |
+          set -eo pipefail
+          # `wrangler secret put` refuses ("the latest version of your Worker isn't currently deployed") after a failed
+          # run rolled the Worker back: the live version is then older than the newest upload. In that case each secret
+          # goes on a new, undeployed version instead (`wrangler versions secret put`), and the deploy step below uploads
+          # this run's build on top of it, so the new code still gets every secret. Live traffic never moves to the failed
+          # run's code (safe for production). Otherwise the secrets are set (and go live) exactly as before.
+          # shellcheck disable=SC2016 # JavaScript, not shell expansions
+          secret_mode() {
+            local live latest
+            live="$(pnpm exec wrangler deployments status --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const d = JSON.parse(s.slice(s.indexOf("{")));
+                  console.log([...(d.versions ?? [])].sort((a, b) => b.percentage - a.percentage)[0]?.version_id ?? "");
+                } catch { console.log(""); }
+              });')"
+            latest="$(pnpm exec wrangler versions list --name "$1" --json 2>/dev/null | node -e '
+              let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+                try { const v = JSON.parse(s.slice(s.indexOf("[")));
+                  const t = (x) => Date.parse(x?.metadata?.created_on ?? "") || 0;
+                  console.log([...v].sort((a, b) => t(b) - t(a))[0]?.id ?? "");
+                } catch { console.log(""); }
+              });')"
+            if [ -n "$live" ] && [ -n "$latest" ] && [ "$live" != "$latest" ]; then
+              echo "::notice::$1 serves $live but its newest upload is $latest (an earlier run rolled back): secrets go on a new undeployed version; this run's deploy carries them." >&2
+              echo "versions"
+            fi
+          }
+          mode="$(secret_mode "$ADMIN_WORKER")"
+          printf '%s' "$SUPABASE_SECRET_KEY" | pnpm exec wrangler ${mode:+"$mode"} secret put SUPABASE_SECRET_KEY --name "$ADMIN_WORKER"
 
       - name: Deploy admin site to Cloudflare Workers
         id: admindeploy
@@ -814,10 +898,39 @@ jobs:
           if [ "$DEPLOY_ADMIN" = "true" ]; then check "$ADMIN_WORKER" "$ADMIN_VERSION"; fi
           echo >> "$GITHUB_STEP_SUMMARY"
 
+      # Workers free plan (10 ms of CPU per request): the routes worker.ts answers without Next.js (the coach shell page,
+      # /api/vouch) must stay at or under 8 ms. Staging only, before the smoke test so its first requests are the first
+      # this version serves. 4 requests (plus a few HEADs while the version reaches the edge); fails above budget
+      # (apps/web/scripts/cpu-gate.mjs). Warns instead when the token can't read Workers Observability.
+      - name: CPU gate (pages served without Next.js)
+        if: steps.newest.outputs.go == 'true' && inputs.target == 'staging'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_VERSION: ${{ steps.webdeploy.outputs.version }}
+          BUILD_SHA: ${{ steps.newest.outputs.head }}
+        working-directory: apps/web
+        run: node scripts/cpu-gate.mjs --url "$SITE_URL" --worker "$WEB_WORKER" --version "$WEB_VERSION" --build "$TARGET:$BUILD_SHA"
+
       # Smoke test the live site, in this job: a second job in `production` would need a second approval.
-      # --with-deps installs system packages with apt, which only exists on Linux runners.
+      - name: Restore Playwright browsers
+        if: steps.newest.outputs.go == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      # --with-deps installs system packages with apt (this job runs on Linux). With the browser cached this only
+      # installs the system packages.
       - if: steps.newest.outputs.go == 'true'
-        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+        run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/web
       # The `::error::` / `::warning::` lines below are only printed when a check here fails; GitHub also shows this
       # script's source in the log, so seeing the text there does not mean it fired (look for an annotation).

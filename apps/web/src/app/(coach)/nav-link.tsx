@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { cx } from '@/components/ui/cx';
 import { NAV_ICONS, type NavIconName } from './nav-icons';
 import styles from './coach.module.css';
+import { isHomePath } from './tab-bar-model';
 
 /**
  * A sidebar item (an icon, or `leading` such as the coach's photo, with an optional unread badge). It is the current
@@ -32,7 +33,7 @@ export function NavLink({
   className?: string | undefined;
 }) {
   const pathname = usePathname();
-  const current = pathname === href || pathname.startsWith(`${href}/`);
+  const current = pathname === href || pathname.startsWith(`${href}/`) || (href === '/home' && isHomePath(pathname));
   return (
     <Link
       href={href}

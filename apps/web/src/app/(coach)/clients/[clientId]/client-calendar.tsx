@@ -1,9 +1,11 @@
 'use client';
 
+import { movableEntry, withoutDeleted } from './calendar-merge';
 import { usePathname, useRouter } from 'next/navigation';
+import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor } from '@caltracker/shared';
-import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate, type Units } from '@caltracker/shared';
+import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
+import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
 import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
 import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatMonth, formatRange, formatShortDay } from '@/components/calendar/format';
@@ -19,7 +21,8 @@ import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
+import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
@@ -32,6 +35,7 @@ import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-me
 import Link from 'next/link';
 import { failureCode } from '@/lib/action-errors';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
+import { takeFlash } from '@/lib/flash';
 import { cx } from '@/components/ui/cx';
 import styles from '@/components/calendar/calendar.module.css';
 import pageStyles from './client-page.module.css';
@@ -112,7 +116,7 @@ export function ClientCalendar({
 }: {
   client: ClientRef;
   /** The coach's units and workspace, for "+ New workout"'s editor. */
-  units: Units;
+  units: UnitsLike;
   workspaceId: string;
   /** The signed-in coach: the remembered view is theirs. */
   coachId: string;
@@ -153,12 +157,17 @@ export function ClientCalendar({
   const range = calendarRange(view, from ?? today);
   const viewHref = (v: CalendarView, anchor: IsoDate) => `${pathname}?view=${v}&from=${anchor}`;
   const onScreen = (date: IsoDate) => (range.month ? date.startsWith(`${range.month}-`) : date >= range.start && date <= range.end);
+  // Workouts deleted from this calendar (a failed delete takes its id back out), so Undo of an earlier move refuses them and a late refresh can't bring them back.
+  const deleted = useRef(new Set<string>());
+  // The same ids as state, so a refresh arriving during render can leave them out.
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [items, setItems] = useState(entries);
   const [shown, setShown] = useState(entries);
   if (shown !== entries) {
     // Fresh data from the server (after a save or navigation) replaces the local copy.
+    // Minus anything deleted here: a refresh from an earlier save can land after the delete and still include it.
     setShown(entries);
-    setItems(entries);
+    setItems(withoutDeleted(entries, deletedIds));
   }
   const [assigning, setAssigning] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -195,6 +204,7 @@ export function ClientCalendar({
   );
   const [deleting, setDeleting] = useState<CalendarEntry | null>(null);
   const [copying, setCopying] = useState<CalendarEntry | null>(null);
+  const [swapping, setSwapping] = useState<CalendarEntry | null>(null);
   // A refresh or shared link with ?sheet=<id> opens that pop-up again (UI rules §8.3), if what it was about is still
   // on screen.
   useSheetOnLoad((id) => {
@@ -218,6 +228,11 @@ export function ClientCalendar({
       setDeleting(toDelete);
       return true;
     }
+    const toSwap = find('swap-');
+    if (toSwap && canSwap(toSwap)) {
+      setSwapping(toSwap);
+      return true;
+    }
     const toCopy = find('assign-copy-');
     if (toCopy) {
       setCopying(toCopy);
@@ -234,7 +249,6 @@ export function ClientCalendar({
   // Each workout's latest add or move save, by its id, so Undo (and the next change) waits for it to land first.
   const saves = useRef(new Map<string, Promise<void>>());
   // Workouts deleted from this calendar (a failed delete takes its id back out), so Undo of an earlier move refuses them.
-  const deleted = useRef(new Set<string>());
   // Adds that got no clear answer, by "workout id|day": their id, reused if the coach picks the same again.
   const unclear = useRef(new Map<string, string>());
   // "Saved to Library · Open": a link to what was just saved.
@@ -258,6 +272,35 @@ export function ClientCalendar({
       say(code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code));
     }
   }
+
+  // A message left by the page the coach came back from ("Saved Legs." after a workout's Save).
+  useEffect(() => {
+    const flash = takeFlash(client.id);
+    // Shown once the page is in the browser (sessionStorage); a toast like any other.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (flash) say(flash);
+  }, [client.id]);
+
+  // A Last/Next card's ⋯ menu opened the dialog: focus goes back to that ⋯ once the dialog is gone (after the dialog's
+  // own focus step, which looks for the calendar's card). When the workout has left the card (deleted, or moved past
+  // another one), focus goes to the cards' first ⋯ (the new Last/Next workout), else to "+ Add workout".
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null;
+  useEffect(() => {
+    if (dialogOpen || returnTo === null) return;
+    const id = returnTo;
+    requestAnimationFrame(() => {
+      const shown = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0;
+      const target = [
+        document.getElementById(id),
+        document.querySelector('[id^="last-next-menu-"]'),
+        ...document.querySelectorAll('[data-add-workout]'),
+      ].find(shown);
+      target?.focus();
+    });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setReturnTo(null);
+  }, [dialogOpen, returnTo]);
 
   // Leaving while a move or delete is still saving would drop it: ask first.
   useEffect(() => {
@@ -303,13 +346,15 @@ export function ClientCalendar({
    */
   function move(itemId: string, date: IsoDate, known?: CalendarEntry) {
     // A workout deleted here since can't be moved back, even when Undo still holds a copy of it.
-    const entry = items.find((x) => x.id === itemId) ?? (deleted.current.has(itemId) ? undefined : known);
+    const entry = movableEntry(items, deleted.current, itemId, known);
     if (!entry || entry.date === date || date < today) return null;
     const from = entry.date;
     // After the workout's previous add or move has landed, so an Undo straight after a move can't overtake it.
     const before = saves.current.get(itemId) ?? Promise.resolve();
     optimistic(
-      (s) => s.map((x) => (x.id === itemId ? { ...x, date } : x)),
+      // One that isn't in the days on screen (a Last/Next card's, or Undo of a move off them) joins the list, so the
+      // cards show the move at once; the server's refresh replaces the list.
+      (s) => (s.some((x) => x.id === itemId) ? s.map((x) => (x.id === itemId ? { ...x, date } : x)) : [...s, { ...entry, date }]),
       () => {
         const save = before
           .catch(() => undefined)
@@ -326,14 +371,43 @@ export function ClientCalendar({
   }
 
   /** "Move to…": moves it and says so, with Undo while its old day can still take it (today or later). */
-  function moveWithUndo(itemId: string, date: IsoDate) {
-    const entry = move(itemId, date);
+  function moveWithUndo(known: CalendarEntry, date: IsoDate) {
+    const entry = move(known.id, date, known);
     if (!entry) return;
     say(`Moved ${entry.name} to ${formatShortDay(date)}.`, entry.date >= today ? { kind: 'move', entry, from: entry.date, to: date } : null);
   }
 
+  /**
+   * "Swap…": the library workout takes this one's place on its day at once (same card, new name), saved in one step
+   * (swap_client_workout); a failed save puts the old one back with a message. The server's refresh brings the new
+   * exercises. No Undo: the old workout's own changes are gone once it is replaced (Delete has none either).
+   */
+  function swap(entry: CalendarEntry, workout: LibraryWorkout) {
+    const before = items.find((x) => x.id === entry.id) ?? entry;
+    // After the workout's previous add or move has landed.
+    const pending = saves.current.get(entry.id) ?? Promise.resolve();
+    const swapped: CalendarEntry = { ...before, name: workout.name, inLibrary: before.programName === null };
+    delete swapped.preview;
+    optimistic(
+      (s) => (s.some((x) => x.id === entry.id) ? s.map((x) => (x.id === entry.id ? swapped : x)) : [...s, swapped]),
+      () => {
+        const save = pending
+          .catch(() => undefined)
+          .then(async () => {
+            const outcome = await swapClientWorkout({ workoutId: entry.id, libraryId: workout.id });
+            if (!outcome.ok) throw new ActionRefusedError(outcome.code);
+          });
+        saves.current.set(entry.id, save);
+        return save;
+      },
+      (s) => s.map((x) => (x.id === entry.id ? before : x)),
+    );
+    say(`Swapped ${before.name} for ${workout.name} on ${formatShortDay(before.date)}.`);
+  }
+
   function remove(entry: CalendarEntry) {
     deleted.current.add(entry.id);
+    setDeletedIds(new Set(deleted.current));
     // As it is now (Undo's copy is from when it was added; it may have been moved since), so a failed delete puts it
     // back where it now is.
     const current = items.find((x) => x.id === entry.id) ?? entry;
@@ -347,6 +421,7 @@ export function ClientCalendar({
           .then(() => deleteClientWorkout(entry.id))
           .catch((e: unknown) => {
             deleted.current.delete(entry.id);
+            setDeletedIds(new Set(deleted.current));
             throw e;
           }),
       (s) => (s.some((x) => x.id === entry.id) ? s : [...s, current]),
@@ -420,7 +495,8 @@ export function ClientCalendar({
   const { last, next } = useMemo(() => {
     const onServer = new Set(entries.map((e) => e.id));
     const byId = new Map<string, CalendarEntry>();
-    for (const e of nearby) if (!onServer.has(e.id)) byId.set(e.id, e);
+    // Not one deleted here (from a card's ⋯ menu, outside the days on screen) while the server's refresh is on its way.
+    for (const e of nearby) if (!onServer.has(e.id) && !deletedIds.has(e.id)) byId.set(e.id, e);
     for (const i of items) byId.set(i.id, i);
     // Workouts the client added themselves count too (done, on the day they finished in the coach's zone).
     for (const l of [...nearbyClientLogs, ...clientLogs]) {
@@ -438,7 +514,7 @@ export function ClientCalendar({
     // A planned workout the client swapped counts as dealt with: it is never the next one to do.
     const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) || Boolean(w.swapped) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return lastAndNextWorkout(all, today);
-  }, [entries, nearby, nearbyClientLogs, clientLogs, items, today, timeZone]);
+  }, [entries, nearby, nearbyClientLogs, clientLogs, items, today, timeZone, deletedIds]);
   // No workouts at all (and a past client's read-only page): the calendar as before, no cards and no date bar.
   const showCards = !readOnly && (last !== null || next !== null);
   const storedOpen = useStoredCalendarOpen(coachId);
@@ -474,6 +550,52 @@ export function ClientCalendar({
 
   const logHref = (logId: string) => `/clients/${client.id}/logs/${logId}`;
   const sessionHref = (workoutId: string) => `/clients/${client.id}/log/${workoutId}`;
+
+  /**
+   * A workout's ⋯ menu: the calendar card's, and the same on the Last and Next workout cards. `via` wraps the options
+   * that open a dialog (a day's "+N more" pop-up closes first; a card remembers where focus goes back to).
+   */
+  const itemMenu = (item: CalendarItem, date: IsoDate, editable: boolean, via: (open: () => void) => () => void, buttonId?: string) =>
+    item.logId ? (
+      // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
+      // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
+      <ItemMenu
+        item={item}
+        buttonId={buttonId}
+        logHref={logHref(item.logId)}
+        resultsHref={`${logHref(item.logId)}?edit=1`}
+        onCopy={via(() => setCopying({ ...item, date }))}
+        onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
+        inLibrary={(item as CalendarEntry).inLibrary === true}
+        onDelete={via(() => setDeleting({ ...item, date }))}
+      />
+    ) : (
+      // Not done: edit it on any day. Today or later moves anywhere from today on; a missed one is
+      // rescheduled to today or later.
+      <ItemMenu
+        item={item}
+        buttonId={buttonId}
+        // Today's or a missed one: the coach can log it with the client now (not a future day's).
+        sessionHref={date <= today ? sessionHref(item.id) : undefined}
+        editHref={`/clients/${client.id}/workouts/${item.id}`}
+        onMove={via(() => setMoving({ ...item, date }))}
+        {...(editable ? {} : { moveLabel: 'Move to another day' })}
+        onSwap={canSwap(item) ? via(() => setSwapping({ ...item, date })) : undefined}
+        onCopy={via(() => setCopying({ ...item, date }))}
+        onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
+        inLibrary={(item as CalendarEntry).inLibrary === true}
+        onDelete={via(() => setDeleting({ ...item, date }))}
+      />
+    );
+  /** A Last/Next card's ⋯ menu (not for a workout the client added themselves: it has no plan to act on). */
+  const cardMenu = (w: CalendarEntry) => {
+    if (w.addedByClient) return null;
+    const buttonId = `last-next-menu-${w.id}`;
+    return itemMenu(w, w.date, w.date >= today, (open) => () => {
+      setReturnTo(buttonId);
+      open();
+    }, buttonId);
+  };
   const days: Record<IsoDate, CalendarItem[]> = {};
   for (const { date, ...item } of items) (days[date] ??= []).push(item);
   for (const log of clientLogs) {
@@ -518,7 +640,7 @@ export function ClientCalendar({
       />
     ),
     // A sideways swipe steps like ‹ and ›, keeping the page where it is.
-    onSwipe: (step: -1 | 1) => router.push(step < 0 ? prevHref : nextHref, { scroll: false }),
+    onSwipe: (step: -1 | 1) => navigate(router, step < 0 ? prevHref : nextHref, { scroll: false }),
   };
 
   return (
@@ -544,11 +666,11 @@ export function ClientCalendar({
             </Button>
             {addVariant === 'split' ? (
               <>
-                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
-                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)}>+ Add workout</Button>
+                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
+                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
               </>
             ) : (
-              <Button variant={addVariant} onClick={() => setAdding(true)}>+ Add workout</Button>
+              <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
             )}
           </div>
         )}
@@ -563,6 +685,8 @@ export function ClientCalendar({
             today={today}
             // Where the calendar card goes: a done workout's log, any other workout's editor.
             hrefOf={(w) => (w.logId ? logHref(w.logId) : `/clients/${client.id}/workouts/${w.id}`)}
+            // The calendar card's ⋯ options, on the cards too (Log session, Edit, Move, Copy, Save to Library, Delete).
+            menuOf={cardMenu}
             className={phoneOpen ? pageStyles.phoneHidden : undefined}
           />
         </>
@@ -595,36 +719,11 @@ export function ClientCalendar({
             editableFrom={today}
             onDropItem={move}
             onAddToDay={(date) => setPicker({ date })}
-            renderItem={(item, date, editable) =>
-              item.logId ? (
-                // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
-                // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
-                <ItemMenu
-                  item={item}
-                  logHref={logHref(item.logId)}
-                  resultsHref={`${logHref(item.logId)}?edit=1`}
-                  onCopy={() => setCopying({ ...item, date })}
-                  onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
-                  inLibrary={(item as CalendarEntry).inLibrary === true}
-                  onDelete={() => setDeleting({ ...item, date })}
-                />
-              ) : (
-                // Not done: edit it on any day. Today or later moves anywhere from today on; a missed one is
-                // rescheduled to today or later.
-                <ItemMenu
-                  item={item}
-                  // Today's or a missed one: the coach can log it with the client now (not a future day's).
-                  sessionHref={date <= today ? sessionHref(item.id) : undefined}
-                  editHref={`/clients/${client.id}/workouts/${item.id}`}
-                  onMove={() => setMoving({ ...item, date })}
-                  {...(editable ? {} : { moveLabel: 'Move to another day' })}
-                  onCopy={() => setCopying({ ...item, date })}
-                  onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
-                  inLibrary={(item as CalendarEntry).inLibrary === true}
-                  onDelete={() => setDeleting({ ...item, date })}
-                />
-              )
-            }
+            renderItem={(item, date, editable, inDayDetails) => {
+              // In a day's "+N more" pop-up, options that open a dialog close the pop-up first (one pop-up at a time).
+              const viaDetails = (open: () => void) => (inDayDetails ? () => inDayDetails.closeFirst(open) : open);
+              return itemMenu(item, date, editable, viaDetails);
+            }}
           />
         )}
       </div>
@@ -680,7 +779,7 @@ export function ClientCalendar({
             say(`Added ${saved.name} to ${formatShortDay(saved.date)}${saved.library ? ' and saved it to your Library' : ''}.`);
             // Show the day it went on, if it's outside the days on screen.
             // Not while the phone calendar is closed: the address would open it.
-            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) router.push(viewHref(view, saved.date), { scroll: false });
+            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) navigate(router, viewHref(view, saved.date), { scroll: false });
           }}
           onClose={() => setBuilding(null)}
         />
@@ -723,10 +822,24 @@ export function ClientCalendar({
           today={today}
           dayWorkouts={dayWorkouts}
           onMove={(date) => {
-            moveWithUndo(moving.id, date);
+            moveWithUndo(moving, date);
             setMoving(null);
           }}
           onClose={() => setMoving(null)}
+        />
+      ) : null}
+
+      {swapping ? (
+        <SwapDialog
+          entry={swapping}
+          clientName={client.name}
+          library={library}
+          hints={hints}
+          onPick={(w) => {
+            swap(swapping, w);
+            setSwapping(null);
+          }}
+          onClose={() => setSwapping(null)}
         />
       ) : null}
 

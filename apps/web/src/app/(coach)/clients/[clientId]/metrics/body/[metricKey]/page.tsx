@@ -14,14 +14,15 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
   const { clientId, metricKey } = await params;
   const [{ workspaceId }, client] = await Promise.all([requireCoach(), getClient(clientId)]);
   const key = metricKeyFromPath(metricKey);
-  const def = client && key ? await loadMetricDefinition(await createServerSupabase(), workspaceId, key) : null;
+  const def = client && key ? await loadMetricDefinition(await createServerSupabase(), workspaceId, key, client.id) : null;
   if (!client || !def) return pageTitle('Not found');
   return pageTitle(def.longLabel, client.name, 'Clients');
 }
 
 /**
  * One body metric for a client (Metrics › Body): the latest value, a chart over 3 months / 1 year / all (?range=), and
- * every entry, newest first. The coach's own entries can be edited or deleted here; scan values open their printout.
+ * every entry, newest first. The coach edits typed-in values (theirs and the client's) and deletes any Metrics value
+ * (Apple Health ones too, without Edit); scan values open their printout.
  */
 export default async function BodyMetricPage({ params }: { params: Promise<{ clientId: string; metricKey: string }> }) {
   const { workspaceId, units } = await requireCoach();
@@ -31,7 +32,7 @@ export default async function BodyMetricPage({ params }: { params: Promise<{ cli
   const supabase = await createServerSupabase();
   // A custom metric's address is /metrics/body/custom:<uuid> (the colon may arrive encoded).
   const key = metricKeyFromPath(metricKey);
-  const def = key ? await loadMetricDefinition(supabase, workspaceId, key) : null;
+  const def = key ? await loadMetricDefinition(supabase, workspaceId, key, client.id) : null;
   if (!def) notFound();
   const [entries, progress] = await Promise.all([
     loadMetricEntries(supabase, workspaceId, client.id, def.key),

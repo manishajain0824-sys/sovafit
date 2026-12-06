@@ -33,7 +33,8 @@
       "Bash(pnpm --filter @caltracker/shared test)",
       "Bash(pnpm --filter @caltracker/shared typecheck)",
       "Bash(pnpm --filter @caltracker/shared lint)",
-      "Bash(bash scripts/check-migrations.sh)"
+      "Bash(bash scripts/check-migrations.sh)",
+      "mcp__claude-code-remote__send_message"
     ],
     "deny": [
       "Bash(git push --force *)",

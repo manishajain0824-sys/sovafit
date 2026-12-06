@@ -43,7 +43,9 @@ select is(
      and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation)'),
   array[
     'admin_me',                    -- the caller's own admin row
+    'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
+    'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach

@@ -19,17 +19,20 @@ for (const [device, size] of [
     await page.setViewportSize(size);
     await signInAsCoach(page);
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const gone of ['Workouts', 'Programs', 'Exercises']) await expect(nav.getByRole('link', { name: gone })).toHaveCount(0);
+    for (const gone of ['Workouts', 'Programs', 'Exercises', 'Calculators']) await expect(nav.getByRole('link', { name: gone })).toHaveCount(0);
     await expect(library(page)).toHaveAttribute('aria-expanded', 'false');
     await expect(library(page)).toHaveAttribute('aria-haspopup', 'menu');
 
     await library(page).click();
     await expect(library(page)).toHaveAttribute('aria-expanded', 'true');
     const choices = menu(page).getByRole('menuitem');
-    await expect(choices).toHaveCount(3);
+    await expect(choices).toHaveCount(4);
     await expect(choices.nth(0)).toHaveAccessibleName('Workouts Single sessions');
     await expect(choices.nth(1)).toHaveAccessibleName(/^Exercise library/);
     await expect(choices.nth(2)).toHaveAccessibleName(/^Programs/);
+    await expect(choices.nth(3)).toHaveAccessibleName('Calculators Body fat, VO2 max');
+    // Each choice shows a line icon, not a letter badge.
+    for (const choice of await choices.all()) await expect(choice.locator('svg').first()).toBeVisible();
     await expect(choices.nth(0)).toBeFocused();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/library-${size.width}.png` });
     const button = (await library(page).boundingBox())!;
@@ -99,7 +102,7 @@ test('on desktop Library opens in place in the sidebar, open and lit on library 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
   const items = sub(page).getByRole('link');
-  await expect(items).toHaveText(['Workouts', 'Exercise library', 'Programs']);
+  await expect(items).toHaveText(['Workouts', 'Exercise library', 'Programs', 'Calculators']);
   // Indented under Library.
   const lib = (await library(page).boundingBox())!;
   const first = (await items.nth(0).boundingBox())!;

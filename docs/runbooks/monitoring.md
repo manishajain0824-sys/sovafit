@@ -7,7 +7,8 @@ Goal: you hear about a problem before a coach does. Everything here is on a free
 | Website and admin server logs (every request, `console.error` output) | Cloudflare dashboard, Workers Logs | Free: 200,000 log lines a day, kept 3 days |
 | Errors on the coach website (crashes, uncaught errors) | PostHog, Error tracking | Free: PostHog's free monthly exception allowance |
 | Server errors (server actions, page renders, route handlers, Edge Functions) | PostHog, Error tracking | Same |
-| iPhone app JavaScript errors and crash screens | PostHog, Error tracking | Same |
+| iPhone app JavaScript errors and crash screens (`app:global`, `app:fatal`, `app:rejection`, `app:boundary`): error class, stack, and since 6 Dec 2026 the same `error_kind` and code/status as area reports, and a `fingerprint` hashed from the error class and top in-app frame (file + function), never from the message (no message text, no `extra`) | PostHog, Error tracking | Same |
+| iPhone app failures on critical paths (push, Apple Health, sync, photos, auth, lock card, OTA): `reportError(area, error)` in `apps/mobile/src/lib/error-reporting.ts`, `where` = `app:<area>`, never any message text: error class, code/status, a fixed `error_kind` and, since 6 Dec 2026, the same `fingerprint` as crashes (error class + top in-app frame; with no in-app frame, error class + area + `error_code`), never hashed from the message; plus the `push_status` event (permission, registered, build) once per session | PostHog, Error tracking / Activity | Same; capped at once per failure per session and 20 a day per install |
 | Site or database down | GitHub issue labelled `outage` (GitHub emails you) + UptimeRobot email | Free |
 | Native iPhone crashes (outside JavaScript) | Not yet: see "Next native build" below | Free tier when added |
 

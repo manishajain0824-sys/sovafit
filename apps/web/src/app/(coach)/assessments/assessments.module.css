@@ -14,9 +14,11 @@
   background:
     radial-gradient(120% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  /* Light refresh (lib/light-refresh.ts): the hero colours go white, so it is the elevated white card. */
+  box-shadow: var(--ctx-lift-elevated, none);
 }
 /* Home (2026-11-28): a plain card, so Training now keeps the screen's one copper gradient (UI rules §2.10). */
-.heroPlain { background: var(--ct-card); }
+.heroPlain { background: var(--ct-card); box-shadow: var(--ctx-lift, none); }
 /* Run an assessment couldn't load (Home shows the rest anyway). */
 .heroError { margin: 0; color: var(--ct-text2); }
 .heroTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
@@ -26,10 +28,102 @@
 .heroStartIcon { display: inline-flex; margin-right: var(--ct-space-2); }
 .heroStartIcon svg { width: 18px; height: 18px; }
 .heroHint { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+/*
+ * Home's picture card (2026-12-02, option B; mockup home-card-backgrounds): dark in both themes, like the app's Today
+ * workout photo card (photo* tokens). Our own copper silk shows in the top band and top-right; a dark fade sits under
+ * the words (the same two gradients as the mockup, made from the card's base colour). In Dark the base is lifted a little
+ * and has a thin light edge (photoCardEdge), so it doesn't melt into the page. The card itself doesn't clip (the name
+ * suggestions hang below it): only the picture layer does, and the words sit above it.
+ */
+.heroPicture { padding-top: 64px; background: var(--ct-photo-card); color: var(--ct-on-photo); box-shadow: var(--ctx-photo-card-shadow, var(--ctx-feature-shadow, none)); }
+.heroArt {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  /* Shows while the picture loads. */
+  background: var(--ct-photo-card);
+  pointer-events: none;
+  /* Dark refresh (lib/dark-refresh.ts): the whole picture layer quieter again (with the picture's own dimming below). */
+  opacity: var(--ctx-photo-layer-opacity, 1);
+  filter: var(--ctx-photo-layer-filter, none);
+}
+.heroImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: var(--ctx-photo-opacity, 1); filter: var(--ctx-photo-filter, none); }
+.heroArt::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--ct-photo-card) 20%, transparent) 22%,
+      color-mix(in srgb, var(--ct-photo-card) 55%, transparent) 40%,
+      color-mix(in srgb, var(--ct-photo-card) 84%, transparent) 58%,
+      color-mix(in srgb, var(--ct-photo-card) 90%, transparent) 100%
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--ct-photo-card) 55%, transparent) 0%,
+      color-mix(in srgb, var(--ct-photo-card) 25%, transparent) 45%,
+      transparent 75%
+    );
+  box-shadow: inset 0 0 0 1px var(--ct-photo-card-edge);
+}
+.heroPicture > .heroTitle, .heroPicture > .heroRow, .heroPicture > .heroHint { position: relative; }
+.heroPicture > .heroHint { color: var(--ct-on-photo2); }
+/* The search box and Start in the card's own colours (the suggestions list under the box keeps the page's). */
+.heroSearch {
+  --ct-text: var(--ct-on-photo);
+  --ct-ink: var(--ct-on-photo);
+  --ct-ink-muted: var(--ct-on-photo2);
+  --ct-bg: var(--ct-photo-card);
+  --search-border: var(--ct-photo-line);
+}
+.heroSearch input { background: color-mix(in srgb, var(--ct-photo-card) 55%, transparent); }
+.heroStartPicture {
+  --ct-primary: var(--ct-photo-primary);
+  --ct-on-primary: var(--ct-on-photo-primary);
+  --ct-text: var(--ct-on-photo);
+}
+/*
+ * The redesigned Home's card (3 Dec 2026; compact 4 Dec, head coach): a plain copper-into-brown gradient in every look
+ * (the card's dark base with the brand copper mixed in; no picture, no drawing), the picture card's words and box, and
+ * Start as the filled copper button. Tighter than the other hero cards: a one-line caption under the title, no visible
+ * hint (it stays the box's description for screen readers).
+ */
+.heroCopper {
+  gap: var(--ct-space-2-5);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 52%, var(--ct-photo-card)) 0%, color-mix(in srgb, var(--ct-brand) 22%, var(--ct-photo-card)) 100%);
+  color: var(--ct-on-photo);
+  box-shadow: var(--ctx-feature-shadow, none), inset 0 0 0 1px var(--ct-photo-card-edge);
+}
+.heroCopper > .heroTitle { font-family: var(--ct-family-screen-title); font-size: 24px; line-height: 1.2; }
+/* The card's words in its bright colour: on-photo2 is only ~3:1 on the lighter copper (top left); on-photo stays at
+   4.5:1 or more over the whole gradient in every look (copper-card-contrast.test.ts). */
+/* One line from 390 px up; it wraps (never cut off) on narrower phones or with larger text. A step up the type scale
+   on desktop, where the card has room. */
+.heroCopper > .heroLead { margin: calc(-1 * var(--ct-space-2)) 0 0; color: var(--ct-on-photo); font-size: var(--ct-size-caption); }
+@media (min-width: 1000px) {
+  .heroCopper > .heroLead { font-size: var(--ct-size-body); }
+}
+.heroCopper .heroRow { gap: var(--ct-space-2-5); }
+.heroCopper .heroSearch input { height: var(--ct-tap-min); }
+.heroCopper .heroStart { min-height: var(--ct-tap-min); padding-block: var(--ct-space-2); }
+/* A 1 px lighter top edge, so the copper button lifts off the copper card (the card is dark in every look). Not while
+   focused: the focus ring's gap is a box-shadow too. */
+.heroCopper .heroStartPicture:not(:focus-visible) { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ct-on-photo) 28%, transparent); }
+/* The hint, for screen readers only (the box's aria-describedby). */
+.heroHintSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 599.98px) {
   .hero { padding: var(--ct-space-4); }
+  /* The silk band above the title stays on iPhone (this rule would otherwise reset it to 16 px). */
+  .heroPicture { padding-top: 64px; }
   .heroRow { flex-direction: column; align-items: stretch; }
   .heroStart { width: 100%; }
+  .heroCopper { padding: var(--ct-space-3-5) var(--ct-space-4); }
+  .heroCopper > .heroTitle { font-size: 20px; }
 }
 
 .suggest {
@@ -44,8 +138,8 @@
   padding: var(--ct-space-2);
   border-radius: var(--ct-radius-card);
   border: var(--ct-border-width-card) solid var(--ct-border);
-  background: var(--ct-card);
-  box-shadow: 0 12px 32px var(--ct-scrim);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 12px 32px var(--ct-scrim));
 }
 .suggestKicker { margin: var(--ct-space-1) var(--ct-space-2) 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
 .option { display: flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); cursor: pointer; }
@@ -83,7 +177,7 @@
   white-space: nowrap;
 }
 .tab:hover { color: var(--ct-ink); }
-.tabOn { color: var(--ct-ink); border-bottom-color: var(--ct-brand); }
+.tabOn { color: var(--ct-ink); border-bottom-color: var(--ctx-on-page-mark, var(--ct-brand)); }
 .tabCount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); font-size: var(--ct-size-caption); }
 @media (max-width: 599.98px) {
   .tabs { gap: var(--ct-space-4); }

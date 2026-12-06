@@ -37,8 +37,16 @@ describe('customMetricDefinition', () => {
   it('turns a custom_metrics row into a definition with no unit conversion', () => {
     expect(hip).toEqual({
       key: `custom:${ID}`, label: 'Hip', longLabel: 'Hip', kind: 'plain', canonicalUnit: 'cm', decimals: 1, min: 40, max: 200,
-      sources: ['manual', 'inbody_scan'], custom: true,
+      sources: ['manual', 'inbody_scan'], custom: true, clientId: null, createdBy: 'coach',
     });
+  });
+
+  it('carries who made it and for which client', () => {
+    const own = customMetricDefinition({
+      id: ID, name: 'Calf', unit_label: 'cm', min: 1, max: 300, decimals: 1, kind: 'length', archived_at: null,
+      client_id: 'client-1', created_by_role: 'client',
+    });
+    expect(own).toMatchObject({ clientId: 'client-1', createdBy: 'client' });
   });
 });
 
@@ -103,6 +111,15 @@ describe('parseMetricInput for a custom metric', () => {
     const delta = customMetricDefinition({ id: ID, name: 'Gap', unit_label: 'cm', min: -10, max: 10, decimals: 1, kind: 'number', archived_at: null });
     expect(parseMetricInput(delta, '-2.5', 'kg')).toEqual({ ok: true, value: -2.5 });
     expect(parseMetricInput(hip, '-2', 'kg')).toEqual({ ok: false, error: 'Enter the hip as a number.' });
+  });
+  it('reads the iPad keyboard comma: thousands groups, a decimal comma, refuses the ambiguous (PR #211)', () => {
+    const daily = customMetricDefinition({ id: ID, name: 'Daily steps', unit_label: 'steps', min: 0, max: 50000, decimals: 0, kind: 'number', archived_at: null });
+    expect(parseMetricInput(daily, '9,000', 'kg')).toEqual({ ok: true, value: 9000 });
+    expect(parseMetricInput(daily, '12,345', 'kg')).toEqual({ ok: true, value: 12345 });
+    expect(parseMetricInput(hip, '80,5', 'kg')).toEqual({ ok: true, value: 80.5 });
+    expect(parseMetricInput(daily, '1,234,5', 'kg')).toEqual({ ok: false, error: 'Enter the daily steps as a number.' });
+    expect(parseMetricInput(daily, '1.200,5', 'kg')).toEqual({ ok: false, error: 'Enter the daily steps as a number.' });
+    expect(parseMetricInput(daily, '1e3', 'kg')).toEqual({ ok: false, error: 'Enter the daily steps as a number.' });
   });
   it('checks the range', () => {
     expect(isMetricInRange(hip, 40)).toBe(true);

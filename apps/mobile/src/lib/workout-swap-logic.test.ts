@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, canSwapFromPast, emptyLog, swapLogEmpty, swapLogFromPast, type WorkoutLogDoc } from '@caltracker/shared';
 import { startOrResume } from './active-log-logic';
 import {
+  coachPlanStart,
   allowSwapFrom,
   logUnplannedVisible,
   parseCachedAllowSwap,
@@ -13,6 +14,24 @@ import {
   swapSheetCopy,
   swapSheetIntro,
   usableFrom,
+  SWAP_UNDO_MS,
+  SWAP_UNDO_SCREEN_READER_MS,
+  cardSwapState,
+  pickerExcludeId,
+  plannedSwapFromRow,
+  swapCardView,
+  swapPickAction,
+  undoTarget,
+  undoWindowMs,
+  fromStoredSwapSource,
+  nextStoredSwapSources,
+  swapPreviewAction,
+  swapSourceKey,
+  swappedStartStep,
+  toStoredSwapSource,
+  SWAP_SOURCE_CACHE_MAX,
+  type PlannedSwap,
+  type SwapSource,
 } from './workout-swap-logic';
 
 const TODAY = '2026-11-29';
@@ -96,7 +115,12 @@ describe('words', () => {
   it('says what was done instead', () => {
     expect(swappedLine({ logId: 'l', name: 'Monday Upper', kind: 'past', status: 'completed' })).toBe('Swapped for Monday Upper');
     expect(swappedLine({ logId: 'l', name: 'Hotel gym', kind: 'own', status: 'in_progress' })).toBe('You built your own: Hotel gym');
-    expect(swapSheetIntro('Corrective – Luis')).toBe('Corrective – Luis stays on today as “Swapped”, and your coach can see what you did instead.');
+    expect(swapSheetIntro('Corrective A')).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout, and your coach can see the swap.');
+    expect(swapSheetCopy('Corrective A').intro).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout, and your coach can see the swap.');
+    expect(swapSheetCopy(null).intro).toBe('Start one from your coach or repeat one you did. Your coach can see what you did.');
+    // Switch off (#169: every non-internal client): a pick starts at once, so the line is the one from before #168.
+    expect(swapSheetCopy('Corrective A', false).intro).toBe('Corrective A stays on today as “Swapped”, and your coach can see what you did instead.');
+    expect(swapSheetCopy('Corrective A', false).intro).not.toMatch(/tap Start/);
   });
 });
 
@@ -206,5 +230,277 @@ describe('rest day: "Log a workout anyway" offers the swap choices without swapp
     const swap = pastStart(past, PLANNED, () => true);
     expect(swap.variant).toBe('swap_past');
     expect(startOrResume(null, swap.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
+  });
+});
+
+describe('coachPlanStart (From your coach)', () => {
+  const plan = WorkoutDoc.parse({
+    id: makeId(),
+    name: 'Full Body A',
+    notes: null,
+    blocks: [{ id: makeId(), kind: 'straight', exercises: [{ id: makeId(), exerciseId: makeId(), exerciseName: 'Squat', trackingType: 'weight_reps', note: null, sets: [{ id: makeId(), setType: 'normal', targetRepsMin: 8, targetRepsMax: 8, targetWeightKg: 60, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null }] }] }],
+  });
+
+  it('starts the plan as written as an extra workout, its day untouched', () => {
+    const start = coachPlanStart(plan, null);
+    expect(start.variant).toBe('coach_plan');
+    const log = startOrResume(null, start.source, makeId, NOW);
+    expect(log).toMatchObject({ workoutId: null, name: 'Full Body A' });
+    expect(log.swap).toBeUndefined();
+    expect(log.blocks[0].exercises[0]).toMatchObject({ exerciseId: plan.blocks[0].exercises[0].exerciseId, plannedWorkoutExerciseId: plan.blocks[0].exercises[0].id });
+  });
+
+  it('swaps today’s planned workout as a past workout', () => {
+    const start = coachPlanStart(plan, PLANNED);
+    expect(start.variant).toBe('swap_coach_plan');
+    expect(startOrResume(null, start.source, makeId, NOW).swap).toEqual({ replacesWorkoutId: PLANNED, kind: 'past' });
+  });
+});
+
+describe('swap without starting: a planned swap', () => {
+  const COACH_SRC = '22222222-2222-4222-8222-222222222222';
+  const PAST_SRC = '33333333-3333-4333-8333-333333333333';
+  const swapA: PlannedSwap = { workoutId: PLANNED, sourceKind: 'coach', sourceId: COACH_SRC, name: 'Upper A' };
+  const swapB: PlannedSwap = { workoutId: PLANNED, sourceKind: 'past', sourceId: PAST_SRC, name: 'Monday Upper' };
+  const swapLog = { logId: 'log-1', name: 'Monday Upper', kind: 'past' as const, status: 'in_progress' as const };
+
+  describe('undoWindowMs', () => {
+    it('is 1.4 s, or 14 s with a screen reader on', () => {
+      expect(SWAP_UNDO_MS).toBe(1400);
+      expect(SWAP_UNDO_SCREEN_READER_MS).toBe(14000);
+      expect(undoWindowMs(false)).toBe(1400);
+      expect(undoWindowMs(true)).toBe(14000);
+    });
+  });
+
+  describe('cardSwapState', () => {
+    const base = { status: null, swapLog: null, planned: swapA, scheduledOn: TODAY, today: TODAY };
+    it('the planned workout\'s own log wins', () => {
+      expect(cardSwapState({ ...base, status: { kind: 'in_progress', logId: 'l' }, swapLog })).toBe('own');
+      expect(cardSwapState({ ...base, status: { kind: 'done', logId: 'l', durationS: 60 } })).toBe('own');
+    });
+    it('a swap log wins over the planned swap', () => {
+      expect(cardSwapState({ ...base, swapLog })).toBe('swap-log');
+    });
+    it('the planned swap shows only on today', () => {
+      expect(cardSwapState(base)).toBe('planned');
+      expect(cardSwapState({ ...base, scheduledOn: '2026-11-28' })).toBe('own');
+      expect(cardSwapState({ ...base, scheduledOn: '2026-11-30' })).toBe('own');
+    });
+    it('nothing chosen: the planned workout', () => {
+      expect(cardSwapState({ ...base, planned: null })).toBe('own');
+    });
+  });
+
+  describe('undoTarget', () => {
+    it('the first swap undoes to nothing (clear)', () => {
+      expect(undoTarget(null)).toEqual({ kind: 'clear' });
+    });
+    it('A → B → C: undo gives B back', () => {
+      expect(undoTarget(swapB)).toEqual({ kind: 'set', swap: swapB });
+    });
+  });
+
+  describe('swapPickAction', () => {
+    it('picking the planned workout itself goes back to it (clear)', () => {
+      expect(swapPickAction(PLANNED, { kind: 'coach', id: PLANNED })).toBe('clear');
+    });
+    it('any other pick is stored', () => {
+      expect(swapPickAction(PLANNED, { kind: 'coach', id: COACH_SRC })).toBe('set');
+      expect(swapPickAction(PLANNED, { kind: 'past', id: PLANNED })).toBe('set');
+    });
+  });
+
+  describe('pickerExcludeId', () => {
+    it('nothing pending: hides the planned workout', () => {
+      expect(pickerExcludeId(PLANNED, null)).toBe(PLANNED);
+    });
+    it('pending: hides the chosen coach workout, so the original shows to go back to', () => {
+      expect(pickerExcludeId(PLANNED, swapA)).toBe(COACH_SRC);
+      expect(pickerExcludeId(PLANNED, swapB)).toBeNull();
+    });
+  });
+
+  describe('plannedSwapFromRow', () => {
+    const row = { workout_id: PLANNED, workspace_id: 'ws', client_id: 'me', source_kind: 'coach', source_id: COACH_SRC, name: 'Upper A', created_at: NOW, updated_at: NOW };
+    it('reads a row', () => {
+      expect(plannedSwapFromRow(row)).toEqual(swapA);
+      expect(plannedSwapFromRow({ ...row, source_kind: 'past', source_id: PAST_SRC, name: 'Monday Upper' })).toEqual(swapB);
+    });
+    it('junk is null', () => {
+      expect(plannedSwapFromRow(null)).toBeNull();
+      expect(plannedSwapFromRow('x')).toBeNull();
+      expect(plannedSwapFromRow({ ...row, source_kind: 'own' })).toBeNull();
+      expect(plannedSwapFromRow({ ...row, workout_id: 5 })).toBeNull();
+      expect(plannedSwapFromRow({ ...row, source_id: null })).toBeNull();
+      expect(plannedSwapFromRow({ ...row, name: undefined })).toBeNull();
+    });
+  });
+
+  describe('swapCardView', () => {
+    it('a coach workout: its plan totals and exercises', () => {
+      const SQUAT = '00000000-0000-4000-8000-0000000000ff';
+      const plan = WorkoutDoc.parse({
+        id: COACH_SRC,
+        name: 'Upper A',
+        notes: null,
+        blocks: [{ id: makeId(), kind: 'straight', exercises: [{ id: makeId(), exerciseId: SQUAT, exerciseName: 'Squat', trackingType: 'weight_reps', note: null, sets: [1, 2, 3].map(() => ({ id: makeId(), setType: 'normal', targetRepsMin: 8, targetRepsMax: 8, targetWeightKg: 60, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null })) }] }],
+      });
+      expect(swapCardView(swapA, { kind: 'coach', doc: plan })).toEqual({ name: 'Upper A', exercises: 1, sets: { min: 3, max: 3 }, exerciseIds: [SQUAT] });
+    });
+
+    it('a past workout: what can still be done (an unusable exercise is dropped)', () => {
+      const KEEP = '00000000-0000-4000-8000-0000000000dd';
+      const GONE = '00000000-0000-4000-8000-0000000000ee';
+      const set = () => ({
+        id: makeId(), setType: 'normal' as const,
+        target: { repsMin: 8, repsMax: 8, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 90 },
+        actualReps: 8, actualWeightKg: 40, actualDurationS: null, actualDistanceM: null, completedAt: NOW,
+      });
+      const ex = (exerciseId: string, sets: number) => ({
+        id: makeId(), exerciseId, exerciseName: 'E', trackingType: 'weight_reps' as const, plannedWorkoutExerciseId: null,
+        swappedFromExerciseId: null, note: null, sets: Array.from({ length: sets }, set), substituteId: null, substituteOptions: [],
+      });
+      const log: WorkoutLogDoc = {
+        ...emptyLog('Monday Upper', makeId, NOW), status: 'completed', finishedAt: NOW,
+        blocks: [
+          { id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [ex(KEEP, 2)] },
+          { id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [ex(GONE, 4)] },
+        ],
+      };
+      expect(swapCardView(swapB, { kind: 'past', log, usable: (id) => id === KEEP })).toEqual({
+        name: 'Monday Upper', exercises: 1, sets: { min: 2, max: 2 }, exerciseIds: [KEEP],
+      });
+    });
+
+    it('no source (not read yet, or gone): the name only', () => {
+      expect(swapCardView(swapA, null)).toEqual({ name: 'Upper A', exercises: null, sets: null, exerciseIds: [] });
+    });
+  });
+});
+
+describe('swap without starting: the chosen workout saved on the phone, Start and Preview', () => {
+  const COACH_SRC = '22222222-2222-4222-8222-222222222222';
+  const PAST_SRC = '33333333-3333-4333-8333-333333333333';
+  const KEEP = '00000000-0000-4000-8000-0000000000dd';
+  const GONE = '00000000-0000-4000-8000-0000000000ee';
+  const swapA: PlannedSwap = { workoutId: PLANNED, sourceKind: 'coach', sourceId: COACH_SRC, name: 'Upper A' };
+  const swapB: PlannedSwap = { workoutId: PLANNED, sourceKind: 'past', sourceId: PAST_SRC, name: 'Monday Upper' };
+  const plan = WorkoutDoc.parse({
+    id: COACH_SRC,
+    name: 'Upper A',
+    notes: null,
+    blocks: [{ id: makeId(), kind: 'straight', exercises: [{ id: makeId(), exerciseId: KEEP, exerciseName: 'Squat', trackingType: 'weight_reps', note: null, sets: [{ id: makeId(), setType: 'normal', targetRepsMin: 8, targetRepsMax: 8, targetWeightKg: 60, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 90, note: null }] }] }],
+  });
+  const set = () => ({
+    id: makeId(), setType: 'normal' as const,
+    target: { repsMin: 8, repsMax: 8, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 90 },
+    actualReps: 8, actualWeightKg: 40, actualDurationS: null, actualDistanceM: null, completedAt: NOW,
+  });
+  const ex = (exerciseId: string, sets: number) => ({
+    id: makeId(), exerciseId, exerciseName: 'E', trackingType: 'weight_reps' as const, plannedWorkoutExerciseId: null,
+    swappedFromExerciseId: null, note: null, sets: Array.from({ length: sets }, set), substituteId: null, substituteOptions: [],
+  });
+  const log: WorkoutLogDoc = {
+    ...emptyLog('Monday Upper', makeId, NOW), id: PAST_SRC, status: 'completed', finishedAt: NOW,
+    blocks: [
+      { id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [ex(KEEP, 2)] },
+      { id: makeId(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [ex(GONE, 4)] },
+    ],
+  };
+  const coach: SwapSource = { kind: 'coach', doc: plan };
+  const past: SwapSource = { kind: 'past', log, usable: (id) => id === KEEP };
+  const roundTrip = (source: SwapSource) => fromStoredSwapSource(JSON.parse(JSON.stringify(toStoredSwapSource(source))));
+
+  describe('swapSourceKey', () => {
+    it('is the kind and the id, as the planned swap names them', () => {
+      expect(swapSourceKey(swapA)).toBe(`coach:${COACH_SRC}`);
+      expect(swapSourceKey(swapB)).toBe(`past:${PAST_SRC}`);
+    });
+  });
+
+  describe('toStoredSwapSource / fromStoredSwapSource', () => {
+    it('a coach workout comes back as it was', () => {
+      expect(roundTrip(coach)).toEqual({ key: `coach:${COACH_SRC}`, source: coach });
+    });
+    it('a past workout keeps which exercises can still be logged (the card and Start match)', () => {
+      const back = roundTrip(past);
+      expect(back?.key).toBe(`past:${PAST_SRC}`);
+      expect(back?.source.kind).toBe('past');
+      if (back?.source.kind !== 'past') return;
+      expect(back.source.log).toEqual(log);
+      expect(back.source.usable(KEEP)).toBe(true);
+      expect(back.source.usable(GONE)).toBe(false);
+      expect(swapCardView(swapB, back.source)).toEqual(swapCardView(swapB, past));
+    });
+    it('junk is null', () => {
+      expect(fromStoredSwapSource(null)).toBeNull();
+      expect(fromStoredSwapSource({ key: 'x', kind: 'own' })).toBeNull();
+      expect(fromStoredSwapSource({ key: `coach:${COACH_SRC}`, kind: 'coach', doc: { id: 'nope' } })).toBeNull();
+      expect(fromStoredSwapSource({ ...toStoredSwapSource(past), usableIds: 'all' })).toBeNull();
+      // The key must name the source it holds.
+      expect(fromStoredSwapSource({ ...toStoredSwapSource(coach), key: `coach:${PAST_SRC}` })).toBeNull();
+    });
+  });
+
+  describe('nextStoredSwapSources', () => {
+    const a = { key: `coach:${COACH_SRC}`, source: coach };
+    const b = { key: `past:${PAST_SRC}`, source: past };
+    it('adds or replaces the one read, keeping only those of planned swaps', () => {
+      const keep = new Set([a.key, b.key]);
+      expect(nextStoredSwapSources([], a.key, coach, keep)).toEqual([a]);
+      expect(nextStoredSwapSources([a, b], a.key, coach, keep)).toEqual([b, a]);
+      expect(nextStoredSwapSources([a, { key: 'coach:old', source: coach }], b.key, past, keep)).toEqual([a, b]);
+    });
+    it('the one just read is kept even before the planned copy names it', () => {
+      expect(nextStoredSwapSources([a], b.key, past, new Set())).toEqual([b]);
+    });
+    it('gone (null) removes it', () => {
+      expect(nextStoredSwapSources([a, b], a.key, null, new Set([a.key, b.key]))).toEqual([b]);
+    });
+    it('keeps at most a few', () => {
+      const many = Array.from({ length: SWAP_SOURCE_CACHE_MAX + 3 }, (_, i) => ({ key: `coach:${i}`, source: coach }));
+      const out = nextStoredSwapSources(many, a.key, coach, new Set(many.map((m) => m.key)));
+      expect(out).toHaveLength(SWAP_SOURCE_CACHE_MAX);
+      expect(out.at(-1)).toEqual(a);
+    });
+  });
+
+  describe('swappedStartStep (Start on a swapped card)', () => {
+    it('read: starts it', () => {
+      expect(swappedStartStep(coach)).toBe('start');
+      expect(swappedStartStep(past)).toBe('start');
+    });
+    it('not read yet: reads it first instead of failing', () => {
+      expect(swappedStartStep(undefined)).toBe('read');
+    });
+    it('gone: cannot start', () => {
+      expect(swappedStartStep(null)).toBe('gone');
+    });
+  });
+
+  describe('swapPreviewAction (Preview opened from a swapped card)', () => {
+    const base = { ownStatus: null, swapLog: null, planned: swapA, sourceId: COACH_SRC };
+    it('still chosen and not started: Start', () => {
+      expect(swapPreviewAction(base)).toEqual({ kind: 'start' });
+    });
+    it('the swap log in progress: Continue it', () => {
+      const swapLog = { logId: 'log-1', name: 'Upper A', kind: 'past' as const, status: 'in_progress' as const };
+      expect(swapPreviewAction({ ...base, swapLog })).toEqual({ kind: 'continue', logId: 'log-1' });
+      expect(swapPreviewAction({ ...base, planned: null, swapLog })).toEqual({ kind: 'continue', logId: 'log-1' });
+    });
+    it('the swap log done: View summary', () => {
+      const swapLog = { logId: 'log-1', name: 'Upper A', kind: 'past' as const, status: 'completed' as const };
+      expect(swapPreviewAction({ ...base, swapLog })).toEqual({ kind: 'summary', logId: 'log-1' });
+    });
+    it('the planned workout itself started or done wins', () => {
+      expect(swapPreviewAction({ ...base, ownStatus: { kind: 'in_progress', logId: 'own' } })).toEqual({ kind: 'continue', logId: 'own' });
+      expect(swapPreviewAction({ ...base, ownStatus: { kind: 'done', logId: 'own', durationS: 60 } })).toEqual({ kind: 'summary', logId: 'own' });
+    });
+    it('the swap gone, or now another workout: no Start (a plain preview)', () => {
+      expect(swapPreviewAction({ ...base, planned: null })).toEqual({ kind: 'none' });
+      expect(swapPreviewAction({ ...base, planned: swapB })).toEqual({ kind: 'none' });
+      expect(swapPreviewAction({ ...base, planned: { ...swapA, sourceId: PAST_SRC } })).toEqual({ kind: 'none' });
+    });
   });
 });

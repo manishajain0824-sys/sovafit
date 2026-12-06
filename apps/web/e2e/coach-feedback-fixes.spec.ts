@@ -114,7 +114,7 @@ for (const { size, use } of SIZES) {
       await expect(sheet.getByText(`Vera Kim ${tag} ·`, { exact: false })).toBeVisible();
       const library = sheet.getByRole('checkbox', { name: 'Also save to Library' });
       await expect(library).not.toBeChecked();
-      await expect(sheet.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+      await expect(sheet.locator('header').getByRole('button', { name: 'Save', exact: true })).toBeVisible();
       await shot(page, `cw1-${size}-new-workout-empty`);
       await auditPopup(page, size);
 
@@ -126,7 +126,7 @@ for (const { size, use } of SIZES) {
       // The phone editor opens the exercise on its own screen: back to the list first.
       const done = page.getByRole('button', { name: 'Done', exact: true });
       if (await done.isVisible()) await done.click();
-      await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+      await sheet.locator('header').getByRole('button', { name: 'Save', exact: true }).click();
       // A blank exercise: the question shows inside the sheet (board WB2).
       await answerBlankExercises(page);
       await expect(sheet).toBeHidden();
@@ -145,7 +145,7 @@ for (const { size, use } of SIZES) {
       await addExercise(page, 'Barbell Squat');
       if (await done.isVisible()) await done.click();
       await sheet.getByRole('checkbox', { name: 'Also save to Library' }).check();
-      await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+      await sheet.locator('header').getByRole('button', { name: 'Save', exact: true }).click();
       await answerBlankExercises(page);
       await expect(sheet).toBeHidden();
       await expect(page.getByText(`Added ${libName} to`)).toBeVisible();

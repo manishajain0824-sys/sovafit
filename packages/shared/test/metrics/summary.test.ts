@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   METRIC_RANGES,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   metricDailyEntries,
   metricSummary,
@@ -141,11 +142,32 @@ describe('metricSummary', () => {
 });
 
 describe('canEditMetricEntry', () => {
-  it('lets each side edit only its own manual Metrics entries', () => {
-    expect(canEditMetricEntry(entry({ enteredBy: 'client' }), 'client')).toBe(true);
-    expect(canEditMetricEntry(entry({ enteredBy: 'client' }), 'coach')).toBe(false);
-    expect(canEditMetricEntry(entry({ enteredBy: 'coach' }), 'coach')).toBe(true);
-    expect(canEditMetricEntry(entry({ source: 'apple_health' }), 'client')).toBe(false);
-    expect(canEditMetricEntry(entry({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' }), 'coach')).toBe(false);
+  const clientManual = entry({ enteredBy: 'client' });
+  const coachManual = entry({ enteredBy: 'coach' });
+  const clientAppleHealth = entry({ source: 'apple_health', enteredBy: 'client' });
+  const scanValue = entry({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' });
+
+  it('the client edits only their own manual Metrics entries', () => {
+    expect(canEditMetricEntry(clientManual, 'client')).toBe(true);
+    expect(canEditMetricEntry(coachManual, 'client')).toBe(false);
+    expect(canEditMetricEntry(clientAppleHealth, 'client')).toBe(false);
+  });
+
+  it('the coach may edit any manual Metrics entry, not Apple Health or scans', () => {
+    expect(canEditMetricEntry(clientManual, 'coach')).toBe(true);
+    expect(canEditMetricEntry(coachManual, 'coach')).toBe(true);
+    expect(canEditMetricEntry(clientAppleHealth, 'coach')).toBe(false);
+    expect(canEditMetricEntry(scanValue, 'coach')).toBe(false);
+  });
+
+  it('canDeleteMetricEntry', () => {
+    expect(canDeleteMetricEntry(clientAppleHealth, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(clientAppleHealth, 'client')).toBe(true);
+    expect(canDeleteMetricEntry(clientManual, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(coachManual, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(clientManual, 'client')).toBe(true);
+    expect(canDeleteMetricEntry(coachManual, 'client')).toBe(false);
+    expect(canDeleteMetricEntry(scanValue, 'coach')).toBe(false);
+    expect(canDeleteMetricEntry(entry({ origin: 'body_measurements', source: 'manual', enteredBy: 'client' }), 'client')).toBe(false);
   });
 });

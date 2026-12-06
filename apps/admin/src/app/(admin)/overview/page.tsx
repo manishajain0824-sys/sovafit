@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from '@/components/admin.module.css';
+import { HealthBanner, HealthCard } from '@/components/health-card';
 import { KpiTile } from '@/components/kpi-tile';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
@@ -9,6 +10,8 @@ import { PeopleSearch } from '@/components/people-search';
 import { Pill } from '@/components/pill';
 import { TestToggle } from '@/components/test-toggle';
 import { requireAdmin } from '@/lib/admin';
+import { roleAtLeast } from '@/lib/roles';
+import { healthIsStale, notificationChecksOk, type HealthRun } from '@/lib/health-checks';
 import { fromJson, nameOr } from '@/lib/admin-data';
 import { coachHealth, coachWeekLabel } from '@/lib/coach-health';
 import { billingCounts, moneyLabel, paymentsSummary, planLabel, seatsLabel } from '@/lib/billing';
@@ -41,20 +44,23 @@ function Stat({ label, value, note }: { label: string; value: number; note: stri
 }
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const sp = await searchParams;
   const showTest = showTestAccounts(sp.test);
   const supabase = await createServerSupabase();
-  const [overview, coachRows, people, billing, payments] = await Promise.all([
+  const [overview, coachRows, people, billing, payments, healthRun] = await Promise.all([
     supabase.rpc('admin_owner_overview', { p_show_test: showTest }),
     supabase.rpc('admin_coaches'),
     loadPeople(),
     loadBillingByWorkspace(supabase),
     supabase.rpc('admin_billing_payments', { p_limit: 1000 }),
+    supabase.rpc('admin_health_latest'),
   ]);
   if (overview.error) throw new Error(`Could not load the overview: ${overview.error.message}`);
   if (coachRows.error) throw new Error(`Could not load coaches: ${coachRows.error.message}`);
   if (payments.error) throw new Error(`Could not load payments: ${payments.error.message}`);
+  // A failed health read must not take the Overview down: the card just says nothing has run.
+  const run = healthRun.error ? null : fromJson<HealthRun>(healthRun.data);
   const o = fromJson<OwnerOverview>(overview.data);
   const coaches = coachRows.data.filter((c) => showTest || !c.is_test);
   const now = new Date();
@@ -67,7 +73,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     return b ? `${seatsLabel(b)} · ${planLabel(b)}` : String(clients);
   };
   const health = productHealthItems(o.health, now, (iso) => agoLabel(iso, now));
-  const notificationsOk = !health.some((h) => h.tag === 'Not sending' || h.tag === 'Failed');
+  // Also reads the daily health checks, so this line can never say "all good" under a failing health check.
+  const notificationsOk = !health.some((h) => h.tag === 'Not sending' || h.tag === 'Failed') && notificationChecksOk(run);
   const g = o.growth;
   const u = o.usage;
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(now);
@@ -88,6 +95,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <PeopleSearch people={people} />
         </div>
       </PageHeader>
+
+      <HealthBanner run={run} />
 
       <Panel title={`Coaches · ${new Set(coaches.map((c) => c.user_id)).size}`}>
         {coaches.length === 0 ? (
@@ -150,6 +159,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         )}
       </Panel>
 
+      <HealthCard run={run} stale={healthIsStale(run, now)} canRun={roleAtLeast(admin.role, 'support')} />
+
       <Panel title="Billing">
         <p className={styles.panelNote}>Coach workspaces by plan. Billing is not switched on yet, so nobody is charged.</p>
         <div className={styles.planCounts}>
@@ -210,6 +221,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               </div>
             ))}
             {notificationsOk ? <div className={styles.healthOk}>Notifications and errors: all good</div> : null}
+            {!notificationsOk && health.length === 0 ? <div className={styles.healthOk}>A notification check needs attention: see Health above.</div> : null}
           </div>
         </Panel>
       </div>

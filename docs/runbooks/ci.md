@@ -5,11 +5,11 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 
 ## What runs when
 
-| Event | changes, check, db | Full e2e (4 web shards + admin + visual regression) |
+| Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
-| Docs-only change (`docs/**`, `*.md`) | check only | no |
+| Docs-only change (`docs/**`, `*.md`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
 
 Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,

@@ -23,6 +23,7 @@ const task = (over: Partial<ClientTask>): ClientTask => ({
   note: '',
   dueOn: null,
   repeat: 'none',
+  kind: 'general',
   createdBy: 'luca',
   createdAt: '2026-11-10T10:00:00Z',
   completions: [],

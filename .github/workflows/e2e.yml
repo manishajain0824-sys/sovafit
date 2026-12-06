@@ -1,9 +1,16 @@
 name: E2E (full suite)
 
-# The web e2e suite over 4 runners plus the admin e2e. Not triggered on its own: ci.yml calls it on every PR and push
-# to main (except docs-only changes) and on manual runs. Policy: docs/runbooks/ci.md.
+# The web e2e suite over 8 runners plus the admin e2e. Not triggered on its own: ci.yml always calls it, on every PR,
+# push to main and manual run. On docs-only changes (input full=false) every job skips and the aggregate `e2e` job
+# passes, so the required check still reports. Policy: docs/runbooks/ci.md.
 on:
   workflow_call:
+    inputs:
+      # false = docs-only change: every job below skips and the aggregate `e2e` job reports success, so the required
+      # check `e2e / e2e` still reports (a skipped caller job would leave it pending forever).
+      full:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -19,16 +26,19 @@ env:
   CI_SITE_URL: http://localhost:3300
 
 jobs:
-  # The web e2e suite, split over 4 runners. Each shard has its own Supabase stack and builds the app once.
+  # The web e2e suite, split over 8 runners (the shard total is the matrix size, strategy.job-total). Each shard has its
+  # own Supabase stack and builds the app once. playwright.config.ts sets fullyParallel, so Playwright splits by test
+  # (equal test counts per shard), not by file. The shard jobs are not required checks; the aggregate `e2e` job is.
   e2e-shard:
-    name: e2e (shard ${{ matrix.shard }}/4)
+    name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    if: inputs.full
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,10 +61,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write Edge Function env (invite emails go to the local mail catcher)
         run: |
@@ -72,9 +81,17 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      # --with-deps installs system packages with apt, which only exists on Linux runners. With the browser cached
+      # --with-deps installs system packages with apt (these jobs run on Linux). With the browser cached
       # this only installs the system packages.
-      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/web
       - name: Restore the Next.js build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -86,7 +103,7 @@ jobs:
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter web build
       - name: End-to-end tests
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
           CI: 'true'
           E2E_WORKERS: '4'
@@ -103,6 +120,7 @@ jobs:
   # The admin site's e2e: one runner with its own Supabase stack. Kept apart from the web shards because both suites
   # start `functions:serve`.
   admin-e2e:
+    if: inputs.full
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -131,10 +149,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write Edge Function env (invite emails go to the local mail catcher)
         run: |
@@ -152,7 +169,15 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - run: |
+          # apt mirrors on the runners sometimes fail to serve a package (apt exit 100), so refresh the
+          # package lists and retry a few times before failing the job.
+          for attempt in 1 2 3; do
+            sudo apt-get update && pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
         working-directory: apps/admin
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter admin build
@@ -179,6 +204,7 @@ jobs:
   # made the committed baselines, so the pictures match pixel for pixel. Runbook: docs/runbooks/visual-tests.md.
   visual:
     name: visual regression
+    if: inputs.full
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -202,10 +228,9 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase and seed demo users
+      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
         run: |
           supabase start -x studio,imgproxy,vector,logflare,supavisor
-          supabase db reset
           bash scripts/reload-auth-templates.sh
       - name: Write web and admin env
         run: |
@@ -252,41 +277,51 @@ jobs:
     permissions:
       contents: read
     steps:
+      - name: Docs-only change, so the full suite was skipped
+        if: ${{ !inputs.full }}
+        run: echo "Docs-only change, so the e2e suite was skipped on purpose."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.full
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: inputs.full
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: inputs.full
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter web
+        if: inputs.full
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.full
         with:
           pattern: blob-report-*
           path: apps/web/all-blob-reports
           merge-multiple: true
       - name: Merge the shard reports into one HTML report
+        if: inputs.full
         working-directory: apps/web
         run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.full
         with:
           name: playwright-report
           if-no-files-found: warn
           path: apps/web/playwright-report
           retention-days: 7
       - name: Fail unless every shard passed
-        if: needs.e2e-shard.result != 'success'
+        if: inputs.full && needs.e2e-shard.result != 'success'
         run: |
           echo "::error::One or more e2e shards did not pass (${{ needs.e2e-shard.result }}). See the playwright-report artifact."
           exit 1
       - name: Fail unless the admin e2e job passed
-        if: needs.admin-e2e.result != 'success'
+        if: inputs.full && needs.admin-e2e.result != 'success'
         run: |
           echo "::error::The admin e2e job did not pass (${{ needs.admin-e2e.result }}). See the admin-blob-report artifact."
           exit 1
       - name: Fail unless the visual regression job passed
-        if: needs.visual.result != 'success'
+        if: inputs.full && needs.visual.result != 'success'
         run: |
           echo "::error::The visual regression job did not pass (${{ needs.visual.result }}). Download the visual-diffs artifact and follow docs/runbooks/visual-tests.md."
           exit 1

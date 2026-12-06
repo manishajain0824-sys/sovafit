@@ -18,12 +18,12 @@ const ICON: Record<Appearance, string[]> = {
  * One tap applies it at once (no Save) and it's remembered on this phone.
  */
 export function AppearanceList() {
-  const { text, space, colors } = useTheme();
+  const { text, space, colors, lift } = useTheme();
   const [value, set] = useAppearance();
   const hint = APPEARANCE_OPTIONS.find((o) => o.value === 'system')?.hint;
   return (
     <View style={{ gap: 6 }}>
-      <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+      <View style={[styles.group, lift()]} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
         {APPEARANCE_OPTIONS.map((o, i) => {
           const on = o.value === value;
           return (

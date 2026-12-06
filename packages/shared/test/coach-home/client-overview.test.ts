@@ -26,6 +26,12 @@ describe('trainingSummary', () => {
     expect(s.last7).toEqual({ tracked: 2, planned: 3, added: 0 });
   });
 
+  it('counts a workout swapped for one the client did as tracked (today too), never a swap only chosen', () => {
+    const swapped = (on: string, logId: string | null): HomeWorkout => ({ ...w(on), swap: { name: 'Upper B', logId } });
+    const s = trainingSummary([swapped('2026-11-03', 'swap-1'), swapped('2026-11-04', null), swapped(today, 'swap-2'), swapped(today, null)], [], today);
+    expect(s.last7).toEqual({ tracked: 2, planned: 3, added: 0 });
+  });
+
   it('counts today only once it is done', () => {
     expect(trainingSummary([w(today)], [], today).last7).toEqual({ tracked: 0, planned: 0, added: 0 });
     expect(trainingSummary([w(today, true)], [], today).last7).toEqual({ tracked: 1, planned: 1, added: 0 });

@@ -1,14 +1,27 @@
 import { KG_PER_LB, toKg } from '../units/units';
 import type { Units } from '../units/units';
 
+/**
+ * The InBody scan's measures: only values printed on the InBody results sheet (InBody 570 / 770), in the order of the
+ * scan form (owner, 5 Dec 2026: "only metrics you can get from the results sheet"). The database accepts the same keys
+ * and ranges (save_body_measurement, body_measurement_values_metric_key_check).
+ */
 export const BUILT_IN_METRIC_KEYS = [
   'weight_kg',
   'body_fat_pct',
+  'bfm_kg',
   'smm_kg',
   'lbm_kg',
+  'tbw_kg',
   'bmi',
-  'visceral_fat',
   'bmr_kcal',
+  'visceral_fat',
+  'inbody_score',
+  'seg_lean_ra_kg',
+  'seg_lean_la_kg',
+  'seg_lean_trunk_kg',
+  'seg_lean_rl_kg',
+  'seg_lean_ll_kg',
 ] as const;
 export type BuiltInMetricKey = (typeof BUILT_IN_METRIC_KEYS)[number];
 
@@ -20,16 +33,28 @@ export interface MetricDef {
   mass: boolean;
   min: number;
   max: number;
+  /** Typed as a whole number (visceral fat level, InBody score). */
+  whole?: boolean;
+  /** Folded under "Segmental lean" on the scan form (optional). */
+  group?: 'segmental';
 }
 
 export const METRICS: Record<BuiltInMetricKey, MetricDef> = {
   weight_kg: { label: 'Weight', unit: '', mass: true, min: 20, max: 400 },
   body_fat_pct: { label: 'Body fat', unit: '%', mass: false, min: 2, max: 75 },
   smm_kg: { label: 'Skeletal muscle mass', unit: '', mass: true, min: 5, max: 120 },
+  bfm_kg: { label: 'Body fat mass', unit: '', mass: true, min: 1, max: 250 },
   lbm_kg: { label: 'Lean body mass', unit: '', mass: true, min: 10, max: 250 },
+  tbw_kg: { label: 'Total body water', unit: '', mass: true, min: 10, max: 150 },
   bmi: { label: 'BMI', unit: '', mass: false, min: 10, max: 80 },
-  visceral_fat: { label: 'Visceral fat level', unit: '', mass: false, min: 1, max: 20 },
+  visceral_fat: { label: 'Visceral fat level', unit: '', mass: false, min: 1, max: 20, whole: true },
   bmr_kcal: { label: 'BMR', unit: 'kcal', mass: false, min: 500, max: 5000 },
+  inbody_score: { label: 'InBody score', unit: '', mass: false, min: 0, max: 100, whole: true },
+  seg_lean_ra_kg: { label: 'Right arm lean', unit: '', mass: true, min: 0.3, max: 20, group: 'segmental' },
+  seg_lean_la_kg: { label: 'Left arm lean', unit: '', mass: true, min: 0.3, max: 20, group: 'segmental' },
+  seg_lean_trunk_kg: { label: 'Trunk lean', unit: '', mass: true, min: 5, max: 80, group: 'segmental' },
+  seg_lean_rl_kg: { label: 'Right leg lean', unit: '', mass: true, min: 1, max: 40, group: 'segmental' },
+  seg_lean_ll_kg: { label: 'Left leg lean', unit: '', mass: true, min: 1, max: 40, group: 'segmental' },
 };
 
 export interface CustomMetricDef {
@@ -60,7 +85,7 @@ export function fromDisplay(key: string, value: number, units: Units): number {
 /** The stored value rounded the way it is shown: mass to 1 decimal in kg or lb, whole numbers for visceral fat and BMR. */
 export function displayValue(key: string, value: number, units: Units): number {
   if (isMass(key)) return r(units === 'lb' ? r(value / KG_PER_LB, 1) : value, 1);
-  if (key === 'visceral_fat' || key === 'bmr_kcal') return r(value, 0);
+  if (key === 'visceral_fat' || key === 'bmr_kcal' || key === 'inbody_score') return r(value, 0);
   if (key === 'body_fat_pct' || key === 'bmi') return r(value, 1);
   return r(value, 2);
 }
@@ -71,7 +96,7 @@ export function formatMetric(key: string, value: number, units: Units, customDef
   if (isMass(key)) return `${v} ${units}`;
   if (key === 'body_fat_pct') return `${v.toFixed(1)}%`;
   if (key === 'bmi') return v.toFixed(1);
-  if (key === 'visceral_fat') return String(v);
+  if (key === 'visceral_fat' || key === 'inbody_score') return String(v);
   if (key === 'bmr_kcal') return `${v} kcal`;
   return customDef?.unit_label ? `${v} ${customDef.unit_label}` : String(v);
 }

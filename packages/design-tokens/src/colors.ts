@@ -48,6 +48,18 @@ export type ColorToken =
   | 'logoMark'
   /** Behind a QR code (and its quiet zone): white in both themes, or a scanner can't read it on a dark page. */
   | 'qrLight'
+  /**
+   * The picture card (coach Home's "Run an assessment", 2026-12-02 option B): dark in BOTH themes, like the app's
+   * Today workout photo card (apps/mobile theme.ts photoCard), so its words always sit on a dark fade over the picture.
+   * In Dark the base is lifted a little and gets a thin light edge, so the card doesn't melt into the page.
+   */
+  | 'photoCard'
+  | 'photoCardEdge'
+  | 'onPhoto'
+  | 'onPhoto2'
+  | 'photoPrimary'
+  | 'onPhotoPrimary'
+  | 'photoLine'
   // Superset exercises, by their place in the superset (approved logger board, 2026-11-28): blue, orange, teal,
   // olive/yellow. Always shown with the exercise's number, never colour alone. No pink (PO rule).
   | 'exercise1'
@@ -171,6 +183,13 @@ const light: Roles = {
   brandDot: '#F3E9DE',
   logoMark: '#8E5030', // the Sova owl in the logo: deep copper on light
   qrLight: '#FFFFFF',
+  photoCard: '#131211',
+  photoCardEdge: 'transparent',
+  onPhoto: '#F3E9DE',
+  onPhoto2: '#B5ABA1',
+  photoPrimary: '#B8734F',
+  onPhotoPrimary: '#171717',
+  photoLine: '#85796F',
   exercise1: '#173E73', // blue
   exercise2: '#A85B00', // orange (white numeral 5.0 : 1)
   exercise3: '#007A80', // teal
@@ -222,6 +241,13 @@ const dark: Roles = {
   brandDot: '#F3E9DE',
   logoMark: '#B8734F', // brand copper on dark (the dark lockup: copper owl, ivory wordmark)
   qrLight: '#FFFFFF',
+  photoCard: '#1F1C1A',
+  photoCardEdge: 'rgba(243, 233, 222, 0.14)',
+  onPhoto: '#F3E9DE',
+  onPhoto2: '#B5ABA1',
+  photoPrimary: '#B8734F',
+  onPhotoPrimary: '#171717',
+  photoLine: '#85796F',
   exercise1: '#4E98E6', // blue
   exercise2: '#DB8A34', // orange
   exercise3: '#5EEAD4', // teal

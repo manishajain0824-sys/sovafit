@@ -95,11 +95,11 @@ describe('labels', () => {
     expect(reactionCountLabel(8)).toBe('8 reactions');
   });
   it('communitySubtitle', () => {
-    expect(communitySubtitle('Luca Banks Coaching', 18)).toBe('Luca Banks Coaching · 18 members');
-    expect(communitySubtitle('Luca Banks Coaching', 1)).toBe('Luca Banks Coaching · 1 member');
-    expect(communitySubtitle('Luca Banks Coaching', null)).toBe('Luca Banks Coaching');
-    expect(communitySubtitle('', 4)).toBe('4 members');
-    expect(communitySubtitle(null, null)).toBe('');
+    expect(communitySubtitle('Luca Banks Coaching')).toBe('Luca Banks Coaching');
+    expect(communitySubtitle('  Luca Banks Coaching ')).toBe('Luca Banks Coaching');
+    expect(communitySubtitle('Luca Banks Coaching')).not.toMatch(/member/);
+    expect(communitySubtitle('')).toBe('');
+    expect(communitySubtitle(null)).toBe('');
   });
   it('pinnedByLabel', () => {
     expect(pinnedByLabel('Luca Banks')).toBe('Pinned by Luca');

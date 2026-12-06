@@ -6,6 +6,7 @@ import {
   canBlock,
   canDelete,
   canReport,
+  canEditComment,
   commentCountLabel,
   commentPreview,
   photoDisplaySize,
@@ -88,23 +89,29 @@ export function useContentMenu(ctx: PostContext) {
       })),
     });
 
-  const open = (opts: { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; onDelete: () => Promise<void> }) => {
+  const open = (opts: { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; onDelete: () => Promise<void>; onEdit?: () => void }) => {
     const viewer = { userId: ctx.me, isCoach: ctx.coaches.has(ctx.me) };
     const choices: Choice[] = [];
     if (canReport(viewer, opts.authorId)) {
       choices.push({
         label: `Report ${opts.kind}`,
         testID: `menu-report`,
+        icon: 'flag',
         onPress: () => askReport(opts.kind === 'post' ? { postId: opts.id } : { commentId: opts.id }, opts.authorId, opts.authorName),
       });
     }
     if (canBlock(viewer, { id: opts.authorId, isCoach: ctx.coaches.has(opts.authorId) })) {
-      choices.push({ label: `Block ${opts.authorName}`, testID: 'menu-block', destructive: true, onPress: () => askBlock(opts.authorId, opts.authorName) });
+      choices.push({ label: `Block ${opts.authorName}`, testID: 'menu-block', icon: 'block', destructive: true, onPress: () => askBlock(opts.authorId, opts.authorName) });
+    }
+    // Comments only, and only your own: the coach can delete a client's words but never rewrite them.
+    if (opts.kind === 'comment' && opts.onEdit && canEditComment(viewer, opts.authorId)) {
+      choices.push({ label: 'Edit comment', testID: 'menu-edit', icon: 'pencil', onPress: opts.onEdit });
     }
     if (canDelete(viewer, opts.authorId)) {
       choices.push({
         label: `Delete ${opts.kind}`,
         testID: 'menu-delete',
+        icon: 'bin',
         destructive: true,
         onPress: () =>
           Alert.alert(`Delete this ${opts.kind}?`, undefined, [
@@ -191,7 +198,7 @@ export function PostItem({
   pinnerName?: string | null;
   onOpenComments?: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const [viewing, setViewing] = useState<string | null>(null);
   const menu = useContentMenu(ctx);
   // Photos fill the card's width (measured; estimated from the window until then), at most 70% of the screen tall.
@@ -230,6 +237,7 @@ export function PostItem({
       onPress={detail ? undefined : onOpenComments}
       style={[
         detail ? null : styles.post,
+        detail ? null : lift(),
         pinned && styles.pinned,
         detail ? { gap: space[3] } : { borderRadius: radius.card, padding: space[3.5], gap: space[2.5] },
       ]}

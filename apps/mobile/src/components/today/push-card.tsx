@@ -24,7 +24,7 @@ async function readStored(userId: string): Promise<Stored> {
  * for a week; after the second time it never comes back (Settings -> Notifications still turns them on).
  */
 export function PushCard({ userId, coachName }: { userId: string; coachName: string | null }) {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   const { permission, requestPermission, refreshPermission } = usePush();
   // undefined until read from the phone, so the banner never flashes before a snooze is known.
   const [stored, setStored] = useState<Stored | undefined>(undefined);
@@ -58,7 +58,7 @@ export function PushCard({ userId, coachName }: { userId: string; coachName: str
   };
 
   return (
-    <View testID="push-card" style={[styles.banner, { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }]}>
+    <View testID="push-card" style={[styles.banner, lift(), { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }]}>
       <BellIcon size={22} />
       <Text style={[text('body'), styles.line]}>{pushCardText(coachName)}</Text>
       <Pressable

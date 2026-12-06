@@ -363,3 +363,34 @@ describe('lastWorkoutLabel', () => {
     expect(lastWorkoutLabel(null, TODAY, '2026-01-01', 90)).toBe('Over 90 days ago');
   });
 });
+
+describe('swapped workouts (Swap today\'s workout) are never missed', () => {
+  const done = (name = 'Upper B') => ({ name, logId: 'swap-log' });
+  const notYet = (name = 'Upper B') => ({ name, logId: null });
+  it('a planned workout swapped for one the client did is not missed', () => {
+    const c = only({ workouts: [wk('2026-11-03', { swap: done() }), tomorrow()] });
+    expect(kinds(c)).toEqual([]);
+  });
+  it('a swap chosen but not done is not missed either', () => {
+    const c = only({ workouts: [wk('2026-11-03', { swap: notYet() }), tomorrow()] });
+    expect(kinds(c)).toEqual([]);
+  });
+  it('only the other misses count', () => {
+    const c = only({ workouts: [wk('2026-11-01'), wk('2026-11-02', { swap: notYet() }), wk('2026-11-03'), tomorrow()] });
+    expect(c.reasons).toEqual([{ kind: 'missed_in_a_row', count: 2, lastMissedOn: '2026-11-03' }]);
+  });
+  it('a swap done breaks a run of misses, like a done workout', () => {
+    const c = only({ workouts: [wk('2026-10-31'), wk('2026-11-01'), wk('2026-11-02', { swap: done() }), wk('2026-11-03'), tomorrow()] });
+    expect(c.reasons).toEqual([{ kind: 'missed', count: 3, lastMissedOn: '2026-11-03' }]);
+  });
+  it("its own log still wins: a swap kept after the planned workout was done doesn't matter", () => {
+    const c = only({ workouts: [wk('2026-11-03', { swap: notYet(), logs: [log()] }), tomorrow()] });
+    expect(kinds(c)).toEqual([]);
+  });
+  it("today's workout swapped and done leaves nothing planned ahead", () => {
+    const c = only({ workouts: [wk(TODAY, { swap: done() })], assignments: [] });
+    expect(kinds(c)).toEqual(['nothing_planned']);
+    const pending = only({ workouts: [wk(TODAY, { swap: notYet() })], assignments: [] });
+    expect(kinds(pending)).toEqual([]);
+  });
+});

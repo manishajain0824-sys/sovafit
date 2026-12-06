@@ -1,5 +1,5 @@
 begin;
-select plan(63);
+select plan(65);
 
 -- Metrics (migration 20261119000100_body_metrics.sql): body_metrics rows, the metric_entries view that adds the
 -- InBody scan and weigh-in values from body_measurements, and the Apple Health sync.
@@ -122,12 +122,14 @@ select is((select value from public.body_metrics where id = :'m_coach'), 43::num
   'client can neither change nor delete the coach''s entry');
 select is((select value from public.body_metrics where id = :'m_a1'), 81::numeric, 'the client''s edit is saved');
 
+-- The coach corrects every typed value (20261203100100): it stays the client's entry, marked as changed by the coach.
 select tests.act_as(:'coach_a');
-update public.body_metrics set value = 99 where id = :'m_a1';
-delete from public.body_metrics where id = :'m_a1';
+select isnt_empty(format($$update public.body_metrics set value = 99 where id = %L returning id$$, :'m_a1'),
+  'coach changes the client''s typed entry');
+update public.body_metrics set value = 81 where id = :'m_a1';
 reset role;
-select is((select value from public.body_metrics where id = :'m_a1'), 81::numeric,
-  'coach can neither change nor delete the client''s entry');
+select is((select entered_by_role || '/' || edited_by_role from public.body_metrics where id = :'m_a1'), 'client/coach',
+  'it stays the client''s entry, changed by the coach');
 
 -- ---------- Reads ----------
 select tests.act_as(:'b1');
@@ -213,11 +215,11 @@ select tests.act_as(:'coach_a');
 select throws_ok(format($$select public.sync_apple_health_metrics(%L, jsonb_build_array(jsonb_build_object(
   'external_id', 'hk-9', 'metric_key', 'weight_kg', 'value', 70, 'measured_on', '2026-10-20')))$$, :'ws_a'),
   '42501', null, 'a coach cannot import Apple Health data');
-update public.body_metrics set value = 99 where external_id = 'hk-1';
-delete from public.body_metrics where external_id = 'hk-1';
+select is_empty($$update public.body_metrics set value = 99 where external_id = 'hk-1' returning id$$,
+  'coach cannot change Apple Health entries');
 reset role;
 select is((select value from public.body_metrics where external_id = 'hk-1'), 79.1::numeric,
-  'coach can neither change nor delete Apple Health entries');
+  'the Apple Health value is unchanged (the coach may delete it: client_metric_values.test.sql)');
 
 -- Turning the import off: the client removes their imported rows.
 select tests.act_as(:'a1');

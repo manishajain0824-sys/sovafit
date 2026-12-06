@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette } from '@/theme/theme';
+import { palette, smallPrimary } from '@/theme/theme';
 
 /** Badges stop growing past this text size, so they never cover what they sit on. */
 const MAX_SCALE = 1.4;
@@ -20,7 +20,7 @@ export function CountBadge({ label, corner = false, testID }: { label: string; c
 }
 
 const styles = StyleSheet.create({
-  pill: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary, borderWidth: 2, borderColor: palette.bg },
+  pill: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: smallPrimary, borderWidth: 2, borderColor: palette.bg },
   corner: { position: 'absolute', top: -2, right: -2 },
   text: { color: palette.onPrimary, fontSize: 12, fontFamily: fontFamilyFor('sans', 800) },
 });

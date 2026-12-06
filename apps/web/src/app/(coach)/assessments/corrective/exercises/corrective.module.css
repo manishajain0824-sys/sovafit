@@ -30,7 +30,7 @@
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.filterChip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.filterChip[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 
 /* Groups: iPad (a wide list column) shows two columns, as on the board. */
 .groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); }
@@ -157,7 +157,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.segmentOn { border-color: var(--ct-ink); background: var(--ct-bg); font-weight: 800; }
+.segmentOn { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ct-bg)); font-weight: 800; }
 
 .pickList { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
 .pickRow, .dirChoice {
@@ -171,7 +171,7 @@
   border-radius: var(--ct-radius-input);
   cursor: pointer;
 }
-.pickRowOn, .dirChoiceOn { border-color: var(--ct-ink); box-shadow: inset 0 0 0 1px var(--ct-ink); }
+.pickRowOn, .dirChoiceOn { border-color: var(--ctx-selected-edge, var(--ct-ink)); box-shadow: inset 0 0 0 1px var(--ctx-selected-edge, var(--ct-ink)); }
 .pickRow:focus-within, .dirChoice:focus-within { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .pickRadio { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .pickText { display: flex; flex-direction: column; min-width: 0; }

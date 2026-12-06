@@ -15,7 +15,7 @@ import { PlateIcon } from './icons';
  */
 export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[]; coachName: string | null }) {
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const card = recipesCard(meals, coachName);
   const [urls, setUrls] = useState<Record<string, string>>({});
 
@@ -31,7 +31,7 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
 
   if (!card) return null;
   return (
-    <View style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }]} testID="food-recipes-card">
+    <View style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]} testID="food-recipes-card">
       <View style={styles.header}>
         <Text style={[text('sectionHeading'), styles.flex]} accessibilityRole="header">
           {card.title}

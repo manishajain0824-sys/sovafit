@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { COMPLETION_WINDOW_DAYS, formatFullName, localToday, type InvitePlan } from '@caltracker/shared';
+import { COMPLETION_WINDOW_DAYS, errorSummary, formatFullName, localToday, type InvitePlan } from '@caltracker/shared';
 import { PageHeader, RowList } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { loadBilling, loadOpenInvites, loadPausedIds } from '@/lib/billing';
@@ -7,6 +7,8 @@ import { CHOOSE_ACTIVE_HREF, seatsLeft } from '@caltracker/shared';
 import { ButtonLink } from '@/components/ui';
 import { loadUnlinkedForms } from '@/lib/forms';
 import { loadUnlinkedAssessments } from '../assessments/data';
+import { NotificationBell } from '../notifications/bell';
+import { loadUnreadClientIds } from '@/lib/coach-notifications';
 import { loadHomeData } from '@/lib/coach-home';
 import { loadPickerHistory, pickerHints } from '@/lib/picker-hints';
 import { signAvatarThumbs } from '@/lib/avatar-url';
@@ -80,7 +82,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   const utcToday = localToday('UTC');
 
   // A fixed number of workspace-scoped reads (never one per client), all in parallel.
-  const [data, invites, past, library, programs, pickerHistory, savedForms, savedAssessments, billing] = await Promise.all([
+  const [data, invites, past, library, programs, pickerHistory, savedForms, savedAssessments, billing, newValues] = await Promise.all([
     // Current clients with 4 weeks back and 2 months ahead of planned workouts, their programs and last workouts.
     loadHomeData(supabase, workspaceId, utcToday, LAST_WORKOUT_LOOKBACK_DAYS, {
       backDays: COMPLETION_WINDOW_DAYS,
@@ -106,6 +108,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     loadUnlinkedAssessments(),
     // Coach billing step 4: seats and paused clients (nothing changes while billing is not enforced).
     loadBilling(supabase, workspaceId),
+    // Clients with a value the coach hasn't seen yet ("New value"). Unreadable: no marks rather than no page.
+    loadUnreadClientIds(supabase, workspaceId).catch((e: unknown) => {
+      console.warn(`[notifications] could not load new values: ${errorSummary(e)}`);
+      return new Set<string>();
+    }),
   ]);
   const left = seatsLeft(billing);
   const [pausedIds, openInvites] = await Promise.all([
@@ -143,6 +150,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         count={data.clients.length}
         subtitle={invitedCount > 0 ? `${invitedCount} ${invitedCount === 1 ? 'invite' : 'invites'} waiting` : undefined}
         action={
+          <>
+          {/* iPhone and iPad: the bell, top right beside + Invite (desktop has it in the menu). */}
+          <NotificationBell placement="phone" />
           <InviteClientButton
             coachName={formatFullName({ firstName, lastName }) || 'Your coach'}
             library={library.data}
@@ -156,6 +166,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             ]}
             seats={{ left, limit: billing?.limit ?? null, active: billing?.active ?? 0, invites: openInvites }}
           />
+          </>
         }
       />
 
@@ -176,6 +187,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         avatarUrls={avatarUrls}
         planOptions={{ library: library.data, programs: programs.data, hints: pickerHints(pickerHistory, library.data) }}
         pausedIds={pausedIds}
+        newValueIds={[...newValues]}
       />
 
       {past.data.length > 0 ? (

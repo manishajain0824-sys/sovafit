@@ -22,8 +22,8 @@ import {
   type MuscleId,
   type OptionGroup,
   type StoredMark,
-  type Units,
   type WorkoutDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { MarkChip, sidesText } from '@/components/assessment-findings/labels';
 import { ReloadButton } from '@/components/reload-button';
@@ -72,7 +72,7 @@ export function ExercisesView({
   builtins: CorrectiveChoice[];
   labels: Record<string, string>;
   current: boolean;
-  units: Units;
+  units: UnitsLike;
   workspaceId: string;
   prefs: Record<string, ExercisePrefs>;
 }) {

@@ -18,7 +18,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
-import { contentMaxWidth, palette } from '@/theme/theme';
+import { chipOnPageText, contentMaxWidth, inkChipFill, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { track } from '@/lib/analytics/client';
 import { RemoveExerciseButton } from './log-sheets';
@@ -54,11 +54,11 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
       style={[
         styles.chip,
         { borderRadius: radius.input, paddingHorizontal: space[3] },
-        active && { backgroundColor: palette.ink },
+        active && { backgroundColor: inkChipFill },
       ]}
     >
       {/* Ink on the grey chip (the muted caption grey was hard to read; b11 review). */}
-      <Text style={[text('caption'), { color: active ? palette.bg : palette.ink }]}>{label}</Text>
+      <Text style={[text('caption'), { color: active ? chipOnPageText : palette.ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -91,7 +91,7 @@ export function ExercisePicker({
   /** Swapping: the exercise being swapped, left out of the list. */
   excludeId?: string;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, sheetTitle } = useTheme();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [data, setData] = useState<LoadedExerciseIndex | null>(null);
@@ -142,14 +142,21 @@ export function ExercisePicker({
   }, [noHits, query]);
   const recentSet = useMemo(() => new Set(recent), [recent]);
   const loading = index === null && !error;
-  const pick = (r: ExerciseIndexRow) => onPick({ id: r.id, name: r.name, trackingType: r.trackingType });
+  const pick = (r: ExerciseIndexRow) =>
+    onPick({
+      id: r.id,
+      name: r.name,
+      trackingType: r.trackingType,
+      ...(r.defaultRows !== undefined ? { defaultRows: r.defaultRows } : {}),
+      ...(r.perSide !== undefined ? { perSide: r.perSide } : {}),
+    });
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
         <View style={[styles.fill, styles.column, { padding: space[4], gap: space[3] }]}>
           <View style={styles.headerRow}>
-            <Text style={[text('screenTitle'), styles.fill]} accessibilityRole="header">
+            <Text style={[text('screenTitle'), sheetTitle(), styles.fill]} accessibilityRole="header">
               {title}
             </Text>
             <CloseButton testID="picker-close" onPress={onClose} />
@@ -239,7 +246,7 @@ export function ExercisePicker({
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
   fill0: { flex: 1 },

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useSelectedLayoutSegment } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { cx } from '@/components/ui/cx';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -15,7 +14,7 @@ export const CLIENT_TABS = [
   { segment: 'food', path: '/food', label: 'Food' },
   { segment: 'documents', path: '/documents', label: 'Documents', short: 'Docs' },
   // Questionnaires sent to the client and their answers (QN5, QN8).
-  { segment: 'forms', path: '/assessments/forms', label: 'Forms' },
+  { segment: 'forms', path: '/forms', label: 'Forms' },
 ] as const;
 
 type More = { before: boolean; after: boolean };
@@ -60,8 +59,17 @@ function useScrollHints<T extends HTMLElement>() {
  * of the one before (no new history entry), so one Back leaves the client, whichever tabs were looked at. Settings is
  * not a tab: it opens from the bar's "⋯" (its page, /settings, has no current tab).
  */
-export function ClientTabs({ clientId }: { clientId: string }) {
-  const segment = useSelectedLayoutSegment();
+export function ClientTabs({
+  clientId,
+  segment,
+  swiped,
+}: {
+  clientId: string;
+  /** The open tab (null: Overview, 'settings': none). */
+  segment: string | null;
+  /** How far the coach swiped the placeholder strip while the page was loading (the shell's skeleton), if at all. */
+  swiped?: () => number;
+}) {
   const { ref, more } = useScrollHints<HTMLElement>();
   // The current tab is always in view, also when it is Documents on a phone.
   const shownFor = useRef<string | null | undefined>(undefined);
@@ -76,11 +84,15 @@ export function ClientTabs({ clientId }: { clientId: string }) {
     shownFor.current = segment;
     // The server draws the strip at its start; scrolled already when the page comes to life means the coach swiped it
     // while the scripts were still loading (a slow phone). Their swipe wins over snapping back to the current tab.
+    if (loaded) {
+      const before = swiped?.() ?? 0;
+      if (before > 0) strip.scrollLeft = before;
+    }
     if (loaded && strip.scrollLeft > 0) return;
     const left = tab.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft;
     if (left < strip.scrollLeft) strip.scrollLeft = Math.max(0, left - 48);
     else if (left + tab.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = left + tab.offsetWidth - strip.clientWidth + 48;
-  }, [ref, segment]);
+  }, [ref, segment, swiped]);
   // Opening a tab at a #heading (Overview's "See bests and stickers"): scroll it into view once the tab is on screen,
   // so its scroll margin keeps it below the bar stuck at the top on a phone (Mobile Safari's own jump can land under it).
   useEffect(() => {
@@ -95,7 +107,7 @@ export function ClientTabs({ clientId }: { clientId: string }) {
   };
   return (
     <div className={styles.tabsWrap}>
-      <nav ref={ref} aria-label="Client sections" className={styles.tabs}>
+      <nav ref={ref} aria-label="Client sections" className={styles.tabs} data-tabs-strip="">
         <ul className={styles.tabList}>
           {CLIENT_TABS.map((t) => {
             const current = t.segment === segment;
@@ -104,6 +116,10 @@ export function ClientTabs({ clientId }: { clientId: string }) {
                 <Link
                   href={`/clients/${clientId}${t.path}`}
                   replace
+                  // The client page's shell opens it in place (client-shell.tsx), also without a new history entry, so
+                  // there is nothing to fetch ahead (a prefetch would only load the same prebuilt page from the server).
+                  prefetch={false}
+                  data-shell-replace=""
                   aria-current={current ? 'page' : undefined}
                   data-short={'short' in t ? t.short : undefined}
                   className={cx(styles.tab, current && styles.tabCurrent)}

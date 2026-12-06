@@ -352,7 +352,9 @@ export async function recordSignIn(userId: string, method: SignInMethod): Promis
 
 // ---- Vouching for a session (database-level two-step, 20261121010000_coach_db_enforcement.sql) ----
 
-export type SecureVia = 'passkey' | 'totp' | 'verified' | 'trusted_device' | 'setup';
+// The `via` values live in facts.ts (shared with the Worker's /api/vouch).
+export type { SecureVia } from './facts';
+import type { SecureVia } from './facts';
 
 /**
  * Tells the database this Supabase session passed the coach-site rule, so its token may reach the coach's workspace

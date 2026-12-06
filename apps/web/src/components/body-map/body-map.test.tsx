@@ -44,6 +44,26 @@ describe('BodyMap', () => {
     expect(parseRegionKey('spleen.L')).toBeNull();
   });
 
+  it('labels titled pins: a hover title on each, and the words in the picture’s name', () => {
+    const pins = [
+      { key: 'a', label: '1', x: 121, y: 293, title: '1. Left knee · Pain' },
+      { key: 'b', label: '2', x: 60, y: 110, title: '2. Right shoulder · Pain' },
+    ];
+    const html = renderToStaticMarkup(<BodyMap view="front" label="Front of body" pins={pins} />);
+    expect(html).toContain('aria-label="Front of body: 1. Left knee · Pain, 2. Right shoulder · Pain"');
+    expect(html).toContain('<title>1. Left knee · Pain</title>');
+    // Untitled pins (the assessment's findings maps) keep the plain name.
+    expect(renderToStaticMarkup(<BodyMap view="front" label="Front of body" pins={[{ key: 'a', label: '1', x: 1, y: 1 }]} />)).toContain('aria-label="Front of body"');
+  });
+
+  it('describes a tap-mode map’s button with its flags', () => {
+    const pins = [{ key: 'a', label: '1', x: 121, y: 293, title: '1. Left knee · Pain' }];
+    const html = renderToStaticMarkup(<BodyMap view="front" label="Flag a body part on the front" pins={pins} describedBy="note" onTap={() => {}} />);
+    const id = /<span id="([^"]+)"[^>]*>Flags here: 1\. Left knee · Pain\.<\/span>/.exec(html)?.[1];
+    expect(id).toBeTruthy();
+    expect(html).toContain(`aria-describedby="note ${id}"`);
+  });
+
   it('labels the sides from the client’s point of view', () => {
     expect(renderToStaticMarkup(<BodyMap view="front" label="Front" />)).toMatch(/<text x="20" y="412">R<\/text><text x="170" y="412">L<\/text>/);
     expect(renderToStaticMarkup(<BodyMap view="back" label="Back" />)).toMatch(/<text x="20" y="412">L<\/text><text x="170" y="412">R<\/text>/);

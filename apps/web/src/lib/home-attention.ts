@@ -50,8 +50,9 @@ export type FlagChangeToSee = {
 export type AttentionEntry = { clientId: string; reasons: HomeReason[] };
 
 /** The filter chips. "Nothing planned" and "quiet" only show under All. */
-export type AttentionFilter = 'all' | 'assessments' | 'missed' | 'plan' | 'scan';
-export const FILTER_LABEL: Record<AttentionFilter, string> = { all: 'All', assessments: 'Assessments', missed: 'Missed', plan: 'Plan ending', scan: 'Scan due' };
+// 'forms' (forms returned to review) is a chip on the redesigned Home only (lib/home-v2); today's Home doesn't list it.
+export type AttentionFilter = 'all' | 'assessments' | 'missed' | 'plan' | 'scan' | 'forms';
+export const FILTER_LABEL: Record<AttentionFilter, string> = { all: 'All', assessments: 'Assessments', missed: 'Missed', plan: 'Plan ending', scan: 'Scan due', forms: 'Forms' };
 
 export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> | null {
   switch (kind) {
@@ -66,9 +67,10 @@ export function filterOf(kind: HomeReasonKind): Exclude<AttentionFilter, 'all'> 
     case 'retest_due':
     case 'in_person_unlinked':
       return 'assessments';
+    case 'form_submitted':
+      return 'forms';
     case 'nothing_planned':
     case 'quiet':
-    case 'form_submitted':
     case 'flag_changed':
       return null;
   }
@@ -124,7 +126,7 @@ export function attentionEntries(
 
 /** How many clients each chip lists. A client counts under every chip one of their reasons belongs to. */
 export function attentionCounts(entries: readonly AttentionEntry[]): Record<AttentionFilter, number> {
-  const counts: Record<AttentionFilter, number> = { all: entries.length, assessments: 0, missed: 0, plan: 0, scan: 0 };
+  const counts: Record<AttentionFilter, number> = { all: entries.length, assessments: 0, missed: 0, plan: 0, scan: 0, forms: 0 };
   for (const e of entries) {
     const filters = new Set(e.reasons.map((r) => filterOf(r.kind)));
     for (const f of filters) if (f) counts[f] += 1;

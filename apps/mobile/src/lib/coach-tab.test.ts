@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message, OutboxItem } from '@caltracker/shared';
-import { QUICK_REPLIES, buildChatRows, coachFirstName, coachSinceLabel, goalCountdown, showQuickReplies, type WorkoutComment } from './coach-tab';
+import { buildChatRows, coachFirstName, coachSinceLabel, goalCountdown, type WorkoutComment } from './coach-tab';
 
 const TZ = 'Europe/London';
 const NOW = '2026-11-09T12:00:00.000Z';
@@ -56,10 +56,6 @@ describe('goalCountdown', () => {
   it('is null for a goal without a date', () => expect(goalCountdown(null, '2026-11-09')).toBeNull());
 });
 
-describe('QUICK_REPLIES', () => {
-  it('are the three approved replies', () => expect(QUICK_REPLIES).toEqual(['Done for today', 'Can we swap a day?', 'Something hurts']));
-});
-
 describe('buildChatRows', () => {
   it('puts day labels before each day, newest row first (for the inverted list)', () => {
     const rows = buildChatRows({
@@ -102,15 +98,4 @@ describe('buildChatRows', () => {
 
   it('is empty with nothing to show', () =>
     expect(buildChatRows({ items: [], comments: [], hasMore: false, now: NOW, timeZone: TZ })).toEqual([]));
-});
-
-describe('showQuickReplies', () => {
-  it('shows with no messages and after a coach message', () => {
-    expect(showQuickReplies([], 'me')).toBe(true);
-    expect(showQuickReplies([msg('a', NOW, 'me'), msg('b', NOW)], 'me')).toBe(true);
-  });
-  it('hides once the client has replied, or while a reply is sending', () => {
-    expect(showQuickReplies([msg('a', NOW), msg('b', NOW, 'me')], 'me')).toBe(false);
-    expect(showQuickReplies([msg('a', NOW), pending('p', NOW)], 'me')).toBe(false);
-  });
 });

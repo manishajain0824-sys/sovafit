@@ -7,7 +7,10 @@ import { recoveryCodesLeft } from '@/lib/coach-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadShareUsage } from '@/lib/privacy-prefs';
 import { cookies } from 'next/headers';
-import { THEME_COOKIE, appearanceFromCookie } from '@/lib/theme';
+import { parseAppearance } from '@caltracker/design-tokens';
+import { isInternalEmail, parseInternalEmails } from '@caltracker/shared';
+import { LIGHT_REFRESH_EVERYONE, lightRefreshOn } from '@/lib/light-refresh';
+import { THEME_COOKIE, defaultAppearance } from '@/lib/theme';
 import { AppearanceCard } from './appearance-card';
 import { AvatarPicker } from './avatar-picker';
 import { PasswordForm } from './password-form';
@@ -16,6 +19,7 @@ import { SecurityCard, type SecurityCardData } from './security-card';
 import { ProfileForm } from './profile-form';
 import { SignOut } from './sign-out';
 import styles from './profile.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata = { title: 'Profile' };
 
@@ -54,11 +58,14 @@ export default async function ProfilePage() {
     createServerSupabase().then((s) => loadShareUsage(s, coach.userId)),
   ]);
   const fullName = `${coach.firstName} ${coach.lastName}`.trim() || coach.email;
-  const appearance = appearanceFromCookie((await cookies()).get(THEME_COOKIE)?.value);
+  // The default appearance follows the light refresh's switch (lib/light-refresh.ts): Match my device while it is on.
+  const refresh = lightRefreshOn({ everyone: LIGHT_REFRESH_EVERYONE, internal: isInternalEmail(coach.email, parseInternalEmails(process.env.ANALYTICS_INTERNAL_EMAILS)) });
+  const fallback = defaultAppearance(refresh);
+  const appearance = parseAppearance((await cookies()).get(THEME_COOKIE)?.value, fallback);
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Profile" subtitle="Your clients see your photo, name, business and bio in the app." />
+      <PageHeader title="Profile" action={<NotificationBell placement="phone" />} subtitle="Your clients see your photo, name, business and bio in the app." />
 
       <Card className={styles.card}>
         <h2 className={styles.sectionHeading}>Photo</h2>
@@ -68,7 +75,7 @@ export default async function ProfilePage() {
         />
       </Card>
 
-      <AppearanceCard initial={appearance} />
+      <AppearanceCard initial={appearance} fallback={fallback} />
 
       <Card className={styles.card}>
         <h2 className={styles.sectionHeading}>Your details</h2>
@@ -80,6 +87,7 @@ export default async function ProfilePage() {
             businessName: coach.workspaceName,
             bio: coach.bio,
             units: coach.units,
+            distanceUnit: coach.distanceUnit,
           }}
         />
       </Card>

@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
   IsoDateSchema,
   MACRO_KEYS,
@@ -29,7 +30,7 @@ import { photoUri } from '@/lib/outbox-files';
 import { photoFromParams, pickMealPhoto, type PickedMealPhoto } from '@/lib/pick-meal-photo';
 import { draftFromParams } from '@/lib/meal-prefill';
 import { useFood } from '@/lib/use-food';
-import { palette, pressedOpacity, radius, white } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, radius, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
@@ -49,7 +50,7 @@ const toText = (n: number | null) => (n === null ? '' : String(n));
  * typing; when editing, ⋯ holds Delete meal. Saving queues the meal on the phone and closes at once.
  */
 export default function MealScreen() {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const router = useRouter();
   const food = useFood();
   const params = useLocalSearchParams<Record<string, string>>();
@@ -224,7 +225,7 @@ export default function MealScreen() {
             ph-label="log_meal_save"
             style={({ pressed }) => [styles.save, (pressed || busy) && { opacity: pressedOpacity }]}
           >
-            <Text style={[font(800, 17), styles.onPrimary]}>{busy ? 'Saving…' : 'Save meal'}</Text>
+            <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>{busy ? 'Saving…' : 'Save meal'}</Text>
           </Pressable>
         </View>
       }
@@ -245,7 +246,7 @@ export default function MealScreen() {
     >
       <MenuSheet
         title={menuOpen ? '' : null}
-        items={[{ label: 'Delete meal', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
+        items={[{ label: 'Delete meal', icon: 'bin', testID: 'meal-delete', destructive: true, onPress: confirmDelete }]}
         onClose={() => setMenuOpen(false)}
       />
 
@@ -303,7 +304,7 @@ export default function MealScreen() {
                   setMacroText((t) => ({ ...t, [k]: v }));
                   if (problems.length > 0) setProblems([]);
                 }}
-                keyboardType="decimal-pad"
+                {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
                 placeholder="—"
                 wrapStyle={styles.flex}
                 style={[font(800, 18), styles.number]}
@@ -350,7 +351,7 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 6 },
   // Flat fields: one grey box with a visible edge, no box around it.
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 14 },
+  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photoSlot: {
     width: 72,

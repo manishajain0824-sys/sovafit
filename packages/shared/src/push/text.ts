@@ -38,6 +38,7 @@ export function pushText(group: OutboxGroup): PushText {
       const who = group.firstActorName || 'Someone';
       const others = Math.max(group.actorIds.length - 1, 0);
       const subject = others === 0 ? who : `${who} and ${others} ${others === 1 ? 'other' : 'others'}`;
+      if (group.data.activity === 'reply') return { title: 'Community', body: `${subject} replied to your comment.` };
       const verb = group.data.activity === 'comment' ? 'commented on' : 'reacted to';
       return { title: 'Community', body: `${subject} ${verb} your post.` };
     }

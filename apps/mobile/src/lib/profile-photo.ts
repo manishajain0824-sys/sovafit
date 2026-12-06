@@ -6,6 +6,8 @@ import { SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { encode, render } from './compress-photo';
 import { optimistically, profilePhotoPaths, profilePhotoSizes, staleProfilePhotoPaths, allProfilePhotoPaths } from './profile-photo-logic';
+import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
 const BUCKET = 'avatars';
@@ -71,7 +73,8 @@ async function shrink(source: { uri: string; width: number; height: number }) {
     const full = await encode(source.uri, sizes.full, 0.82);
     const thumb = await render(source.uri, sizes.thumb, full.ext === 'webp' ? SaveFormat.WEBP : SaveFormat.JPEG, 0.7);
     return { fullUri: full.uri, thumbUri: thumb.uri, ext: full.ext };
-  } catch {
+  } catch (e) {
+    reportError('photo', e, { step: 'prepare' });
     throw new ProfilePhotoError('Couldn’t prepare that photo. Please try another.');
   }
 }
@@ -79,7 +82,10 @@ async function shrink(source: { uri: string; width: number; height: number }) {
 async function upload(path: string, uri: string, contentType: string) {
   const body = await (await fetch(uri)).arrayBuffer();
   const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType, upsert: true, cacheControl: '3600' });
-  if (error) throw new ProfilePhotoError('Couldn’t upload your photo. Please try again.');
+  if (error) {
+    if (!isNetworkFailure(error)) reportError('photo', error, { step: 'upload' });
+    throw new ProfilePhotoError('Couldn’t upload your photo. Please try again.');
+  }
 }
 
 /**

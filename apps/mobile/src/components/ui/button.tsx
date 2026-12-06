@@ -2,7 +2,8 @@ import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
-import { palette } from '@/theme/theme';
+import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
+import { onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -13,7 +14,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'finish';
  */
 function cachedSetting(
   read: () => Promise<boolean>,
-  event: 'reduceMotionChanged' | 'screenReaderChanged',
+  event: 'reduceMotionChanged' | 'screenReaderChanged' | 'reduceTransparencyChanged',
 ): () => boolean | null {
   let cache: boolean | null = null;
   return function useSetting() {
@@ -37,6 +38,8 @@ function cachedSetting(
 
 /** The iOS/Android "Reduce Motion" setting; null until first read. */
 export const useReduceMotionSetting = cachedSetting(() => AccessibilityInfo.isReduceMotionEnabled(), 'reduceMotionChanged');
+/** The iOS "Reduce Transparency" setting (photos behind cards give way to the plain card); null until first read. */
+export const useReduceTransparencySetting = cachedSetting(() => AccessibilityInfo.isReduceTransparencyEnabled(), 'reduceTransparencyChanged');
 /** Whether VoiceOver/TalkBack is on; null until first read. */
 export const useScreenReaderSetting = cachedSetting(() => AccessibilityInfo.isScreenReaderEnabled(), 'screenReaderChanged');
 
@@ -64,19 +67,32 @@ type ButtonProps = {
   size?: 'regular' | 'logging';
   /** A small decorative icon after the label (e.g. open-in-new); the label carries the meaning. */
   icon?: ReactNode;
+  /**
+   * Over a workout photo (card-photo.tsx): a secondary button gets the see-through dark fill and a light label in both
+   * themes, so it reads over the photo; primary buttons are solid and stay as they are.
+   */
+  onPhoto?: boolean;
 };
 
 /**
  * Chunky button. Primary and finish sit on a 4 pt coloured base and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon }: ButtonProps) {
-  const { text, logText, device, radius } = useTheme();
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false }: ButtonProps) {
+  const { text, logText, device, radius, lift, bigLabel, darkRefresh, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
-  const fontSize = label.fontSize;
+  // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
+  const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
+  const photoPill = onPhoto && variant === 'secondary';
+  // Disabled (every variant, every theme): the muted fill, the secondary-text label and a 1 px strong-border outline,
+  // no shadow, no press (disabledButtonColors; ratios in disabled-button.test.ts). A pill on a photo keeps its own
+  // look and fades.
+  const muted = off && !photoPill;
+  const offColors = disabledButtonColors(colors);
+  const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
 
   return (
     <Pressable
@@ -85,7 +101,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
       disabled={off}
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy }}
-      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && styles.disabled]}
+      style={[styles.wrap, { paddingBottom: face.base ? buttonBase : 0 }, off && !muted && styles.disabled]}
     >
       {({ pressed }) => (
         <>
@@ -100,17 +116,22 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
                 backgroundColor: face.fill,
                 borderRadius: radius.pill,
               },
-              variant === 'secondary' && styles.secondary,
+              // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
+              variant === 'secondary' && !photoPill && !muted && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
+              photoPill && styles.photoPill,
+              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is muted (above).
+              darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
+              muted && { backgroundColor: offColors.fill, borderWidth: DISABLED_OUTLINE_WIDTH, borderColor: offColors.outline },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
             {icon ? (
               <View style={styles.withIcon}>
-                <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+                <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
                 {icon}
               </View>
             ) : (
-              <Text style={[label, { color: face.label, fontSize }, styles.centre]}>{title}</Text>
+              <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
             )}
           </View>
         </>
@@ -156,6 +177,9 @@ const styles = StyleSheet.create({
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
+  whitePill: { backgroundColor: pillFill },
+  photoPill: { backgroundColor: photoColors.pillFill, borderWidth: 1, borderColor: photoColors.pillEdge },
+  pressedFill: { backgroundColor: primaryPressed },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

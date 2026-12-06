@@ -14,9 +14,11 @@ import {
   tidyTempo,
   showsClientPicks,
   weightIsEach,
+  type UnitsLike,
 } from '@caltracker/shared';
-import { supersetExerciseMark } from '@caltracker/shared';
-import type { ExerciseOptionsPatch, Measurement, Units, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
+import { isCardio, supersetExerciseMark } from '@caltracker/shared';
+import type { TrackingType } from '@caltracker/shared';
+import type { ExerciseOptionsPatch, Measurement, WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon, type IconName } from './icons';
@@ -100,7 +102,7 @@ type Props = {
   badge: string;
   /** The workout's sections, to offer "Move to section…" (omitted or empty: no menu). */
   sections: ReadonlyArray<{ id: string; name: string }>;
-  units: Units;
+  units: UnitsLike;
   /** Inline errors keyed by `block:<id>`, `exercise:<id>`, `tempo:<exercise id>` and `set:<id>`. */
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
@@ -373,7 +375,7 @@ export function BlockEditor({
                 onOnlyThis={() => actions.onAddSet(ex.id)}
               />
             ) : (
-              <AddSetButton label={`Add a set to ${ex.exerciseName}`} onClick={() => actions.onAddSet(ex.id)} />
+              <AddSetButton label={`Add a set to ${ex.exerciseName}`} trackingType={ex.trackingType} onClick={() => actions.onAddSet(ex.id)} />
             )}
             <ExerciseNote exercise={ex} id={k === 0 ? noteId : undefined} onChange={(note) => actions.onExerciseNote(ex.id, note)} />
           </div>
@@ -404,7 +406,7 @@ export function BlockEditor({
 type ExerciseProps = {
   block: WorkoutBlockDoc;
   ei: number;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: BlockActions;
   restOff: ReadonlySet<string>;
@@ -432,6 +434,7 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
         compact={stacked}
         weightEach={weightIsEach(ex.equipment)}
+        perSide={ex.perSide}
         autoFill
       />
     </>
@@ -499,11 +502,22 @@ function SubstituteButton({ exercise, onAdd }: { exercise: WorkoutExerciseDoc; o
   );
 }
 
-/** "+ Set (copies last set)", shared with the substitute editor. */
-export function AddSetButton({ label, onClick }: { label: string; onClick: () => void }) {
+/**
+ * "+ Set (copies last set)", shared with the substitute editor. A cardio exercise is one session, so its button adds
+ * an interval instead: "+ Interval (copies last)".
+ */
+export function AddSetButton({ label, onClick, trackingType }: { label: string; onClick: () => void; trackingType?: TrackingType }) {
+  const cardio = isCardio(trackingType);
   return (
-    <button type="button" className={styles.addSet} aria-label={label} title="Adds a copy of the last set" onClick={onClick} data-ph-capture-attribute-label="workout_add_set">
-      + Set <span className={styles.addSetHint}>(copies last set)</span>
+    <button
+      type="button"
+      className={styles.addSet}
+      aria-label={cardio ? label.replace(/^Add a set/, 'Add an interval') : label}
+      title={cardio ? 'Adds a copy of the last interval' : 'Adds a copy of the last set'}
+      onClick={onClick}
+      data-ph-capture-attribute-label="workout_add_set"
+    >
+      {cardio ? '+ Interval' : '+ Set'} <span className={styles.addSetHint}>(copies last {cardio ? 'interval' : 'set'})</span>
     </button>
   );
 }

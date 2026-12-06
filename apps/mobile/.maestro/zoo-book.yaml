@@ -63,9 +63,8 @@ env:
     id: 'sticker-(?!art).*'
     text: '.+, 1 collected'
 - assertVisible:
-    id: sheet-fact
-    text: '.+'
-- assertVisible: 'First earned.*'
+    id: sheet-card
+    text: '.+From my Zoo book .+First earned .+'
 - tapOn:
     id: sheet-close
 - assertNotVisible:

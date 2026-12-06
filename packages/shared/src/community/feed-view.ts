@@ -46,9 +46,9 @@ export function viewAllCommentsLabel(count: number): string | null {
   return count === 1 ? 'View 1 comment' : `View all ${count} comments`;
 }
 
-/** "Luca Banks Coaching · 18 members", leaving out whatever isn't known. */
-export function communitySubtitle(workspaceName: string | null, memberCount: number | null): string {
-  return [workspaceName?.trim() || null, memberCount === null ? null : plural(memberCount, 'member', 'members')].filter(Boolean).join(' · ');
+/** "Luca Banks Coaching" under the Community title; the member count isn't shown to clients. Empty when unknown. */
+export function communitySubtitle(workspaceName: string | null): string {
+  return workspaceName?.trim() ?? '';
 }
 
 /** "Pinned by Luca", or just "Pinned" when who pinned it isn't known. */

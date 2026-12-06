@@ -1,6 +1,6 @@
 import { trackedCount } from '../coach-home/client-overview';
 import type { HomeWorkout } from '../coach-home/home';
-import { workoutStatus } from '../coach-home/home';
+import { isDealtWith } from '../coach-home/home';
 import { addDays, monthGrid, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import { formatShortDate } from '../body/series';
@@ -42,7 +42,7 @@ export function consistencyWeeks(
     const sunday = addDays(monday, 6);
     const inWeek = workouts.filter((w) => w.scheduledOn >= monday && w.scheduledOn <= sunday);
     const planned = inWeek.length;
-    const done = inWeek.filter((w) => workoutStatus(w).kind === 'done').length;
+    const done = inWeek.filter(isDealtWith).length;
     const extra = addedDays.filter((d) => d >= monday && d <= sunday).length;
     const state: WeekState =
       planned === 0 ? (extra > 0 ? 'all' : 'rest') : done >= planned ? 'all' : done + extra > 0 ? 'some' : 'none';

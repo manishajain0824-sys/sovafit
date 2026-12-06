@@ -6,6 +6,7 @@ import { TEMPLATE_NAME_MAX, TEMPLATE_TESTS_MAX, smartFilter, templateNameProblem
 import { AdaptiveDialog, Button, ErrorText, ListRow, PageHeader, RowList, SearchBox, SearchEmpty, TextField, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { failureCode } from '@/lib/action-errors';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { useMediaQuery } from '@/lib/use-media-query';
 import type { AssessmentTemplate, LibraryTest } from '../../../clients/[clientId]/assessments/load';
 import { TestIcon } from '../../../clients/[clientId]/assessments/parts';
@@ -74,9 +75,13 @@ export function TemplatesView({
       <PageHeader
         title="Assessments"
         action={
-          <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => setSelected('new')} aria-label="New template" phSafe>
-            {phone ? '+ New' : '+ New template'}
-          </Button>
+          <>
+            {/* iPhone and iPad: the bell, as on every Assessments tab (desktop has it in the menu). */}
+            <NotificationBell placement="phone" />
+            <Button variant="create" size={phone ? 'compact' : 'regular'} onClick={() => setSelected('new')} aria-label="New template" phSafe>
+              {phone ? '+ New' : '+ New template'}
+            </Button>
+          </>
         }
       />
       {tabs}

@@ -2,8 +2,8 @@
 .skipLink {
   position: fixed;
   z-index: 100;
-  top: var(--ct-space-2);
-  left: var(--ct-space-2);
+  top: calc(var(--ct-space-2) + env(safe-area-inset-top));
+  left: calc(var(--ct-space-2) + env(safe-area-inset-left));
   display: inline-flex;
   align-items: center;
   min-height: var(--ct-tap-min);
@@ -13,14 +13,19 @@
   color: var(--ct-on-selected);
   font-weight: var(--ct-weight-button);
   text-decoration: none;
-  transform: translateY(calc(-100% - var(--ct-space-4)));
+  /* Hidden above the window until focused: past the status bar's inset too, or its foot shows under the clock. */
+  transform: translateY(calc(-100% - var(--ct-space-4) - env(safe-area-inset-top)));
 }
 .skipLink:focus-visible, .skipLink:focus { transform: none; }
 .content:focus { outline: none; }
 
+/* Safe areas: the root layout opts into viewport-fit=cover, so env(safe-area-inset-*) reports what the status bar,
+   the notch and the home indicator cover (a home-screen web app on iPad or iPhone draws under its status bar). Every
+   inset is 0 in a desktop browser and in Safari's own window, so there the layout is exactly as without them. The
+   sidebar column grows by the left inset (a phone on its side, notch on the left) and pads its own content past it. */
 .shell {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: calc(232px + env(safe-area-inset-left)) minmax(0, 1fr);
   min-height: 100dvh;
 }
 
@@ -31,15 +36,24 @@
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-4);
-  padding: var(--ct-space-4-5) var(--ct-space-3-5);
-  background: var(--ct-bg);
-  border-right: 1px solid var(--ct-divider);
+  /* The logo starts clear of the status bar: its usual gap when there is none (inset 0: exactly as before), and that gap
+     plus 8 px more under the bar when there is one, so it is never under the bar's blur. */
+  --coach-sidebar-top: var(--ct-space-4-5);
+  padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-3-5)
+    calc(var(--ct-space-4-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-3-5) + env(safe-area-inset-left));
+  /* Dark refresh (lib/dark-refresh.ts): its own surface and a fine edge line. */
+  background: var(--ctx-sidebar, var(--ct-bg));
+  border-right: 1px solid var(--ctx-sidebar-edge, var(--ct-divider));
   overflow-y: auto;
   /* Above the page, so nothing in main (a sticky save bar, a toast) draws over the menu. */
   z-index: 15;
 }
 
-.brand { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
+.brand { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
+/* Desktop: the notification bell sits at the brand's top right, beside the logo (notifications/bell.module.css). */
+@media (min-width: 1200px) {
+  .brand { padding-right: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+}
 .logoMark { display: none; }
 .workspace {
   margin: 0;
@@ -77,9 +91,11 @@
 .navItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .navItem svg { flex: none; }
 /* The page you are on (TH8): raised fill, text colour, a copper icon and a thin brand bar at the menu's left edge. */
+/* Light refresh (lib/light-refresh.ts): a white chip with a soft lift, a bright-orange icon, a burnt-orange bar. */
+/* Dark refresh (lib/dark-refresh.ts): a copper-tinted chip, a copper icon, a light-copper label, no bar. */
 .navItemCurrent,
-.navItemCurrent:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); }
-.navItemCurrent svg { color: var(--ct-copper-text); }
+.navItemCurrent:hover { background: var(--ctx-nav-current, var(--ct-fill)); box-shadow: var(--ctx-nav-current-shadow, none); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); }
+.navItemCurrent svg { color: var(--ctx-nav-icon, var(--ct-copper-text)); }
 .navItemCurrent::before {
   content: '';
   position: absolute;
@@ -88,7 +104,7 @@
   bottom: 10px;
   width: 3px;
   border-radius: 2px;
-  background: var(--ct-brand);
+  background: var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand)));
 }
 
 /* iPad rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
@@ -143,16 +159,25 @@
   --coach-content-top: 28px;
   --coach-content-x: var(--ct-space-10);
   min-width: 0;
-  padding: var(--coach-content-top) var(--coach-content-x) var(--ct-space-12);
+  /* Plus the safe areas (0 outside a home-screen app): the page starts below the status bar and clear of a notch on the
+     right. The left one belongs to the sidebar column, except on a phone (no sidebar, below). */
+  padding: calc(var(--coach-content-top) + env(safe-area-inset-top)) calc(var(--coach-content-x) + env(safe-area-inset-right))
+    var(--ct-space-12) var(--coach-content-x);
 }
 
 /* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes a 76 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
 @media (max-width: 1199.98px) {
-  .shell { grid-template-columns: 76px minmax(0, 1fr); }
-  .sidebar { padding: var(--ct-space-3-5) var(--ct-space-1); align-items: center; gap: var(--ct-space-3); }
-  .brand { padding: 0; align-items: center; }
+  .shell { grid-template-columns: calc(76px + env(safe-area-inset-left)) minmax(0, 1fr); }
+  .sidebar {
+    --coach-sidebar-top: var(--ct-space-3-5);
+    padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-1)
+      calc(var(--ct-space-3-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-1) + env(safe-area-inset-left));
+    align-items: center;
+    gap: var(--ct-space-3);
+  }
+  .brand { padding: 0; align-items: center; gap: var(--ct-space-3); }
   .logoFull, .workspace { display: none; }
   .logoMark { display: inline-flex; font-size: 22px; }
   .nav, .bottom { width: 100%; }
@@ -168,7 +193,7 @@
     font-weight: var(--ct-weight-section-heading);
     text-align: center;
   }
-  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ct-bg); }
+  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ctx-sidebar, var(--ct-bg)); }
   /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
   .navItemCurrent::before { display: none; }
   .legal { flex-direction: column; align-items: center; padding: 0; }
@@ -184,7 +209,10 @@
    groups. The rail stays 76 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
    Safari (1180 x 746) with a clear gap before Help. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
-  .sidebar { padding-left: 0; padding-right: 0; }
+  .sidebar { --coach-sidebar-top: var(--ct-space-2); padding-left: env(safe-area-inset-left); padding-right: 0; }
+  /* The owl at the top, centred, at the rail's own size (22 px, above). The notification bell is in each page's header on
+     iPad; a page without one gets the rail's, on its own row under the owl, never beside it (notifications/bell.tsx). */
+  .brand { flex-direction: column; align-items: center; gap: var(--ct-space-2); }
   .navItem { width: calc(100% - var(--ct-space-1)); min-height: 0; height: 52px; padding: 0; }
   /* On the icon's top-right corner (as on the phone tab bar), not the item's, so even "99+" stays inside the item. */
   .navBadge { top: 1px; left: calc(50% + 4px); right: auto; }
@@ -206,6 +234,7 @@
    "Option B"). The sheet is the sidebar itself, restyled; CoachSidebar opens it. The bar stays put while scrolling. */
 @media (max-width: 599.98px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
+  .content { padding-left: calc(var(--coach-content-x) + env(safe-area-inset-left)); }
   /* The tab bar's height. The page keeps that much room (and a little more) under its last thing, so the bar never
      covers it. Toasts and bottom bars lift by --coach-menu-room (calendar and program toasts use it). */
   .shell { --coach-menu-room: calc(64px + env(safe-area-inset-bottom)); }
@@ -221,9 +250,11 @@
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--coach-menu-room);
-    padding: 0 var(--ct-space-1) calc(var(--ct-space-1) + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--ct-divider);
-    background: var(--ct-bg);
+    padding: 0 calc(var(--ct-space-1) + env(safe-area-inset-right)) calc(var(--ct-space-1) + env(safe-area-inset-bottom))
+      calc(var(--ct-space-1) + env(safe-area-inset-left));
+    border-top: 1px solid var(--ctx-tab-bar-edge, var(--ct-divider));
+    background: var(--ctx-tab-bar, var(--ct-bg));
+    box-shadow: var(--ctx-tab-bar-shadow, none);
   }
   .tab {
     position: relative;
@@ -247,6 +278,7 @@
   .tabIcon svg { width: 24px; height: 24px; }
   /* The tab you are on (TH8): copper text and icon, a thin brand bar along the top edge. */
   .tabOn { color: var(--ct-copper-text); }
+  .tabOn .tabIcon { color: var(--ctx-nav-icon, inherit); }
   .tabOn::before {
     content: '';
     position: absolute;
@@ -269,7 +301,7 @@
     border-radius: var(--ct-radius-pill);
     background: var(--ct-primary);
     color: var(--ct-on-primary);
-    box-shadow: 0 0 0 2px var(--ct-bg);
+    box-shadow: 0 0 0 2px var(--ctx-tab-bar, var(--ct-bg));
     font-size: 13px;
     font-weight: var(--ct-weight-button);
     line-height: 20px;
@@ -303,7 +335,7 @@
     height: auto;
     max-height: calc(100dvh - 40px - var(--coach-menu-room));
     gap: var(--ct-space-2-5);
-    padding: var(--ct-space-3-5) var(--ct-space-4) 18px;
+    padding: var(--ct-space-3-5) calc(var(--ct-space-4) + env(safe-area-inset-right)) 18px calc(var(--ct-space-4) + env(safe-area-inset-left));
     border-right: 0;
     border-radius: 26px 26px 0 0;
     background: var(--ct-bg);
@@ -348,7 +380,7 @@
   /* A finger leaves a "hover" behind where it tapped More; only a mouse gets the hover tint. */
   @media (hover: none) { .navItem:hover { background: var(--ct-card); } }
   .navItemCurrent,
-  .navItemCurrent:hover { background: var(--ct-fill); color: var(--ct-text); }
+  .navItemCurrent:hover { background: var(--ct-fill); box-shadow: none; color: var(--ct-text); }
   .navLabel {
     position: static;
     width: auto;

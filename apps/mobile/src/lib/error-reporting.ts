@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
+import { Platform } from 'react-native';
 import * as Updates from 'expo-updates';
 import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, type ClientErrorWhere } from '@caltracker/shared';
 import { captureErrorEvent, currentScreen, flushAnalytics, usageSharingOff } from './analytics/client';
@@ -14,13 +16,58 @@ import { otaProps } from './ota-updates';
 
 type AppWhere = Extract<ClientErrorWhere, `app:${string}`>;
 
+/** Where a caught failure happened (a critical path that used to end in console.warn or a silent catch). */
+export type ErrorArea = 'push' | 'health' | 'sync' | 'photo' | 'auth' | 'live-activity' | 'ota' | 'other';
+
+/**
+ * PostHog free tier (posthog.com/pricing, checked 4 Dec 2026): 100,000 exceptions and 1,000,000 events a month.
+ * Area reports are capped far below that: the same failure once per app session, at most 5 a minute, and
+ * DAILY_CAP a day per install (kept across launches).
+ */
+export const DAILY_CAP = 20;
+export const DAILY_KEY = 'caltracker.errorReports.day';
+
 /** The same error at most once every 10 minutes, at most 10 errors a minute. */
 let limiter = new ErrorRateLimiter();
 
 /** For tests. */
 export function resetErrorReporting(): void {
   limiter = new ErrorRateLimiter();
+  areaLimiter = newAreaLimiter();
+  seenThisSession.clear();
+  daily = null;
+  loading = null;
   installed = false;
+}
+
+const newAreaLimiter = () => new ErrorRateLimiter({ sameEveryMs: Number.MAX_SAFE_INTEGER, maxPerWindow: 5, windowMs: 60_000 });
+let areaLimiter = newAreaLimiter();
+const seenThisSession = new Set<string>();
+let daily: { day: string; count: number } | null = null;
+let loading: Promise<{ day: string; count: number }> | null = null;
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** One shared load, so reports racing on first use all see the saved count. */
+function loadDaily(): Promise<{ day: string; count: number }> {
+  loading ??= (async () => {
+    try {
+      const raw = JSON.parse((await AsyncStorage.getItem(DAILY_KEY)) ?? 'null') as { day?: unknown; count?: unknown } | null;
+      return raw && typeof raw.day === 'string' && typeof raw.count === 'number' ? { day: raw.day, count: raw.count } : { day: today(), count: 0 };
+    } catch {
+      return { day: today(), count: 0 };
+    }
+  })();
+  return loading;
+}
+
+async function takeDailySlot(): Promise<boolean> {
+  daily ??= await loadDaily();
+  if (daily.day !== today()) daily = { day: today(), count: 0 };
+  if (daily.count >= DAILY_CAP) return false;
+  daily.count += 1;
+  void Promise.resolve(AsyncStorage.setItem(DAILY_KEY, JSON.stringify(daily))).catch(() => undefined);
+  return true;
 }
 
 /** Which app build and update the error came from. Missing values are left out. */
@@ -38,6 +85,7 @@ export function errorTags(): Record<string, string | null | undefined> {
   } catch {
     // ignore
   }
+  tags.ios_version = Platform.OS === 'ios' ? String(Platform.Version) : null;
   return tags;
 }
 
@@ -49,6 +97,38 @@ export function reportAppError(error: unknown, where: AppWhere): void {
     const props = buildClientErrorProps({ error, where, screen: currentScreen(), tags: errorTags() });
     if (!props || !limiter.allow(clientErrorKey(props), Date.now())) return;
     captureErrorEvent(props);
+  } catch {
+    // Error reporting must never cause an error.
+  }
+}
+
+/**
+ * Reports a failure caught on a critical path, next to its console.warn. Never throws, never blocks.
+ * - Opt-out: same switch as all analytics (nothing when "Share anonymous usage statistics" is off; held until the
+ *   answer is known).
+ * - Privacy: no error message text is ever sent: only the area, error class, code/status, a fixed kind from a table of known failures and a fingerprint
+ *   (hash of the error class and top in-app frame, or class + area + code; never of the message);
+ *   `extra` takes small facts only (e.g. { permission: 'denied' }), never workout, meal or message content.
+ * - Cost: the same failure once per app session, 5 a minute, DAILY_CAP a day per install.
+ */
+export function reportError(area: ErrorArea, error: unknown, extra?: Record<string, string | number | boolean | null | undefined>): void {
+  try {
+    if (usageSharingOff()) return;
+    const props = buildClientErrorProps({
+      error: error ?? new Error('unknown'),
+      where: `app:${area}`,
+      screen: currentScreen(),
+      tags: errorTags(),
+      extra,
+    });
+    if (!props) return;
+    const key = clientErrorKey(props);
+    if (seenThisSession.has(key)) return;
+    if (!areaLimiter.allow(key, Date.now())) return;
+    seenThisSession.add(key);
+    void takeDailySlot().then((ok) => {
+      if (ok) captureErrorEvent(props);
+    });
   } catch {
     // Error reporting must never cause an error.
   }

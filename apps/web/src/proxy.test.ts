@@ -55,6 +55,7 @@ describe('proxy matcher', () => {
   it('keeps the existing public files public', () => {
     expect(runsOn('/email/logo.png')).toBe(false);
     expect(runsOn('/site/floor.webp')).toBe(false);
+    expect(runsOn('/art/silk-copper.webp')).toBe(false);
   });
   it('serves the privacy policy and terms on every host without a session or redirect', async () => {
     for (const host of [COACH_HOST, LEGACY_SITE_HOST, 'sovafit.app']) {

@@ -67,3 +67,32 @@ describe('subscribeChanges', () => {
     expect(f.removed).toEqual([topics[0]]);
   });
 });
+
+describe('subscribeChanges onReady', () => {
+  it('runs on the first join, not only on rejoins', async () => {
+    let status: ((s: string) => void) | null = null;
+    const client = {
+      realtime: { setAuth: () => Promise.resolve() },
+      channel(topic: string) {
+        const api = {
+          topic,
+          on: () => api,
+          subscribe: (cb: (s: string) => void) => {
+            status = cb;
+            return api;
+          },
+        };
+        return api;
+      },
+      removeChannel: () => Promise.resolve('ok'),
+    };
+    const onReady = vi.fn();
+    subscribeChanges(client as never, 'inbox', specs, { onChange: vi.fn(), onReady });
+    await settle();
+    status!('SUBSCRIBED');
+    expect(onReady).toHaveBeenCalledTimes(1);
+    status!('CHANNEL_ERROR');
+    status!('SUBSCRIBED');
+    expect(onReady).toHaveBeenCalledTimes(2);
+  });
+});

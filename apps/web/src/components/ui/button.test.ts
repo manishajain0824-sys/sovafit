@@ -38,4 +38,16 @@ describe('Button (UI rules §4)', () => {
   it('compact size is its own class', () => {
     expect(html({ size: 'compact', children: 'x' })).toMatch(/class="[^"]*compact/);
   });
+
+  it('nativeDisabled (before the page script loads) sets the native attribute and the pre-load look', () => {
+    const out = html({ type: 'submit', disabled: true, nativeDisabled: true, children: 'Verify' });
+    expect(out).toMatch(/\sdisabled=""/);
+    expect(out).toContain('data-preload=""');
+    expect(out).toContain('aria-disabled="true"');
+  });
+
+  it('a plain disabled button never gets the pre-load look', () => {
+    const out = html({ disabled: true, children: 'Send' });
+    expect(out).not.toContain('data-preload');
+  });
 });

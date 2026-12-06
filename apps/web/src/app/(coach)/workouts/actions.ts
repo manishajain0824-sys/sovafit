@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { WorkoutDoc, duplicateWorkoutDoc } from '@caltracker/shared';
-import type { ExercisePrefs, Units } from '@caltracker/shared';
+import { WorkoutDoc, duplicateWorkoutDoc, type UnitsLike } from '@caltracker/shared';
+import type { ExercisePrefs } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -162,8 +162,8 @@ export async function libraryWorkoutUses(id: string): Promise<WorkoutUses> {
 }
 
 /** A library workout as last saved, with the coach's units, for the Workouts list's read-only Preview. */
-export async function previewWorkout(id: string): Promise<{ doc: WorkoutDoc; units: Units } | null> {
-  const { workspaceId, units } = await requireCoach();
+export async function previewWorkout(id: string): Promise<{ doc: WorkoutDoc; units: UnitsLike } | null> {
+  const { workspaceId, unitPrefs: units } = await requireCoach();
   if (!UUID.test(id)) return null;
   const supabase = await createServerSupabase();
   const loaded = await loadWorkoutDoc(supabase, id);

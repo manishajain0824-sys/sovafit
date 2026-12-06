@@ -11,6 +11,7 @@ import { loadCommunity } from './data';
 import { Members } from './members';
 import { PostCard } from './post-card';
 import styles from './community.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Community' };
 
@@ -35,7 +36,7 @@ export default async function CommunityPage() {
       <PageHeader
         title="Community"
         subtitle="A private space for you and your clients. Members only see each other’s name and photo."
-        action={<Members communityId={data.communityId} members={data.members} />}
+        action={<><NotificationBell placement="phone" /><Members communityId={data.communityId} members={data.members} /></>}
       />
       {/* Only when something needs looking at; /community/reports itself stays reachable. */}
       {data.openReports > 0 ? (

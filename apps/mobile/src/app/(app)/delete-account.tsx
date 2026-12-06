@@ -20,7 +20,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function DeleteAccountScreen() {
   const router = useRouter();
-  const { text, space } = useTheme();
+  const { text, space, caret } = useTheme();
   const coach = useCoachProfile();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -113,6 +113,7 @@ export default function DeleteAccountScreen() {
           Type {DELETE_WORD} to confirm
         </Text>
         <TextInput
+          selectionColor={caret}
           testID="delete-account-input"
           value={typed}
           onChangeText={(v) => {

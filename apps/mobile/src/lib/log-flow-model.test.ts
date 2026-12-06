@@ -5,6 +5,7 @@ import {
   completeSet,
   completeSetWith,
   addLogExercise,
+  addLogExerciseToSuperset,
   emptyLog,
   logVolumeKg,
   pickChoice,
@@ -77,6 +78,7 @@ import {
   LAST_SET_REASON,
   roundOfSet,
 } from './log-flow-model';
+import { tickLine } from './superset-table';
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -358,6 +360,16 @@ describe('set rows', () => {
     expect(setRows({ ...ex, trackingType: 'distance' }, 'kg', [])[0].cells.map((c) => c.heading)).toEqual(['KM']);
   });
 
+  it('a pound lifter who runs in km: weight in LB, distance in KM, typed km saved as metres', () => {
+    const log = mockLog();
+    const ex = log.blocks[0].exercises[0];
+    const lbKm = { weight: 'lb', distance: 'km' } as const;
+    expect(setRows({ ...ex, trackingType: 'distance' }, lbKm, [])[0].cells.map((c) => c.heading)).toEqual(['KM']);
+    expect(setRows({ ...ex, trackingType: 'weight_reps' }, lbKm, [])[0].cells.map((c) => c.heading)[0]).toBe('LB');
+    expect(typedPatch('distance', 5, lbKm)).toEqual({ actualDistanceM: 5000 });
+    expect(typedPatch('weight', 100, lbKm)!.actualWeightKg).toBeCloseTo(100 * LB, 3);
+  });
+
   it('a tracking type this build does not know gets the reps column instead of crashing', () => {
     const ex = mockLog().blocks[0].exercises[0];
     const future = { ...ex, trackingType: 'sled_meters_per_minute' as unknown as typeof ex.trackingType };
@@ -472,6 +484,57 @@ describe('markAll', () => {
     expect(markAll(log, [opt.id], {}, NOW)).toBe(log);
     log = completeSetWith(log, log.blocks[0].exercises[0].sets[0].id, values, NOW);
     expect(markAll(log, [log.blocks[0].exercises[0].id], {}, NOW)).toBe(log);
+  });
+});
+
+describe('markAll and an exercise added into a superset', () => {
+  it('leaves the added exercise\'s sets open while it has no weight; ticks them once one is typed', () => {
+    let log = mockLog();
+    const block = () => log.blocks[1];
+    log = addLogExerciseToSuperset(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, block().id, uuid, NOW);
+    const fly = () => block().exercises[2];
+    const ids = block().exercises.map((e) => e.id);
+    const plan = markAllPlan(log, ids, {});
+    expect(plan.skip).toBe(fly().sets.length);
+    let done = markAll(log, ids, {}, NOW);
+    expect(done.blocks[1].exercises[2].sets.every((s) => s.completedAt === null)).toBe(true);
+    expect(done.blocks[1].exercises[0].sets.every((s) => s.completedAt !== null)).toBe(true);
+    // With a weight typed in its first set, Mark all carries it forward and ticks them.
+    log = updateActual(log, fly().sets[0].id, { actualWeightKg: 20 * LB });
+    done = markAll(log, [fly().id], {}, NOW);
+    expect(done.blocks[1].exercises[2].sets.every((s) => s.completedAt !== null)).toBe(true);
+  });
+});
+
+describe('markAll and an added bodyweight (+LB) exercise', () => {
+  const setup = (name: string) => {
+    let log = mockLog();
+    log = addLogExerciseToSuperset(log, { id: uuid(), name, trackingType: 'weight_reps' }, log.blocks[1].id, uuid, NOW);
+    const ex = () => log.blocks[1].exercises[2];
+    log = updateActual(log, ex().sets[0].id, { actualReps: 8 });
+    return { log, ex };
+  };
+
+  it('ticks reps 8 with no added weight (null means bodyweight), and the plan counts nothing as waiting', () => {
+    const { log, ex } = setup('Hyperextensions (Back Extensions)');
+    const plan = markAllPlan(log, [ex().id], {});
+    expect(plan).toMatchObject({ tick: ex().sets.length, skip: 0 });
+    const done = markAll(log, [ex().id], {}, NOW).blocks[1].exercises[2].sets;
+    expect(done.every((s) => s.completedAt !== null && s.actualWeightKg === null)).toBe(true);
+    expect(done[0].actualReps).toBe(8);
+  });
+
+  it('a round tick (tickLine) ticks it too', () => {
+    const { log, ex } = setup('Hyperextensions (Back Extensions)');
+    const lines = ex().sets.map((s) => ({ setId: s.id, logExerciseId: ex().id }));
+    const out = tickLine(log, lines, false, { last: {}, progression: { history: {}, units: 'lb' }, nowIso: NOW } as never);
+    expect(out.blocks[1].exercises[2].sets[0].completedAt).not.toBeNull();
+  });
+
+  it('a real weight exercise added still waits, and the plan says it waits for a weight', () => {
+    const { log, ex } = setup('Barbell Squat');
+    expect(markAllPlan(log, [ex().id], {})).toMatchObject({ tick: 0, waitingForWeight: ex().sets.length });
+    expect(markAll(log, [ex().id], {}, NOW)).toBe(log);
   });
 });
 
@@ -591,7 +654,12 @@ describe('coach-added substitutes', () => {
 describe('historyDate', () => {
   it('reads "Sun, Nov 29" in the phone\'s time zone', () => {
     const d = new Date(2026, 10, 29, 18, 30);
-    expect(historyDate(d.toISOString())).toBe('Sun, Nov 29');
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sun, Nov 29');
+  });
+
+  it('adds the year when it was another year', () => {
+    const d = new Date(2025, 10, 29, 18, 30);
+    expect(historyDate(d.toISOString(), new Date(2026, 11, 1))).toBe('Sat, Nov 29, 2025');
   });
 });
 
@@ -1025,6 +1093,11 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
       ['1', '45 × 12'],
       ['2', '15 × 12'],
     ]);
+    // The folded line's main numbers and drop count (no drops here).
+    expect(m.rounds[0].parts.map((p) => [p.main, p.drops])).toEqual([
+      ['45 × 12', 0],
+      ['15 × 12', 0],
+    ]);
     expect(m.rounds[0].progress).toBeNull();
     // A round to come shows the plan.
     expect(m.rounds[2].parts.map((p) => p.label)).toEqual(['1', '2']);
@@ -1049,6 +1122,11 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     const round3 = supersetRounds(block)[2];
     expect(roundSummary(block, round3.entries, 'lb')).toBe('60 × 6 +↓ 45 × 8 · 20 × 12');
     expect(superset(log).rounds[2]).toMatchObject({ kind: 'done', summary: '60 × 6 +↓ 45 × 8 · 20 × 12' });
+    // The folded line: main numbers only, the drop as a count (VoiceOver keeps it in `text`).
+    expect(superset(log).rounds[2].parts.map((p) => [p.main, p.drops, p.text])).toEqual([
+      ['60 × 6', 1, '60 × 6 +↓ 45 × 8'],
+      ['20 × 12', 0, '20 × 12'],
+    ]);
   });
 
   it('+ Add round tops every exercise up to the longest, then adds one each', () => {

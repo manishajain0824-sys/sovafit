@@ -96,3 +96,31 @@ export function PawIcon({ color, size = 18 }: P) {
     </Svg>
   );
 }
+
+/** A rising line with an arrow (the You tab's Strength tile). */
+export function TrendIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M3 17l6-6 4 4 8-8M15 7h6v6" />
+    </Svg>
+  );
+}
+
+/** Three rising bars (the You tab's Metrics tile). */
+export function BarsIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M6 20v-5M12 20V10M18 20V4" />
+    </Svg>
+  );
+}
+
+/** An apple (the You tab's Food tile). */
+export function AppleIcon({ color, size = 18 }: P) {
+  return (
+    <Svg {...frame(color, size)}>
+      <Path d="M12 7c-1.5-1.6-5-2-6.5.5S5 15 7 18s3.5 2.5 5 1.6c1.5.9 3 1.4 5-1.6s3-8 1.5-10.5S13.5 5.4 12 7z" />
+      <Path d="M12 7c0-2 1-3.5 2.5-4" />
+    </Svg>
+  );
+}

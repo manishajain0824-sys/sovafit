@@ -1,12 +1,14 @@
 import { randomUUID } from 'expo-crypto';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,8 +26,18 @@ import { tapTarget } from '@caltracker/design-tokens';
 import {
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  addLogExerciseToSuperset,
+  addToSupersetLine,
+  canAddToSuperset,
+  SUPERSET_FULL,
   canAddLogExercise,
   addLogExercise,
+  addLoggerDrop,
+  fillAddedWeights,
+  fillFromPast,
+  isBodyweightLoad,
+  loggerSetValues,
+  targetFieldsFor,
   addLogSet,
   chooseSubstitute,
   completeSetWith,
@@ -34,6 +46,8 @@ import {
   composeFinishNotes,
   readFinishNotes,
   removeLogExercise,
+  splitFromSuperset,
+  supersetWithNext,
   removeLogSets,
   resolveSetValues,
   MAX_LOG_SETS,
@@ -48,11 +62,16 @@ import {
   type ExercisePick,
   type Feeling,
   type LogExerciseDoc,
-  type Units,
+  type ActualPatch,
   type WorkoutDoc,
   type WorkoutLogDoc,
   type ProgressionHistory,
   type RemovedSets,
+  jumpStop,
+  workoutSetProgress,
+  type Stop,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { ActionMenu, type MenuItem } from '@/components/log/action-menu';
 import { CoachLoggingBanner } from '@/components/log/coach-logging-banner';
@@ -74,6 +93,7 @@ import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, type LastDone } from '@/lib/done-guard';
+import { tickLine } from '@/lib/superset-table';
 import { readCachedDetail, type LastResults } from '@/lib/log-api';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -121,9 +141,16 @@ import {
 } from '@/lib/log-flow-model';
 import { tapHaptic } from '@/lib/log-notifications';
 import { useActiveLog } from '@/lib/use-active-log';
+import { useLoggerV2 } from '@/lib/logger-v2-flag';
+import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
+import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages';
+import { placeOfBlock } from '@/components/log-v2/step-body';
+import { HistorySheet } from '@/components/log-v2/history-sheet';
+import { fetchPastSessions } from '@/lib/past-sessions-api';
+import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
-import { useUnits } from '@/lib/use-units';
+import { useUnitPrefs } from '@/lib/use-units';
 import { palette, pressedOpacity, white } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
@@ -132,7 +159,8 @@ import { Divider } from '@/components/ui/divider';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
-type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'swap'; ex: LogExerciseDoc };
+/** + Exercise: after a page (`afterBlockId`), or into a superset (`intoBlockId`); or Swap. */
+type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'into'; intoBlockId: string } | { mode: 'swap'; ex: LogExerciseDoc };
 type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
@@ -183,7 +211,7 @@ export default function LogScreen() {
   const router = useRouter();
   const { text } = useTheme();
   const { log: active, ready } = useActiveLog();
-  const units = useUnits();
+  const units = useUnitPrefs();
   const local = active && active.id === id ? active : null;
   const wantsServer = coach.byCoach && coach.status === 'in_progress' && !(local && local.status === 'in_progress');
   const server = useServerCopy(id, wantsServer && !local, coach.version);
@@ -286,7 +314,7 @@ function usePlanNote(workoutId: string | null): PlanNotes {
   return note;
 }
 
-function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Units; back: () => void; readOnly: boolean }) {
+function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: UnitsLike; back: () => void; readOnly: boolean }) {
   const router = useRouter();
   const { syncStatus, op: edit, tick: toggle, markDone: tickAll, undoTicks, finish, discard } = useActiveLog();
   // Read only (the coach logs it): every edit stops here too, not only in the hidden controls. The store refuses
@@ -301,6 +329,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [tickAll],
   );
   const recentSetId = useMemo(() => (readOnly ? latestTickedSetId(log) : null), [readOnly, log]);
+  // The new logger (Luis's direction) when its switch is on (lib/logger-v2-flag.ts); off, everything below is as before.
+  const v2 = useLoggerV2();
+  const v2Ref = useRef(v2);
+  v2Ref.current = v2;
+  // Logger v2's overview: the step on screen (its row says "Now"; a jump slides from it) and a jump asked for there.
+  const v2Step = useRef<Stop | null>(null);
+  const [v2Jump, setV2Jump] = useState<V2Jump | null>(null);
   const coachName = coachFirstName(useCoachProfile()?.name);
   const planNote = usePlanNote(log.workoutId);
   // The coach's note on each exercise of the plan, by the log's exercise (the iPad note card).
@@ -324,6 +359,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       Keyboard.dismiss();
       lastScreen.set(log.id, next);
       setScreenState(next);
+      // Any screen change drops an overview jump; the jump itself sets it again right after (PR #153 review).
+      setV2Jump(null);
     },
     [log.id],
   );
@@ -363,6 +400,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [lastLoadedKey, setLastLoadedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<ProgressionHistory>({});
   const lastTick = useRef<LastDone>(null);
+  // Superset table sets skipped from a round menu this session: the round's ✓ leaves them open until typed in.
+  const skippedSets = useRef<Set<string>>(new Set());
   // The coach took over while something was open: close what edits (photos, info and history may stay open).
   useEffect(() => {
     if (!readOnly) return;
@@ -497,6 +536,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     [],
   );
 
+  /** Logger v2, after a bulk tick: bodyweight sets saved without their added weight take its pre-fill. Off: as is. */
+  const withAddedWeights = useCallback(
+    (before: WorkoutLogDoc, after: WorkoutLogDoc): WorkoutLogDoc =>
+      v2Ref.current && after !== before
+        ? fillAddedWeights(after, newlyTicked(before, after), (doc) => prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units))
+        : after,
+    [],
+  );
+
   /**
    * Add drop set: a ↓ Drop row after the set, its weight at 75% of the set above (rounded down to the plate step),
    * and the cursor in its reps.
@@ -509,7 +557,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         const picked = withPick(exId)(l);
         const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
         if (!doc) return l;
-        return addDropSet(picked, exId, setId, dropId, progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
+        // Logger v2: a bodyweight exercise's drop works from its added weight (shared addLoggerDrop; the same as
+        // addDropSet for every other exercise).
+        const add = v2Ref.current ? addLoggerDrop : addDropSet;
+        return add(picked, exId, setId, dropId, weightUnitOf(progressionRef.current.units), prefillSets(doc, lastRef.current, progressionRef.current), nowIso());
       });
     },
     [fieldNav, op, withPick],
@@ -523,7 +574,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       void op((l) =>
         targets.reduce((acc, t, i) => {
           const doc = acc.blocks.flatMap((b) => b.exercises).find((e) => e.id === t.exId);
-          return doc ? addDropSet(acc, t.exId, t.setId, ids[i], progressionRef.current.units, prefillSets(doc, lastRef.current, progressionRef.current), nowIso()) : acc;
+          return doc ? addDropSet(acc, t.exId, t.setId, ids[i], weightUnitOf(progressionRef.current.units), prefillSets(doc, lastRef.current, progressionRef.current), nowIso()) : acc;
         }, l),
       );
     },
@@ -595,7 +646,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       if (known) return known;
       const pickFirst = withPick(exId);
       const made: TableHandlers = {
-        onType: (row: RowModel, patch) => void op((l) => updateActual(pickFirst(l), row.setId, patch)),
+        onType: (row: RowModel, patch) => {
+          skippedSets.current.delete(row.setId);
+          void op((l) => updateActual(pickFirst(l), row.setId, patch));
+        },
         onTick: (row) => {
           const now = Date.now();
           if (ignoreTick(lastTick.current, row.setId, now)) return;
@@ -610,7 +664,10 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             const picked = pickFirst(l);
             const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
             if (!doc) return l;
-            return completeSetWith(picked, row.setId, resolveSetValues(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), progressionRef.current.units), nowIso());
+            // Logger v2: a bodyweight exercise's added weight pre-fills too (loggerSetValues; the same as resolveSetValues
+            // for every other exercise).
+            const values = v2Ref.current ? loggerSetValues : resolveSetValues;
+            return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units)), nowIso());
           }).then((ticked) => ticked && tapHaptic());
         },
         onDelete: (row) => deleteNow(exId, row.setId),
@@ -639,6 +696,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
 
   /** Last time's sheet (showHistory below, which reads the latest last results). */
   const showHistoryRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
+  const openNoteRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
   const handlers: PageHandlers = useMemo(
     () => ({
       table: tableFor,
@@ -666,7 +724,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       onInfo: (ex) => setInfoFor({ name: ex.name, exerciseId: ex.exerciseId }),
       onMessage: (ex) => {
         const doc = docOf(ex.logExerciseId);
-        if (doc) setNoteFor(doc);
+        if (doc) openNoteRef.current(doc);
       },
       // ⇄: the coach's substitute when there is one still to choose, else any exercise from the library.
       onSwap: (ex) => {
@@ -690,8 +748,94 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         Keyboard.dismiss();
         void op((l) => pickingFirst(l, blockId, logExerciseId, nowIso()));
       },
+      // The superset table's ✓: one edit for the whole line, so the round is ticked (or unticked) at once.
+      onTickLine: (entries, done) => {
+        const key = entries.map((e) => e.row.setId).join(',');
+        const now = Date.now();
+        if (ignoreTick(lastTick.current, key, now)) return;
+        lastTick.current = { setId: key, at: now };
+        Keyboard.dismiss();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        const ctx = () => ({ last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() });
+        if (done) {
+          if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
+          return;
+        }
+        void markDone((l) => tickLine(l, sets, false, ctx(), skippedSets.current)).then((ticked) => ticked && tapHaptic());
+      },
+      // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
+      onLineMenu: (title, entries) => {
+        Keyboard.dismiss();
+        tapHaptic();
+        const sets = entries.map((e) => ({ logExerciseId: e.ex.logExerciseId, setId: e.row.setId }));
+        // "Skip <exercise> this round" (design review): the others are ticked, its set stays open, recorded as not
+        // done (never with made-up numbers). Only while the round has another exercise to tick.
+        const skips: MenuItem[] =
+          entries.length < 2
+            ? []
+            : entries
+                .filter(({ row }) => !row.done)
+                .map(({ ex, row }) => ({
+                  title: `Skip ${ex.name} this round`,
+                  testID: `menu-line-skip-${ex.exerciseIndex}`,
+                  leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                  onPress: () => {
+                    skippedSets.current.add(row.setId);
+                    const ctx = { last: lastRef.current, progression: progressionRef.current, nowIso: nowIso() };
+                    void markDone((l) => tickLine(l, sets, false, ctx, skippedSets.current)).then((ticked) => ticked && tapHaptic());
+                  },
+                }));
+        // "Note for Luca": the superset cards have no Note chip, so the round menu offers it too (which exercise next).
+        const noteFor = (ex: (typeof entries)[number]['ex']) => {
+          const doc = docOf(ex.logExerciseId);
+          if (doc) setTimeout(() => setNoteFor(doc), SHEET_CLOSE_MS);
+        };
+        const noteTitle = `Note for ${coachName ?? 'your coach'}`;
+        const note: MenuItem[] = !canRef.current.message
+          ? []
+          : [
+              {
+                title: entries.length === 1 ? `${noteTitle} · ${entries[0].ex.name}` : `${noteTitle}…`,
+                testID: 'menu-line-note',
+                onPress: () => {
+                  if (entries.length === 1) return noteFor(entries[0].ex);
+                  setTimeout(
+                    () =>
+                      setSetMenu({
+                        title: `${noteTitle} about…`,
+                        items: entries.map(({ ex }) => ({
+                          title: ex.name,
+                          testID: `menu-note-${ex.exerciseIndex}`,
+                          leading: <ExerciseDot index={ex.exerciseIndex} accessible={false} />,
+                          onPress: () => noteFor(ex),
+                        })),
+                      }),
+                    SHEET_CLOSE_MS,
+                  );
+                },
+              },
+            ];
+        const items: MenuItem[] = entries.flatMap(({ ex, row }) =>
+          setMenuOf(row).map((m) => {
+            const leading = <ExerciseDot index={ex.exerciseIndex} dim={m.disabled} accessible={false} />;
+            return m.key === 'add-drop'
+              ? { title: `${m.title} · ${ex.name}`, testID: `menu-line-drop-${ex.exerciseIndex}`, leading, onPress: () => addDropNow(ex.logExerciseId, row.setId) }
+              : {
+                  title: `${m.title} · ${ex.name}`,
+                  testID: `menu-line-delete-${ex.exerciseIndex}`,
+                  leading,
+                  destructive: true,
+                  disabled: m.disabled,
+                  detail: m.reason,
+                  onPress: () => deleteNow(ex.logExerciseId, row.setId),
+                };
+          }),
+        );
+        const all = [...skips, ...items, ...note];
+        if (all.length > 0) setSetMenu({ title, items: all });
+      },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow, coachName],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
@@ -706,7 +850,91 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       testID: 'history-sheet',
     });
   };
-  showHistoryRef.current = showHistory;
+  // Logger v2: the redesigned Last time sheet for an exercise that logs reps (the others keep the sheet above). It
+  // opens at once on last_results (the copy above) and swaps in the last few sessions when they arrive.
+  const [lastSheet, setLastSheet] = useState<{ ex: LogExerciseDoc; fetched: PastSession[] | null; note?: string } | null>(null);
+  const showLastTime = (ex: LogExerciseDoc) => {
+    if (!v2 || !(targetFieldsFor(ex.trackingType).includes('reps') || isBodyweightLoad(ex))) return showHistory(ex);
+    setLastSheet({ ex, fetched: null });
+    fetchPastSessions(ex.exerciseId, log.id)
+      .then((fetched) => setLastSheet((cur) => (cur && cur.ex.id === ex.id ? { ...cur, fetched } : cur)))
+      .catch(() => setLastSheet((cur) => (cur && cur.ex.id === ex.id ? { ...cur, fetched: [] } : cur)));
+  };
+  showHistoryRef.current = showLastTime;
+
+  // Logger v2's Notes tab: today's note to the coach (the same save as the Note sheet), with the last session's notes
+  // on this exercise above it (fetched like History; nothing shown until they arrive).
+  const [notePast, setNotePast] = useState<{ exId: string; notes: Array<{ who: string; text: string }> } | null>(null);
+  const openNote = (ex: LogExerciseDoc) => {
+    setNoteFor(ex);
+    if (!v2) return;
+    setNotePast({ exId: ex.id, notes: [] });
+    const show = (fetched: PastSession[] | null) => {
+      const notes = pastNotes(sheetPages(ex, sessionsToShow(fetched, last[ex.exerciseId]), units, coachName, new Date()));
+      setNotePast((cur) => (cur && cur.exId === ex.id ? { exId: ex.id, notes } : cur));
+    };
+    fetchPastSessions(ex.exerciseId, log.id)
+      .then(show)
+      .catch(() => show(null));
+  };
+  openNoteRef.current = openNote;
+
+  /**
+   * "Use these numbers" (owner-approved rule, shared fillFromPast): today's open sets take that session's numbers in
+   * order; ticked sets never change. "Numbers filled · Undo" puts the earlier numbers back on sets still open.
+   */
+  const [filled, setFilled] = useState<{ id: number; message: string; before: Array<{ setId: string; patch: ActualPatch }> } | null>(null);
+  const filledSeq = useRef(0);
+  const fillNumbers = (ex: LogExerciseDoc, sets: PastSession['sets']) => {
+    // Nothing would change: say so quietly on the sheet itself (no second sheet over it), and keep it open.
+    if (fillFromPast(log, ex.id, sets).filledSetIds.length === 0) {
+      setLastSheet((cur) => (cur ? { ...cur, note: 'Nothing to fill: every set is ticked already, or already has these numbers.' } : cur));
+      return;
+    }
+    setLastSheet(null);
+    let before: Array<{ setId: string; patch: ActualPatch }> = [];
+    void op((l) => {
+      const doc = l.blocks.flatMap((b) => b.exercises).find((e) => e.id === ex.id);
+      const r = fillFromPast(withPick(ex.id)(l), ex.id, sets);
+      before = r.filledSetIds.flatMap((setId) => {
+        const s = doc?.sets.find((x) => x.id === setId);
+        // Every number fillFromPast can fill, incline and level included, so Undo puts each back.
+        return s
+          ? [
+              {
+                setId,
+                patch: {
+                  actualReps: s.actualReps,
+                  actualWeightKg: s.actualWeightKg,
+                  actualDurationS: s.actualDurationS,
+                  actualDistanceM: s.actualDistanceM,
+                  actualInclinePct: s.actualInclinePct ?? null,
+                  actualLevel: s.actualLevel ?? null,
+                },
+              },
+            ]
+          : [];
+      });
+      return r.filledSetIds.length > 0 ? r.log : l;
+    }).then(() => {
+      // Changed meanwhile (a tick from the lock screen): nothing was filled, nothing to undo.
+      if (before.length === 0) return;
+      tapHaptic();
+      filledSeq.current += 1;
+      setFilled({ id: filledSeq.current, message: `${before.length} ${before.length === 1 ? 'set' : 'sets'} filled from last time`, before });
+    });
+  };
+  const undoFilled = () => {
+    const f = filled;
+    setFilled(null);
+    if (!f || !canRef.current.type) return;
+    void op((l) =>
+      f.before.reduce((acc, b) => {
+        const open = acc.blocks.some((bl) => bl.exercises.some((e) => e.sets.some((s) => s.id === b.setId && s.completedAt === null)));
+        return open ? updateActual(acc, b.setId, b.patch) : acc;
+      }, l),
+    );
+  };
 
   /**
    * Mark all (approved LG2 board): ticks straight away, then "4 sets ticked · Undo" for 5 seconds instead of a
@@ -721,16 +949,17 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     const picked = pickOf ? withPick(pickOf)(log) : log;
     const plan = markAllPlan(picked, logExerciseIds, last, { history, units });
     if (plan.tick === 0) {
+      const needsWeight = (plan.waitingForWeight ?? 0) > 0 && plan.waitingForWeight === plan.skip;
       setInfo({
-        title: 'Nothing to tick yet',
-        lines: ['These sets have no numbers yet. Type them in, then tick each one.'],
+        title: needsWeight ? 'Add a weight first' : 'Nothing to tick yet',
+        lines: [needsWeight ? 'These sets need a weight. Type it in, then tick each one.' : 'These sets have no numbers yet. Type them in, then tick each one.'],
         testID: 'mark-all-info',
       });
       return;
     }
     const edit: { before: WorkoutLogDoc | null; after: WorkoutLogDoc | null } = { before: null, after: null };
     void markDone((l) => {
-      const after = markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current);
+      const after = withAddedWeights(l, markAll(pickOf ? withPick(pickOf)(l) : l, logExerciseIds, lastRef.current, nowIso(), progressionRef.current));
       edit.before = l;
       edit.after = after;
       return after;
@@ -782,6 +1011,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     ]);
   };
 
+  /** Logger v2 ••• "Remove exercise": the same question and removal as the Swap sheet's (the menu has closed by now). */
+  const removeFromMenu = (logExerciseId: string) => {
+    const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+    if (ex) confirmRemoveExercise(ex);
+  };
+
   /**
    * Remove exercise, from the bottom of its Swap sheet (no ··· menu any more): the sheet closes, then the same question
    * as before (after the sheet has gone: iOS can't show an alert while a sheet is still closing).
@@ -811,8 +1046,51 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   /** + Exercise: the picker, or (the session is full) why not. */
   const addExercise = (afterBlockId: string | null) => {
     Keyboard.dismiss();
+    const block = afterBlockId ? log.blocks.find((b) => b.id === afterBlockId) : undefined;
+    // On a superset: into it, or after it as its own page (coach advisor, 30 Nov). Each says why when it can't.
+    if (block?.kind === 'superset') {
+      const into = canAddToSuperset(log, block.id);
+      const after = canAddLogExercise(log);
+      setSetMenu({
+        title: 'Add an exercise',
+        items: [
+          {
+            title: 'Add to this superset',
+            testID: 'add-into-superset',
+            disabled: !into,
+            detail: !into ? SUPERSET_FULL : 'Done back to back with the others, every round',
+            onPress: () => setPicker({ mode: 'into', intoBlockId: block.id }),
+          },
+          {
+            title: 'Add after this superset',
+            testID: 'add-after-superset',
+            disabled: !after,
+            detail: after ? 'Its own page, next' : ADD_EXERCISE_LIMIT,
+            onPress: () => setPicker({ mode: 'add', afterBlockId: block.id }),
+          },
+        ],
+      });
+      return;
+    }
     if (canAddLogExercise(log)) return setPicker({ mode: 'add', afterBlockId });
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
+  };
+
+  /** Logger v2 ••• "Superset with next": this exercise and the next block become one superset; the page stays (same block id). */
+  const supersetWithNextNow = (blockId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => supersetWithNext(l, blockId, nowIso()));
+  };
+  /** Logger v2 ••• "Remove from superset": the exercise gets its own page right after; the screen follows it there. */
+  const splitFromSupersetNow = (blockId: string, logExerciseId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => {
+      const next = splitFromSuperset(l, blockId, logExerciseId, randomUUID, nowIso());
+      if (next !== l) jumpTo.current = next.blocks.find((b) => !l.blocks.some((o) => o.id === b.id))?.id ?? null;
+      return next;
+    });
   };
 
   const pick = (choice: ExercisePick) => {
@@ -822,6 +1100,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       // The swapped exercise's deleted set belongs to the old one: its Undo goes.
       setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
+      return;
+    }
+    if (p?.mode === 'into') {
+      // Joins the superset on this page: the page stays, its table gains a column group.
+      void op((l) => addLogExerciseToSuperset(l, choice, p.intoBlockId, randomUUID, nowIso()));
       return;
     }
     const after = p?.mode === 'add' ? p.afterBlockId : null;
@@ -863,13 +1146,32 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
+  // Android's back button / back gesture asks the same as × instead of leaving without a word (Android emulator check,
+  // 1 Dec 2026). Open sheets and alerts take the back press first; iOS has no back button, so it is unaffected.
+  const askLeaveRef = useRef(askLeave);
+  askLeaveRef.current = askLeave;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return undefined;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        askLeaveRef.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
 
   /** The bottom button: Next (asking first when sets on this page are not ticked) or Finish workout. */
   const goNext = (at: FlowPlace) => {
     const action = nextAction(log, sections, at);
     const move = () => (action.kind === 'finish' ? setFinishOpen(true) : setScreen({ mode: 'pages', ...action.to }));
+    if (action.kind === 'finish') return move();
+    confirmLeave(at, move);
+  };
+  /** Leaving a page with Next: asks first when it has sets not ticked (Tick all / Skip them / Cancel), then moves. */
+  const confirmLeave = (at: FlowPlace, move: () => void) => {
     const page = sections[at.section]?.pages[at.page];
-    const open = page && action.kind === 'next' ? openSetsOnPage(log, page) : { count: 0, logExerciseIds: [] };
+    const open = page ? openSetsOnPage(log, page) : { count: 0, logExerciseIds: [] };
     if (open.count === 0) return move();
     const pickOf = page?.kind === 'option' ? (open.logExerciseIds[0] ?? null) : null;
     Alert.alert(notTickedTitle(open.count), 'Tick them with the numbers shown, or skip them for today.', [
@@ -878,7 +1180,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       {
         text: 'Tick all',
         onPress: () =>
-          void markDone((l) => markAll(pickOf ? withPick(pickOf)(l) : l, open.logExerciseIds, lastRef.current, nowIso(), progressionRef.current)).then((ticked) => {
+          void markDone((l) => withAddedWeights(l, markAll(pickOf ? withPick(pickOf)(l) : l, open.logExerciseIds, lastRef.current, nowIso(), progressionRef.current))).then((ticked) => {
             if (ticked) tapHaptic();
             move();
           }),
@@ -908,8 +1210,14 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const sheets = (
     <WindowInsets>
       <ExercisePicker
-        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : 'Add an exercise'}
-        subtitle={picker?.mode === 'add' ? (addExerciseLine(log, picker.afterBlockId) ?? undefined) : undefined}
+        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : picker?.mode === 'into' ? 'Add to this superset' : 'Add an exercise'}
+        subtitle={
+          picker?.mode === 'add'
+            ? (addExerciseLine(log, picker.afterBlockId) ?? undefined)
+            : picker?.mode === 'into'
+              ? (addToSupersetLine(log, picker.intoBlockId) ?? undefined)
+              : undefined
+        }
         visible={picker !== null}
         onPick={pick}
         onClose={() => setPicker(null)}
@@ -917,7 +1225,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         note={picker?.mode === 'swap' && can.message ? noteFromSheet(picker.ex) : null}
         excludeId={picker?.mode === 'swap' ? picker.ex.exerciseId : undefined}
       />
-      <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} />
+      <ExerciseInfoSheet name={infoFor?.name ?? null} detail={infoFor ? details[infoFor.exerciseId] : undefined} onClose={() => setInfoFor(null)} sans={v2} />
       <NoteSheet
         exerciseName={noteFor?.exerciseName ?? null}
         initial={noteFor?.note ?? ''}
@@ -927,6 +1235,14 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           if (ex) void op((l) => setExerciseNote(l, ex.id, note, nowIso()));
         }}
         onClose={() => setNoteFor(null)}
+        {...(v2 && noteFor
+          ? {
+              title: `Notes · ${noteFor.exerciseName}`,
+              sans: true,
+              label: coachName ? `Note for ${coachName} today` : 'Note for your coach today',
+              past: notePast?.exId === noteFor.id ? notePast.notes : [],
+            }
+          : {})}
       />
       <InfoSheet title={info?.title ?? null} subtitle={info?.subtitle} lines={info?.lines ?? []} testID={info?.testID ?? 'info-sheet'} onClose={() => setInfo(null)} />
       <SubstituteSheet
@@ -956,6 +1272,24 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         onRemove={subFor && can.more ? () => removeFromSheet(subFor) : null}
         note={subFor && can.message ? noteFromSheet(subFor) : null}
       />
+      {lastSheet ? (
+        <HistorySheet
+          visible
+          exerciseName={lastSheet.ex.exerciseName}
+          bodyweight={isBodyweightLoad(lastSheet.ex)}
+          units={units}
+          pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName, new Date(), lastSheet.fetched !== null && lastSheet.fetched.length > 0 && lastSheet.fetched.length < PAST_SESSIONS)}
+          loading={lastSheet.fetched === null}
+          canUse={!readOnly && lastSheet.ex.sets.some((x) => x.completedAt === null)}
+          note={lastSheet.note ?? null}
+          onUse={(i) => {
+            const sessions = sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]);
+            const chosen = sessions[i];
+            if (chosen) fillNumbers(lastSheet.ex, chosen.sets);
+          }}
+          onClose={() => setLastSheet(null)}
+        />
+      ) : null}
       <ActionMenu title={setMenu?.title ?? null} subtitle={setMenu?.subtitle} items={setMenu?.items ?? []} onClose={() => setSetMenu(null)} />
       <KeyboardBar nav={fieldNav} />
       <FinishSheet
@@ -989,6 +1323,19 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   if (screen.mode === 'overview') {
     const at = startPlace(log, sections);
     const toPages = () => (at ? setScreen({ mode: 'pages', ...at }) : setScreen({ mode: 'start', section: 0 }));
+    // Logger v2: a row jumps to its exercise (shared jumpStop), sliding from the step that was on screen.
+    const onStep = v2Step.current;
+    const currentEx = onStep ? (log.blocks[onStep.blockIndex]?.exercises[onStep.exerciseIndex]?.id ?? null) : null;
+    const jumpTo = (item: { blockIndex: number; exerciseIndex: number }) => {
+      const blockOrder = sections.flatMap((x) => x.pages.map((pg) => pg.blockIndex));
+      const to = jumpStop(log, blockOrder, item.blockIndex, item.exerciseIndex);
+      if (!to) return;
+      const from = v2Step.current;
+      const place = (from && placeOfBlock(sections, from.blockIndex)) ?? placeOfBlock(sections, to.blockIndex);
+      if (!place) return;
+      setScreen({ mode: 'pages', ...place });
+      setV2Jump({ to, from, n: Date.now() });
+    };
     return (
       <View style={styles.fill}>
         <WorkoutOverview
@@ -1006,6 +1353,8 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onFinish={() => setFinishOpen(true)}
           onDiscard={confirmDiscard}
           readOnly={readOnly}
+          jump={v2 ? { onJump: jumpTo, currentId: currentEx } : undefined}
+          progress={v2 ? workoutSetProgress(log) : undefined}
         />
         {pill}
         {sheets}
@@ -1049,6 +1398,90 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const nextSection = stepPlace(sections, { section: sectionIndex, page: section.pages.length - 1 }, 1);
   const action = nextAction(log, sections, here);
   const firstAt = sections.findIndex((x) => x.pages.length > 0);
+  const undoToast = (
+    // One bar (one live region) for both: a set delete's Undo, else Mark all's.
+    <UndoToast
+      id={deleted ? -deleted.id : (undo?.id ?? 0)}
+      message={deleted ? deleted.message : (undo?.message ?? null)}
+      onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
+      onHide={() => {
+        if (deleted) {
+          setDeleted((d) => (d?.id === deleted.id ? null : d));
+          return;
+        }
+        undoRef.current = null;
+        setUndo(null);
+      }}
+      durationMs={deleted ? DELETE_UNDO_MS : undefined}
+      focusUndo={deleted !== null}
+      paused={keyboardUp}
+      testID={deleted ? 'delete-toast' : 'mark-all-toast'}
+      undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
+    />
+  );
+  if (v2) {
+    return (
+      <FieldNavContext.Provider value={fieldNav}>
+        <View style={styles.fill}>
+          <LoggerV2Pages
+            log={log}
+            sections={sections}
+            here={here}
+            units={units}
+            last={last}
+            history={history}
+            details={details}
+            handlers={handlers}
+            readOnly={readOnly}
+            recentSetId={recentSetId}
+            title={headerLines(log, sections, here).title}
+            coachName={coachName}
+            coachNote={planNote.workout}
+            exerciseNotes={exerciseNotes}
+            lastLoaded={lastLoadedKey !== null && lastLoadedKey === exerciseKey}
+            onPlace={(to) => setScreen({ mode: 'pages', ...to })}
+            onSections={() => setScreen({ mode: 'overview' })}
+            jump={v2Jump}
+            onJumpDone={() => setV2Jump(null)}
+            onStep={(st) => {
+              v2Step.current = st;
+            }}
+            onClose={askLeave}
+            onMarkAll={markAllNow}
+            onFinish={() => setFinishOpen(true)}
+            onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
+            addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
+            onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
+            onSplitFromSuperset={can.addExercise ? splitFromSupersetNow : null}
+            onRemoveExercise={can.more ? removeFromMenu : null}
+            showInfo={setInfo}
+            toast={
+              // One bar at a time, and nothing hides a pending Undo: "sets filled" waits until a set delete's or Mark
+              // all's Undo bar has gone, then shows (its own timer starts then).
+              filled && !deleted && !undo ? (
+                <UndoToast
+                  id={1_000_000 + filled.id}
+                  message={filled.message}
+                  onUndo={undoFilled}
+                  onHide={() => setFilled((f) => (f?.id === filled.id ? null : f))}
+                  durationMs={DELETE_UNDO_MS}
+                  paused={keyboardUp}
+                  testID="filled-toast"
+                  undoTestID="filled-undo"
+                />
+              ) : (
+                undoToast
+              )
+            }
+            toastOpen={undo !== null || deleted !== null || filled !== null}
+            Scroll={PageScroll}
+          />
+          {pill}
+          {sheets}
+        </View>
+      </FieldNavContext.Provider>
+    );
+  }
   return (
     <FieldNavContext.Provider value={fieldNav}>
       <View style={styles.fill}>
@@ -1085,27 +1518,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           onNext={(page) => goNext({ section: sectionIndex, page })}
           toastOpen={undo !== null || deleted !== null}
           onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
-          toast={
-            // One bar (one live region) for both: a set delete's Undo, else Mark all's.
-            <UndoToast
-              id={deleted ? -deleted.id : (undo?.id ?? 0)}
-              message={deleted ? deleted.message : (undo?.message ?? null)}
-              onUndo={deleted ? undoDeleteNow : undoMarkAllNow}
-              onHide={() => {
-                if (deleted) {
-                  setDeleted((d) => (d?.id === deleted.id ? null : d));
-                  return;
-                }
-                undoRef.current = null;
-                setUndo(null);
-              }}
-              durationMs={deleted ? DELETE_UNDO_MS : undefined}
-              focusUndo={deleted !== null}
-              paused={keyboardUp}
-              testID={deleted ? 'delete-toast' : 'mark-all-toast'}
-              undoTestID={deleted ? 'delete-undo' : 'mark-all-undo'}
-            />
-          }
+          toast={undoToast}
         />
         {pill}
         {sheets}
@@ -1148,7 +1561,7 @@ function SectionPages({
   log: WorkoutLogDoc;
   section: FlowSection;
   page: number;
-  units: Units;
+  units: UnitsLike;
   last: LastResults;
   /** Auto progression history (empty when off). */
   history: ProgressionHistory;
@@ -1188,7 +1601,7 @@ function SectionPages({
   /** + Exercise on a page: add one right after that page's block; null hides it (read only). */
   onAddExercise: ((afterBlockId: string | null) => void) | null;
 }) {
-  const { text, logText, space, radius } = useTheme();
+  const { text, logText, space, radius, bigLabel } = useTheme();
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   // While the Undo bar floats over the bottom of the pages, they can scroll their last row up clear of it.
@@ -1338,7 +1751,9 @@ function SectionPages({
             handlers,
             // + Exercise: right after this page's exercise (after the whole superset), this session only.
             onAddExercise: onAddExercise ? () => onAddExercise(log.blocks[item.blockIndex]?.id ?? null) : null,
-            addExerciseReason: canAddLogExercise(log) ? null : ADD_EXERCISE_LIMIT,
+            // A superset can still take one into it once the session is full (and the other way round).
+            addExerciseReason:
+              canAddLogExercise(log) || canAddToSuperset(log, log.blocks[item.blockIndex]?.id ?? '') ? null : ADD_EXERCISE_LIMIT,
             headingRef: refFor[i] ?? null,
             readOnly,
             recentSetId,
@@ -1391,7 +1806,7 @@ function SectionPages({
             accessibilityRole="button"
             style={({ pressed }) => [styles.done, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, footerSlot, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[logText('button'), styles.onPrimary]} numberOfLines={1}>
+            <Text style={[logText('button'), styles.onPrimary, bigLabel()]} numberOfLines={1}>
               {nextLabel}
             </Text>
           </Pressable>
@@ -1409,7 +1824,18 @@ function SectionPages({
  * automaticallyAdjustKeyboardInsets: that scrolled the box above the keypad first and the bar's scroll came after (two
  * jumps, and taps landing on the row that slid under the finger).
  */
-function PageScroll({ page, children, style, ...props }: { page: number; children: ReactNode } & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
+function PageScroll({
+  page,
+  children,
+  style,
+  restoreAfterKeyboard = false,
+  ...props
+}: {
+  page: number;
+  children: ReactNode;
+  /** Logger v2: once the keypad closes, go back to where the page was before it came up (offsetAfterKeyboard). */
+  restoreAfterKeyboard?: boolean;
+} & Pick<ScrollViewProps, 'testID' | 'style' | 'contentContainerStyle'>) {
   const nav = useContext(FieldNavContext);
   const ref = useRef<ComponentRef<typeof ScrollView>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
@@ -1437,10 +1863,21 @@ function PageScroll({ page, children, style, ...props }: { page: number; childre
       }),
     [nav, page],
   );
+  // Logger v2: where the page was when the keypad came up.
+  const beforeKeyboard = useRef<number | null>(null);
+  useEffect(() => {
+    if (restoreAfterKeyboard && keyboardTop !== null && beforeKeyboard.current === null) beforeKeyboard.current = offset.current;
+  }, [keyboardTop, restoreAfterKeyboard]);
   // The keypad went: glide back if the page was scrolled into the room it had made (no jump, no blank band).
   useEffect(() => {
     if (keyboardTop !== null) return;
     const max = Math.max(0, sizes.current.content - sizes.current.view);
+    if (restoreAfterKeyboard) {
+      const to = offsetAfterKeyboard(beforeKeyboard.current, offset.current, max);
+      beforeKeyboard.current = null;
+      if (to !== null) ref.current?.scrollTo({ y: to, animated: true });
+      return;
+    }
     if (offset.current > max) ref.current?.scrollTo({ y: max, animated: true });
   }, [keyboardTop]);
   return (
@@ -1469,6 +1906,9 @@ function PageScroll({ page, children, style, ...props }: { page: number; childre
         }}
       >
         {children}
+        {/* contentInset is iOS-only: on Android the room for the keypad is a spacer, so a row near the end can still
+            scroll above it (the Android emulator check, 1 Dec 2026). */}
+        {Platform.OS === 'android' && inset > 0 ? <View style={{ height: inset }} /> : null}
       </ScrollView>
     </View>
   );

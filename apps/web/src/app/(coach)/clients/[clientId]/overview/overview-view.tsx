@@ -28,7 +28,7 @@ export function OverviewView({ data, clientName, units, coachId, readOnly }: { d
   return (
     <>
     <InjuryChip flags={data.flags} />
-    {readOnly ? null : <TodayCard data={data} today={today} coachId={coachId} />}
+    {readOnly ? null : <TodayCard data={data} today={today} coachId={coachId} clientName={clientName} />}
     <div className={styles.grid}>
       <div className={styles.column}>
         <TrainingCard data={data} today={today} />

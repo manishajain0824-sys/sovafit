@@ -65,7 +65,8 @@
   border: 0;
   border-top: 1px solid var(--ct-divider);
   border-radius: 24px 24px 0 0;
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .actionSheet::backdrop { background: var(--ct-scrim); }
@@ -141,7 +142,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }

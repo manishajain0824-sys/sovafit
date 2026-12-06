@@ -36,15 +36,21 @@ export {
 } from './invites/csv';
 export type { CsvError, ParsedClientCsv } from './invites/csv';
 export {
+  CARDIO_TRACKING_TYPES,
   FALLBACK_TRACKING_TYPE,
   LIBRARY_TRACKING_TYPES,
   TRACKING_TYPES,
   inferTrackingType,
+  isCardio,
   isTrackingType,
+  isV2TrackingType,
+  libraryKind,
+  toPerSide,
+  V2_TRACKING_TYPES,
   toLibraryTrackingType,
   toTrackingType,
 } from './exercises/tracking';
-export type { LibraryTrackingType, TrackingType } from './exercises/tracking';
+export type { CardioTrackingType, LibraryTrackingType, PerSide, TrackingType, V2TrackingType } from './exercises/tracking';
 export { FREE_EXERCISE_DB_IMAGE_PREFIX, exerciseImageObjectPath, mapFreeExercise } from './exercises/free-exercise-db';
 export { CUSTOM_EXERCISE_IMAGE_PREFIX, OWN_EXERCISE_IMAGE_PREFIX, isOwnExerciseImage, ownExerciseImages } from './exercises/own-images';
 export {
@@ -78,6 +84,10 @@ export {
   KG_PER_LB,
   M_PER_MILE,
   distanceUnitFor,
+  regionDistanceUnit,
+  resolveDistanceUnit,
+  unitPrefs,
+  weightUnitOf,
   formatClock,
   formatDistance,
   formatDuration,
@@ -102,7 +112,7 @@ export {
   toKg,
   toMeters,
 } from './units/units';
-export type { DistanceUnit, Units } from './units/units';
+export type { DistanceUnit, UnitPrefs, Units, UnitsLike } from './units/units';
 export {
   IsoDateSchema,
   addDays,
@@ -210,6 +220,21 @@ export {
   countsWeightTimesReps,
 } from './workouts/targets';
 export { workoutPreview } from './workouts/preview';
+export {
+  MAX_INCLINE_PCT,
+  MAX_LEVEL,
+  formatLevel,
+  levelInput,
+  parseLevel,
+  cardioSpeed,
+  formatIncline,
+  inclineInput,
+  parseIncline,
+  roundIncline,
+  rowWords,
+  startingRows,
+} from './workouts/cardio';
+export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
@@ -352,12 +377,30 @@ export {
   canSwapFromPast,
   lastDoneLabel,
   pastWorkoutChoices,
+  plannedSwapNote,
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
+  swapStatusNote,
   withUsableExercises,
 } from './logs/workout-swap';
-export type { ExerciseUsable, PastWorkout } from './logs/workout-swap';
+export type { ExerciseUsable, PastWorkout, PlannedSwapKind, PlannedSwapNote, SwapStatusNote } from './logs/workout-swap';
+export {
+  COACH_CHOICE_WEEKS,
+  coachChoiceRange,
+  coachChoiceWhen,
+  didItLabel,
+  followedPlan,
+  isChanged,
+  linkedPlanExerciseIds,
+  logFromCoachPlan,
+  planChanges,
+  planChangesLine,
+  planChangesParts,
+  planExerciseCount,
+  workoutPickerGroups,
+} from './logs/workout-picker';
+export type { CoachChoice, LogShape, PastLogInput, PlanChanges, PlanShape, PlannedChoiceInput, RepeatChoice } from './logs/workout-picker';
 export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllSets, isLoggedByCoach, loggerKind } from './logs/coach-session';
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
@@ -371,6 +414,14 @@ export {
   activeSwap,
   addLogDrop,
   addLogExercise,
+  addLogExerciseToSuperset,
+  canAddToSuperset,
+  canSplitFromSuperset,
+  splitFromSuperset,
+  supersetWithNext,
+  supersetWithNextName,
+  supersetWithNextTarget,
+  SUPERSET_FULL,
   addLogSet,
   MAX_LOG_SETS,
   completeSet,
@@ -409,7 +460,7 @@ export {
 export { stepSetValue } from './logs/steppers';
 export type { StepField } from './logs/steppers';
 export type { ResultSet, WeightOpts } from './logs/format';
-export { EMPTY_VALUES, lastTimeFor, resolveSetValues, valuesToPatch } from './logs/prefill';
+export { EMPTY_VALUES, lastTimeFor, resolveSetValues, resolveWeightKg, valuesToPatch } from './logs/prefill';
 export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
@@ -421,6 +472,7 @@ export {
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  addToSupersetLine,
   addedLabel,
   canAddLogExercise,
   isAddedExercise,
@@ -436,16 +488,26 @@ export type { UntickedRow } from './logs/summary';
 export {
   ENDING_WITHIN_DAYS,
   LAST_WORKOUT_LOOKBACK_DAYS,
+  doneSwapLogs,
   endingPrograms,
+  isDealtWith,
+  plannedWorkoutSwaps,
+  swapLogIdsOnPlan,
   todayRows,
   weekProgress,
   workoutStatus,
+  withDoneSwaps,
+  workoutSwap,
 } from './coach-home/home';
 export type {
   HomeAssignment,
   HomeClient,
   HomeLog,
+  ChosenSwap,
+  DoneSwapLog,
+  HomeSwap,
   HomeWorkout,
+  SwapLogRow,
   TodayRow,
   WorkoutStatus,
 } from './coach-home/home';
@@ -541,6 +603,7 @@ export type { LegendStats } from './awards/legends';
 export {
   formatMultiple,
   instantMs,
+  pluralAnimal,
   isQualifying,
   ladderHistoryBefore,
   normalizeInstant,
@@ -548,6 +611,20 @@ export {
   seededRng,
 } from './awards/ladder';
 export type { LadderAward, LadderPick } from './awards/ladder';
+export {
+  CARD_REFERENCE_WEIGHT_KG,
+  SEASON_NAMES,
+  cardAnimalName,
+  earnedParts,
+  earnedSentence,
+  cardReferenceKg,
+  equivalenceParts,
+  equivalenceText,
+  multipleText,
+  readingWeight,
+  timesWording,
+} from './awards/card-wording';
+export type { CardTextPart, TimesWording } from './awards/card-wording';
 export { bestE1rmLift, detectPrs, epley1rm, estimate1rm, heavierLift, logBests } from './awards/prs';
 export type { PersonalRecord, PrKind } from './awards/prs';
 export { journeyStep, liveStreak, localDay, streakWeek, streakWeeks, weekKey } from './awards/streak';
@@ -555,7 +632,7 @@ export { milestoneFor, newRareFinds } from './awards/rare';
 export type { ClientStats } from './awards/rare';
 export { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, SHINY_CHANCE, rollDrop, rollShiny } from './awards/rolls';
 export type { Rng } from './awards/rolls';
-export { awardHasPrs, personalBestRows, streakLabel } from './awards/bests';
+export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from './awards/bests';
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
 export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
 export type { StrengthPoint } from './awards/strength-series';
@@ -609,7 +686,7 @@ export type {
   SearchFilters,
   SearchHit,
 } from './exercises/search';
-export { buildSmartIndex, smartFilter, smartMatch } from './search/smart-search';
+export { buildSmartIndex, formsOf, smartFilter, smartMatch } from './search/smart-search';
 export type { SmartDoc, SmartHit, SmartIndex } from './search/smart-search';
 export {
   BIO_MAX_LENGTH,
@@ -646,6 +723,8 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
+export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
+export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';
 export { ageLabel, latestUpdates, trackedCount, trainingSummary } from './coach-home/client-overview';
 export type { ClientUpdate, ClientUpdateKind, TrackedCount, TrainingSummary } from './coach-home/client-overview';
 export {
@@ -684,8 +763,35 @@ export {
 export type { ReportReason } from './community/schema';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
-export { canBlock, canDelete, canPin, canReport, initialsOf, memberName, postAge, sortFeed, withoutBlocked } from './community/feed';
-export type { FeedPostLike, Viewer } from './community/feed';
+export {
+  canBlock,
+  canDelete,
+  canEditComment,
+  canPin,
+  canReport,
+  checkCommentEdit,
+  commentTimeLabel,
+  initialsOf,
+  memberName,
+  postAge,
+  sortFeed,
+  withoutBlocked,
+} from './community/feed';
+export type { CommentEditCheck, FeedPostLike, Viewer } from './community/feed';
+export {
+  AVATAR_TINTS,
+  CLAMP_LINES,
+  MORE_LABEL,
+  REPLIES_SHOWN,
+  buildThreads,
+  clampLines,
+  countComments,
+  mentionRuns,
+  replyCountLabel,
+  seeMoreRepliesLabel,
+  tintIndex,
+} from './community/threads';
+export type { LaidOutLine, Thread, ThreadComment } from './community/threads';
 export {
   coachFilterLabel,
   commentCountLabel,
@@ -926,11 +1032,17 @@ export type {
   MetricTileKey,
   ParsedMetricInput,
 } from './metrics/catalogue';
-export { metricLayoutOf, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
+export { clientMetricItems, clientPrefsOf, moveClientMetric, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
+export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
+export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
+export { coachNotificationLine, handBackRequestHref, handBackRequestLine, HAND_BACK_REQUEST, notificationWhen } from './metrics/notifications';
+export type { CoachNotificationKind } from './metrics/notifications';
 export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {
   METRIC_RANGES,
   METRIC_RANGE_LABELS,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   metricDailyEntries,
   metricSummary,
@@ -1007,3 +1119,60 @@ export {
   seatsLeft,
 } from './billing/limits';
 export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export {
+  addLoggerDrop,
+  addedWeightBox,
+  advanceAfterTick,
+  bodyweightDropPlan,
+  fillAddedWeights,
+  fillFromPast,
+  formatBodyweightLoad,
+  formatBodyweightSet,
+  hasAddedWeight,
+  isBodyweightLoad,
+  loggerDropButton,
+  loggerNextLabel,
+  loggerRowCanDrop,
+  loggerSetValues,
+  loggerStops,
+  nextStop,
+  openingStop,
+  exerciseStop,
+  pastSummary,
+  prevStop,
+  sameStop,
+  settleStop,
+  sideCard,
+  skipSupersetStop,
+  sideCards,
+  jumpStop,
+  exerciseSetProgress,
+  stopKey,
+  stopName,
+  stopPosition,
+  stopRounds,
+  stopSetIds,
+  stopSetIndexes,
+  tickedSetStop,
+  topSetTrend,
+  workoutSetProgress,
+} from './logs/logger-v2';
+export type { PastRow, PastSummary, SideCard, Stop } from './logs/logger-v2';
+export {
+  BODY_FAT_BANDS,
+  BODY_FAT_BANDS_SOURCE,
+  BODY_FAT_LIMITS,
+  SKINFOLD_METHODS,
+  SKINFOLD_METHOD_KEYS,
+  SKINFOLD_SITES,
+  bodyDensity,
+  bodyFatBand,
+  estimateBodyFat,
+  siriBodyFat,
+  skinfoldSites,
+} from './calculators/body-fat';
+export type { BodyFatInput, BodyFatResult, Sex, SkinfoldMethod, SkinfoldSite } from './calculators/body-fat';
+export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rockportVo2Max, vo2AgeBand, vo2Category, walkMinutes } from './calculators/vo2-max';
+export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
+export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
+export type { NumberCheck } from './calculators/input';

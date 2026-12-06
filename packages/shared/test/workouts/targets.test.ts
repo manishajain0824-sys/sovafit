@@ -27,6 +27,10 @@ describe('TARGET_FIELDS and labels', () => {
       weight: ['weight'],
       reps_time: ['reps', 'duration'],
       weight_reps_time: ['reps', 'weight', 'duration'],
+      cardio: ['duration', 'distance'],
+      cardio_incline: ['duration', 'distance', 'incline'],
+      cardio_level: ['duration', 'distance', 'level'],
+      weight_distance: ['weight', 'distance'],
     });
   });
   it('has a label per tracking type', () => {
@@ -39,6 +43,10 @@ describe('TARGET_FIELDS and labels', () => {
       weight: 'weight only',
       reps_time: 'reps and time',
       weight_reps_time: 'weight, reps and time',
+      cardio: 'cardio (time and distance)',
+      cardio_incline: 'cardio (time, distance and incline)',
+      cardio_level: 'cardio (time, distance and level)',
+      weight_distance: 'weight and distance',
     });
   });
 });

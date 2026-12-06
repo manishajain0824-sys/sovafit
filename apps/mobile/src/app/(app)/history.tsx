@@ -19,7 +19,7 @@ const LOAD_FAILED = 'Couldn’t load your history. Check your connection and pul
 /** The client's finished workouts, newest first, under this month's summary. Opens from the saved copy offline. */
 export default function History() {
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -61,7 +61,7 @@ export default function History() {
       ) : null}
 
       {summary && data ? (
-        <View testID="history-month" style={[styles.month, { borderRadius: radius.card, padding: space[4], gap: space[2.5] }]}>
+        <View testID="history-month" style={[styles.month, { borderRadius: radius.card, padding: space[4], gap: space[2.5] }, lift()]}>
           <Text style={[text('caption'), styles.overline]}>{summary.title}</Text>
           <View style={[styles.row, { gap: space[2] }]}>
             <Stat value={String(summary.workouts)} label={summary.workouts === 1 ? 'workout' : 'workouts'} />

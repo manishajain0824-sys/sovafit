@@ -2,8 +2,8 @@
 // exercise's set line. Pure, so the dashboard and any later phone view word it the same way.
 import { awardPrEvents } from '../awards/week-prs';
 import { toTrackingType } from '../exercises/tracking';
-import { formatClock, fromKg } from '../units/units';
-import type { Units } from '../units/units';
+import { formatClock, fromKg, weightUnitOf } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { formatSetsSummary, targetFieldsFor } from '../workouts/targets';
 import { blockRoundCount, cursorStep, liveExercises, needsPick } from './flow';
 import { formatResult, stepName } from './format';
@@ -150,7 +150,7 @@ export function elapsedClock(startedAt: string, nowMs: number): string {
   return formatClock(Math.max(0, Math.floor((nowMs - Date.parse(startedAt)) / 1000)));
 }
 
-function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: Units): string {
+function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: UnitsLike): string {
   const t = set.target;
   return formatSetsSummary(
     [
@@ -162,6 +162,8 @@ function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: Units): string {
         targetWeightKg: t.weightKg,
         targetDurationS: t.durationS,
         targetDistanceM: t.distanceM,
+        targetInclinePct: t.inclinePct ?? null,
+        targetLevel: t.level ?? null,
         toFailure: t.toFailure,
         restSeconds: t.restSeconds ?? 0,
         note: null,
@@ -177,7 +179,7 @@ function plannedText(set: LogSetDoc, ex: LogExerciseDoc, units: Units): string {
  * One exercise's sets as text: the ticked ones with what was actually done ("10 lb × 12"), then the ones still
  * planned, worded like the workout preview ("8 lb × 12").
  */
-export function liveSetLine(ex: LogExerciseDoc, units: Units): { done: string[]; planned: string[] } {
+export function liveSetLine(ex: LogExerciseDoc, units: UnitsLike): { done: string[]; planned: string[] } {
   const tt = toTrackingType(ex.trackingType);
   const done: string[] = [];
   const planned: string[] = [];
@@ -186,7 +188,14 @@ export function liveSetLine(ex: LogExerciseDoc, units: Units): { done: string[];
       planned.push(plannedText(s, ex, units));
     } else {
       const text = formatResult(
-        { reps: s.actualReps, weightKg: s.actualWeightKg, durationS: s.actualDurationS, distanceM: s.actualDistanceM },
+        {
+          reps: s.actualReps,
+          weightKg: s.actualWeightKg,
+          durationS: s.actualDurationS,
+          distanceM: s.actualDistanceM,
+          inclinePct: s.actualInclinePct ?? null,
+          level: s.actualLevel ?? null,
+        },
         tt,
         units,
         { weightPerSide: ex.weightPerSide === true },
@@ -216,7 +225,8 @@ function ago(completedAt: string, nowMs: number): string {
 const signed = (n: number, unit: string) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${unit}`;
 
 /** How a ticked set compares with its target: "+2 lb", "−2 reps", "as planned", or null when there is no target. */
-function againstPlan(ex: LogExerciseDoc, set: LogSetDoc, units: Units): string | null {
+function againstPlan(ex: LogExerciseDoc, set: LogSetDoc, prefs: UnitsLike): string | null {
+  const units = weightUnitOf(prefs);
   const fields = targetFieldsFor(toTrackingType(ex.trackingType));
   const t = set.target;
   const parts: string[] = [];
@@ -243,7 +253,7 @@ function againstPlan(ex: LogExerciseDoc, set: LogSetDoc, units: Units): string |
 }
 
 /** "Set 2 ticked just now · +2 lb on plan" for a ticked set; null for one that is not ticked. */
-export function tickNote(ex: LogExerciseDoc, setIndex: number, nowMs: number, units: Units): string | null {
+export function tickNote(ex: LogExerciseDoc, setIndex: number, nowMs: number, units: UnitsLike): string | null {
   const set = ex.sets[setIndex];
   if (!set || set.completedAt === null) return null;
   const name = stepName(ex, setIndex).replace(/ of \d+$/, '');

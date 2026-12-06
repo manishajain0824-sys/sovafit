@@ -21,7 +21,6 @@ type FormInsert = { workspace_id: string; client_id: string; note: string } & ({
 const insertable = (row: FormInsert) => row as unknown as Database['public']['Tables']['client_forms']['Insert'];
 const refresh = () => {
   revalidatePath('/clients/[clientId]', 'layout');
-  revalidatePath('/home');
 };
 
 function sendFailure(code: string | undefined): ErrorCode {
@@ -116,7 +115,8 @@ export async function markFormReviewed(formId: string): Promise<void> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(formId)) return;
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  // Home reads Needs attention in the browser (a shell page), so there is nothing to revalidate.
+  await supabase
     .from('client_forms')
     .update({ reviewed_at: new Date().toISOString() })
     .eq('workspace_id', workspaceId)
@@ -124,5 +124,4 @@ export async function markFormReviewed(formId: string): Promise<void> {
     .eq('status', 'submitted')
     .is('reviewed_at', null)
     .select('id');
-  if (data && data.length > 0) revalidatePath('/home');
 }

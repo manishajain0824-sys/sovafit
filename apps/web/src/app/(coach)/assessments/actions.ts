@@ -21,7 +21,6 @@ const KEY = /^[a-z][a-z0-9_]{1,60}$/;
 const refresh = () => {
   revalidatePath('/assessments', 'layout');
   revalidatePath('/clients/[clientId]', 'layout');
-  revalidatePath('/home');
 };
 
 export type StartInPersonInput = {

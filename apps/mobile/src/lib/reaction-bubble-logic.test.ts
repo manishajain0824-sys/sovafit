@@ -51,6 +51,18 @@ describe('bubbleLayout', () => {
     expect(bubbleLayout({ x: 4, y: 400, width: 80, height: 44 }, screen).left).toBe(16);
   });
 
+  it('with a comment box to avoid, sits above the whole comment, not above the chip', () => {
+    const l = bubbleLayout({ x: 60, y: 500, width: 80, height: 44 }, screen, { y: 400, height: 150 });
+    expect(l.placement).toBe('above');
+    expect(l.top + BUBBLE.height + BUBBLE.gap).toBe(400);
+  });
+
+  it('with a comment box to avoid, flips below its bottom edge when there is no room above', () => {
+    const l = bubbleLayout({ x: 60, y: 150, width: 80, height: 44 }, screen, { y: 60, height: 120 });
+    expect(l.placement).toBe('below');
+    expect(l.top).toBe(60 + 120 + BUBBLE.gap);
+  });
+
   it('works out each emoji’s centre for the finger and the name label', () => {
     const l = bubbleLayout({ x: 32, y: 400, width: 80, height: 44 }, screen);
     expect(l.centers).toHaveLength(6);

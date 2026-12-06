@@ -93,6 +93,54 @@ describe('pinPoints', () => {
     expect(pinPoints('quads', 'centre', 'front')).toHaveLength(2);
   });
 
+  // The phone's numbered ring is 15 pt; at the narrowest Injuries figure (206 pt wide) that is about 14.6 units.
+  const PHONE_RING = (15 * 200) / 206;
+
+  it('puts an adductor pin on the inner thigh, clear of the groin and the midline (owner, Dec 2026)', () => {
+    const [right] = pinPoints('adductors', 'R', 'front');
+    const [left] = pinPoints('adductors', 'L', 'front');
+    // Front view: the client's right is the viewer's left.
+    expect(right!.x + PHONE_RING).toBeLessThan(100);
+    expect(left!.x - PHONE_RING).toBeGreaterThan(100);
+    expect(left).toEqual({ x: 200 - right!.x, y: right!.y });
+    // The crotch is at y = 222: the whole ring sits below it.
+    for (const p of [right!, left!]) expect(p.y - PHONE_RING).toBeGreaterThan(236);
+    expect(pinPoints('adductors', 'both', 'front')).toEqual([left, right]);
+  });
+
+  it('keeps the TFL pin off the hip’s tap area', () => {
+    const [tfl] = pinPoints('tfl', 'R', 'front');
+    const [hip] = pinPoints('hip', 'R', 'front');
+    expect(Math.hypot(tfl!.x - hip!.x, tfl!.y - hip!.y)).toBeGreaterThan(10);
+  });
+
+  it('puts the back neck pin on the neck, below the head, on its own side', () => {
+    const [left] = pinPoints('neck', 'L', 'back');
+    const [centre] = pinPoints('neck', 'centre', 'back');
+    // The head ends at y = 47 (FIGURE_HEAD.cy + ry); the front neck pin is at about 57.6.
+    expect(left!.y).toBeGreaterThan(54);
+    expect(left!.y).toBeLessThan(62);
+    expect(left!.x).toBeLessThan(100);
+    expect(centre).toEqual({ x: 100, y: left!.y });
+  });
+
+  it('keeps the mid/lower traps pin between the shoulder blades, clear of the rotator cuff', () => {
+    const [traps] = pinPoints('mid_lower_traps', 'L', 'back');
+    const [cuff] = pinPoints('rotator_cuff', 'L', 'back');
+    expect(Math.hypot(traps!.x - cuff!.x, traps!.y - cuff!.y)).toBeGreaterThan(PHONE_RING);
+    expect(traps!.x).toBeGreaterThan(88);
+    expect(traps!.x).toBeLessThan(100);
+    // A Both pair does not overlap across the spine.
+    const [r] = pinPoints('mid_lower_traps', 'R', 'back');
+    expect(r!.x - traps!.x).toBeGreaterThanOrEqual(18);
+  });
+
+  it('keeps the back upper traps pin clear of the back neck pin', () => {
+    const [traps] = pinPoints('upper_traps', 'L', 'back');
+    const [neck] = pinPoints('neck', 'L', 'back');
+    expect(Math.hypot(traps!.x - neck!.x, traps!.y - neck!.y)).toBeGreaterThan(PHONE_RING);
+  });
+
   it('has no pin on a view without the region', () => {
     expect(pinPoints('glute_medius', 'L', 'front')).toEqual([]);
     expect(pinPoints('chest', 'R', 'back')).toEqual([]);

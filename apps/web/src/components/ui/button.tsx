@@ -13,8 +13,10 @@ import styles from './ui.module.css';
  * - `quiet`: tonal `fill`, no border: the one action repeated on every list row (Log session, Assign, Resend).
  * - `danger`: red, only the confirm button of a destructive confirm ("Delete workout").
  * - `finish`: the same copper button, Finish in live sessions.
+ * - `big`: the page's one big main button (Invite client, Start assessment, Log session, + Exercise, + Log metric). The
+ *   same as `primary`, except in the light refresh (lib/light-refresh.ts): bright orange with a 19 px bold label.
  */
-export type ButtonVariant = 'primary' | 'create' | 'secondary' | 'quiet' | 'danger' | 'finish';
+export type ButtonVariant = 'primary' | 'create' | 'secondary' | 'quiet' | 'danger' | 'finish' | 'big';
 /** `regular` is 48 px tall; `compact` 44 px, for dense toolbars and list rows. */
 export type ButtonSize = 'regular' | 'compact';
 
@@ -30,6 +32,13 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   disabledReason?: string | undefined;
   /** Its text, its labels (aria-label, title) and everything inside it are fixed product copy (never a name, number or anything typed): shown in session recordings. */
   phSafe?: boolean;
+  /**
+   * Also sets the native `disabled` attribute. Only for a submit button that must do nothing before the page's script
+   * has loaded: until then the click handler that stops a disabled button is not attached, and a plain browser submit
+   * would skip the form's own handler. Native disabled also stops Enter in a field from sending the form. Shown with
+   * only the fill dimmed (the label stays full strength): it lasts a moment on every load.
+   */
+  nativeDisabled?: boolean;
 };
 
 /**
@@ -42,6 +51,7 @@ export function Button({
   pending = false,
   phSafe = false,
   disabled,
+  nativeDisabled = false,
   disabledReason,
   className,
   type = 'button',
@@ -58,6 +68,8 @@ export function Button({
         {...rest}
         data-ph-safe={phSafe ? '' : undefined}
         type={type}
+        disabled={nativeDisabled || undefined}
+        data-preload={nativeDisabled ? '' : undefined}
         aria-disabled={inert || undefined}
         aria-busy={pending || undefined}
         aria-describedby={describedBy}
@@ -78,6 +90,11 @@ export function Button({
       ) : null}
     </>
   );
+}
+
+/** The kit button's classes, for a control that must look like a Button but isn't one (the Assign menu's trigger). */
+export function buttonClassName(variant: ButtonVariant = 'primary', size: ButtonSize = 'regular'): string {
+  return cx(styles.button, styles[variant], size === 'compact' && styles.compact);
 }
 
 export type ButtonLinkProps = ComponentProps<typeof Link> & {

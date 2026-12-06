@@ -19,7 +19,10 @@ export type MoreMenuItem = {
    * stays focusable and in the arrow-key order (UI rules §4.2); choosing it does nothing.
    */
   unavailable?: boolean;
-  /** Why it is unavailable, shown under the label and read with it ("An exercise keeps at least 1 set."). */
+  /**
+   * A short line under the label, read with it: why it is unavailable ("An exercise keeps at least 1 set."), or what
+   * the item does ("One workout on a day you pick").
+   */
   hint?: string;
 };
 
@@ -34,7 +37,10 @@ export function MoreMenu({
   disabled = false,
   busy = false,
   sheetOnPhone = false,
+  title,
+  trigger,
   className,
+  preferUp,
 }: {
   label: string;
   items: MoreMenuItem[];
@@ -43,7 +49,16 @@ export function MoreMenu({
   busy?: boolean;
   /** On a phone the menu is an action sheet along the bottom of the screen, over a dimmed page (UI rules §5.5). */
   sheetOnPhone?: boolean;
+  /** A short line at the top of the phone action sheet saying what it is for ("Biceps · only for Maya"). */
+  title?: string | undefined;
+  /**
+   * A text button instead of "⋯" (the Clients list's Assign): `text` is what it shows, `className` how it looks (e.g.
+   * the kit's quiet compact button). `label` still names it and the menu.
+   */
+  trigger?: { text: string; className: string } | undefined;
   className?: string | undefined;
+  /** Open above the button when there is room (a menu that would cover the box below it, like a comment's). */
+  preferUp?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -57,8 +72,11 @@ export function MoreMenu({
   useLayoutEffect(() => {
     const button = buttonRef.current;
     const menu = menuRef.current;
-    if (open && button && menu) menu.dataset.placement = shouldOpenUp(button, menu) ? 'up' : 'down';
-  }, [open]);
+    if (open && button && menu) {
+      const roomAbove = button.getBoundingClientRect().top - menu.getBoundingClientRect().height >= 8;
+      menu.dataset.placement = (preferUp && roomAbove) || shouldOpenUp(button, menu) ? 'up' : 'down';
+    }
+  }, [open, preferUp]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,7 +109,7 @@ export function MoreMenu({
       <button
         type="button"
         ref={buttonRef}
-        className={styles.button}
+        className={trigger ? trigger.className : styles.button}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -100,11 +118,15 @@ export function MoreMenu({
         aria-busy={busy || undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
-          <circle cx="5" cy="12" r="2" />
-          <circle cx="12" cy="12" r="2" />
-          <circle cx="19" cy="12" r="2" />
-        </svg>
+        {trigger ? (
+          trigger.text
+        ) : (
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+            <circle cx="5" cy="12" r="2" />
+            <circle cx="12" cy="12" r="2" />
+            <circle cx="19" cy="12" r="2" />
+          </svg>
+        )}
       </button>
       {open && sheetOnPhone ? (
         // Phone action sheet: the dimmed backdrop takes the tap that closes it, so it never reaches the row beneath.
@@ -112,6 +134,12 @@ export function MoreMenu({
       ) : null}
       {open ? (
         <ul id={menuId} ref={menuRef} role="menu" aria-label={label} className={styles.menu} onKeyDown={onMenuKey}>
+          {sheetOnPhone && title ? (
+            // Seen on the phone sheet only; the menu's name already says what it is for.
+            <li role="none" className={styles.sheetTitle}>
+              <span aria-hidden="true">{title}</span>
+            </li>
+          ) : null}
           {items.map((item, i) => (
             <li role="none" key={item.label} className={item.danger && i > 0 ? styles.separated : undefined}>
               <button
@@ -120,7 +148,7 @@ export function MoreMenu({
                 ref={(el) => {
                   itemsRef.current[i] = el;
                 }}
-                className={cx(styles.item, item.danger && styles.danger)}
+                className={cx(styles.item, item.danger && styles.danger, item.icon != null && Boolean(item.hint) && styles.described)}
                 disabled={item.disabled}
                 aria-disabled={item.unavailable || undefined}
                 onClick={() => {

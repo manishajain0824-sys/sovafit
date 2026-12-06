@@ -11,10 +11,20 @@ import {
   shouldPullCoachCopy,
   todayLogChange,
   watchLine,
+  askBar,
+  parseAskAnswer,
 } from './coach-watch';
 import { sampleLog, upperCoreLog } from './log-fixtures';
 
-const held = { status: 'in_progress' as const, heldByOther: true, canReclaim: false, lastActivityAt: '2026-11-05T09:10:00.000Z' };
+const held = {
+  status: 'in_progress' as const,
+  heldByOther: true,
+  canReclaim: false,
+  lastActivityAt: '2026-11-05T09:10:00.000Z',
+  coachFirstName: null,
+  handBackAsked: false,
+  handBackWaitSeconds: 0,
+};
 
 /** The sample log with its sets' completedAt set (null = open), in doc order. */
 function ticked(times: (string | null)[]): WorkoutLogDoc {
@@ -232,5 +242,35 @@ describe('todayLogChange', () => {
   it('does nothing without a signed-in client or a row id', () => {
     expect(todayLogChange({ id: 'log-1', logged_by: coach, status: 'in_progress' }, [mine], null, null)).toBe('none');
     expect(todayLogChange({ logged_by: coach, status: 'in_progress' }, [mine], me, null)).toBe('none');
+  });
+});
+
+describe('askBar', () => {
+  const base = { canReclaim: false, asked: false, coolingMs: 0, coachFirst: 'Luca', live: true, failed: false };
+  it('offers the ask under the read-only line', () => {
+    expect(askBar(base)).toEqual({ mode: 'ask', line: 'Read only while your coach logs · Live', button: 'Ask to log on my phone', buttonDisabled: false });
+    expect(askBar({ ...base, live: false })).toMatchObject({ line: 'Read only while your coach logs · Reconnecting…' });
+  });
+  it('after asking: "Asked Luca · waiting…", the button off for the 2 minutes, then "Ask again"', () => {
+    expect(askBar({ ...base, asked: true, coolingMs: 90_000 })).toEqual({ mode: 'asked', line: 'Asked Luca · waiting…', button: 'Ask again', buttonDisabled: true });
+    expect(askBar({ ...base, asked: true, coolingMs: 0 })).toMatchObject({ mode: 'asked', button: 'Ask again', buttonDisabled: false });
+    expect(askBar({ ...base, asked: true, coachFirst: null, coolingMs: 5 })).toMatchObject({ line: 'Asked your coach · waiting…' });
+  });
+  it('once the coach has stopped, "take it back" replaces the ask', () => {
+    expect(askBar({ ...base, canReclaim: true, asked: true })).toEqual({ mode: 'reclaim' });
+  });
+  it('says so when the ask did not go through, and still lets the client try again', () => {
+    expect(askBar({ ...base, failed: true })).toMatchObject({ mode: 'ask', line: 'Couldn’t ask just now. Try again.', buttonDisabled: false });
+  });
+});
+
+describe('parseAskAnswer', () => {
+  it('counts an ask inside the window as asked, with the wait the server gave', () => {
+    expect(parseAskAnswer({ requested: true, tooSoon: false, waitSeconds: 120, coachFirstName: 'Luca' })).toEqual({ asked: true, waitMs: 120_000, coachFirstName: 'Luca' });
+    expect(parseAskAnswer({ requested: false, tooSoon: true, waitSeconds: 47, coachFirstName: null })).toEqual({ asked: true, waitMs: 47_000, coachFirstName: null });
+  });
+  it('is null for anything else', () => {
+    expect(parseAskAnswer(null)).toBeNull();
+    expect(parseAskAnswer({})).toBeNull();
   });
 });

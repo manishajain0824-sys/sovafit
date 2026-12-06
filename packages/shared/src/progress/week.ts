@@ -1,6 +1,6 @@
 import { trackedCount } from '../coach-home/client-overview';
 import type { HomeWorkout } from '../coach-home/home';
-import { workoutStatus } from '../coach-home/home';
+import { isDealtWith } from '../coach-home/home';
 import { addDays, diffDays, programEndDate, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 
@@ -10,7 +10,7 @@ import type { IsoDate } from '../dates/dates';
  */
 
 export type WeekCounts = {
-  /** Planned workouts this week that are done. */
+  /** Planned workouts this week that are done (or swapped for a workout the client did). */
   done: number;
   /** Every workout planned this week, Monday to Sunday (later days included: the week isn't over). */
   planned: number;
@@ -42,7 +42,7 @@ export function thisWeekSummary(input: {
   const sunday = addDays(monday, 6);
   const inWeek = input.workouts.filter((w) => w.scheduledOn >= monday && w.scheduledOn <= sunday);
   const counts: WeekCounts = {
-    done: inWeek.filter((w) => workoutStatus(w).kind === 'done').length,
+    done: inWeek.filter(isDealtWith).length,
     planned: inWeek.length,
     extra: trackedCount([], input.addedDays, monday, sunday, input.today).added,
     prs: input.prs,
