@@ -29,7 +29,7 @@ ignoredBuiltDependencies:
 overrides:
   '@xmldom/xmldom@<0.8.15': 0.8.15
   # Dependabot alerts (Dec 2026), each scoped to the vulnerable major line so no parent is forced onto a new major.
-  'cross-spawn@>=7 <7.1.0': 7.1.0
+  'cross-spawn@>=7 <7.1.1': 7.1.1
   'dompurify@<3.5.0': ^3.5.0
   'glob@>=10 <10.5.0': ^10.5.0
   'glob@>=13 <13.0.7': ^13.0.7
