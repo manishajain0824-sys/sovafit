@@ -35,3 +35,10 @@ export class ActionRefusedError extends Error {
     this.code = code;
   }
 }
+
+/**
+ * The code for a save_workout check violation (23514). Its text can name rows, so only a code goes back; a refused
+ * substitute set (workout_substitutes_sets_check) points the coach at the substitutes instead of the whole workout.
+ */
+export const workoutCheckCode = (message: string | undefined): ErrorCode =>
+  /workout_substitutes_sets_check/.test(message ?? '') ? 'workout_substitute_invalid' : 'workout_invalid';

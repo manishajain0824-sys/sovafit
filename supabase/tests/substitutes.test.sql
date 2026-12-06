@@ -1,5 +1,5 @@
 begin;
-select plan(58);
+select plan(64);
 
 -- Fixtures (as postgres)
 select tests.create_user('su-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -161,8 +161,27 @@ select throws_ok(format($$insert into public.workout_substitutes (workout_exerci
   values (%L, 2, %L, %L)$$, :'e1', :'ex_row', tests.su_sets('{"targetWeightKg": 5000}')), '23514', null,
   'targets stay in range');
 select throws_ok(format($$insert into public.workout_substitutes (workout_exercise_id, position, exercise_id, sets)
-  values (%L, 2, %L, %L)$$, :'e1', :'ex_row', tests.su_sets('{"toFailure": true}')), '23514', null,
-  'only drop sets can be to failure');
+  values (%L, 2, %L, %L)$$, :'e1', :'ex_row', tests.su_sets('{"setType": "warmup", "toFailure": true}')), '23514', null,
+  'a warm-up can''t be to failure');
+-- Any set but a warm-up can be to failure, as for workout_sets (a normal F set was refused until 20261206200000).
+select ok(public.valid_substitute_set(tests.su_set(gen_random_uuid(), 'normal') || '{"toFailure": true}'),
+  'a normal set can be to failure');
+select ok(public.valid_substitute_set(tests.su_set(gen_random_uuid(), 'drop', 8, 20, 0) || '{"toFailure": true}'),
+  'a drop set can be to failure');
+select ok(not public.valid_substitute_set(tests.su_set(gen_random_uuid(), 'drop', 8, 20, 60) || '{"toFailure": true}'),
+  'a drop set still has no rest');
+select ok(not public.valid_substitute_sets(jsonb_build_array(
+    tests.su_set(gen_random_uuid(), 'drop', 8, 20, 0) || '{"toFailure": true}')),
+  'a to-failure drop still can''t be the first set');
+-- The incident: a coach's save with a substitute holding a normal F set.
+\set wf '5b000000-0000-4000-8000-0000000000a1'
+select is(public.save_workout(:'ws_a', tests.su_doc(:'wf', 'straight', jsonb_build_array(tests.su_ex(gen_random_uuid(), :'ex_row',
+  jsonb_build_array(tests.su_set(gen_random_uuid(), 'normal')),
+  jsonb_build_array(tests.su_sub(gen_random_uuid(), :'ex_band', jsonb_build_array(tests.su_set(gen_random_uuid(), 'normal'),
+    tests.su_set(gen_random_uuid(), 'normal') || '{"toFailure": true}'))))))), :'wf'::uuid,
+  'save_workout keeps a substitute with a normal to-failure set');
+select is((select (sets -> 1 ->> 'toFailure')::boolean and sets -> 1 ->> 'setType' = 'normal'
+  from public.workout_substitutes where workout_id = :'wf'), true, 'and stores that set as a normal F set');
 select throws_ok(format($$insert into public.workout_substitutes (workout_exercise_id, position, exercise_id, sets)
   values (%L, 2, %L, %L)$$, :'e1', :'ex_row', jsonb_build_array(tests.su_set(gen_random_uuid(), 'drop', 8, 20, 0))),
   '23514', null, 'a substitute''s first set is not a drop');

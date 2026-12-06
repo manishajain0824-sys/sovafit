@@ -6,6 +6,7 @@ import type { Database } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { loadWorkoutDoc } from '@/lib/workouts';
 import type { SaveWorkoutOutcome } from '../workouts/actions';
+import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { copyDaySuffix } from './[id]/grid-ids';
@@ -439,7 +440,7 @@ export async function saveSlotCopy(input: { slotId: string; doc: unknown }): Pro
   copy.name = copyName(parsed.data.name, 100, copyDaySuffix(slot.week, slot.day));
   const { data: id, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: copy });
   if (error) {
-    if (error.code === '23514') return fail('workout_invalid', 'action:programs.saveSlotCopy');
+    if (error.code === '23514') return fail(workoutCheckCode(error.message), 'action:programs.saveSlotCopy');
     return fail('workout_save_failed', 'action:programs.saveSlotCopy');
   }
   const { data: moved, error: moveError } = await supabase.rpc('set_program_slot_workout', {

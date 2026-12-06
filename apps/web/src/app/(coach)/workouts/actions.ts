@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { WorkoutDoc, duplicateWorkoutDoc, type UnitsLike } from '@caltracker/shared';
 import type { ExercisePrefs } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
+import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadExercisePrefs, loadWorkoutDoc } from '@/lib/workouts';
@@ -49,7 +50,7 @@ export async function saveWorkout(doc: unknown): Promise<SaveWorkoutOutcome> {
   const { data, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: parsed.data });
   if (error) {
     // 23514: a document guard in save_workout. Its text can name rows, so only the code goes back.
-    if (error.code === '23514') return fail(/already done/i.test(error.message) ? 'workout_already_done' : 'workout_invalid', 'action:workouts.saveWorkout');
+    if (error.code === '23514') return fail(/already done/i.test(error.message) ? 'workout_already_done' : workoutCheckCode(error.message), 'action:workouts.saveWorkout');
     if (error.code === '42501') return fail('workout_edit_denied', 'action:workouts.saveWorkout');
     return fail('workout_save_failed', 'action:workouts.saveWorkout');
   }
