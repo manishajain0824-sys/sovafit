@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   // older build is recognised and served by that build. Left out everywhere else (local, CI, a future Vercel move).
   ...(process.env.NEXT_DEPLOYMENT_ID ? { deploymentId: process.env.NEXT_DEPLOYMENT_ID } : {}),
   transpilePackages: ['@caltracker/shared'],
+  // The same "<target>:<commit>" in the browser, so an error report says which deploy it came from (not secret).
+  env: { NEXT_PUBLIC_SOVAFIT_BUILD: process.env.SOVAFIT_BUILD ?? '' },
   // The profile photo (a WebP of at most 1600 px plus its thumbnail) is posted to a server action; the default
   // limit is 1 MB, which a detailed photo can pass.
   experimental: { serverActions: { bodySizeLimit: '4mb' } },
@@ -46,7 +48,31 @@ const nextConfig: NextConfig = {
       { source: '/corrective/:path*', destination: '/assessments/corrective/:path*', permanent: true },
       { source: '/forms', destination: '/assessments/forms', permanent: true },
       { source: '/forms/:path*', destination: '/assessments/forms/:path*', permanent: true },
+      // A client's Forms tab briefly linked to /clients/<id>/assessments/forms (a 404: "forms" was read as an
+      // assessment id). Bookmarks and shared links from then land on the tab.
+      { source: '/clients/:clientId/assessments/forms', destination: '/clients/:clientId/forms', permanent: true },
+      { source: '/clients/:clientId/assessments/forms/:path*', destination: '/clients/:clientId/forms/:path*', permanent: true },
     ]);
+  },
+  // The client page (/clients/<uuid> and its tabs) and one logged workout (/clients/<uuid>/logs/<uuid>) are prebuilt
+  // coach shell pages, app/(coach-shell)/client-shell and app/(coach-shell)/log-shell (Workers free plan: worker.ts
+  // serves them for a plain load; these serve them to in-app navigations). Only uuids qualify, and afterFiles keeps real
+  // pages (/clients/choose-active) first. Same lists as CLIENT_SHELL_REWRITES in src/lib/client-shell-paths.ts and
+  // LOG_SHELL_REWRITES in src/lib/log-shell-paths.ts (tests check; this file keeps to plain values so the config loads
+  // anywhere). Drop either and that page 404s on in-app navigation.
+  rewrites() {
+    const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+    const tabs = 'training|metrics|limitations|food|documents|forms|settings|body';
+    return Promise.resolve({
+      beforeFiles: [],
+      afterFiles: [
+        { source: `/clients/:clientId(${uuid})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/:tab(${tabs})`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/forms/:formId`, destination: '/client-shell' },
+        { source: `/clients/:clientId(${uuid})/logs/:logId(${uuid})`, destination: '/log-shell' },
+      ],
+      fallback: [],
+    });
   },
   headers() {
     return [{ source: '/:path*', headers: [...securityHeaders, ...buildHeaders] }];

@@ -5,22 +5,23 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 
 ## What runs when
 
-| Event | changes, check, db | Full e2e (4 web shards + admin) |
+| Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
-| Docs-only change (`docs/**`, `*.md`) | check only | no |
+| Docs-only change (`docs/**`, `*.md`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
 
 Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,
-reusable).
+reusable). The visual regression job compares screenshots with committed baselines: docs/runbooks/visual-tests.md.
 
 ## Habits
 
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
 - Keep PRs small and focused; merge to staging when reviewed and green.
 - A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
-- A newer push cancels the run still in progress for that branch (concurrency).
+- A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
+  each merge commit is tested on its own.
 - User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
 
 ## Security properties (keep them)

@@ -51,6 +51,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.form.',
   'caltracker.lockCard.',
   'caltracker.shareUsage.',
+  // Error reports sent today on this install (the daily cap; forgotten on Sign out, which only resets the count).
+  'caltracker.errorReports.day',
   'caltracker.todayLogs.',
   'caltracker.todayDetail.',
   'caltracker.activeLog.',
@@ -59,9 +61,14 @@ const KNOWN_NAMES = new Set([
   'caltracker.pushCardDismissals.',
   'caltracker.conversation.',
   'caltracker.units.',
+  'caltracker.distanceUnit.',
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',
+  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
+  'caltracker.loggerV2Preview',
+  // Logger v2: each signed-in user's internal-account answer (forgotten on Sign out; asked again next sign-in).
+  'caltracker.loggerV2Internal.',
   // Phone-wide settings (kept).
   'caltracker.appearance',
   'caltracker.newStickers',
@@ -76,6 +83,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
   'theme/appearance.ts',
@@ -100,6 +108,7 @@ const KNOWN_WRITERS = new Set([
   'lib/lock-card-pref.ts',
   'lib/usage-sharing-logic.ts',
   'lib/usage-sharing.ts',
+  'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
   'lib/workouts-api.ts',

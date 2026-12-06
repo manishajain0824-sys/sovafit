@@ -8,6 +8,7 @@ import {
   getTaskTracker,
   identifyPerson,
   initAnalytics,
+  reportClientError,
   resetAnalytics,
   setUsageSharing,
   track,
@@ -17,11 +18,13 @@ import { watchAlerts } from './alert-code';
 import { buildProgramLeft, navTarget, slowNavMs } from './nav-rules';
 
 /** Starts analytics for a signed-in coach and feeds taps, back presses, screens and tab visibility to the task tracker. */
-export function AnalyticsProvider({ person, children }: { person: AnalyticsPerson; children: React.ReactNode }) {
+export function AnalyticsProvider({ person, children }: { person: AnalyticsPerson | null; children: React.ReactNode }) {
   const pathname = usePathname();
   const navStartedAt = useRef<{ path: string; at: number } | null>(null);
 
   useEffect(() => {
+    // Null while a shell page (app/(coach-shell)) is still reading who is signed in: nothing starts until it knows.
+    if (!person) return;
     // Before init: a coach who switched usage statistics off never starts PostHog.
     setUsageSharing(person.shareUsage);
     initAnalytics();
@@ -54,6 +57,18 @@ export function AnalyticsProvider({ person, children }: { person: AnalyticsPerso
       getTaskTracker().error();
       track('error_shown', { code, screen: scrubUrl(window.location.pathname) });
     });
+  }, []);
+
+  // Uncaught errors and promise rejections anywhere on the page (React render errors reach error.tsx instead).
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reportClientError(e.error, 'page:global');
+    const onRejection = (e: PromiseRejectionEvent) => reportClientError(e.reason, 'page:rejection');
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
   }, []);
 
   useEffect(() => {

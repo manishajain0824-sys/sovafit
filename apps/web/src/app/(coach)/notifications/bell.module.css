@@ -1,0 +1,164 @@
+/* The coach's bell (web-bell mockups): a round button with a count, and its panel. Colours only via var(--ct-*). */
+
+.bell {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ctx-button-bg, var(--ct-fill));
+  box-shadow: var(--ctx-button-ring, none);
+  color: var(--ct-text);
+  cursor: pointer;
+}
+.bell:hover { color: var(--ct-text); background: color-mix(in srgb, var(--ct-text) 8%, var(--ct-fill)); }
+.bell[aria-expanded='true'] { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-text)); }
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  padding: 0 var(--ct-space-1);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
+  box-shadow: 0 0 0 2px var(--ct-bg);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  line-height: 20px;
+  text-align: center;
+}
+
+/* Each bell shows at its own size only: sidebar (desktop), page header (iPad and iPhone). On iPad a page that shows no
+   header bell of its own (a detail page, a form) gets the rail's, on its own row under the owl: bell.tsx renders it only
+   then, so there is exactly one bell on every page. */
+.sidebar { position: absolute; top: 0; right: 0; }
+.phone, .rail { display: none; }
+@media (max-width: 1199.98px) {
+  .sidebar { display: none; }
+  .phone { display: inline-grid; }
+}
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .rail { display: inline-grid; }
+}
+/* The redesigned Home (internal accounts first): desktop has the bell in the page header beside Messages, so the
+   menu's own bell steps aside while that page is open (one bell on screen). */
+.pageHeaderBell { display: inline-grid; }
+@media (max-width: 599.98px) {
+  .pageHeaderBell { display: none; }
+}
+:global(body:has([data-home-v2])) .sidebar { display: none; }
+
+/* The panel: beside the menu on iPad and desktop (no dimming), a bottom sheet on an iPhone. */
+.panel {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 100px));
+  max-height: min(560px, calc(100dvh - 32px));
+  box-sizing: border-box;
+  padding: var(--ct-space-4) var(--ct-space-4) var(--ct-space-2);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  color: var(--ct-text);
+  box-shadow: var(--ctx-lift-elevated, 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
+}
+.panel:focus { outline: none; }
+.backdrop { position: fixed; z-index: 44; inset: 0; background: var(--ct-scrim); }
+.sheet {
+  inset: auto 0 0 0;
+  width: auto;
+  max-height: calc(100dvh - 40px);
+  padding: var(--ct-space-3) var(--ct-space-4) calc(var(--ct-space-4) + env(safe-area-inset-bottom));
+  border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
+}
+.grab {
+  align-self: center;
+  width: 40px;
+  height: 5px;
+  margin-bottom: var(--ct-space-3);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-line);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ct-space-2);
+  padding-bottom: var(--ct-space-3);
+  border-bottom: 1px solid var(--ct-divider);
+}
+.title { flex: 1; margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  color: var(--ct-text);
+  cursor: pointer;
+}
+
+.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.list { margin: 0; padding: 0; list-style: none; }
+.list > li + li { border-top: 1px solid var(--ct-divider); }
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: 64px;
+  padding: var(--ct-space-3) var(--ct-space-1);
+  border-radius: var(--ct-radius-input);
+  color: var(--ct-text);
+  text-decoration: none;
+}
+.row:hover { background: var(--ct-fill); }
+.row:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: -2px; }
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-fill);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+.text { display: flex; flex: 1; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+.line { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); overflow-wrap: anywhere; }
+.unread .line { font-weight: var(--ct-weight-section-heading); }
+.meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.new { color: var(--ct-text); font-weight: var(--ct-weight-section-heading); }
+.dot { flex: none; width: 10px; height: 10px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
+
+.empty { margin: 0; padding: var(--ct-space-6) var(--ct-space-1); color: var(--ct-text2); font-size: var(--ct-size-body); }
+.problem { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-2); margin: var(--ct-space-3) 0 0; }
+.problem p { margin: 0; }
+
+.skeletonRow { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 64px; padding: 0 var(--ct-space-1); }
+.skeletonAvatar, .skeletonLines > span { background: var(--ct-fill); animation: pulse 1.4s ease-in-out infinite; }
+.skeletonAvatar { width: 40px; height: 40px; border-radius: var(--ct-radius-pill); }
+.skeletonLines { display: flex; flex: 1; flex-direction: column; gap: var(--ct-space-2); }
+.skeletonLines > span { height: 14px; border-radius: var(--ct-radius-input); }
+.skeletonLines > span:first-child { width: 80%; }
+.skeletonLines > span:last-child { width: 40%; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet { animation: rise 220ms ease-out; }
+}
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeletonAvatar, .skeletonLines > span { animation: none; }
+}

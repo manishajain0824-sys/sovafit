@@ -63,9 +63,9 @@ export function Segmented<K extends string>({
   label: string;
   testIDPrefix: string;
 }) {
-  const { text, radius, space } = useTheme();
+  const { text, radius, space, refresh, lift } = useTheme();
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={[styles.segments, { borderRadius: radius.input, padding: space[1] }]}>
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={[styles.segments, refresh && styles.segmentsRefresh, { borderRadius: radius.input, padding: space[1] }, lift('outline')]}>
       {options.map((o) => {
         const on = o.key === value;
         return (
@@ -75,7 +75,7 @@ export function Segmented<K extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.key)}
-            style={({ pressed }) => [styles.segment, { borderRadius: radius.input - 2 }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.segment, { borderRadius: radius.input - 2 }, on && [styles.segmentOn, lift('segment')], pressed && { opacity: pressedOpacity }]}
           >
             <Text style={[text('sectionHeading'), on && styles.segmentOnText]}>{o.label}</Text>
           </Pressable>
@@ -113,9 +113,9 @@ export function StatBox({ value, label, sub, tone = 'surface', testID }: { value
 
 /** A bordered card (ink border), as in the Progress mockups. */
 export function InkCard({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
-  const { radius, space } = useTheme();
+  const { radius, space, lift } = useTheme();
   return (
-    <View testID={testID} style={[styles.inkCard, { borderRadius: radius.card, padding: space[4], gap: space[2] }, style]}>
+    <View testID={testID} style={[styles.inkCard, { borderRadius: radius.card, padding: space[4], gap: space[2] }, lift(), style]}>
       {children}
     </View>
   );
@@ -154,6 +154,8 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   // Selected = white pill with an ink border (UI rules §2.3), not a black fill.
   segmentOn: { backgroundColor: segmentOnFill },
+  // Light-theme refresh: the track is the card colour with a hairline, so it reads on the page.
+  segmentsRefresh: { backgroundColor: palette.card },
   segmentOnText: { color: segmentOnText, fontFamily: fontFamilyFor('sans', 800) },
   onText: { color: white },
   stat: { flex: 1, minWidth: 0 },

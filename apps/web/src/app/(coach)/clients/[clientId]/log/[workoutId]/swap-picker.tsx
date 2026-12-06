@@ -7,7 +7,7 @@ import {
   substituteOptionLine,
   type ExercisePick,
   type LogExerciseDoc,
-  type Units,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { AdaptiveDialog, type AdaptiveDialogHandle } from '@/components/ui';
 import { ExerciseQuickPick, type QuickPickExtra } from '@/components/exercise-search/quick-pick';
@@ -28,7 +28,7 @@ export function SwapPicker({
 }: {
   exercise: LogExerciseDoc;
   workspaceId: string;
-  units: Units;
+  units: UnitsLike;
   onSubstitute: (substituteId: string | null) => void;
   onSwap: (pick: ExercisePick) => void;
   onClose: () => void;

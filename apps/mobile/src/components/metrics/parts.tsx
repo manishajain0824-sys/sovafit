@@ -4,7 +4,7 @@ import Svg, { Path, Polyline } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { SeriesPoint } from '@caltracker/shared';
 import { sparklinePoints } from '@/lib/metrics-view';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, switchOnKnob, switchOnTrack, tintCaption } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -75,10 +75,17 @@ export function SwitchRow({
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
-      <View style={[styles.track, on ? styles.trackOn : styles.trackOff]}>
-        <View style={[styles.knob, on && styles.knobOn]} />
-      </View>
+      <SwitchTrack on={on} />
     </Pressable>
+  );
+}
+
+/** The switch's track and knob alone (decorative: the button around it is the switch). */
+export function SwitchTrack({ on }: { on: boolean }) {
+  return (
+    <View style={[styles.track, on ? styles.trackOn : styles.trackOff]} {...hidden}>
+      <View style={[styles.knob, on && styles.knobOn]} />
+    </View>
   );
 }
 
@@ -98,19 +105,19 @@ export function LinkRow({
   testID: string;
   tint?: ColorValue;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, refresh, darkRefresh, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${sub}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, pressed && styles.dim]}
+      style={({ pressed }) => [styles.link, { gap: space[3], padding: space[3.5], borderRadius: radius.card - 2, backgroundColor: tint }, refresh && styles.linkWarm, refresh && lift(), darkRefresh && lift('outline'), pressed && styles.dim]}
     >
       {icon}
       <View style={styles.flex}>
         <Text style={text('sectionHeading')}>{title}</Text>
-        <Text style={text('caption')} testID={`${testID}-sub`}>
+        <Text style={[text('caption'), { color: tintCaption }]} testID={`${testID}-sub`}>
           {sub}
         </Text>
       </View>
@@ -141,8 +148,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
     minWidth: tapTarget.min,
   },
-  trackOn: { backgroundColor: palette.ink, alignItems: 'flex-end' },
+  // Light-theme refresh: link rows (Connect Apple Health…) are warm lifted cards, not the mint tint. The dark refresh
+  // keeps the green tint (mockup) with the 1 px #39332E card edge (design review of #182).
+  linkWarm: { backgroundColor: palette.card },
+  trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
-  knobOn: { backgroundColor: palette.bg },
+  knobOn: { backgroundColor: switchOnKnob },
 });

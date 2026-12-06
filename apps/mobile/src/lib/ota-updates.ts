@@ -2,11 +2,14 @@ import * as Updates from 'expo-updates';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { track } from './analytics/client';
+import { reportError } from './error-reporting';
+import { isNetworkFailure } from './network-failure';
 import { otaAnalyticsProps, otaFailureKinds, shouldCheckOnForeground } from './ota-update-logic';
 
 // Over-the-air updates (docs/runbooks/ota-updates.md). expo-updates itself checks on every cold start, starts from
 // what the phone already has and downloads a new update in the background for the next start; if a new update
-// crashes on launch it goes back to the previous one (or the build's own JS). This adds a quiet foreground check, at
+// crashes before its first screen draws it goes back to the previous one (or the build's own JS), while a crash after
+// that shows the crash screen until a fixed update arrives (fix forward). This adds a quiet foreground check, at
 // most every 6 hours, so people who keep the app open for days still get the update on their next start, and reports
 // failed checks/downloads. No prompts, no forced reloads.
 
@@ -31,8 +34,9 @@ async function checkAndDownload(): Promise<void> {
     const result = await Updates.checkForUpdateAsync();
     // Downloaded now, used on the next cold start (never reloads under the person).
     if (result.isAvailable) await Updates.fetchUpdateAsync();
-  } catch {
+  } catch (e) {
     // Offline or the update server is down: useUpdates() reports it below; try again on a later foreground.
+    if (!isNetworkFailure(e)) reportError('ota', e, { step: 'foreground_check' });
   } finally {
     checking = false;
   }
@@ -45,10 +49,12 @@ export function useForegroundUpdateCheck(): void {
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     for (const kind of otaFailureKinds({ checkError })) track('ota_update_failed', { kind, ...otaProps() });
+    if (checkError && !isNetworkFailure(checkError)) reportError('ota', checkError, { step: 'check' });
   }, [checkError]);
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     for (const kind of otaFailureKinds({ downloadError })) track('ota_update_failed', { kind, ...otaProps() });
+    if (downloadError && !isNetworkFailure(downloadError)) reportError('ota', downloadError, { step: 'download' });
   }, [downloadError]);
 
   useEffect(() => {

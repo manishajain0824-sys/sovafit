@@ -26,7 +26,7 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
  * (never a second chat on top).
  */
 export default function CoachProfileScreen() {
-  const { text, colors } = useTheme();
+  const { text, colors, lift } = useTheme();
   const router = useRouter();
   const pathname = usePathname();
   const navState = useRootNavigationState();
@@ -58,7 +58,7 @@ export default function CoachProfileScreen() {
           </View>
 
           {bio ? (
-            <View style={styles.about} testID="coach-about">
+            <View style={[styles.about, lift()]} testID="coach-about">
               <Text style={[text('caption'), styles.kicker]}>{first ? `About ${first}` : 'About your coach'}</Text>
               <Text style={[text('body'), styles.bio]}>{bio}</Text>
             </View>

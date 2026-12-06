@@ -24,12 +24,15 @@ export function SetTypeMenu({
   setName,
   canDrop,
   onPick,
+  kinds = SET_KINDS,
 }: {
   kind: SetKind;
   /** For the menu's name, e.g. "Barbell Squat set 2". */
   setName: string;
   canDrop: boolean;
   onPick: (kind: SetKind) => void;
+  /** The kinds offered (cardio: warm-up and normal only; no failure or drop). */
+  kinds?: readonly SetKind[];
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -41,7 +44,7 @@ export function SetTypeMenu({
 
   useEffect(() => {
     if (!open) return;
-    const current = SET_KINDS.indexOf(kind);
+    const current = kinds.indexOf(kind);
     (itemsRef.current[current] ?? itemsRef.current[0])?.focus();
     const outside = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
@@ -89,7 +92,7 @@ export function SetTypeMenu({
       </button>
       {open ? (
         <div id={menuId} role="menu" aria-label={`Set type for ${setName}`} className={styles.kindMenu} onKeyDown={onMenuKey}>
-          {SET_KINDS.map((k, i) => {
+          {kinds.map((k, i) => {
             const disabled = k === 'D' && !canDrop;
             return (
               <button

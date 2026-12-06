@@ -11,7 +11,7 @@ export default defineConfig({
   fullyParallel: true,
   // Locally: two workers. More than that exhausts the local auth container's outgoing ports on a Mac (each auth request
   // opens a new database connection, which then sits in TIME_WAIT), and sign-ins fail with "Database error". CI runs
-  // on GitHub-hosted Linux, shards the suite over 4 jobs (each with its own Supabase) and signs in once per run, so it
+  // on GitHub-hosted Linux, shards the suite over 8 jobs (each with its own Supabase) and signs in once per run, so it
   // can use E2E_WORKERS (set in .github/workflows/ci.yml).
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: isCI,
@@ -23,6 +23,15 @@ export default defineConfig({
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
+    // A few race-prone client page tests again, with the browser's database reads ~300 ms late (e2e/slow-db.ts): the
+    // coach shell pages read in the browser, so a late read landing under the next tap shows up here every time.
+    {
+      name: 'slow-db',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+      testMatch: ['phone-client-page.spec.ts', 'phone-quick-b.spec.ts', 'screen-state.spec.ts'],
+      grep: /stays clear of the stuck bar and of the toast|a workout deleted since is not "moved back"|without the Navigation API/,
+    },
   ],
   webServer: [
     {

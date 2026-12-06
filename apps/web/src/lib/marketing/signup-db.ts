@@ -1,5 +1,6 @@
 import 'server-only';
 import { siteServiceClient } from './service';
+import { errorSummary } from '@caltracker/shared';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
@@ -7,11 +8,8 @@ import { siteServiceClient } from './service';
 
 export type StartStatus = 'code' | 'exists' | 'trial_used' | 'closed' | 'limited' | 'busy' | 'unavailable';
 
-type DbError = { code?: string; message?: string } | null;
-
 function logFailure(step: string, error: unknown) {
-  const e = error as DbError;
-  console.error(`[sign-up] ${step} failed: ${e?.code ?? ''} ${e?.message ?? String(error)}`.trim());
+  console.error(`[sign-up] ${step} failed: ${errorSummary(error)}`);
 }
 
 /** app_config.billing_enabled; false when it can't be read (fail closed). */

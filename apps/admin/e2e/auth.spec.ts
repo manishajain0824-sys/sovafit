@@ -39,6 +39,35 @@ test('first sign-in enrolls two-step then reaches Overview', async ({ page }) =>
   await expect(page.getByText('Signed in as Pat · 2-step on')).toBeVisible();
 });
 
+test('the code step does nothing before the page script loads, and a code in the address goes', async ({ browser, page, baseURL }) => {
+  expect(baseURL).toBeTruthy();
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInWithPassword(page, owner);
+  await expect(page).toHaveURL(/\/mfa$/);
+  // No script: Verify is disabled even though the factor is known, Enter sends nothing, nothing goes into the address.
+  const noJs = await browser.newContext({ baseURL: baseURL!, javaScriptEnabled: false, storageState: await page.context().storageState() });
+  const bare = await noJs.newPage();
+  await bare.goto('/mfa');
+  await expect(bare.locator('form[method="post"]')).toBeVisible();
+  await expect(bare.locator('form[data-hydrated]')).toHaveCount(0);
+  await expect(bare.getByRole('button', { name: 'Verify' })).toBeDisabled();
+  await bare.getByLabel('6-digit code').fill('123456');
+  await bare.getByLabel('6-digit code').press('Enter');
+  await bare.waitForTimeout(500);
+  await expect(bare).toHaveURL(/\/mfa$/);
+  // The post fallback (if a browser sent it anyway) just shows the page again.
+  const posted = await bare.request.post('/mfa', { form: { code: '123456' }, maxRedirects: 0 });
+  expect(posted.status()).toBeLessThan(400);
+  await noJs.close();
+  // A code left in the address goes once the page is ready; then the right code still signs in.
+  await page.goto('/mfa?code=123456');
+  await expect(page.locator('form[data-hydrated]')).toBeVisible();
+  await expect(page).toHaveURL(/\/mfa$/);
+  await page.getByLabel('6-digit code').fill(totpCode(owner.secret!));
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+});
+
 test('wrong two-step code is refused', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInWithPassword(page, owner);

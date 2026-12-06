@@ -1,0 +1,39 @@
+/* The coach shell pages' loading frame: the same grid as the coach layout (coach.module.css .shell), a quiet sidebar
+   and grey blocks where the page will be. Colours and sizes only via var(--ct-*). */
+.aside {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  /* Clear of the status bar and a notch, as the real sidebar (coach.module.css .sidebar); 0 outside a home-screen app. */
+  padding: calc(var(--ct-space-4) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-3)
+    calc(var(--ct-space-4) + env(safe-area-inset-bottom)) calc(var(--ct-space-3) + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-3);
+  border-right: 1px solid var(--ct-divider);
+}
+.block {
+  display: block;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.navBlock { composes: block; height: var(--ct-tap-min); }
+.title { composes: block; width: 180px; height: 34px; }
+.line { composes: block; width: 120px; height: 16px; }
+.pill { composes: block; width: min(100%, 320px); height: var(--ct-tap-min); border-radius: var(--ct-radius-pill); }
+.row { composes: block; height: 72px; border-radius: var(--ct-radius-card); }
+.stack { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 760px; }
+.rows { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.problem { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-3); max-width: 520px; }
+
+@keyframes pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .block { animation: none; } }
+@media (max-width: 1199.98px) {
+  .aside {
+    padding: calc(var(--ct-space-3-5) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-1)
+      calc(var(--ct-space-3-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-1) + env(safe-area-inset-left));
+  }
+}
+@media (max-width: 599.98px) { .aside { display: none; } }

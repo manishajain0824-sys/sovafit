@@ -3,7 +3,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
-import { contentMaxWidth, palette, pressedOpacity, stickerTheme, white } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { CaretIcon, CloseIcon } from './icons';
 
@@ -35,6 +36,7 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
 }
 
 function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boolean; when: When; today: IsoDate; onChange: (w: When) => void; onClose: () => void }) {
+  const { bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
   const days = pickerDays(today);
   const type = mealTypeForMinutes(when.minutes);
@@ -67,7 +69,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
           </ScrollView>
 
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
-            <Text style={[font(800, 17), styles.onPrimary]}>Done</Text>
+            <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>Done</Text>
           </Pressable>
         </View>
       </View>
@@ -76,13 +78,14 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
 }
 
 function Chip({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID: string }) {
+  const { hairline } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       testID={testID}
-      style={({ pressed }) => [styles.chip, selected && styles.chipOn, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.chip, selected && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[font(700, 15), selected && styles.onInk]}>{label}</Text>
     </Pressable>
@@ -92,7 +95,7 @@ function Chip({ label, selected, onPress, testID }: { label: string; selected: b
 const styles = StyleSheet.create({
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
-  sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 12, paddingHorizontal: 16 },
+  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 12, paddingHorizontal: 16 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
@@ -100,8 +103,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { gap: 8 },
   chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  onInk: { color: white },
+  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  onInk: { color: chipOnText },
   onPrimary: { color: palette.onPrimary },
   done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,0 +1,183 @@
+# Logger v2 (approved mock-up v16) on "E2E Log" (Barbell Squat 3 × 8 @ 60 kg, one exercise): a single exercise keeps
+# the classic layout: picture + name (How to), Rest, Last, "•••" (Swap exercise / + Add exercise after this); the
+# History | Notes bar; the Sets card ("Sets", Mark all, one-size headings, no Last time column); ticking (sage row,
+# round ✓) and the count for the whole workout; a half swipe for a red Delete that needs a tap (Undo brings it back);
+# the row's ••• still there; the Notes sheet (today's note, then a dot on Notes); and a full-width "Finish workout"
+# on the last exercise, shown even before any tick, that asks in a confirm box while sets are open ("Finish with N sets
+# not ticked?": Finish workout / Keep going).
+# The header is "E2E Log / Exercise 1 of 1 ▾" with no minutes. Needs a development or staging build (the preview switch).
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Log' }
+
+# ---- The classic header: no superset strip ----
+- assertVisible:
+    id: classic-name
+    text: 'Barbell Squat'
+- assertNotVisible:
+    id: exercise-strip
+- assertVisible:
+    id: pages-position
+    text: 'Exercise 1 of 1 ▾'
+- assertNotVisible:
+    id: log-elapsed
+- assertVisible:
+    id: seg-history
+- assertVisible:
+    id: seg-notes
+# The ••• menu: Swap exercise / + Add exercise after this.
+- tapOn:
+    id: classic-more
+- extendedWaitUntil:
+    visible:
+      id: menu-swap
+    timeout: 5000
+- assertVisible:
+    id: menu-add-exercise
+    text: '.*Add exercise after this.*'
+- tapOn: 'Cancel'
+# ---- The Sets card ----
+- assertVisible:
+    id: sets-card-0-0
+- assertVisible: 'Sets'
+- assertVisible: 'SET'
+- assertVisible: 'LB'
+- assertVisible: 'REPS'
+- assertNotVisible: 'LAST TIME'
+- assertVisible:
+    id: set-more-0-0-0
+- assertVisible:
+    id: progress-count
+    text: '0 of 3 sets'
+# Finish workout shows even with nothing ticked; with sets open it asks first. Keep going stays.
+- assertVisible:
+    id: page-done
+    text: 'Finish workout'
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible: 'Finish with 3 sets not ticked?'
+    timeout: 3000
+- assertVisible: 'Unticked sets won’t be saved as done.'
+- tapOn: 'Keep going'
+- assertNotVisible: 'Finish with 3 sets not ticked?'
+- assertNotVisible:
+    id: finish-sheet
+- takeScreenshot: v3-single-1-start
+
+# ---- Notes: today's note to the coach; a dot on Notes once there is one ----
+- assertNotVisible:
+    id: seg-notes-dot
+- tapOn:
+    id: seg-notes
+- extendedWaitUntil:
+    visible:
+      id: note-input
+    timeout: 5000
+- assertVisible: '.*today.*'
+- inputText: 'Knees felt fine'
+- tapOn:
+    id: note-save
+- extendedWaitUntil:
+    visible:
+      id: seg-notes-dot
+    timeout: 5000
+
+# ---- Tick set 1: the count moves; a single exercise does NOT move on by itself ----
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- assertNotVisible:
+    id: advance-stay
+- assertVisible:
+    id: progress-count
+    text: '1 of 3 sets'
+- assertVisible:
+    id: page-done
+    text: 'Finish workout'
+- takeScreenshot: v3-single-2-ticked
+
+# ---- Half swipe on set 3: a red Delete that needs a tap; Undo puts it back ----
+- swipe:
+    from:
+      id: swipe-0-0-2
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: swipe-delete-0-0-2
+    timeout: 5000
+# Not deleted by the swipe alone.
+- assertVisible:
+    id: set-0-0-2
+- tapOn:
+    id: swipe-delete-0-0-2
+- extendedWaitUntil:
+    visible:
+      id: delete-toast
+    timeout: 5000
+- assertNotVisible:
+    id: set-0-0-2
+- assertVisible:
+    id: progress-count
+    text: '1 of 2 sets'
+- tapOn:
+    id: delete-undo
+- extendedWaitUntil:
+    visible:
+      id: set-0-0-2
+    timeout: 5000
+
+# ---- The row's ••• still opens the set menu ----
+- tapOn:
+    id: set-more-0-0-1
+- extendedWaitUntil:
+    visible:
+      id: menu-delete-set
+    timeout: 5000
+- assertVisible:
+    id: menu-row-add-drop
+- tapOn: 'Cancel'
+
+# ---- Drop set: shown (a loaded lift), never greyed; it goes directly under set 1 (ticked last), not at the end ----
+- assertVisible:
+    id: add-set-0-0
+- tapOn:
+    id: drop-0-0
+- extendedWaitUntil:
+    visible:
+      id: tag-0-0-1
+      text: '.*↓.*'
+    timeout: 5000
+- assertVisible:
+    id: set-0-0-3
+- takeScreenshot: v3-single-3-drop-under-set-1
+
+# ---- Finish workout: sets still open, so the box asks; "Finish workout" opens the finish sheet ----
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible: 'Finish with 3 sets not ticked?'
+    timeout: 3000
+- tapOn: 'Finish workout'
+- extendedWaitUntil:
+    visible:
+      id: finish-sheet
+    timeout: 5000

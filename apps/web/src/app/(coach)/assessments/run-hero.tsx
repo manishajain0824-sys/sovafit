@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useId, useMemo, useRef, useState } from 'react';
 import { smartFilter, type AssessmentSlot, type NextAssessment } from '@caltracker/shared';
-import { Button, SearchBox } from '@/components/ui';
+import { Button, ErrorText, SearchBox } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { initialsOf } from '@/components/forms/client-pick';
 import { NAV_ICONS } from '../nav-icons';
@@ -23,6 +23,24 @@ export type HeroClient = {
   currentCycleId: string | null;
 };
 
+/** Home's box when its data couldn't be read: a line with Retry (a fresh load of Home) instead of an error page. */
+export function RunHeroError() {
+  return (
+    <section className={cx(styles.hero, styles.heroPlain)} aria-labelledby="run-hero-error-title" data-testid="run-hero">
+      <h2 id="run-hero-error-title" className={styles.heroTitle}>
+        Run an assessment
+      </h2>
+      <ErrorText code="assessment_box_load_failed" />
+      <a href="/home" className={cx('tap-inline', styles.heroError)}>
+        Retry
+      </a>
+    </section>
+  );
+}
+
+/** Home's picture card: our own copper silk (800 × 520 WebP, 10 KB), served as a static file. */
+const HERO_PICTURE = '/art/silk-copper.webp';
+
 type Pick = { kind: 'client'; client: HeroClient } | { kind: 'person'; name: string };
 type Starting = { client: { id: string; name: string }; slot: AssessmentSlot; newCycle: boolean; keys: string[]; newPerson: boolean };
 
@@ -39,13 +57,25 @@ export function RunHero({
   clients,
   library,
   templates,
-  plain = false,
+  picture = false,
+  copper = false,
 }: {
   clients: HeroClient[];
   library: LibraryTest[];
   templates: AssessmentTemplate[];
-  /** A plain card instead of the copper gradient (Home, where Training now keeps the screen's one gradient). */
-  plain?: boolean;
+  /**
+   * The picture card instead of the copper gradient (Home, 2026-12-02 option B; mockup home-card-backgrounds): dark in
+   * both themes, our own copper silk picture in the top band and top-right, a dark fade under the words. Training now
+   * keeps the screen's one copper gradient (UI rules §2.10); this is Home's one picture.
+   */
+  picture?: boolean;
+  /**
+   * The redesigned Home's card (3 Dec 2026, head coach; compact 4 Dec): a plain copper-into-brown gradient (no picture,
+   * no drawing), the line "Movement · Imbalances · Exercise recommendations", the picture card's box colours and Start
+   * as the filled copper button. Start is always pressable here: with no name yet it puts the cursor in the box. The
+   * hint line is left off the screen and stays the box's description for screen readers.
+   */
+  copper?: boolean;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -79,7 +109,12 @@ export function RunHero({
 
   async function start() {
     const t = target();
-    if (!t || busy) return;
+    if (busy) return;
+    if (!t) {
+      // Only the copper card's Start can be pressed with no name: it puts the cursor in the box.
+      inputRef.current?.focus();
+      return;
+    }
     if (t.kind === 'person') {
       setStarting({ client: { id: 'new', name: t.name }, slot: 'initial', newCycle: true, keys: [], newPerson: true });
       return;
@@ -118,13 +153,23 @@ export function RunHero({
 
   const can = typed.length > 0;
   return (
-    <section className={cx(styles.hero, plain && styles.heroPlain)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+    <section className={cx(styles.hero, picture && styles.heroPicture, copper && styles.heroCopper)} aria-labelledby={`${listId}-title`} data-testid="run-hero">
+      {picture && !copper ? (
+        <span className={styles.heroArt} aria-hidden="true">
+          {/* A static file (public/art/, no Worker CPU), the same for Light and Dark; the card's dark base shows while it
+              loads. Decorative, so alt="". The source drawing is docs/design/art/silk-copper.svg. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed static file, no resizing needed */}
+          <img className={styles.heroImg} src={HERO_PICTURE} alt="" width={800} height={520} decoding="async" data-testid="run-hero-picture" />
+        </span>
+      ) : null}
       <h2 id={`${listId}-title`} className={styles.heroTitle}>
         Run an assessment
       </h2>
+      {copper ? <p className={styles.heroLead}>Movement · Imbalances · Exercise recommendations</p> : null}
       <div className={styles.heroRow}>
         <div className={styles.combo}>
           <SearchBox
+            className={picture || copper ? styles.heroSearch : undefined}
             inputRef={inputRef}
             value={query}
             onChange={(v) => {
@@ -179,10 +224,11 @@ export function RunHero({
           ) : null}
         </div>
         <Button
-          className={styles.heroStart}
+          variant="big"
+          className={cx(styles.heroStart, (picture || copper) && styles.heroStartPicture)}
           onClick={() => void start()}
-          disabled={!can}
-          disabledReason="Pick a client or type a name"
+          disabled={!can && !copper}
+          disabledReason={copper ? undefined : 'Pick a client or type a name'}
           pending={busy}
           phSafe
           data-testid="run-hero-start"
@@ -191,7 +237,7 @@ export function RunHero({
           Start assessment
         </Button>
       </div>
-      <p id={hintId} className={styles.heroHint} data-ph-safe="">
+      <p id={hintId} className={copper ? styles.heroHintSr : styles.heroHint} data-ph-safe="">
         Pick a client, or type a name for someone not in the app yet.
       </p>
       {starting ? (

@@ -1,7 +1,7 @@
 name: CI
 
 # Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
-# 4 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
+# 8 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
 # public, so Actions minutes are free. Deploy staging waits for this workflow on main.
 on:
   pull_request:
@@ -9,10 +9,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to the same branch or PR cancels the run still in progress.
+# A newer push to the same PR cancels the PR run still in progress. Pushes to main never cancel or replace each
+# other: each main commit gets its own group (its sha), so every merge is tested (docs/runbooks/review-records.md).
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; each job asks only for what it needs.
 permissions:
@@ -212,14 +213,17 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Skipped only for
-  # docs-only changes. A newer push cancels the run still in progress for the same PR.
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Always called, so the
+  # required check `e2e / e2e` always reports: on docs-only changes (full=false) the suite's jobs skip and the
+  # aggregate `e2e` job passes. A newer push cancels the run still in progress for the same PR; main runs are never
+  # cancelled.
   e2e:
     needs: changes
-    if: needs.changes.outputs.full == 'true'
     concurrency:
-      group: full-e2e-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: true
+      group: full-e2e-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     permissions:
       contents: read
     uses: ./.github/workflows/e2e.yml
+    with:
+      full: ${{ needs.changes.outputs.full == 'true' }}

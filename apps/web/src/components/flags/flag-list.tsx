@@ -75,10 +75,11 @@ export function FlagList({
                 <span className={styles.rowHead}>
                   <span className={styles.place}>{flagPlace(f)}</span>
                   <FlagTypeChip type={f.type} />
-                  <span className={styles.caption}>
-                    since {formatPlainDayMonth(f.since)}
-                    {f.addedByClient ? ` · added by ${clientFirstName}` : ''}
-                  </span>
+                </span>
+                {/* Always its own line, as in Resolved, so every row reads the same. */}
+                <span className={styles.caption}>
+                  since {formatPlainDayMonth(f.since)}
+                  {f.addedByClient ? ` · added by ${clientFirstName}` : ''}
                 </span>
                 <FlagNotes flag={f} clientFirstName={clientFirstName} />
               </div>

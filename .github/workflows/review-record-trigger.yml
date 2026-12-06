@@ -1,0 +1,21 @@
+name: Review record trigger
+
+# Wakes "Review record" (review-record.yml) for pull request events. GitHub blocks pull_request_target on public
+# repositories by default since 2 Dec 2026 (startup_failure), so the PR events come in here instead, through the
+# unprivileged pull_request event, and review-record.yml runs from main on workflow_run when this completes.
+# This file does nothing but succeed: it holds no token rights, reads nothing and decides nothing. A PR may edit
+# or delete its own copy of it; the worst that does is leave `review-record` unset, which blocks the merge.
+on:
+  pull_request:
+    # edited: only a base-branch change re-runs the check (see the job's if), since the verdict depends on the base.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions: {}
+
+jobs:
+  wake:
+    if: github.event.action != 'edited' || github.event.changes.base
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Review record runs next, from main, on workflow_run."

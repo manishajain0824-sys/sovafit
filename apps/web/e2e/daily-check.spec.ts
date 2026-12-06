@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient, fillSignIn } from './helpers';
+import { seedLog, serviceClient, fillSignIn, expectHome } from './helpers';
 
 // The coach's daily check: Home's Needs attention (a reason and actions on every row) and the Clients list (status,
 // last workout, this week, program; search, filter, sort). Each test gets its own coach and workspace, so the groups
@@ -98,7 +98,7 @@ async function invite(coach: Coach) {
 
 async function signIn(page: Page, coach: Coach) {
   await fillSignIn(page, coach.email, PASSWORD);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
 }
 
 /**
@@ -161,7 +161,10 @@ test('a coach with only on-track clients sees "Everyone\'s on track"', async ({ 
   const attention = page.getByRole('region', { name: 'Needs attention' });
   await expect(attention.getByText("Everyone's on track.")).toBeVisible();
   await expect(attention.getByRole('listitem')).toHaveCount(0);
-  await expect(attention.getByRole('button')).toHaveCount(0);
+  // Nothing to act on: no filter chips, no View all, no fix links (the card's own collapse control stays).
+  await expect(attention.getByRole('group', { name: 'Filter Needs attention' })).toHaveCount(0);
+  await expect(attention.getByRole('button', { name: /^View all/ })).toHaveCount(0);
+  await expect(attention.getByRole('link')).toHaveCount(0);
 });
 
 test('Home lists every client who needs something once, most urgent first, with a reason line and one fix', async ({ page }) => {
@@ -173,7 +176,10 @@ test('Home lists every client who needs something once, most urgent first, with 
   await expect(attention.getByRole('heading', { name: 'Needs attention 5' })).toBeVisible();
 
   // One combined list: misses first, then plans running out, then quiet. New bests are a celebration, not listed.
-  const rows = attention.getByRole('listitem');
+  // The redesigned Home shows the first 4 rows; "View all 5" in the heading shows the rest.
+  const rows = attention.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await attention.getByRole('button', { name: 'View all 5' }).click();
   await expect(rows).toHaveCount(5);
   // Each row starts with the initials avatar (TH8), then the name.
   await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/, /^[A-Z]{2}Enid Ending/, /^[A-Z]{2}Nell Nothing/, /^[A-Z]{2}Quinn Quiet/]);
@@ -205,7 +211,10 @@ test('Home lists every client who needs something once, most urgent first, with 
   await expect(rows).toHaveText([/^[A-Z]{2}Rowan Run/, /^[A-Z]{2}Olive Once/]);
   await chips.filter({ hasText: 'Plan ending' }).click();
   await expect(rows).toHaveText([/^[A-Z]{2}Enid Ending/]);
+  // Back to All: the first 4 again, View all for the rest.
   await chips.first().click();
+  await expect(rows).toHaveCount(4);
+  await attention.getByRole('button', { name: 'View all 5' }).click();
   await expect(rows).toHaveCount(5);
 
   // Assign opens Training, and nothing pops up by itself.
@@ -269,13 +278,12 @@ test('the Clients list shows a status line, last workout, this week, 4 weeks and
   await expect(rowOf('Sami Steady')).toContainText(/ends \d{1,2} \w{3}/);
   await expect(rowOf('Enid Ending')).toContainText('Strength Block');
   await expect(rowOf('Enid Ending')).toContainText('nothing after');
-  await expect(rowOf('Nell Nothing').getByRole('link', { name: 'Assign a program to Nell Nothing' })).toHaveAttribute(
-    'href',
-    `/clients/${ids.nothing}/training?add=program`,
-  );
-  // A single workout is the other quick start, in the row's ⋯.
-  await rowOf('Nell Nothing').getByRole('button', { name: 'More for Nell Nothing' }).click();
-  await page.getByRole('menuitem', { name: 'Add a workout' }).click();
+  // Assign asks Program or Workout (and the row has no ⋯ any more: both ways to start are in Assign).
+  await expect(rowOf('Nell Nothing').getByRole('button', { name: /^More for/ })).toHaveCount(0);
+  await rowOf('Nell Nothing').getByRole('button', { name: 'Assign to Nell Nothing' }).click();
+  const assignMenu = page.getByRole('menu', { name: 'Assign to Nell Nothing' });
+  await expect(assignMenu.getByRole('menuitem')).toHaveText([/^Program/, /^Workout/]);
+  await assignMenu.getByRole('menuitem', { name: /^Workout/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${ids.nothing}/training`));
   await expect(page.getByRole('dialog', { name: 'Add a workout' })).toBeVisible();
   await page.goto('/clients');
@@ -302,12 +310,13 @@ test('the Clients list shows a status line, last workout, this week, 4 weeks and
   await expect(page).toHaveURL(new RegExp(`/clients/${ids.quiet}$`));
 });
 
-test('"+ Program" on a row with nothing planned opens the assign dialog on their Training page', async ({ page }) => {
+test('Assign on a row with nothing planned asks Program or Workout, then opens that pop-up on their Training page', async ({ page }) => {
   const coach = await newCoach();
   const nothing = await addClient(coach, 'Nell', 'Nothing', 2);
   await signIn(page, coach);
   await page.goto('/clients');
-  await page.getByRole('link', { name: 'Assign a program to Nell Nothing' }).click();
+  await page.getByRole('button', { name: 'Assign to Nell Nothing' }).click();
+  await page.getByRole('menu', { name: 'Assign to Nell Nothing' }).getByRole('menuitem', { name: /^Program/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${nothing}/training`));
   await expect(page.getByRole('dialog', { name: 'Assign a program' })).toBeVisible();
   // Once open, the address no longer asks for it, so a reload doesn't open it again.
@@ -482,9 +491,10 @@ test('on an iPhone each client is a plain row: avatar, full name (up to 2 lines)
   await expect(confirm).toBeHidden();
   await expect(ivy).toBeVisible();
 
-  // Nothing planned: a quiet Assign, straight into the assign dialog.
+  // Nothing planned: a quiet Assign; on a phone its choices are an action sheet, then the assign dialog.
   await filters.getByRole('button', { name: /^Active/ }).click();
-  await rowOf('Nell Nothing').getByRole('link', { name: 'Assign a program to Nell Nothing' }).click();
+  await rowOf('Nell Nothing').getByRole('button', { name: 'Assign to Nell Nothing' }).click();
+  await page.getByRole('menu', { name: 'Assign to Nell Nothing' }).getByRole('menuitem', { name: /^Program/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${ids.nothing}/training`));
   await expect(page.getByRole('dialog', { name: 'Assign a program' })).toBeVisible();
 

@@ -101,6 +101,20 @@
   font-weight: var(--ct-weight-button);
 }
 .doneTick { font-weight: var(--ct-weight-button); }
+/* A swap the client chose but hasn't done: a "Swapped · not done yet" chip (info tint) where Missed would be, on the
+   warning tint once its day has passed (never the error red: it isn't Missed). The words carry the meaning. */
+.swapPendingNote {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 var(--ct-space-2) var(--ct-space-1);
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-info-bg);
+  color: var(--ct-info);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+}
+.swapPendingPast { background: var(--ct-warning-bg); color: var(--ct-warning); }
 /* Being logged right now: a copper "● In progress" chip (live); the word carries the meaning. */
 .inProgressNote {
   display: inline-flex;
@@ -251,8 +265,8 @@
   list-style: none;
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  box-shadow: var(--ct-shadow-sticker);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
 .menuItem {
@@ -271,6 +285,9 @@
   cursor: pointer;
 }
 .menuItem:hover, .menuItem:focus-visible { background: var(--ct-surface); }
+/* Delete, last: the error colour, under a thin line. */
+.menuItemDanger { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.menuSeparator { height: 1px; margin: var(--ct-space-1) var(--ct-space-2); background: var(--ct-divider); }
 /* A menu item shown as already done ("✓ In Library"): greyed, not clickable. */
 .menuItem.menuItemDone { color: var(--ct-ink-muted); cursor: default; }
 
@@ -351,7 +368,8 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }
@@ -388,7 +406,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .programChoiceSize { grid-column: 2; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .programChoice:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 /* Picked: a white row with an ink outline (UI rules §2.3). */
-.programChoice:has(input:checked) { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.programChoice:has(input:checked) { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); }
 .programChoice:has(input:checked) .programChoiceSize { color: var(--ct-ink); }
 .programChoice:has(input:focus-visible) { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
 
@@ -425,7 +443,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 }
 .result:hover { background: var(--ct-surface); }
 /* Text on a pastel fill is always ink. */
-.result[aria-pressed='true'] { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-section-heading); }
+.result[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-section-heading); }
 /* Amber marks a warning; the text itself stays ink. */
 .pastNote {
   display: flex;
@@ -458,9 +476,9 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-ink);
-  box-shadow: var(--ct-shadow-sticker);
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 /* On a phone the toast docks across the bottom, above the Menu button or tab bar (--coach-menu-room, set by the coach
    shell) or the home indicator, whichever needs more room. */
@@ -554,12 +572,59 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .viewLink { min-height: var(--ct-tap-min); }
 }
 /* Text on a pastel fill is always ink. */
-.viewLinkOn, .viewLinkOn:hover { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+.viewLinkOn, .viewLinkOn:hover { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 
 /* ---------- Week views: taller days, cards with an exercise preview ---------- */
 .weekLayout .grid { min-width: 0; }
 .weekLayout .day { min-height: 220px; }
 .weekLayout .scroll { overflow-x: visible; }
+/* A busy day keeps its column short: one card shows (the first needing action, moved to the top with `order`), the
+   rest fold behind "+N more" (the day's details). The narrow list of days undoes both below. */
+.grid .folded { display: none; }
+.grid .foldLead { order: -1; }
+/* Outlined like the "+" (no fill), so it reads as a button and not as another workout card; "›" says it opens more. */
+.moreButton {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--ct-border-strong);
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+.moreButton:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.moreText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+.moreCount { font-weight: var(--ct-weight-button); }
+/* "✓ 1 done  ! 1 missed": each state whole, wrapping between states with a gap (no "·" left at a line end). */
+.moreSummary { display: flex; flex-wrap: wrap; column-gap: var(--ct-space-2); font-weight: var(--ct-weight-caption); }
+.moreState { white-space: nowrap; }
+.moreDone { color: var(--ct-success-text); font-weight: var(--ct-weight-button); }
+.moreMissed { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.moreChevron { font-size: var(--ct-size-screen-title); line-height: 1; color: var(--ct-ink); }
+/* "✓ Done" and "Changed" side by side when they fit, so a done card is a line shorter. */
+.statusRow { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ct-space-1); }
+/* The day's details pop-up: its cards, a little apart. Each card is two columns: its text (name on one line, then the
+   exercise line, no empty row) and its "⋯", whose menu opens in place under it, so the card grows to fit the menu and
+   the pop-up's edge never cuts it off. */
+.dayDetails .items { gap: var(--ct-space-2); }
+.dayDetails .item { display: flex; align-items: flex-start; min-height: var(--ct-tap-min); }
+.detailsBody { flex: 1; min-width: 0; }
+.dayDetails .itemHandle { min-height: 0; padding-bottom: 0; }
+.dayDetails .menuSpace { display: none; }
+.detailsControls { display: flex; flex-direction: column; align-items: flex-end; }
+.detailsControls .menu { position: static; margin: 0 var(--ct-space-1) var(--ct-space-1); }
+/* The whole card opens the workout (or its log): a hover outline and a pressed tint, like a row. */
+.dayDetails .clickable:not(.missed):hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.dayDetails .clickable:active { background-image: linear-gradient(color-mix(in srgb, var(--ct-ink) 10%, transparent), color-mix(in srgb, var(--ct-ink) 10%, transparent)); }
+.itemLink { text-decoration: none; }
+.itemLink:hover .itemName, .itemLink:focus-visible .itemName { text-decoration: underline; }
 /* The weekday is in the column headings; it shows only when the days become a list. */
 .dayWeekday { display: none; }
 .cardPreview {
@@ -581,9 +646,22 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   line-height: 1.3;
 }
 .previewMore { font-weight: var(--ct-weight-section-heading); }
+/* Changed: the client's log differed from the plan (swapped, added or removed exercises); the summary is its title. */
+.changedNote {
+  display: inline-block;
+  margin: 0 var(--ct-space-2) var(--ct-space-1);
+  padding: 2px var(--ct-space-2);
+  border-radius: var(--ct-radius-pill);
+  font-size: var(--ct-size-caption);
+  font-weight: 800;
+  color: var(--ct-warning);
+  background: var(--ct-warning-bg);
+}
 .coachNote { display: block; padding: 0 var(--ct-space-2) var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-ink); }
 /* One line, cut with "…" (the full line is in its title; screen readers hear every exercise). */
 .previewSummary { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ct-ink-muted); }
+/* On the done (sage) tint the dark refresh lifts muted text to stay at 4.5:1 or above. */
+.doneItem .previewSummary { color: var(--ctx-done-muted, var(--ct-ink-muted)); }
 .srOnly {
   position: absolute;
   width: 1px;
@@ -602,6 +680,10 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .weekLayout .day { min-height: 0; }
   .weekLayout .dayWeekday { display: inline; }
   .weekLayout .addButton { margin-top: 0; }
+  /* A list of days has room for every card: nothing folds, so no "+N more", and schedule order. */
+  .weekLayout .grid .folded { display: list-item; }
+  .weekLayout .grid .foldLead { order: 0; }
+  .weekLayout .moreButton { display: none; }
   /* An empty day is one short row: the date, "No workouts", and a small "+" at the end. */
   .weekLayout .day:not(:has(.items)) { flex-direction: row; align-items: center; gap: var(--ct-space-2); padding: 0 0 0 var(--ct-space-1); }
   .weekLayout .day:not(:has(.items)) .dayNumber { padding: 0 var(--ct-space-1); }
@@ -625,7 +707,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .calendar:not(.weekLayout) .grid { min-width: 0; border-spacing: 2px; }
   .calendar:not(.weekLayout) .grid th { padding: var(--ct-space-1) 0; text-align: center; }
   .calendar:not(.weekLayout) .day { min-height: 48px; }
-  .calendar:not(.weekLayout) .grid .items, .calendar:not(.weekLayout) .grid .addButton { display: none; }
+  .calendar:not(.weekLayout) .grid .items, .calendar:not(.weekLayout) .grid .addButton, .calendar:not(.weekLayout) .grid .moreButton { display: none; }
 }
 .dotDay { min-height: 0; padding: 0; }
 .dotButton {
@@ -649,7 +731,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ct-ink); }
 .dotEmpty { visibility: hidden; }
 /* Text on a pastel fill is always ink. */
-.dotDaySelected { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.dotDaySelected { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); }
 .otherMonth.dotDaySelected .dayNumber { color: var(--ct-ink); }
 .dayPanel {
   display: flex;

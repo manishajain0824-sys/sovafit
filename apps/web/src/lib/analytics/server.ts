@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  ErrorRateLimiter,
   applyUsageSharing,
   buildServerErrorEvent,
   fetchUsageSharing,
@@ -91,7 +92,8 @@ export function reportServerError(input: { error?: unknown; code: string; where:
       try {
         const { accessToken, sessionId } = await currentIds();
         const allowed = await withUsageSharing({ ...input, distinctId: userIdFromToken(accessToken), sessionId }, accessToken);
-        if (allowed) await send(buildServerErrorEvent(allowed));
+        // Counted only once it may be sent: opted-out coaches do not use up the budget.
+        if (allowed && limiter.allow(`${input.where}|${input.code}`, Date.now())) await send(buildServerErrorEvent(allowed));
       } catch {
         // Best effort.
       }
@@ -186,10 +188,48 @@ function requestWaitUntil(): ((p: Promise<unknown>) => void) | undefined {
   }
 }
 
+/** Request kinds reported, and the `where` prefix each gets. Middleware/proxy errors are left to Workers Logs. */
+const ROUTE_KINDS: Record<string, string> = { action: 'action', render: 'render', route: 'route' };
+
 /**
- * Next's `onRequestError` for a thrown server action error, with the user id from the auth cookie and the session
- * id header (unless the coach switched usage statistics off). Next does NOT await this hook, so the send is handed to the request context's `waitUntil` (keeps the
- * Worker alive until it finishes); without one it is awaited here. Never throws.
+ * Next's control-flow "errors" (redirect(), notFound(), forbidden(), dynamic-rendering bail-outs) are not failures.
+ * Only the digest is read (never the message).
+ */
+export function isNextControlFlow(error: unknown): boolean {
+  try {
+    const digest: unknown = error && typeof error === 'object' ? (error as { digest?: unknown }).digest : undefined;
+    return typeof digest === 'string' && /^(NEXT_|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING)/.test(digest);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One server instance sends the same failure (same kind, page and error type) at most once a minute, and at most
+ * 30 a minute in all: a page that breaks for everyone must not use up PostHog's free monthly quota in an afternoon.
+ */
+const newLimiter = () => new ErrorRateLimiter({ sameEveryMs: 60_000, maxPerWindow: 30, windowMs: 60_000 });
+let limiter = newLimiter();
+
+/** For tests: a fresh limiter. */
+export function resetServerErrorLimiter(): void {
+  limiter = newLimiter();
+}
+
+function errorName(error: unknown): string {
+  try {
+    const name: unknown = (error as { constructor?: { name?: unknown } } | null)?.constructor?.name;
+    return typeof name === 'string' ? name.slice(0, 40) : 'Error';
+  } catch {
+    return 'Error';
+  }
+}
+
+/**
+ * Next's `onRequestError` for a thrown server action, page render or route handler error, with the user id from the
+ * auth cookie and the session id header (unless the coach switched usage statistics off). Next does NOT await this
+ * hook, so the send is handed to the request context's `waitUntil` (keeps the Worker alive until it finishes);
+ * without one it is awaited here. Never throws.
  */
 export async function reportRequestError(
   error: unknown,
@@ -198,21 +238,23 @@ export async function reportRequestError(
   opts: SendOptions = {},
 ): Promise<void> {
   try {
-    if (context.routeType !== 'action') return;
+    const kind = ROUTE_KINDS[context.routeType];
+    if (!kind || isNextControlFlow(error)) return;
+    const where = `${kind}:${scrubRoutePath(context.routePath)}`;
     const accessToken = accessTokenFromCookieHeader(header(request.headers, 'cookie'));
     const pending = (async () => {
       const allowed = await withUsageSharing(
         {
           error,
           code: 'server_error',
-          where: `action:${scrubRoutePath(context.routePath)}`,
+          where,
           distinctId: userIdFromToken(accessToken),
           sessionId: header(request.headers, SESSION_HEADER),
         },
         accessToken,
         opts.fetchImpl,
       );
-      if (allowed) await send(buildServerErrorEvent(allowed), opts);
+      if (allowed && limiter.allow(`${where}|${errorName(error)}`, Date.now())) await send(buildServerErrorEvent(allowed), opts);
     })().catch(() => undefined);
     const waitUntil = requestWaitUntil();
     if (waitUntil) waitUntil(pending);

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
 
 // The database's per-user limits (messages, community posts, comments, reports) raise PT429 (HTTP 429), P0429 or rate_limited.
 const { result } = vi.hoisted(() => ({ result: { error: null as { code?: string; message: string } | null } }));

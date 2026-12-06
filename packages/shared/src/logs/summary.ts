@@ -1,5 +1,5 @@
 import { countsWeightTimesReps } from '../workouts/targets';
-import { liveExercises, needsPick } from './flow';
+import { blockRoundCount, liveExercises, needsPick } from './flow';
 import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
 
 export const AUTO_FINISH_IDLE_MS = 3 * 60 * 60 * 1000;
@@ -111,13 +111,20 @@ export function isAddedExercise(log: Pick<WorkoutLogDoc, 'blocks'>, ex: Pick<Log
 
 /**
  * The log without the exercises added for this session that were never started (no set ticked): they were never in
- * the plan, so a finished workout doesn't call them skipped or count their sets. The same log when there are none.
+ * the plan, so a finished workout doesn't call them skipped or count their sets. That is a whole added page, or one
+ * exercise added into a superset (the superset keeps its other exercises; one left is a straight exercise). The same
+ * log when there are none.
  */
 export function withoutUntouchedAdded<L extends Pick<WorkoutLogDoc, 'blocks'>>(log: L): L {
-  const untouched = (b: L['blocks'][number]) =>
-    b.exercises.length > 0 && b.exercises.every((e) => isAddedExercise(log, e) && e.sets.every((s) => s.completedAt === null));
-  if (!log.blocks.some(untouched)) return log;
-  return { ...log, blocks: log.blocks.filter((b) => !untouched(b)) };
+  const untouched = (e: LogExerciseDoc) => isAddedExercise(log, e) && e.sets.every((s) => s.completedAt === null);
+  if (!log.blocks.some((b) => b.exercises.some(untouched))) return log;
+  const blocks = log.blocks.flatMap((b) => {
+    const kept = b.exercises.filter((e) => !untouched(e));
+    if (kept.length === b.exercises.length) return [b];
+    if (kept.length === 0) return [];
+    return [{ ...b, exercises: kept, kind: b.kind === 'superset' && kept.length === 1 ? ('straight' as const) : b.kind }];
+  });
+  return { ...log, blocks };
 }
 
 /**
@@ -146,6 +153,19 @@ export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId
   const names = (live.length > 0 ? live.map(({ exercise }) => exercise) : block.exercises).map((e) => e.exerciseName);
   const where = names.join(block.kind === 'choice' && live.length === 0 ? ' / ' : ' + ');
   return planned ? `For this session only, after ${where}. The plan doesn't change.` : `After ${where}.`;
+}
+
+/**
+ * The line under the picker's title for "Add to this superset": "For this session only: joins Pull-up + Push-up for
+ * 3 rounds. The plan doesn't change." (without the plan sentence in an unplanned workout). Null for a block that isn't
+ * a superset.
+ */
+export function addToSupersetLine(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): string | null {
+  const block = log.blocks.find((b) => b.id === blockId);
+  if (block?.kind !== 'superset') return null;
+  const rounds = Math.max(1, blockRoundCount(block));
+  const joins = `joins ${block.exercises.map((e) => e.exerciseName).join(' + ')} for ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
+  return isPlannedLog(log) ? `For this session only: ${joins}. The plan doesn't change.` : `${joins.charAt(0).toUpperCase()}${joins.slice(1)}.`;
 }
 
 /** Why + Exercise is unavailable once the session is full. */

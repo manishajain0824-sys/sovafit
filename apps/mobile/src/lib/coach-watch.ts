@@ -280,3 +280,49 @@ export function rowChangeAction(
 export function watchLine(live: boolean): string {
   return `Read only while your coach logs · ${live ? 'Live' : 'Reconnecting…'}`;
 }
+
+/** The client may ask again this long after asking (the server enforces the same 2 minutes). */
+export const ASK_COOLDOWN_MS = 120_000;
+
+/** What request_workout_hand_back answers. */
+export type AskAnswer = { asked: boolean; waitMs: number; coachFirstName: string | null };
+
+/** The RPC's JSON, or null when it is not readable. A second ask inside the window still counts as asked. Pure. */
+export function parseAskAnswer(data: unknown): AskAnswer | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const r = data as Record<string, unknown>;
+  if (typeof r.requested !== 'boolean') return null;
+  const secs = typeof r.waitSeconds === 'number' && r.waitSeconds > 0 ? r.waitSeconds : ASK_COOLDOWN_MS / 1000;
+  return {
+    asked: true,
+    waitMs: Math.round(secs * 1000),
+    coachFirstName: typeof r.coachFirstName === 'string' && r.coachFirstName.trim() ? r.coachFirstName.trim() : null,
+  };
+}
+
+/**
+ * The read-only bar's content (the client may ask the coach to hand the workout back):
+ * - `reclaim`: the coach stopped (canReclaim): "Take it back" (the bar's existing "Continue on my phone");
+ * - `ask`: nothing asked yet: the one line and "Ask to log on my phone";
+ * - `asked`: "Asked Luca · waiting…" and a disabled "Ask again" until the 2 minutes pass, then enabled.
+ * `coolingMs` is how long until the client may ask again (0 = now). Pure.
+ */
+export function askBar(input: {
+  canReclaim: boolean;
+  asked: boolean;
+  coolingMs: number;
+  coachFirst: string | null;
+  live: boolean;
+  failed: boolean;
+}): { mode: 'reclaim' } | { mode: 'ask' | 'asked'; line: string; button: string; buttonDisabled: boolean } {
+  if (input.canReclaim) return { mode: 'reclaim' };
+  if (!input.asked) {
+    return { mode: 'ask', line: input.failed ? 'Couldn’t ask just now. Try again.' : watchLine(input.live), button: 'Ask to log on my phone', buttonDisabled: false };
+  }
+  return {
+    mode: 'asked',
+    line: input.failed ? 'Couldn’t ask just now. Try again.' : `Asked ${input.coachFirst ?? 'your coach'} · waiting…`,
+    button: 'Ask again',
+    buttonDisabled: input.coolingMs > 0,
+  };
+}

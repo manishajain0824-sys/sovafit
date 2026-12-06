@@ -105,9 +105,15 @@ export function ExercisesMenu({ log, page, onJump }: { log: WorkoutLogDoc; page:
       setOpen(false);
       button.current?.focus();
     };
-    // Tabbing (or a screen reader moving) out of the button and the list closes it too.
+    // Tabbing (or a screen reader moving) out of the button and the list closes it too. Not focus going to something
+    // around the list: Safari (iPad and Mac) never focuses a button that is tapped or clicked, it focuses the nearest
+    // focusable element around it instead (the page's <main tabindex="-1">), before the click. Closing then took the
+    // row away before its click landed, so a tapped exercise never opened (head coach, iPad, 5 Dec). A tap outside
+    // the list closes it through `outside`.
     const away = (e: FocusEvent) => {
-      if (e.relatedTarget instanceof Node && !wrap.current?.contains(e.relatedTarget)) setOpen(false);
+      const to = e.relatedTarget;
+      const box = wrap.current;
+      if (to instanceof Node && box && !box.contains(to) && !to.contains(box)) setOpen(false);
     };
     const box = wrap.current;
     document.addEventListener('pointerdown', outside);

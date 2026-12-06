@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -12,7 +14,8 @@ import { logVolumeKg, type AwardResult, type LadderAward, type WorkoutLogDoc } f
 import { RevealCard } from '@/components/stickers/reveal-card';
 import { useReduceMotionSetting, useScreenReaderSetting } from '@/components/ui';
 import { forgetLadderPick, loadLadderAwards, pendingQueue, rememberLadderPick, requestAward } from '@/lib/awards';
-import { buildRevealCards, surpriseCards } from '@/lib/awards-logic';
+import { awardOrNull, buildRevealCards, surpriseCards } from '@/lib/awards-logic';
+import { shareHref, workoutShareCard } from '@/lib/community-share';
 import { useNewStickers, useStickerSet2 } from '@/lib/use-new-stickers';
 import { markCoachRevealed } from '@/lib/coach-reveal';
 import { fetchLog } from '@/lib/log-api';
@@ -20,17 +23,18 @@ import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, stickerTheme } from '@/theme/theme';
+import { palette, pressedOpacity, revealCoachText, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
  * The big reveal after Finish: a dark full screen showing the sticker this workout's weight earned, then any
  * extra cards (drop, rare find, landmark) the server awards (a milestone shows on the summary instead). Finish -> reveal -> summary.
  *
- *   * the ladder card comes from this phone's own log at once, so it shows with no signal: the same shared rule as
- *     the server, with the client's earlier animals (read from the server for up to 1.5 s, else the phone's copy)
- *   * the server's answer is waited for up to 4 s; after that the extras are queued and shown as "Surprise!" the
- *     next time the app opens (?surprise=1 is that second showing, read from the queue)
+ *   * the server's answer is waited for up to 4 s ("Checking for surprises…", with Continue), and its cards are the
+ *     ones shown: under one sticker per workout a bonus can take the animal's place, so no animal is shown early
+ *   * with no answer in time (no signal), the ladder card comes from this phone's own log: the same shared rule as
+ *     the server, with the client's earlier animals (read from the server for up to 1.5 s, else the phone's copy);
+ *     the extras are queued and shown as "Surprise!" the next time the app opens (?surprise=1, read from the queue)
  *   * a workout with nothing to show (cardio only, nothing new) goes straight on to the summary
  *   * ?coach=1: a workout the coach finished (single active logger). Says "Your coach logged this session"; the log
  *     comes from the server when it isn't on this phone; once shown it is remembered as revealed here
@@ -99,15 +103,12 @@ export default function RevealScreen() {
     else router.replace('/today');
   }, [router]);
 
-  // Just finished: ask the server once.
+  // Just finished: ask the server once. A failed call (or no user to ask for) is "no answer": the phone's own animal.
   useEffect(() => {
-    if (isSurprise || !log || !userId || asked.current) return;
+    if (isSurprise || !log || asked.current) return;
     asked.current = true;
-    void requestAward(
-      log.id,
-      userId,
-      logVolumeKg(log),
-      () => left.current,
+    void awardOrNull(() =>
+      userId ? requestAward(log.id, userId, logVolumeKg(log), () => left.current) : Promise.resolve(null),
     ).then((r) => {
       setAward(r);
       setSettled(true);
@@ -157,8 +158,9 @@ export default function RevealScreen() {
       return queued && queued !== 'none'
         ? surpriseCards(queued.result, units, queued.volumeKg)
         : [];
-    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards, newStickers, set2) : [];
-  }, [units, isSurprise, queued, log, award, ladderAwards, newStickers, set2]);
+    // No preview animal while the server is being asked: its answer may give a bonus sticker in the animal's place.
+    return log && ladderAwards ? buildRevealCards(log, award, units, ladderAwards, newStickers, set2, !settled) : [];
+  }, [units, isSurprise, queued, log, award, ladderAwards, newStickers, set2, settled]);
 
   // The animal shown counts for the next workout's preview until the server's list has it.
   const shownKey = !isSurprise && cards[0]?.type === 'ladder' ? cards[0].stickerKey : null;
@@ -194,7 +196,14 @@ export default function RevealScreen() {
   const waitingForServer =
     !isSurprise && !settled && ladderAwards !== null && cards.length === 0 && !missing;
 
+  // VoiceOver has no live regions: say the wait out loud once it starts (Android reads the polite live region).
+  useEffect(() => {
+    if (waitingForServer && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility('Checking for surprises');
+  }, [waitingForServer]);
+
   const card = cards[Math.min(index, cards.length - 1)];
+  // Share opens the community composer (a modal over the reveal) with this workout's card, once the server has it.
+  const shareCard = !isSurprise && log ? workoutShareCard(log, award) : null;
   const last = index >= cards.length - 1;
 
   // Coach-finished: shown (or nothing to show) once is enough; Today won't open it again. Not when it couldn't load.
@@ -222,18 +231,20 @@ export default function RevealScreen() {
           screenReader={screenReader}
           waiting={!isSurprise && !settled && last}
           onContinue={() => (last ? void finish() : setIndex((i) => i + 1))}
+          onShare={shareCard ? () => router.push(shareHref(shareCard)) : undefined}
         />
       ) : (
         <View style={styles.wait}>
           {nothing || missing ? null : (
             <ActivityIndicator
               color={palette.brand}
-              accessibilityLabel="Loading"
+              accessibilityLabel={waitingForServer ? 'Checking for surprises' : 'Loading'}
             />
           )}
           {waitingForServer ? (
             <>
               <Text
+                accessibilityLiveRegion="polite"
                 style={[
                   text('caption'),
                   styles.waitText,
@@ -244,7 +255,7 @@ export default function RevealScreen() {
               </Text>
               {/* The late answer is already queued (abandoned()), so leaving now loses nothing. */}
               <Pressable
-                testID="reveal-continue"
+                testID="reveal-wait-continue"
                 accessibilityRole="button"
                 onPress={toSummary}
                 style={({ pressed }) => [
@@ -272,7 +283,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.onBrand },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   waitText: { color: palette.brandDot, textAlign: 'center' },
-  coachLine: { color: palette.brand, textAlign: 'center' },
+  coachLine: { color: revealCoachText, textAlign: 'center' },
   waitButton: {
     backgroundColor: palette.brand,
     alignItems: 'center',

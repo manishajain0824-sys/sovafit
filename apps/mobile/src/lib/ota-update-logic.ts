@@ -19,9 +19,9 @@ export interface RunningUpdate {
 }
 
 /**
- * Analytics properties naming the running update, so a problem can be traced to the update that shipped it. After a
- * downloaded update crashes on launch, expo-updates starts the one before it (or the build's own JS): that shows up
- * as phones staying on, or going back to, the earlier `ota_update_id`.
+ * Analytics properties naming the running update (on `app_opened` and every error report), so a problem can be traced
+ * to the update that shipped it. When a downloaded update crashes before its first screen draws, expo-updates starts
+ * the previous update (or the build's own JS): that shows up as phones staying on the earlier `ota_update_id`.
  */
 export function otaAnalyticsProps(u: RunningUpdate): Record<string, string> {
   return {

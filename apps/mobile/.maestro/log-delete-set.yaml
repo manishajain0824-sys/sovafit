@@ -1,5 +1,5 @@
 # Changing the sets while logging ("E2E Log", 3 sets of Barbell Squat 132 lb × 8), logger-changes board: Delete set
-# from a row's long press, its swipe and the exercise ••• menu, each without "Are you sure?" and with an Undo toast that
+# from a row's long press, its swipe and its ···, each without "Are you sure?" and with an Undo toast that
 # puts the set back; the last set can't go (its Delete set is off, saying why); "↓ Drop set" beside "+ Add set" (off
 # until a set is ticked, then a drop after the last ticked set at 75%, rounded down to 5 lb).
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
@@ -25,10 +25,10 @@ env:
 # Every row has its ···.
 - assertVisible:
     id: set-more-0-0-0
-# ↓ Drop set: off until a set is ticked, saying why.
+# ↓ Drop set: ready from the start, after the last set (owner, 30 Nov: option 2).
 - assertVisible:
     id: drop-hint-0-0
-    text: 'Tick a set first: the drop goes after it.'
+    text: 'Drop set goes after set 3, your last set.'
 - takeScreenshot: lc-1-nothing-ticked
 
 # ---- Long press → Delete set: gone at once, Undo puts it back ----
@@ -80,17 +80,18 @@ env:
     timeout: 5000
 - assertVisible: 'Set 3 deleted · 132 lb × 8'
 
-# ---- ••• → Delete set → the second set: no question, one set left ----
-- tapOn:
+# ---- The row's ··· → Delete set on the second set: no question, one set left ----
+# (No exercise ··· menu any more: coach advisor, 30 Nov.)
+- assertNotVisible:
     id: more-0-0
 - tapOn:
-    id: menu-delete-a-set
+    id: set-more-0-0-1
 - extendedWaitUntil:
     visible:
-      id: menu-delete-set-1
+      id: menu-delete-set
     timeout: 5000
 - tapOn:
-    id: menu-delete-set-1
+    id: menu-delete-set
 - extendedWaitUntil:
     notVisible:
       id: set-0-0-1
@@ -124,28 +125,28 @@ env:
       id: set-0-0-2
     timeout: 5000
 
-# ---- ↓ Drop set after the last ticked set: 75% rounded down to 5 lb, same reps, the cursor in its reps ----
+# ---- ↓ Drop set after the last set (ticked or not): 75% rounded down to 5 lb, same reps, the cursor in its reps ----
 - tapOn:
     id: tick-0-0-1
 - extendedWaitUntil:
     visible:
       id: drop-hint-0-0
-      text: 'Drop set goes after set 2, the last set you ticked.'
+      text: 'Drop set goes after set 3, your last set.'
     timeout: 5000
 - takeScreenshot: lc-5-drop-ready
 - tapOn:
     id: drop-set-0-0
 - extendedWaitUntil:
     visible:
-      id: tag-0-0-2
+      id: tag-0-0-3
       text: '.*What does ↓ Drop mean.*'
     timeout: 5000
 # 132 lb → 99 → 95.
 - assertVisible:
-    id: actual-weight-0-0-2
+    id: actual-weight-0-0-3
     text: '95'
 - assertVisible:
-    id: actual-reps-0-0-2
+    id: actual-reps-0-0-3
     text: '8'
 - extendedWaitUntil:
     visible:
@@ -155,7 +156,7 @@ env:
 - tapOn:
     id: keyboard-done
 - tapOn:
-    id: tag-0-0-2
+    id: tag-0-0-3
 - extendedWaitUntil:
     visible:
       id: tag-info

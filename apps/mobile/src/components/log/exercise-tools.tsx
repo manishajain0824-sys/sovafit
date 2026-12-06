@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseImageUrl } from '@/lib/exercise-detail-api';
@@ -8,6 +8,7 @@ import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { PlaceholderIcon } from './exercise-thumb';
+import { useLogLayout } from '@/lib/log-layout';
 
 /** The demo's thumbnail on a logging page (approved Logger board): small, so the sets stay on screen. */
 export const DEMO_SMALL = 64;
@@ -62,16 +63,16 @@ export function ExerciseDemo({
   );
 }
 
-/** Between the tools: 6 pt, so Note, Swap, + Exercise and ··· fit one line on a 390 pt iPhone at the default text size. */
+/** Between the tools: 6 pt. */
 const TOOLS_GAP = 6;
 
-type ToolIconName = 'note' | 'swap' | 'add' | 'more';
+type ToolIconName = 'note' | 'swap' | 'add' | 'history';
 
 const TOOL_ICON: Record<ToolIconName, string[]> = {
   note: ['M5 4h14v12l-4 4H5z', 'M15 20v-4h4M8.5 9h7M8.5 12.5h5'],
   swap: ['M4 8h14l-3-3M20 16H6l3 3'],
   add: ['M12 5v14M5 12h14'],
-  more: [],
+  history: ['M4 12a8 8 0 1 0 2.4-5.7L4 8.5', 'M4 4v4.5h4.5M12 8v4l3 2'],
 };
 
 /** The TH6 icon before a tool's word (decorative; the button's label says it). */
@@ -81,18 +82,14 @@ function ToolIcon({ name, color }: { name: ToolIconName; color: string }) {
       {TOOL_ICON[name].map((d) => (
         <Path key={d} d={d} />
       ))}
-      {name === 'more' ? (
-        <>
-          <Circle cx={5} cy={12} r={1.8} fill={color} stroke="none" />
-          <Circle cx={12} cy={12} r={1.8} fill={color} stroke="none" />
-          <Circle cx={19} cy={12} r={1.8} fill={color} stroke="none" />
-        </>
-      ) : null}
     </Svg>
   );
 }
 
-/** One chip of the tools row (TH6): at least 44 × 44 pt, an icon, and its word (none for ···). */
+/**
+ * One chip of the tools row (TH6): at least 44 × 44 pt, an icon (when `icon` is given), and its word. On a phone the
+ * row's chips are words only: Note, Swap, + Exercise and Last time then fit one line from an iPhone SE (375 pt) up.
+ */
 export function Tool({
   title,
   label,
@@ -124,27 +121,53 @@ export function Tool({
       hitSlop={4}
       style={({ pressed }) => [
         styles.tool,
-        { borderRadius: radius.pill, paddingHorizontal: icon === 'more' ? 0 : space[3], gap: 6 },
+        { borderRadius: radius.pill, paddingHorizontal: icon ? space[3] : space[2.5], gap: 6 },
         dotted && styles.dotted,
         unavailable ? styles.unavailable : null,
         pressed && { opacity: pressedOpacity },
       ]}
     >
       {icon ? <ToolIcon name={icon} color={colors.text} /> : null}
-      {icon === 'more' ? null : <Text style={[text('body'), styles.toolText]}>{title}</Text>}
+      <Text style={[text('body'), styles.toolText]}>{title}</Text>
     </Pressable>
   );
 }
 
 /** "+ Exercise": a library exercise for this session only, right after this page (the picker says where). */
-export function AddExerciseTool({ idKey, name, unavailable = null, onPress }: { idKey: string; name: string; unavailable?: string | null; onPress: () => void }) {
-  return <Tool icon="add" title="Exercise" label={`Add an exercise after ${name}`} testID={`add-exercise-${idKey}`} unavailable={unavailable} onPress={onPress} />;
+export function AddExerciseTool({
+  idKey,
+  name,
+  unavailable = null,
+  icons = true,
+  superset = false,
+  onPress,
+}: {
+  idKey: string;
+  name: string;
+  /** On a superset: it asks "Add to this superset" or "Add after" (VoiceOver hears both). */
+  superset?: boolean;
+  unavailable?: string | null;
+  /** False on a phone's tools row: "+ Exercise" as words, no icon. */
+  icons?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Tool
+      icon={icons ? 'add' : undefined}
+      title={icons ? 'Exercise' : '+ Exercise'}
+      label={superset ? `Add an exercise to ${name} or after it` : `Add an exercise after ${name}`}
+      testID={`add-exercise-${idKey}`}
+      unavailable={unavailable}
+      onPress={onPress}
+    />
+  );
 }
 
 /**
- * Short chips (approved LT1 board): "Note" (when given), "Swap" (dotted when the coach added a substitute; else any
- * exercise), "+ Exercise" (add one after this page) and ··· (more: last time, add set, add drop set, delete set,
- * remove). Screen readers hear the full words.
+ * Short chips (approved LT1 board; coach advisor, 30 Nov): "Note" (when given), "Swap" (dotted when the coach added a
+ * substitute; else any exercise; its sheet also holds Remove exercise), "+ Exercise" (add one after this page) and
+ * "Last time" (the whole previous session). No ··· menu: everything it held is on the screen already. Icons on iPad
+ * only, so the four fit one line on a phone. Screen readers hear the full words.
  */
 export function ExerciseTools({
   idKey,
@@ -155,7 +178,7 @@ export function ExerciseTools({
   onSwap,
   onAddExercise,
   addExerciseReason = null,
-  onMore,
+  onLastTime,
 }: {
   /** "<page>-<exercise>", for test ids. */
   idKey: string;
@@ -164,23 +187,25 @@ export function ExerciseTools({
   coachName: string | null;
   hasSubstitute: boolean;
   onMessage: (() => void) | null;
-  /** Null hides Swap and ··· (read only, while the coach logs). */
+  /** Null hides Swap (read only, while the coach logs). */
   onSwap: (() => void) | null;
   /** Null hides + Exercise (read only). */
   onAddExercise: (() => void) | null;
   /** The session is full: + Exercise dims and says why. */
   addExerciseReason?: string | null;
-  onMore: (() => void) | null;
+  /** "Last time": the previous session's sets. */
+  onLastTime: (() => void) | null;
 }) {
-  if (!onMessage && !onSwap && !onAddExercise && !onMore) return null;
+  const icons = useLogLayout().tablet;
+  if (!onMessage && !onSwap && !onAddExercise && !onLastTime) return null;
   return (
     <View style={[styles.tools, { gap: TOOLS_GAP }]}>
       {onMessage ? (
-        <Tool icon="note" title="Note" label={`Note for ${coachName ?? 'your coach'} about ${name}`} testID={`message-${idKey}`} onPress={onMessage} />
+        <Tool icon={icons ? 'note' : undefined} title="Note" label={`Note for ${coachName ?? 'your coach'} about ${name}`} testID={`message-${idKey}`} onPress={onMessage} />
       ) : null}
       {onSwap ? (
         <Tool
-          icon="swap"
+          icon={icons ? 'swap' : undefined}
           title="Swap"
           label={hasSubstitute ? `Substitute available for ${name}` : `Swap ${name}`}
           testID={`swap-${idKey}`}
@@ -188,8 +213,10 @@ export function ExerciseTools({
           onPress={onSwap}
         />
       ) : null}
-      {onAddExercise ? <AddExerciseTool idKey={idKey} name={name} unavailable={addExerciseReason} onPress={onAddExercise} /> : null}
-      {onMore ? <Tool icon="more" title="···" label={`More for ${name}`} testID={`more-${idKey}`} onPress={onMore} /> : null}
+      {onAddExercise ? <AddExerciseTool idKey={idKey} name={name} unavailable={addExerciseReason} icons={icons} onPress={onAddExercise} /> : null}
+      {onLastTime ? (
+        <Tool icon={icons ? 'history' : undefined} title="Last time" label={`Last time for ${name}`} testID={`last-time-${idKey}`} onPress={onLastTime} />
+      ) : null}
     </View>
   );
 }

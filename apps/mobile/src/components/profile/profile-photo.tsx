@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View, findNodeHandle, type HostInstance } from 'react-native';
+import { useState } from 'react';
+import { Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSignedUrls } from '@/components/community/parts';
 import { withVersion } from '@/lib/coach-profile';
 import { avatarThumb } from '@/lib/community-media';
 import { ProfilePhotoError, removeProfilePhoto, setProfilePhoto, useMyPhoto } from '@/lib/profile-photo';
-import { profilePhotoA11y, profilePhotoInitials, profilePhotoSheet, type ProfilePhotoAction } from '@/lib/profile-photo-logic';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { MenuSheet } from '@/components/ui/menu-sheet';
+import { profilePhotoA11y, profilePhotoInitials, profilePhotoOptions, type ProfilePhotoAction } from '@/lib/profile-photo-logic';
+import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { SETTINGS_APP } from '@/lib/platform-copy';
 
 /** A link to show my photo: the one just picked, else a signed link to the saved thumbnail; null means initials. */
 export function useMyPhotoUrl(userId: string | null): { url: string | null; hasPhoto: boolean } {
@@ -21,11 +23,13 @@ export function useMyPhotoUrl(userId: string | null): { url: string | null; hasP
 
 /** A round photo, or initials on the fill colour; falls back to initials when the image can't load (offline). */
 export function PhotoCircle({ url, initials, size, testID }: { url: string | null; initials: string; size: number; testID?: string }) {
-  const { text } = useTheme();
+  const { text, restyled, lift } = useTheme();
   const [failed, setFailed] = useState<string | null>(null);
   const box = { width: size, height: size, borderRadius: size / 2 };
+  const initialsOnly = !(url && failed !== url);
   return (
-    <View style={[styles.circle, box]} testID={testID}>
+    // Light/dark-theme refresh: initials sit in a white circle with a hairline (the sand fill vanished on the page).
+    <View style={[styles.circle, box, initialsOnly && restyled && styles.white, initialsOnly && lift('outline')]} testID={testID}>
       {url && failed !== url ? (
         <Image source={{ uri: url }} style={box} onError={() => setFailed(url)} accessible={false} testID={testID ? `${testID}-image` : undefined} />
       ) : (
@@ -44,42 +48,9 @@ const BADGE_OUTSET = 5;
 
 const PLUS = 'M12 4v16M4 12h16';
 
-/**
- * The iOS action sheet (bottom of the screen on iPhone, Remove photo in red, Cancel apart), never a centred alert
- * (build 13 review). On iPad it points at the avatar (`anchor`) instead of floating mid-screen.
- */
-function ask(hasPhoto: boolean, anchor: number | null | undefined): Promise<ProfilePhotoAction> {
-  const sheet = profilePhotoSheet(hasPhoto);
-  return new Promise((resolve) => {
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title: sheet.title,
-          options: sheet.options,
-          cancelButtonIndex: sheet.cancelButtonIndex,
-          destructiveButtonIndex: sheet.destructiveButtonIndex,
-          anchor: anchor ?? undefined,
-        },
-        (i) => resolve(sheet.keys[i] ?? 'cancel'),
-      );
-      return;
-    }
-    Alert.alert(
-      sheet.title,
-      undefined,
-      sheet.keys.map((key, i) => ({
-        text: sheet.options[i],
-        style: key === 'remove' ? ('destructive' as const) : key === 'cancel' ? ('cancel' as const) : ('default' as const),
-        onPress: () => resolve(key),
-      })),
-      { cancelable: true, onDismiss: () => resolve('cancel') },
-    );
-  });
-}
-
 function showFailure(e: unknown) {
   if (e instanceof ProfilePhotoError && e.message === 'camera_denied') {
-    Alert.alert('Camera is off for Sovafit', 'Turn on the camera in iPhone Settings to take your profile photo.', [
+    Alert.alert('Camera is off for Sovafit', `Turn on the camera in ${SETTINGS_APP} to take your profile photo.`, [
       { text: 'Not now', style: 'cancel' },
       { text: 'Open Settings', onPress: () => void Linking.openSettings() },
     ]);
@@ -98,12 +69,10 @@ export function ProfilePhotoButton({ userId, name, email }: { userId: string | n
   const { url, hasPhoto } = useMyPhotoUrl(userId);
   const [busy, setBusy] = useState(false);
   const a11y = profilePhotoA11y(hasPhoto);
-  const avatarRef = useRef<HostInstance>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  const onPress = async () => {
-    if (!userId || busy) return;
-    const action = await ask(hasPhoto, findNodeHandle(avatarRef.current));
-    if (action === 'cancel') return;
+  const run = async (action: Exclude<ProfilePhotoAction, 'cancel'>) => {
+    if (!userId) return;
     setBusy(true);
     try {
       if (action === 'remove') await removeProfilePhoto(userId);
@@ -114,12 +83,20 @@ export function ProfilePhotoButton({ userId, name, email }: { userId: string | n
       setBusy(false);
     }
   };
+  const ICONS = { take: 'camera', choose: 'image', remove: 'bin' } as const;
+  const items = profilePhotoOptions(hasPhoto).flatMap((o) =>
+    o.key === 'cancel'
+      ? []
+      : [{ label: o.label, testID: `profile-photo-${o.key}`, icon: ICONS[o.key], destructive: o.key === 'remove', onPress: () => void run(o.key as Exclude<ProfilePhotoAction, 'cancel'>) }],
+  );
 
   return (
+    <>
     <Pressable
-      ref={avatarRef}
       testID="profile-avatar"
-      onPress={() => void onPress()}
+      onPress={() => {
+        if (userId && !busy) setMenuOpen(true);
+      }}
       accessibilityRole="button"
       accessibilityLabel={a11y.label}
       accessibilityHint={a11y.hint}
@@ -136,10 +113,13 @@ export function ProfilePhotoButton({ userId, name, email }: { userId: string | n
         </View>
       </View>
     </Pressable>
+    <MenuSheet title={menuOpen ? 'Profile photo' : null} items={items} onClose={() => setMenuOpen(false)} cancelTestID="profile-photo-cancel" />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  white: { backgroundColor: elevatedFill },
   circle: { alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill, overflow: 'hidden' },
   control: { width: AVATAR, height: AVATAR },
   badgeRing: {

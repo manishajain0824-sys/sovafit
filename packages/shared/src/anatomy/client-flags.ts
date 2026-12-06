@@ -49,3 +49,41 @@ export function flagChangeNotice(clientFirstName: string, flag: Pick<ClientFlag,
   const verb = change === 'healed' ? 'marked healed' : change;
   return `${clientFirstName} ${verb}: ${flagTitle(flag)}`;
 }
+
+/**
+ * The open flag already on a tapped spot (region, and the side tapped), the client's own first: a tap there opens it
+ * instead of adding a second one. A Both or Middle flag covers either side; a tap with no side matches any.
+ */
+export function openFlagAt<T extends Pick<MyFlag, 'region' | 'side' | 'status' | 'addedByMe'>>(flags: readonly T[], region: BodyRegionId, tapped: 'L' | 'R' | 'none'): T | null {
+  const here = flags.filter(
+    (f) => f.status === 'open' && f.region === region && (tapped === 'none' || f.side === tapped || f.side === 'both' || f.side === 'centre'),
+  );
+  return here.find((f) => f.addedByMe) ?? here[0] ?? null;
+}
+
+/** What saving a new flag should do, given the client's open flags. */
+export type MyFlagSavePlan =
+  /** Nothing like it yet: add it (the coach is told once, "added"). */
+  | { kind: 'create' }
+  /** The client's own open flag on the same spot, same type, with new words or date: change that one instead. */
+  | { kind: 'update'; id: string }
+  /** Already there as it is (or the coach's): save nothing, so the coach gets no second notice. */
+  | { kind: 'same'; flag: MyFlag };
+
+/**
+ * A new flag that matches an open one (same body part, side and type), e.g. the intake answered again or the same knee
+ * tapped twice, never makes a second flag. With nothing new to say it saves nothing; with a new note or date it
+ * updates the client's own flag (one flag, and save_my_client_flag keeps an unseen "added" as "added").
+ */
+export function planMyFlagSave(
+  flags: readonly MyFlag[],
+  input: { region: BodyRegionId; side: FlagSide; type: MyFlag['type']; since: IsoDate; note: string },
+): MyFlagSavePlan {
+  const same = flags.filter((f) => f.status === 'open' && f.region === input.region && f.side === input.side && f.type === input.type);
+  const match = same.find((f) => f.addedByMe) ?? same[0];
+  if (!match) return { kind: 'create' };
+  if (!match.addedByMe) return { kind: 'same', flag: match };
+  const note = input.note.trim();
+  const changed = (note !== '' && note !== match.clientNote.trim()) || input.since < match.since;
+  return changed ? { kind: 'update', id: match.id } : { kind: 'same', flag: match };
+}

@@ -18,7 +18,10 @@ async function newCoach(): Promise<Coach> {
 const cards = (page: Page) => page.getByRole('list', { name: 'Body metrics' });
 const cardNames = (page: Page) => cards(page).locator('[data-metric]').evaluateAll((els) => els.map((e) => e.getAttribute('data-metric')));
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Customize metrics' });
-const settled = (page: Page) => expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+const settled = async (page: Page) => {
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-pending', '0');
+  await expect(page.getByTestId('customize-metrics-body')).toHaveAttribute('data-locked', 'false');
+};
 
 const SIZES = [
   { name: 'phone', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
@@ -51,7 +54,7 @@ for (const size of SIZES) {
 
         await page.getByRole('button', { name: 'Customize', exact: true }).click();
         await expect(page).toHaveURL(/[?&]sheet=customize-metrics/);
-        await expect(sheet(page).getByRole('switch', { name: `Use for Cleo only` })).toHaveAttribute('aria-checked', 'false');
+        await expect(sheet(page).getByRole('switch', { name: 'Custom layout for Cleo' })).toHaveAttribute('aria-checked', 'false');
         await sheet(page).getByRole('switch', { name: 'VO2 max' }).click();
         await expect(sheet(page).getByText('VO2 max hidden.')).toBeVisible();
         await settled(page);
@@ -91,10 +94,14 @@ test('a metric of the coach’s own: added in Customize, logged, charted', async
     await sheet(page).getByRole('button', { name: '+ New metric' }).click();
     const form = sheet(page).getByRole('form', { name: 'New metric' });
     await form.getByLabel('Metric name').fill('Hip');
+    // Even while the layout for every client is edited, the form starts on This client only (the safer default).
+    await expect(form.getByRole('button', { name: 'This client only', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await form.getByRole('button', { name: 'All clients', exact: true }).click();
+    await form.getByLabel('Measured as').selectOption('number');
     await form.getByLabel('Unit label').fill('cm');
     await form.getByLabel('Smallest value').fill('40');
     await form.getByLabel('Largest value').fill('200');
-    await form.getByRole('button', { name: 'Add metric' }).click();
+    await sheet(page).getByRole('button', { name: 'Add metric' }).click();
     await expect(sheet(page).getByText('Hip added.')).toBeVisible();
     await expect(sheet(page).getByRole('switch', { name: 'Hip' })).toHaveAttribute('aria-checked', 'true');
     await settled(page);
@@ -131,7 +138,7 @@ test('a layout for one client only: Weight hidden for Cleo leaves the default al
     await page.goto(`/clients/${c.clientId}/metrics`);
     // Opened with a tap, as a coach does: Back then closes it and stays on Metrics.
     await page.getByRole('button', { name: 'Customize', exact: true }).click();
-    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await sheet(page).getByRole('switch', { name: 'Custom layout for Cleo' }).click();
     await settled(page);
     await sheet(page).getByRole('switch', { name: 'Weight' }).click();
     await settled(page);
@@ -146,7 +153,7 @@ test('a layout for one client only: Weight hidden for Cleo leaves the default al
 
     // Back to the default for Cleo: Weight shows again.
     await page.getByRole('button', { name: 'Customize', exact: true }).click();
-    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await sheet(page).getByRole('switch', { name: 'Custom layout for Cleo' }).click();
     await expect(sheet(page).getByText('Cleo uses your default layout again.')).toBeVisible();
     await settled(page);
     await page.goBack();
@@ -183,16 +190,17 @@ test('a weight of the coach’s own converts to his units; rename, delete with a
     await sheet(page).getByRole('button', { name: '+ New metric' }).click();
     const form = sheet(page).getByRole('form', { name: 'New metric' });
     await form.getByLabel('Metric name').fill('Leg mass');
-    await form.getByRole('button', { name: 'Cancel' }).click();
-    await expect(form.getByRole('group', { name: 'Discard changes?' })).toBeVisible();
-    await form.getByRole('button', { name: 'Keep editing' }).click();
+    await sheet(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(sheet(page).getByRole('group', { name: 'Discard changes?' })).toBeVisible();
+    await sheet(page).getByRole('button', { name: 'Keep editing' }).click();
 
+    await form.getByRole('button', { name: 'All clients', exact: true }).click();
     // Measured as Weight: the range is typed in lb and stored in kg.
     await form.getByLabel('Measured as').selectOption('weight');
     await expect(form.getByLabel('Unit label')).toHaveCount(0);
     await form.getByLabel('Smallest value (lb)').fill('10');
     await form.getByLabel('Largest value (lb)').fill('100');
-    await form.getByRole('button', { name: 'Add metric' }).click();
+    await sheet(page).getByRole('button', { name: 'Add metric' }).click();
     await expect(sheet(page).getByText('Leg mass added.')).toBeVisible();
     await settled(page);
     const saved = await admin.from('custom_metrics').select('id, kind, unit_label, min, max').eq('workspace_id', c.workspaceId).single();
@@ -221,7 +229,7 @@ test('a weight of the coach’s own converts to his units; rename, delete with a
 
     // This client only, then "Reset to my default".
     await page.getByRole('button', { name: 'Customize', exact: true }).click();
-    await sheet(page).getByRole('switch', { name: 'Use for Cleo only' }).click();
+    await sheet(page).getByRole('switch', { name: 'Custom layout for Cleo' }).click();
     await settled(page);
     await sheet(page).getByRole('button', { name: 'Reset to my default' }).click();
     await expect(sheet(page).getByText('Cleo uses your default layout again.')).toBeVisible();

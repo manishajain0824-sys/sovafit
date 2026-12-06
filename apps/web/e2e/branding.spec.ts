@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { fillSignIn } from './helpers';
+import { fillSignIn, expectHome } from './helpers';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
@@ -100,7 +100,7 @@ for (const p of PAGES) {
 
 async function signInAsDemoCoach(page: Page) {
   await fillSignIn(page, 'coach@demo.local', 'demo-password-123');
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   await page.goto('/clients');
 }
 

@@ -1,11 +1,13 @@
 import type { ExercisePick } from '../workouts/doc-ops';
 import { targetFieldsFor } from '../workouts/targets';
+import { startingRows } from '../workouts/cardio';
 import { MAX_LOG_BLOCKS, type LogBlockDoc, type LogExerciseDoc, type LogSetDoc, type LogSetTarget, type LogSwapSnapshot, type WorkoutLogDoc } from './schema';
 import type { SetValues } from './prefill';
 import { stepSetValue, type StepField } from './steppers';
-import { isChoiceLocked, isUnpickedSet } from './flow';
+import { blockRoundCount, isChoiceLocked, isUnpickedSet, supersetRoundSets } from './flow';
+import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
 import { canReopen } from './summary';
-import type { Units } from '../units/units';
+import type { UnitsLike } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
 
 const DEFAULT_SETS = 3;
@@ -14,7 +16,7 @@ export const MAX_LOG_SETS = 30;
 const MAX_SETS = MAX_LOG_SETS;
 
 export type ActualPatch = Partial<
-  Pick<LogSetDoc, 'actualReps' | 'actualWeightKg' | 'actualDurationS' | 'actualDistanceM'>
+  Pick<LogSetDoc, 'actualReps' | 'actualWeightKg' | 'actualDurationS' | 'actualDistanceM' | 'actualInclinePct' | 'actualLevel'>
 >;
 
 const emptyTarget = (restSeconds: number | null): LogSetTarget => ({
@@ -100,6 +102,8 @@ export function completeSetWith(
       actualWeightKg: s.actualWeightKg ?? values.weightKg,
       actualDurationS: s.actualDurationS ?? values.durationS,
       actualDistanceM: s.actualDistanceM ?? values.distanceM,
+      ...(values.inclinePct !== undefined ? { actualInclinePct: s.actualInclinePct ?? values.inclinePct } : {}),
+      ...(values.level !== undefined ? { actualLevel: s.actualLevel ?? values.level } : {}),
       completedAt: nowIso,
     };
   });
@@ -123,6 +127,8 @@ const ACTUAL_KEY: Record<StepField, keyof ActualPatch> = {
   reps: 'actualReps',
   duration: 'actualDurationS',
   distance: 'actualDistanceM',
+  incline: 'actualInclinePct',
+  level: 'actualLevel',
 };
 
 /**
@@ -135,14 +141,14 @@ export function stepActual(
   setId: string,
   field: StepField,
   direction: 1 | -1,
-  units: Units,
+  units: UnitsLike,
   shown: number | null,
 ): WorkoutLogDoc {
   if (isUnpickedSet(log, setId)) return log;
   const key = ACTUAL_KEY[field];
   const set = log.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets)).find((s) => s.id === setId);
   if (!set) return log;
-  const from = set[key] ?? shown;
+  const from = set[key] ?? shown ?? null;
   const next = stepSetValue(field, from, direction, units);
   if (next === set[key]) return log;
   return updateActual(log, setId, { [key]: next });
@@ -256,6 +262,8 @@ function swapSnapshot(ex: LogExerciseDoc): LogSwapSnapshot {
       actualWeightKg: s.actualWeightKg,
       actualDurationS: s.actualDurationS,
       actualDistanceM: s.actualDistanceM,
+      ...(s.actualInclinePct !== undefined ? { actualInclinePct: s.actualInclinePct } : {}),
+      ...(s.actualLevel !== undefined ? { actualLevel: s.actualLevel } : {}),
     })),
   };
 }
@@ -272,7 +280,14 @@ export function activeSwap(ex: Pick<LogExerciseDoc, 'exerciseId' | 'swappedFrom'
 /** Which numbers an exercise of this tracking type uses. */
 function usedFields(trackingType: LogExerciseDoc['trackingType']) {
   const keep = targetFieldsFor(trackingType);
-  return { reps: keep.includes('reps'), weight: keep.includes('weight'), duration: keep.includes('duration'), distance: keep.includes('distance') };
+  return {
+    reps: keep.includes('reps'),
+    weight: keep.includes('weight'),
+    duration: keep.includes('duration'),
+    distance: keep.includes('distance'),
+    incline: keep.includes('incline'),
+    level: keep.includes('level'),
+  };
 }
 
 /**
@@ -290,7 +305,7 @@ export function swapLogExercise(
 ): WorkoutLogDoc {
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
   if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
-  const { reps, weight, duration, distance } = usedFields(ex.trackingType);
+  const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
   return mapExercise(
     log,
     logExerciseId,
@@ -317,11 +332,16 @@ export function swapLogExercise(
           weightKg: weight ? s.target.weightKg : null,
           durationS: duration ? s.target.durationS : null,
           distanceM: distance ? s.target.distanceM : null,
+          // Incline is optional on the doc: cleared where it is present and the new exercise has none.
+          ...(s.target.inclinePct !== undefined ? { inclinePct: incline ? s.target.inclinePct : null } : {}),
+          ...(s.target.level !== undefined ? { level: level ? s.target.level : null } : {}),
         },
         actualReps: reps ? s.actualReps : null,
         actualWeightKg: weight ? s.actualWeightKg : null,
         actualDurationS: duration ? s.actualDurationS : null,
         actualDistanceM: distance ? s.actualDistanceM : null,
+        ...(s.actualInclinePct !== undefined ? { actualInclinePct: incline ? s.actualInclinePct : null } : {}),
+        ...(s.actualLevel !== undefined ? { actualLevel: level ? s.actualLevel : null } : {}),
       })),
     }),
     nowIso,
@@ -345,7 +365,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
     (cur) => {
       const snap = activeSwap(cur);
       if (!snap) return cur;
-      const { reps, weight, duration, distance } = usedFields(snap.trackingType);
+      const { reps, weight, duration, distance, incline, level } = usedFields(snap.trackingType);
       // What the swapped-in exercise uses: those numbers are the coach's now; the others the swap cleared.
       const now = usedFields(cur.trackingType);
       const before = new Map(snap.sets.map((s) => [s.id, s]));
@@ -362,11 +382,19 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
             weightKg: weight ? target.weightKg : null,
             durationS: duration ? target.durationS : null,
             distanceM: distance ? target.distanceM : null,
+            ...(target.inclinePct !== undefined ? { inclinePct: incline ? target.inclinePct : null } : {}),
+            ...(target.level !== undefined ? { level: level ? target.level : null } : {}),
           },
           actualReps: reps ? (now.reps ? s.actualReps : (was?.actualReps ?? null)) : null,
           actualWeightKg: weight ? (now.weight ? s.actualWeightKg : (was?.actualWeightKg ?? null)) : null,
           actualDurationS: duration ? (now.duration ? s.actualDurationS : (was?.actualDurationS ?? null)) : null,
           actualDistanceM: distance ? (now.distance ? s.actualDistanceM : (was?.actualDistanceM ?? null)) : null,
+          ...(s.actualInclinePct !== undefined || was?.actualInclinePct !== undefined
+            ? { actualInclinePct: incline ? (now.incline ? (s.actualInclinePct ?? null) : (was?.actualInclinePct ?? null)) : null }
+            : {}),
+          ...(s.actualLevel !== undefined || was?.actualLevel !== undefined
+            ? { actualLevel: level ? (now.level ? (s.actualLevel ?? null) : (was?.actualLevel ?? null)) : null }
+            : {}),
         };
       });
       const restored: LogExerciseDoc = {
@@ -393,7 +421,7 @@ export function undoSwapLogExercise(log: WorkoutLogDoc, logExerciseId: string, n
 }
 
 /**
- * Adds a library exercise for this session only: a straight block of 3 empty sets. With `afterBlockId` ("+ Exercise"
+ * Adds a library exercise for this session only: a straight block of 3 empty sets (one row for cardio: startingRows). With `afterBlockId` ("+ Exercise"
  * on a page) it goes right after that block, in the same section (after a whole superset or pick-one group, never
  * inside one); without it, or for an unknown block, at the end of the workout, outside any section.
  */
@@ -422,7 +450,8 @@ export function addLogExercise(
         note: null,
         substituteId: null,
         substituteOptions: [],
-        sets: Array.from({ length: DEFAULT_SETS }, () => ({
+        ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
+        sets: Array.from({ length: startingRows(ex.trackingType, DEFAULT_SETS, ex.defaultRows) }, () => ({
           id: makeId(),
           setType: 'normal' as const,
           target: emptyTarget(null),
@@ -436,6 +465,149 @@ export function addLogExercise(
     ],
   };
   const blocks = at >= 0 ? [...log.blocks.slice(0, at + 1), block, ...log.blocks.slice(at + 1)] : [...log.blocks, block];
+  return touch(log, blocks, nowIso);
+}
+
+/** Why "Add to this superset" is off once the superset is full. */
+export const SUPERSET_FULL = `A superset holds at most ${MAX_SUPERSET_EXERCISES} exercises.`;
+
+/** The block can take one more exercise mid-workout: a superset with fewer than MAX_SUPERSET_EXERCISES. */
+export function canAddToSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'superset' && block.exercises.length < MAX_SUPERSET_EXERCISES;
+}
+
+/**
+ * "Add to this superset": a library exercise joins the superset for this session only, as its last exercise, with
+ * one open working set per round so it lines up with the others (round n is each exercise's n-th working set).
+ * Each set copies, from the exercise that was last, that round's rest (the builder keeps the round rest on the last
+ * exercise) and its reps or time target when the new exercise counts the same thing; weights start empty. Refused
+ * (same object back) for a block that isn't a superset, or a full one (canAddToSuperset).
+ */
+export function addLogExerciseToSuperset(
+  log: WorkoutLogDoc,
+  ex: ExercisePick,
+  blockId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canAddToSuperset(log, blockId)) return log;
+  const block = log.blocks.find((b) => b.id === blockId)!;
+  const lastIndex = block.exercises.length - 1;
+  const last = block.exercises[lastIndex]!;
+  const rounds = supersetRoundSets(block);
+  const { reps, duration } = usedFields(ex.trackingType);
+  const from = usedFields(last.trackingType);
+  const sets: LogSetDoc[] = Array.from({ length: Math.max(1, blockRoundCount(block)) }, (_, r) => {
+    const idx = rounds[r]?.entries.find((e) => e.exerciseIndex === lastIndex)?.setIndexes.find((i) => last.sets[i]?.setType === 'normal');
+    // No set of the last exercise in this round (an uneven superset): its last working set's rest, so the round
+    // keeps resting as before (roundRestSeconds' fallback no longer applies once the new exercise fills the round).
+    const lastWorking = [...last.sets].reverse().find((s) => s.setType === 'normal')?.target ?? null;
+    const src = idx !== undefined ? last.sets[idx]!.target : lastWorking;
+    return {
+      id: makeId(),
+      setType: 'normal',
+      target: {
+        ...emptyTarget(src?.restSeconds ?? null),
+        repsMin: reps && from.reps ? (src?.repsMin ?? null) : null,
+        repsMax: reps && from.reps ? (src?.repsMax ?? null) : null,
+        durationS: duration && from.duration ? (src?.durationS ?? null) : null,
+      },
+      actualReps: null,
+      actualWeightKg: null,
+      actualDurationS: null,
+      actualDistanceM: null,
+      completedAt: null,
+    };
+  });
+  const added: LogExerciseDoc = {
+    id: makeId(),
+    exerciseId: ex.id,
+    exerciseName: ex.name,
+    trackingType: ex.trackingType,
+    plannedWorkoutExerciseId: null,
+    swappedFromExerciseId: null,
+    note: null,
+    substituteId: null,
+    substituteOptions: [],
+    sets: sets.slice(0, MAX_SETS),
+  };
+  return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
+}
+
+/**
+ * "Superset with next": the block after `blockId` that a single exercise can be supersetted with, or null when it
+ * can't. Allowed only from a single (straight) exercise, onto the very next block of the same section (never across
+ * sections), when that block is a single exercise too, or a superset with room for one more (MAX_SUPERSET_EXERCISES).
+ * Never with a pick-one group.
+ */
+export function supersetWithNextTarget(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): LogBlockDoc | null {
+  const at = log.blocks.findIndex((b) => b.id === blockId);
+  if (at < 0) return null;
+  const block = log.blocks[at]!;
+  const next = log.blocks[at + 1];
+  if (!next || block.kind !== 'straight' || block.exercises.length !== 1) return null;
+  if (next.sectionId !== block.sectionId) return null;
+  if (next.kind === 'straight') return next.exercises.length === 1 ? next : null;
+  if (next.kind === 'superset') return next.exercises.length < MAX_SUPERSET_EXERCISES ? next : null;
+  return null;
+}
+
+/** The menu label's name for that next block: its exercise, or a superset's exercises joined ("A + B"). */
+export function supersetWithNextName(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): string | null {
+  const next = supersetWithNextTarget(log, blockId);
+  return next ? next.exercises.map((e) => e.exerciseName).join(' + ') : null;
+}
+
+/**
+ * Makes a superset of a single exercise and the block after it (supersetWithNextTarget says when): with a single
+ * exercise the two become a 2-exercise superset; with a superset this exercise joins it as its first exercise (it was
+ * done before them). The merged block keeps this block's id and place (the screen stays on it); every exercise keeps
+ * its id, sets, ticks, drops, warm-ups, targets and note. Rounds follow the usual superset rule (flow.ts: round n is
+ * each exercise's n-th working set; an exercise with fewer sets sits the later rounds out). Refused (same object
+ * back) when not allowed.
+ */
+export function supersetWithNext(log: WorkoutLogDoc, blockId: string, nowIso: string): WorkoutLogDoc {
+  const next = supersetWithNextTarget(log, blockId);
+  if (!next) return log;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id === next.id) continue;
+    blocks.push(b.id === blockId ? { ...b, kind: 'superset', pickedExerciseId: null, exercises: [...b.exercises, ...next.exercises] } : b);
+  }
+  return touch(log, blocks, nowIso);
+}
+
+/** "Remove from superset" is possible: the exercise is in a superset and the workout has room for one more block. */
+export function canSplitFromSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string, logExerciseId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'superset' && block.exercises.some((e) => e.id === logExerciseId) && log.blocks.length < MAX_LOG_BLOCKS;
+}
+
+/**
+ * "Remove from superset": the exercise leaves the superset for its own single block right after it (same section),
+ * with its id, sets, ticks, drops and note. The superset keeps its id; left with one exercise it becomes a single
+ * exercise. Refused (same object back) when canSplitFromSuperset says no.
+ */
+export function splitFromSuperset(
+  log: WorkoutLogDoc,
+  blockId: string,
+  logExerciseId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canSplitFromSuperset(log, blockId, logExerciseId)) return log;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id !== blockId) {
+      blocks.push(b);
+      continue;
+    }
+    const ex = b.exercises.find((e) => e.id === logExerciseId)!;
+    const rest = b.exercises.filter((e) => e.id !== logExerciseId);
+    blocks.push({ ...b, kind: rest.length === 1 ? 'straight' : 'superset', exercises: rest });
+    blocks.push({ id: makeId(), sectionId: b.sectionId, pickedExerciseId: null, kind: 'straight', exercises: [ex] });
+  }
   return touch(log, blocks, nowIso);
 }
 

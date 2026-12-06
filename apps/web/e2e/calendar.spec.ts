@@ -65,7 +65,10 @@ async function countOnCalendar(page: Page, name: string, dates: string[], client
   let total = 0;
   for (const month of [...new Set(dates.map(monthOf))]) {
     await page.goto(calendarUrl(month, client));
-    for (const date of dates.filter((d) => monthOf(d) === month)) total += await item(page, date, name).count();
+    // The client page reads its data in the browser (a coach shell page): count once the month is drawn.
+    const shown = dates.filter((d) => monthOf(d) === month);
+    await expect(day(page, shown[0]!).first()).toBeVisible();
+    for (const date of shown) total += await item(page, date, name).count();
   }
   return total;
 }
@@ -495,10 +498,15 @@ test('a coach gets a 404 for someone who is not their client', async ({ page }) 
   await signInAsCoach(page);
   const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
   const coachId = data.users.find((u) => u.email === 'coach@demo.local')!.id;
-  for (const id of [randomUUID(), coachId, 'not-a-uuid']) {
-    const res = await page.goto(`/clients/${id}`);
-    expect(res?.status(), id).toBe(404);
+  // A uuid address is the client page's prebuilt shell (always 200, the same for everyone): it reads the client in
+  // the browser, finds none and says so, without a single row of anyone's data.
+  for (const id of [randomUUID(), coachId]) {
+    await page.goto(`/clients/${id}`);
+    await expect(page.getByText('This page could not be found'), id).toBeVisible();
+    await expect(page).toHaveTitle(/not (be )?found/i);
+    await expect(page.getByRole('navigation', { name: 'Client sections' })).toHaveCount(0);
   }
+  expect((await page.goto('/clients/not-a-uuid'))?.status()).toBe(404);
   const res = await page.goto(`/clients/${clientId}/workouts/${randomUUID()}`);
   expect(res?.status()).toBe(404);
 });
@@ -676,7 +684,7 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   await cell.getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
   const menu = cell.getByRole('menu', { name: `Options for ${workout}` });
   // A missed workout can still be logged with the client (coach session logging), or edited.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'View log' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Log session' })).toBeFocused();
 

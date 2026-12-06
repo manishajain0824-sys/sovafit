@@ -7,6 +7,8 @@ import { confirmRecoveryCodes, createRecoveryCodes, sendSetupEmailCode, verifySe
 import { AuthenticatorEnrol } from '../authenticator-enrol';
 import { addPasskey, passkeysSupported } from '../passkey-client';
 import { RecoveryCodesPanel } from '../recovery-codes-panel';
+import { digitsOnly, fieldValue } from '../verify/verify-code';
+import { useHydrated } from '@/lib/use-hydrated';
 import styles from '../security.module.css';
 
 type Step = 'email' | 'pick' | 'authenticator' | 'codes';
@@ -144,6 +146,7 @@ function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, setPending] = useState(false);
+  const hydrated = useHydrated();
 
   async function send() {
     setPending(true);
@@ -159,12 +162,15 @@ function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
     }
   }
 
-  async function verify(e: FormEvent) {
+  async function verify(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // What the field shows: a code typed before React took over isn't in state.
+    const typed = digitsOnly(fieldValue(e.currentTarget, 'email-code') ?? '') || code;
+    if (!typed) return;
     setPending(true);
     setError(null);
     try {
-      const r = await verifySetupEmailCode({ code });
+      const r = await verifySetupEmailCode({ code: typed });
       if (r.ok) onDone();
       else {
         setError(r.code);
@@ -178,7 +184,8 @@ function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
   }
 
   return sent ? (
-    <form className={styles.form} onSubmit={(e) => void verify(e)}>
+    // Posts, never GETs (a submit before the script loads must not put the code in the address); Continue waits for it.
+    <form className={styles.form} method="post" onSubmit={(e) => void verify(e)} data-hydrated={hydrated ? '' : undefined}>
       <p className={styles.lead}>We sent a code to <strong data-ph-block="">{email}</strong>. It can take a minute to arrive.</p>
       <TextField
         label="Code from the email"
@@ -190,10 +197,10 @@ function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
         autoFocus
         className={styles.codeInput}
         value={code}
-        onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+        onChange={(e) => setCode(digitsOnly(e.target.value))}
       />
       {error ? <ErrorText code={error} /> : null}
-      <Button type="submit" pending={pending} className={styles.full}>{pending ? 'Checking…' : 'Continue'}</Button>
+      <Button type="submit" pending={pending} disabled={!hydrated} nativeDisabled={!hydrated} className={styles.full}>{pending ? 'Checking…' : 'Continue'}</Button>
       <div className={styles.links}>
         <button type="button" className={styles.link} onClick={() => void send()} disabled={pending}>Send a new code</button>
       </div>

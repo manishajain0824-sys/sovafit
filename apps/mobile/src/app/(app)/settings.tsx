@@ -1,8 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { Units } from '@caltracker/shared';
+import type { DistanceUnit, Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
@@ -14,6 +14,7 @@ import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
 import { NOTIFICATION_GROUPS, groupState, groupTitle, notificationsPaused } from '@/lib/notification-settings-logic';
 import { lockCardNative } from '@/lib/lock-card-native';
+import { canPreviewLoggerV2, setLoggerV2Preview, thisBuild, useLoggerV2Preview } from '@/lib/logger-v2-flag';
 import { useLockCardPref } from '@/lib/lock-card-pref';
 import { appRelease, openHelpLegal } from '@/lib/open-help-legal';
 import { useSession } from '@/lib/session';
@@ -23,16 +24,17 @@ import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { usePush } from '@/lib/use-push';
-import { useSaveUnits, useUnits } from '@/lib/use-units';
+import { useSaveDistanceUnit, useSaveUnits, useUnitPrefs, useUnits } from '@/lib/use-units';
 import { useShareUsage } from '@/lib/usage-sharing';
 import type { ShownError } from '@/lib/error-shown';
-import { palette, pressedOpacity, segmentOnFill, segmentOnText } from '@/theme/theme';
+import { palette, pressedOpacity, segmentOnEdge, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { SETTINGS_APP } from '@/lib/platform-copy';
 
 /**
  * Profile (TH7; was "Settings", approved Settings board 2026-11-19), opened from the initials at the top of Today. The
  * account (with the profile photo: AV1, build 13), then APPEARANCE (Match my phone / Light / Dark, applied at once), then everything as before. A screen of its own so Back from Notifications, Apple Health or
- * Privacy comes back here (one step). The account (name, email, coach), then ACCOUNT (kg/lb, Privacy & delete
+ * Privacy comes back here (one step). The account (name, email, coach), then ACCOUNT (Weight kg/lb, Distance km/mi, Privacy & delete
  * account), WORKOUTS (the lock-screen card, iPhone), CONNECTIONS (Apple Health), NOTIFICATIONS (three groups, "Paused" with a way to iPhone Settings while iOS
  * has them off), HELP (help, terms & privacy, version) and Sign out, which asks first. Delete account lives under
  * Privacy, away from Sign out.
@@ -91,15 +93,20 @@ export default function SettingsScreen() {
         </View>
       </View>
 
-      <View>
-        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
-          Appearance
-        </Text>
-        <AppearanceList />
-      </View>
+      {/* Dark mode draws only on iOS so far (theme/dynamic-color.ts returns the light colour elsewhere), so Android
+          doesn't offer a choice that would do nothing (the Android emulator check, 1 Dec 2026). */}
+      {Platform.OS === 'ios' ? (
+        <View>
+          <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+            Appearance
+          </Text>
+          <AppearanceList />
+        </View>
+      ) : null}
 
       <SettingsGroup title="Account">
-        <SettingsRow testID="settings-units" label="Units" accessory={<UnitsSwitch />} />
+        <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
+        <SettingsRow testID="settings-distance-unit" label="Distance" accessory={<DistanceUnitSwitch />} />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
@@ -124,11 +131,11 @@ export default function SettingsScreen() {
         </SettingsGroup>
       ) : null}
 
-      <SettingsGroup title={paused ? 'Notifications · off in iPhone Settings' : 'Notifications'} testID="settings-notifications-group">
+      <SettingsGroup title={paused ? `Notifications · off in ${SETTINGS_APP}` : 'Notifications'} testID="settings-notifications-group">
         {paused ? (
           <SettingsRow
             testID="settings-notifications-open"
-            label={permission === 'undetermined' ? 'Turn on notifications' : 'Turn on in iPhone Settings'}
+            label={permission === 'undetermined' ? 'Turn on notifications' : `Turn on in ${SETTINGS_APP}`}
             value={permission === 'undetermined' ? 'Turn on' : 'Open'}
             onPress={() => {
               if (permission === 'undetermined') void requestPermission();
@@ -148,6 +155,13 @@ export default function SettingsScreen() {
           />
         ))}
       </SettingsGroup>
+
+      {/* Hidden in production: a development or staging build only (logger-v2-flag.ts). */}
+      {canPreviewLoggerV2(thisBuild()) ? (
+        <SettingsGroup title="Preview">
+          <LoggerV2PreviewSwitch />
+        </SettingsGroup>
+      ) : null}
 
       <SettingsGroup title="Help">
         {help ? <SettingsRow testID="settings-help" label="Help & contact" onPress={() => void openHelpLegal(help)} /> : null}
@@ -193,6 +207,24 @@ function LockCardSwitch() {
   );
 }
 
+/** "New logger (preview)": off by default; on draws logger v2 on this phone (development or staging build only). */
+function LoggerV2PreviewSwitch() {
+  const { space } = useTheme();
+  const on = useLoggerV2Preview();
+  return (
+    <View style={{ paddingHorizontal: space[3] }}>
+      <SwitchRow
+        testID="settings-logger-v2"
+        label="New logger (preview)"
+        note="Luis's layout for logging workouts. Test builds only; reopen the workout to see it."
+        on={on}
+        onToggle={() => void setLoggerV2Preview(!on)}
+        last
+      />
+    </View>
+  );
+}
+
 const SHARE_USAGE_LABEL = 'Share anonymous usage statistics';
 const SHARE_USAGE_NOTE = 'Which screens and buttons get used, never your workouts, meals or messages. Applies on all your devices.';
 
@@ -229,15 +261,52 @@ function ShareUsageSwitch() {
 const COMPACT_SEGMENT = 28;
 const COMPACT_SLOP = { top: (tapTarget.min - COMPACT_SEGMENT) / 2, bottom: (tapTarget.min - COMPACT_SEGMENT) / 2, left: 0, right: 0 };
 
-/** kg / lb on the Units row: saves as soon as one is tapped. Selected = card pill with a text outline (UI rules §2.3). */
-function UnitsSwitch() {
-  const { text, space, radius } = useTheme();
+/** kg / lb on the Weight row: saves as soon as one is tapped. */
+function WeightUnitSwitch() {
   const units = useUnits();
   const save = useSaveUnits();
-  const [error, setError] = useState<ShownError | null>(null);
   if (!units) return null;
-  const pick = async (next: Units) => {
-    if (next === units) return;
+  return <UnitSegments options={WEIGHT_OPTIONS} value={units} save={save} groupLabel="Weight units" testIDPrefix="units" />;
+}
+
+/**
+ * km / mi on the Distance row, separate from kg/lb (lb for the bar and km for a run is common). Shows what distances
+ * read in now (the saved choice, else the phone's region, else kg/lb) and saves as soon as one is tapped.
+ */
+function DistanceUnitSwitch() {
+  const prefs = useUnitPrefs();
+  const save = useSaveDistanceUnit();
+  if (!prefs) return null;
+  return <UnitSegments options={DISTANCE_OPTIONS} value={prefs.distance} save={save} groupLabel="Distance units" testIDPrefix="distance" />;
+}
+
+const WEIGHT_OPTIONS: ReadonlyArray<{ value: Units; label: string }> = [
+  { value: 'kg', label: 'Kilograms' },
+  { value: 'lb', label: 'Pounds' },
+];
+const DISTANCE_OPTIONS: ReadonlyArray<{ value: DistanceUnit; label: string }> = [
+  { value: 'km', label: 'Kilometres' },
+  { value: 'mi', label: 'Miles' },
+];
+
+/** A two-way unit switch. Selected = card pill with a text outline (UI rules §2.3). */
+function UnitSegments<T extends string>({
+  options,
+  value,
+  save,
+  groupLabel,
+  testIDPrefix,
+}: {
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  save: (next: T) => Promise<void>;
+  groupLabel: string;
+  testIDPrefix: string;
+}) {
+  const { text, space, radius, hairline } = useTheme();
+  const [error, setError] = useState<ShownError | null>(null);
+  const pick = async (next: T) => {
+    if (next === value) return;
     setError(null);
     try {
       await save(next);
@@ -247,19 +316,19 @@ function UnitsSwitch() {
   };
   return (
     <View style={{ gap: space[1], alignItems: 'flex-end' }}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Weight units" style={[styles.segments, { borderRadius: radius.pill, padding: 2 }]}>
-        {(['kg', 'lb'] as const).map((u) => {
-          const on = u === units;
+      <View accessibilityRole="radiogroup" accessibilityLabel={groupLabel} style={[styles.segments, { borderRadius: radius.pill, padding: 2 }]}>
+        {options.map(({ value: u, label }) => {
+          const on = u === value;
           return (
             <Pressable
               key={u}
-              testID={`units-${u}`}
+              testID={`${testIDPrefix}-${u}`}
               onPress={() => void pick(u)}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
-              accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'}
+              accessibilityLabel={label}
               hitSlop={COMPACT_SLOP}
-              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.segment, { borderRadius: radius.pill, paddingHorizontal: space[3] }, on && styles.segmentOn, hairline(), pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[text('sectionHeading'), styles.segmentText, on ? styles.segmentOnLabel : styles.segmentLabel]} maxFontSizeMultiplier={1.4}>
                 {u}
@@ -283,7 +352,7 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
   // Compact (build 13): 28 pt segments in a 32 pt pill, still a 44 pt touch area through hitSlop.
   segment: { minHeight: COMPACT_SEGMENT, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },
-  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnFill },
+  segmentOn: { backgroundColor: segmentOnFill, borderColor: segmentOnEdge },
   segmentOnLabel: { color: segmentOnText },
   segmentLabel: { color: palette.text2 },
   segmentText: { fontSize: 14 },

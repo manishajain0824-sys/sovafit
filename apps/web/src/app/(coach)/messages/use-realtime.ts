@@ -30,7 +30,7 @@ export function useOnWake(onWake: () => void): void {
   }, []);
 }
 
-export type ChangeSpec = { table: 'messages' | 'conversation_reads'; filter: string };
+export type ChangeSpec = { table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs'; filter: string };
 
 /** The few Supabase client parts the subscription needs (so a test can stand in for the real client). */
 type RealtimeClient = Pick<SupabaseClient<Database>, 'channel' | 'removeChannel'> & {

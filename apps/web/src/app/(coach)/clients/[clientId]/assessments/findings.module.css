@@ -63,7 +63,7 @@
   color: var(--ct-ink);
   cursor: pointer;
 }
-.decide[data-kind='confirm'][aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.decide[data-kind='confirm'][aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 .decide[data-kind='reject'][aria-pressed='true'] { border-color: var(--ct-ink-muted); background: var(--ct-ink-muted); color: var(--ct-bg); }
 @media (hover: hover) { .decide[aria-pressed='false']:hover { background: var(--ct-surface); } }
 
@@ -83,7 +83,7 @@
   text-align: left;
   cursor: pointer;
 }
-.pickerOption[aria-pressed='true'], .pickerOption[aria-checked='true'] { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.pickerOption[aria-pressed='true'], .pickerOption[aria-checked='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); }
 @media (hover: hover) { .pickerOption:hover { background: var(--ct-bg); } }
 .pickerClear { color: var(--ct-ink-muted); }
 
@@ -149,7 +149,7 @@
   text-align: left;
   cursor: pointer;
 }
-.option[aria-pressed='true'] { border: var(--ct-border-width-secondary-button) solid var(--ct-ink); }
+.option[aria-pressed='true'] { border: var(--ct-border-width-secondary-button) solid var(--ctx-selected-edge, var(--ct-ink)); }
 .option:disabled { cursor: default; }
 .thumb { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; overflow: hidden; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink-muted); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }

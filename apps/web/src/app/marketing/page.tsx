@@ -170,8 +170,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </svg>
               </span>
               <p>
-                <b>In your client’s app</b>Weight and reps for every set, the
-                previous session as a guide, and a rest timer between sets.
+                <b>In your client’s app</b>Weight and reps for every set, with
+                the previous session as a guide.
               </p>
             </div>
           </div>
@@ -236,8 +236,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </li>
                 <li>
                   <span>
-                    <b>Log every set.</b> Weight, reps and rest, with the
-                    previous session alongside.
+                    <b>Log every set.</b> Weight and reps, with the previous
+                    session alongside.
                   </span>
                 </li>
                 <li>
@@ -507,7 +507,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   </span>
                   <p>
                     <b>Workout logging</b>
-                    <span>Every set, with rest timers</span>
+                    <span>Every set, with last time as a guide</span>
                   </p>
                 </li>
                 <li>

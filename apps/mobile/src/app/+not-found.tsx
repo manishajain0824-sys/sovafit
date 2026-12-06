@@ -10,7 +10,7 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function NotFoundScreen() {
   const router = useRouter();
-  const { text, space } = useTheme();
+  const { text, space, bigLabel } = useTheme();
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <View style={[styles.column, { gap: space[4.5], paddingHorizontal: space[6] }]}>
@@ -24,7 +24,7 @@ export default function NotFoundScreen() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Text style={[text('button'), styles.buttonLabel]}>Back to home</Text>
+          <Text style={[text('button'), styles.buttonLabel, bigLabel()]}>Back to home</Text>
         </Pressable>
       </View>
     </SafeAreaView>

@@ -13,9 +13,32 @@ const ASSISTED = /\bassist(ed|ance)?\b/i;
 const MACHINE = /\bmachine\b/i;
 const BODYWEIGHT = /\b(pull|chin|push|muscle)[\s-]?ups?\b|\bdips?\b|\binverted rows?\b|\bbody ?weight\b|\bpistol squats?\b|\bnordic\b|\bhanging leg raises?\b|\bback extensions?\b/i;
 
+/**
+ * Built-in bodyweight moves the name rule doesn't catch that people load with a belt, vest, plate or dumbbell (library
+ * audit 2 Dec 2026, ~/sovafit-ops/reviews/exercise-fields/final.json `added_load`, plus the owner's Glute Bridge,
+ * Single Leg Glute Bridge, Sit-Up, Russian Twist and Decline Crunch): logged as "BW" with an optional "+ lb".
+ * Exact names, lower case. Kept by name like the rule above. The award server reads this list once it is deployed;
+ * a phone reads it only once it has this code (build 19 and older bundles: after the over-the-air update), so until
+ * then such a phone still treats these moves as plain weight.
+ */
+const ADDED_LOAD_NAMES: ReadonlySet<string> = new Set([
+  'decline crunch',
+  'gironda sternum chins',
+  'glute bridge',
+  'glute ham raise',
+  'knee/hip raise on parallel bars',
+  'mixed grip chin',
+  'russian twist',
+  'side to side chins',
+  'single leg glute bridge',
+  'sit-up',
+  'step-up with knee raise',
+]);
+
 /** The load style for an exercise from its name (logs keep no equipment). An unknown name is plain `weight`. */
 export function loadStyleOf(name: string): LoadStyle {
   if (ASSISTED.test(name)) return 'assisted';
+  if (ADDED_LOAD_NAMES.has(name.trim().toLowerCase())) return 'added';
   // A machine version (Dip Machine, Back Extension Machine) loads a stack, not the body.
   if (MACHINE.test(name)) return 'weight';
   if (BODYWEIGHT.test(name)) return 'added';

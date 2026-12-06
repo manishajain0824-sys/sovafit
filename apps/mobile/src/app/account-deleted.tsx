@@ -15,7 +15,7 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function AccountDeletedScreen() {
   const router = useRouter();
-  const { text, space } = useTheme();
+  const { text, space, bigLabel } = useTheme();
   const signedOut = useRef<Promise<unknown> | null>(null);
   const [allowed] = useState(accountDeletedPassed);
 
@@ -51,7 +51,7 @@ export default function AccountDeletedScreen() {
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
         >
-          <Text style={[text('button'), styles.buttonLabel]}>Back to sign in</Text>
+          <Text style={[text('button'), styles.buttonLabel, bigLabel()]}>Back to sign in</Text>
         </Pressable>
       </View>
     </SafeAreaView>

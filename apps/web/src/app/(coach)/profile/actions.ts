@@ -30,7 +30,7 @@ export async function setShareUsage(on: boolean): Promise<{ ok: true; on: boolea
   return { ok: true, on };
 }
 
-/** The name, business, bio and units. Only what changed is written; nothing changed means no write and no error. */
+/** The name, business, bio, units and distance unit. Only what changed is written; nothing changed means no write and no error. */
 export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> {
   const coach = await requireCoach();
   const parsed = ProfileInput.safeParse(input);
@@ -38,12 +38,18 @@ export async function saveProfile(input: ProfileInput): Promise<ProfileOutcome> 
   const next = parsed.data;
   const supabase = await createServerSupabase();
 
+  // Null while the coach never chose one (the form's Distance follows Weight): nothing is pinned for them.
+  const distanceUnit = next.distanceUnit;
   const profileChanged =
-    next.firstName !== coach.firstName || next.lastName !== coach.lastName || next.bio !== coach.bio || next.units !== coach.units;
+    next.firstName !== coach.firstName ||
+    next.lastName !== coach.lastName ||
+    next.bio !== coach.bio ||
+    next.units !== coach.units ||
+    distanceUnit !== coach.distanceUnit;
   if (profileChanged) {
     const { error } = await supabase
       .from('profiles')
-      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units })
+      .update({ first_name: next.firstName, last_name: next.lastName, bio: next.bio, units: next.units, distance_unit: distanceUnit })
       .eq('id', coach.userId);
     if (error) return fail('profile_save_failed', 'action:profile.saveProfile');
   }

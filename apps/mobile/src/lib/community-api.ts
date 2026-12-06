@@ -22,7 +22,9 @@ import {
 import { reportPausedRefusal } from './access';
 import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
 import { postErrorMessage } from './community-share';
+import { reportError } from './error-reporting';
 import { requireMyId } from './me';
+import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 import type { PreparedPhoto } from './community-photo';
 
@@ -32,7 +34,7 @@ const SIGNED_URL_SECONDS = 60 * 60;
 
 export type CommunityInfo = { id: string; workspaceId: string; name: string };
 export type FeedImage = { id: string; path: string; thumbPath: string; width: number; height: number };
-export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; reactions: ReactionRow[] };
+export type FeedComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string; editedAt: string | null; parentId: string | null; mentionUserId: string | null; mentionName: string | null; deletedAt: string | null; reactions: ReactionRow[] };
 export type FeedPost = {
   id: string;
   authorId: string;
@@ -53,8 +55,11 @@ export type FeedPost = {
 };
 export type PreviewComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string };
 
-/** Friendly errors: no signal reads differently from a refusal. */
-export class CommunityError extends Error {}
+/** Friendly errors: no signal reads differently from a refusal. Named, so an error report's type says Community (the
+ *  message, shown to the client, is never sent). */
+export class CommunityError extends Error {
+  override name = 'CommunityError';
+}
 const OFFLINE = 'You’re offline. Check your connection and try again.';
 const isNetwork = (e: { message?: string } | null) => Boolean(e?.message && /network|fetch|timed? ?out|offline/i.test(e.message));
 /** Throws the message to show: offline, the per-user rate limit (posts, comments, reports), or `fallback`. */
@@ -188,17 +193,11 @@ export async function loadLatestPosts(communityId: string, limit: number): Promi
     .from('community_posts')
     .select(POST_SELECT)
     .eq('community_id', communityId)
+    .filter('comments.deleted_at', 'is', null)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) fail(error, 'Couldn’t load the community.');
   return ((data ?? []) as unknown as PostRow[]).map(toFeedPost);
-}
-
-/** Active members of the community (coaches included); null when it can't be read right now. */
-export async function memberCount(communityId: string): Promise<number | null> {
-  // Clients can't list the other members (only their own row and the coaches'), so the count comes from a function.
-  const { data, error } = await supabase.rpc('community_member_count', { p_community_id: communityId });
-  return error || typeof data !== 'number' ? null : data;
 }
 
 /** My own name and photo path, for the "share a win" box. */
@@ -222,7 +221,7 @@ export async function sharedWorkout(logId: string): Promise<boolean> {
 }
 
 export async function loadPost(postId: string): Promise<FeedPost | null> {
-  const { data, error } = await supabase.from('community_posts').select(POST_SELECT).eq('id', postId).maybeSingle();
+  const { data, error } = await supabase.from('community_posts').select(POST_SELECT).eq('id', postId).filter('comments.deleted_at', 'is', null).maybeSingle();
   if (error) fail(error, 'Couldn’t load the post.');
   return data ? toFeedPost(data) : null;
 }
@@ -230,7 +229,7 @@ export async function loadPost(postId: string): Promise<FeedPost | null> {
 export async function loadComments(postId: string): Promise<FeedComment[]> {
   const { data, error } = await supabase
     .from('community_comments')
-    .select(`id, author_id, body, created_at, author:community_profiles(first_name, last_name, avatar_path), reactions:community_reactions(${REACTION_SELECT})`)
+    .select(`id, author_id, body, created_at, edited_at, parent_id, mention_user_id, deleted_at, author:community_profiles!community_comments_author_id_fkey(first_name, last_name, avatar_path), mention:community_profiles!community_comments_mention_user_id_fkey(first_name, last_name), reactions:community_reactions(${REACTION_SELECT})`)
     .eq('post_id', postId)
     .order('created_at', { ascending: true });
   if (error) fail(error, 'Couldn’t load the comments.');
@@ -241,6 +240,12 @@ export async function loadComments(postId: string): Promise<FeedComment[]> {
     authorAvatarPath: c.author?.avatar_path ?? null,
     body: c.body,
     createdAt: c.created_at,
+    editedAt: c.edited_at,
+    parentId: c.parent_id,
+    mentionUserId: c.mention_user_id,
+    // The mentioned person's name as it is now; nobody when they are gone.
+    mentionName: c.mention_user_id && c.mention ? memberName({ firstName: c.mention.first_name, lastName: c.mention.last_name }) : null,
+    deletedAt: c.deleted_at,
     reactions: toReactionRows(c.reactions),
   }));
 }
@@ -266,7 +271,10 @@ async function upload(path: string, uri: string, contentType: string) {
   }
   // No overwrite (the bucket allows no updates): on a retry, the photo already there counts as uploaded.
   const { error } = await supabase.storage.from(COMMUNITY_BUCKET).upload(path, body, { contentType, upsert: false });
-  if (error && !alreadyUploaded(error)) fail(error, 'Couldn’t upload a photo. Please try again.');
+  if (error && !alreadyUploaded(error)) {
+    if (!isNetworkFailure(error)) reportError('photo', error, { step: 'upload' });
+    fail(error, 'Couldn’t upload a photo. Please try again.');
+  }
 }
 
 /**
@@ -334,16 +342,28 @@ export async function setReaction(target: ReactionTarget, reaction: ReactionKey,
   if (error) fail(error, 'Couldn’t remove the reaction.');
 }
 
-export async function addComment(postId: string, body: string): Promise<void> {
+/** A reply names the comment it answers (`parentId`); the database moves a reply to a reply under the top-level comment. */
+export async function addComment(postId: string, body: string, parentId?: string): Promise<void> {
   const { error } = await supabase
     .from('community_comments')
-    .insert({ post_id: postId, body } as Tables['community_comments']['Insert']);
+    .insert({ post_id: postId, body, ...(parentId ? { parent_id: parentId } : {}) } as Tables['community_comments']['Insert']);
   if (error) fail(error, 'Couldn’t add the comment.');
+}
+
+/** Your own comment's new words (the database trims and checks them, and marks it edited; nobody is notified). */
+export async function editComment(commentId: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc('edit_community_comment', { p_comment_id: commentId, p_body: body });
+  if (error) fail(error, 'Couldn’t save the comment.');
 }
 
 export async function deleteComment(commentId: string): Promise<void> {
   const { error, count } = await supabase.from('community_comments').delete({ count: 'exact' }).eq('id', commentId);
-  if (error || count === 0) fail(error, 'Couldn’t delete the comment.');
+  if (error) fail(error, 'Couldn’t delete the comment.');
+  if (count === 0) {
+    // A comment with replies stays as a "Comment deleted" stub (no row is deleted): check that is what happened.
+    const { data } = await supabase.from('community_comments').select('deleted_at').eq('id', commentId).maybeSingle();
+    if (!data?.deleted_at) fail(null, 'Couldn’t delete the comment.');
+  }
 }
 
 export async function report(target: { postId?: string; commentId?: string }, reason: ReportReason, note = ''): Promise<void> {

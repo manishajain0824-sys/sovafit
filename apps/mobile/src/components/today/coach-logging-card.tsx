@@ -35,7 +35,7 @@ export function CoachLoggingCard({
   /** The coach finished, discarded or handed it back: Today reads its logs again. */
   onEnded: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, bigLabel } = useTheme();
   const [log, setLog] = useState<WorkoutLogDoc | null>(null);
   const onEndedRef = useLatest(onEnded);
   const meRef = useLatest(me);
@@ -127,7 +127,7 @@ export function CoachLoggingCard({
         accessibilityHint={`Shows the workout as ${coachFirst ?? 'your coach'} logs it. You can look, not change anything.`}
         style={({ pressed }) => [styles.watch, { borderRadius: radius.pill, marginTop: space[2], paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[text('button'), styles.onPrimary]}>Watch live</Text>
+        <Text style={[text('button'), styles.onPrimary, bigLabel()]}>Watch live</Text>
       </Pressable>
     </View>
   );

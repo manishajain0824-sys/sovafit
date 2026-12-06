@@ -6,7 +6,6 @@ import {
   addDropSet,
   addLogRound,
   completeSetWith,
-  distanceUnitFor,
   formatLastResult,
   formatSideWeight,
   liveExercises,
@@ -34,14 +33,15 @@ import {
   type ProgressionHistory,
   type RemovedSets,
   type SupersetDropChoice,
-  type Units,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
 import { AdaptiveDialog, Button, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useWeightEachIds } from '@/components/weight-each';
 import type { LastTimes } from '@/lib/coach-session';
-import { actualOf, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { actualOf, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import type { OnDeleted } from './session-logger';
 import { DropControls, SwipeDelete, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { neighbourRowKey, rowTick, supersetGridRows, type GridRow } from './superset-grid-model';
@@ -87,7 +87,7 @@ export function SupersetGrid({
   onDeleted,
 }: {
   block: LogBlockDoc;
-  units: Units;
+  units: UnitsLike;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
   edit: Edit;
@@ -101,18 +101,13 @@ export function SupersetGrid({
     const perSide = showsWeightPerSide(exercise);
     const each = eachIds.has(exercise.exerciseId);
     const mark = supersetExerciseMark(exerciseIndex);
-    const suggestion = suggestionForLogExercise(exercise, progression, units);
+    const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
     return {
       exercise,
       number: mark.number,
       tone: mark.tone,
       fields: FIELDS[toTrackingType(exercise.trackingType)],
-      header: {
-        weight: weightUnitLabel(units, perSide, each).toUpperCase(),
-        reps: 'REPS',
-        time: 'TIME',
-        distance: distanceUnitFor(units).toUpperCase(),
-      },
+      header: fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide),
       prefillLast: withSuggestion(lastTimes[exercise.exerciseId] ?? [], suggestion),
     };
   });
@@ -123,8 +118,10 @@ export function SupersetGrid({
   const fieldCount = columns.reduce((n, c) => n + c.fields.length, 0);
   const allSets = block.exercises.flatMap((e) => e.sets);
   const { root, focusNext } = useFocusNewDrop<HTMLDivElement>(allSets);
-  const drop = supersetDropState(block, units, lastSetsOf);
-  const [picker, setPicker] = useState<number | null>(null);
+  const drop = supersetDropState(block, weightUnitOf(units), lastSetsOf);
+  // The drop picker: from "↓ Drop set" (the last round, ticked or not: owner, 30 Nov) or a row's "Add drop set after
+  // this" (that round, ticked or not, as on the phone).
+  const [picker, setPicker] = useState<{ round: number; button: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ row: GridRow; removed: RemovedSets[] } | null>(null);
   // Wider than its box (4 exercises on an iPad held upright, a phone): the grid scrolls sideways in its own box, and
   // then rows don't swipe (a sideways swipe scrolls the grid; Delete is in each row's ···).
@@ -152,7 +149,7 @@ export function SupersetGrid({
     if (made.length === 0) return;
     focusNext(made[0]!.id);
     const at = nowIso();
-    edit((l) => made.reduce((acc, { c, id }) => addDropSet(acc, c.logExerciseId, c.setId!, id, units, prefillFor(c.logExerciseId), at), l));
+    edit((l) => made.reduce((acc, { c, id }) => addDropSet(acc, c.logExerciseId, c.setId!, id, weightUnitOf(units), prefillFor(c.logExerciseId), at), l));
   };
 
   /** Each set in the row (with its drops); null when one of them can't go (an exercise's last working set). */
@@ -254,7 +251,7 @@ export function SupersetGrid({
             <tbody>
               {rows.map((row) => {
                 const removed = rowRemovals(row);
-                const dropHere = row.round === null ? null : supersetDropState(block, units, lastSetsOf, row.round);
+                const dropHere = row.round === null ? null : supersetDropState(block, weightUnitOf(units), lastSetsOf, row.round);
                 return (
                   <GridRowView
                     key={row.key}
@@ -268,7 +265,7 @@ export function SupersetGrid({
                     dropReason={dropHere && dropHere.kind !== 'ready' ? supersetDropHint(dropHere) : null}
                     deleteLabel={row.kind === 'drop' ? 'Delete drop set' : row.kind === 'warmup' ? 'Delete warm-up' : 'Delete round'}
                     onTick={() => tickRow(row)}
-                    onAddDrop={() => row.round !== null && setPicker(row.round)}
+                    onAddDrop={() => row.round !== null && setPicker({ round: row.round, button: false })}
                     onDelete={() => requestDelete(row)}
                   />
                 );
@@ -280,14 +277,14 @@ export function SupersetGrid({
           hintId={hintId}
           hint={supersetDropHint(drop)}
           canDrop={drop.kind === 'ready'}
-          onDrop={() => drop.kind === 'ready' && setPicker(drop.round)}
+          onDrop={() => drop.kind === 'ready' && setPicker({ round: drop.round, button: true })}
           addLabel="+ Add round"
           onAdd={() => edit((l) => addLogRound(l, block.id, uuid, nowIso()))}
         />
       </section>
       {picker !== null ? (
         <DropPicker
-          state={supersetDropState(block, units, lastSetsOf, picker)}
+          state={supersetDropState(block, weightUnitOf(units), lastSetsOf, picker.button ? undefined : picker.round)}
           columns={columns}
           units={units}
           onPick={addDrops}
@@ -315,7 +312,7 @@ function SupersetExerciseCard({
   onSwap,
 }: {
   column: Column;
-  units: Units;
+  units: UnitsLike;
   lastTime: LastTimes[string];
   progression: ProgressionHistory;
   edit: Edit;
@@ -328,7 +325,7 @@ function SupersetExerciseCard({
   // No "Coach: …" in a session with no plan (the coach never planned these).
   const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
-  const suggestion = suggestionForLogExercise(exercise, progression, units);
+  const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const [note, setNote] = useState(exercise.note ?? '');
   const lastLine = last ?? (activeSwap(exercise) ? null : 'Last time: first time');
   const line = [plan ? `Coach: ${plan}` : null, lastLine].filter(Boolean).join(' · ');
@@ -344,7 +341,7 @@ function SupersetExerciseCard({
         {line ? <p className={styles.caption}>{line}</p> : null}
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
-            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
+            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
           </p>
         ) : null}
         <SubstituteCard exercise={exercise} units={units} edit={edit} />
@@ -379,7 +376,7 @@ function GridRowView({
 }: {
   row: GridRow;
   columns: Column[];
-  units: Units;
+  units: UnitsLike;
   coarse: boolean;
   edit: Edit;
   deletable: boolean;
@@ -474,7 +471,7 @@ function DropPicker({
 }: {
   state: ReturnType<typeof supersetDropState>;
   columns: Column[];
-  units: Units;
+  units: UnitsLike;
   onPick: (choices: readonly SupersetDropChoice[]) => void;
   onClose: () => void;
 }) {

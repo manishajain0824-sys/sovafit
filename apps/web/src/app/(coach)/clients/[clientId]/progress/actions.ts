@@ -1,9 +1,11 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { BUILT_IN_METRIC_KEYS, scanFieldChoice } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { addCustomMetric, type MetricScope } from '../metrics/actions';
 
 // Every action starts with requireCoach(). The database does the real checking: save_body_measurement validates the
 // ranges and who may write what, and RLS limits deletes and custom measure changes to this workspace's coach. The
@@ -117,25 +119,37 @@ export async function deleteScan(id: string): Promise<Outcome<{ warning?: string
   return warning ? { ok: true, warning } : { ok: true };
 }
 
-export type CustomMeasureInput = { name: string; unitLabel: string; min: number; max: number };
+export type CustomMeasureInput = {
+  name: string;
+  unitLabel: string;
+  min: number;
+  max: number;
+  /** The client whose scan form the measure is added from. */
+  clientId: string;
+  /** For this client only, or for all clients (then also shown on every Metrics layout). */
+  scope: MetricScope;
+};
 
-export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outcome> {
-  const { workspaceId } = await requireCoach();
-  const name = String(input.name ?? '').trim();
-  const unitLabel = String(input.unitLabel ?? '').trim();
-  const { min, max } = input;
-  if (name.length < 1 || name.length > 40) return fail('measure_name_invalid', 'action:progress.addCustomMeasure');
-  if (unitLabel.length > 10) return fail('measure_unit_too_long', 'action:progress.addCustomMeasure');
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return fail('measure_range_invalid', 'action:progress.addCustomMeasure');
-
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.from('custom_metrics').insert({ workspace_id: workspaceId, name, unit_label: unitLabel, min, max });
-  if (error) {
-    if (error.code === '23505') return fail('measure_name_taken', 'action:progress.addCustomMeasure');
-    return fail('measure_add_failed', 'action:progress.addCustomMeasure');
-  }
-  refresh();
-  return { ok: true };
+/**
+ * A custom measure from the scan form: a number with its own label, added like any custom metric (addCustomMetric), so
+ * the same scope rules and name checks apply. `shownForAll`: an all-client one is on every Metrics layout (false for a
+ * one-client measure, and for an all-client one that could not be put on the layouts: it is added all the same, and
+ * Metrics › Customize can show it).
+ */
+export async function addCustomMeasure(input: CustomMeasureInput): Promise<Outcome<{ shownForAll: boolean }>> {
+  await requireCoach();
+  const added = await addCustomMetric({
+    name: input.name,
+    kind: 'number',
+    unitLabel: input.unitLabel,
+    min: input.min,
+    max: input.max,
+    decimals: 1,
+    clientId: input.clientId,
+    scope: input.scope,
+  });
+  if (!added.ok) return added;
+  return { ok: true, shownForAll: added.shownForAll };
 }
 
 /** Archiving hides a measure from the scan form but keeps its history. */
@@ -151,6 +165,34 @@ export async function archiveCustomMeasure(id: string): Promise<Outcome> {
     .is('archived_at', null)
     .select('id');
   if (error || data.length === 0) return fail('measure_archive_failed', 'action:progress.archiveCustomMeasure');
+  refresh();
+  return { ok: true };
+}
+
+/**
+ * "Fields": which InBody sheet fields the workspace's scan form shows (the coach's form here and the
+ * clients' in the app). Only a coach of the workspace may write it (RLS); the database checks every key.
+ */
+export async function saveScanFields(fields: string[]): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  if (!Array.isArray(fields) || fields.length === 0 || fields.length > BUILT_IN_METRIC_KEYS.length) {
+    return fail('scan_invalid', 'action:progress.saveScanFields');
+  }
+  const picked = scanFieldChoice(fields);
+  if (picked.length !== new Set(fields).size) return fail('scan_invalid', 'action:progress.saveScanFields');
+  const supabase = await createServerSupabase();
+  // Update the workspace's row, or add it the first time (no upsert: only `fields` is updatable, not workspace_id).
+  const updated = await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId).select('workspace_id');
+  if (updated.error) return failFor(updated.error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  if (updated.data.length === 0) {
+    const inserted = await supabase.from('scan_field_settings').insert({ workspace_id: workspaceId, fields: picked });
+    // Another coach of the workspace added it a moment ago: write over it.
+    const error =
+      inserted.error?.code === '23505'
+        ? (await supabase.from('scan_field_settings').update({ fields: picked }).eq('workspace_id', workspaceId)).error
+        : inserted.error;
+    if (error) return failFor(error, 'scan_fields_save_failed', 'action:progress.saveScanFields');
+  }
   refresh();
   return { ok: true };
 }

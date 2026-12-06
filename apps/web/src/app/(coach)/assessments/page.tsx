@@ -7,6 +7,7 @@ import { ClientsTab } from './clients-tab';
 import { loadClientAssessments } from './data';
 import { AssessmentsTop } from './top';
 import styles from './assessments.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Assessments' };
 
@@ -20,7 +21,7 @@ export default async function AssessmentsPage() {
   const [clients, library, templates] = await Promise.all([loadClientAssessments(), loadLibrary(supabase), loadTemplates(supabase, workspaceId)]);
   return (
     <div className={styles.page}>
-      <PageHeader title="Assessments" />
+      <PageHeader title="Assessments" action={<NotificationBell placement="phone" />} />
       <AssessmentsTop current="clients" />
       <ClientsTab clients={clients} library={library} templates={templates} />
     </div>

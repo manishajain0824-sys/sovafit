@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addDays } from '@caltracker/shared';
 import { serviceClient, signInAsCoach } from './helpers';
+import { slowDatabase } from './slow-db';
 
 // Screen choices live in the address (written in place, not as new history steps), so Back, a reload or a shared
 // link comes back to the same view; and leaving a client is one Back however many tabs were looked at.
@@ -46,6 +47,12 @@ const SIZES = [
   { name: 'iPad portrait', viewport: { width: 820, height: 1180 }, isMobile: false },
   { name: 'iPad landscape', viewport: { width: 1180, height: 820 }, isMobile: false },
 ];
+
+
+// The slow-db project replays some of these with late database reads (e2e/slow-db.ts).
+test.beforeEach(async ({ page }, info) => {
+  await slowDatabase(page, info);
+});
 
 for (const size of SIZES) {
   test.describe(size.name, () => {

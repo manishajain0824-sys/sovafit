@@ -2,7 +2,7 @@
 
 import type { ErrorCode } from '@caltracker/shared';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useClientPageRefresh } from '@/lib/client-page-refresh';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type FormEvent } from 'react';
 import {
   MACRO_KEYS,
@@ -151,14 +151,15 @@ export function FoodView({
   pickedWeek: boolean;
 }) {
   const timeZone = useTimeZone();
-  const router = useRouter();
+  // Re-reads the week (in the browser on the client page's shell, else a server refresh).
+  const refresh = useClientPageRefresh();
   const [photo, setPhoto] = useState<CoachMeal | null>(null);
   // Tell the server this browser's zone for next time; if it guessed this week wrong, load the right one now.
   useEffect(() => {
     if (timeZone === serverZone) return;
     document.cookie = `${TIME_ZONE_COOKIE}=${encodeURIComponent(timeZone)}; path=/; max-age=31536000; samesite=lax`;
-    if (!pickedWeek && startOfWeek(localToday(timeZone)) !== monday) router.refresh();
-  }, [timeZone, serverZone, pickedWeek, monday, router]);
+    if (!pickedWeek && startOfWeek(localToday(timeZone)) !== monday) refresh();
+  }, [timeZone, serverZone, pickedWeek, monday, refresh]);
   const today = localToday(timeZone);
   const days = weekDays(monday);
   const byDay = mealsByDay(meals, days);
@@ -214,7 +215,7 @@ export function FoodView({
             {hasToday ? 'This week' : 'Week'}
           </h2>
           <div className={styles.switcher}>
-            <Link className={styles.iconButton} href={`/clients/${clientId}/food?week=${addDays(monday, -7)}`} aria-label="Previous week" data-testid="food-prev-week">
+            <Link className={styles.iconButton} prefetch={false} href={`/clients/${clientId}/food?week=${addDays(monday, -7)}`} aria-label="Previous week" data-testid="food-prev-week">
               <ChevronIcon direction="left" />
             </Link>
             <span className={styles.range} data-testid="food-week-range">
@@ -225,7 +226,7 @@ export function FoodView({
                 <ChevronIcon direction="right" />
               </span>
             ) : (
-              <Link className={styles.iconButton} href={`/clients/${clientId}/food?week=${addDays(monday, 7)}`} aria-label="Next week" data-testid="food-next-week">
+              <Link className={styles.iconButton} prefetch={false} href={`/clients/${clientId}/food?week=${addDays(monday, 7)}`} aria-label="Next week" data-testid="food-next-week">
                 <ChevronIcon direction="right" />
               </Link>
             )}

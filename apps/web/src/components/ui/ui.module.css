@@ -40,15 +40,26 @@
 }
 
 .secondary {
-  background: transparent;
+  /* Light refresh (lib/light-refresh.ts): a white pill. Every var(--ctx-…) falls back to today's value. */
+  background: var(--ctx-button-bg, transparent);
   color: var(--ct-text);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  /* Dark refresh (lib/dark-refresh.ts): the charcoal pill's subtle edge. */
+  box-shadow: var(--ctx-button-ring-secondary, inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line));
 }
 
 /* Tonal: the one action repeated on every list row, so long lists stay calm. */
 .quiet {
-  background: var(--ct-surface);
+  background: var(--ctx-button-bg, var(--ct-surface));
   color: var(--ct-ink);
+  box-shadow: var(--ctx-button-ring, none);
+}
+
+/* The page's one big button (light refresh: bright orange, 19 px bold label; otherwise the primary button). */
+.big {
+  background: var(--ctx-primary-big, var(--ct-primary));
+  color: var(--ct-on-primary);
+  font-size: var(--ctx-size-big-button, var(--ct-size-button));
+  font-weight: var(--ctx-weight-big-button, var(--ct-weight-button));
 }
 
 /* Only the confirm button of a destructive confirm. */
@@ -76,7 +87,7 @@
   /* The stronger input border, ≥ 3:1 on white and on surface (UI rules §2.8), the same as SearchBox. */
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   color: var(--ct-text);
   font: inherit;
   transition: border-color 80ms ease-out, background-color 80ms ease-out;
@@ -121,6 +132,8 @@
   background: var(--ct-card);
   border-radius: var(--ct-radius-card);
   padding: var(--ct-space-4-5);
+  /* Light refresh: a 1 px ring and a soft shadow; none otherwise. */
+  box-shadow: var(--ctx-lift, none);
 }
 
 .tile {
@@ -157,7 +170,7 @@
 /* Copper only for achievements (PRs, stickers, goals): a copper outline, copper text. */
 .tone-achievement { background: transparent; color: var(--ct-copper-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); }
 /* Someone is training right now. */
-.tone-live { background: var(--ct-warning-bg); color: var(--ct-copper-text); }
+.tone-live { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); }
 /* Still a pill: long text wraps inside the rounded shape, with extra inset so the round ends never clip it. */
 .chipWrap { white-space: normal; padding: var(--ct-space-1) var(--ct-space-3-5); }
 
@@ -205,14 +218,23 @@
 .button[aria-disabled='true'],
 .button:disabled { cursor: not-allowed; opacity: 0.5; }
 .button[aria-busy='true'] { cursor: progress; }
+/* Not ready yet (nativeDisabled: the page script hasn't loaded): only the fill dims, 30% toward the page, so the label
+   stays full strength and readable (3.1:1 on copper in dark; 2.2:1 at half strength). Other disabled buttons unchanged. */
+.button[data-preload]:disabled {
+  cursor: progress;
+  opacity: 1;
+  background-image: linear-gradient(color-mix(in srgb, var(--ct-bg) 30%, transparent), color-mix(in srgb, var(--ct-bg) 30%, transparent));
+}
 .quiet:hover:not([aria-disabled='true']) { background: var(--ct-divider); }
 .secondary:hover:not([aria-disabled='true']) { background: var(--ct-fill); }
+.big:hover:not([aria-disabled='true']),
 .primary:hover:not([aria-disabled='true']),
 .finish:hover:not([aria-disabled='true']),
 .create:hover:not([aria-disabled='true']),
 .danger:hover:not([aria-disabled='true']) { filter: brightness(1.08); }
 @media (prefers-reduced-motion: no-preference) {
   .primary:active:not([aria-disabled='true']),
+  .big:active:not([aria-disabled='true']),
   .secondary:active:not([aria-disabled='true']),
   .create:active:not([aria-disabled='true']),
   .finish:active:not([aria-disabled='true']) { transform: translateY(var(--ct-press)); }
@@ -221,6 +243,7 @@
    the ring reads as a gap inside, text colour outside. */
 .button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 .primary:focus-visible,
+.big:focus-visible,
 .finish:focus-visible,
 .create:focus-visible,
 .danger:focus-visible { box-shadow: var(--ct-focus-ring-gap); }
@@ -234,3 +257,32 @@
 /* Signed-out pages (AuthShell): Continue and the other secondary buttons are filled a step lighter than the panel. */
 .authScope .secondary { background: var(--ct-fill); }
 .authScope .secondary:hover:not([aria-disabled='true']) { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+
+/* Dark refresh (lib/dark-refresh.ts), only under its switch so no page's own button colours change elsewhere: pressed
+   main buttons turn deep copper; a disabled one is a muted chip at full strength, not half-strength copper. */
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create:active:not([aria-disabled='true']),
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .finish:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .create:disabled,
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big[aria-disabled='true'],
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
+@media (prefers-color-scheme: dark) {
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create:active:not([aria-disabled='true']),
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .finish:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .create:disabled,
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big[aria-disabled='true'],
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:disabled { background: var(--ctx-disabled-bg); color: var(--ctx-disabled-label); opacity: 1; }
+}

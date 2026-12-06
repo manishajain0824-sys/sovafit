@@ -9,6 +9,7 @@ import {
   resumeSection,
   sectionShort,
   shownQuestions,
+  typedNumberText,
   type ClientFormStatus,
   type FormAnswer,
   type FormAnswers,
@@ -207,10 +208,16 @@ export function sliderEnds(q: FormQuestion): [string, string] {
   return [q.minLabel || `${num(min)}${u}`, q.maxLabel || `${num(max)}${u}`];
 }
 
-/** A typed number as an answer: empty clears it, anything unreadable is not saved. */
-export function numberAnswer(text: string): FormAnswer | null {
-  const t = text.trim().replace(',', '.');
+/**
+ * A typed number as an answer: empty clears it, anything unreadable is not saved. Plain decimals only ("72.5", "72,5",
+ * "1,500"): never "1e3" or "0x10", which Number() would read (the iPad's numbers keyboard can type them), and a minus
+ * only when the question allows values below zero.
+ */
+export function numberAnswer(text: string, allowNegative = false): FormAnswer | null {
+  const t = typedNumberText(text);
   if (t === '') return {};
+  const number = allowNegative ? /^-?(?:\d+(?:\.\d*)?|\.\d+)$/ : /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+  if (!number.test(t)) return null;
   const n = Number(t);
   return Number.isFinite(n) ? { n } : null;
 }

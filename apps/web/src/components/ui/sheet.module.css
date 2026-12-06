@@ -74,7 +74,7 @@
     margin: auto calc(-1 * var(--sheet-pad)) 0;
     padding: var(--ct-space-3) var(--sheet-pad) calc(var(--ct-space-3) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--ct-divider);
-    background: var(--ct-card);
+    background: var(--ctx-elevated, var(--ct-card));
   }
   /* Thumb-sized: the buttons share the row's width. */
   .sheet[open] .actions > * { flex: 1 1 auto; }

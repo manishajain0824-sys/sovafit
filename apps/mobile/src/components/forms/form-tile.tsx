@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { HERO_RADIUS } from '@/components/today/today-cards';
 import { aboutLine, doneLine, tileFromLine, type FormTile } from '@/lib/forms-logic';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { ClockIcon } from './form-icons';
@@ -22,7 +22,7 @@ export function FormTileCard({
   coachName: string | null;
   coachAvatarUrl: string | null;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   const router = useRouter();
   const total = tile.doc.sections.length;
   const open = () => router.push({ pathname: '/form/[id]', params: { id: tile.id } });
@@ -34,7 +34,7 @@ export function FormTileCard({
       accessibilityRole="button"
       accessibilityLabel={`${tileFromLine(coach, tile.started)}: ${tile.name}. ${tile.started ? doneLine(tile.progress, total) : aboutLine(tile.doc)}`}
       accessibilityHint={tile.started ? 'Opens the form where you left off' : 'Opens the form'}
-      style={({ pressed }) => [styles.tile, { borderRadius: HERO_RADIUS }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.tile, { borderRadius: HERO_RADIUS }, lift(), pressed && styles.pressed]}
     >
       <View style={[styles.row, { padding: space[4], gap: space[3] }]}>
         <View style={[styles.flex, { gap: 6 }]}>
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 22,
     // The tile's one main action: copper (UI rules §2.1).
-    backgroundColor: palette.primary,
+    backgroundColor: smallPrimary,
     justifyContent: 'center',
   },
   actionText: { color: palette.onPrimary },

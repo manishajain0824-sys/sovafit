@@ -20,7 +20,8 @@
   overflow-wrap: break-word;
   hyphens: auto;
 }
-.pageCount { color: var(--ct-ink-muted); font-weight: var(--ct-weight-section-heading); }
+/* A number: bold sans in the light refresh (lib/light-refresh.ts), the title's serif otherwise. */
+.pageCount { color: var(--ct-ink-muted); font-family: var(--ctx-number-family, inherit); font-weight: var(--ctx-number-weight, var(--ct-weight-section-heading)); }
 .pageSubtitle { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .pageActions { flex: none; display: flex; align-items: center; gap: var(--ct-space-2); }
 
@@ -46,6 +47,7 @@
   padding: var(--ct-space-1) var(--ct-space-2);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
 }
 .rowListItems { margin: 0; padding: 0; list-style: none; }
 .listRow {
@@ -92,7 +94,11 @@
 }
 .listRowEnd { flex: none; display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .listRowActions { flex: none; display: inline-flex; align-items: center; gap: var(--ct-space-1); padding-right: var(--ct-space-2); }
-.listRowCurrent { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
+.listRowWithFooter { flex-wrap: wrap; }
+.listRowFooter { flex: 1 0 100%; display: flex; padding: 0 var(--ct-space-2) var(--ct-space-3); }
+.listRowFooter > * { flex: 1; }
+/* Dark refresh (lib/dark-refresh.ts): the copper tint and hairline instead of the edge stripe. */
+.listRowCurrent { background: var(--ctx-selected-bg, var(--ct-fill)); box-shadow: var(--ctx-selected-ring, inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand))); }
 .cell { display: none; }
 
 /* Wide lists with column headers (a desktop table). */

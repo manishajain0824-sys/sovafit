@@ -34,7 +34,7 @@ export function PausedGate({ children }: { children: ReactNode }) {
 
 export function PausedScreen({ onCheck, checking }: { onCheck: () => void; checking: boolean }) {
   const router = useRouter();
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
   // Today never loads behind this screen: let the welcome step aside now.
   useEffect(() => {
@@ -65,7 +65,7 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
             accessibilityLabel={PAUSED_COPY.check}
             style={({ pressed }) => [styles.button, styles.primary, (pressed || checking) && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('button'), styles.primaryText]} maxFontSizeMultiplier={MAX_SCALE}>
+            <Text style={[text('button'), styles.primaryText, bigLabel()]} maxFontSizeMultiplier={MAX_SCALE}>
               {PAUSED_COPY.check}
             </Text>
           </Pressable>

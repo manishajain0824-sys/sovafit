@@ -61,6 +61,16 @@ describe('ListRow (UI rules §7)', () => {
     expect(out).toContain('Exercises');
     expect(out).toContain('10 Nov');
   });
+
+  it('a footer is a full-width line under the row, outside its button', () => {
+    const out = renderToStaticMarkup(<ListRow onOpen={() => {}} title="Intake" footer={<button>Fill in</button>} more={<button>⋯</button>} />);
+    const row = /<button type="button" class="[^"]*"[^>]*>(.*?)<\/button>/.exec(out)?.[1] ?? '';
+    expect(row).toContain('Intake');
+    expect(row).not.toContain('Fill in');
+    expect(out).toMatch(/<li class="[^"]*listRowWithFooter[^"]*">/);
+    expect(out).toMatch(/<div class="[^"]*listRowFooter[^"]*"><button>Fill in<\/button><\/div><\/li>$/);
+    expect(renderToStaticMarkup(<ListRow href="/a" title="A" />)).not.toContain('listRowFooter');
+  });
 });
 
 describe('PhoneActionBar (UI rules §8)', () => {

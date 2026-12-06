@@ -11,9 +11,9 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "env:local": "bash scripts/write-local-env.sh",
-    "cf:build": "opennextjs-cloudflare build",
+    "cf:build": "opennextjs-cloudflare build && node scripts/static-pages.mjs",
     "cf:deploy": "opennextjs-cloudflare deploy",
-    "cf:build:staging": "opennextjs-cloudflare build --config wrangler.staging.jsonc",
+    "cf:build:staging": "opennextjs-cloudflare build --config wrangler.staging.jsonc && node scripts/static-pages.mjs",
     "cf:deploy:staging": "opennextjs-cloudflare deploy --config wrangler.staging.jsonc",
     "test:e2e:staging": "playwright test -c playwright.staging.config.ts"
   },

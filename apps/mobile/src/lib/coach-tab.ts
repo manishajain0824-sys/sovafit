@@ -3,9 +3,6 @@ import { countdownLabel, dayLabel, localDateOf, type IsoDate, type Message, type
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** Replies the client can send with one tap, above the composer. */
-export const QUICK_REPLIES = ['Done for today', 'Can we swap a day?', 'Something hurts'] as const;
-
 /** "Luca" from "Luca Banks"; null when there is no name. */
 export function coachFirstName(name: string | null | undefined): string | null {
   return name?.trim().split(/\s+/)[0] || null;
@@ -81,15 +78,4 @@ export function buildChatRows(input: {
     out.push(row);
   }
   return out.reverse();
-}
-
-/**
- * The quick replies show until the client answers: with no messages yet, or while the newest message is the
- * coach's. Anything the client sent (or is still sending) hides them; the coach's next message brings them back.
- */
-export function showQuickReplies(items: ReadonlyArray<Message | OutboxItem>, me: string | null): boolean {
-  const last = items[items.length - 1];
-  if (!last) return true;
-  if ('state' in last) return false;
-  return last.senderId !== me;
 }

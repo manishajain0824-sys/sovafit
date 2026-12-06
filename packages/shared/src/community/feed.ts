@@ -25,6 +25,25 @@ export function withoutBlocked<T extends { authorId: string }>(items: readonly T
 /** Your own post or comment, or anything when you are the coach. */
 export const canDelete = (viewer: Viewer, authorId: string): boolean => viewer.isCoach || viewer.userId === authorId;
 
+/** Only the author edits a comment (the coach can delete a client's words, never rewrite them). Posts are never edited. */
+export const canEditComment = (viewer: Viewer, authorId: string): boolean => viewer.userId === authorId;
+
+/**
+ * What Save does with the edit box: `empty` (nothing to save), `unchanged` (same words as now, Save stays at 50% with
+ * "No changes yet"), `too_long`, or `ok` with the trimmed words. Same trim and limit as a new comment (CommentInput).
+ */
+export type CommentEditCheck = { status: 'ok'; body: string } | { status: 'empty' | 'unchanged' | 'too_long' };
+export function checkCommentEdit(current: string, draft: string, max: number): CommentEditCheck {
+  const body = draft.trim();
+  if (body.length === 0) return { status: 'empty' };
+  if (body.length > max) return { status: 'too_long' };
+  if (body === current.trim()) return { status: 'unchanged' };
+  return { status: 'ok', body };
+}
+
+/** The time line under a comment: "2m", or "2m · edited" once its words were changed. */
+export const commentTimeLabel = (age: string, editedAt: string | null | undefined): string => (editedAt ? `${age} · edited` : age);
+
 export const canPin = (viewer: Viewer): boolean => viewer.isCoach;
 
 /** Anyone can report someone else's post or comment (reports go to the coach). */

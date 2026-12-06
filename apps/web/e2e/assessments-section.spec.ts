@@ -96,6 +96,8 @@ for (const { size, use } of SIZES) {
         await tiles.first().click();
       } else {
         const nav = page.getByRole('navigation', { name: 'Main' });
+        // Home is a shell page: the menu draws once the browser has checked the session.
+        await expect(nav.getByRole('link', { name: 'Assessments' })).toBeVisible();
         const labels = await nav.locator('a:visible, button:visible').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
         expect(labels.slice(-2)).toEqual(['Community', 'Assessments']);
         await nav.getByRole('link', { name: 'Assessments' }).click();
@@ -229,11 +231,11 @@ for (const { size, use } of SIZES) {
       await page.goto('/home');
       const chip = page.getByRole('group', { name: 'Filter Needs attention' }).getByRole('button', { name: /^Assessments \d+$/ });
       await chip.click();
-      // The list is filtered before looking for Show all (it can go away as the filter applies).
+      // The list is filtered before looking for View all (it can go away as the filter applies).
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
       await expect(page).toHaveURL(/needs=assessments/);
       // Other tests' clients can push a row past the first few: show them all.
-      const showAll = page.getByRole('button', { name: /^Show all/ });
+      const showAll = page.getByRole('button', { name: /^View all/ });
       if (await showAll.isVisible()) await showAll.dispatchEvent('click', undefined, { timeout: 5_000 }).catch(() => {});
       const row = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: late.name });
       await expect(row).toContainText('Initial not done · joined 5 days ago');
@@ -251,8 +253,9 @@ for (const { size, use } of SIZES) {
         .single();
       await admin.from('assessments').update({ status: 'done', score: 75 }).eq('id', initial.data!.id);
       await page.goto('/home?needs=assessments');
+      await expect(page.getByRole('list', { name: 'Clients who need attention' })).toBeVisible();
       // Other tests' clients can push a row past the first few: show them all.
-      const showAll2 = page.getByRole('button', { name: /^Show all/ });
+      const showAll2 = page.getByRole('button', { name: /^View all/ });
       if (await showAll2.isVisible()) await showAll2.dispatchEvent('click', undefined, { timeout: 5_000 }).catch(() => {});
       const dueRow = page.getByRole('list', { name: 'Clients who need attention' }).getByRole('listitem').filter({ hasText: due.name });
       await expect(dueRow).toContainText(/Retest 1 due · Initial \d{1,2} \w{3}/);

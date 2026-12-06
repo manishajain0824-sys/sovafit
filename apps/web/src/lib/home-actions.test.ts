@@ -107,3 +107,24 @@ describe('trainingNow', () => {
     expect(minutesSince(new Date(NOW + 60_000).toISOString(), NOW)).toBe(0);
   });
 });
+
+describe('a swapped workout (Swap today\'s workout)', () => {
+  const swapped = (logId: string | null): TodayRow => ({ ...row({ kind: 'not_started' }), workout: { ...row({ kind: 'not_started' }).workout, swap: { name: 'Upper B', logId } } });
+  it('done instead: View the log of the workout done, pill "Swapped · done"', () => {
+    expect(todayAction(swapped('l7'), COACH)).toEqual({ label: 'View', href: '/clients/c1/logs/l7', style: 'light' });
+    expect(todayPill(swapped('l7'), COACH)).toEqual({ label: 'Swapped · done', tone: 'done' });
+  });
+  it('not done yet: Log session stays, pill "Swapped · not done yet"', () => {
+    expect(todayAction(swapped(null), COACH).label).toBe('Log session');
+    expect(todayPill(swapped(null), COACH)).toEqual({ label: 'Swapped · not done yet', tone: 'info' });
+  });
+  it('the client training something else right now still wins', () => {
+    expect(todayAction(swapped('l7'), COACH, { id: 'l9', loggedBy: 'c1', workoutId: null }).label).toBe('Watch live');
+  });
+  it("the planned workout's own log wins over the swap", () => {
+    const own: TodayRow = { ...swapped('l7'), status: { kind: 'done', logId: 'l1', durationS: 60 } };
+    own.workout.logs = [{ id: 'l1', status: 'completed', startedAt: '2026-11-07T10:00:00Z', finishedAt: '2026-11-07T10:01:00Z', lastActivityAt: '2026-11-07T10:01:00Z' }];
+    expect(todayAction(own, COACH).href).toBe('/clients/c1/logs/l1');
+    expect(todayPill(own, COACH).label).toBe('✓ Done');
+  });
+});

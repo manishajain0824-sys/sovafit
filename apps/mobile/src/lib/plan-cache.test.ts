@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { workoutStatuses } from './active-log-logic';
 import type { LogForDay } from './log-api';
-import { isLogForDay, logsForWeek, logsOfWorkout, parseCachedPlan, type CachedPlan } from './plan-cache';
+import { extrasForWeek, isLogForDay, logsForWeek, logsOfWorkout, parseCachedPlan, type CachedPlan } from './plan-cache';
 
 const log = (over: Partial<LogForDay> = {}): LogForDay => ({
   id: 'l1',
@@ -142,5 +142,17 @@ describe('status with saved logs (no signal)', () => {
   it('keeps a workout the coach is logging in progress', () => {
     const logs = logsForWeek(null, plan({ logs: [log({ status: 'in_progress', finishedAt: null })] }), '2026-11-09');
     expect(workoutStatuses(logs, null)['w1']).toMatchObject({ kind: 'in_progress', logId: 'l1' });
+  });
+});
+
+describe('extrasForWeek (extra workouts, not on the plan)', () => {
+  const x = { id: 'x1', name: 'Run', status: 'completed' as const, startedAt: 'a', finishedAt: 'b', lastActivityAt: 'b' };
+  it('the server’s when read, else the saved ones of the same week (none from an old copy)', () => {
+    const saved = parseCachedPlan(JSON.stringify({ weekStart: '2026-11-30', week: [], comingUp: [], logs: [], extras: [x, { id: 3 }] }));
+    expect(extrasForWeek([], saved, '2026-11-30')).toEqual([]);
+    expect(extrasForWeek(null, saved, '2026-11-30')).toEqual([x]);
+    expect(extrasForWeek(null, saved, '2026-12-07')).toEqual([]);
+    const old = parseCachedPlan(JSON.stringify({ weekStart: '2026-11-30', week: [], comingUp: [], logs: [] }));
+    expect(extrasForWeek(null, old, '2026-11-30')).toEqual([]);
   });
 });

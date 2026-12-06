@@ -10,6 +10,7 @@ import {
   type EventName,
   type OutgoingEvent,
 } from '@caltracker/shared';
+import { FindTodayGate } from './route-tasks';
 
 /**
  * The only door to PostHog in the phone app (ESLint blocks importing posthog-react-native anywhere else).
@@ -57,6 +58,9 @@ export function getAnalyticsClient(): PostHog | null {
       personProfiles: 'identified_only',
       captureAppLifecycleEvents: true,
       enableSessionReplay: false,
+      // The SDK's own exception capture copies the error message (it can quote a name or a message): errors go
+      // through src/lib/error-reporting.ts instead, and before-send drops any exception not built there.
+      errorTracking: { autocapture: { uncaughtExceptions: false, unhandledRejections: false, console: false } },
       // Our guard works on the fields it names; the SDK's own event type carries more, passed through untouched.
       // Nothing at all leaves before the person's answer is known, or after they switched sharing off.
       before_send: (event) =>
@@ -112,6 +116,39 @@ export function track(event: EventName, props?: Record<string, unknown>): void {
   });
 }
 
+/**
+ * Sends an error report built by buildClientErrorProps (src/lib/error-reporting.ts). Same rules as track: waits for
+ * the usage-statistics answer, nothing when it is off.
+ */
+export function captureErrorEvent(props: Record<string, unknown>): void {
+  whenSharing(() => {
+    const ph = getAnalyticsClient();
+    if (!ph) return;
+    try {
+      // Built only from strings, numbers, booleans and arrays/objects of them (client-error.ts): valid JSON.
+      ph.capture('$exception', props as Parameters<PostHog['capture']>[1]);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+/** The person switched usage statistics off (unknown or on = false). */
+export function usageSharingOff(): boolean {
+  return sharing === false;
+}
+
+/** Sends what is queued now (before the app closes on a fatal error). Resolves within `ms`, never rejects. */
+export async function flushAnalytics(ms: number): Promise<void> {
+  const ph = getAnalyticsClient();
+  if (!ph || sharing !== true) return;
+  try {
+    await Promise.race([ph.flush().catch(() => undefined), new Promise((r) => setTimeout(r, ms))]);
+  } catch {
+    // ignore
+  }
+}
+
 let current = '';
 
 /** The scrubbed name of the screen on show (for events raised outside a screen, like slow loads). */
@@ -152,10 +189,18 @@ export function identifyPerson(person: AnalyticsPerson): void {
   }
 }
 
-const tracker = new TaskTracker((event, props) => track(event, props));
+// A workout has its own finish (and discard): a long rest or a call with the app in the background is not giving up.
+const tracker = new TaskTracker((event, props) => track(event, props), Date.now, { keepThroughBackground: ['log_workout'] });
 
 export function getTaskTracker(): TaskTracker {
   return tracker;
+}
+
+const findToday = new FindTodayGate(() => tracker.start('find_todays_workout'));
+
+/** When "find today's workout" starts: fed app opens (provider), screens (provider) and the workout state (active log). */
+export function getFindTodayGate(): FindTodayGate {
+  return findToday;
 }
 
 /** Sign-out: forget the person and drop any open tasks so the next user on this phone starts clean. */

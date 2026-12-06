@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { BIO_MAX_LENGTH, BUSINESS_NAME_MAX_LENGTH, ProfileInput, characterCount, codeForMessage, errorMessage, type ErrorCode } from '@caltracker/shared';
+import { BIO_MAX_LENGTH, BUSINESS_NAME_MAX_LENGTH, ProfileInput, characterCount, codeForMessage, errorMessage, resolveDistanceUnit, type ErrorCode } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, PhoneActionBar, SelectField, TextAreaField, TextField, errorFromText, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
@@ -11,13 +11,13 @@ import { saveProfile } from './actions';
 import styles from './profile.module.css';
 
 type Fields = 'firstName' | 'lastName' | 'businessName' | 'bio';
-type Values = { firstName: string; lastName: string; businessName: string; bio: string; units: 'lb' | 'kg' };
+type Values = { firstName: string; lastName: string; businessName: string; bio: string; units: 'lb' | 'kg'; /** Null: never chosen, follows Weight. */ distanceUnit: 'km' | 'mi' | null };
 
 /** TextField's `error` is optional, not `string | undefined` (exactOptionalPropertyTypes). */
 const errorProp = (message: string | undefined, fallback: ErrorCode = 'field_format') => (message ? { error: errorFromText(message, fallback) } : {});
 
 /**
- * Photo is handled by AvatarPicker; this form is the names, business, bio and units. Save shows only when something
+ * Photo is handled by AvatarPicker; this form is the names, business, bio, units and distances. Save shows only when something
  * changed (UI rules §8): "Unsaved changes" with Save (and Cancel) in a bar at the bottom (the phone's action bar, a
  * sticky footer on larger screens); otherwise a quiet "All changes saved". The email is shown as text: it can't be
  * changed here.
@@ -119,9 +119,18 @@ export function ProfileForm({ initial, email }: { initial: Values; email: string
         </p>
         {errors.bio ? <ErrorText code={codeForMessage(errors.bio, 'field_format')}>{errors.bio}</ErrorText> : null}
       </div>
-      <SelectField label="Units" value={values.units} onChange={(e) => set('units', e.target.value === 'kg' ? 'kg' : 'lb')}>
+      <SelectField label="Weight" value={values.units} onChange={(e) => set('units', e.target.value === 'kg' ? 'kg' : 'lb')}>
         <option value="lb">Pounds (lb)</option>
         <option value="kg">Kilograms (kg)</option>
+      </SelectField>
+      {/* Until the coach picks one, Distance shows what Weight gives (kg -> km, lb -> mi) and saves nothing. */}
+      <SelectField
+        label="Distance"
+        value={resolveDistanceUnit(values.distanceUnit, values.units)}
+        onChange={(e) => set('distanceUnit', e.target.value === 'mi' ? 'mi' : 'km')}
+      >
+        <option value="km">Kilometres (km)</option>
+        <option value="mi">Miles (mi)</option>
       </SelectField>
       <div className={styles.readOnly}>
         <p className={styles.readOnlyLabel}>Email</p>

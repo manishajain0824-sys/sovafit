@@ -13,14 +13,17 @@ const context = (routeType: Args[2]['routeType']) =>
 afterEach(() => reportRequestError.mockClear());
 
 describe('onRequestError', () => {
-  it('forwards thrown server action errors', async () => {
-    const err = new Error('x');
-    await onRequestError(err, request, context('action'));
-    expect(reportRequestError).toHaveBeenCalledExactlyOnceWith(err, request, context('action'));
+  it('forwards thrown server action, render and route handler errors', async () => {
+    for (const type of ['action', 'render', 'route'] as const) {
+      const err = new Error('x');
+      await onRequestError(err, request, context(type));
+      expect(reportRequestError).toHaveBeenLastCalledWith(err, request, context(type));
+    }
+    expect(reportRequestError).toHaveBeenCalledTimes(3);
   });
 
-  it('ignores render, route and proxy errors', async () => {
-    for (const type of ['render', 'route', 'proxy', 'middleware'] as const) {
+  it('ignores proxy errors', async () => {
+    for (const type of ['proxy', 'middleware'] as const) {
       await onRequestError(new Error('x'), request, context(type as Args[2]['routeType']));
     }
     expect(reportRequestError).not.toHaveBeenCalled();

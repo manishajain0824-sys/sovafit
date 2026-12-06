@@ -11,7 +11,8 @@ vi.mock('@/lib/supabase/server', () => ({
   createServerSupabase: () => Promise.reject(new Error('reportServerError must not call Supabase Auth')),
 }));
 
-const { reportRequestError, reportServerError, scrubRoutePath, send, userIdFromCookieHeader } = await import('./server');
+const { isNextControlFlow, reportRequestError, reportServerError, resetServerErrorLimiter, scrubRoutePath, send, userIdFromCookieHeader } =
+  await import('./server');
 
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
 const jwt = (sub: string) => `${b64url('{"alg":"HS256"}')}.${b64url(JSON.stringify({ sub, email: 'luca@example.com' }))}.sig`;
@@ -27,6 +28,7 @@ const sentBody = (f: FetchMock) => JSON.parse(rawBody(f)) as Record<string, unkn
 const event = buildServerErrorEvent({ code: 'assign_save_failed', where: 'action:assign', distinctId: USER });
 
 beforeEach(() => {
+  resetServerErrorLimiter();
   after.mockReset();
   headerGet.mockReset();
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://db.local');
@@ -248,14 +250,47 @@ describe('reportRequestError (onRequestError)', () => {
     });
   });
 
-  it('ignores render errors and never throws', async () => {
-    const fetchImpl = vi.fn<typeof fetch>(() => Promise.reject(new Error('down')));
-    await reportRequestError(new Error('x'), request({}), { routeType: 'render', routePath: '/page' }, { key: 'phc_x', fetchImpl });
-    expect(fetchImpl).not.toHaveBeenCalled();
+  it('reports render and route handler errors, ignores proxy errors, and never throws', async () => {
+    const fetchImpl = fetchFor();
+    await reportRequestError(new Error('x'), request({}), { routeType: 'render', routePath: '/(coach)/clients/page' }, { key: 'phc_x', fetchImpl });
+    expect(sentBody(fetchImpl).properties).toMatchObject({ where: 'render:clients', code: 'server_error' });
+    await reportRequestError(new TypeError('x'), request({}), { routeType: 'route', routePath: '/auth/callback/route' }, { key: 'phc_x', fetchImpl });
+    expect((JSON.parse(sends(fetchImpl)[1]![1]?.body as string) as { properties: { where: string } }).properties.where).toBe('route:auth/callback/route');
+    await reportRequestError(new Error('x'), request({}), { routeType: 'proxy', routePath: '/' }, { key: 'phc_x', fetchImpl });
+    expect(sends(fetchImpl)).toHaveLength(2);
+    const failing = vi.fn<typeof fetch>(() => Promise.reject(new Error('down')));
     await expect(
-      reportRequestError(new Error('x'), request({}), { routeType: 'action', routePath: '/page' }, { key: 'phc_x', fetchImpl }),
+      reportRequestError(new Error('x'), request({}), { routeType: 'action', routePath: '/page' }, { key: 'phc_x', fetchImpl: failing }),
     ).resolves.toBeUndefined();
-    expect(sentBody(fetchImpl).distinct_id).toBe('server');
+  });
+
+  it("skips Next's redirect / notFound control flow", async () => {
+    const fetchImpl = fetchFor();
+    for (const digest of ['NEXT_REDIRECT;replace;/sign-in;307;', 'NEXT_HTTP_ERROR_FALLBACK;404', 'DYNAMIC_SERVER_USAGE']) {
+      expect(isNextControlFlow(Object.assign(new Error('x'), { digest }))).toBe(true);
+      await reportRequestError(Object.assign(new Error('x'), { digest }), request({}), { routeType: 'render', routePath: '/page' }, { key: 'phc_x', fetchImpl });
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(isNextControlFlow(Object.assign(new Error('x'), { digest: '4096' }))).toBe(false);
+  });
+
+  it('sends the same failure at most once a minute (rate limit)', async () => {
+    const fetchImpl = fetchFor();
+    for (let i = 0; i < 5; i++) {
+      await reportRequestError(new Error('x'), request({}), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl });
+    }
+    await reportRequestError(new TypeError('x'), request({}), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl });
+    expect(sends(fetchImpl)).toHaveLength(2);
+  });
+
+  it('an opted-out coach does not use up the rate limit', async () => {
+    const cookie = `sb-x-auth-token=base64-${b64url(JSON.stringify({ access_token: jwt(USER) }))}`;
+    const off = fetchFor([{ share_usage: false }]);
+    await reportRequestError(new Error('x'), request({ cookie }), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl: off });
+    expect(sends(off)).toHaveLength(0);
+    const on = fetchFor();
+    await reportRequestError(new Error('x'), request({}), { routeType: 'render', routePath: '/a/page' }, { key: 'phc_x', fetchImpl: on });
+    expect(sends(on)).toHaveLength(1);
   });
 
   describe('request context waitUntil', () => {

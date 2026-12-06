@@ -1,6 +1,6 @@
 'use client';
 
-import { blockMarks, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type Units, type WorkoutDoc } from '@caltracker/shared';
+import { blockMarks, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type WorkoutDoc, type UnitsLike } from '@caltracker/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { useDuplicate } from '@/components/duplicate-button';
@@ -138,7 +138,7 @@ function ActionSheet({ name, onDone }: { name: string; onDone: (next: Popup | 'd
  * builder's own badge (blockMarks: 1, a superset's 1, 2 on their colours, 3…). A superset's exercises sit together under a "Superset" label; a
  * pick-one group is one row naming its options.
  */
-function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: Units }) {
+function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: UnitsLike }) {
   const badges = blockMarks(doc.blocks);
   return (
     <div className={styles.previewBody} role="group" aria-label="Exercises">
@@ -192,7 +192,7 @@ function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: Units }) {
 
 /** Read-only: the workout's exercises, one line each with their sets, and its notes. Edit workout opens the builder. */
 function PreviewDialog({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
-  const [loaded, setLoaded] = useState<{ doc: WorkoutDoc; units: Units } | null>(null);
+  const [loaded, setLoaded] = useState<{ doc: WorkoutDoc; units: UnitsLike } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;

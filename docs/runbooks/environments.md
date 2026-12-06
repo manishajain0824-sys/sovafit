@@ -6,7 +6,8 @@ Two separate setups. **Production** is what Luis and his clients use. **Staging*
 only: every merge lands there first, and the owner promotes the same commit to production. Both are on the Supabase
 **free** plan (owner decision, 29 Nov 2026): production stays the current project, staging is a new free project in
 its own free organization. Backups: the private `sovafit-backup` repo (nightly encrypted dump + Storage); both
-projects are kept awake by its keep-alive workflow.
+production is kept awake by its keep-alive workflow (and by Uptime here); staging by `.github/workflows/staging-keepalive.yml`
+(one read a day).
 
 | | Production | Staging |
 |---|---|---|
@@ -17,10 +18,10 @@ projects are kept awake by its keep-alive workflow.
 | Admin | https://admin.sovafit.app | https://test-admin.sovafit.app (optional, `STAGING_DEPLOY_ADMIN=true`) |
 | Web Worker | `caltracker-web-staging` (keeps its old name), `apps/web/wrangler.jsonc` | `sovafit-web-staging`, `apps/web/wrangler.staging.jsonc` |
 | Admin Worker | `caltracker-admin`, `apps/admin/wrangler.jsonc` | `sovafit-admin-staging`, `apps/admin/wrangler.staging.jsonc` |
-| GitHub Environment | `production` (required reviewer: owner; branch `main`) | `staging` (branch `main`) |
-| Deploy | `deploy-production.yml`: manual, owner approves, promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
+| GitHub Environment | `production` (branch `main` only; no required reviewer, see "Who approves production") | `staging` (branch `main`) |
+| Deploy | `deploy-production.yml`: manual, started only after the independent approver agent says APPROVE; promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
 | Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
-| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug / simulator builds with `env:staging`; EAS profile/channel `staging` (simulator only) |
+| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug builds and Release builds on channel `staging` with `env:staging` (a Release build must use its channel's database); EAS profile/channel `staging` (simulator only) |
 | Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
 | Analytics (PostHog) | project 719335 | off |
 | Passkey RP ID | `sovafit.app` | `test.sovafit.app` |
@@ -36,10 +37,22 @@ a name or host with production, or if production's routes change.
   "Deploy safety checks" below. Called by:
 - `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
   `main`). Also the seed job.
+- `.github/workflows/staging-fixtures.yml`: tops up the staging test data after each staging deploy and daily (see
+  "Test fixtures" below).
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
   commit (default: the newest on `main` with the commit status `deploy/staging = success`) and refuses one that is not
   on `main` or has not passed staging (input `allow_unstaged` overrides that, for the very first run or an emergency).
-  Then the deploy job waits in the `production` Environment until the owner presses **Approve**.
+  Then the deploy job runs in the `production` Environment (secrets, `main` only).
+
+### Who approves production
+
+The `production` Environment has **no required reviewer** on purpose (owner's decision, 30 Nov). Before each
+Deploy production run, a fresh, independent AI approver agent gets the release inputs (commit range, CI on the
+exact sha, review records, migration SQL, switches, rollback versions) and answers APPROVE, BLOCK or
+ESCALATE-TO-OWNER. The run is started only on APPROVE. The owner is asked first, with a short plain summary,
+whenever a release involves money (billing, paid services), deleting or rewriting stored data, anything that can
+lock users or coaches out, security or legal changes, or any escalation flag below (`allow_unstaged`,
+`skip_migrations`, `allow_destructive`). GitHub does not enforce this approval yet (audit 2026-11-30, fix 4).
 
 Every deploy job starts with a **fail-safe gate**, before checkout:
 - production refuses unless `PROD_SUPABASE_PROJECT_REF` is `vfjnnofocxbpnhwpvkva`, the URL is that project's, and the
@@ -55,7 +68,7 @@ in a later release). Never rename or drop something the currently deployed produ
 
 Inside a job each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds
 never see the Supabase management token, the database password or the secret key. The repo is public: Environment
-secrets never reach fork PRs, `workflow_dispatch` needs write access, and production also needs the owner's approval.
+secrets never reach fork PRs, `workflow_dispatch` needs write access, and production is only started after the approver agent's APPROVE.
 
 ## Secrets (names only)
 
@@ -131,7 +144,7 @@ All in `_deploy.yml`, in this order; the first five happen before anything chang
 
 1. **Escalation flags.** `allow_unstaged`, `skip_migrations` and `allow_destructive` are printed at the top of the run
    summary as **ESCALATION** (plus a warning annotation each). Deploy production shows them in its first job too, so
-   they are on the page before anyone presses Approve. Each one needs the owner's explicit yes.
+   they are on the run page from the start. Each one needs the owner's explicit yes before the run is started.
 2. **Rollback targets.** After the gate and checkout: the commit being deployed, the last commit marked
    `deploy/<target>` on `main`, and the version now live on the web and admin Workers (`wrangler deployments status
    --json`) go to the summary (with the `wrangler rollback` commands) and to the artifact `rollback-targets-<target>`
@@ -332,7 +345,8 @@ Good to know before turning it on:
 
 The phone reads one row, `public.app_config`, at launch and each time it comes back to the foreground. A phone whose
 build number is below `ios_min_build` shows only the "Let's get you up to date" screen (signed in or out, no way to
-dismiss it) with an **Open TestFlight** button to `ios_update_url`. `ios_latest_build` is shown on that screen as
+dismiss it) with an **Update in TestFlight** button to `ios_update_url`
+(it says **Update in the App Store** for any link that is not testflight.apple.com). `ios_latest_build` is shown on that screen as
 "Newest (N)". If the phone can't read the row (offline, error), it never blocks.
 
 1. Upload the build and wait until TestFlight shows it **approved** (Beta App Review) and available to the external
@@ -420,6 +434,32 @@ copied from production. Actions -> Deploy staging -> Run workflow (branch `main`
 
 These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment variables and the key is never printed.
 
+## Test fixtures (staging only)
+
+Device and web checks on staging use these instead of making their own data. `.github/workflows/staging-fixtures.yml`
+tops them up after every successful Deploy staging, daily at 10:00 UTC, and on Run workflow; it runs
+`scripts/staging-fixtures.sh`, which runs `scripts/staging-fixtures.sql` through the Management API and then fails the run
+if anything is still missing. The script refuses every project but staging (`ebyatnchismchxdlgjnl`), production by name.
+
+For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smoke@sovafit.app`, it guarantees:
+
+- a custom metric the coach created (`Fixture · Push-ups`, Dana only);
+- a metric value logged by the coach, and one logged by Dana (added on `Fixture · Push-ups` when missing);
+- an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
+  counts days), each with Walking (treadmill), a `cardio_incline` exercise.
+
+Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
+carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
+them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" push). Coach rows
+borrow the smoke coach's live two-step session, which the deploy smoke test renews; if there is none, the run fails and
+says so: sign in as the smoke coach on test.sovafit.app (or run Deploy staging) and run it again.
+
+Locally (staging token from the Keychain):
+
+```sh
+STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-fixtures.sh
+```
+
 ## Roll back
 
 - Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
@@ -448,4 +488,4 @@ App code uses no Cloudflare APIs. Moving to Vercel means deleting `wrangler.json
 - Coach-website recordings are **off** (security batch, 2026-11-21): coach pages show client data and there is no consent banner yet. The staging build no longer sets `NEXT_PUBLIC_SESSION_REPLAY`, and the coach layout no longer mounts `SessionReplayGate` (a unit test checks it is mounted nowhere). Turning recordings back on needs a consent banner and a privacy policy change first.
 - PostHog people are identified by internal user id only. Name, email and workspace name are no longer sent, are unset on the next sign-in, and `beforeSend` drops them if anything tries to set them.
 - Recordings hide all typed text, page text not marked `data-ph-safe`, photos, charts and attributes; network and console recording are off. See `apps/web/src/lib/analytics/replay-config.ts`.
-- Server errors (server actions and Edge Functions) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by Deploy production from `PROD_POSTHOG_KEY` on the production web Worker and in the production Edge Function secrets (staging sends nothing). Without it nothing is sent.
+- Server errors (server actions, page renders, route handlers and Edge Functions; see docs/runbooks/monitoring.md) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by Deploy production from `PROD_POSTHOG_KEY` on the production web Worker and in the production Edge Function secrets (staging sends nothing). Without it nothing is sent.

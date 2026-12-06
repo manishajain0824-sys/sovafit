@@ -52,7 +52,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-text);
 }
 .signOutDialog::backdrop { background: var(--ct-scrim); }
@@ -108,7 +109,7 @@
 }
 .themeOption svg { flex: none; }
 .themeOption:hover { color: var(--ct-text); }
-.themeOption[aria-checked='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); font-weight: var(--ct-weight-button); }
+.themeOption[aria-checked='true'] { background: var(--ctx-selected-bg, var(--ct-card)); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-text)); font-weight: var(--ct-weight-button); }
 /* iPhone (TH7): a three-row list, the picked row ticked in copper. */
 @media (max-width: 599.98px) {
   .themeSwitch { display: flex; flex-direction: column; gap: 0; padding: 0 var(--ct-space-3); background: var(--ct-bg); border-radius: var(--ct-radius-input); }

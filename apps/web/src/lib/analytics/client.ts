@@ -1,6 +1,7 @@
 import posthog from 'posthog-js';
 import { LEGACY_PERSON_PROPS, TaskTracker, isQuickUndo, sanitize, type EventName } from '@caltracker/shared';
 import { beforeSend, type OutgoingEvent } from '@caltracker/shared';
+import { ErrorRateLimiter, buildClientErrorProps, clientErrorKey, scrubUrl, type ClientErrorWhere } from '@caltracker/shared';
 import { RECORDING_CONFIG } from './replay-config';
 
 /**
@@ -40,6 +41,9 @@ export function initAnalytics(): void {
       // Never an IP address (beforeSend also drops it and turns GeoIP off; the project discards client IPs too).
       property_denylist: ['$ip'],
       autocapture: true,
+      // PostHog's own exception capture copies the error message (it can quote a client's name or a message), and
+      // before-send drops what it makes anyway: errors go through reportClientError below instead.
+      capture_exceptions: false,
       mask_all_text: true,
       mask_all_element_attributes: true,
       capture_pageview: 'history_change',
@@ -227,5 +231,41 @@ export function programWorkoutSaved(programId: string): void {
   if (building !== null && building === programId) {
     tracker.complete('build_program');
     building = null;
+  }
+}
+
+/** The same error at most once every 10 minutes, at most 10 errors a minute (one broken screen must not flood). */
+let errorLimiter = new ErrorRateLimiter();
+
+/** For tests. */
+export function resetErrorLimiter(): void {
+  errorLimiter = new ErrorRateLimiter();
+}
+
+/** "<target>:<commit>" of this deploy (next.config.ts), split into the two tags an error report may carry. */
+function buildTags(): { app_env?: string; app_version?: string } {
+  const build = process.env.NEXT_PUBLIC_SOVAFIT_BUILD ?? '';
+  const [env, sha] = build.split(':');
+  return { ...(env ? { app_env: env } : {}), ...(sha ? { app_version: sha.slice(0, 12) } : {}) };
+}
+
+/**
+ * Reports a crash or unexpected error on the coach website to PostHog error tracking: the error's type, where it was
+ * caught, the scrubbed page and the stack (files without query strings), never its message. Only when PostHog runs
+ * and the coach shares usage statistics; repeats are rate limited. Never throws.
+ */
+export function reportClientError(error: unknown, where: Extract<ClientErrorWhere, `page:${string}`>): void {
+  if (!ready || !sharing) return;
+  try {
+    const props = buildClientErrorProps({
+      error,
+      where,
+      screen: typeof window === 'undefined' ? undefined : scrubUrl(window.location.pathname),
+      tags: buildTags(),
+    });
+    if (!props || !errorLimiter.allow(clientErrorKey(props), Date.now())) return;
+    posthog.capture('$exception', props);
+  } catch {
+    // Error reporting must never cause an error.
   }
 }

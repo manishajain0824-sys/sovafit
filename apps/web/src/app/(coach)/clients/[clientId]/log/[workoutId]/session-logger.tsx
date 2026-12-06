@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   activeSwap,
@@ -20,7 +21,6 @@ import {
   completeSetWith,
   completedSetCount,
   discardLog,
-  distanceUnitFor,
   dropButtonState,
   dropHint,
   dropPlan,
@@ -56,6 +56,8 @@ import {
   suggestionForLogExercise,
   stepName,
   targetFieldsFor,
+  isCardio,
+  rowWords,
   toTrackingType,
   uncompleteSet,
   untickedSets,
@@ -70,9 +72,10 @@ import {
   type LogSetDoc,
   type ProgressionHistory,
   type RemovedSets,
-  type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
+  type UnitsLike,
+  weightUnitOf,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -94,11 +97,12 @@ import {
   writeDraft,
 } from '@/lib/session-draft';
 import { handBackSession, loadSession, saveSession } from './actions';
+import { HandBackRequest } from './hand-back-request';
 import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
-import { actualOf, AddExerciseButton, ExerciseName, FIELDS, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
+import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
 import styles from './session.module.css';
@@ -123,7 +127,7 @@ const uuid = () => crypto.randomUUID();
 export type OnDeleted = (removed: RemovedSets[], text: string, focusRowId: string | null) => void;
 
 /** "140 lb × 6": a set's numbers as the boxes show them (typed, else pre-filled), for the Undo toast. */
-function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: Units): string {
+function setNumbers(s: LogSetDoc, prefill: ReturnType<typeof resolveSetValues>, fields: readonly Field[], header: Record<Field, string>, units: UnitsLike): string {
   return fields
     .flatMap((f) => {
       const t = toText(f, actualOf(s, f) ?? prefillOf(prefill, f), units);
@@ -154,7 +158,7 @@ function ExerciseTable({
   /** Opens Swap for this exercise. */
   onSwap: () => void;
   exercise: LogExerciseDoc;
-  units: Units;
+  units: UnitsLike;
   lastTime: LastTimes[string];
   progression: ProgressionHistory;
   edit: Edit;
@@ -166,29 +170,26 @@ function ExerciseTable({
   const perSide = showsWeightPerSide(exercise);
   // A dumbbell or kettlebell exercise reads "LB EACH" / "8 lb each" instead (board WB4).
   const each = useWeightEach(exercise.exerciseId);
-  const header: Record<Field, string> = {
-    weight: weightUnitLabel(units, perSide, each).toUpperCase(),
-    reps: 'REPS',
-    time: 'TIME',
-    distance: distanceUnitFor(units).toUpperCase(),
-  };
+  const header = fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide);
+  // A cardio exercise is a session: "+ Add interval", no drop sets (rowWords).
+  const cardio = isCardio(exercise.trackingType);
   // No "Coach: …" line on an exercise the coach never planned (added for this session, or a session with no plan).
   const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
-  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
+  const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each, perSide: exercise.perSide });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
-  const suggestion = suggestionForLogExercise(exercise, progression, units);
+  const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const prefillLast = withSuggestion(lastTime ?? [], suggestion);
   const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
   const coarse = useCoarsePointer();
   const { root, focusNext } = useFocusNewDrop<HTMLElement>(exercise.sets);
-  const drop = dropButtonState(exercise, units, prefillLast);
+  const drop = dropButtonState(exercise, weightUnitOf(units), prefillLast);
   const hintId = useId();
 
   const addDrop = (setId: string) => {
     const dropId = uuid();
     focusNext(dropId);
-    edit((l) => addDropSet(l, exercise.id, setId, dropId, units, prefillLast, nowIso()));
+    edit((l) => addDropSet(l, exercise.id, setId, dropId, weightUnitOf(units), prefillLast, nowIso()));
   };
   const deleteSet = (s: LogSetDoc, i: number) => {
     const removal = setRemoval(exercise, s.id);
@@ -220,7 +221,7 @@ function ExerciseTable({
         {last || !activeSwap(exercise) ? <p className={styles.caption}>{last ?? 'Last time: first time'}</p> : null}
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
-            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, units)} (Auto progression)
+            Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
           </p>
         ) : null}
       </header>
@@ -230,7 +231,7 @@ function ExerciseTable({
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col">SET</th>
+              <th scope="col">{cardio ? '#' : 'SET'}</th>
               {fields.map((f) => (
                 <th key={f} scope="col">
                   {header[f]}
@@ -267,11 +268,12 @@ function ExerciseTable({
       </div>
       <DropControls
         hintId={hintId}
-        hint={dropHint(drop)}
+        hint={cardio ? '' : dropHint(drop)}
         canDrop={drop.kind === 'ready'}
         onDrop={() => drop.kind === 'ready' && addDrop(drop.setId)}
-        addLabel="+ Add set"
+        addLabel={rowWords(exercise.trackingType).add}
         onAdd={() => edit((l) => addLogSet(l, exercise.id, uuid, nowIso()))}
+        noDrop={cardio}
       />
       <label className={styles.noteLabel}>
         <span>Note on {exercise.exerciseName}</span>
@@ -310,7 +312,7 @@ function SetRow({
   index: number;
   fields: readonly Field[];
   header: Record<Field, string>;
-  units: Units;
+  units: UnitsLike;
   prefillLast: ReturnType<typeof withSuggestion>;
   coarse: boolean;
   edit: Edit;
@@ -321,7 +323,7 @@ function SetRow({
   const done = s.completedAt !== null;
   const setName = `${exercise.exerciseName} ${stepName(exercise, i)}`;
   const deletable = canRemoveLogSet(exercise, s.id);
-  const canDrop = s.setType !== 'warmup' && dropPlan(exercise, s.id, units, prefillLast) !== null;
+  const canDrop = s.setType !== 'warmup' && dropPlan(exercise, s.id, weightUnitOf(units), prefillLast) !== null;
   const swipe = useSwipeRow(coarse, deletable);
   const isDrop = s.setType === 'drop';
   return (
@@ -365,7 +367,7 @@ function SetRow({
           label={`More for ${setName}`}
           sheetOnPhone
           items={[
-            ...(s.setType === 'warmup' ? [] : [{ label: '↓ Add drop set after this', onSelect: onAddDrop, unavailable: !canDrop, ...(canDrop ? {} : { hint: dropRowReason(exercise) }) }]),
+            ...(s.setType === 'warmup' || isCardio(exercise.trackingType) ? [] : [{ label: '↓ Add drop set after this', onSelect: onAddDrop, unavailable: !canDrop, ...(canDrop ? {} : { hint: dropRowReason(exercise) }) }]),
             { label: isDrop ? 'Delete drop set' : 'Delete set', danger: true, onSelect: onDelete, unavailable: !deletable, ...(deletable ? {} : { hint: LAST_SET_REASON }) },
           ]}
         />
@@ -413,7 +415,7 @@ function BlockPage({
   /** ··· → Remove exercise on an added exercise. */
   onRemoveExercise: (exercise: LogExerciseDoc) => void;
   block: LogBlockDoc;
-  units: Units;
+  units: UnitsLike;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
@@ -433,7 +435,7 @@ function BlockPage({
   const prefillOfExercise = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
     const ex = l.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.exerciseId === exerciseId);
     const last = lastTimes[exerciseId] ?? [];
-    return ex ? prefillLastTime(ex, last, progression, units) : last;
+    return ex ? prefillLastTime(ex, last, progression, weightUnitOf(units)) : last;
   };
   return (
     <div className={styles.pageBody}>
@@ -573,7 +575,7 @@ export function SessionLogger({
   coachId: string;
   /** The workout's calendar day: a later day's can't be started (the page and the database refuse it too). */
   scheduledOn: IsoDate | null;
-  units: Units;
+  units: UnitsLike;
   lastTimes: LastTimes;
   /** Auto progression history (empty when the program has it off). */
   progression: ProgressionHistory;
@@ -582,6 +584,8 @@ export function SessionLogger({
   onProgress?: ((done: number, total: SetRange) => void) | undefined;
 }) {
   const router = useRouter();
+  const refresh = usePageRefresh();
+  const afterAction = useAfterAction();
   const [log, setLog] = useState<WorkoutLogDoc | null>(initialLog);
   const [page, setPage] = useState(() => {
     const open = initialLog?.blocks.findIndex((b) => !isBlockDone(b)) ?? 0;
@@ -697,7 +701,7 @@ export function SessionLogger({
           stopped.current = true;
           removeDraftKey(draftKey(doc.id, tabId()));
           setSave({ kind: 'final', code: 'session_client_logging', message: `${client.firstName || 'Your client'} is logging this on their phone now.`, safe: false });
-          router.refresh();
+          refresh();
           return false;
         }
         // Stale: the server has a newer copy. Usually the client's last sets from their phone, uploaded just after
@@ -739,7 +743,7 @@ export function SessionLogger({
         return false;
       }
     }
-  }, [client.id, client.firstName, router, keepOnDevice]);
+  }, [client.id, client.firstName, refresh, keepOnDevice]);
 
   const flush = useCallback((): Promise<boolean> => {
     if (timer.current) clearTimeout(timer.current);
@@ -845,7 +849,7 @@ export function SessionLogger({
       logRef.current = server;
       setLog(server);
       setNotice(server.status === 'discarded' ? 'This session was discarded.' : 'This session has ended.');
-      router.refresh();
+      refresh();
     };
     const recheck = (first: boolean) =>
       loadSession(opening.id)
@@ -867,7 +871,7 @@ export function SessionLogger({
       live = false;
       window.removeEventListener('pageshow', onShow);
     };
-  }, [opening, keptAtOpen, router, keepOnDevice]);
+  }, [opening, keptAtOpen, refresh, keepOnDevice]);
 
   /** Applies one operation to this page's copy and remembers it until saved. False when it changed nothing. */
   const applyLocal = useCallback((fn: Op): boolean => {
@@ -964,7 +968,7 @@ export function SessionLogger({
   const markAllPrefill = (l: WorkoutLogDoc, blockId: string, exerciseId: string) => {
     const ex = l.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.exerciseId === exerciseId);
     const last = lastTimes[exerciseId] ?? [];
-    return ex ? prefillLastTime(ex, last, progression, units) : last;
+    return ex ? prefillLastTime(ex, last, progression, weightUnitOf(units)) : last;
   };
 
   async function finish(markAll: boolean) {
@@ -1042,8 +1046,10 @@ export function SessionLogger({
       return;
     }
     stopped.current = true;
-    // Straight to the live view of this workout, so the coach can watch the client carry on.
+    // Straight to the live view of this workout, so the coach can watch the client carry on. On the log page itself
+    // (Training now) that address is already open: a shell page reads its data again (afterAction).
     router.replace(`/clients/${client.id}/logs/${current.id}`);
+    void afterAction();
   }
 
   const status =
@@ -1141,6 +1147,14 @@ export function SessionLogger({
           {notice}
         </p>
       ) : null}
+      {/* The client asked, from their phone, to log it themselves (request_workout_hand_back). */}
+      <HandBackRequest
+        logId={log.id}
+        clientFirstName={client.firstName}
+        active={log.status === 'in_progress' && save.kind !== 'final'}
+        busy={handingBack}
+        onHandBack={() => void handBack()}
+      />
 
       <div ref={currentRef} className={styles.current} aria-label="Current exercise">
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}

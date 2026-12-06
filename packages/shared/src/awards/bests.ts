@@ -47,6 +47,19 @@ export function personalBestRows(records: readonly NamedRecord[]): PersonalBestR
   return [...byExercise.values()].sort((a, b) => a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId));
 }
 
+/** How many personal bests the coach page's card shows before "Show all N" (the newest ones). */
+export const RECENT_BESTS_SHOWN = 3;
+
+/**
+ * Personal bests newest first, by the date shown on each row (real instants, so offsets don't matter); bests set at
+ * the same moment by exercise name, so the order never shuffles between loads. Returns a new array.
+ */
+export function bestsNewestFirst(rows: readonly PersonalBestRow[]): PersonalBestRow[] {
+  return [...rows].sort(
+    (a, b) => Date.parse(b.achievedAt) - Date.parse(a.achievedAt) || a.name.localeCompare(b.name) || a.exerciseId.localeCompare(b.exerciseId),
+  );
+}
+
 /** Whether a stored `awards.result` (jsonb, so untyped) lists any personal best. */
 export function awardHasPrs(result: unknown): boolean {
   if (typeof result !== 'object' || result === null) return false;

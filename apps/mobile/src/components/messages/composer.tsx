@@ -7,7 +7,7 @@ import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
 import type { OutboxPhoto } from '@/lib/outbox';
-import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, radius, smallPrimary, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
@@ -15,15 +15,14 @@ import type { ShownError } from '@/lib/error-shown';
 const BODY_MAX = 4000;
 
 /**
- * The reply box: one-tap quick replies (each sends its words as a message), then the camera button (up to 4 photos,
+ * The reply box: the camera button (up to 4 photos,
  * shrunk on the phone, shown as removable thumbnails), the text box and Send.
  */
-export function Composer({ onSend, placeholder = 'Write a message', quickReplies = [] }: {
+export function Composer({ onSend, placeholder = 'Write a message' }: {
   onSend: (draft: { body: string; photos: OutboxPhoto[] }) => void;
   placeholder?: string;
-  quickReplies?: readonly string[];
 }) {
-  const { text } = useTheme();
+  const { text, darkRefresh, caret } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
   const completeMessage = useAnalyticsTask('message_coach', body.trim().length > 0);
@@ -66,30 +65,8 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
     setError(null);
   }
 
-  function sendQuick(reply: string) {
-    completeMessage();
-    onSend({ body: reply, photos: [] });
-  }
-
   return (
     <View>
-      {quickReplies.length > 0 ? (
-        <View style={styles.chips}>
-          {quickReplies.map((reply) => (
-            <Pressable
-              key={reply}
-              testID="coach-quick-reply"
-              accessibilityRole="button"
-              accessibilityLabel={reply}
-              accessibilityHint="Sends this message"
-              onPress={() => sendQuick(reply)}
-              style={({ pressed }) => [styles.chip, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[text('sectionHeading'), styles.chipText]}>{reply}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
     {/* A 1 pt line, not borderTopColor: iOS draws per-side border colours in the wrong theme after a re-render when
         the in-app Appearance differs from the phone's. */}
     <View style={styles.divider} />
@@ -126,6 +103,7 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           <CameraIcon />
         </Pressable>
         <TextInput
+          selectionColor={caret}
           testID="coach-composer-input"
           // VoiceOver reads the placeholder ("Message Luca") while the box is empty; once typed, the same words become
           // the label, so it is said once either way.
@@ -145,9 +123,9 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={submit}
-          style={({ pressed }) => [styles.send, !canSend && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.send, !canSend && (darkRefresh ? styles.sendOff : styles.disabled), pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('button'), styles.sendText]}>Send</Text>
+          <Text style={[text('button'), styles.sendText, darkRefresh && !canSend && styles.sendOffText]}>Send</Text>
         </Pressable>
       </View>
     </View>
@@ -156,16 +134,6 @@ export function Composer({ onSend, placeholder = 'Write a message', quickReplies
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[2] },
-  chip: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: space[3.5],
-    borderRadius: radius.pill,
-    borderWidth: borderWidth.secondaryButton,
-    borderColor: palette.line,
-  },
-  chipText: { fontSize: 14 },
   wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg },
   divider: { height: 1, backgroundColor: palette.divider },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
@@ -177,7 +145,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     color: palette.text,
     paddingHorizontal: space[3.5],
     paddingTop: space[3],
@@ -189,12 +157,15 @@ const styles = StyleSheet.create({
     minWidth: 64,
     paddingHorizontal: space[4],
     borderRadius: 22,
-    backgroundColor: palette.primary,
+    backgroundColor: smallPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   sendText: { color: palette.onPrimary },
   disabled: { opacity: 0.6 },
+  // Dark-theme refresh: Send with nothing to send is the disabled style (chip charcoal, muted label), not faded copper.
+  sendOff: { backgroundColor: palette.fill },
+  sendOffText: { color: palette.text2 },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
   thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },

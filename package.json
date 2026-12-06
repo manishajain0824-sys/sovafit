@@ -10,6 +10,8 @@
     "test": "turbo test",
     "test:e2e": "pnpm --filter web test:e2e",
     "mobile:e2e": "bash apps/mobile/scripts/mobile-e2e.sh",
+    "test:visual": "bash scripts/visual-tests.sh",
+    "test:visual:update": "bash scripts/visual-tests.sh --update",
     "test:integration": "pnpm --filter @caltracker/scripts test:integration",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",

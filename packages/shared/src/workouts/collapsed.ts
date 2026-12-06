@@ -1,5 +1,5 @@
-import { EACH_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, perSideSuffix, toKg } from '../units/units';
-import type { Units } from '../units/units';
+import { EACH_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, perSideSuffix, toKg, weightUnitOf } from '../units/units';
+import type { Units, UnitsLike } from '../units/units';
 import { setShowsRest } from './doc-ops';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { targetFieldsFor } from './targets';
@@ -18,13 +18,13 @@ function bounds(values: ReadonlyArray<number | null>): [number, number] | null {
   return present.length === 0 ? null : [Math.min(...present), Math.max(...present)];
 }
 
-function weightSpan(sets: readonly WorkoutSetDoc[], units: Units): string | null {
+function weightSpan(sets: readonly WorkoutSetDoc[], units: UnitsLike): string | null {
   const b = bounds(sets.map((s) => s.targetWeightKg));
   if (!b) return null;
   const lo = formatWeight(b[0], units);
   const hi = formatWeight(b[1], units);
   // "22–24 kg": the unit once, after the top.
-  return lo === hi ? hi : `${lo.slice(0, -(units.length + 1))}–${hi}`;
+  return lo === hi ? hi : `${lo.slice(0, -(weightUnitOf(units).length + 1))}–${hi}`;
 }
 
 function repsSpan(sets: readonly WorkoutSetDoc[]): string | null {
@@ -66,7 +66,7 @@ export function exerciseCollapsedLine(
     equipment?: string | null | undefined;
     substitutes?: readonly unknown[];
   },
-  units: Units,
+  units: UnitsLike,
   opts: { rest?: boolean } = {},
 ): string {
   const fields = targetFieldsFor(exercise.trackingType);
@@ -136,7 +136,7 @@ export type CollapsedBlock = { title: string; line: string; parts: Array<{ key: 
  * superset: "Superset", "3 rounds · rest 1:30" (or "3 + 2 sets" when uneven) and each exercise's line
  * without rest. A pick-one group: "Pick one", "2 options" and each option's line.
  */
-export function blockCollapsedSummary(block: WorkoutBlockDoc, units: Units): CollapsedBlock {
+export function blockCollapsedSummary(block: WorkoutBlockDoc, units: UnitsLike): CollapsedBlock {
   const first = block.exercises[0];
   if (block.kind === 'straight' || !first) {
     return { title: first?.exerciseName ?? '', line: first ? exerciseCollapsedLine(first, units) : '', parts: [] };

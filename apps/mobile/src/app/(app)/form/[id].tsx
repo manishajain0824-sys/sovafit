@@ -20,11 +20,13 @@ import {
   isAnswered,
   parseFormDoc,
   shownQuestions,
+  whereItHurtsAfter,
   type FormDoc,
 } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { CloudIcon, ClockIcon, FormIcon, LockIcon, TickIcon } from '@/components/forms/form-icons';
 import { FollowUp, QuestionBlock } from '@/components/forms/questions';
+import { WhereItHurts } from '@/components/forms/where-it-hurts';
 import { Button } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -54,6 +56,7 @@ import { contentMaxWidth, palette, pressedOpacity, space } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { APP_STORE } from '@/lib/platform-copy';
 
 /**
  * A form from the coach (boards QN6, QN7), opened from the Today tile or its push (/form/<id>). Before any answer: the
@@ -122,7 +125,7 @@ export default function FormScreen() {
         <Message
           testID="form-unreadable"
           title="This form can’t open on this phone"
-          body="Update Sovafit from the App Store, or ask your coach to send it again."
+          body={`Update Sovafit from ${APP_STORE}, or ask your coach to send it again.`}
         />
       </Shell>
     );
@@ -177,6 +180,8 @@ export default function FormScreen() {
     const index = step.index;
     const section = doc.sections[index];
     const shown = shownQuestions(doc, section, answers);
+    // A Yes to "Any pain or limits right now?": "Show us where" on the body figure, under its written follow-up.
+    const whereAfter = whereItHurtsAfter(doc, section, answers);
     body = (
       <>
         <Text testID="form-section-title" style={styles.bigTitle} accessibilityRole="header">
@@ -200,6 +205,11 @@ export default function FormScreen() {
               }}
             >
               {q.showIf ? <FollowUp>{block}</FollowUp> : block}
+              {q.id === whereAfter ? (
+                <View style={styles.questionGap}>
+                  <WhereItHurts coachFirstName={coachName} />
+                </View>
+              ) : null}
             </View>
           );
         })}

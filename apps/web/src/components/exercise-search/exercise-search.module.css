@@ -5,7 +5,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }
@@ -37,13 +38,16 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-surface);
-  color: var(--ct-ink);
+  /* Dark refresh (lib/dark-refresh.ts): unselected chips get a muted label and a quiet edge. */
+  color: var(--ctx-control-label, var(--ct-ink));
+  box-shadow: var(--ctx-chip-ring, none);
   font: inherit;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
+/* Before :hover, so a picked filter still gets today's hover ring (its own hairline only in the dark refresh). */
+.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 .filter:hover { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
-.filter[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
 
 /* The picks row. Empty, it takes no room (out of the flow, so no gap either) and the list starts right under the
    filters (B#9); it stays mounted so screen readers still hear each pick. */
@@ -81,7 +85,8 @@
 .rowWrap:hover { background: var(--ct-surface); }
 /* The row shown in the preview pane: a quiet grey fill and outline, so it never looks picked (B#8). The tick box
    alone says what is picked. */
-.rowWrap[data-active] { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
+/* Dark refresh (lib/dark-refresh.ts): the copper tint and hairline instead of the edge stripe. */
+.rowWrap[data-active] { background: var(--ctx-selected-bg, var(--ct-fill)); box-shadow: var(--ctx-selected-ring, inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand))); }
 .row {
   display: flex;
   flex: 1;
@@ -106,7 +111,7 @@
   justify-content: center;
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-space-1);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   font-weight: var(--ct-weight-button);
 }
 .info {
@@ -236,7 +241,9 @@
     height: 100dvh;
     max-height: none;
     margin: 0;
-    padding: var(--ct-space-3) var(--ct-space-4) calc(var(--ct-space-3) + env(safe-area-inset-bottom));
+    /* Full screen: clear of the status bar and a notch in a home-screen app (0 in Safari). */
+    padding: calc(var(--ct-space-3) + env(safe-area-inset-top)) calc(var(--ct-space-4) + env(safe-area-inset-right))
+      calc(var(--ct-space-3) + env(safe-area-inset-bottom)) calc(var(--ct-space-4) + env(safe-area-inset-left));
     border: 0;
     border-radius: 0;
   }

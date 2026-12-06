@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { MetricEntry } from '@caltracker/shared';
-import { SIGNED_OUT_MIDWAY, appleHealthBatches, chunk, parseCachedMetrics, sendBatches, serializeMetrics } from './metrics-logic';
+import type { CustomMetricRecord, MetricEntry, MetricTileKey } from '@caltracker/shared';
+import {
+  SIGNED_OUT_MIDWAY,
+  appleHealthBatches,
+  chunk,
+  parseCachedMetrics,
+  parseCachedMetricsBundle,
+  sendBatches,
+  serializeMetrics,
+  serializeMetricsBundle,
+  toCustomMetricRecord,
+  toMetricLayout,
+  type MetricsBundle,
+} from './metrics-logic';
 
 const NOW = new Date('2026-11-19T12:00:00Z');
 
@@ -18,6 +30,60 @@ describe('saved Metrics copy', () => {
     expect(parseCachedMetrics('{')).toBe(null);
     expect(parseCachedMetrics(JSON.stringify({ entries: [entry] }))).toBe(null);
     expect(parseCachedMetrics(JSON.stringify({ v: 1, entries: [entry, { ...entry, metricKey: 'steps' }, 5] }))).toEqual([entry]);
+  });
+});
+
+describe('saved Metrics bundle (v2: custom metrics and layout)', () => {
+  const HIPS = '22222222-2222-4222-8222-222222222222';
+  const hips: CustomMetricRecord = {
+    id: HIPS, name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null,
+    client_id: 'me', created_by_role: 'client',
+  };
+  const customEntry: MetricEntry<MetricTileKey> = { ...entry, id: 'h', metricKey: `custom:${HIPS}`, value: 97.03 };
+  const bundle: MetricsBundle = { entries: [entry, customEntry], customs: [hips], layout: { order: ['weight_kg', `custom:${HIPS}`], hidden: ['vo2_max'] }, prefs: { order: [`custom:${HIPS}`], hidden: ['smm_kg'], required: ['weight_kg'] } };
+
+  it('a cached bundle round-trips and a malformed one reads as null', () => {
+    expect(parseCachedMetricsBundle(serializeMetricsBundle(bundle))).toEqual(bundle);
+    expect(parseCachedMetricsBundle(serializeMetricsBundle({ ...bundle, layout: null }))).toEqual({ ...bundle, layout: null });
+    expect(parseCachedMetricsBundle(null)).toBe(null);
+    expect(parseCachedMetricsBundle('{')).toBe(null);
+    expect(parseCachedMetricsBundle('null')).toBe(null);
+    expect(parseCachedMetricsBundle(serializeMetrics([entry]))).toBe(null);
+    expect(parseCachedMetricsBundle(JSON.stringify({ v: 2, entries: [entry] }))).toBe(null);
+    expect(parseCachedMetricsBundle(JSON.stringify({ v: 2, entries: 'x', customs: [], layout: null }))).toBe(null);
+  });
+  it('a copy saved before client prefs reads as no prefs', () => {
+    const old = JSON.parse(serializeMetricsBundle(bundle)) as Record<string, unknown>;
+    delete old.prefs;
+    expect(parseCachedMetricsBundle(JSON.stringify(old))).toEqual({ ...bundle, prefs: null });
+  });
+  it('leaves out entries and metrics it cannot read, and a broken layout', () => {
+    const raw = JSON.stringify({ v: 2, entries: [entry, { ...entry, metricKey: 'steps' }, 5], customs: [hips, { id: 1 }, null], layout: { order: 'x' } });
+    expect(parseCachedMetricsBundle(raw)).toEqual({ entries: [entry], customs: [hips], layout: null, prefs: null });
+  });
+  it('the v1 copy is still read by the old reader only', () => {
+    expect(parseCachedMetrics(serializeMetricsBundle(bundle))).toBe(null);
+  });
+});
+
+describe('custom metric rows and the layout from the database', () => {
+  it('reads a custom_metrics row, numbers from text and unknown kinds as a number', () => {
+    expect(
+      toCustomMetricRecord({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: '1', max: '300', decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client' }),
+    ).toEqual({ id: 'a', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'me', created_by_role: 'client' });
+    expect(toCustomMetricRecord({ id: 'a', name: 'X', kind: 'speed', unit_label: '', min: 0, max: 1, decimals: 0, archived_at: null, client_id: null, created_by_role: 'admin' })).toMatchObject({
+      kind: 'number',
+      client_id: null,
+      created_by_role: 'coach',
+    });
+    expect(toCustomMetricRecord({ id: 'a', name: 'X', kind: 'number', min: 'x', max: 1 })).toBe(null);
+    expect(toCustomMetricRecord(null)).toBe(null);
+  });
+  it('reads my_metric_layout’s answer', () => {
+    expect(toMetricLayout({ order: ['weight_kg'], hidden: [] })).toEqual({ order: ['weight_kg'], hidden: [] });
+    expect(toMetricLayout(null)).toBe(null);
+    expect(toMetricLayout({ order: ['weight_kg'] })).toBe(null);
+    expect(toMetricLayout({ order: [1], hidden: [] })).toBe(null);
   });
 });
 

@@ -1,0 +1,605 @@
+// Rules for the new client logger (Luis's direction, owner-approved mock-up 30 Nov 2026), shipped behind a switch.
+// Pure functions on the existing log doc: no new fields, no schema change. Bodyweight added weight lives in the
+// sets' existing actualWeightKg ("+25" = bodyweight + 25 lb).
+import { loadStyleOf } from '../awards/load-style';
+import { toTrackingType } from '../exercises/tracking';
+import { dropSetWeightKg } from '../progression/progression';
+import { formatTotalWeight, formatWeight, type Units } from '../units/units';
+import { countsWeightTimesReps, targetFieldsFor } from '../workouts/targets';
+import { addDropSet, dropPlan, lastTickedSetId } from './drops';
+import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
+import type { ResultSet } from './format';
+import { addLogDrop, updateActual, type ActualPatch } from './ops';
+import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
+import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import { completedSetCount, openSetCount } from './summary';
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bodyweight: an optional "+LB" column
+
+type Named = Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'>;
+
+/**
+ * An exercise done with the body as the load, where weight is optional and ADDED to the body: every reps-only exercise
+ * (push-ups, leg raises), and a weight-and-reps exercise whose name says bodyweight (weighted pull-up, dips). An
+ * assisted one (band, machine) is not: its weight is help, not load.
+ */
+export function isBodyweightLoad(ex: Named): boolean {
+  const style = loadStyleOf(ex.exerciseName);
+  if (style === 'assisted') return false;
+  const type = toTrackingType(ex.trackingType);
+  if (type === 'reps') return true;
+  return type === 'weight_reps' && style === 'added';
+}
+
+/**
+ * The added weight as the "+LB" box shows it: "" for none (the box then shows a faint "BW"), "+25" for 25 lb on top
+ * of the body. 0 reads as none.
+ */
+export function addedWeightBox(kg: number | null, units: Units): string {
+  if (kg === null || !(kg > 0)) return '';
+  return `+${formatWeight(kg, units).replace(/ (kg|lb)$/, '')}`;
+}
+
+/** "BW" or "BW +25": the load of a bodyweight set in words (history, Last time). */
+export function formatBodyweightLoad(kg: number | null, units: Units): string {
+  const box = addedWeightBox(kg, units);
+  return box === '' ? 'BW' : `BW ${box}`;
+}
+
+/** "BW × 12", "BW +25 × 8"; "BW +25" without reps; null when nothing was logged. */
+export function formatBodyweightSet(set: Pick<ResultSet, 'actualWeightKg' | 'actualReps'>, units: Units): string | null {
+  const added = set.actualWeightKg !== null && set.actualWeightKg > 0;
+  if (set.actualReps === null) return added ? formatBodyweightLoad(set.actualWeightKg, units) : null;
+  return `${formatBodyweightLoad(set.actualWeightKg, units)} × ${set.actualReps}`;
+}
+
+/** Any set of the exercise carries added weight (above 0). */
+export const hasAddedWeight = (ex: Pick<LogExerciseDoc, 'sets'>): boolean => ex.sets.some((s) => s.actualWeightKg !== null && s.actualWeightKg > 0);
+
+/**
+ * What ✓ saves on the new logger: the shared pre-fill, plus a bodyweight exercise's added weight, pre-filled the way
+ * weights are (the client's own, carried forward, the plan's, then last time's; 0 reads as none). For every other
+ * exercise it is exactly resolveSetValues.
+ */
+export function loggerSetValues(ex: LogExerciseDoc, setId: string, lastTime: readonly ResultSet[], units?: Units): SetValues {
+  const v = resolveSetValues(ex, setId, lastTime, units);
+  if (v.weightKg !== null || !isBodyweightLoad(ex)) return v;
+  const w = resolveWeightKg(ex, setId, lastTime, units);
+  return { ...v, weightKg: w !== null && w > 0 ? w : null };
+}
+
+/**
+ * After a bulk tick (Mark all, Tick all) on the new logger: each of these sets of a bodyweight exercise that was saved
+ * without its added weight takes its pre-fill (loggerSetValues), in set order, so it matches what the box showed.
+ */
+export function fillAddedWeights(
+  log: WorkoutLogDoc,
+  setIds: readonly string[],
+  lastFor: (ex: LogExerciseDoc) => readonly ResultSet[],
+  units: Units,
+): WorkoutLogDoc {
+  const wanted = new Set(setIds);
+  let out = log;
+  for (const block of log.blocks) {
+    for (const ex of block.exercises) {
+      if (!isBodyweightLoad(ex) || toTrackingType(ex.trackingType) !== 'reps') continue;
+      for (const set of ex.sets) {
+        if (!wanted.has(set.id) || set.actualWeightKg !== null) continue;
+        const now = out.blocks.flatMap((b) => b.exercises).find((e) => e.id === ex.id);
+        if (!now) continue;
+        const w = loggerSetValues(now, set.id, lastFor(now), units).weightKg;
+        if (w !== null) out = updateActual(out, set.id, { actualWeightKg: w });
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Drop sets: shown only when one can be added
+
+/** Index of the set a drop for `setId` goes straight after (the working set's last drop, or the set itself). */
+function chainEnd(ex: LogExerciseDoc, setId: string): { parent: LogSetDoc; above: LogSetDoc } | null {
+  let at = ex.sets.findIndex((s) => s.id === setId);
+  if (at < 0) return null;
+  while (at > 0 && ex.sets[at]!.setType === 'drop') at -= 1;
+  const parent = ex.sets[at]!;
+  if (parent.setType !== 'normal') return null;
+  while (ex.sets[at + 1]?.setType === 'drop') at += 1;
+  return { parent, above: ex.sets[at]! };
+}
+
+/**
+ * A drop on a bodyweight exercise: 75% of the added weight above it on the plate grid, down to bodyweight alone when
+ * that is under one plate (a drop from +10 lb to BW); the same reps. Null when the exercise has no added weight at
+ * all (nothing to drop from), or the set is a warm-up.
+ */
+export function bodyweightDropPlan(
+  ex: LogExerciseDoc,
+  setId: string,
+  units: Units,
+): { parentId: string; afterId: string; weightKg: number | null; reps: number | null } | null {
+  if (!hasAddedWeight(ex)) return null;
+  const chain = chainEnd(ex, setId);
+  if (!chain) return null;
+  const base = chain.above.actualWeightKg;
+  const weightKg = base !== null && base > 0 ? dropSetWeightKg(base, units) : null;
+  const reps = chain.above.actualReps ?? resolveSetValues(ex, chain.above.id, [], units).reps;
+  return { parentId: chain.parent.id, afterId: chain.above.id, weightKg, reps };
+}
+
+/** The exercise's last working set (warm-ups and drops aren't), or null. */
+const lastWorkingSetId = (ex: Pick<LogExerciseDoc, 'sets'>): string | null => [...ex.sets].reverse().find((s) => s.setType === 'normal')?.id ?? null;
+
+/**
+ * A superset step's drop: under its round set, unless the set last ticked while on this step (`tickedHere`, kept in
+ * memory per step) is a later, still-ticked set of the exercise. Production bug, 3 Dec: all sets logged on "Round 1",
+ * then "↓ Drop set" after set 3 went under set 1. Not the persisted last tick: rounds ticked on their own steps, then
+ * Prev to Round 1 for a forgotten drop, must still drop under set 1 (review of #180).
+ */
+function roundDropFrom(ex: Pick<LogExerciseDoc, 'sets'>, roundSetId: string, tickedHere: string | null): string {
+  const at = (id: string) => ex.sets.findIndex((s) => s.id === id);
+  const here = tickedHere === null ? undefined : ex.sets.find((s) => s.id === tickedHere);
+  return here && here.setType !== 'warmup' && here.completedAt !== null && at(here.id) > at(roundSetId) ? here.id : roundSetId;
+}
+
+/**
+ * "↓ Drop set" on the new logger: shown only when it can add one, never greyed out (owner, 30 Nov: a disabled button
+ * looked broken). The drop goes directly under the set it drops from (Luis, 1 Dec): `from` when given (a superset
+ * step's round set, or a later set ticked on that step: roundDropFrom with `tickedHere`; null for a superset step with
+ * no working set, which hides the button rather than dropping into another round), else the set ticked last, else the
+ * exercise's last working set; never simply at the end (sets 1 2 3 with set 1 ticked: 1, 1↓, 2, 3). A bodyweight
+ * exercise shows it only once some set of the exercise has added weight (hasAddedWeight).
+ */
+export function loggerDropButton(
+  ex: LogExerciseDoc,
+  units: Units,
+  lastSets: readonly ResultSet[],
+  from?: string | null,
+  tickedHere: string | null = null,
+): { show: true; afterSetId: string } | { show: false } {
+  if (from === null) return { show: false };
+  const target = from === undefined ? (lastTickedSetId(ex) ?? lastWorkingSetId(ex)) : roundDropFrom(ex, from, tickedHere);
+  if (target === null) return { show: false };
+  const ok = isBodyweightLoad(ex) ? bodyweightDropPlan(ex, target, units) !== null : dropPlan(ex, target, units, lastSets) !== null;
+  return ok ? { show: true, afterSetId: target } : { show: false };
+}
+
+/** A set row's "Add drop set" (its ··· menu): the same rules, for that row's set. */
+export function loggerRowCanDrop(ex: LogExerciseDoc, setId: string, units: Units, lastSets: readonly ResultSet[]): boolean {
+  if (isBodyweightLoad(ex)) return bodyweightDropPlan(ex, setId, units) !== null;
+  return dropPlan(ex, setId, units, lastSets) !== null;
+}
+
+/** Adds the drop for `setId` (after its chain), numbers typed in. The same doc when none can be added. */
+export function addLoggerDrop(
+  log: WorkoutLogDoc,
+  logExerciseId: string,
+  setId: string,
+  dropId: string,
+  units: Units,
+  lastSets: readonly ResultSet[],
+  nowIso: string,
+): WorkoutLogDoc {
+  const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+  if (!ex) return log;
+  if (!isBodyweightLoad(ex)) return addDropSet(log, logExerciseId, setId, dropId, units, lastSets, nowIso);
+  const plan = bodyweightDropPlan(ex, setId, units);
+  if (!plan) return log;
+  const added = addLogDrop(log, logExerciseId, plan.parentId, () => dropId, nowIso);
+  if (added === log) return log;
+  const patch: ActualPatch = {
+    ...(plan.weightKg === null ? {} : { actualWeightKg: plan.weightKg }),
+    ...(plan.reps === null ? {} : { actualReps: plan.reps }),
+  };
+  return Object.keys(patch).length === 0 ? added : updateActual(added, dropId, patch);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Progress: one count for the whole workout
+
+/** "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option). */
+export function workoutSetProgress(log: WorkoutLogDoc): { done: number; total: number; fraction: number; label: string } {
+  const done = completedSetCount(log);
+  const total = done + openSetCount(log);
+  return { done, total, fraction: total === 0 ? 0 : done / total, label: `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Steps: the one fixed path through the workout (approved mock-up v16, 1 Dec 2026)
+//
+// Every page is one step, except a superset: one step per exercise per round, in the superset's fixed order (1 → 2
+// (→ 3), then round 2 from 1 again), never 1 → 2 → 1. The path comes from the plan's sets alone, never from what is
+// ticked, so Next and Prev always reach every step and the end: v2's first navigation looped a superset back to its
+// exercise 1 while a round was unticked, which left the owner unable to reach the next exercise (rolled back 30 Nov).
+
+/** One step: an exercise of a page and, in a superset, the round (1 elsewhere). */
+export type Stop = { blockIndex: number; exerciseIndex: number; round: number };
+
+/** A side card of a superset (the step before or after, in the same superset). */
+export type SideCard = Stop & {
+  name: string;
+  /** Its place in the superset (1, 2, 3: its colour number). */
+  number: number;
+  /** Its sets of that round are all ticked (the card's small ✓). */
+  done: boolean;
+};
+
+/** The set indexes of each round of each exercise of a superset, by exercise index. */
+function roundGroups(block: LogBlockDoc): Map<number, number[][]> {
+  const out = new Map<number, number[][]>(liveExercises(block).map(({ exerciseIndex }) => [exerciseIndex, []]));
+  for (const r of supersetRoundSets(block)) for (const e of r.entries) out.get(e.exerciseIndex)?.push(e.setIndexes);
+  return out;
+}
+
+/** The steps one page holds, in order. */
+function stopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
+  const block = log.blocks[blockIndex];
+  if (!block) return [];
+  if (block.kind === 'choice') return [{ blockIndex, exerciseIndex: liveExercises(block)[0]?.exerciseIndex ?? 0, round: 1 }];
+  if (block.kind !== 'superset') return [{ blockIndex, exerciseIndex: 0, round: 1 }];
+  const groups = roundGroups(block);
+  const rounds = Math.max(1, ...[...groups.values()].map((g) => g.length));
+  const out: Stop[] = [];
+  for (let round = 1; round <= rounds; round += 1) {
+    for (const [exerciseIndex, g] of groups) {
+      // An exercise with fewer rounds sits the later ones out; one with no sets at all still gets round 1, so it can
+      // be reached (to add a set or swap it).
+      if (g.length >= round || (round === 1 && g.length === 0)) out.push({ blockIndex, exerciseIndex, round });
+    }
+  }
+  return out;
+}
+
+/** Every step of the workout, page by page (`blockOrder`: the pages' blocks in the order the logger shows them). */
+export function loggerStops(log: WorkoutLogDoc, blockOrder: readonly number[]): Stop[] {
+  return blockOrder.flatMap((bi) => stopsOf(log, bi));
+}
+
+export const sameStop = (a: Stop, b: Stop): boolean => a.blockIndex === b.blockIndex && a.exerciseIndex === b.exerciseIndex && a.round === b.round;
+
+/** A short key for a step (React keys, timers). */
+export const stopKey = (s: Stop): string => `${s.blockIndex}:${s.exerciseIndex}:${s.round}`;
+
+/**
+ * A step as this log has it now: the same step if it is still there; else the same exercise's last round up to it (a
+ * set was deleted); else that page's last step up to that round; else the page's first step; else the workout's first.
+ */
+export function settleStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  const all = loggerStops(log, blockOrder);
+  const exact = all.find((s) => sameStop(s, at));
+  if (exact) return exact;
+  const page = all.filter((s) => s.blockIndex === at.blockIndex);
+  const before = page.filter((s) => s.round <= at.round);
+  const sameExercise = before.filter((s) => s.exerciseIndex === at.exerciseIndex);
+  return sameExercise[sameExercise.length - 1] ?? before[before.length - 1] ?? page[0] ?? all[0] ?? null;
+}
+
+/** The step holding a set (its round in a superset); null when the set is on none of these pages. */
+function stopOfSet(log: WorkoutLogDoc, blockOrder: readonly number[], setId: string): Stop | null {
+  for (const blockIndex of blockOrder) {
+    const block = log.blocks[blockIndex];
+    const exerciseIndex = block?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
+    if (!block || exerciseIndex < 0) continue;
+    if (block.kind !== 'superset') return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
+    const setIndex = block.exercises[exerciseIndex]!.sets.findIndex((x) => x.id === setId);
+    const g = roundGroups(block).get(exerciseIndex) ?? [];
+    const r = g.findIndex((idx) => idx.includes(setIndex));
+    return r < 0 ? null : { blockIndex, exerciseIndex, round: r + 1 };
+  }
+  return null;
+}
+
+/**
+ * Where a page opens (from the overview, a deep link, or on start): a superset at the step of the set after the last
+ * tick (its first step once all are ticked), any other page at its step.
+ */
+export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number): Stop | null {
+  const block = log.blocks[blockIndex];
+  const own = stopsOf(log, blockIndex);
+  if (block?.kind === 'superset') {
+    const at = cursorStep(block);
+    if (at) {
+      const s = stopOfSet(log, blockOrder, block.exercises[at.exerciseIndex]!.sets[at.setIndex]!.id);
+      if (s) return s;
+    }
+  }
+  return own[0] ?? loggerStops(log, blockOrder)[0] ?? null;
+}
+
+/**
+ * One exercise's step on its page: in a superset, the round of its first set not ticked yet (its last round once all
+ * are ticked); elsewhere the page's step. After "Superset with next" the screen stays on the same exercise, at the
+ * round it is up to.
+ */
+export function exerciseStop(log: WorkoutLogDoc, blockIndex: number, exerciseIndex: number): Stop {
+  const block = log.blocks[blockIndex];
+  if (block?.kind !== 'superset') return { blockIndex, exerciseIndex, round: 1 };
+  const g = roundGroups(block).get(exerciseIndex) ?? [];
+  const sets = block.exercises[exerciseIndex]?.sets ?? [];
+  const open = g.findIndex((idx) => idx.some((i) => sets[i]?.completedAt === null));
+  return { blockIndex, exerciseIndex, round: open >= 0 ? open + 1 : Math.max(1, g.length) };
+}
+
+/**
+ * Following someone else's tick (the coach logging while the client watches): the step that holds `setId`, on
+ * whichever page it is; null when the set is gone or on no page, so the screen stays put.
+ */
+export function tickedSetStop(log: WorkoutLogDoc, blockOrder: readonly number[], setId: string | null): Stop | null {
+  return setId ? stopOfSet(log, blockOrder, setId) : null;
+}
+
+function indexOfStop(all: readonly Stop[], at: Stop): number {
+  return all.findIndex((s) => sameStop(s, at));
+}
+
+/** Next (and a swipe left): the following step of the path; null on the last one (its button says "Finish workout"). */
+export function nextStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  return i < 0 ? (all[0] ?? null) : (all[i + 1] ?? null);
+}
+
+/** Prev (and a swipe right): the step before; null on the workout's first step. */
+export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  return i <= 0 ? null : all[i - 1]!;
+}
+
+/**
+ * Skip superset (owner, 2 Dec 2026): from any step of a superset, the first step of the next page after it, leaving
+ * its unticked sets as they are (Finish still asks about them). null on a step that is not a superset, or when the
+ * superset is the last page (no wrap).
+ */
+export function skipSupersetStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
+  if (log.blocks[at.blockIndex]?.kind !== 'superset') return null;
+  const all = loggerStops(log, blockOrder);
+  const i = indexOfStop(all, at);
+  if (i < 0) return null;
+  return all.slice(i + 1).find((s) => s.blockIndex !== at.blockIndex) ?? null;
+}
+
+/** "Step 4 of 15" in numbers: this step's place on the path (1-based) and the path's length. */
+export function stopPosition(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { index: number; count: number } {
+  const all = loggerStops(log, blockOrder);
+  return { index: indexOfStop(all, at) + 1, count: all.length };
+}
+
+/** The set indexes of a step: a superset's round group of that exercise (with its drops); elsewhere every set. */
+export function stopSetIndexes(log: WorkoutLogDoc, at: Stop): number[] {
+  const block = log.blocks[at.blockIndex];
+  const ex = block?.exercises[at.exerciseIndex];
+  if (!block || !ex) return [];
+  if (block.kind !== 'superset') return ex.sets.map((_, i) => i);
+  return roundGroups(block).get(at.exerciseIndex)?.[at.round - 1] ?? [];
+}
+
+/** The set ids of a step (see stopSetIndexes): the rows a superset's Sets card outlines for this round. */
+export function stopSetIds(log: WorkoutLogDoc, at: Stop): string[] {
+  const ex = log.blocks[at.blockIndex]?.exercises[at.exerciseIndex];
+  return ex ? stopSetIndexes(log, at).map((i) => ex.sets[i]!.id) : [];
+}
+
+/** A superset's rounds: "Round 2 of 3". */
+export function stopRounds(log: WorkoutLogDoc, at: Stop): { round: number; rounds: number } {
+  const block = log.blocks[at.blockIndex];
+  return { round: at.round, rounds: block ? Math.max(1, blockRoundCount(block)) : 1 };
+}
+
+/** The step's name: the exercise's, or a pick-one group's options ("Goblet Squat or Leg Press") before a pick. */
+export function stopName(log: WorkoutLogDoc, s: Stop): string {
+  const block = log.blocks[s.blockIndex];
+  if (!block) return '';
+  if (needsPick(block)) return block.exercises.map((e) => e.exerciseName).join(' or ');
+  return block.exercises[s.exerciseIndex]?.exerciseName ?? '';
+}
+
+/**
+ * The workout overview's jump (owner, 2 Dec 2026: tap an exercise to go straight to it): the step of that exercise's
+ * first unticked set; once all are ticked, its first step. In a superset that is the round holding that set; a single
+ * or a pick-one page has one step. null when the exercise is on none of the pages.
+ */
+export function jumpStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number, exerciseIndex: number): Stop | null {
+  if (!blockOrder.includes(blockIndex)) return null;
+  const block = log.blocks[blockIndex];
+  const ex = block?.exercises[exerciseIndex];
+  if (!block || !ex) return null;
+  const own = stopsOf(log, blockIndex);
+  if (block.kind !== 'superset') return own[0] ?? null;
+  const mine = own.filter((s) => s.exerciseIndex === exerciseIndex);
+  const open = mine.find((s) => stopSetIndexes(log, s).some((i) => ex.sets[i]!.completedAt === null));
+  return open ?? mine[0] ?? own[0] ?? null;
+}
+
+/**
+ * One exercise's sets ticked of all its rows (the overview's "2/3"), counted as the footer's "7 of 21 done" counts
+ * (workoutSetProgress: every tickable row, a drop too).
+ */
+export function exerciseSetProgress(ex: Pick<LogExerciseDoc, 'sets'>): { done: number; total: number; started: boolean; complete: boolean } {
+  const total = ex.sets.length;
+  const done = ex.sets.filter((x) => x.completedAt !== null).length;
+  return { done, total, started: done > 0, complete: total > 0 && done === total };
+}
+
+/** A step as a side card (the strip's gallery also draws the step itself and its neighbours this way). */
+export function sideCard(log: WorkoutLogDoc, s: Stop): SideCard {
+  const ex = log.blocks[s.blockIndex]!.exercises[s.exerciseIndex]!;
+  const idx = stopSetIndexes(log, s);
+  return { ...s, name: stopName(log, s), number: s.exerciseIndex + 1, done: idx.length > 0 && idx.every((i) => ex.sets[i]!.completedAt !== null) };
+}
+
+/**
+ * A superset's side cards (approved mock-up v16; Luis, 1 Dec): only steps of the SAME superset, never wrapping round
+ * (nothing on the left on its first step, nothing on the right after its last round). A 2-exercise superset shows only
+ * the next card on the right (left and right would be the same exercise); 3 or more show the previous on the left
+ * too. Any other page has none.
+ */
+export function sideCards(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): { left: SideCard | null; right: SideCard | null } {
+  const block = log.blocks[at.blockIndex];
+  if (!block || block.kind !== 'superset') return { left: null, right: null };
+  const prev = prevStop(log, blockOrder, at);
+  const next = nextStop(log, blockOrder, at);
+  const inside = (s: Stop | null): s is Stop => s !== null && s.blockIndex === at.blockIndex;
+  return {
+    left: inside(prev) && liveExercises(block).length > 2 ? sideCard(log, prev) : null,
+    right: inside(next) ? sideCard(log, next) : null,
+  };
+}
+
+/** A single exercise's bottom button: "Next: Close-Grip Lat Pulldown", or "Finish workout" on the last step. */
+export function loggerNextLabel(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): string {
+  const next = nextStop(log, blockOrder, at);
+  return next ? `Next: ${stopName(log, next)}` : 'Finish workout';
+}
+
+/**
+ * After a tick (Luis, 1 Dec: "once a set is marked as completed, the panel should move automatically to the next
+ * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked, the next step; null
+ * otherwise (a single exercise stays, so its sets can be done one after another; the last step stays too).
+ */
+export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, tickedSetId: string): Stop | null {
+  const block = log.blocks[at.blockIndex];
+  const ex = block?.exercises[at.exerciseIndex];
+  if (!block || !ex || block.kind !== 'superset') return null;
+  const idx = stopSetIndexes(log, at);
+  if (!idx.some((i) => ex.sets[i]!.id === tickedSetId)) return null;
+  if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) return null;
+  return nextStop(log, blockOrder, at);
+}
+// ---------------------------------------------------------------------------------------------------------------
+// Last time: "Use these numbers"
+
+/** Which of a set's numbers an exercise logs (plus the added weight of a bodyweight exercise). */
+function loggedFields(ex: Named): {
+  weight: boolean;
+  reps: boolean;
+  duration: boolean;
+  distance: boolean;
+  incline: boolean;
+  level: boolean;
+} {
+  const f = targetFieldsFor(toTrackingType(ex.trackingType));
+  return {
+    weight: f.includes('weight') || isBodyweightLoad(ex),
+    reps: f.includes('reps'),
+    duration: f.includes('duration'),
+    distance: f.includes('distance'),
+    incline: f.includes('incline'),
+    level: f.includes('level'),
+  };
+}
+
+/**
+ * "Use these numbers" on the Last time sheet (owner-approved rule): today's sets take that session's numbers IN ORDER,
+ * one for one (today's 1st set gets its 1st set, and so on, warm-ups and drops included). When today has more sets, the
+ * extras keep the coach's planned numbers; when that session had more, no set is added (the coach's plan decides the
+ * count). A ticked set is never changed. Only the numbers the exercise logs are copied, and a number missing from
+ * that session leaves today's as it is. Returns the same doc when nothing changes, with the sets filled.
+ */
+export function fillFromPast(
+  log: WorkoutLogDoc,
+  logExerciseId: string,
+  past: readonly ResultSet[],
+): { log: WorkoutLogDoc; filledSetIds: string[] } {
+  const ex = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+  if (!ex) return { log, filledSetIds: [] };
+  const fields = loggedFields(ex);
+  let out = log;
+  const filled: string[] = [];
+  ex.sets.forEach((set, i) => {
+    const from = past[i];
+    if (!from || set.completedAt !== null) return;
+    const patch: ActualPatch = {
+      ...(fields.weight && from.actualWeightKg !== null ? { actualWeightKg: from.actualWeightKg } : {}),
+      ...(fields.reps && from.actualReps !== null ? { actualReps: from.actualReps } : {}),
+      ...(fields.duration && from.actualDurationS !== null ? { actualDurationS: from.actualDurationS } : {}),
+      ...(fields.distance && from.actualDistanceM !== null ? { actualDistanceM: from.actualDistanceM } : {}),
+      ...(fields.incline && from.actualInclinePct !== null && from.actualInclinePct !== undefined
+        ? { actualInclinePct: from.actualInclinePct }
+        : {}),
+      ...(fields.level && from.actualLevel !== null && from.actualLevel !== undefined ? { actualLevel: from.actualLevel } : {}),
+    };
+    const changes = (Object.keys(patch) as Array<keyof ActualPatch>).some((k) => set[k] !== patch[k]);
+    if (!changes) return;
+    out = updateActual(out, set.id, patch);
+    filled.push(set.id);
+  });
+  return { log: out, filledSetIds: filled };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Last time: one past session in short
+
+/** One row of a past session in the Sets card style: "1", "W" or "↓"; the load ("135", "BW +25", "BW"); the reps. */
+export type PastRow = { tag: string; load: string; reps: string; best: boolean };
+
+export type PastSummary = {
+  rows: PastRow[];
+  /** "Total" (weight × reps) or "Added weight" (a bodyweight exercise), with its value ("3,850 lb"); null when 0. */
+  total: { label: string; text: string } | null;
+  /** The best set's load in kg (heaviest, or most added), for the trend; null when there is none. */
+  bestKg: number | null;
+  /** The best set's reps, for a reps-only trend; null when none. */
+  bestReps: number | null;
+};
+
+/** Load that "best" compares: the weight (or added weight); null when the exercise logs none. */
+const loadOf = (s: ResultSet) => s.actualWeightKg ?? 0;
+
+/**
+ * A past session as the Last time sheet shows it: its rows (drops as ↓, BW / "BW +25" on a bodyweight exercise), the
+ * best (top) set marked, and the total. The best set is the heaviest working set or drop (more reps breaks a tie); a
+ * reps-only exercise without added weight, the most reps. Warm-ups never count.
+ */
+export function pastSummary(ex: Named, sets: readonly ResultSet[], units: Units): PastSummary {
+  const bw = isBodyweightLoad(ex);
+  const fields = loggedFields(ex);
+  const unitless = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
+  let best = -1;
+  sets.forEach((s, i) => {
+    if (s.setType === 'warmup') return;
+    if (best < 0) return void (best = i);
+    const b = sets[best]!;
+    const better = loadOf(s) > loadOf(b) || (loadOf(s) === loadOf(b) && (s.actualReps ?? 0) > (b.actualReps ?? 0));
+    if (better) best = i;
+  });
+  let working = 0;
+  const rows = sets.map((s, i) => {
+    const tag = s.setType === 'warmup' ? 'W' : s.setType === 'drop' ? '↓' : String((working += 1));
+    const load = bw ? formatBodyweightLoad(s.actualWeightKg, units) : fields.weight && s.actualWeightKg !== null ? unitless(s.actualWeightKg) : '–';
+    return { tag, load, reps: s.actualReps === null ? '–' : String(s.actualReps), best: i === best };
+  });
+  const counted = sets.filter((s) => s.setType !== 'warmup');
+  const volume = counted.reduce((sum, s) => sum + (s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
+  const weighs = bw || countsWeightTimesReps(toTrackingType(ex.trackingType));
+  const top = best >= 0 ? sets[best]! : null;
+  return {
+    rows,
+    total: weighs && volume > 0 ? { label: bw ? 'Added weight' : 'Total', text: formatTotalWeight(volume, units) } : null,
+    bestKg: top && top.actualWeightKg !== null && top.actualWeightKg > 0 ? top.actualWeightKg : null,
+    bestReps: top?.actualReps ?? null,
+  };
+}
+
+/**
+ * The best set's change since the session before: "Top set ↑ 5 lb" / "↓ 10 lb" / "Top set same" (by weight); a
+ * reps-only exercise without weight, "Top set ↑ 2 reps". Null without a session before, or nothing to compare.
+ */
+export function topSetTrend(now: PastSummary, before: PastSummary | null, units: Units): { text: string; dir: 'up' | 'down' | 'same' } | null {
+  if (!before) return null;
+  if (now.bestKg !== null && before.bestKg !== null) {
+    const diff = now.bestKg - before.bestKg;
+    const shown = formatWeight(Math.abs(diff), units);
+    if (Math.abs(diff) < 1e-6 || shown.startsWith('0 ')) return { text: 'Top set same', dir: 'same' };
+    return diff > 0 ? { text: `Top set ↑ ${shown}`, dir: 'up' } : { text: `Top set ↓ ${shown}`, dir: 'down' };
+  }
+  if (now.bestKg === null && before.bestKg === null && now.bestReps !== null && before.bestReps !== null) {
+    const diff = now.bestReps - before.bestReps;
+    if (diff === 0) return { text: 'Top set same', dir: 'same' };
+    const n = Math.abs(diff);
+    return { text: `Top set ${diff > 0 ? '↑' : '↓'} ${n} ${n === 1 ? 'rep' : 'reps'}`, dir: diff > 0 ? 'up' : 'down' };
+  }
+  return null;
+}

@@ -84,14 +84,18 @@ env:
 - assertNotVisible:
     id: sync-pill
 
-# ---- Last time: nothing yet for this client (no LAST TIME column; ··· has no Last time) ----
+# ---- Last time: nothing yet for this client (no LAST TIME column; the Last time chip says first time) ----
 - assertNotVisible:
     id: last-0-0-1
-- tapOn:
-    id: more-0-0
 - assertNotVisible:
-    id: menu-history
-- tapOn: 'Cancel'
+    id: more-0-0
+- tapOn:
+    id: last-time-0-0
+- extendedWaitUntil:
+    visible: 'First time. Your numbers will show here next time.'
+    timeout: 5000
+- tapOn:
+    id: history-sheet-ok
 
 # ---- Note for the coach (the labelled chip) shows on the page ----
 - tapOn:
@@ -154,10 +158,11 @@ env:
     visible:
       id: superset-heading-1
     timeout: 5000
+# Remove exercise lives at the bottom of the exercise's Swap sheet (no ··· menu).
 - tapOn:
-    id: more-1-1
+    id: swap-1-1
 - tapOn:
-    id: menu-remove-exercise
+    id: swap-remove-exercise
 - tapOn: 'Remove'
 - extendedWaitUntil:
     visible:

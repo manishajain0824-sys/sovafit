@@ -75,7 +75,9 @@ export function AuthenticatorEnrol({ onDone, onBack }: { onDone: () => void; onB
   }
 
   return (
-    <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+    // Posts, never GETs: a plain browser submit must not put the code in the address (it only shows after a click, so
+    // the page script is already running; this is insurance).
+    <form className={styles.form} method="post" onSubmit={(e) => void onSubmit(e)}>
       {enrolment && 'existing' in enrolment ? (
         <p className={styles.lead}>You already have an authenticator app on this account (from the admin site). Enter its 6-digit code to use it here too.</p>
       ) : enrolment ? (

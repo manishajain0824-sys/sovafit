@@ -11,6 +11,7 @@ import {
   isBodyRegionId,
   isMirrored,
   pathCentre,
+  pinOrRegionAt,
   viewerLeftSide,
   type BodyAreaId,
   type BodyRegionId,
@@ -32,7 +33,10 @@ export type BodyMapProps = {
   label: string;
   /** Per region and side: over / under / normal (unmarked when left out). */
   states?: RegionStates;
-  /** Numbered markers (flags), with an amber dashed ring as the second cue. Use flagPins() to place them. */
+  /**
+   * Numbered markers (flags), with an amber dashed ring as the second cue. Use flagPins() to place them. Pins with a
+   * title ("1. Right shoulder · Pain") label the map: a hover tip on the pin and the words for screen readers.
+   */
   pins?: readonly MapPin[];
   /** Outlined in ink: the region being picked. 'both' outlines both sides. */
   selected?: { id: BodyRegionId; side: RegionSide | 'both' | 'centre' } | null;
@@ -50,6 +54,8 @@ export type BodyMapProps = {
   areas?: boolean;
   /** The L / R letters under the feet. */
   showSides?: boolean;
+  /** Smaller pins (a 12 px ring), for maps with several flags close together (the flags card). */
+  compactPins?: boolean;
   /** Width on screen: small (cards, ~110), medium (~170), large (pickers, up to 260 and full width on a phone). */
   size?: 'small' | 'medium' | 'large';
   /** Extra words linked to each region's name (e.g. how pins are numbered). */
@@ -71,7 +77,7 @@ export function parseRegionKey(key: string): { id: BodyRegionId; side: RegionSid
  * stop and the arrow keys move the choice top to bottom), or tap (onTap: the whole figure is one button). It scales
  * with its box, so a phone can pinch-zoom it.
  */
-export function BodyMap({ view, label, states, pins = [], selected = null, onSelect, onTap, areas = false, showSides = true, size = 'medium', describedBy, className }: BodyMapProps) {
+export function BodyMap({ view, label, states, pins = [], selected = null, onSelect, onTap, areas = false, showSides = true, compactPins = false, size = 'medium', describedBy, className }: BodyMapProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const hatchId = `bm${uid}h`;
   const clipId = `bm${uid}c`;
@@ -80,6 +86,9 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   const targets = interactive ? mapTargets(view, areas) : [];
   const selectedIndex = selected ? targets.findIndex((t) => t.id === selected.id && (t.side === 'none' || selected.side === t.side || selected.side === 'both' || selected.side === 'centre')) : -1;
   const [focused, setActive] = useState<number | null>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const pinTitles = [...new Set(pins.flatMap((p) => (p.title ? [p.title] : [])))];
+  const pinsId = `bm${uid}p`;
   const active = focused ?? (selectedIndex >= 0 ? selectedIndex : 0);
   const svgRef = useRef<SVGSVGElement>(null);
   const left = viewerLeftSide(view);
@@ -87,6 +96,9 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   // Pins keep the same size on screen whatever the figure's size (drawing units per screen pixel).
   // Never below 1, so the number stays at least 12 px for the text-size rule.
   const k = Math.max(1, FIGURE_WIDTH / SIZE_PX[size]);
+  // A pin's ring and dot on screen (px): compact pins leave room between close flags.
+  const ring = compactPins ? 12 : 15;
+  const dot = compactPins ? 8.5 : 9;
 
   const indexOf = (id: string, side: RegionSide) => targets.findIndex((t) => t.id === id && t.side === side);
 
@@ -205,7 +217,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`}
       className={cx(styles.map, styles[size], (interactive || tappable) && styles.interactive, !tappable && className)}
       role={interactive ? 'radiogroup' : tappable ? undefined : 'img'}
-      aria-label={tappable ? undefined : label}
+      aria-label={tappable ? undefined : !interactive && pinTitles.length > 0 ? `${label}: ${pinTitles.join(', ')}` : label}
       aria-hidden={tappable ? true : undefined}
       data-view={view}
     >
@@ -249,11 +261,17 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (
-          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={15 * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
+          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={Math.max(ring, pillWidth(p.label) / 2 + 3) * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
         ))}
         {pins.map((p) => (
-          <g key={`pin-${p.key}`} data-pin={p.label}>
-            <circle cx={p.x} cy={p.y} r={9 * k} strokeWidth={2 * k} className={styles.pinDot} />
+          <g key={`pin-${p.key}`} data-pin={p.label} className={p.title && !interactive && !tappable ? styles.pinTitled : undefined}>
+            {p.title ? <title>{p.title}</title> : null}
+            {/* Flags on one spot share a pin ("2,3"): a pill wide enough for the numbers. */}
+            {p.label.includes(',') ? (
+              <rect x={p.x - (pillWidth(p.label) / 2) * k} y={p.y - dot * k} width={pillWidth(p.label) * k} height={dot * 2 * k} rx={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
+            ) : (
+              <circle cx={p.x} cy={p.y} r={dot * k} strokeWidth={(compactPins ? 1.6 : 2) * k} className={styles.pinDot} />
+            )}
             <text x={p.x} y={p.y + 4.2 * k} textAnchor="middle" fontSize={12 * k} className={styles.pinText}>
               {p.label}
             </text>
@@ -261,7 +279,8 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
         ))}
       </g>
       {showSides ? (
-        <g aria-hidden="true" className={styles.sides}>
+        /* At least 12 px on screen on a small map too. */
+        <g aria-hidden="true" className={styles.sides} fontSize={Math.max(15, 12 * k)}>
           <text x="20" y="412">{left}</text>
           <text x="170" y="412">{left === 'L' ? 'R' : 'L'}</text>
         </g>
@@ -269,17 +288,56 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
     </svg>
   );
   if (!tappable) return svg;
+  /** The pin under a mouse pointer (within its ring), for the hover tip: its title and where it sits on screen. */
+  function pinAt(clientX: number, clientY: number): { text: string; x: number; y: number } | null {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return null;
+    const unit = FIGURE_WIDTH / box.width;
+    const x = (clientX - box.left) * unit;
+    const y = (clientY - box.top) * unit;
+    const hit = pins.find((p) => p.title && Math.hypot(p.x - x, p.y - y) <= ring * k);
+    return hit?.title ? { text: hit.title, x: hit.x / unit, y: (hit.y - ring * k) / unit } : null;
+  }
+  /** The flag pin whose ring holds a click (shared pinOrRegionAt, pins only: the shapes are looked up as drawn). */
+  function pinUnder(clientX: number, clientY: number) {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || box.width === 0) return null;
+    const unit = FIGURE_WIDTH / box.width;
+    const at = { x: (clientX - box.left) * unit, y: (clientY - box.top) * unit };
+    const ringOf = (p: MapPin) => Math.max(ring, pillWidth(p.label) / 2 + 3) * k;
+    const near = pins.filter((p) => Math.hypot(p.x - at.x, p.y - at.y) <= ringOf(p));
+    // Off every pin: no hit here (pinOrRegionAt would fall back to the shape; the click looks that up from the page).
+    return near.length === 0 ? null : pinOrRegionAt(view, at, near, Math.max(...near.map(ringOf)));
+  }
   // Tap mode: a clear button over the figure (so the drawing's letters and pin numbers are not part of its name). A
-  // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none.
+  // pointer tap looks up the body part under the finger; the keyboard (detail 0) names none. The pins' titles describe
+  // the button, and a mouse over a pin shows its title as a tip.
+  const describedByAll = [describedBy, pinTitles.length > 0 ? pinsId : undefined].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cx(styles.tapWrap, className)} data-view={view}>
       {svg}
+      {pinTitles.length > 0 ? (
+        <span id={pinsId} className={styles.srOnly}>
+          {`Flags here: ${pinTitles.join(', ')}.`}
+        </span>
+      ) : null}
+      {tip ? (
+        <span className={styles.pinTip} style={{ left: tip.x, top: tip.y }} aria-hidden="true" data-testid="pin-tip">
+          {tip.text}
+        </span>
+      ) : null}
       <button
         type="button"
         className={styles.tapButton}
         aria-label={label}
-        aria-describedby={describedBy}
+        aria-describedby={describedByAll}
+        onMouseMove={pinTitles.length > 0 ? (e) => setTip(pinAt(e.clientX, e.clientY)) : undefined}
+        onMouseLeave={() => setTip(null)}
         onClick={(e) => {
+          // A click on a pin's ring is that pin's flag (an anchored pin can sit over another part's shape; the pins
+          // themselves stay out of the pointer's way).
+          const onPin = e.detail === 0 ? null : pinUnder(e.clientX, e.clientY);
+          if (onPin) return onTap?.({ id: onPin.id, side: onPin.side });
           const under = e.detail === 0 ? [] : document.elementsFromPoint(e.clientX, e.clientY);
           const key = under.find((el) => svgRef.current?.contains(el) && el.hasAttribute('data-region'))?.getAttribute('data-region');
           onTap?.(key ? parseRegionKey(key) : null);
@@ -287,6 +345,11 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       />
     </div>
   );
+}
+
+/** A shared pin's width in px ("2,3"): 7.5 px a digit, 4 a comma, 11 to spare; a single number fits the round dot. */
+function pillWidth(label: string): number {
+  return label.includes(',') ? [...label].reduce((w, c) => w + (c === ',' ? 4 : 7.5), 11) : 0;
 }
 
 /** The map's key: the three marked states, each with its swatch (same cues as the map). */
