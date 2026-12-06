@@ -186,14 +186,14 @@ describe('session recording (web)', () => {
 
   it('SessionReplayGate is mounted nowhere (no coach-site recordings until there is a consent banner)', async () => {
     const { readFileSync, readdirSync } = await import('node:fs');
-    const { join, relative } = await import('node:path');
-    const src = join(__dirname, '..', '..');
+    const path = await import('node:path');
+    const src = path.join(__dirname, '..', '..');
     const users: string[] = [];
     const walk = (dir: string) => {
       for (const e of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, e.name);
+        const p = path.join(dir, e.name);
         if (e.isDirectory()) walk(p);
-        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !p.endsWith('session-replay-gate.tsx') && readFileSync(p, 'utf8').includes('SessionReplayGate')) users.push(relative(src, p));
+        else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && !p.endsWith('session-replay-gate.tsx') && readFileSync(p, 'utf8').includes('SessionReplayGate')) users.push(path.relative(src, p));
       }
     };
     walk(src);
