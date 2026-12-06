@@ -77,7 +77,7 @@ import {
   type CardioSpeed,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
-import { parseActualInput } from './active-log-logic';
+import { ambiguousComma, parseActualInput } from './active-log-logic';
 import type { LastResultSet, LastResults } from './log-api';
 import { orList, supersetLetters } from './workouts';
 import './weight-wording';
@@ -1394,6 +1394,9 @@ export function sheetDraft(o: { wasVisible: boolean; visible: boolean; draft: Fi
 
 export type TypedResult = { kind: 'ok'; patch: ActualPatch } | { kind: 'invalid'; message: string };
 
+/** Set boxes that take a decimal (a comma in them is the decimal mark). */
+const DECIMAL_FIELDS: ReadonlySet<StepField> = new Set(['weight', 'distance', 'incline']);
+
 const FIELD_HINT: Record<StepField, string> = {
   weight: 'Numbers only',
   reps: 'Whole reps only',
@@ -1413,6 +1416,9 @@ export function readTyped(field: StepField, text: string, units: UnitsLike, tick
   }
   const v = parseActualInput(text, field);
   if (v === undefined || v === null) {
+    // "1,250" in a decimal box: 1.25 or 1250? Never guessed; the hint gives both ways to type it.
+    const both = DECIMAL_FIELDS.has(field) ? ambiguousComma(text) : null;
+    if (both) return { kind: 'invalid', message: `Type ${both.whole} or ${both.decimal}` };
     const tooBig =
       (field === 'reps' && /^\d+$/.test(text.trim())) ||
       ((field === 'weight' || field === 'distance') && /^\d+([.,]\d*)?$/.test(text.trim()));

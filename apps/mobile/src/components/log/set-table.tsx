@@ -16,13 +16,13 @@ import {
   useWindowDimensions,
   type AccessibilityActionEvent,
   type GestureResponderEvent,
-  type KeyboardTypeOptions,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { clockTyping, type ActualPatch, type StepField } from '@caltracker/shared';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
 import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
+import { setKeyboardProps } from '@/lib/set-keyboard';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
@@ -36,16 +36,8 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
-const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
-  weight: 'decimal-pad',
-  reps: 'number-pad',
-  // The number pad (b11 review); the colon goes in by itself as digits are typed (clockTyping).
-  duration: 'number-pad',
-  distance: 'decimal-pad',
-  // Treadmill incline takes a decimal ("2.5"); a machine level is a whole number.
-  incline: 'decimal-pad',
-  level: 'number-pad',
-};
+/** iPad: the docked numbers keyboard, not the small floating pad (setKeyboardProps). */
+const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
 const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance', incline: 'incline', level: 'level' };
 
@@ -529,8 +521,9 @@ export function Cell({
       value={draft}
       editable={editable}
       accessibilityState={{ disabled: disabled || readOnly }}
-      keyboardType={KEYBOARD[cell.field]}
-      // No return key type on a number pad: React Native would add its own Done row above the keypad (see KeyboardBar).
+      // iPhone: the number pad and no return key type (React Native would add its own Done row above the keypad; see
+      // KeyboardBar). iPad: the docked numbers keyboard, whose return key closes it.
+      {...setKeyboardProps(cell.field, IS_PAD)}
       // The box's Pressable takes every touch and focuses this box: the box under the finger when it went down, even
       // if the list moved before it lifted (approved LG2 board: a tap focuses exactly the tapped box).
       pointerEvents="none"
