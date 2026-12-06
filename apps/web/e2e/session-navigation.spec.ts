@@ -177,6 +177,8 @@ const firstSets = async (logId: string) =>
   (await admin.from('log_sets').select('actual_weight_kg, actual_reps, completed_at, position').eq('log_id', logId).order('position')).data ?? [];
 
 test.describe('kept copies on the device', () => {
+  // Several reloads and held saves per test: on a slow CI runner the default 30 s is too tight (6 Dec flakes).
+  test.describe.configure({ timeout: 90_000 });
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true });
 
   test('a weight typed while Start session is still on its way is kept, even if the page closes before the reply', async ({ page }) => {

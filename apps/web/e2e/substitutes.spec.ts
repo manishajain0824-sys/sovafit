@@ -20,6 +20,7 @@ async function pickInDialog(page: import('@playwright/test').Page, exercise: str
 }
 
 test('add a substitute to an exercise and to a superset exercise, edit its sets, save, reload and remove it', async ({ page }) => {
+  test.slow(); // long multi-step flow; timed out at 30 s on a slow CI runner (6 Dec)
   const name = `Back ${unique()}`;
   await signInAsCoach(page);
   await page.goto('/workouts/new');

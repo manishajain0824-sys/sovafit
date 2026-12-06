@@ -116,6 +116,7 @@ test('a log with no personal best has no PR chip', async ({ page }) => {
 });
 
 test('a correction through the log page recomputes the client stats', async ({ page }) => {
+  test.slow(); // timed out at 30 s on a slow CI runner (6 Dec)
   // The seeded stats claim a 3-week streak, but the client's only log is this week's. The recompute after the
   // correction works the stats out again from the logs, so the streak drops to 1.
   const { clientId, logId } = await seedClient(`Fix${unique()}`);
