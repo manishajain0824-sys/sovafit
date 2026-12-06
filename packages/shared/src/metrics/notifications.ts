@@ -7,6 +7,19 @@ import type { Units } from '../units/units';
 /** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
 export type CoachNotificationKind = 'metric_logged' | 'metric_changed';
 
+/** The bell's third kind: the client asks the coach logging their workout to hand it back (20261206100000). */
+export const HAND_BACK_REQUEST = 'hand_back_request';
+
+/** "Parv wants to log on their phone — Hand back" (the line is what the coach reads; the tap opens the session). */
+export function handBackRequestLine(clientFirstName: string): string {
+  return `${clientFirstName.trim() || 'A client'} wants to log on their phone — Hand back`;
+}
+
+/** Where a hand-back line leads: the planned workout's logging page, else the log's live view. */
+export function handBackRequestHref(clientId: string, logId: string, workoutId: string | null): string {
+  return workoutId ? `/clients/${clientId}/log/${workoutId}` : `/clients/${clientId}/logs/${logId}`;
+}
+
 /**
  * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,
  * own label) and shows in the viewer's units.

@@ -378,7 +378,7 @@ function Panel({
               {list.items.map((n) => (
                 <li key={n.id}>
                   <Link
-                    href={`/clients/${n.clientId}/metrics`}
+                    href={n.href}
                     className={cx(styles.row, n.unread && styles.unread)}
                     data-notification-id={n.id}
                     onClick={() => {
