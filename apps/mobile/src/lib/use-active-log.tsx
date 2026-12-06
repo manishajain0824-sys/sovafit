@@ -61,7 +61,8 @@ import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
 import { useSession } from './session';
-import { getTaskTracker } from './analytics/client';
+import { getFindTodayGate, getTaskTracker } from './analytics/client';
+import { WorkoutTaskWatch, endedBehindScreen, gateWorkoutState } from './analytics/workout-task';
 import { countDoneSets } from './analytics/route-tasks';
 
 /** "Add missed sets" needs the server's copy once the finished log has uploaded. */
@@ -76,6 +77,23 @@ export const finishOtherFirst = (name: string) => `Finish or discard ${name} fir
  * takeOver found nothing in progress to resume. `finishedId`: the forgotten workout it just finished for the client
  * (the shared auto-finish rules), when that is why; null when it was finished or discarded elsewhere.
  */
+/** `log_workout`, tied to the workout log it started (every end of that workout closes it). */
+const workoutTask = new WorkoutTaskWatch(getTaskTracker());
+
+/** A start's analytics: the task joins the log the start produced, or is given up when the start fails. */
+function trackStart(p: Promise<WorkoutLogDoc>): Promise<WorkoutLogDoc> {
+  return p.then(
+    (l) => {
+      workoutTask.attached(l.id);
+      return l;
+    },
+    (e: unknown) => {
+      workoutTask.failed();
+      throw e;
+    },
+  );
+}
+
 export class NothingToResume extends Error {
   constructor(readonly finishedId: string | null) {
     super('Nothing in progress to resume');
@@ -245,6 +263,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   /** A log just stopped being in progress: forget its timers and remember a finished planned one for Today. */
   const ended = useCallback(
     (l: WorkoutLogDoc) => {
+      // Any end the client didn't choose (forgotten and auto-finished, finished elsewhere) gives up `log_workout`; a
+      // finish the client is making right now is exempt (WorkoutTaskWatch.finishing).
+      workoutTask.ended(l.id, 'other');
       clearNotifications();
       endedRef.current = l.id;
       const note = finishedFrom(l);
@@ -308,6 +329,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     };
     /** Housekeeping when the log changed behind the screen's back (see logChange). */
     const changedTo = (next: WorkoutLogDoc | null) => {
+      // Dropped or replaced by the sync (gone, refused, unavailable): that workout's task is given up.
+      const gone = endedBehindScreen(shown.current, next);
+      if (gone) workoutTask.ended(gone, 'other');
       const change = logChange(shown.current, next);
       if (change.banner) setBanner(change.banner);
       if (change.ended) ended(change.ended);
@@ -363,6 +387,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         if (!mine()) return;
         heldRef.current = doc.id;
         setHeldId(doc.id);
+        // The coach took it over: the client is no longer logging it.
+        workoutTask.ended(doc.id, 'other');
         // The coach logs it now: no "Still training?" reminder or rest alarm for the client.
         clearNotifications();
       },
@@ -619,44 +645,61 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
 
   const finish = useCallback(async () => {
     let sets = 0;
-    const ok = await end((l) => {
-      const done = finishLog(l, nowIso());
-      sets = countDoneSets(done);
-      return done;
-    }, 'completed');
-    if (ok) getTaskTracker().complete('log_workout', { sets_logged: sets });
-    return ok;
+    let id: string | null = null;
+    workoutTask.finishing(shown.current?.id ?? null);
+    try {
+      const ok = await end((l) => {
+        const done = finishLog(l, nowIso());
+        sets = countDoneSets(done);
+        id = l.id;
+        return done;
+      }, 'completed');
+      if (ok && id) workoutTask.ended(id, 'finished', sets);
+      return ok;
+    } finally {
+      workoutTask.finishing(null);
+    }
   }, [end]);
   const discard = useCallback(async () => {
-    await end((l) => discardLog(l, nowIso()), 'discarded');
+    // Discarding is the workout's real give-up (a long background no longer counts as one).
+    let id: string | null = null;
+    const ok = await end((l) => {
+      id = l.id;
+      return discardLog(l, nowIso());
+    }, 'discarded');
+    if (ok && id) workoutTask.ended(id, 'discarded');
   }, [end]);
   const start = useCallback((w: WorkoutDoc | Promise<WorkoutDoc>) => {
     // Timed from when the plan is in hand, as before (it used to be read before start was called).
-    return begin(
-      Promise.resolve(w).then((doc) => {
-        getTaskTracker().start('log_workout');
-        return doc;
-      }),
+    return trackStart(
+      begin(
+        Promise.resolve(w).then((doc) => {
+          workoutTask.started();
+          return doc;
+        }),
+      ),
     );
   }, [begin]);
   const startEmpty = useCallback((name: string, replacesWorkoutId: string | null = null) => {
     const { source, variant } = blankStart(name, replacesWorkoutId);
-    getTaskTracker().start('log_workout', variant);
-    return begin(source);
+    workoutTask.started(variant);
+    return trackStart(begin(source));
   }, [begin]);
   const startPast = useCallback((past: WorkoutLogDoc, replacesWorkoutId: string | null, usable: ExerciseUsable) => {
     const { source, variant } = pastStart(past, replacesWorkoutId, usable);
-    getTaskTracker().start('log_workout', variant);
-    return begin(source);
+    workoutTask.started(variant);
+    return trackStart(begin(source));
   }, [begin]);
   const startCoachPlan = useCallback((plan: WorkoutDoc | Promise<WorkoutDoc>, replacesWorkoutId: string | null) => {
     // Timed from when the plan is in hand, as for `start`.
-    return begin(
-      Promise.resolve(plan).then((doc) => {
-        const { source, variant } = coachPlanStart(doc, replacesWorkoutId);
-        getTaskTracker().start('log_workout', variant);
-        return source;
-      }),
+    return trackStart(
+      begin(
+        Promise.resolve(plan).then((doc) => {
+          const { source, variant } = coachPlanStart(doc, replacesWorkoutId);
+          workoutTask.started(variant);
+          return source;
+        }),
+      ),
     );
   }, [begin]);
   const takeOver = useCallback(async () => {
@@ -736,6 +779,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return true;
   }, [setLog]);
   const heldByOther = log !== null && heldId === log.id;
+  // "Find today's workout" never starts while a workout is in progress; null until the saved workout is read.
+  const inProgress = gateWorkoutState(ready, log);
+  useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
+  useEffect(() => () => getFindTodayGate().workout(null), []);
   const forgetFinished = useCallback(() => setFinished(null), []);
 
   const value = useMemo<ActiveLog>(

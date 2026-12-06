@@ -9,7 +9,10 @@ export type PreparedPhoto = { id: string; fullUri: string; thumbUri: string; ext
 
 import { reportError } from './error-reporting';
 
-export class PhotoError extends Error {}
+/** Named, so an error report's type says which photo step failed (the message is never sent). */
+export class PhotoError extends Error {
+  override name = 'PhotoError';
+}
 
 async function render(uri: string, size: { width: number; height: number }, format: SaveFormat, compress: number) {
   const ref = await ImageManipulator.manipulate(uri).resize(size).renderAsync();

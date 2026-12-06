@@ -55,8 +55,11 @@ export type FeedPost = {
 };
 export type PreviewComment = { id: string; authorId: string; authorName: string; authorAvatarPath: string | null; body: string; createdAt: string };
 
-/** Friendly errors: no signal reads differently from a refusal. */
-export class CommunityError extends Error {}
+/** Friendly errors: no signal reads differently from a refusal. Named, so an error report's type says Community (the
+ *  message, shown to the client, is never sent). */
+export class CommunityError extends Error {
+  override name = 'CommunityError';
+}
 const OFFLINE = 'You’re offline. Check your connection and try again.';
 const isNetwork = (e: { message?: string } | null) => Boolean(e?.message && /network|fetch|timed? ?out|offline/i.test(e.message));
 /** Throws the message to show: offline, the per-user rate limit (posts, comments, reports), or `fallback`. */

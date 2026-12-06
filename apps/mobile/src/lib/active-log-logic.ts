@@ -124,12 +124,18 @@ export type ActualField = 'reps' | 'weight' | 'duration' | 'distance' | 'incline
  * Blank is null (no value); anything that can't be saved is undefined, and the box keeps the last saved value.
  */
 export function parseActualInput(text: string, field: ActualField): number | null | undefined {
+  // A set box's comma is the decimal mark ("80,5" is 80.5; the iPhone's decimal pad only shows one where it is). A
+  // comma before exactly three digits ("1,250") could be either: refused, never guessed (readTyped says why). More
+  // than one separator ("1,200.5", "1.200,5") fails the checks below. Not #211's typedNumberText: no set needs a
+  // thousands group, and reading one silently saves 1250 kg for a meant 1.25.
+  if (ambiguousComma(text)) return undefined;
   const t = text.trim().replace(',', '.');
   if (t === '') return null;
   if (field === 'duration') {
     const s = parseClock(t);
     return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
   }
+  // A minus, a letter or an "e" (the iPad's numbers keyboard has them all) fails the checks below.
   // Treadmill incline: 0-40 %, one decimal. Machine level: a whole number, 0-100.
   if (field === 'incline') {
     const p = parseIncline(t);
@@ -143,6 +149,16 @@ export function parseActualInput(text: string, field: ActualField): number | nul
   const v = Number(t);
   if (field === 'reps') return Number.isInteger(v) && v <= 1000 ? v : undefined;
   return v <= (field === 'weight' ? 2000 : 1000) ? v : undefined;
+}
+
+/**
+ * "1,250": a comma before exactly three digits, which reads as 1.25 or as 1250. The two readings, for the hint
+ * ("Type 1250 or 1.25"), or null for any other text.
+ */
+export function ambiguousComma(text: string): { whole: string; decimal: string } | null {
+  const m = /^(\d+),(\d{3})$/.exec(text.trim());
+  if (!m) return null;
+  return { whole: `${m[1]}${m[2]}`.replace(/^0+(?=\d)/, ''), decimal: String(Number(`${m[1]}.${m[2]}`)) };
 }
 
 export type WorkoutStatus = { kind: 'done'; logId: string; durationS: number } | { kind: 'in_progress'; logId: string };

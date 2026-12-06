@@ -77,6 +77,20 @@ describe('TaskTracker', () => {
     expect(sent.at(-1)![0]).toBe('task_abandoned');
   });
 
+  it('keeps a task that survives the background open, and still completes it', () => {
+    // log_workout: the workout is saved on the phone, so a long rest or a call is not giving up (61-minute workout, 5 Dec).
+    tracker = new TaskTracker((e, p) => sent.push([e, p]), now, { keepThroughBackground: ['log_workout'] });
+    tracker.start('log_workout');
+    tracker.start('log_meal');
+    tracker.backgrounded();
+    t = 600_001;
+    tracker.foregrounded();
+    expect(sent.filter(([e]) => e === 'task_abandoned').map(([, p]) => p.task)).toEqual(['log_meal']);
+    t = 3_660_000;
+    tracker.complete('log_workout', { sets_logged: 12 });
+    expect(sent.at(-1)).toEqual(['task_completed', expect.objectContaining({ task: 'log_workout', duration_ms: 3_660_000, sets_logged: 12 })]);
+  });
+
   it('keeps tasks open after a short background', () => {
     tracker.start('log_workout');
     tracker.backgrounded();
