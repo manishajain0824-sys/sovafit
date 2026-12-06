@@ -65,7 +65,11 @@ export interface ClientErrorProps {
   /** Area reports only: pattern-checked numeric code / SQLSTATE / PGRST code. */
   error_code?: string;
   http_status?: number;
-  /** First 12 hex of SHA-256 of the message with digits and quoted text removed: groups equal errors, shows nothing. */
+  /**
+   * Phone reports only: first 12 hex of SHA-256 of the error class and top in-app stack frame (file + function), or with
+   * no in-app frame the class (crashes) or class + area + code (area reports). Groups equal errors; never reads the
+   * message, not even hashed (see errorFingerprint).
+   */
   fingerprint?: string;
   /** A few small caller-given facts (e.g. permission: "denied"). */
   extra?: Record<string, string>;
@@ -269,7 +273,11 @@ function splitLocation(loc: string): { file: string; line?: string | undefined; 
 
 type RawFrame = { fn?: string | undefined; file: string; line?: string | undefined; col?: string | undefined };
 
-/** V8 / Hermes: "at fn (file:1:2)", "at file:1:2", "at fn (address at file:1:2)", "at fn (native)". */
+/**
+ * V8 / Hermes: "at fn (file:1:2)", "at file:1:2", "at fn (address at file:1:2)". Must end in a line number: "at fn
+ * (native)", "at x (<anonymous>)" and "at gym (Luca)" are skipped (a frame without one says nothing we can map, and
+ * free text written to look like a frame never has one by accident).
+ */
 function parseV8Line(line: string): RawFrame | null {
   const trimmed = line.trim();
   if (!trimmed.startsWith('at ')) return null;
@@ -283,7 +291,9 @@ function parseV8Line(line: string): RawFrame | null {
   }
   if (fn?.startsWith('async ')) fn = fn.slice(6);
   else if (fn?.startsWith('new ')) fn = fn.slice(4);
-  return { fn, ...splitLocation(loc) };
+  const where = splitLocation(loc);
+  if (!where.line) return null;
+  return { fn, ...where };
 }
 
 /** JavaScriptCore / Firefox: "fn@file:1:2", "@file:1:2", "global code@file:1:2" (must end in a line number). */
@@ -297,14 +307,39 @@ function parseAtLine(line: string): RawFrame | null {
 }
 
 /**
- * Stack frames, innermost LAST (PostHog's order). Never reads the message: V8 and Hermes put `Name: message` (maybe
- * several lines) first, so when any line is an `at` frame only `at` lines are read; JavaScriptCore and Firefox leave
- * the message out of the stack, and their `fn@file:line:col` lines must end in a line number.
+ * The stack without its leading `Name: message` block, when the message (which can span several lines) is found right
+ * after the first line's `Name: ` and ends a line. Otherwise the stack as it is.
  */
-export function parseStack(stack: unknown): ClientErrorFrame[] {
+function dropMessage(stack: string, message: unknown): string {
+  if (typeof message !== 'string' || message === '') return stack;
+  const at = stack.indexOf(`: ${message}`);
+  const start = at >= 0 && !stack.slice(0, at).includes('\n') ? at + 2 : stack.startsWith(message) ? 0 : -1;
+  if (start < 0) return stack;
+  const end = start + message.length;
+  if (end < stack.length && stack[end] !== '\n') return stack;
+  return stack.slice(end);
+}
+
+/**
+ * Stack frames, innermost LAST (PostHog's order). Never reads the message. V8 and Hermes put `Name: message` (maybe
+ * several lines, which may hold text that looks like a frame) first:
+ * - when the error's message is known, exactly that `Name: message` block is cut off first;
+ * - then only the closing run of `at` lines is read (everything up to the last line that is not an `at` line is
+ *   message), and each frame must end in a line number.
+ * JavaScriptCore and Firefox leave the message out of the stack, and their `fn@file:line:col` lines must end in a line
+ * number.
+ */
+export function parseStack(stack: unknown, message?: unknown): ClientErrorFrame[] {
   if (typeof stack !== 'string') return [];
-  const lines = stack.slice(0, MAX_STACK).split('\n').filter((l) => l.length <= MAX_LINE);
-  const v8 = lines.some((l) => l.trim().startsWith('at '));
+  let lines = dropMessage(stack, message).slice(0, MAX_STACK).split('\n');
+  const isAt = (l: string) => l.trim().startsWith('at ');
+  const v8 = lines.some(isAt);
+  if (v8) {
+    let last = lines.length - 1;
+    while (last >= 0 && (isAt(lines[last]!) || lines[last]!.trim() === '')) last--;
+    lines = lines.slice(last + 1);
+  }
+  lines = lines.filter((l) => l.length <= MAX_LINE);
   const frames: ClientErrorFrame[] = [];
   for (const line of lines) {
     const raw = v8 ? parseV8Line(line) : parseAtLine(line);
@@ -342,7 +377,7 @@ function fromExtension(frames: ClientErrorFrame[]): boolean {
 export function buildClientErrorProps(input: ClientErrorInput): ClientErrorProps | null {
   if (input.error === undefined || input.error === null) return null;
   if (!(CLIENT_ERROR_WHERE as readonly string[]).includes(input.where)) return null;
-  const frames = parseStack(stackOf(input.error));
+  const frames = parseStack(stackOf(input.error), messageOf(input.error));
   if (fromExtension(frames)) return null;
   const exception: ClientException = {
     type: errorType(input.error),
