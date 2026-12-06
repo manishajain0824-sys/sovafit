@@ -10,6 +10,7 @@ import {
   scrubFrameFile,
 } from '../../src/analytics/client-error';
 import { beforeSend } from '../../src/analytics/before-send';
+import { sha256Hex } from '../../src/analytics/internal';
 
 const PII = /luca|Luca|example\.com|Patel|secret|token=|dpl=|platform=|[0-9A-F]{8}-[0-9A-F]{4}-/;
 
@@ -28,14 +29,67 @@ function chromeError(): Error {
 
 describe('parseStack', () => {
   it('reads V8 frames, innermost last, and never the message', () => {
-    const frames = parseStack(chromeError().stack);
-    expect(frames.map((f) => [f.function, f.filename, f.lineno, f.colno])).toEqual([
+    const real = [
       ['?', 'https://coach.sovafit.app/_next/static/chunks/webpack.js', 3, 4],
       ['loadClients', 'https://coach.sovafit.app/_next/static/chunks/main.js', 10, 20],
       ['ClientRow', 'https://coach.sovafit.app/_next/static/chunks/app/clients-3f2a.js', 1, 2345],
-      ['?', '<unknown>', undefined, undefined],
-    ]);
-    expect(JSON.stringify(frames)).not.toMatch(PII);
+    ];
+    const e = chromeError();
+    for (const frames of [parseStack(e.stack), parseStack(e.stack, e.message)]) {
+      expect(frames.map((f) => [f.function, f.filename, f.lineno, f.colno])).toEqual(real);
+      expect(JSON.stringify(frames)).not.toMatch(PII);
+    }
+  });
+
+  describe('text that looks like a frame inside the message is never a frame', () => {
+    // What a person could type into a workout name, a note or a message that ends up in an error message.
+    const fake = 'Could not save Leg day\n    at LucaRossi (diary:1:2)\n    at gym (Luca)\n    at Patel (secret.js:9:9)\nfor Luca';
+    const hermes = '    at saveWorkout (address at /private/var/containers/Bundle/Application/0B6A8F7E-3C2D-4E1F-9A8B-7C6D5E4F3A2B/Sovafit.app/main.jsbundle:1:98765)\n    at forEach (native)\n    at anonymous (address at /private/var/x/Sovafit.app/main.jsbundle:1:200)';
+    const v8 = '    at saveWorkout (https://coach.sovafit.app/_next/static/chunks/a.js:10:20)\n    at new Promise (<anonymous>)\n    at async run (https://coach.sovafit.app/_next/static/chunks/b.js:3:4)';
+    const FAKE = /LucaRossi|diary|gym|Luca|Patel|secret|Leg day/;
+
+    it('a multi-line message gives no frames, with the message known', () => {
+      expect(parseStack(`Error: ${fake}\n${hermes}`, fake).map((f) => [f.function, f.filename])).toEqual([
+        ['anonymous', 'main.jsbundle'],
+        ['saveWorkout', 'main.jsbundle'],
+      ]);
+      expect(parseStack(`TypeError: ${fake}\n${v8}`, fake).map((f) => f.function)).toEqual(['run', 'saveWorkout']);
+    });
+
+    it('a multi-line message gives no frames, without the message (only the closing run of frames is read)', () => {
+      expect(parseStack(`Error: ${fake}\n${hermes}`).map((f) => f.function)).toEqual(['anonymous', 'saveWorkout']);
+      expect(parseStack(`TypeError: ${fake}\n${v8}`).map((f) => f.function)).toEqual(['run', 'saveWorkout']);
+    });
+
+    it('a message that is only fake frames gives no frames when the message is known', () => {
+      const only = '\n    at LucaRossi (diary:1:2)\n    at Patel (secret.js:9:9)';
+      expect(parseStack(`Error: ${only}\n${v8}`, only).map((f) => f.function)).toEqual(['run', 'saveWorkout']);
+      expect(parseStack(`Error: ${only}`, only)).toEqual([]);
+    });
+
+    it('frames without a line number are skipped ("at gym (Luca)", "(native)", "(<anonymous>)")', () => {
+      expect(parseStack('Error: x\n    at gym (Luca)\n    at f (native)\n    at new Promise (<anonymous>)')).toEqual([]);
+    });
+
+    it('the payload never holds the fake names, and the fingerprint is that of the real top frame', () => {
+      const withFake = Object.assign(new Error(fake), { stack: `Error: ${fake}\n${hermes}` });
+      const plain = Object.assign(new Error('x'), { stack: `Error: x\n${hermes}` });
+      for (const where of ['app:sync', 'app:global'] as const) {
+        const props = buildClientErrorProps({ error: withFake, where })!;
+        expect(JSON.stringify(sanitizeClientErrorProps(props))).not.toMatch(FAKE);
+        expect(props.fingerprint).toBe(buildClientErrorProps({ error: plain, where })!.fingerprint);
+        // Unchanged for real stacks: class + innermost in-app frame, exactly as before this parser change.
+        expect(props.fingerprint).toBe(sha256Hex('Error|main.jsbundle|saveWorkout').slice(0, 12));
+      }
+      // A page crash (website) is read the same way.
+      const page = buildClientErrorProps({ error: Object.assign(new TypeError(fake), { stack: `TypeError: ${fake}\n${v8}` }), where: 'page:global' })!;
+      expect(JSON.stringify(page)).not.toMatch(FAKE);
+    });
+
+    it('a message changed after the stack was made falls back to the closing run of frames', () => {
+      const e = Object.assign(new Error('other now'), { stack: `Error: ${fake}\n${hermes}` });
+      expect(JSON.stringify(buildClientErrorProps({ error: e, where: 'app:sync' }))).not.toMatch(FAKE);
+    });
   });
 
   it('reads JavaScriptCore / Safari frames and skips lines without a line number', () => {
@@ -50,10 +104,7 @@ describe('parseStack', () => {
     const frames = parseStack(
       'Error: boom\n    at TodayScreen (address at /private/var/containers/Bundle/Application/0B6A8F7E-3C2D-4E1F-9A8B-7C6D5E4F3A2B/Sovafit.app/main.jsbundle:1:98765)\n    at anonymous (native)',
     );
-    expect(frames.map((f) => [f.function, f.filename, f.in_app])).toEqual([
-      ['anonymous', '[native code]', false],
-      ['TodayScreen', 'main.jsbundle', true],
-    ]);
+    expect(frames.map((f) => [f.function, f.filename, f.in_app])).toEqual([['TodayScreen', 'main.jsbundle', true]]);
   });
 
   it('finishes fast on pathological input (no polynomial backtracking)', () => {
