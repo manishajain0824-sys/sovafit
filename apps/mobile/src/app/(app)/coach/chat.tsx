@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { thumbPathOf } from '@caltracker/shared';

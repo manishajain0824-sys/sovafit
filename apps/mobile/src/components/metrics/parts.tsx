@@ -49,6 +49,7 @@ export function SwitchRow({
   note,
   on,
   disabled = false,
+  unavailableLabel,
   onToggle,
   testID,
   last = false,
@@ -57,27 +58,36 @@ export function SwitchRow({
   note?: string | null;
   on: boolean;
   disabled?: boolean;
+  /** A switch that can never be on here (muscle mass): shows this quiet label instead of a switch. */
+  unavailableLabel?: string;
   onToggle: () => void;
   testID: string;
   last?: boolean;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, colors } = useTheme();
+  const unavailable = !!unavailableLabel && disabled && !on;
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="switch"
+      accessibilityRole={unavailable ? 'text' : 'switch'}
       accessibilityLabel={note ? `${label}, ${note}` : label}
-      accessibilityState={{ checked: on, disabled }}
+      accessibilityState={unavailable ? undefined : { checked: on, disabled }}
       disabled={disabled}
       onPress={onToggle}
-      style={({ pressed }) => [styles.item, { gap: space[3] }, (pressed || disabled) && styles.dim]}
+      style={({ pressed }) => [styles.item, { gap: space[3] }, pressed && !disabled && styles.dim]}
     >
       {last ? null : <Divider edge="bottom" />}
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
-      <SwitchTrack on={on} disabled={disabled} />
+      {unavailable ? (
+        <View style={[styles.pill, { backgroundColor: colors.surface }]} {...hidden}>
+          <Text style={text('caption')}>{unavailableLabel}</Text>
+        </View>
+      ) : (
+        <SwitchTrack on={on} disabled={disabled} />
+      )}
     </Pressable>
   );
 }
@@ -158,6 +168,7 @@ const styles = StyleSheet.create({
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   trackUnavailable: { backgroundColor: 'transparent', borderStyle: 'dashed' },
   knobUnavailable: { backgroundColor: palette.line },
   knobOn: { backgroundColor: switchOnKnob },

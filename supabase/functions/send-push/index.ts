@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { prefsFromRow, type PushPrefsRow, type ServerPushType } from '@caltracker/shared';
-import { apnsConfigFromEnv, createApnsClient, type ApnsConfig, type ApnsResult, type JwtStore } from './apns.ts';
+import { prefsFromRow, pushChannelFor, type PushPrefsRow, type ServerPushType } from '@caltracker/shared';
+import { apnsConfigFromEnv, createApnsClient, type ApnsConfig, type JwtStore } from './apns.ts';
+import { createFcmClient, fcmConfigFromEnv, type FcmEnv, type FcmTokenStore, type PushResult } from './fcm.ts';
 import {
   PUSH_MAX_ATTEMPTS,
   planBatch,
@@ -16,22 +17,30 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
 
 // send-push (docs/superpowers/specs/2026-11-09-client-push-notifications-design.md): sends client push notifications
-// straight to APNs. Called only by pg_cron through public.push_dispatch with the x-push-secret header:
+// straight to APNs (iPhones) and FCM HTTP v1 (Android phones, fcm.ts). Called only by pg_cron through public.push_dispatch with the x-push-secret header:
 //   { job: 'send' }      every minute: claim due push_outbox rows, apply preferences / quiet hours / grouping
 //                        (planBatch, pure), send to every device, report back with finish_push_batch.
 //   { job: 'reminders' } every 15 minutes: enqueue the daily workout reminder for clients whose time has come.
 // verify_jwt is off (supabase/config.toml): the cron job has no user JWT; the shared secret is checked here.
 // APNs secrets: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC, APNS_ENV (sandbox | production; TestFlight and
 // App Store builds use production, a local Debug build gets sandbox tokens). See docs/runbooks/environments.md.
+// FCM secret: FCM_SERVICE_ACCOUNT_JSON (a service-account key). Each platform's transport stands alone:
+//   unset   -> FCM: Android devices are skipped (a user with only those ends no_device). APNs: each iPhone answers retry,
+//              so its rows wait and back off as before Android push; the other platform still sends.
+//   invalid -> (set but unusable) or a failed access-token mint: that platform's devices answer retry, so rows back off
+//              and end failed after PUSH_MAX_ATTEMPTS, and the run answers 502 so withErrorReporting reports it.
+// 503 only when neither transport is configured.
 
 export interface HandlerDeps {
   /** Service-role client. Lives only in this Edge Function, never in app code. */
   supabaseAdmin: SupabaseClient;
   /** The shared secret the cron job sends. Empty: every call is refused. */
   cronSecret: string;
-  /** Null when the APNs secrets are not set: 'send' answers 503 and leaves the rows alone. */
+  /** Null when the APNs secrets are not set: iPhones are skipped ('send' answers 503 when FCM is unset too). */
   apns: ApnsConfig | null;
-  /** Used for the APNs requests. Tests inject a mock; nothing here ever reaches Apple in tests. */
+  /** FCM_SERVICE_ACCOUNT_JSON, read with fcmConfigFromEnv. Default: unset (Android devices are skipped). */
+  fcm?: FcmEnv;
+  /** Used for the APNs and FCM requests. Tests inject a mock; nothing here ever reaches Apple in tests. */
   fetch?: typeof fetch;
   now?: () => Date;
   /** Stop starting new sends after this long (the claim lasts 2 minutes, a request at most 10 s). */
@@ -51,7 +60,16 @@ type OutboxRow = {
   created_at: string;
   attempts: number;
 };
-type ContextRow = { user_id: string; prefs: PushPrefsRow | null; time_zone: string; badge: number; tokens: string[]; builds?: (number | null)[] };
+type ContextRow = {
+  user_id: string;
+  prefs: PushPrefsRow | null;
+  time_zone: string;
+  badge: number;
+  tokens: string[];
+  builds?: (number | null)[];
+  android_tokens?: string[];
+  android_builds?: (number | null)[];
+};
 
 /** Groups sent at once (each to all of its user's devices at once). */
 const GROUP_CONCURRENCY = 8;
@@ -108,6 +126,32 @@ function senderStateStore(admin: SupabaseClient): JwtStore {
   };
 }
 
+/** The FCM access token cached in push_sender_state (Google rate-limits minting). */
+function fcmTokenStore(admin: SupabaseClient): FcmTokenStore {
+  return {
+    async get() {
+      const { data, error } = await admin
+        .from('push_sender_state')
+        .select('fcm_access_token, fcm_token_expires_at, fcm_key_id')
+        .eq('id', 1)
+        .maybeSingle();
+      if (error) logFailure('read fcm token', error);
+      if (!data?.fcm_access_token || !data.fcm_token_expires_at) return null;
+      return {
+        token: data.fcm_access_token as string,
+        expiresAt: new Date(data.fcm_token_expires_at as string),
+        keyId: (data.fcm_key_id as string | null) ?? '',
+      };
+    },
+    async put(token, expiresAt, keyId) {
+      const { error } = await admin
+        .from('push_sender_state')
+        .upsert({ id: 1, fcm_access_token: token, fcm_token_expires_at: expiresAt.toISOString(), fcm_key_id: keyId });
+      if (error) logFailure('store fcm token', error);
+    },
+  };
+}
+
 async function pool<T>(items: readonly T[], size: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const worker = async () => {
@@ -117,7 +161,7 @@ async function pool<T>(items: readonly T[], size: number, fn: (item: T) => Promi
 }
 
 /** One group's outcome from its devices' answers. */
-function groupOutcome(send: PlannedSend, answers: ApnsResult[], now: Date): Omit<FinishResult, 'id'> {
+function groupOutcome(send: PlannedSend, answers: PushResult[], now: Date): Omit<FinishResult, 'id'> {
   const { title, body } = send.payload;
   if (answers.some((a) => a.kind === 'ok')) return { outcome: 'sent', title, body };
   if (answers.every((a) => a.kind === 'invalid_token')) return { outcome: 'no_device' };
@@ -125,7 +169,10 @@ function groupOutcome(send: PlannedSend, answers: ApnsResult[], now: Date): Omit
   const error = reasons.join('; ');
   const attempt = send.attempts + 1;
   if (answers.some((a) => a.kind === 'retry') && attempt < PUSH_MAX_ATTEMPTS) {
-    return { outcome: 'retry', not_before: new Date(now.getTime() + retryDelayMs(attempt)).toISOString(), error };
+    // FCM may ask for a longer wait (Retry-After); never sooner than the usual back-off.
+    const asked = Math.max(0, ...answers.map((a) => ('retryAfterMs' in a ? a.retryAfterMs : 0)));
+    const wait = Math.max(retryDelayMs(attempt), asked);
+    return { outcome: 'retry', not_before: new Date(now.getTime() + wait).toISOString(), error };
   }
   return { outcome: 'failed', error };
 }
@@ -134,13 +181,14 @@ export function createHandler({
   supabaseAdmin: admin,
   cronSecret,
   apns,
+  fcm = { kind: 'unset' },
   fetch: fetchFn = fetch,
   now = () => new Date(),
   budgetMs = SEND_BUDGET_MS,
   concurrency = GROUP_CONCURRENCY,
   finishChunk = FINISH_CHUNK,
 }: HandlerDeps) {
-  async function sendJob(cfg: ApnsConfig): Promise<Response> {
+  async function sendJob(cfg: ApnsConfig | null): Promise<Response> {
     const claimed = await admin.rpc('claim_push_batch', { p_limit: 500 });
     if (claimed.error) {
       logFailure('claim', claimed.error);
@@ -166,14 +214,25 @@ export function createHandler({
     const ctx = new Map<string, UserContext>(
       ((context.data ?? []) as ContextRow[]).map((c) => [
         c.user_id,
-        { prefs: prefsFromRow(c.prefs), timeZone: c.time_zone, badge: c.badge, tokens: c.tokens ?? [], builds: c.builds ?? [] },
+        {
+          prefs: prefsFromRow(c.prefs),
+          timeZone: c.time_zone,
+          badge: c.badge,
+          tokens: c.tokens ?? [],
+          builds: c.builds ?? [],
+          androidTokens: c.android_tokens ?? [],
+          androidBuilds: c.android_builds ?? [],
+        },
       ]),
     );
 
     const at = now();
     const { results: planned, sends } = planBatch(rows, ctx, at);
-    const client = createApnsClient({ cfg, store: senderStateStore(admin), fetch: fetchFn, now });
+    const apnsClient = cfg ? createApnsClient({ cfg, store: senderStateStore(admin), fetch: fetchFn, now }) : null;
+    const fcmClient = fcm.kind === 'ok' ? createFcmClient({ cfg: fcm.cfg, store: fcmTokenStore(admin), fetch: fetchFn, now }) : null;
     const all: FinishResult[] = [];
+    const skipped = { ios: 0, android: 0 };
+    let androidSends = 0;
 
     /** Records outcomes as soon as they are known, so a run that dies later never sends these rows again. */
     async function finish(results: FinishResult[], deadTokens: string[]): Promise<boolean> {
@@ -202,26 +261,51 @@ export function createHandler({
           return;
         }
         const payload = { ...send.payload, collapseId: await collapseId(send.groupKey) };
-        const answers = await Promise.all(
-          send.tokens.map(async (token): Promise<ApnsResult> => {
-            try {
-              return await client.send(token, payload);
-            } catch (e) {
-              return { kind: 'retry', reason: `send failed: ${e instanceof Error ? e.message : String(e)}` };
-            }
-          }),
-        );
-        answers.forEach((a, j) => {
+        const guard = async (fn: () => Promise<PushResult>): Promise<PushResult> => {
+          try {
+            return await fn();
+          } catch (e) {
+            return { kind: 'retry', reason: `send failed: ${e instanceof Error ? e.message : String(e)}` };
+          }
+        };
+        // iPhones: APNs. Without its secrets each iPhone answers retry (the row waits, as before FCM), never no_device.
+        const iosTokens = apnsClient ? send.tokens : [];
+        skipped.ios += send.tokens.length - iosTokens.length;
+        const iosUnset: PushResult[] = apnsClient
+          ? []
+          : send.tokens.map(() => ({ kind: 'retry', reason: 'APNs secrets are not set' }));
+        // Android: FCM; unset skips the devices, invalid answers retry for each (never dropped silently).
+        const androidAll = send.androidTokens ?? [];
+        const androidTokens = fcm.kind === 'unset' ? [] : androidAll;
+        skipped.android += androidAll.length - androidTokens.length;
+        if (androidTokens.length > 0) androidSends++;
+        const fcmPayload = { ...payload, channelId: pushChannelFor(send.payload.type) };
+        const [iosAnswers, androidAnswers] = await Promise.all([
+          Promise.all(iosTokens.map((token) => guard(() => apnsClient!.send(token, payload)))),
+          Promise.all(
+            androidTokens.map((token) =>
+              fcm.kind === 'invalid'
+                ? Promise.resolve<PushResult>({ kind: 'retry', reason: fcm.reason })
+                : guard(() => fcmClient!.send(token, fcmPayload))
+            ),
+          ),
+        ]);
+        iosAnswers.forEach((a, j) => {
           if (a.kind !== 'invalid_token') return;
-          deadTokens.push(send.tokens[j]!);
+          deadTokens.push(iosTokens[j]!);
           // A Debug build's token is a sandbox token: a production sender gets BadDeviceToken for it.
           console.warn(
-            `send-push: APNs (${cfg.env}) rejected device token ${send.tokens[j]!.slice(0, 8)}…: ${a.reason}; removing it`,
+            `send-push: APNs (${cfg?.env}) rejected device token ${iosTokens[j]!.slice(0, 8)}…: ${a.reason}; removing it`,
           );
         });
-        const outcome = groupOutcome(send, answers, at);
+        androidAnswers.forEach((a, j) => {
+          if (a.kind !== 'invalid_token') return;
+          deadTokens.push(androidTokens[j]!);
+          console.warn(`send-push: FCM rejected device token ${androidTokens[j]!.slice(0, 8)}…: ${a.reason}; removing it`);
+        });
+        const outcome = groupOutcome(send, [...iosAnswers, ...iosUnset, ...androidAnswers], at);
         if (outcome.outcome === 'failed' || outcome.outcome === 'retry') {
-          console.warn(`send-push: APNs (${cfg.env}) ${send.payload.type} ${outcome.outcome}: ${outcome.error}`);
+          console.warn(`send-push: ${send.payload.type} ${outcome.outcome}: ${outcome.error}`);
         }
         for (const id of send.ids) results.push({ id, ...outcome });
       });
@@ -229,14 +313,25 @@ export function createHandler({
       if (!(await finish(results, deadTokens))) return fail('finish failed', 500);
     }
 
+    if (skipped.ios > 0) console.warn(`send-push: APNs secrets are not set; ${skipped.ios} iPhone device(s) will retry`);
+    if (skipped.android > 0) {
+      console.warn(`send-push: FCM_SERVICE_ACCOUNT_JSON is not set; skipped ${skipped.android} Android device(s)`);
+    }
     const count = (...outcomes: FinishResult['outcome'][]) => all.filter((r) => outcomes.includes(r.outcome)).length;
-    return json({
+    const summary = {
       sent: count('sent'),
       deferred: count('defer'),
       skipped: count('disabled', 'no_device', 'expired'),
       failed: count('failed'),
       retried: count('retry'),
-    });
+    };
+    // A broken FCM credential must not drop Android pushes silently: the rows retry, and the run is reported once.
+    const fcmProblem = androidSends === 0 ? null : fcm.kind === 'invalid' ? fcm.reason : fcmClient?.authError() ?? null;
+    if (fcmProblem) {
+      console.error(`send-push: FCM transport failed: ${fcmProblem}`);
+      return json({ ...summary, error: 'FCM transport failed' }, 502);
+    }
+    return json(summary);
   }
 
   async function remindersJob(): Promise<Response> {
@@ -266,8 +361,8 @@ export function createHandler({
     }
     if (job === 'reminders') return remindersJob();
     if (job !== 'send') return fail("Send { job: 'send' | 'reminders' }.", 400);
-    if (!apns) {
-      console.error('send-push: APNs secrets are not set (docs/runbooks/environments.md); nothing sent');
+    if (!apns && fcm.kind === 'unset') {
+      console.error('send-push: neither APNs nor FCM secrets are set (docs/runbooks/environments.md); nothing sent');
       return fail('APNs is not configured', 503);
     }
     return sendJob(apns);
@@ -294,6 +389,7 @@ if (import.meta.main) {
         }),
         cronSecret: env.get('SEND_PUSH_SECRET') ?? '',
         apns: apnsConfigFromEnv((k) => env.get(k)),
+        fcm: fcmConfigFromEnv((k) => env.get(k)),
       }),
       { ignoreStatus: [503] },
     ),

@@ -1,17 +1,19 @@
 import { colors } from '@caltracker/design-tokens';
-import { describe, expect, it } from 'vitest';
-import { dynamicColor } from './dynamic-color.android';
-import { LIGHT_THEME_EVERYONE } from './light-theme-everyone';
-import { REFRESH_LIGHT } from './light-refresh';
+import { describe, expect, it, vi } from 'vitest';
+
+// A phone in Dark with nothing saved: Match my phone, so the app's code starts in Dark.
+vi.mock('react-native', () => ({ Platform: { OS: 'android' }, Appearance: { getColorScheme: () => 'dark' } }));
+vi.mock('expo-secure-store', () => ({ getItem: () => null, setItem: vi.fn() }));
+
+const { dynamicColor } = await import('./dynamic-color.android');
+const { START } = await import('./android-start');
 
 describe('dynamicColor on Android', () => {
-  it('is the refreshed light value while the refresh is rolled out to everyone, never a dark value', () => {
-    expect(LIGHT_THEME_EVERYONE).toBe(true);
-    expect(dynamicColor('#L', '#D', '#RL', '#RD')).toBe('#RL');
-    expect(dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.bg)).toBe(REFRESH_LIGHT.bg);
+  it('starts in the phone’s Dark with Match my phone', () => {
+    expect(START).toEqual({ choice: 'system', scheme: 'dark', darkRefresh: false });
   });
-  it('keeps the light value when a colour has no refreshed value', () => {
-    expect(dynamicColor('#L', '#D')).toBe('#L');
-    expect(dynamicColor('#L', '#D', undefined, '#RD')).toBe('#L');
+  it('returns the dark value when the start-up theme is Dark (no dark refresh without its gate)', () => {
+    expect(dynamicColor('#L', '#D', '#RL', '#RD')).toBe('#D');
+    expect(dynamicColor(colors.light.bg, colors.dark.bg)).toBe(colors.dark.bg);
   });
 });

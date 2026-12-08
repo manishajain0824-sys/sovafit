@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { ApnsConfig } from './apns.ts';
+import type { FcmEnv } from './fcm.ts';
 import { createHandler } from './index.ts';
 
 // Runs against the local Supabase stack (see the plan, Task 8). APNs is never called: fetch is mocked.
@@ -124,6 +125,7 @@ function mockApns(reply: (token: string) => Reply = () => ({ status: 200 })) {
 type HandlerOpts = {
   fetch?: typeof fetch;
   apns?: ApnsConfig | null;
+  fcm?: FcmEnv;
   now?: () => Date;
   supabaseAdmin?: SupabaseClient;
   budgetMs?: number;
@@ -135,6 +137,7 @@ const handlerWith = (opts: HandlerOpts = {}) =>
     supabaseAdmin: opts.supabaseAdmin ?? admin,
     cronSecret: SECRET,
     apns: opts.apns === undefined ? APNS : opts.apns,
+    fcm: opts.fcm,
     fetch: opts.fetch ?? mockApns().fetch,
     now: opts.now,
     budgetMs: opts.budgetMs,
@@ -398,4 +401,185 @@ t('reminders job respects the switch', async () => {
   const { client } = await reminderSetup('America/New_York', { disabled: ['daily_reminder'] });
   await call(handlerWith(), { job: 'reminders' });
   assertEquals((await outbox(client)).filter((r) => r.type === 'daily_reminder'), []);
+});
+
+// Android devices (FCM HTTP v1, Android plan task B3). Google is never called: the mock answers the token endpoint and
+// the FCM send endpoint; APNs requests go to the APNs mock.
+
+const rsa = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+  true,
+  ['sign', 'verify'],
+);
+const rsaDer = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rsa.privateKey));
+let rsaBin = '';
+for (const b of rsaDer) rsaBin += String.fromCharCode(b);
+const FCM: FcmEnv = {
+  kind: 'ok',
+  cfg: {
+    projectId: 'sovafit-test',
+    clientEmail: 'send-push-fcm@sovafit-test.iam.gserviceaccount.com',
+    privateKey: `-----BEGIN PRIVATE KEY-----\n${btoa(rsaBin)}\n-----END PRIVATE KEY-----`,
+    privateKeyId: `test-${uid()}`,
+    tokenUri: 'https://oauth2.googleapis.com/token',
+  },
+};
+const fcmToken = () => `${uid()}:APA91b${'x'.repeat(120)}`;
+
+async function addAndroidDevice(userId: string) {
+  const token = fcmToken();
+  const { error } = await admin.from('push_devices').insert({ token, user_id: userId, platform: 'android' });
+  if (error) throw error;
+  return token;
+}
+
+/** APNs mock plus a mock Google (token endpoint and FCM send). `fcm` answers per FCM device token (default 200). */
+function mockBoth(fcmReply: (token: string) => { status: number; body?: unknown } = () => ({ status: 200 }), mintStatus = 200) {
+  const apns = mockApns();
+  const fcmCalls: Array<{ token: string; body: Record<string, unknown> }> = [];
+  let mints = 0;
+  const fetchFn = (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url === 'https://oauth2.googleapis.com/token') {
+      mints++;
+      return Promise.resolve(
+        new Response(JSON.stringify(mintStatus === 200 ? { access_token: 'ya29.test', expires_in: 3599 } : { error: 'invalid_grant' }), {
+          status: mintStatus,
+        }),
+      );
+    }
+    if (url.startsWith('https://fcm.googleapis.com/')) {
+      const body = JSON.parse(String(init?.body)) as { message: { token: string } };
+      fcmCalls.push({ token: body.message.token, body: body as unknown as Record<string, unknown> });
+      const r = fcmReply(body.message.token);
+      return Promise.resolve(new Response(r.body === undefined ? '{}' : JSON.stringify(r.body), { status: r.status }));
+    }
+    return apns.fetch(input, init);
+  };
+  return { apns, fcmCalls, mints: () => mints, fetch: fetchFn as typeof fetch };
+}
+
+async function clearFcmCache() {
+  await admin.from('push_sender_state').update({ fcm_access_token: null, fcm_token_expires_at: null, fcm_key_id: null }).eq('id', 1);
+}
+
+function ta(name: string, fn: () => Promise<void>) {
+  t(name, async () => {
+    try {
+      await fn();
+    } finally {
+      await clearFcmCache();
+    }
+  });
+}
+
+ta('android: a user with an iPhone and an Android phone gets one APNs and one FCM call', async () => {
+  const { ws, coach, client } = await makeClient();
+  const ios = await addDevice(client);
+  const android = await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch, fcm: FCM }), { job: 'send' });
+  assertEquals(res.status, 200);
+  assertEquals(m.apns.calls.filter((c) => c.token === ios).length, 1);
+  const mine = m.fcmCalls.filter((c) => c.token === android);
+  assertEquals(mine.length, 1);
+  const msg = (mine[0]!.body as { message: Record<string, unknown> }).message;
+  assertEquals(msg.data, { route: '/coach', type: 'message' });
+  assertEquals((msg.android as { notification: { channel_id: string } }).notification.channel_id, 'coach');
+  assertEquals((await outbox(client))[0]!.outcome, 'sent');
+  assert(!JSON.stringify(m.fcmCalls).includes('secret text'), 'never the message text');
+});
+
+ta('android: FCM down still sends to the iPhone, and the row is sent', async () => {
+  const { ws, coach, client } = await makeClient();
+  await addDevice(client);
+  await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth(() => ({ status: 503, body: { error: { status: 'UNAVAILABLE' } } }));
+  await call(handlerWith({ fetch: m.fetch, fcm: FCM }), { job: 'send' });
+  assertEquals((await outbox(client))[0]!.outcome, 'sent');
+});
+
+ta('android: with FCM unset, an Android-only user ends no_device and nothing reaches Google', async () => {
+  const { ws, coach, client } = await makeClient();
+  const android = await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch }), { job: 'send' });
+  assertEquals(res.status, 200);
+  assertEquals(m.fcmCalls.length, 0);
+  assertEquals(m.mints(), 0);
+  assertEquals((await outbox(client))[0]!.outcome, 'no_device');
+  assertEquals(await devices(client), [android], 'the device is kept');
+});
+
+ta('android: an invalid FCM secret retries the row and the run answers 502 (reported)', async () => {
+  const { ws, coach, client } = await makeClient();
+  await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch, fcm: { kind: 'invalid', reason: 'FCM_SERVICE_ACCOUNT_JSON is not JSON' } }), {
+    job: 'send',
+  });
+  assertEquals(res.status, 502);
+  const [row] = await outbox(client);
+  assertEquals(row!.sent_at, null);
+  assertEquals(row!.attempts, 1);
+  assertStringIncludes(row!.last_error ?? '', 'not JSON');
+  assertEquals(m.fcmCalls.length, 0);
+});
+
+ta('android: a failed token mint retries the row and the run answers 502', async () => {
+  const { ws, coach, client } = await makeClient();
+  await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth(undefined, 400);
+  const res = await call(handlerWith({ fetch: m.fetch, fcm: FCM }), { job: 'send' });
+  assertEquals(res.status, 502);
+  assertEquals(m.mints(), 1);
+  const [row] = await outbox(client);
+  assertEquals(row!.attempts, 1);
+  assertStringIncludes(row!.last_error ?? '', 'could not be minted');
+});
+
+ta('android: an unregistered FCM token is removed through finish_push_batch', async () => {
+  const { ws, coach, client } = await makeClient();
+  const ios = await addDevice(client);
+  const android = await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth((tok) =>
+    tok === android
+      ? { status: 404, body: { error: { status: 'NOT_FOUND', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'UNREGISTERED' }] } } }
+      : { status: 200 }
+  );
+  await call(handlerWith({ fetch: m.fetch, fcm: FCM }), { job: 'send' });
+  assertEquals(await devices(client), [ios]);
+  assertEquals((await outbox(client))[0]!.outcome, 'sent');
+});
+
+ta('android: APNs unset but FCM set: Android still gets its push (no 503)', async () => {
+  const { ws, coach, client } = await makeClient();
+  const android = await addAndroidDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch, apns: null, fcm: FCM }), { job: 'send' });
+  assertEquals(res.status, 200);
+  assertEquals(m.fcmCalls.filter((c) => c.token === android).length, 1);
+});
+
+ta('android: APNs unset (FCM set): an iPhone-only user retries, never no_device', async () => {
+  const { ws, coach, client } = await makeClient();
+  const ios = await addDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch, apns: null, fcm: FCM }), { job: 'send' });
+  assertEquals(res.status, 200);
+  assertEquals(m.apns.calls.length, 0);
+  const [row] = await outbox(client);
+  assertEquals(row!.sent_at, null);
+  assertEquals(row!.outcome, null);
+  assertEquals(row!.attempts, 1);
+  assertStringIncludes(row!.last_error ?? '', 'APNs secrets are not set');
+  assertEquals(await devices(client), [ios], 'the device is kept');
 });

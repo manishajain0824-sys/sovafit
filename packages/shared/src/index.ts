@@ -327,6 +327,7 @@ export {
   measurementsLabel,
   measurementsOf,
   setColumns,
+  measurementSwapHint,
   toggleMeasurement,
   trackingTypeOf,
 } from './workouts/measurements';
@@ -710,6 +711,19 @@ export {
   ProfileInput,
   characterCount,
 } from './profile/schema';
+export {
+  ADULT_AGE,
+  AdultDateOfBirth,
+  BIRTH_YEAR_MIN,
+  UNDER_18_MESSAGE,
+  ageOn,
+  birthDateFromParts,
+  birthDateParts,
+  checkBirthDate,
+  formatBirthDate,
+  isAdultOn,
+} from './profile/birth-date';
+export type { BirthDateParts, BirthDateResult } from './profile/birth-date';
 export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
@@ -1032,6 +1046,9 @@ export {
   isCustomMetricKind,
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
+  DAILY_TOTAL_KEYS,
+  formatMetricCompact,
+  isDailyTotalKey,
 } from './metrics/catalogue';
 export type {
   AnyMetricDefinition,

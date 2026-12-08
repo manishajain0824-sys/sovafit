@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MAX_CHOICE_OPTIONS, MAX_SETS, MAX_SUBSTITUTES, canAddRound, isCardio, supersetExerciseMark, type UnitsLike } from '@caltracker/shared';
 import type { WorkoutBlockDoc } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
@@ -19,7 +19,7 @@ import {
 } from './block-editor';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon } from './icons';
-import { MeasurementChips } from './measurements-menu';
+import { MeasurementChips, focusMeasurementChips } from './measurements-menu';
 import { SupersetAddSet } from './superset-add-set';
 import type { Link } from './superset-switch';
 import { useKeyboardOpen, useSheetKeyboardInset } from './use-keyboard-offset';
@@ -119,6 +119,7 @@ type EditorProps = {
  */
 export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets }: EditorProps) {
   const [moving, setMoving] = useState(false);
+  const chipsId = useId();
   // While typing in a box, the bottom bar steps aside so the rows keep the room above the keyboard.
   const keyboard = useKeyboardOpen();
   const { block, member } = card;
@@ -131,6 +132,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
     ...(!choice
       ? [{ label: 'Add substitute', disabled: first.substitutes.length >= MAX_SUBSTITUTES, onSelect: () => actions.onAddSubstitute(first.id) }]
       : []),
+    ...(!choice ? [{ label: 'Change metrics', onSelect: () => focusMeasurementChips(chipsId) }] : []),
     { label: member !== undefined ? 'Move superset to…' : 'Move to…', disabled: places.length < 2 && sectionTargets.length === 0, onSelect: () => setMoving(true) },
     {
       label: choice ? 'Delete pick-one group' : 'Delete exercise',
@@ -168,6 +170,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
         </div>
         {!choice ? (
           <MeasurementChips
+            id={chipsId}
             trackingType={first.trackingType}
             exerciseName={first.exerciseName}
             onToggle={(m) => actions.onToggleMeasurement(first.id, m)}

@@ -61,6 +61,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.messageOutbox.',
   'caltracker.pushCardSnoozedUntil.',
   'caltracker.pushCardDismissals.',
+  // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
+  'caltracker.dobCardDismissed.',
   'caltracker.conversation.',
   'caltracker.units.',
   'caltracker.distanceUnit.',
@@ -75,6 +77,11 @@ const KNOWN_NAMES = new Set([
   'caltracker.appearance',
   'caltracker.newStickers',
   'caltracker.stickerSet2',
+  // Android's theme at start (theme/android-start.ts): in SecureStore, which Sign out doesn't sweep. Phone-wide like
+  // the Appearance; the dark refresh answer is asked again for the next account (it applies from the next start).
+  'caltracker.android.appearance',
+  'caltracker.android.darkRefresh',
+  'caltracker.android.reopenSettings',
   // Notification identifiers, not storage keys.
   'caltracker.rest-end',
   'caltracker.reminder',
@@ -89,7 +96,9 @@ const KNOWN_WRITERS = new Set([
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
+  'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
+  'theme/android-start.ts', // caltracker.android.* in SecureStore (Android's theme at start)
   'lib/form-queue.ts',
   'lib/outbox.ts',
   'lib/progress-hub-api.ts',

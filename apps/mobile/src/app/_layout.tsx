@@ -11,6 +11,8 @@ import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
 import { useForegroundUpdateCheck } from '@/lib/ota-updates';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useFollowPhoneTheme } from '@/theme/android-follow-phone';
+import { START } from '@/theme/android-start';
 import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
 import { statusBarStyleFor } from '@/theme/status-bar';
@@ -78,7 +80,7 @@ function RootStack() {
   }
   const signedIn = session !== null;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
@@ -100,6 +102,8 @@ export default function RootLayout() {
   const [timedOut, setTimedOut] = useState(false);
   const appearanceApplied = useStoredAppearance();
   useForegroundUpdateCheck();
+  // Android, Match my phone: the phone's switch to Light or Dark restarts the app's code into it (see the hook).
+  useFollowPhoneTheme();
   // If loading fails or stalls, carry on with the system font (and the phone's theme) rather than hang on the splash.
   const ready = ((fontsLoaded || fontError !== null) && appearanceApplied) || timedOut;
 
@@ -118,9 +122,10 @@ export default function RootLayout() {
   return (
     <NavigationTheme>
     <SessionProvider>
-      {/* Android draws the light theme only (theme/dynamic-color.android.ts, theme/use-theme.ts), so its status bar icons stay dark even when the
-          phone is in Dark mode; "auto" made them white on the light screens (the Android emulator check, 1 Dec 2026). */}
-      <StatusBar style={Platform.OS === 'android' ? 'dark' : 'auto'} />
+      {/* Android draws the theme its code started in (theme/android-start.ts), which can differ from the phone's
+          setting, so its icons follow that theme; "auto" followed the phone (white icons on light screens, the Android
+          emulator check, 1 Dec 2026). iOS: each screen sets it (statusBarStyle), "auto" is ignored. */}
+      <StatusBar style={Platform.OS === 'android' ? statusBarStyleFor(START.scheme) : 'auto'} />
       <AnalyticsProvider>
         {/* A build below app_config.ios_min_build (Android: android_min_build) sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>

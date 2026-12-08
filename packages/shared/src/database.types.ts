@@ -4039,6 +4039,7 @@ export type Database = {
           avatar_path: string | null
           bio: string
           created_at: string | null
+          date_of_birth: string | null
           distance_unit: string | null
           first_name: string
           full_name: string
@@ -4052,6 +4053,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -4065,6 +4067,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -4436,18 +4439,27 @@ export type Database = {
           apns_jwt: string | null
           apns_jwt_issued_at: string | null
           apns_key_id: string | null
+          fcm_access_token: string | null
+          fcm_key_id: string | null
+          fcm_token_expires_at: string | null
           id: number
         }
         Insert: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Update: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Relationships: []
@@ -5618,6 +5630,13 @@ export type Database = {
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
+      birth_dates: {
+        Args: { p_people: string[] }
+        Returns: {
+          date_of_birth: string
+          person_id: string
+        }[]
+      }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
         Returns: Json
@@ -6096,6 +6115,8 @@ export type Database = {
       push_user_context: {
         Args: { p_user_ids: string[] }
         Returns: {
+          android_builds: number[]
+          android_tokens: string[]
           badge: number
           builds: number[]
           prefs: Json
@@ -6125,6 +6146,7 @@ export type Database = {
         Args: {
           p_app_build?: number
           p_app_version: string
+          p_platform?: string
           p_secret?: string
           p_token: string
         }

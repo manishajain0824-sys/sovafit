@@ -15,7 +15,7 @@ let counter = 5000;
 const makeId = () => ID(++counter);
 const T = '2026-11-10T10:00:00.000Z';
 
-function oneExercise(trackingType: 'weight_reps' | 'distance' = 'weight_reps', eachSide?: boolean) {
+function oneExercise(trackingType: 'weight_reps' | 'distance' | 'weight_distance' | 'cardio' = 'weight_reps', eachSide?: boolean) {
   const d = addStraightBlock(emptyWorkout(makeId, 'Legs'), { id: ID(1), name: 'Lunge', trackingType, ...(eachSide === undefined ? {} : { eachSide }) }, makeId);
   const block = d.blocks[0]!;
   return { doc: { ...d }, blockId: block.id, exId: block.exercises[0]!.id };
@@ -74,9 +74,16 @@ describe('builder ops', () => {
     expect(toggleExerciseMeasurement(onlyTime, blockId, exId, 'time')).toBe(onlyTime);
   });
 
-  it('never changes a distance exercise', () => {
-    const { doc, blockId, exId } = oneExercise('distance');
+  it('never changes a cardio exercise', () => {
+    const { doc, blockId, exId } = oneExercise('cardio');
     expect(toggleExerciseMeasurement(doc, blockId, exId, 'reps')).toBe(doc);
+  });
+
+  it('changes a distance exercise: Suitcase Carry with Time instead of Distance (head coach, 8 Dec 2026)', () => {
+    const { doc, blockId, exId } = oneExercise('weight_distance');
+    const next = toggleExerciseMeasurement(doc, blockId, exId, 'time');
+    expect(next.blocks[0]!.exercises[0]!.trackingType).toBe('weight_time');
+    expect(next.blocks[0]!.exercises[0]!.sets.every((s) => s.targetDistanceM === null)).toBe(true);
   });
 
   it('a swap takes the new exercise’s measurements and each side, and keeps the tempo', () => {
@@ -142,9 +149,14 @@ describe('workoutRowToDoc', () => {
     expect(WorkoutDoc.safeParse(doc).success).toBe(true);
   });
 
-  it('ignores an override on a distance exercise (distance keeps its kind)', () => {
+  it('reads an override on a distance exercise (since 20261208500000)', () => {
     const r = row({ tracking_type: 'time', exercises: { name: 'Run', tracking_type: 'distance' } });
-    expect(workoutRowToDoc(r).blocks[0]!.exercises[0]!.trackingType).toBe('distance');
+    expect(workoutRowToDoc(r).blocks[0]!.exercises[0]!.trackingType).toBe('time');
+  });
+
+  it('reads Suitcase Carry\'s library kind (weight and distance) when there is no override', () => {
+    const r = row({ tracking_type: null, exercises: { name: 'Suitcase Carry', tracking_type: 'distance', tracking_type_v2: 'weight_distance' } });
+    expect(workoutRowToDoc(r).blocks[0]!.exercises[0]!.trackingType).toBe('weight_distance');
   });
 
   it('falls back to the library kind (dropping time) on a row from before, or with none', () => {

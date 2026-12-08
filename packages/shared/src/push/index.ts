@@ -12,3 +12,4 @@ export type { PushText } from './text';
 export { localMinutes, localWallTimeToUtc } from './zoned';
 export { nextAllowedTime } from './quiet-hours';
 export { REMINDER_WINDOW_MINUTES, pushExpired, reminderDue } from './reminder';
+export { DEFAULT_PUSH_CHANNEL, PUSH_CHANNELS, pushChannelFor } from './channels';
