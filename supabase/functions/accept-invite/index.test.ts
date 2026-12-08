@@ -7,6 +7,13 @@ const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const PASSWORD = 'new-password-123';
 const DAY = 24 * 60 * 60 * 1000;
+const DOB = '1990-03-07';
+/** An ISO date `years` years before today (UTC). */
+const yearsAgo = (years: number) => {
+  const d = new Date();
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  return d.toISOString().slice(0, 10);
+};
 
 const admin: SupabaseClient = createClient(URL_, SERVICE, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -88,7 +95,7 @@ function call(body: unknown, method = 'POST') {
   );
 }
 const join = (token: string, extra: Record<string, unknown> = {}) =>
-  call({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', ...extra });
+  call({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', dateOfBirth: DOB, adult: true, ...extra });
 
 async function findUser(address: string) {
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
@@ -141,8 +148,8 @@ t('a new email: creates a confirmed account with the edited names, links the coa
   const user = await findUser(to);
   assert(user?.email_confirmed_at, 'the account is already confirmed: no confirmation email');
   assert(await canSignIn(to, PASSWORD), 'the chosen password signs in');
-  const { data: profile } = await admin.from('profiles').select('first_name, last_name').eq('id', user.id).single();
-  assertEquals(profile, { first_name: 'Samantha', last_name: 'Lee-Smith' });
+  const { data: profile } = await admin.from('profiles').select('first_name, last_name, date_of_birth').eq('id', user.id).single();
+  assertEquals(profile, { first_name: 'Samantha', last_name: 'Lee-Smith', date_of_birth: DOB });
   assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
   const { data: invite } = await admin.from('client_invites').select('accepted_by, first_name').eq('id', inviteId).single();
   assertEquals(invite, { accepted_by: user.id, first_name: 'Coach' }, "the invite keeps the coach's original name");
@@ -232,6 +239,23 @@ t('rejects a short password, a blank first name, bad JSON and other methods', as
   assertEquals(await findUser(to), undefined, 'nothing was created');
 });
 
+t('age gate: under 18 is refused with no account; a missing date or unticked box is an invalid request', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join M');
+  const to = email('young');
+  const { token, inviteId } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await join(token, { dateOfBirth: yearsAgo(17) })).json(), { ok: false, reason: 'under_18' });
+  assertEquals(await findUser(to), undefined, 'no account is created for someone under 18');
+  for (const extra of [{ dateOfBirth: undefined }, { dateOfBirth: '1990-02-31' }, { dateOfBirth: '07/03/1990' }, { adult: false }, { adult: undefined }]) {
+    const res = await join(token, extra);
+    assertEquals(res.status, 400, JSON.stringify(extra));
+    assertEquals(await res.json(), { ok: false, reason: 'invalid_request' });
+  }
+  const { data } = await admin.from('client_invites').select('accepted_at').eq('id', inviteId).single();
+  assertEquals(data?.accepted_at, null, 'the invite stays open');
+  // Exactly 18 today joins.
+  assertEquals(await (await join(token, { dateOfBirth: yearsAgo(18) })).json(), { ok: true, email: to });
+});
+
 /** A fresh service-role client whose Auth admin calls can be patched for one test. */
 function patchableAdmin() {
   return createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -255,7 +279,7 @@ t('a regular sign-up lands between our lookup and createUser: takes the unconfir
   const res = await createHandler({ supabaseAdmin: patched })(
     new Request('http://localhost/accept-invite', {
       method: 'POST',
-      body: JSON.stringify({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee' }),
+      body: JSON.stringify({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', dateOfBirth: DOB, adult: true }),
     }),
   );
   assertEquals(await res.json(), { ok: true, email: to });
@@ -290,7 +314,7 @@ t('a password Auth refuses comes back as weak_password, not a generic error', as
   const res = await createHandler({ supabaseAdmin: patched })(
     new Request('http://localhost/accept-invite', {
       method: 'POST',
-      body: JSON.stringify({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee' }),
+      body: JSON.stringify({ token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', dateOfBirth: DOB, adult: true }),
     }),
   );
   assertEquals(await res.json(), { ok: false, reason: 'weak_password' });

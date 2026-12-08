@@ -59,6 +59,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.messageOutbox.',
   'caltracker.pushCardSnoozedUntil.',
   'caltracker.pushCardDismissals.',
+  // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
+  'caltracker.dobCardDismissed.',
   'caltracker.conversation.',
   'caltracker.units.',
   'caltracker.distanceUnit.',
@@ -86,6 +88,7 @@ const KNOWN_WRITERS = new Set([
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
+  'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
   'lib/form-queue.ts',
   'lib/outbox.ts',

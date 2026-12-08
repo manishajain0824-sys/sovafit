@@ -696,6 +696,19 @@ export {
   ProfileInput,
   characterCount,
 } from './profile/schema';
+export {
+  ADULT_AGE,
+  AdultDateOfBirth,
+  BIRTH_YEAR_MIN,
+  UNDER_18_MESSAGE,
+  ageOn,
+  birthDateFromParts,
+  birthDateParts,
+  checkBirthDate,
+  formatBirthDate,
+  isAdultOn,
+} from './profile/birth-date';
+export type { BirthDateParts, BirthDateResult } from './profile/birth-date';
 export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';

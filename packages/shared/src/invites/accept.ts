@@ -22,6 +22,10 @@ export const AcceptInviteRequest = z.object({
     .refine((p) => passwordBytes(p) <= PASSWORD_MAX_LENGTH, 'Password is too long'),
   firstName: FirstName,
   lastName: LastName.default(''),
+  /** ISO date of birth (age gate, 8 Dec 2026). The Edge Function refuses anyone under 18 (`under_18`). */
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** The "I'm 18 or older" tick box: must be ticked. */
+  adult: z.literal(true),
 });
 export type AcceptInviteRequest = z.infer<typeof AcceptInviteRequest>;
 
@@ -38,6 +42,8 @@ export const ACCEPT_INVITE_REASONS = [
   'other_coach',
   /** Supabase Auth refused the password (its strength rules can be stricter than ours on hosted projects). */
   'weak_password',
+  /** The date of birth makes the person under 18: Sovafit is for adults 18 and over. */
+  'under_18',
   /** The body failed validation (the app validates first, so this means an outdated or tampered client). */
   'invalid_request',
 ] as const;
