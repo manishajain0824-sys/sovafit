@@ -868,6 +868,7 @@ export {
   dayStrip,
   foodDayLabel,
   formatMacro,
+  group as groupNumber,
   formatMealTime,
   hasAnyMacro,
   hasAnyTarget,

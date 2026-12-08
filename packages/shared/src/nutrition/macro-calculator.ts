@@ -48,8 +48,9 @@ export const SAFE_GAIN_PCT_PER_WEEK = 0.5;
 export const MIN_KCAL: Record<Sex, number> = { female: 1200, male: 1500 };
 
 export type MacroPreset = 'balanced' | 'low_fat' | 'low_carb' | 'high_protein' | 'custom';
+const BALANCED: MacroPercents = { protein: 30, carbs: 40, fat: 30 };
 export const MACRO_PRESETS: readonly { key: MacroPreset; label: string; percents: MacroPercents | null }[] = [
-  { key: 'balanced', label: 'Balanced', percents: { protein: 30, carbs: 40, fat: 30 } },
+  { key: 'balanced', label: 'Balanced', percents: BALANCED },
   { key: 'low_fat', label: 'Low fat', percents: { protein: 30, carbs: 50, fat: 20 } },
   { key: 'low_carb', label: 'Low carb', percents: { protein: 35, carbs: 25, fat: 40 } },
   { key: 'high_protein', label: 'High protein', percents: { protein: 40, carbs: 35, fat: 25 } },
@@ -106,8 +107,8 @@ export function goalRateOptions(): number[] {
 
 /** Daily kcal added (gain) or taken off (lose): rate lb/week × 3,500 / 7. */
 export function calorieAdjustment(direction: GoalDirection, rateLbPerWeek: number): number {
-  if (direction === 'maintain') return 0;
   const daily = Math.round((snapRate(rateLbPerWeek) * KCAL_PER_LB) / 7);
+  if (direction === 'maintain' || daily === 0) return 0;
   return direction === 'lose' ? -daily : daily;
 }
 
@@ -188,8 +189,8 @@ export function adjustPercent(p: MacroPercents, key: MacroGramKey, value: number
   const others = MACRO_GRAM_KEYS.filter((k) => k !== key);
   const [a, b] = others as [MacroGramKey, MacroGramKey];
   const weights = p[a] + p[b] > 0 ? { [a]: p[a], [b]: p[b] } : { [a]: 1, [b]: 1 };
-  const rest = apportion({ protein: 0, carbs: 0, fat: 0, ...weights } as MacroPercents, 100 - v);
-  return { ...rest, [key]: v } as MacroPercents;
+  const rest = apportion({ protein: 0, carbs: 0, fat: 0, ...weights }, 100 - v);
+  return { ...rest, [key]: v };
 }
 
 /** Edit as %: the calories stay, the grams follow the new split. */
@@ -207,7 +208,7 @@ export function setMacroGrams(goal: NutritionGoal, key: MacroGramKey, value: num
 /** Edit calories: the split stays, the grams follow. */
 export function setGoalCalories(goal: NutritionGoal, calories: number): NutritionGoal {
   const kcal = Math.max(0, Math.round(Number.isFinite(calories) ? calories : 0));
-  const p = kcalFromGrams(goal) > 0 ? percentsFromGrams(goal) : (MACRO_PRESETS[0]!.percents as MacroPercents);
+  const p = kcalFromGrams(goal) > 0 ? percentsFromGrams(goal) : BALANCED;
   return { calories: kcal, ...gramsFromPercents(kcal, p) };
 }
 
@@ -253,8 +254,10 @@ export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
   let lean: number | null = null;
   let bmr: number;
   if (method === 'katch_mcardle') {
-    lean = input.bodyFatPct !== null ? leanMassKg(input.weightKg, input.bodyFatPct) : (lbmTyped as number);
-    bmr = Math.round(katchMcArdle(lean));
+    const l = input.bodyFatPct !== null ? leanMassKg(input.weightKg, input.bodyFatPct) : lbmTyped;
+    if (l === null) return null;
+    lean = l;
+    bmr = Math.round(katchMcArdle(l));
   } else {
     if (mifflin === null) return null;
     bmr = mifflin;
@@ -263,7 +266,7 @@ export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
   const adjustment = calorieAdjustment(input.direction, input.rateLbPerWeek);
   const calories = roundCalories(t + adjustment);
   const preset = MACRO_PRESETS.find((p) => p.key === input.preset);
-  const percents = preset?.percents ?? input.customPercents ?? (MACRO_PRESETS[0]!.percents as MacroPercents);
+  const percents = preset?.percents ?? input.customPercents ?? BALANCED;
   return {
     method,
     leanMassKg: lean === null ? null : Math.round(lean * 10) / 10,

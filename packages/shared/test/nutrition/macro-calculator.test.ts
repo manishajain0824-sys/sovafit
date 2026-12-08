@@ -227,7 +227,7 @@ describe('linked editing', () => {
 
 describe('calculateMacros', () => {
   it('Client A (mockup): Katch-McArdle, moderate, lose 1 lb a week', () => {
-    const r = calculateMacros(clientA);
+    const r = calculateMacros(clientA)!;
     expect(r.method).toBe('katch_mcardle');
     expect(r.leanMassKg).toBeCloseTo(51.8, 1);
     expect(r.bmr).toBe(1488);
@@ -242,7 +242,7 @@ describe('calculateMacros', () => {
   });
 
   it('Mifflin-St Jeor without body fat', () => {
-    const r = calculateMacros({ ...clientA, bodyFatPct: null });
+    const r = calculateMacros({ ...clientA, bodyFatPct: null })!;
     expect(r.method).toBe('mifflin_st_jeor');
     expect(r.leanMassKg).toBeNull();
     expect(r.bmr).toBe(1443);
@@ -250,13 +250,13 @@ describe('calculateMacros', () => {
   });
 
   it('Katch-McArdle from a typed lean mass even without body fat', () => {
-    const r = calculateMacros({ ...clientA, bodyFatPct: null, leanMassKg: 60 });
+    const r = calculateMacros({ ...clientA, bodyFatPct: null, leanMassKg: 60 })!;
     expect(r.method).toBe('katch_mcardle');
     expect(r.bmr).toBe(1666);
   });
 
   it('Mifflin can be missing for comparison when height or age is unknown', () => {
-    const r = calculateMacros({ ...clientA, heightCm: null });
+    const r = calculateMacros({ ...clientA, heightCm: null })!;
     expect(r.method).toBe('katch_mcardle');
     expect(r.bmrMifflin).toBeNull();
   });
@@ -267,21 +267,21 @@ describe('calculateMacros', () => {
   });
 
   it('warns (but still gives a number) when the goal goes below the minimum', () => {
-    const r = calculateMacros({ ...clientA, activity: 'sedentary', rateLbPerWeek: 2 });
+    const r = calculateMacros({ ...clientA, activity: 'sedentary', rateLbPerWeek: 2 })!;
     expect(r).not.toBeNull();
-    expect(r!.calories).toBeLessThan(r!.minimum);
-    expect(r!.warnings.map((w) => w.code)).toContain('below_minimum');
+    expect(r.calories).toBeLessThan(r.minimum);
+    expect(r.warnings.map((w) => w.code)).toContain('below_minimum');
   });
 
   it('Custom keeps the given percents', () => {
-    const r = calculateMacros({ ...clientA, preset: 'custom', customPercents: { protein: 35, carbs: 35, fat: 30 } });
-    expect(r!.percents).toEqual({ protein: 35, carbs: 35, fat: 30 });
+    const r = calculateMacros({ ...clientA, preset: 'custom', customPercents: { protein: 35, carbs: 35, fat: 30 } })!;
+    expect(r.percents).toEqual({ protein: 35, carbs: 35, fat: 30 });
   });
 
   it('a gain adds calories', () => {
-    const r = calculateMacros({ ...clientA, direction: 'gain', rateLbPerWeek: 0.5 });
-    expect(r!.adjustment).toBe(250);
-    expect(r!.calories).toBe(roundCalories(2306 + 250));
+    const r = calculateMacros({ ...clientA, direction: 'gain', rateLbPerWeek: 0.5 })!;
+    expect(r.adjustment).toBe(250);
+    expect(r.calories).toBe(roundCalories(2306 + 250));
   });
 });
 
