@@ -30,8 +30,8 @@ select throws_ok(format($$update public.workout_exercises set tempo = '3-1-x-0' 
   '23514', null, 'a tempo is stored normalised (capital X)');
 select lives_ok(format($$update public.workout_exercises set tempo = '3-1-X-0' where id = %L$$, :'we'),
   'a normalised tempo is fine');
-select throws_ok(format($$update public.workout_exercises set tracking_type = 'distance' where id = %L$$, :'we'),
-  '23514', null, 'distance is never a picked measurement');
+select throws_ok(format($$update public.workout_exercises set tracking_type = 'cardio' where id = %L$$, :'we'),
+  '23514', null, 'a cardio type is never a picked measurement (distance is, since 20261208400000)');
 select throws_ok(format($$update public.exercises set tracking_type = 'weight_reps_time' where id = %L$$, :'custom'),
   '23514', null, 'a library exercise keeps one of the five library kinds');
 
@@ -66,8 +66,8 @@ select is(public.save_workout(:'ws', pg_temp.doc(
 select results_eq(format($$select tracking_type::text, each_side, tempo from public.workout_exercises where id = %L$$, :'e1'),
   $$values ('weight_reps_time'::text, true, '3-1-1-0'::text)$$, 'they read back');
 select is((select target_duration_s from public.workout_sets where workout_exercise_id = :'e1'), 30, 'the time target is kept');
-select is((select tracking_type::text from public.workout_exercises where id = :'e2'), null,
-  'a distance exercise keeps its kind whatever the doc says');
+select is((select tracking_type::text from public.workout_exercises where id = :'e2'), 'time',
+  'a distance exercise takes the picked measurements too (20261208400000)');
 
 -- The pick equals the library kind: stored as null (it follows the library).
 select public.save_workout(:'ws', pg_temp.doc(
