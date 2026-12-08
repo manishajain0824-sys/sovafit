@@ -153,9 +153,15 @@ export function sleepNightSamples(samples: readonly SleepSample[], timeZone?: st
   return [...nights].map(([date, n]) => ({ uuid: `daily:sleep_hours:${date}`, quantity: tidy(n.ms / HOUR_MS), startDate: n.at }));
 }
 
-/** Where a daily metric's read starts: a year back the first time, later the last few days, from midnight on the phone. */
+/**
+ * Where a daily metric's read starts, from midnight on the phone: a year back the first time; later the earlier of the
+ * last read and the last few days (so days missed while the app was closed are filled in), never more than a year back.
+ */
 export function dailyWindowStart(anchor: string | undefined, now: Date): Date {
-  const from = anchor ? new Date(now.getTime() - DAILY_REREAD_DAYS * 86_400_000) : firstSyncStart(now);
+  const first = firstSyncStart(now).getTime();
+  const recent = now.getTime() - DAILY_REREAD_DAYS * 86_400_000;
+  const last = anchor ? Date.parse(anchor) : NaN;
+  const from = anchor === undefined ? first : Math.max(first, Math.min(recent, Number.isNaN(last) ? recent : last));
   const d = new Date(from);
   d.setHours(0, 0, 0, 0);
   return d;

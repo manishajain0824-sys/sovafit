@@ -363,7 +363,16 @@ describe('daily Apple Health readings', () => {
   it('reads a year back the first time and a few days later', () => {
     const first = dailyWindowStart(undefined, NOW);
     expect(NOW.getTime() - first.getTime()).toBeGreaterThanOrEqual(365 * 86_400_000);
+    expect(NOW.getTime() - dailyWindowStart(new Date(NOW.getTime() - 3600_000).toISOString(), NOW).getTime()).toBeLessThanOrEqual(4 * 86_400_000);
     expect(NOW.getTime() - dailyWindowStart('x', NOW).getTime()).toBeLessThanOrEqual(4 * 86_400_000);
+  });
+
+  it('goes back to the last read after a long gap, but never more than a year', () => {
+    const tenDays = dailyWindowStart(new Date(NOW.getTime() - 10 * 86_400_000).toISOString(), NOW);
+    expect(NOW.getTime() - tenDays.getTime()).toBeGreaterThanOrEqual(10 * 86_400_000);
+    expect(NOW.getTime() - tenDays.getTime()).toBeLessThanOrEqual(11 * 86_400_000);
+    const old = dailyWindowStart(new Date(NOW.getTime() - 800 * 86_400_000).toISOString(), NOW);
+    expect(old.getTime()).toBe(dailyWindowStart(undefined, NOW).getTime());
   });
 
   it('keeps Apple-only readings out of the manual choices and has daily types for the new metrics', () => {
