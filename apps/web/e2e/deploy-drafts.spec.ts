@@ -37,6 +37,12 @@ test('a save refused after a deploy reloads the builder and keeps the unsaved wo
   await pickExercise(page, '+ Exercise', 'Barbell Squat');
   await setRow(page, 'Barbell Squat', 'set 1').getByLabel('Reps', { exact: true }).fill('8');
 
+  // The browser's copy (localStorage, written a moment after the last edit) is there before the deploy, as when the coach
+  // pauses before saving. It is keyed by this load's workout id, which the reloaded page's save keeps.
+  await expect
+    .poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('sovafit:workout-draft:')).length))
+    .toBe(1);
+
   // The deploy happens now: the next two saves are refused.
   const refused = await failActions(page, /\/workouts\/new$/, 2);
   // No "Leave page?" prompt: the page reloads by itself (Playwright would otherwise dismiss it, and the reload stop).
@@ -66,8 +72,14 @@ test('a save refused after a deploy reloads the builder and keeps the unsaved wo
   // Now it goes through, and nothing is kept any more.
   await page.getByRole('button', { name: 'Save workout' }).click();
   await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
-  await expect(page.getByText('Saved')).toBeVisible();
-  const kept = await page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('caltracker:page-draft:')));
+  await expect(page.getByText('✓ Saved', { exact: true })).toBeVisible();
+  // The copy kept in localStorage before the reload (under the first load's id, which the save kept) is gone too.
+  await expect(page.getByTestId('local-draft-offer')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Restore unsaved changes' })).toHaveCount(0);
+  const kept = await page.evaluate(() => [
+    ...Object.keys(sessionStorage).filter((k) => k.startsWith('caltracker:page-draft:')),
+    ...Object.keys(localStorage).filter((k) => k.startsWith('sovafit:workout-draft:')),
+  ]);
   expect(kept).toEqual([]);
 });
 
