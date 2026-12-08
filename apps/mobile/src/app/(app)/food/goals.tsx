@@ -47,8 +47,10 @@ export default function GoalsScreen() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  // What is being typed in a box, so "1" on the way to "120" isn't reformatted under the finger.
-  const [typing, setTyping] = useState<{ key: string; text: string } | null>(null);
+  // What is being typed in a box, so "1" on the way to "120" isn't reformatted under the finger. `from` is the goal
+  // when typing in that box began: each keystroke is applied to it, not to the last keystroke's rounded result, or
+  // the small numbers on the way ("2", "20" kcal) would wreck the macro split.
+  const [typing, setTyping] = useState<{ key: string; text: string; from: NutritionGoal } | null>(null);
 
   useEffect(() => {
     if (!me || !workspaceId) return;
@@ -86,15 +88,17 @@ export default function GoalsScreen() {
       });
   }
 
-  const box = (key: string, value: number, onChange: (n: number) => void, label: string, unit: string, testID: string) => (
+  const box = (key: string, value: number, onChange: (from: NutritionGoal, n: number) => void, label: string, unit: string, testID: string) => (
     <View style={[styles.input, styles.unitBox]}>
       <FoodInput
         testID={testID}
         accessibilityLabel={label}
         value={typing?.key === key ? typing.text : String(value)}
         onChangeText={(t) => {
-          setTyping({ key, text: t });
-          onChange(digits(t));
+          if (!goal) return;
+          const from = typing?.key === key ? typing.from : goal;
+          setTyping({ key, text: t, from });
+          onChange(from, digits(t));
           if (problems.length > 0) setProblems([]);
         }}
         onBlur={() => setTyping(null)}
@@ -120,6 +124,12 @@ export default function GoalsScreen() {
       footer={
         goal ? (
           <View style={styles.footer}>
+            {/* Next to Save, so a refused save is seen (below the note it was off screen on every iPhone). */}
+            {problems.map((p) => (
+              <ErrorText key={p} testID="goals-problem" code="goal_save_failed">
+                {p}
+              </ErrorText>
+            ))}
             <Pressable
               onPress={save}
               disabled={busy || !changed}
@@ -147,7 +157,7 @@ export default function GoalsScreen() {
         <>
           <View style={styles.field}>
             <Text style={font(700, 15)}>Daily calories</Text>
-            {box('calories', goal.calories, (n) => setGoal(setGoalCalories(goal, n)), 'Daily calories in kcal', 'kcal', 'goals-calories')}
+            {box('calories', goal.calories, (from, n) => setGoal(setGoalCalories(from, n)), 'Daily calories in kcal', 'kcal', 'goals-calories')}
             {loaded?.coach?.calories != null ? <Text style={[font(700, 13), foodText.muted]}>Coach set {groupNumber(loaded.coach.calories)} kcal</Text> : null}
             {loaded?.floor != null ? (
               <Text style={[font(700, 13), foodText.muted]} testID="goals-floor">
@@ -180,8 +190,8 @@ export default function GoalsScreen() {
               </View>
               <View style={styles.macroBox}>
                 {mode === 'percent'
-                  ? box(`${k}-pct`, percents[k], (n) => setGoal(setMacroPercent(goal, k, n)), `${NAMES[k]} percent`, '%', `goals-${k}-pct`)
-                  : box(`${k}-g`, goal[k], (n) => setGoal(setMacroGrams(goal, k, n)), `${NAMES[k]} grams`, 'g', `goals-${k}-g`)}
+                  ? box(`${k}-pct`, percents[k], (from, n) => setGoal(setMacroPercent(from, k, n)), `${NAMES[k]} percent`, '%', `goals-${k}-pct`)
+                  : box(`${k}-g`, goal[k], (from, n) => setGoal(setMacroGrams(from, k, n)), `${NAMES[k]} grams`, 'g', `goals-${k}-g`)}
               </View>
               <Text style={[font(700, 14), foodText.muted, styles.other]}>{mode === 'percent' ? `${goal[k]} g` : `${percents[k]}%`}</Text>
             </View>
@@ -203,11 +213,6 @@ export default function GoalsScreen() {
               style={[font(500, 16), styles.input, styles.note]}
             />
           </View>
-          {problems.map((p) => (
-            <ErrorText key={p} testID="goals-problem" code="goal_save_failed">
-              {p}
-            </ErrorText>
-          ))}
         </>
       ) : null}
     </Screen>
@@ -229,7 +234,7 @@ const styles = StyleSheet.create({
   macroName: { flex: 1, gap: 2 },
   macroBox: { width: 120 },
   other: { width: 56, textAlign: 'right' },
-  footer: { paddingTop: 8 },
+  footer: { paddingTop: 8, gap: 8 },
   save: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },
 });
