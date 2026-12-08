@@ -575,16 +575,18 @@ describe('finish and summary', () => {
     log = completeSet(log, block.exercises[0].sets[0].id, NOW);
     const names: Record<string, string> = { [lat.exerciseId]: 'Cable Tricep Pushdown' };
     expect(planChanges(log, (id) => names[id] ?? null)).toEqual([
-      '⇄ Did Machine Assisted Pull Up instead of Cable Tricep Pushdown',
-      'Finisher: picked Medicine Ball Slam',
+      { kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'Cable Tricep Pushdown' },
+      { kind: 'picked', name: 'Medicine Ball Slam', detail: 'Finisher' },
     ]);
+    // A swap whose planned exercise can't be named still says what was done.
+    expect(planChanges(log, () => null)[0]).toEqual({ kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'the planned exercise' });
     expect(planChanges(mockLog(), () => null)).toEqual([]);
   });
 
   it('lists an exercise added for this session only', () => {
     const log = mockLog();
     const added = addLogExercise(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, uuid, NOW, log.blocks[0].id);
-    expect(planChanges(added, () => null)).toEqual(['+ Added Cable Fly']);
+    expect(planChanges(added, () => null)).toEqual([{ kind: 'added', name: 'Cable Fly' }]);
     // An unplanned workout has nothing "added": every exercise is the client's own.
     const own = addLogExercise(emptyLog('Quick', uuid, NOW), { id: uuid(), name: 'Row', trackingType: 'weight_reps' }, uuid, NOW);
     expect(planChanges(own, () => null)).toEqual([]);
@@ -646,7 +648,7 @@ describe('coach-added substitutes', () => {
     expect(ex().exerciseName).toBe('Machine Assisted Pull Up');
     expect(substituteOf(ex())).toEqual({ otherNames: 'Dumbbell Bench Press', doingInsteadOf: 'Dumbbell Bench Press', locked: false });
     log = completeSet(log, ex().sets[0].id, NOW);
-    expect(planChanges(log, () => null)).toEqual(['⇄ Did Machine Assisted Pull Up instead of Dumbbell Bench Press']);
+    expect(planChanges(log, () => null)).toEqual([{ kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'Dumbbell Bench Press' }]);
     expect(LogSchema.safeParse(log).success).toBe(true);
   });
 });
