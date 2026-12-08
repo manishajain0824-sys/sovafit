@@ -1236,3 +1236,5 @@ export {
   workoutsCaption,
 } from './community/profile-card';
 export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';
+export { METRIC_MEANING, TYPICAL_NEEDS_DOB, TYPICAL_RANGE_KEYS, hasTypicalRange, metricMeaning, metricTrendLine, typicalRange, typicalRangeLines } from './metrics/meaning';
+export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meaning';
