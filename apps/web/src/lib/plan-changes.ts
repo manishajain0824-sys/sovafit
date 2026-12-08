@@ -19,6 +19,14 @@ export type PlanChangeLogRow = {
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
+/**
+ * How many exercises the log did: those with a done set, added and swapped ones included (the Last workout card's
+ * "N exercises"; coach report 2026-12-08: it counted the plan's 3 when the client logged many more).
+ */
+export function loggedExerciseCount(log: PlanChangeLogRow): number {
+  return log.log_blocks.reduce((n, b) => n + b.log_exercises.filter((e) => e.log_sets.some((s) => s.completed_at !== null)).length, 0);
+}
+
 /** The one-line summary of how the log differed from `plan` ("Push-up instead of Bench Press · +1 exercise"), or null. */
 export function changesFromPlan(plan: Pick<PlanShape, 'blocks'>, log: PlanChangeLogRow): string | null {
   const blocks = [...log.log_blocks].sort(byPosition).map((b) => ({

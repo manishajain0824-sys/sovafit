@@ -20,7 +20,7 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
 import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
-import { changesFromPlan, type PlanChangeLogRow } from '@/lib/plan-changes';
+import { changesFromPlan, loggedExerciseCount, type PlanChangeLogRow } from '@/lib/plan-changes';
 import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
 import { applyPlannedSwaps, loadPlannedNames, swapText } from '@/lib/workout-swaps';
 
@@ -245,7 +245,7 @@ export async function loadTraining(
           date: w.scheduled_on,
           programName: w.program_assignments?.program_name ?? null,
           logId: log?.id ?? null,
-          ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at) } : {}),
+          ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at), loggedExercises: loggedExerciseCount(log) } : {}),
           loggedByCoach: log ? isLoggedByCoach({ loggedBy: log.logged_by, clientId }) : false,
           ...(changes ? { changes } : {}),
           ...(!log && w.live_logs.length > 0 ? { inProgress: true } : {}),

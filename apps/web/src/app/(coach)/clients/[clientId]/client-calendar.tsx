@@ -47,6 +47,8 @@ export type CalendarEntry = CalendarItem & {
   /** A done one's finish time and length (from its log), for the Last workout card. */
   finishedAt?: string;
   durationS?: number;
+  /** A done one's exercises with a done set (added and swapped included), for the Last workout card. */
+  loggedExercises?: number;
 };
 export type AssignmentSummary = {
   id: string;
