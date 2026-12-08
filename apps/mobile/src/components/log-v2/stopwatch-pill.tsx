@@ -51,7 +51,8 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
         accessibilityLabel={`Stopwatch ${label}`}
         accessibilityHint={running ? 'Pauses the stopwatch' : 'Starts the stopwatch'}
         accessibilityState={{ selected: running }}
-        hitSlop={4}
+        // Never reaching over ↺: the pill body only starts and pauses.
+        hitSlop={{ top: 4, bottom: 4, left: 4, right: 0 }}
         style={({ pressed }) => [styles.toggle, pressed && { opacity: pressedOpacity }]}
       >
         <Glyph d={running ? PAUSE : PLAY} color={tint} fill={!running} />
@@ -65,7 +66,9 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
           onPress={onReset}
           accessibilityRole="button"
           accessibilityLabel="Reset stopwatch"
-          hitSlop={6}
+          // Its own full tap target: 44 wide (it takes the pill's right padding), 40 tall + 4 above and below; none
+          // reaches over the time, so the pill body never resets.
+          hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
           style={({ pressed }) => [styles.reset, pressed && { opacity: pressedOpacity }]}
         >
           <Glyph d={RESET} color={palette.text2} />
@@ -82,5 +85,5 @@ const styles = StyleSheet.create({
   // Tabular digits so the pill doesn't jiggle every second.
   time: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'], minWidth: 34 },
   timeRunning: { color: palette.copperText },
-  reset: { paddingLeft: 6, minHeight: tapTarget.min - 4, justifyContent: 'center' },
+  reset: { width: tapTarget.min, marginRight: -10, minHeight: tapTarget.min - 4, alignItems: 'center', justifyContent: 'center' },
 });

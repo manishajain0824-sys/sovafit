@@ -122,29 +122,34 @@ function BigFace({
           <ExerciseDot index={number - 1} accessible={false} sized={{ dot: 20, numeral: 11 }} />
         </View>
       </View>
-      <Pressable onPress={live ? onHowTo : undefined} style={styles.flex} accessible={false}>
-        <Text testID={live ? 'strip-current-tag' : undefined} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag]}>
-          {tag}
-        </Text>
-        <FitName
-          testID={live ? 'strip-current-name' : undefined}
-          name={name}
-          fontSize={sizes.name}
-          lineHeight={sizes.nameLine}
-          lines={sizes.nameLines}
-          maxFontSizeMultiplier={MAX_FONT_SCALE}
-          style={[text('body'), styles.name]}
-        />
-      </Pressable>
-      {onMore ? (
-        // The card is narrow: Swap sits under the ••• so the name keeps its width (coach, 8 Dec).
-        <View style={styles.actions}>
-          <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
-          {onSwap ? <SwapButton stacked testID={live ? 'strip-swap' : 'strip-swap-ghost'} onPress={live ? onSwap : () => undefined} /> : null}
+      <View style={[styles.flex, { paddingRight: onMore ? 0 : space[2] }]}>
+        {/* The tag shares its line with ⇄ and ••• side by side (design review, 8 Dec), so the name below keeps the
+            card's full width and never breaks inside a word. */}
+        <View style={styles.tagRow}>
+          <Pressable onPress={live ? onHowTo : undefined} style={styles.flex} accessible={false}>
+            <Text testID={live ? 'strip-current-tag' : undefined} numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag]}>
+              {tag}
+            </Text>
+          </Pressable>
+          {onMore ? (
+            <>
+              {onSwap ? <SwapButton testID={live ? 'strip-swap' : 'strip-swap-ghost'} onPress={live ? onSwap : () => undefined} /> : null}
+              <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
+            </>
+          ) : null}
         </View>
-      ) : (
-        <View style={{ width: space[2] }} />
-      )}
+        <Pressable onPress={live ? onHowTo : undefined} accessible={false} style={{ paddingRight: sizes.pad }}>
+          <FitName
+            testID={live ? 'strip-current-name' : undefined}
+            name={name}
+            fontSize={sizes.name}
+            lineHeight={sizes.nameLine}
+            lines={sizes.nameLines}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={[text('body'), styles.name]}
+          />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -360,7 +365,7 @@ export function ExerciseStrip({
 }
 
 const styles = StyleSheet.create({
-  actions: { alignItems: 'center' },
+  tagRow: { flexDirection: 'row', alignItems: 'center', marginTop: -6, marginBottom: -6 },
   flex: { flex: 1 },
   abs: { position: 'absolute' },
   fillAbs: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
