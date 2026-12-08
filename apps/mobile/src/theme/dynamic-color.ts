@@ -2,9 +2,9 @@ import type { ColorValue } from 'react-native';
 import type { Pin } from './pin-colors';
 
 /**
- * One colour for both themes. This default (Android, tests) gives the light value; iOS uses dynamic-color.ios.ts,
- * where the system resolves the right one as the theme changes, even inside StyleSheets made at load time.
- * The light- and dark-theme refresh values are iOS only (a plain string can't be changed in place), so it is ignored here.
+ * One colour for both themes. This default (unit tests) gives the light value; iOS uses dynamic-color.ios.ts,
+ * where the system resolves the right one as the theme changes, even inside StyleSheets made at load time, and
+ * Android uses dynamic-color.android.ts (the refreshed light value while the refresh is rolled out to everyone).
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- same signature as the iOS file; only light is used here
 export function dynamicColor(light: string, _dark: string, _refreshLight?: string, _refreshDark?: string): ColorValue {

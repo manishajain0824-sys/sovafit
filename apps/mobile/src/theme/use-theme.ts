@@ -1,6 +1,6 @@
 import { colors, type ColorToken, type ThemeName, type TypeRole } from '@caltracker/design-tokens';
 import { useMemo } from 'react';
-import { useColorScheme, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, useColorScheme, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { DARK_CARET, darkLiftStyle, REFRESH_DARK, useDarkRefreshOn } from './dark-refresh';
 import { BIG_LABEL_SIZE, liftStyle, REFRESH_LIGHT, useLightRefreshOn, type LiftKind } from './light-refresh';
 import { deviceFor, radius, space, type Device } from './theme';
@@ -42,11 +42,21 @@ const BIG_LABEL: TextStyle = { fontSize: BIG_LABEL_SIZE };
 const SHEET_TITLE: TextStyle = { fontSize: 24, marginRight: space[2] };
 const HAIRLINE: ViewStyle = { borderWidth: 1 };
 
+/**
+ * The theme on screen for a phone scheme. Android is always Light until a real Android dark mode ships: its StyleSheet
+ * colours are light-only strings (dynamic-color.android.ts), so following a Dark phone here would mix dark inline
+ * colours with light StyleSheets.
+ */
+export function schemeFor(phone: string | null | undefined, os: string): ThemeName {
+  if (os === 'android') return 'light';
+  return phone === 'dark' ? 'dark' : 'light';
+}
+
 /** The current theme (Appearance setting or the phone's). `device` is 'tablet' at 600 pt wide and up. */
 export function useTheme(): Theme {
   const { width } = useWindowDimensions();
   const device = deviceFor(width);
-  const scheme: ThemeName = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const scheme = schemeFor(useColorScheme(), Platform.OS);
   const refresh = useLightRefreshOn() && scheme === 'light';
   const darkRefresh = useDarkRefreshOn() && scheme === 'dark';
   const restyled = refresh || darkRefresh;
