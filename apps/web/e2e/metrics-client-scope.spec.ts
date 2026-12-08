@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { deleteCoach, freshClient, newCoachWithClient, signInAs } from './assign-helpers';
+import { APPLE_HEALTH_ONLY_KEYS } from '@caltracker/shared';
 import { serviceClient } from './helpers';
 
 // Metrics for one client or for all (spec 2026-12-02-client-metrics): the coach adds a metric for this client only
@@ -284,7 +285,8 @@ test('editing the default: a this-client-only add shows under Only for Maya with
     const saved = await admin.from('metric_layouts').select('tile_order, hidden').eq('workspace_id', s.workspaceId).is('client_id', null).single();
     const id = (await admin.from('custom_metrics').select('id').eq('workspace_id', s.workspaceId).single()).data?.id;
     expect(saved.data?.tile_order).toContain(`custom:${id}`);
-    expect(saved.data?.hidden).toEqual(['waist_cm']);
+    // The Apple Health readings are listed but stay off until the coach switches them on.
+    expect(saved.data?.hidden).toEqual(['waist_cm', ...APPLE_HEALTH_ONLY_KEYS]);
   } finally {
     await teardown(s);
   }

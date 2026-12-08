@@ -1,4 +1,4 @@
-import { METRIC_CATALOGUE, METRIC_KEYS, customMetricDefinition } from './catalogue';
+import { METRIC_CATALOGUE, METRIC_KEYS, MANUAL_METRIC_KEYS, customMetricDefinition, isAppleHealthOnlyKey } from './catalogue';
 import type { AnyMetricDefinition, CustomMetricRecord } from './catalogue';
 
 /**
@@ -46,7 +46,8 @@ export function resolveMetricLayout(
   }
   for (const [key, def] of all) {
     if (listed.has(key)) continue;
-    tiles.push({ def, shown: (!def.custom || !!def.clientId) && !hidden.has(key) });
+    // Apple Health readings stay off the coach's tiles until a layout lists them (they need the client's import).
+    tiles.push({ def, shown: (!def.custom || !!def.clientId) && !isAppleHealthOnlyKey(key) && !hidden.has(key) });
   }
   return { tiles, source };
 }
@@ -103,7 +104,7 @@ export function metricLayoutShowingForAll(
   unhide: boolean,
   which: 'default' | 'client',
 ): MetricLayout | null {
-  const base = layout ?? (which === 'default' ? { order: [...METRIC_KEYS], hidden: [] } : null);
+  const base = layout ?? (which === 'default' ? { order: [...MANUAL_METRIC_KEYS], hidden: [] } : null);
   if (!base) return null;
   const hidden = base.hidden.includes(key);
   if (hidden && !unhide) return layout ?? base;

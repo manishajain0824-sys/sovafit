@@ -2,7 +2,7 @@
 // is guarded, so a phone or iPad without HealthKit, Android, or a build without the native part simply reports
 // "not available" instead of crashing.
 import { Platform } from 'react-native';
-import { HEALTH_TYPES, healthQueryOptions, type AppleHealthMetric, type HealthRead } from './apple-health-logic';
+import { HEALTH_TYPES, dailySamples, dailyWindowStart, healthQueryOptions, sleepNightSamples, type AppleHealthMetric, type HealthRead } from './apple-health-logic';
 import { reportError } from './error-reporting';
 
 type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
@@ -55,12 +55,46 @@ export async function readAppleHealth(metric: AppleHealthMetric, anchor: string 
   const hk = healthKit();
   if (!hk) throw new Error('Apple Health is not available.');
   const type = HEALTH_TYPES[metric];
+  if (type.daily) return readDaily(hk, metric, anchor, now);
   // The units HEALTH_TYPES names: kg, %, ml/(kg*min), count/min, cm. A year back on the first read only.
-  const res = await hk.queryQuantitySamplesWithAnchor(type.id, { ...healthQueryOptions(anchor, now), unit: type.unit });
+  const res = await hk.queryQuantitySamplesWithAnchor(type.id as Exclude<typeof type.id, 'HKCategoryTypeIdentifierSleepAnalysis'>, { ...healthQueryOptions(anchor, now), unit: type.unit });
   return {
     metric,
     samples: res.samples.map((s) => ({ uuid: s.uuid, quantity: s.quantity, startDate: s.startDate })),
     deleted: res.deletedSamples.map((d) => d.uuid),
     newAnchor: res.newAnchor,
   };
+}
+
+/**
+ * A daily metric: one reading per day. Steps use HealthKit's own daily total (it already counts watch and phone once);
+ * the others a daily average; sleep adds up the asleep stages of each night. The marker is only the time of this read:
+ * later reads go back a few days, because today's total and last night are still changing.
+ */
+async function readDaily(hk: HealthKitModule, metric: AppleHealthMetric, anchor: string | undefined, now: Date): Promise<HealthRead> {
+  const type = HEALTH_TYPES[metric];
+  const start = dailyWindowStart(anchor, now);
+  let samples;
+  if (type.daily === 'sleep') {
+    const res = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', {
+      limit: 0,
+      ascending: true,
+      // A night that began the evening before the first day still belongs to it.
+      filter: { date: { startDate: new Date(start.getTime() - 86_400_000) } },
+    });
+    samples = sleepNightSamples(res.map((s) => ({ startDate: s.startDate, endDate: s.endDate, value: Number(s.value) })));
+    samples = samples.filter((s) => new Date(s.startDate).getTime() >= start.getTime());
+  } else {
+    const sum = type.daily === 'sum';
+    const id = type.id as Exclude<typeof type.id, 'HKCategoryTypeIdentifierSleepAnalysis'>;
+    const res = await hk.queryStatisticsCollectionForQuantity(id, [sum ? 'cumulativeSum' : 'discreteAverage'], start, { day: 1 }, {
+      filter: { date: { startDate: start } },
+      unit: type.unit, // the unit HEALTH_TYPES names for this identifier
+    });
+    samples = dailySamples(
+      metric,
+      res.map((r) => ({ start: r.startDate ?? start, value: (sum ? r.sumQuantity : r.averageQuantity)?.quantity })),
+    );
+  }
+  return { metric, samples, deleted: [], newAnchor: now.toISOString() };
 }

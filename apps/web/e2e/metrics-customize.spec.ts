@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { deleteCoach, newCoachWithClient, signInAs } from './assign-helpers';
+import { APPLE_HEALTH_ONLY_KEYS } from '@caltracker/shared';
 import { serviceClient } from './helpers';
 
 // Metrics › Customize: the coach hides, reorders and adds metric tiles (his default for every client, or one client's
@@ -75,7 +76,8 @@ for (const size of SIZES) {
         await page.reload();
         await expect.poll(() => cardNames(page)).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'resting_hr_bpm', 'waist_cm']);
         const saved = await admin.from('metric_layouts').select('client_id, hidden').eq('workspace_id', c.workspaceId);
-        expect(saved.data).toEqual([{ client_id: null, hidden: ['vo2_max'] }]);
+        // The Apple Health readings are listed but stay off until the coach switches them on.
+        expect(saved.data).toEqual([{ client_id: null, hidden: ['vo2_max', ...APPLE_HEALTH_ONLY_KEYS] }]);
       } finally {
         await deleteCoach(admin, c);
       }
