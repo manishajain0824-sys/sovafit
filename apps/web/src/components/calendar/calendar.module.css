@@ -269,6 +269,8 @@
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menu[data-placement='up'] { top: auto; bottom: 100%; margin: 0 0 var(--ct-space-1); }
+/* Out of a grid box too short for it (placeMenu): top and right are set on the element from the button. */
+.menu[data-placement='fixed'] { position: fixed; bottom: auto; margin: 0; }
 .menuItem {
   display: flex;
   align-items: center;
