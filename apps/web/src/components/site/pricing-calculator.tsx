@@ -118,7 +118,7 @@ export function PricingCalculator({
             Monthly
           </button>
           <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
-            Yearly (2 free)
+            Yearly <span className={s.save}>2 months free</span>
           </button>
         </div>
       </div>

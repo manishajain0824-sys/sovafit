@@ -80,22 +80,33 @@ export default async function Page({ searchParams }: SitePageProps) {
               ))}
             </ol>
           </div>
-          <div className={s.heroVis}>
+          {/* Three coaching moments and the body map, each a tile on one grid (owner, 8 Dec: more photos). */}
+          <div className={s.collage}>
             <Photo
               name="coach-pushup"
               size={{ w: 1200, h: 800 }}
               alt="A coach kneels beside a client and watches her push-up form"
               eager
-              className={s.heroPhoto}
+              className={`${s.tile} ${s.tA}`}
             />
-            <figure className={s.heroShot}>
+            <Photo
+              name="coach-plan"
+              size={{ w: 1200, h: 675 }}
+              alt="A coach and his client sit side by side and write down her training plan"
+              className={`${s.tile} ${s.tB}`}
+            />
+            <Photo
+              name="coach-cue"
+              size={{ w: 1200, h: 675 }}
+              alt="A coach explains lifting technique to a client standing beside a loaded barbell"
+              className={`${s.tile} ${s.tD}`}
+            />
+            <figure className={`${s.tC} ${s.shot}`}>
               <Screen
-                className={s.shot}
-                name="cw-bodymap"
-                size={{ w: 1086, h: 1033 }}
-                phone={{ w: 1086, h: 688 }}
+                name="cw-bodymap-phone"
+                size={{ w: 1086, h: 688 }}
                 eager
-                alt="Muscles confirmed by the coach on a front and back body map: possibly overactive and underactive, with TFL, adductors and hamstrings listed"
+                alt="Muscles confirmed by the coach on a front and back body map: possibly overactive and underactive"
               />
             </figure>
           </div>
@@ -666,9 +677,9 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={s.wrap}>
           <div className={s.cta}>
             <Photo
-              name="coach-cue"
-              size={{ w: 1200, h: 675 }}
-              alt="A coach explains lifting technique to a client standing beside a loaded barbell"
+              name="coach-lift"
+              size={{ w: 1200, h: 750 }}
+              alt="A client lifts a loaded barbell from the floor while her coach watches her form"
               className={s.ctaPhoto}
             />
             <div className={s.ctaCopy}>
