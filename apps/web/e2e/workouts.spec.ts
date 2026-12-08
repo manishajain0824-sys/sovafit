@@ -37,6 +37,8 @@ test('build a workout with warm-up, drop and superset, then reload and delete it
   // The column names show once above the sets, and the empty boxes say what goes in them. No per-set notes.
   const squat = page.getByRole('region', { name: 'Barbell Squat' });
   const first = setRow(page, 'Barbell Squat', 'set 1');
+  // Rest starts off on a new exercise (#38): on, so its column shows.
+  await squat.getByRole('button', { name: 'Rest for Barbell Squat', exact: true }).click();
   for (const caption of ['Set', 'Type', 'Reps', 'Weight (kg)', 'Rest']) {
     await expect(squat.getByText(caption, { exact: true }).first()).toBeVisible();
   }

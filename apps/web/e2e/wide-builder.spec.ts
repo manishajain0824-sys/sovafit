@@ -63,6 +63,8 @@ test('two panes: pick a row to edit its sets, a new exercise is picked, the Supe
   await link.click();
   await expect(link).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Pullups')).toHaveAttribute('aria-pressed', 'true');
+  // Rest starts off on a new exercise (#38).
+  await pane.getByRole('button', { name: 'Rest for Pullups', exact: true }).click();
   await expect(setRow(page, 'Pullups', 'set 1').getByLabel('Rest (m:ss)')).toHaveValue('1:30');
   await row(page, 'Pushups').click();
   // A1 goes straight on to A2: no rest box.

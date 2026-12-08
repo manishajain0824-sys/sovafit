@@ -30,6 +30,7 @@ import {
   removeExercise,
   removeSection,
   rememberRests,
+  restOffForNewExercises,
   restoreRests,
   setExerciseRest,
   splitSuperset,
@@ -144,8 +145,13 @@ const withPicks = (e: WorkoutDoc['blocks'][number]['exercises'][number], line: s
 const NO_PREFS: Record<string, ExercisePrefs> = {};
 /** The most exercises "+ Exercise" adds in one go (a workout holds up to 30 blocks). */
 const STRAIGHT_PICK_MAX = 10;
-/** The builder's width from which it shows two panes (keep in step with @container builder-layout in the CSS). */
-const WIDE_MIN = 1100;
+/**
+ * The builder's width from which it shows two panes (keep in step with @container builder-layout in the CSS): 1000 px,
+ * so an iPad in landscape gets them too (the builder is 1024 px on a 1180 px iPad, 1054 px on a 1366 px one), while an
+ * iPad in portrait (868 px) and a 1280 px laptop (968 px) keep the cards. Never inside a sheet (a program day, a
+ * client's workout): the coach keeps one column there, on desktop too (head coach, 8 Dec).
+ */
+const WIDE_MIN = 1000;
 /** Wide screens: how far below the right pane's top an exercise's card must start to count as the one being read. */
 const PANE_SPY_PX = 48;
 
@@ -396,7 +402,7 @@ export function WorkoutBuilder({
     scrollToId.current = null;
     // Wide screens: the right pane shows it (the left row follows). Otherwise the card, or on an iPhone its row (the
     // other layout is hidden).
-    if (layoutRef.current && layoutRef.current.getBoundingClientRect().width >= WIDE_MIN) {
+    if (!embedded && layoutRef.current && layoutRef.current.getBoundingClientRect().width >= WIDE_MIN) {
       scrollPaneTo(paneEditorRef.current, id, paneScrollLock);
       return;
     }
@@ -409,7 +415,7 @@ export function WorkoutBuilder({
     // only scroll when it is out of sight.
     const narrow = window.matchMedia('(max-width: 899.98px)').matches;
     el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: narrow ? 'start' : 'nearest' });
-  }, [openId]);
+  }, [openId, embedded]);
 
   // A page of its own: Back, links and closing the tab ask before losing unsaved changes. Inside a sheet (a program
   // day) the sheet asks instead, so only closing the tab is guarded here.
@@ -580,7 +586,7 @@ export function WorkoutBuilder({
     const exs = p?.kind === 'substitute' ? picked : picked.map((x) => applyExercisePrefs(x, prefs.current[x.id]));
     const [ex] = exs;
     if (!p || !ex) return;
-    change((d) => {
+    const op = (d: WorkoutDoc): WorkoutDoc => {
       switch (p.kind) {
         case 'straight':
           // Several picks: each becomes its own straight block, in the order they were picked.
@@ -594,7 +600,13 @@ export function WorkoutBuilder({
         case 'substitute':
           return addSubstitute(d, p.blockId, p.exId, ex, makeId);
       }
-    });
+    };
+    // #38: a new exercise starts with Rest off (the coach turns it on per exercise). A swap keeps its Rest, and a
+    // substitute follows its exercise. The ids are new only once the op has run, so it runs here, on this doc.
+    const next = op(doc);
+    const off = restOffForNewExercises(doc, next, restOff);
+    if (off !== restOff) setRestOff(off);
+    setDoc(keepRestOff(next, off));
   }
 
   // The Superset chip just pressed: it moves (into or out of a superset's box), so it gets focus back once the list
@@ -811,13 +823,13 @@ export function WorkoutBuilder({
   useLayoutEffect(() => {
     const el = layoutRef.current;
     if (!el) return;
-    const measure = () => setWide(el.getBoundingClientRect().width >= WIDE_MIN);
+    const measure = () => setWide(!embedded && el.getBoundingClientRect().width >= WIDE_MIN);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [embedded]);
   const [paneAt, setPaneAt] = useState(0);
   const openAt = cards.findIndex((c) => c.key === openId);
   const selectedAt = cards.length === 0 ? -1 : openAt >= 0 ? openAt : Math.min(paneAt, cards.length - 1);
@@ -1017,7 +1029,7 @@ export function WorkoutBuilder({
 
       {/* The layout container: wide screens (see .panes) put the name and notes side by side, then show the list and
           one exercise side by side. */}
-      <div ref={layoutRef} className={styles.layout}>
+      <div ref={layoutRef} className={styles.layout} {...(embedded ? { 'data-embedded': '' } : {})}>
       <div className={styles.details}>
         {notesOpen || (doc.notes ?? '') !== '' || errors.has('notes') ? (
           <TextAreaField
