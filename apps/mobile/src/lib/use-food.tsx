@@ -6,7 +6,7 @@ import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { localDateOf, localToday, type CoachMeal, type HistoryMeal, type IsoDate, type MacroTargets, type MealSearchItem } from '@caltracker/shared';
-import { fetchCoachMealsCached, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp } from './food-api';
+import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
@@ -18,6 +18,11 @@ type DayState = { meals: MealRecord[]; status: 'loading' | 'ready' | 'offline' }
 
 type FoodState = {
   targets: MacroTargets | null;
+  /** Who set the active goal (null until known, e.g. offline): the card says "Changed by you" for the client's own. */
+  goalSource: GoalSource | null;
+  /** The one-line confirmation after the client saved their goals (shown once on the Food tab). */
+  goalNotice: string | null;
+  setGoalNotice: (notice: string | null) => void;
   /** Shown meals of a day (server + queue), earliest first. Empty until loaded. */
   mealsOn: (day: IsoDate) => ShownMeal[];
   statusOf: (day: IsoDate) => DayState['status'];
@@ -68,6 +73,8 @@ function localFiles(op: FoodOp): LocalMealPhoto[] {
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [days, setDays] = useState<Record<IsoDate, DayState>>({});
   const [targets, setTargets] = useState<MacroTargets | null>(null);
+  const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
+  const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
   const [history, setHistory] = useState<HistoryMeal[]>([]);
   const [coachMeals, setCoachMeals] = useState<CoachMeal[]>([]);
@@ -163,6 +170,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         fetchTargets(me, workspaceId)
           .then(setTargets)
           .catch(() => undefined),
+        fetchGoalSource(me, workspaceId)
+          .then(setGoalSource)
+          .catch(() => undefined),
         refreshHistory(),
         loadCoachMeals(),
       ]);
@@ -196,6 +206,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         return out;
       },
       targets,
+      goalSource,
+      goalNotice,
+      setGoalNotice,
       mealsOn: (day) => sortByTime(shown.filter((m) => m.eatenOn === day)),
       statusOf: (day) => days[day]?.status ?? 'loading',
       loadDay,
@@ -227,7 +240,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
+  }, [days, ops, targets, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }

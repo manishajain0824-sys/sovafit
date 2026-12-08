@@ -70,6 +70,9 @@ export default function GoalsScreen() {
 
   const percents = goal ? percentsFromGrams(goal) : null;
   const changed = goal !== null && loaded?.active != null && (['calories', ...MACRO_GRAM_KEYS] as const).some((k) => goal[k] !== loaded.active![k]);
+  // Below the coach's floor the field turns red and Save is off (the database refuses it too).
+  const belowFloor = goal !== null && loaded?.floor != null && goal.calories < loaded.floor;
+  const canSave = changed && !belowFloor && !busy;
 
   function save() {
     if (!goal || !workspaceId) return;
@@ -80,6 +83,7 @@ export default function GoalsScreen() {
     saveMyGoal(workspaceId, goal, note)
       .then(() => {
         void food?.loadDay(localToday());
+        food?.setGoalNotice('Saved. Your coach will see this.');
         router.back();
       })
       .catch((e: unknown) => {
@@ -88,12 +92,13 @@ export default function GoalsScreen() {
       });
   }
 
-  const box = (key: string, value: number, onChange: (from: NutritionGoal, n: number) => void, label: string, unit: string, testID: string) => (
-    <View style={[styles.input, styles.unitBox]}>
+  const box = (key: string, value: number, onChange: (from: NutritionGoal, n: number) => void, label: string, unit: string, testID: string, opts: { grouped?: boolean; invalid?: boolean } = {}) => (
+    <View style={[styles.input, styles.unitBox, opts.invalid && styles.invalid]}>
       <FoodInput
         testID={testID}
         accessibilityLabel={label}
-        value={typing?.key === key ? typing.text : String(value)}
+        value={typing?.key === key ? typing.text : opts.grouped ? groupNumber(value) : String(value)}
+        aria-invalid={opts.invalid ? true : undefined}
         onChangeText={(t) => {
           if (!goal) return;
           const from = typing?.key === key ? typing.from : goal;
@@ -132,13 +137,13 @@ export default function GoalsScreen() {
             ))}
             <Pressable
               onPress={save}
-              disabled={busy || !changed}
+              disabled={!canSave}
               accessibilityRole="button"
               accessibilityLabel="Save goals"
-              accessibilityState={{ disabled: busy || !changed, busy }}
+              accessibilityState={{ disabled: !canSave, busy }}
               testID="goals-save"
               ph-label="food_goals_save"
-              style={({ pressed }) => [styles.save, (pressed || busy || !changed) && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.save, (pressed || !canSave) && { opacity: pressedOpacity }]}
             >
               <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>{busy ? 'Saving…' : 'Save goals'}</Text>
             </Pressable>
@@ -157,17 +162,23 @@ export default function GoalsScreen() {
         <>
           <View style={styles.field}>
             <Text style={font(700, 15)}>Daily calories</Text>
-            {box('calories', goal.calories, (from, n) => setGoal(setGoalCalories(from, n)), 'Daily calories in kcal', 'kcal', 'goals-calories')}
+            {box('calories', goal.calories, (from, n) => setGoal(setGoalCalories(from, n)), 'Daily calories in kcal', 'kcal', 'goals-calories', { grouped: true, invalid: belowFloor })}
             {loaded?.coach?.calories != null ? <Text style={[font(700, 13), foodText.muted]}>Coach set {groupNumber(loaded.coach.calories)} kcal</Text> : null}
             {loaded?.floor != null ? (
-              <Text style={[font(700, 13), foodText.muted]} testID="goals-floor">
-                Lowest allowed: {groupNumber(loaded.floor)} kcal (set by your coach).
-              </Text>
+              belowFloor ? (
+                <ErrorText testID="goals-floor" code="goal_save_failed">{`Lowest allowed: ${groupNumber(loaded.floor)} kcal (set by your coach).`}</ErrorText>
+              ) : (
+                <Text style={[font(700, 13), foodText.muted]} testID="goals-floor">
+                  Lowest allowed: {groupNumber(loaded.floor)} kcal (set by your coach).
+                </Text>
+              )
             ) : null}
           </View>
 
-          <View style={styles.modeRow} accessibilityRole="radiogroup">
+          <View style={styles.modeRow}>
             <Text style={[font(700, 15), styles.flex]}>Macros</Text>
+            <Text style={[font(700, 14), foodText.muted]}>Edit as</Text>
+            <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Edit macros as">
             {(['percent', 'grams'] as const).map((m) => (
               <Pressable
                 key={m}
@@ -177,9 +188,10 @@ export default function GoalsScreen() {
                 testID={`goals-mode-${m}`}
                 style={[styles.mode, mode === m && styles.modeOn]}
               >
-                <Text style={[font(700, 14), mode === m && styles.onPrimary]}>{m === 'percent' ? 'Edit as %' : 'grams'}</Text>
+                <Text style={[font(700, 14), mode === m && styles.onPrimary]}>{m === 'percent' ? '%' : 'grams'}</Text>
               </Pressable>
             ))}
+            </View>
           </View>
 
           {MACRO_GRAM_KEYS.map((k) => (
@@ -228,7 +240,9 @@ const styles = StyleSheet.create({
   number: { minHeight: 46 },
   note: { minHeight: 80, paddingVertical: 12, textAlignVertical: 'top' },
   modeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  mode: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
+  segment: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line },
+  mode: { minHeight: 38, minWidth: 48, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  invalid: { borderColor: palette.error },
   modeOn: { backgroundColor: palette.primary, borderColor: palette.primary },
   macroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   macroName: { flex: 1, gap: 2 },

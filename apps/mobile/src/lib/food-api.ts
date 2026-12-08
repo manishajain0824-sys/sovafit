@@ -222,3 +222,16 @@ export async function saveMyGoal(workspaceId: string, goal: { calories: number; 
   if (isNetworkFailure(error)) throw new Error('No connection. Try again when you have signal.');
   throw new Error("Couldn't save your goals. Please try again.");
 }
+
+/** Who set the active goal: the client (with the coach's own last calories, for "coach set 1,850") or the coach. */
+export type GoalSource = { byClient: boolean; coachCalories: number | null };
+
+export async function fetchGoalSource(userId: string, workspaceId: string): Promise<GoalSource> {
+  const base = () => supabase.from('nutrition_goal_changes').select('changed_by_role, new_calories').eq('client_id', userId).eq('workspace_id', workspaceId);
+  const [last, coach] = await Promise.all([
+    base().order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    base().eq('changed_by_role', 'coach').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (last.error || coach.error) throw new Error(FOOD_LOAD_FAILED);
+  return { byClient: last.data?.changed_by_role === 'client', coachCalories: coach.data ? num(coach.data.new_calories) : null };
+}
