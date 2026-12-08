@@ -29,7 +29,15 @@ export function PausedGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { status, recheck, checking } = useAccess(session?.user.id ?? null);
   if (session && status === 'paused' && !OPEN_WHILE_PAUSED.has(pathname)) return <PausedScreen onCheck={recheck} checking={checking} />;
-  return <>{children}</>;
+  // Signed in, this phone's last answer not read yet (a moment, local only): cover the app instead of showing it, so a
+  // paused client never glimpses it on a cold start. The app stays mounted underneath, in the same tree either way, so
+  // nothing remounts and no navigation is lost when the cover goes.
+  return (
+    <View style={styles.fill}>
+      {children}
+      {session && status === 'checking' ? <View style={[StyleSheet.absoluteFill, styles.screen]} testID="paused-gate-checking" /> : null}
+    </View>
+  );
 }
 
 export function PausedScreen({ onCheck, checking }: { onCheck: () => void; checking: boolean }) {
@@ -100,6 +108,7 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   screen: { flex: 1, backgroundColor: palette.bg },
   scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space[6] },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', alignItems: 'center', gap: space[4] },

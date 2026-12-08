@@ -12,6 +12,9 @@ const deletes: string[] = [];
 const sends: unknown[] = [];
 let rpcError: { code: string } | null = null;
 let sendStatus = 'sent';
+/** Per-send statuses, used in order before sendStatus. */
+const sendQueue: string[] = [];
+let sendFails = false;
 let lookupFails = false;
 let deleteRemoves = true;
 
@@ -20,6 +23,7 @@ const OLD = {
   email: 'ana@old.test',
   first_name: 'Ana',
   last_name: 'Torres',
+  expires_at: '2026-11-30T12:00:00Z',
   client_invite_plan_items: [{ program_id: PROGRAM, workout_id: null, start_on: '2026-11-10', position: 0 }],
 };
 
@@ -56,7 +60,9 @@ const supabase = {
   functions: {
     invoke: (_name: string, { body }: { body: { invites: { email: string }[] } }) => {
       sends.push(body);
-      return Promise.resolve({ data: { results: body.invites.map((i) => ({ email: i.email, status: sendStatus })) }, error: null });
+      if (sendFails) return Promise.resolve({ data: null, error: { message: 'down' } });
+      const status = sendQueue.shift() ?? sendStatus;
+      return Promise.resolve({ data: { results: body.invites.map((i) => ({ email: i.email, status })) }, error: null });
     },
   },
 };
@@ -73,6 +79,8 @@ beforeEach(() => {
   sends.length = 0;
   rpcError = null;
   sendStatus = 'sent';
+  sendQueue.length = 0;
+  sendFails = false;
   lookupFails = false;
   deleteRemoves = true;
   vi.useFakeTimers();
@@ -148,6 +156,77 @@ describe('changeInviteEmail', () => {
     expect(deletes).toEqual([]);
     expect(rpcs).toHaveLength(0);
   });
+  describe('at the client limit', () => {
+    it('moves the invite (seat, plan and all) to the new email in place, then sends it there: nothing is deleted', async () => {
+      sendQueue.push('client_limit', 'resent');
+      expect(await changeInviteEmail({ inviteId: INVITE, email: 'ana@new.test', today: '2026-11-20' })).toMatchObject({
+        ok: true,
+        result: { status: 'resent' },
+        inviteId: INVITE,
+        planError: null,
+        oldCancelled: true,
+        keptOld: null,
+      });
+      expect(rpcs).toEqual([{ name: 'move_invite_email', payload: { p_invite_id: INVITE, p_email: 'ana@new.test' } }]);
+      expect(sends).toHaveLength(2);
+      expect(deletes).toEqual([]);
+    });
+
+    it('keeps the invite and its plan when the send after the move fails (Resend works on the new email)', async () => {
+      sendQueue.push('client_limit', 'error');
+      expect(await changeInviteEmail({ inviteId: INVITE, email: 'ana@new.test', today: '2026-11-20' })).toMatchObject({
+        ok: true,
+        result: { status: 'error' },
+        inviteId: INVITE,
+        oldCancelled: true,
+      });
+      expect(deletes).toEqual([]);
+      expect(rpcs.map((r) => r.name)).toEqual(['move_invite_email']);
+    });
+
+    it('keeps the invite when send-invite can not be reached after the move', async () => {
+      sendQueue.push('client_limit');
+      const invoke = supabase.functions.invoke;
+      let calls = 0;
+      supabase.functions.invoke = (name, args) => (++calls === 2 ? ((sendFails = true), invoke(name, args)) : invoke(name, args));
+      try {
+        expect(await changeInviteEmail({ inviteId: INVITE, email: 'ana@new.test', today: '2026-11-20' })).toMatchObject({
+          ok: true,
+          result: { status: 'error' },
+          inviteId: INVITE,
+        });
+      } finally {
+        supabase.functions.invoke = invoke;
+      }
+      expect(deletes).toEqual([]);
+    });
+
+    it('changes nothing when the move is refused (an invite for the new email is already there)', async () => {
+      sendQueue.push('client_limit');
+      rpcError = { code: '23505' };
+      expect(await changeInviteEmail({ inviteId: INVITE, email: 'ana@new.test', today: '2026-11-20' })).toMatchObject({
+        ok: true,
+        result: { status: 'client_limit' },
+        inviteId: null,
+        oldCancelled: false,
+      });
+      expect(sends).toHaveLength(1);
+      expect(deletes).toEqual([]);
+    });
+
+    it('changes nothing for an expired invite (it holds no seat to hand over)', async () => {
+      sendQueue.push('client_limit');
+      vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+      expect(await changeInviteEmail({ inviteId: INVITE, email: 'ana@new.test', today: '2026-12-01' })).toMatchObject({
+        ok: true,
+        result: { status: 'client_limit' },
+        inviteId: null,
+      });
+      expect(rpcs).toEqual([]);
+      expect(deletes).toEqual([]);
+    });
+  });
+
   it('refuses the same email or a bad one', async () => {
     expect(await changeInviteEmail({ inviteId: INVITE, email: 'Ana@Old.test', today: '2026-11-20' })).toMatchObject({ ok: false, code: 'invite_email_same' });
     expect(await changeInviteEmail({ inviteId: INVITE, email: 'nope', today: '2026-11-20' })).toMatchObject({ ok: false, code: 'invite_email_invalid' });
