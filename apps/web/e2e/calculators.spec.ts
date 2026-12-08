@@ -143,6 +143,9 @@ test('Save to a client puts the result in their Metrics as a coach entry on the 
   try {
     const u = await admin.from('profiles').update({ units: 'kg' }).eq('id', c.coachId);
     if (u.error) throw u.error;
+    // Age gate (8 Dec 2026): the picked client's age comes from their date of birth.
+    const dob = await admin.from('profiles').update({ date_of_birth: '1990-01-01' }).eq('id', c.clientId);
+    if (dob.error) throw dob.error;
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAs(page, c.email);
     await open(page, '/calculators/body-fat');
@@ -155,6 +158,7 @@ test('Save to a client puts the result in their Metrics as a coach entry on the 
     const picker = page.getByRole('combobox', { name: 'Client' });
     await picker.click();
     await page.getByRole('option', { name: c.clientName }).click();
+    await expect(page.getByTestId('calc-client-age')).toHaveText(/ is \d{2}, from their date of birth\./);
     const date = page.getByLabel('Date measured');
     const measuredOn = await page.evaluate(() => {
       const d = new Date(Date.now() - 3 * 86_400_000);

@@ -2,13 +2,14 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { DistanceUnit, Units } from '@caltracker/shared';
+import { formatBirthDate, type DistanceUnit, type Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
+import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useAppleHealth } from '@/lib/apple-health-sync';
 import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
@@ -55,6 +56,7 @@ export default function SettingsScreen() {
   const { prefs, permission, requestPermission } = usePush();
   const paused = notificationsPaused(permission);
   const health = useAppleHealth();
+  const dob = useMyBirthDate(userId);
 
   // Sign out forgets everything this phone saved, unsent items too: askToSignOut says so first.
   const confirmSignOut = () => void askToSignOut();
@@ -108,6 +110,12 @@ export default function SettingsScreen() {
         <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
         <SettingsRow testID="settings-distance-unit" label="Distance" accessory={<DistanceUnitSwitch />} />
         <SettingsRow testID="settings-profile-card" label="Edit my profile card" onPress={() => router.push('/community/profile-card')} />
+        <SettingsRow
+          testID="settings-dob"
+          label="Date of birth"
+          value={dob === undefined ? null : dob ? formatBirthDate(dob) : 'Add'}
+          onPress={() => router.push('/date-of-birth')}
+        />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 

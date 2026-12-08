@@ -4039,6 +4039,7 @@ export type Database = {
           avatar_path: string | null
           bio: string
           created_at: string | null
+          date_of_birth: string | null
           distance_unit: string | null
           first_name: string
           full_name: string
@@ -4052,6 +4053,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -4065,6 +4067,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -5618,6 +5621,13 @@ export type Database = {
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
+      birth_dates: {
+        Args: { p_people: string[] }
+        Returns: {
+          date_of_birth: string
+          person_id: string
+        }[]
+      }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
         Returns: Json

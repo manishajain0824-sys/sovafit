@@ -29,6 +29,14 @@ describe('INVITE_TOKEN_PATTERN', () => {
 describe('AcceptInviteRequest', () => {
   const valid = { token, password: 'password-10', firstName: ' Sam ', lastName: ' Lee ' };
 
+  it('takes the date of birth and the 18-or-older tick together, or neither (an app from before the age gate)', () => {
+    expect(AcceptInviteRequest.safeParse({ ...valid, dateOfBirth: '1990-03-07', adult: true }).success).toBe(true);
+    expect(AcceptInviteRequest.safeParse(valid).success).toBe(true);
+    expect(AcceptInviteRequest.safeParse({ ...valid, dateOfBirth: '1990-03-07' }).success).toBe(false);
+    expect(AcceptInviteRequest.safeParse({ ...valid, adult: true }).success).toBe(false);
+    expect(AcceptInviteRequest.safeParse({ ...valid, dateOfBirth: '1990-03-07', adult: false }).success).toBe(false);
+  });
+
   it('trims the names and keeps the password exactly as typed', () => {
     expect(AcceptInviteRequest.parse({ ...valid, password: ' pass word ' })).toEqual({
       token,
@@ -83,7 +91,7 @@ describe('AcceptInviteResponse', () => {
 
   it('lists every reason the Join screen handles', () => {
     expect([...ACCEPT_INVITE_REASONS].sort()).toEqual(
-      ['account_exists', 'coach_account', 'expired', 'invalid_request', 'not_found', 'other_coach', 'used', 'weak_password'].sort(),
+      ['account_exists', 'coach_account', 'expired', 'invalid_request', 'not_found', 'other_coach', 'under_18', 'used', 'weak_password'].sort(),
     );
   });
 });
