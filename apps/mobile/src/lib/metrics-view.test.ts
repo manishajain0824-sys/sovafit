@@ -237,6 +237,10 @@ describe('metricChart', () => {
     expect(c.points[0].label).toContain('80');
     expect(c.yLabel(79.5)).toContain('kg');
   });
+  it('puts the values oldest first, so the chart starts on the newest', () => {
+    const c = metricChart({ ...row, points: [...row.points].reverse() }, 'all', 'kg', '2026-12-01')!;
+    expect(c.points.at(-1)!.label).toContain('79.5');
+  });
   it('runs All from the first value to today, and needs two values', () => {
     const c = metricChart(row, 'all', 'kg', '2026-12-01')!;
     expect(c.xDomain[0]).toBe(c.points[0].x);

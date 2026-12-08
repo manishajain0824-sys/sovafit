@@ -272,7 +272,8 @@ const EPOCH = '2000-01-01';
  */
 export function metricChart(row: Pick<MetricRow, 'def' | 'label' | 'points'>, range: MetricRange, units: Units, today: IsoDate) {
   if (row.points.length < 2) return null;
-  const points = row.points.map<ChartPoint>((p) => ({
+  // Oldest first, whatever order the row keeps, so the chart starts on the newest value.
+  const points = [...row.points].sort((a, b) => a.date.localeCompare(b.date)).map<ChartPoint>((p) => ({
     x: diffDays(EPOCH, p.date),
     y: p.value,
     label: `${formatShortDate(p.date, today)}: ${formatMetricValue(row.def, p.value, units)}`,
