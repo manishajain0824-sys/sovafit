@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { UNIVERSAL_LINK_HOSTS, UNIVERSAL_LINK_PATHS } from '../../packages/shared/src/invites/universal-links.ts';
 
@@ -13,7 +15,12 @@ import { UNIVERSAL_LINK_HOSTS, UNIVERSAL_LINK_PATHS } from '../../packages/share
 //   (written by `eas init`). The runtime version is the native fingerprint, so a JS update only reaches builds with
 //   the same native code. The app starts from what it already has and downloads a new update in the background for
 //   the next launch. plugins/with-update-channel.js sets the channel the build asks for (production for TestFlight).
-export default ({ config }: ConfigContext): ExpoConfig => {
+// - Android push (FCM): google-services.json is not committed. The Play build workflow writes it from a secret before
+//   prebuild (.github/workflows/android-play.yml), so it is named only when the file is there: local and iOS prebuilds
+//   are unchanged, and Expo's fingerprint hashes it for Android only.
+const GOOGLE_SERVICES_FILE = './google-services.json';
+
+export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const projectId = (config.extra as { eas?: { projectId?: unknown } } | undefined)?.eas?.projectId;
   const hasProject = typeof projectId === 'string' && projectId.length > 0;
   // stderr, so `expo config --json` output stays parseable.
@@ -26,6 +33,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       ...config.android,
+      // FCM credentials for Android push, only when the file is present (it is not in git).
+      ...(existsSync(join(projectRoot, GOOGLE_SERVICES_FILE)) ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
       intentFilters: [
         {
           action: 'VIEW',

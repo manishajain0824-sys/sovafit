@@ -238,3 +238,31 @@ Deno.test('a form push goes only to devices on build 11 or later', () => {
   const onlyOld = planBatch([r], ctx({ tokens: [OLD], builds: [10] }), noon);
   assertEquals(onlyOld.results, [{ id: r.id, outcome: 'no_device' }]);
 });
+
+// Android devices (Android plan, task B3) ------------------------------------------------------------------------------
+
+const FCM_A = 'fcmA:APA91b' + 'a'.repeat(120);
+const FCM_B = 'fcmB:APA91b' + 'b'.repeat(120);
+
+Deno.test('android: a user with an iPhone and an Android phone gets one send to both', () => {
+  const { sends } = planBatch([row()], ctx({ androidTokens: [FCM_A] }), noon);
+  assertEquals(sends.map((s) => [s.tokens, s.androidTokens]), [[[TOKEN], [FCM_A]]]);
+});
+
+Deno.test('android: an Android-only user is sent to, not no_device', () => {
+  const { results, sends } = planBatch([row()], ctx({ tokens: [], androidTokens: [FCM_A] }), noon);
+  assertEquals(results, []);
+  assertEquals(sends.map((s) => [s.tokens, s.androidTokens]), [[[], [FCM_A]]]);
+});
+
+Deno.test('android: the test push reaches Android phones too', () => {
+  const r = row({ type: 'test', groupKey: 'test:1', data: {} });
+  const { sends } = planBatch([r], ctx({ tokens: [], androidTokens: [FCM_A] }), noon);
+  assertEquals(sends[0]!.androidTokens, [FCM_A]);
+});
+
+Deno.test('android: minimum builds apply to Android devices the same way', () => {
+  const r = row({ type: 'task_due', groupKey: `task_due:${U}:2026-11-09`, data: { actorName: 'Luca', count: 1 } });
+  const { sends } = planBatch([r], ctx({ tokens: [], androidTokens: [FCM_A, FCM_B], androidBuilds: [10, 9] }), noon);
+  assertEquals(sends.map((s) => s.androidTokens), [[FCM_A]]);
+});

@@ -238,7 +238,7 @@ select is(:'c_sam'::jsonb - 'joined_at' - 'last_sign_in_at' - 'last_sync_at' - '
 select ok((:'c_sam'::jsonb->>'joined_at') is not null and (:'c_sam'::jsonb->>'last_sign_in_at') is not null
   and (:'c_sam'::jsonb->>'last_sync_at') is not null, 'admin_client has joined, last sign-in and last sync times');
 select is((select jsonb_agg(d - 'last_seen_at') from jsonb_array_elements(:'c_sam'::jsonb->'devices') d),
-  '[{"app_version": "9.9.9-ar"}]'::jsonb, 'admin_client lists devices');
+  '[{"app_version": "9.9.9-ar", "platform": "ios"}]'::jsonb, 'admin_client lists devices, with their platform');
 select is((select jsonb_agg(e - 'at') from jsonb_array_elements(:'c_sam'::jsonb->'push_errors') e),
   '[{"type": "message", "outcome": "failed", "error": "BadDeviceToken"}]'::jsonb, 'admin_client lists push errors from the last 7 days');
 -- Recent errors are every push that did not reach the phone: no phone, expired, failed (not sent or turned off).
