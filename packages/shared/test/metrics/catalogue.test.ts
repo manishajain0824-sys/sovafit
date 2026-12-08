@@ -4,8 +4,10 @@ import {
   APPLE_HEALTH_ONLY_KEYS,
   MANUAL_METRIC_KEYS,
   METRIC_KEYS,
+  formatMetricCompact,
   formatMetricDelta,
   formatMetricValue,
+  isDailyTotalKey,
   isMetricInRange,
   isMetricKey,
   lengthUnitFor,
@@ -135,5 +137,27 @@ describe('parseMetricInput', () => {
         expect(parseMetricInput(key, hi!, units).ok, `${key} ${units} ${hi}`).toBe(true);
       }
     }
+  });
+});
+
+describe('grouped and compact numbers', () => {
+  it('groups thousands for reading', () => {
+    expect(formatMetricValue('steps_count', 12597, 'kg')).toBe('12,597 steps');
+    expect(formatMetricDelta('steps_count', -6990, 'kg')).toBe('−6,990 steps');
+    expect(formatMetricValue('weight_kg', 72.3, 'kg')).toBe('72.3 kg');
+  });
+
+  it('shortens axis labels of 1,000 or more to thousands', () => {
+    expect(formatMetricCompact('steps_count', 12597, 'kg')).toBe('12.6k steps');
+    expect(formatMetricCompact('steps_count', 8000, 'kg')).toBe('8k steps');
+    expect(formatMetricCompact('steps_count', 577, 'kg')).toBe('577 steps');
+    expect(formatMetricCompact('weight_kg', 72.3, 'kg')).toBe('72.3 kg');
+  });
+
+  it('knows the daily-total readings', () => {
+    expect(isDailyTotalKey('steps_count')).toBe(true);
+    expect(isDailyTotalKey('sleep_hours')).toBe(true);
+    expect(isDailyTotalKey('hrv_ms')).toBe(false);
+    expect(isDailyTotalKey('weight_kg')).toBe(false);
   });
 });

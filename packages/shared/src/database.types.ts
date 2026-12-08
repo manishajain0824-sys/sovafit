@@ -130,6 +130,9 @@ export type Database = {
       app_config: {
         Row: {
           admin_db_two_step: boolean
+          android_latest_build: number | null
+          android_min_build: number | null
+          android_update_url: string | null
           billing_enabled: boolean
           billing_enforced: boolean
           billing_lock_min_build: number | null
@@ -146,6 +149,9 @@ export type Database = {
         }
         Insert: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
           billing_lock_min_build?: number | null
@@ -162,6 +168,9 @@ export type Database = {
         }
         Update: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
           billing_lock_min_build?: number | null
@@ -3986,11 +3995,51 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_cards: {
+        Row: {
+          bio: string
+          shelf: string[]
+          show_bio: boolean
+          show_member_since: boolean
+          show_shelf: boolean
+          show_stickers: boolean
+          show_streak: boolean
+          show_workouts: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
           bio: string
           created_at: string | null
+          date_of_birth: string | null
           distance_unit: string | null
           first_name: string
           full_name: string
@@ -4004,6 +4053,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -4017,6 +4067,7 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
           distance_unit?: string | null
           first_name?: string
           full_name?: string
@@ -4388,18 +4439,27 @@ export type Database = {
           apns_jwt: string | null
           apns_jwt_issued_at: string | null
           apns_key_id: string | null
+          fcm_access_token: string | null
+          fcm_key_id: string | null
+          fcm_token_expires_at: string | null
           id: number
         }
         Insert: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Update: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Relationships: []
@@ -5570,6 +5630,13 @@ export type Database = {
       }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
+      birth_dates: {
+        Args: { p_people: string[] }
+        Returns: {
+          date_of_birth: string
+          person_id: string
+        }[]
+      }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
         Returns: Json
@@ -5866,6 +5933,10 @@ export type Database = {
         Args: { p_client_id: string }
         Returns: string
       }
+      get_profile_card: {
+        Args: { p_community_id: string; p_user_id: string }
+        Returns: Json
+      }
       give_back_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }
         Returns: undefined
@@ -6044,6 +6115,8 @@ export type Database = {
       push_user_context: {
         Args: { p_user_ids: string[] }
         Returns: {
+          android_builds: number[]
+          android_tokens: string[]
           badge: number
           builds: number[]
           prefs: Json
@@ -6073,6 +6146,7 @@ export type Database = {
         Args: {
           p_app_build?: number
           p_app_version: string
+          p_platform?: string
           p_secret?: string
           p_token: string
         }

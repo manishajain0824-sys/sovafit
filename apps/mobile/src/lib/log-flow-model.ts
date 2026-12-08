@@ -64,6 +64,7 @@ import {
   type ProgressionHistory,
   type SetValues,
   type StepField,
+  type PlanChangeItem,
   type WorkoutLogDoc,
   exerciseSetProgress,
   weightUnitOf,
@@ -1084,7 +1085,7 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
+ * A set row's menu (its ···): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */
 export function setMenu(
@@ -1457,29 +1458,30 @@ export function finishModel(log: WorkoutLogDoc): FinishModel {
 }
 
 /**
- * "Changes from the plan" on the summary: exercises done instead of the planned one, what was picked from each
- * pick-one group, and exercises added for this session only ("+ Added Cable Fly"). `nameOf` gives an exercise's name by id (the log keeps only the planned exercise's id).
+ * "Changes from the plan" on the summary, as items for describePlanChanges: exercises done instead of the planned one,
+ * what was picked from each pick-one group, and exercises added for this session only. `nameOf` gives an exercise's
+ * name by id (the log keeps only the planned exercise's id).
  */
-export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => string | null): string[] {
-  const out: string[] = [];
+export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => string | null): PlanChangeItem[] {
+  const out: PlanChangeItem[] = [];
   const sections = new Map(log.sections.map((s) => [s.id, s.name]));
   for (const b of log.blocks) {
     if (b.kind === 'choice') {
       const picked = b.exercises.find((e) => e.id === b.pickedExerciseId);
       if (picked && picked.sets.some((s) => s.completedAt !== null)) {
         const where = b.sectionId ? sections.get(b.sectionId) : null;
-        out.push(`${where ?? 'Pick one'}: picked ${picked.exerciseName}`);
+        out.push({ kind: 'picked', name: picked.exerciseName, detail: where ?? 'Pick one' });
       }
     }
     for (const { exercise: ex } of liveExercises(b)) {
       // Added (even if swapped since): it was never in the plan, so there is nothing it was done instead of.
       if (isAddedExercise(log, ex)) {
-        out.push(`+ Added ${ex.exerciseName}`);
+        out.push({ kind: 'added', name: ex.exerciseName });
         continue;
       }
       if (ex.swappedFromExerciseId === null) continue;
       const planned = substitutedFrom(ex)?.exerciseName ?? nameOf(ex.swappedFromExerciseId);
-      out.push(planned ? `⇄ Did ${ex.exerciseName} instead of ${planned}` : `⇄ Did ${ex.exerciseName} instead of the planned exercise`);
+      out.push({ kind: 'swapped', name: ex.exerciseName, detail: planned ?? 'the planned exercise' });
     }
   }
   return out;

@@ -315,7 +315,7 @@ export async function syncAppleHealthMetrics(
 
 /**
  * Sends health-app samples from `source`. Apple Health keeps its own RPC (sync_apple_health_metrics), so the iPhone app
- * never depends on a newer database; Health Connect uses sync_health_metrics (migration 20261208410000).
+ * never depends on a newer database; Health Connect uses sync_health_metrics (migration 20261208600000).
  */
 export async function syncHealthMetrics(
   workspaceId: string,

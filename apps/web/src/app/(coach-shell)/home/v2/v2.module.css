@@ -157,6 +157,23 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: var(--ct-space-3); border-left: 1px solid var(--ct-divider); }
+/* Each tile is a button that opens its breakdown: no button look, the label underlines on hover. */
+button.tile {
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.tile:hover .tileLabel { text-decoration: underline; text-underline-offset: 3px; }
+button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4px; border-radius: 4px; }
 .tile:first-child { border-left: 0; padding-left: 0; }
 @media (max-width: 899.98px) {
   .tile:nth-child(odd) { border-left: 0; padding-left: 0; }
@@ -177,6 +194,7 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 }
 .tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
 .tileLabel { font-weight: var(--ct-weight-button); }
+.tileLabel::after { content: ' ›'; color: var(--ct-text2); }
 .tileShort { display: none; }
 /* Phone: "Workout adherence" wraps and makes its row taller than the other, so it reads "Adherence" (its caption says
    what is measured); the full label stays for screen readers. */
@@ -283,6 +301,9 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 }
 .dayToday { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); box-shadow: inset 0 0 0 1px var(--ct-copper-text); }
 .upWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+/* The client and workout open the workout (#5): a full-height tap area, no underline, a light wash on hover. */
+.upLink { align-self: stretch; justify-content: center; margin: calc(-1 * var(--ct-space-2)); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); color: inherit; text-decoration: none; }
+.upLink:hover, .upLink:focus-visible { background: var(--ct-surface); }
 .upName { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); min-width: 0; }
 .upName > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upSub { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
@@ -436,3 +457,9 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 .attention { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 /* No card inside the card: a list in a section card sits flat on it (the Light refresh lifts lists onto their own card). */
 .card .flatList { padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+/* A Client overview tile's breakdown (overview-detail.tsx). */
+.detailBody { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.detailHeading { margin: var(--ct-space-4) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
+.detailEnd { font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.detailWaiting { color: var(--ct-text2); white-space: nowrap; }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { IsoDateSchema, METRIC_CATALOGUE, isMetricInRange } from '@caltracker/shared';
+import { IsoDateSchema, METRIC_CATALOGUE, ageOn, isMetricInRange } from '@caltracker/shared';
 import { Button, ErrorText, TextField, type FieldError } from '@/components/ui';
 import { ClientCombobox, clientName, type ComboClient } from '@/components/client-combobox/client-combobox';
 import { failureCode } from '@/lib/action-errors';
@@ -12,7 +12,15 @@ import { saveMetricEntry } from '../clients/[clientId]/metrics/actions';
 import styles from './calculators.module.css';
 
 /** The clients "Save to a client" can pick: current, not paused. `ok: false` when they couldn't be loaded. */
-export type ClientList = { ok: true; clients: ComboClient[]; pausedLeftOut: number } | { ok: false };
+export type ClientList =
+  | {
+      ok: true;
+      clients: ComboClient[];
+      pausedLeftOut: number;
+      /** Clients' dates of birth (ISO) by id, for their age; a client who hasn't added one is missing. */
+      birthDates: Record<string, string>;
+    }
+  | { ok: false };
 
 /**
  * "Save to a client": the result goes to the client's Metrics as a coach-entered Body fat or VO2 max value on the date
@@ -23,6 +31,7 @@ export function SaveToClient({
   value,
   clientList,
   waiting,
+  onClientAge,
 }: {
   metricKey: 'body_fat_pct' | 'vo2_max';
   /** The stored value (%, mL/kg/min), already rounded to the 1 decimal shown; null while there is no result. */
@@ -30,6 +39,8 @@ export function SaveToClient({
   clientList: ClientList;
   /** Why there is no result yet (blank or highlighted fields), shown as Save's reason. */
   waiting: string;
+  /** A client was picked: their age from their date of birth (null when they haven't added one), for the Age box. */
+  onClientAge?: (age: number | null) => void;
 }) {
   const today = useLocalToday();
   const metric = METRIC_CATALOGUE[metricKey];
@@ -85,7 +96,12 @@ export function SaveToClient({
       </section>
     );
   }
-  const { clients, pausedLeftOut } = clientList;
+  const { clients, pausedLeftOut, birthDates } = clientList;
+  const ageOf = (c: ComboClient): number | null => {
+    const dob = birthDates[c.id];
+    return dob ? ageOn(dob, today) : null;
+  };
+  const pickedAge = client ? ageOf(client) : null;
   return (
     <section className={styles.save} aria-labelledby={`save-${metricKey}`} data-calc-save="">
       {heading}
@@ -105,6 +121,7 @@ export function SaveToClient({
               committed={client ? clientName(client) : ''}
               onPick={(c) => {
                 setClient(c);
+                onClientAge?.(ageOf(c));
                 setSaved(null);
                 setError(null);
               }}
@@ -113,6 +130,13 @@ export function SaveToClient({
               dropdown={{ prefix: 'Client:' }}
               className={styles.saveClient}
             />
+            {client ? (
+              <p className={styles.muted} data-testid="calc-client-age">
+                {pickedAge !== null
+                  ? `${clientName(client)} is ${pickedAge}, from their date of birth.`
+                  : `${clientName(client)} hasn’t added a date of birth yet. Type their age above.`}
+              </p>
+            ) : null}
             {pausedLeftOut > 0 ? (
               <p className={styles.muted} data-ph-safe="">
                 Paused clients aren’t listed: a value can’t be saved for them.

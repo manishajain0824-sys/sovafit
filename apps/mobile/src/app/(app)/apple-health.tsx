@@ -134,7 +134,7 @@ export default function AppleHealthScreen() {
                   }}
                 />
               ))}
-              <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled onToggle={() => undefined} last />
+              <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled unavailableLabel="InBody only" onToggle={() => undefined} last />
             </View>
             <Text style={text('caption')}>{`Only these numbers are read. Nothing is written to ${HEALTH.name}.`}</Text>
             {error ? <ErrorText code="metric_delete_failed">{error}</ErrorText> : null}

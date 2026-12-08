@@ -8,7 +8,7 @@ import { useReduceMotion } from './button';
 export const TOAST_MS = 2600;
 
 /**
- * A short confirmation ("Saved to Photos") shown as a dark pill where the person is looking. It fades in, is read out
+ * A short confirmation ("Saved to Photos"; "Saved to Gallery" on Android) shown as a dark pill where the person is looking. It fades in, is read out
  * by screen readers, and calls onHide after TOAST_MS so the owner can clear it.
  */
 export function Toast({ message, onHide, testID }: { message: string | null; onHide: () => void; testID?: string }) {

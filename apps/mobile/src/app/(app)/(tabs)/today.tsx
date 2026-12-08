@@ -13,6 +13,7 @@ import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-fl
 import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
+import { DobCard } from '@/components/today/dob-card';
 import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
@@ -45,6 +46,8 @@ import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
 import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { takeReopenSettings } from '@/theme/android-start';
+import { TODAY_TOP } from '@/lib/today-nav';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -60,6 +63,10 @@ export default function Today() {
   const coach = useCoachProfile();
   const { text, device } = useTheme();
   const router = useRouter();
+  // Android: an Appearance change restarted the app from Settings (theme/use-appearance.ts): open it again, over Today.
+  useEffect(() => {
+    if (takeReopenSettings()) router.push(TODAY_TOP.profile);
+  }, [router]);
   const units = useUnits() ?? 'lb';
   const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
     useActiveLog();
@@ -430,7 +437,13 @@ export default function Today() {
   // load has taken longer than 15 s (it still replaces the saved copy if it lands later).
   const savedStatus = useSavedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline });
 
-  const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
+  // The notifications strip, then (for clients who joined before dates of birth were asked) "Add your date of birth".
+  const pushCard = userId ? (
+    <>
+      <PushCard userId={userId} coachName={coach?.name ?? null} />
+      <DobCard userId={userId} required={session?.user.app_metadata?.dob_pending === true} />
+    </>
+  ) : null;
 
   // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
   const tasksTile = tile ? (

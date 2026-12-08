@@ -5,6 +5,7 @@ import {
   clientMetricItems,
   clientPrefsOf,
   moveClientMetric,
+  moveClientMetricTo,
   requirableMetrics,
   setClientMetricShown,
   shownClientMetrics,
@@ -68,6 +69,18 @@ describe('editing the items', () => {
     expect(keys(moveClientMetric(items, 'body_fat_pct', -1)).slice(0, 2)).toEqual(['body_fat_pct', 'weight_kg']);
     expect(keys(moveClientMetric(items, 'weight_kg', -1))).toEqual(keys(items));
     expect(keys(moveClientMetric(items, `custom:${OWN}`, 1))).toEqual(keys(items));
+  });
+
+  it('drag to reorder: moves one item to a place, the others keep their order', () => {
+    const k = keys(items);
+    expect(keys(moveClientMetricTo(items, k[0]!, 2))).toEqual([k[1], k[2], k[0], ...k.slice(3)]);
+    expect(keys(moveClientMetricTo(items, k[3]!, 0))).toEqual([k[3], k[0], k[1], k[2], ...k.slice(4)]);
+    // Past either end: clamped to it.
+    expect(keys(moveClientMetricTo(items, k[1]!, 99)).at(-1)).toBe(k[1]);
+    expect(keys(moveClientMetricTo(items, k[1]!, -5))[0]).toBe(k[1]);
+    // Same place, or an unknown key: nothing changes.
+    expect(keys(moveClientMetricTo(items, k[1]!, 1))).toEqual(k);
+    expect(keys(moveClientMetricTo(items, 'nope', 0))).toEqual(k);
   });
 
   it('hides a metric but never a required one', () => {

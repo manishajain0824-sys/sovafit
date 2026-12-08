@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { joinInvite, joinMessage, loadInvite, type JoinFailure, joinCode } from './join-invite';
 
 const token = 'A'.repeat(43);
-const input = { token, password: 'password-10', firstName: 'Sam', lastName: 'Lee' };
+const input = { token, password: 'password-10', firstName: 'Sam', lastName: 'Lee', dateOfBirth: '1990-03-07', adult: true as const };
 
 function fakeClient(opts: {
   preview?: { data: unknown; error: unknown } | Error;
@@ -139,6 +139,7 @@ describe('joinMessage', () => {
       'other_coach',
       'weak_password',
       'invalid_request',
+      'under_18',
       'offline',
       'server',
       'joined_sign_in_failed',
@@ -147,6 +148,7 @@ describe('joinMessage', () => {
     expect(joinMessage('account_exists', 'Fit Co')).toBe('You already have an account. Sign in to join Fit Co.');
     expect(joinMessage('expired', 'Fit Co')).toBe('This invite has expired. Ask your coach to send a new one.');
     expect(joinMessage('offline', 'Fit Co')).toBe('No connection. Check your internet and try again.');
+    expect(joinMessage('under_18', 'Fit Co')).toBe('Sovafit is for adults 18 and over.');
   });
 });
 
@@ -154,6 +156,7 @@ describe('joinCode', () => {
   it('gives every reason a code from the shared list', () => {
     expect(joinCode('expired')).toBe('join_link_expired');
     expect(joinCode('offline')).toBe('network_offline');
+    expect(joinCode('under_18')).toBe('dob_under_18');
     expect(isErrorCode(joinCode('joined_sign_in_failed'))).toBe(true);
   });
 });

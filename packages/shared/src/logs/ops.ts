@@ -530,9 +530,36 @@ export function addLogExerciseToSuperset(
     note: null,
     substituteId: null,
     substituteOptions: [],
+    ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
     sets: sets.slice(0, MAX_SETS),
   };
   return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
+}
+
+/** "Superset with a new exercise" is possible: the block is a single (straight) exercise. */
+export function canSupersetWithNew(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'straight' && block.exercises.length === 1;
+}
+
+/**
+ * "Superset with a new exercise" (exercise ••• menu, coach feedback 8 Dec): a single exercise and a library exercise
+ * become a 2-exercise superset in its place, for this session only. The block keeps its id, place and section (the
+ * screen stays on it), the exercise keeps everything it had; the new one joins as its second exercise exactly as "Add to
+ * this superset" adds one (one open working set per round, that round's rest and reps or time target copied).
+ * Refused (same object back) when canSupersetWithNew says no.
+ */
+export function supersetWithNewExercise(
+  log: WorkoutLogDoc,
+  ex: ExercisePick,
+  blockId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canSupersetWithNew(log, blockId)) return log;
+  const asSuperset: WorkoutLogDoc = { ...log, blocks: log.blocks.map((b) => (b.id === blockId ? { ...b, kind: 'superset', pickedExerciseId: null } : b)) };
+  const out = addLogExerciseToSuperset(asSuperset, ex, blockId, makeId, nowIso);
+  return out === asSuperset ? log : out;
 }
 
 /**
@@ -654,6 +681,14 @@ export function setExerciseNote(
   nowIso: string,
 ): WorkoutLogDoc {
   return mapExercise(log, logExerciseId, (ex) => ({ ...ex, note }), nowIso);
+}
+
+/**
+ * The set ••• menu's "Per side" (coach feedback 8 Dec): marks the exercise Each side for this session, like the coach's
+ * Each side option (the Sets card shows the "Each side" pill and "REPS EACH"). Same object back when nothing changes.
+ */
+export function setEachSide(log: WorkoutLogDoc, logExerciseId: string, on: boolean, nowIso: string): WorkoutLogDoc {
+  return mapExercise(log, logExerciseId, (ex) => ((ex.eachSide === true) === on ? ex : { ...ex, eachSide: on }), nowIso);
 }
 
 /**

@@ -7,9 +7,13 @@ import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import type { RefObject } from 'react';
 import { PixelRatio, Platform, type HostInstance } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
-import { captureSize, saveCard, type SaveImageResult } from './save-image-logic';
+import { captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageResult } from './save-image-logic';
 
-export { SAVE_MESSAGES, type SaveImageResult } from './save-image-logic';
+export type { SaveImageResult } from './save-image-logic';
+
+/** This phone's wording ("Saved to Photos" on iOS, "Saved to Gallery" on Android). */
+export const SAVE_MESSAGES = saveMessages(Platform.OS);
+export const SAVE_DENIED_TITLE = saveDeniedTitle(Platform.OS);
 
 export function saveCardToPhotos(card: RefObject<HostInstance | null>): Promise<SaveImageResult> {
   return saveCard({

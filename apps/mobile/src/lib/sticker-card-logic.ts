@@ -302,6 +302,29 @@ function finish(key: string, def: StickerDef | undefined, body: Body, extra: Pic
 
 /** The card for a sticker a workout just earned (the reveal, the summary, and the saved image). */
 export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCardData {
+  const card = workoutStickerCardBody(src, ctx);
+  const sub = withTotal(card, ctx);
+  return sub === card.sub ? card : { ...card, sub, label: cardLabel({ ...card, sub }) };
+}
+
+/** The longest workout name said beside the total, so "· 18,860 lb lifted" always fits the card's two lines. */
+const NAME_WITH_TOTAL_MAX = 40;
+
+/**
+ * The workout's total under its name ("Monday Upper · 18,860 lb lifted", head coach feedback 8 Dec), on the workout's
+ * own card (the reveal, the summary and the saved picture). Left out when the pill already says the total, when
+ * nothing weighted was lifted (a bodyweight workout), and on a card without the workout's name (the Community feed).
+ */
+function withTotal(card: StickerCardData, ctx: CardContext): string | null {
+  const name = ctx.workoutName?.trim();
+  if (!name || !(ctx.volumeKg > 0)) return card.sub;
+  const lifted = total(ctx);
+  if (card.pill === lifted) return card.sub;
+  const short = name.length > NAME_WITH_TOTAL_MAX ? `${name.slice(0, NAME_WITH_TOTAL_MAX - 1).trimEnd()}…` : name;
+  return `${short} · ${lifted} lifted`;
+}
+
+function workoutStickerCardBody(src: CardSource, ctx: CardContext): StickerCardData {
   const def = byKey.get(src.key);
   const sub = ctx.workoutName?.trim() || null;
   const gold = src.type === 'legend' || def?.gold === true;

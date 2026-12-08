@@ -2,7 +2,7 @@ import { CHART_RANGES, CHART_RANGE_LABELS } from '../body/series';
 import type { ChartRange, SeriesPoint } from '../body/series';
 import { addDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
-import { METRIC_KEYS, isMetricKey, isMetricSource, isMetricTileKey } from './catalogue';
+import { METRIC_KEYS, isDailyTotalKey, isMetricKey, isMetricSource, isMetricTileKey } from './catalogue';
 import type { MetricEnteredBy, MetricKey, MetricSource, MetricTileKey } from './catalogue';
 
 /** The Metrics cards' ranges: 3 months, 1 year, all (the same ranges as the body charts). */
@@ -130,10 +130,15 @@ export interface MetricSummary<K extends string = MetricKey> {
   key: K;
   /** The latest value of all time (not only the range), or null if never measured. */
   latest: MetricEntry<K> | null;
-  /** Latest minus the first value in the range, in stored units; null with fewer than 2 days in the range. */
+  /**
+   * Latest minus the first value in the range, in stored units; null with fewer than 2 days in the range. For a daily
+   * total (steps, sleep) today's partial value is left out: the change runs to the last complete day.
+   */
   change: number | null;
   /** The day the change is measured from (the first value in the range), or null. */
   changeFrom: IsoDate | null;
+  /** True when the latest value is today's running total of a daily-total metric (shown as "so far today"). */
+  partialToday: boolean;
   /** One point per day in the range, oldest first, for the trend line. */
   points: SeriesPoint[];
 }
@@ -150,14 +155,17 @@ export function metricSummary<K extends string>(entries: readonly MetricEntry<K>
   const from = days === null ? null : addDays(today, -days);
   const daily = metricDailyEntries(entries, key);
   const inRange = from === null ? daily : daily.filter((e) => e.measuredOn >= from);
-  const first = inRange[0];
-  const last = inRange.at(-1);
-  const hasChange = first !== undefined && last !== undefined && inRange.length >= 2;
+  const partialToday = isDailyTotalKey(key) && daily.at(-1)?.measuredOn === today;
+  const complete = partialToday ? inRange.filter((e) => e.measuredOn !== today) : inRange;
+  const first = complete[0];
+  const last = complete.at(-1);
+  const hasChange = first !== undefined && last !== undefined && complete.length >= 2;
   return {
     key,
     latest: daily.at(-1) ?? null,
     change: hasChange ? Math.round((last.value - first.value) * 1000) / 1000 : null,
     changeFrom: hasChange ? first.measuredOn : null,
+    partialToday,
     points: inRange.map((e) => ({ date: e.measuredOn, value: e.value })),
   };
 }

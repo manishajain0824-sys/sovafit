@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customMetricDefinition, metricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
+import { METRIC_CATALOGUE, customMetricDefinition, metricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
 import {
   METRIC_NAME_TAKEN,
   METRIC_NAME_TAKEN_BY_COACH,
@@ -12,6 +12,8 @@ import {
   logChoices,
   metricChart,
   metricHistory,
+  metricLoggable,
+  metricRowsOf,
   metricNameTakenText,
   metricRows,
   metricSourceLabel,
@@ -245,5 +247,35 @@ describe('metricChart', () => {
     const c = metricChart(row, 'all', 'kg', '2026-12-01')!;
     expect(c.xDomain[0]).toBe(c.points[0].x);
     expect(metricChart({ ...row, points: row.points.slice(0, 1) }, 'all', 'kg', '2026-12-01')).toBeNull();
+  });
+});
+
+describe('daily Apple Health readings (owner, 8 Dec: Steps)', () => {
+  const steps = (measuredOn: string, value: number) => e({ id: measuredOn, metricKey: 'steps_count', source: 'apple_health', externalId: `hk-${measuredOn}`, measuredOn, value });
+  const entries = [steps('2026-11-17', 10078), steps('2026-11-18', 12597), steps(TODAY, 3088)];
+
+  it("says today's total is so far, and compares the last complete day instead", () => {
+    const [row] = metricRowsOf([METRIC_CATALOGUE.steps_count], entries, '3m', 'kg', TODAY, null);
+    expect(row.value).toBe('3,088');
+    expect(row.meta).toBe('Today so far · from Apple Health');
+    expect(row.partialToday).toBe(true);
+    expect(row.change).toBe('+2,519 steps');
+  });
+
+  it('draws steps as bars with short axis labels, and marks today as so far', () => {
+    const [row] = metricRowsOf([METRIC_CATALOGUE.steps_count], entries, '3m', 'kg', TODAY, null);
+    const c = metricChart(row, '3m', 'kg', TODAY)!;
+    expect(c.variant).toBe('bars');
+    expect(c.yTick(12597)).toBe('12.6k steps');
+    expect(c.yLabel(12597)).toBe('12,597 steps');
+    expect(c.points.at(-1)!.label).toMatch(/\(so far\): 3,088 steps$/);
+    expect(c.points[0].label).not.toContain('so far');
+    expect(metricChart({ label: 'Weight', def: metricDefinition('weight_kg'), points: row.points }, '3m', 'kg', TODAY)!.variant).toBe('line');
+  });
+
+  it('offers + Log only for metrics that can be typed in', () => {
+    expect(metricLoggable(METRIC_CATALOGUE.steps_count)).toBe(false);
+    expect(metricLoggable(METRIC_CATALOGUE.sleep_hours)).toBe(false);
+    expect(metricLoggable(METRIC_CATALOGUE.weight_kg)).toBe(true);
   });
 });

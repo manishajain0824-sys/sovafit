@@ -35,7 +35,7 @@ export const CLIENT_ERROR_WHERE = [
 export type ClientErrorWhere = (typeof CLIENT_ERROR_WHERE)[number];
 
 /** Build/runtime tags an error may carry (all short, pattern-checked strings). */
-export const CLIENT_ERROR_TAGS = ['app_env', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version'] as const;
+export const CLIENT_ERROR_TAGS = ['app_env', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version', 'os', 'os_version'] as const;
 export type ClientErrorTag = (typeof CLIENT_ERROR_TAGS)[number];
 
 export interface ClientErrorFrame {

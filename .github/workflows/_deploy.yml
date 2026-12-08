@@ -652,7 +652,22 @@ jobs:
           # billing-trial (trial emails): the same value as that project's Vault secret billing_trial_secret
           # (docs/runbooks/coach-signup.md). Only needed once billing is switched on; unset leaves any earlier value alone.
           BILLING_TRIAL_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_BILLING_TRIAL_SECRET || secrets.PROD_BILLING_TRIAL_SECRET }}
+          # send-push's FCM credential (Android push): a service-account JSON key, kept as an Environment secret of the
+          # same name in `staging` and in `production` (each run sees only its own Environment's). Unset leaves any
+          # earlier value alone; send-push skips Android devices while the function has none.
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
         run: |
+          if [ -n "$FCM_SERVICE_ACCOUNT_JSON" ]; then
+            # One line (the key's newlines are JSON escapes), masked before use; never echoed.
+            fcm_json="$(printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | jq -ce 'select(.type == "service_account" and (.project_id | type == "string") and (.client_email | type == "string") and (.private_key | type == "string"))' 2>/dev/null)" \
+              || { echo "::error::FCM_SERVICE_ACCOUNT_JSON is not a service-account JSON key (type, project_id, client_email, private_key). See docs/runbooks/environments.md."; exit 1; }
+            echo "::add-mask::$fcm_json"
+            supabase secrets set --project-ref "$REF" "FCM_SERVICE_ACCOUNT_JSON=$fcm_json" > /dev/null
+            unset fcm_json
+            echo "FCM_SERVICE_ACCOUNT_JSON set for send-push."
+          else
+            echo "::notice::FCM_SERVICE_ACCOUNT_JSON is not set in the $TARGET Environment: Android push stays off (send-push skips Android devices)."
+          fi
           if [ -n "$BILLING_TRIAL_SECRET" ]; then
             supabase secrets set --project-ref "$REF" "BILLING_TRIAL_SECRET=$BILLING_TRIAL_SECRET"
           fi

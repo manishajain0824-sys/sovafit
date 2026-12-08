@@ -1,9 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, clientMetricItems, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricRange, type MetricTileKey, shownClientMetrics } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, clientMetricItems, formatMetricValue, formatShortDate, groupThousands, localToday, type MetricEntry, type MetricRange, type MetricTileKey, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
@@ -23,7 +24,7 @@ import { HEALTH } from '@/lib/health-source';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
-import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricHistory, metricLoggable, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
@@ -32,7 +33,8 @@ import { contentMaxWidth, elevatedFill, palette, pressedOpacity, sheetFill, smal
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
-const HISTORY_SHOWN = 8;
+/** The list under an opened metric starts collapsed to this many, with "Show all N" (owner, 8 Dec). */
+const HISTORY_SHOWN = 3;
 
 /** How long iOS takes to slide a sheet away; another sheet can only open after that. */
 const SHEET_GONE_MS = 450;
@@ -219,7 +221,7 @@ export function MetricsScreenV2() {
                     if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
                     else setSheet({ key: r.key, editing: null });
                   }}
-                  history={open === r.key && entries ? earlierEntries(entries, r.key, r.latest) : []}
+                  history={open === r.key && entries ? (metricLoggable(r.def) ? earlierEntries(entries, r.key, r.latest) : metricHistory(entries, r.key)) : []}
                   onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
                   onDelete={confirmDeleteEntry}
                   onLog={() => setSheet({ key: r.key, editing: null })}
@@ -366,7 +368,10 @@ function MetricRowView({
   const said = row.latest
     ? `${row.label}${row.chip ? `, ${row.chip}` : ''}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}`
     : `${row.label}${row.chip ? `, ${row.chip}` : ''}: not logged yet${opens ? '' : '. Log it'}`;
-  const latestAction = row.latest ? entryAction(row.latest) : null;
+  // Apple Health only (steps, sleep ...): no "+ Log" (the database refuses a typed value) and no "Your latest entry"
+  // line; the list holds every entry, the latest too, so each can still be deleted.
+  const loggable = metricLoggable(row.def);
+  const latestAction = loggable && row.latest ? entryAction(row.latest) : null;
   return (
     <View>
       <Divider edge="bottom" />
@@ -418,6 +423,8 @@ function MetricRowView({
               xDomain={chart.xDomain}
               title={chart.summary}
               yLabel={chart.yLabel}
+              yTick={chart.yTick}
+              variant={chart.variant}
               xLabel={chart.xLabel}
               readout
             />
@@ -446,7 +453,7 @@ function MetricRowView({
             </View>
           ) : null}
           {/* Always offer a new value here, also when the latest one is the coach's (locked) or Apple Health's (owner, 3 Dec). */}
-          <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} />
+          {loggable ? <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} /> : null}
           {/* The latest reading is the row above; only its action shows here. */}
           {row.latest && latestAction ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
@@ -454,11 +461,11 @@ function MetricRowView({
               <EntryAction entry={row.latest} kind={latestAction} label={`your latest ${row.label}`} onEdit={onEdit} onDelete={onDelete} />
             </View>
           ) : null}
-          {history.length > 0 ? <Text style={[text('caption'), styles.muted]}>Earlier</Text> : null}
-          {row.latest && history.length === 0 && !latestAction ? <Text style={text('caption')}>No earlier entries.</Text> : null}
+          {history.length > 0 ? <Text style={[text('caption'), styles.muted]}>{loggable ? 'Earlier' : 'Entries'}</Text> : null}
+          {loggable && row.latest && history.length === 0 && !latestAction ? <Text style={text('caption')}>No earlier entries.</Text> : null}
           {shown.map((e) => {
             const action = entryAction(e);
-            const when = e.measuredOn === today ? 'Today' : formatShortDate(e.measuredOn, today);
+            const when = e.measuredOn === today ? (row.partialToday ? 'Today so far' : 'Today') : formatShortDate(e.measuredOn, today);
             return (
               <View key={`${e.origin}-${e.id}-${e.metricKey}`} style={[styles.row, styles.entry, { gap: space[2.5] }]} testID={`metric-entry-${e.id}`}>
                 <View style={styles.flex}>
@@ -469,7 +476,13 @@ function MetricRowView({
               </View>
             );
           })}
-          {history.length > HISTORY_SHOWN && !all ? <TextButton testID={`metric-show-all-${row.key}`} title={`Show all ${history.length}`} onPress={() => setAll(true)} /> : null}
+          {history.length > HISTORY_SHOWN ? (
+            <TextButton
+              testID={`metric-show-all-${row.key}`}
+              title={all ? 'Show less' : `Show all ${groupThousands(String(history.length))}`}
+              onPress={() => setAll((v) => !v)}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

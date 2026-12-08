@@ -22,6 +22,7 @@ import { clockTyping, type ActualPatch, type StepField } from '@caltracker/share
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
 import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
+import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
 import { setKeyboardProps } from '@/lib/set-keyboard';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
@@ -235,9 +236,7 @@ export class FieldNav {
   neighbour(delta: -1 | 1): (() => void) | null {
     const here = this.current ? this.fields.get(this.current) : undefined;
     if (!here) return null;
-    const same = [...this.fields.values()].filter((f) => f.page === here.page).sort((a, b) => a.order - b.order);
-    const i = same.findIndex((f) => f.order === here.order);
-    return same[i + delta]?.focus ?? null;
+    return fieldNeighbour(this.fields.values(), here, delta)?.focus ?? null;
   }
   subscribe = (l: () => void) => {
     this.listeners.add(l);
@@ -305,9 +304,6 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   const { logText: text, space, radius } = useTheme();
   const win = useWindowDimensions();
   const screen = Dimensions.get('screen');
-  // The keyboard's frame is in screen points: only a full-screen app (not iPad Split View or Stage Manager) can place
-  // the bar against it. Otherwise there is no bar; the keyboard's own hide key still closes it.
-  const fullScreen = Math.round(win.width) === Math.round(screen.width) && Math.round(win.height) === Math.round(screen.height);
   const keyboardTop = useSyncExternalStore(nav.subscribeKeyboard, nav.keyboard);
   // Where the logging screen's bottom edge is in the window (the bar is drawn inside it).
   const layer = useRef<ComponentRef<typeof View>>(null);
@@ -316,8 +312,8 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
 
   useEffect(() => {
     // Android has no keyboardWill* events: its Did* events still give the keypad's top, so the page makes room and
-    // scrolls the focused row clear (the Android emulator check, 1 Dec 2026: a new drop-set row sat under the keypad).
-    // The bar itself stays iOS-only (`show` below); Android's keypad has its own ✓ key.
+    // scrolls the focused row clear (the Android emulator check, 1 Dec 2026: a new drop-set row sat under the keypad),
+    // and the same bar sits on it (Android = iPhone; Android plan A6). Android's own ✓ key still closes the keypad too.
     const ios = Platform.OS === 'ios';
     const show = Keyboard.addListener(ios ? 'keyboardWillChangeFrame' : 'keyboardDidShow', (e) => nav.keyboardAt(e.endCoordinates.screenY));
     const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => nav.keyboardAt(null));
@@ -328,8 +324,9 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
     };
   }, [nav]);
   const measure = () => layer.current?.measureInWindow((_x, y, _w, h) => setLayerBottom(y + h));
-  const show =
-    Platform.OS === 'ios' && fullScreen && keyboardTop !== null && layerBottom !== null && keyboardTop < layerBottom && current !== null;
+  // The keyboard's frame is in screen points: only a full-screen app (not iPad Split View, Stage Manager or Android
+  // split screen) can place the bar against it. Otherwise there is no bar; the keyboard's own hide key still closes it.
+  const show = keyboardBarShown({ os: Platform.OS, window: win, screen, keyboardTop, layerBottom, focused: current !== null });
   const prev = show ? nav.neighbour(-1) : null;
   const next = show ? nav.neighbour(1) : null;
   return (
@@ -337,8 +334,8 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
       {show && layerBottom !== null && keyboardTop !== null ? (
         <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
           {/* iOS 26's keypad has a see-through strip above its keys: fill it, so no row shows between the bar and the
-              keys (design review, dark mode). */}
-          <View pointerEvents="none" style={styles.barUnder} />
+              keys (design review, dark mode). Android's keypad is opaque from its top edge. */}
+          {Platform.OS === 'ios' ? <View pointerEvents="none" style={styles.barUnder} /> : null}
           <Divider edge="top" />
           <Pressable
             testID="keyboard-prev"
@@ -393,7 +390,7 @@ export type TableHandlers = {
   onDelete: (row: RowModel) => void;
   /** VoiceOver's "Add drop set" action (and the set menu's): a drop after this set, the cursor in its reps. */
   onAddDrop: (row: RowModel) => void;
-  /** The row's ··· or a long press: the set menu (Add drop set, Delete set). Only for a set that has either. */
+  /** The row's ··· (no long press: a press held in a box opened it, coach report 2026-12-08): the set menu (Add drop set, Delete set). Only for a set that has either. */
   onRowMenu: (row: RowModel) => void;
   /** The W / D / F tag: what it means. */
   onTag: (row: RowModel) => void;
@@ -782,7 +779,7 @@ function SetRowLineView({
       ) : null}
       <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && (surface === 'card' ? styles.onCard : styles.onPage)]}>
     {/* Not one element for VoiceOver (accessible false): the boxes and ✓ stay separate. */}
-    <Pressable accessible={false} onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
+    <Pressable accessible={false} onPress={swipe.open ? swipe.close : undefined}>
       <View
         testID={`set-${id}`}
         accessibilityActions={actions.length > 0 ? actions : undefined}

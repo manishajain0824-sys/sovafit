@@ -268,6 +268,9 @@
 .todayTopEnd { display: inline-flex; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .todayMenu { position: relative; display: flex; flex: none; margin: -14px -12px -14px 0; }
 .todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
+/* Nothing planned today: the Last / Next lines open their workout (#4); a full 44 px row, underlined on hover. */
+.nearLink { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.nearLink:hover, .nearLink:focus-visible { color: var(--ct-ink); text-decoration-color: currentColor; }
 /* "Client swapped to Upper B" under a swapped workout's name (Swap today's workout). */
 .todaySwap { margin: var(--ct-space-1) 0 0; font-size: 15px; font-weight: 500; color: var(--ct-text); overflow-wrap: anywhere; }
 .todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
@@ -427,43 +430,24 @@
 .status { margin: 0; min-height: 1.25em; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .chart { min-width: 0; }
 
-/* ---------- Training tab: the buttons and the programs line above the calendar ---------- */
-.programs { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
-.programsSummary {
-  display: flex;
-  align-items: center;
-  gap: var(--ct-space-2-5);
-  width: 100%;
-  min-height: 48px;
-  padding: var(--ct-space-1) var(--ct-space-2) var(--ct-space-1) var(--ct-space-3-5);
-  border: 0;
-  border-radius: var(--ct-radius-button);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
-  color: var(--ct-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.programsSummary:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-.programsText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.programsCount { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
-.programsNames { overflow: hidden; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); text-overflow: ellipsis; white-space: nowrap; }
-.programsChevron { display: inline-flex; flex: none; transition: transform 0.15s ease; }
-.programsSummary[aria-expanded='true'] .programsChevron { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .programsChevron { transition: none; } }
-.programsList { display: flex; flex-direction: column; margin: 0; padding: 0 var(--ct-space-1) 0 var(--ct-space-3); list-style: none; }
-.programsList[hidden] { display: none; }
+/* ---------- Training tab: the buttons above the calendar ---------- */
+/* See program (#41): a small button, with its ⋯ (one program) or its picker (more) right under it. */
+.seeProgram { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); }
+.programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
+.programsPicker[hidden] { display: none; }
+/* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
+.programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
-@media (min-width: 600px) {
-  .programs { max-width: 720px; }
-}
 @media (max-width: 599.98px) {
   .trainingHead.trainingHead { gap: 0; }
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
+  /* See program gets its own line on a phone (three buttons don't fit 390 px): full width, its ⋯ at the end. */
+  .trainingActions.trainingActions:has(> .seeProgram) { flex-wrap: wrap; row-gap: var(--ct-space-2); }
+  .trainingActions.trainingActions > .seeProgram { flex: 1 0 100%; padding-inline: 0; }
+  .seeProgram > :first-child { flex: 1 1 auto; }
   /* Empty until something saves; then "Saving…" takes one line. */
   .trainingStatus.trainingStatus { min-height: 0; }
 }
@@ -534,6 +518,9 @@
 .lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* The button sits at the bottom of the card, so View and Open line up. */
 .lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
+/* View and Log, half width each (#45); a lone View fills the row. */
+.lastNextButtons { display: flex; gap: var(--ct-space-2); width: 100%; margin-top: auto; }
+.lastNextButtons > .lastNextButton.lastNextButton { flex: 1 1 0; min-width: 0; margin-top: 0; }
 .lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
 /* A pending swap's chip with its "Client swapped to B" line under it. */
 .lastNextStatus { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); margin: 0; }

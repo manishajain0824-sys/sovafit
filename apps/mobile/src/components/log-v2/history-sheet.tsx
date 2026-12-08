@@ -4,7 +4,8 @@
 // the top set marked, the total and the top set's trend; both notes from that day; a sideways swipe through the last
 // few sessions, with dots; and "Use these numbers". The sheet is only as tall as its content.
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';

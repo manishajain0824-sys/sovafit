@@ -620,7 +620,7 @@
   .calc>.ask{grid-column:1/span 7}
   .calc>.res{grid-column:8/span 5}
   .signgrid>:first-child{grid-column:1/span 6}
-  .signgrid>form{grid-column:8/span 5}
+  .signgrid>form,.signgrid>.sgform{grid-column:8/span 5}
   .frow .t,.dark .frow .t{grid-column:1/span 5;grid-row:1;order:0}
   .frow .vis,.dark .frow .vis{grid-column:6/span 7;grid-row:1}
   .frow.flip .t,.dark .frow.flip .t{grid-column:8/span 5}
@@ -823,7 +823,7 @@ a.plan:hover .go{text-decoration:underline;text-underline-offset:4px}
   .signgrid{grid-template-rows:auto 1fr}
   .sg-head{grid-column:1/span 6;grid-row:1;align-self:end}
   .sg-cards{grid-column:1/span 6;grid-row:2;align-self:start}
-  .signgrid>form{grid-column:8/span 5;grid-row:1/span 2;align-self:center}
+  .signgrid>form,.signgrid>.sgform{grid-column:8/span 5;grid-row:1/span 2;align-self:center}
   .phead:not(.dark) .in{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;align-items:start;padding-top:92px;padding-bottom:68px}
   .phead:not(.dark) .in>*{grid-column:7/span 6;margin-top:0}
   .phead:not(.dark) .in>*+*:not(.h1){margin-top:14px}
@@ -887,6 +887,9 @@ a.plan:hover .go{text-decoration:underline;text-underline-offset:4px}
    optional note on the trial request, and a sent message. */
 .formcard input[aria-invalid=true],.formcard textarea[aria-invalid=true],.notify input[aria-invalid=true]{border-color:var(--copper-d)}
 .formcard .opt{font-weight:400;color:var(--ink-2);font-size:14px;margin-left:4px}
+.formcard label.tick{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.formcard label.tick input{width:22px;height:22px;flex:none;padding:0;accent-color:var(--pine);margin:0}
+.formcard label.tick input[aria-invalid=true]{outline:2px solid var(--copper-d);outline-offset:2px}
 .formcard textarea[rows]{min-height:96px}
 .notify .tslot{flex-basis:100%}
 :where(.root) [role=status].ok{color:var(--pine)}

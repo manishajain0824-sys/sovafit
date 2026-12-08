@@ -86,6 +86,11 @@ export function errorTags(): Record<string, string | null | undefined> {
     // ignore
   }
   tags.ios_version = Platform.OS === 'ios' ? String(Platform.Version) : null;
+  // Android reports have no ios_version: tag the OS and its API level (e.g. "35") instead. Numbers only, no user text.
+  if (Platform.OS === 'android') {
+    tags.os = 'android';
+    tags.os_version = String(Platform.Version);
+  }
   return tags;
 }
 

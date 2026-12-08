@@ -9,7 +9,8 @@
 // Search (owner-approved, 2 Dec 2026): whenever any workout is listed, a field under the intro filters both groups live by the
 // workout's name and its exercises' names (workout-picker-search.ts); Build my own always stays.
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';

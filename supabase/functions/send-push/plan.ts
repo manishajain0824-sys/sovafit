@@ -40,8 +40,19 @@ export const TEST_PUSH = {
 type TestRowInput = Omit<OutboxRowInput, 'type'> & { type: 'test' };
 export type SenderRow = (OutboxRowInput | TestRowInput) & { attempts: number };
 
-/** `builds`: each token's iOS build, same order (null when unknown); a type that needs a newer app skips older devices. */
-export type UserContext = { prefs: PushPrefs; timeZone: string; badge: number; tokens: string[]; builds?: (number | null)[] };
+/**
+ * `tokens`/`builds`: the iOS devices (APNs) and each one's build, same order (null when unknown); a type that needs a
+ * newer app skips older devices. `androidTokens`/`androidBuilds`: the same for Android devices (FCM).
+ */
+export type UserContext = {
+  prefs: PushPrefs;
+  timeZone: string;
+  badge: number;
+  tokens: string[];
+  builds?: (number | null)[];
+  androidTokens?: string[];
+  androidBuilds?: (number | null)[];
+};
 
 export type FinishResult = {
   id: string;
@@ -58,9 +69,14 @@ export type PlannedSend = {
   groupKey: string;
   /** The highest attempts count among the rows (decides retry or give up). */
   attempts: number;
+  /** iOS device tokens (APNs). */
   tokens: string[];
+  /** Android device tokens (FCM); left out when there are none. */
+  androidTokens?: string[];
   payload: Omit<ApnsPayload, 'collapseId'>;
 };
+
+const androidPart = (tokens: string[]) => (tokens.length > 0 ? { androidTokens: tokens } : {});
 
 /**
  * Per group of rows (same user and group key): invalid data -> failed; type switched off -> disabled; a day-bound
@@ -84,7 +100,7 @@ export function planBatch(
       continue;
     }
     const user = ctx.get(r.userId);
-    if (!user || user.tokens.length === 0) {
+    if (!user || (user.tokens.length === 0 && (user.androidTokens ?? []).length === 0)) {
       results.push({ id: r.id, outcome: 'no_device' });
       continue;
     }
@@ -93,6 +109,7 @@ export function planBatch(
       groupKey: r.groupKey,
       attempts: r.attempts,
       tokens: user.tokens,
+      ...androidPart(user.androidTokens ?? []),
       payload: { title: TEST_PUSH.title, body: TEST_PUSH.body, badge: user.badge, route: TEST_PUSH.route, type: 'test' },
     });
   }
@@ -122,8 +139,10 @@ export function planBatch(
       }
     }
     // A type that needs a newer app (task_due) goes only to the devices on that build or later.
+    // Build numbers are in lockstep on both platforms (Android plan, constraint 8), so the same rule applies to each.
     const tokens = user ? tokensFor(group.type, user.tokens, user.builds) : [];
-    if (!user || tokens.length === 0) {
+    const androidTokens = user ? tokensFor(group.type, user.androidTokens ?? [], user.androidBuilds) : [];
+    if (!user || (tokens.length === 0 && androidTokens.length === 0)) {
       all('no_device');
       continue;
     }
@@ -133,6 +152,7 @@ export function planBatch(
       groupKey: group.groupKey,
       attempts: Math.max(...group.ids.map((id) => attempts.get(id) ?? 0)),
       tokens,
+      ...androidPart(androidTokens),
       payload: {
         ...text,
         badge: user.badge,

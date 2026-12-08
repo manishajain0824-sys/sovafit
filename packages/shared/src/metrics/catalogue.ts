@@ -1,5 +1,5 @@
 import { typedNumberText } from '../calculators/input';
-import { KG_PER_LB } from '../units/units';
+import { KG_PER_LB, groupThousands } from '../units/units';
 import type { Units } from '../units/units';
 import type { ErrorCode } from '../analytics/error-codes';
 
@@ -23,6 +23,16 @@ export type AppleHealthOnlyKey = (typeof APPLE_HEALTH_ONLY_KEYS)[number];
 
 export function isAppleHealthOnlyKey(v: unknown): v is AppleHealthOnlyKey {
   return typeof v === 'string' && (APPLE_HEALTH_ONLY_KEYS as readonly string[]).includes(v);
+}
+
+/**
+ * Readings that are a day's running total (steps, sleep): today's value is partial until the day is over, so it is
+ * never compared with a full day (owner, 8 Dec: "-6990 steps" at 3 pm).
+ */
+export const DAILY_TOTAL_KEYS = ['steps_count', 'sleep_hours'] as const;
+
+export function isDailyTotalKey(v: unknown): boolean {
+  return typeof v === 'string' && (DAILY_TOTAL_KEYS as readonly string[]).includes(v);
 }
 
 /** Where a value came from: typed in by hand, an InBody scan, or the client's Apple Health (iPhone) or Health Connect (Android). */
@@ -351,10 +361,22 @@ function text(def: AnyMetricDefinition, n: number): string {
   return n.toFixed(def.decimals);
 }
 
-/** Read-only text for a stored value: "72.3 kg", "159.4 lb", "18.2%", "42.5 mL/kg/min", "32.3 in", "58 bpm". */
+/**
+ * A short axis label: "12.6k steps", "8k steps", "72.3 kg". Values of 1,000 or more in the viewer's unit drop to
+ * thousands with at most one decimal; smaller ones read as formatMetricValue.
+ */
+export function formatMetricCompact(metric: MetricRef, stored: number, units: Units): string {
+  const def = defOf(metric);
+  const shown = metricToDisplay(def, stored, units);
+  if (Math.abs(shown) < 1000) return formatMetricValue(def, stored, units);
+  const k = round(shown / 1000, 1);
+  return `${groupThousands(String(k))}k${unitSuffix(def, units)}`;
+}
+
+/** Read-only text for a stored value (thousands grouped: "12,597 steps"): "72.3 kg", "159.4 lb", "18.2%", "42.5 mL/kg/min", "32.3 in", "58 bpm". */
 export function formatMetricValue(metric: MetricRef, stored: number, units: Units): string {
   const def = defOf(metric);
-  return `${text(def, metricToDisplay(def, stored, units))}${unitSuffix(def, units)}`;
+  return `${groupThousands(text(def, metricToDisplay(def, stored, units)))}${unitSuffix(def, units)}`;
 }
 
 /**
@@ -365,7 +387,7 @@ export function formatMetricDelta(metric: MetricRef, storedDelta: number, units:
   const def = defOf(metric);
   const shown = metricToDisplay(def, storedDelta, units);
   if (shown === 0) return 'No change';
-  return `${shown < 0 ? '−' : '+'}${text(def, Math.abs(shown))}${unitSuffix(def, units)}`;
+  return `${shown < 0 ? '−' : '+'}${groupThousands(text(def, Math.abs(shown)))}${unitSuffix(def, units)}`;
 }
 
 /** The number an edit box shows for a stored value (same as the read-only number, without the unit). */
