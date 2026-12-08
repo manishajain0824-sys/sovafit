@@ -101,7 +101,7 @@ export function InbodyList({ rows, units, today, basePath, openId }: { rows: Ros
           <p className={styles.note}>Every client has had a scan in the last {INBODY_STALE_DAYS} days.</p>
         )
       ) : (
-        <div className={styles.card}>
+        <div className={cx(styles.card, styles.listCard)}>
           <table className={styles.table}>
             <caption className={clients.visuallyHidden}>Every client&apos;s latest InBody scan</caption>
             <thead>

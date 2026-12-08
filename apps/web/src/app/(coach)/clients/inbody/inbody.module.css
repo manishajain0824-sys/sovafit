@@ -3,7 +3,7 @@
 /* Desktop: the list and the open client's history side by side. Below 1200: the list, or the history on its own page. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
 @media (min-width: 1200px) {
-  .split { grid-template-columns: minmax(0, 1fr) 480px; }
+  .split { grid-template-columns: minmax(0, 1fr) 440px; }
 }
 @media (max-width: 1199.98px) {
   .split[data-open] .listPane { display: none; }
@@ -32,14 +32,16 @@
 .who { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); }
 
 /* The table (wide list) and the rows (narrow list): only one shows, by the list's own width. */
-.table { display: none; width: 100%; border-collapse: collapse; font-size: 14px; }
+.table { display: none; width: 100%; border-collapse: collapse; font-size: 13.5px; }
+/* A list narrower than its columns scrolls in its own box (never the page). */
+.listCard { overflow-x: auto; }
 .rows { margin: 0; padding: 0; list-style: none; }
 @container (min-width: 600px) {
   .table { display: table; }
   .rows { display: none; }
 }
-.table th { padding: var(--ct-space-2) var(--ct-space-2-5); border-bottom: 1px solid var(--ct-divider); text-align: left; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
-.table td { padding: var(--ct-space-2) var(--ct-space-2-5); border-bottom: 1px solid var(--ct-divider); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table th { padding: var(--ct-space-2); border-bottom: 1px solid var(--ct-divider); text-align: left; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.table td { padding: var(--ct-space-2); border-bottom: 1px solid var(--ct-divider); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .table tbody tr { position: relative; }
 .table tbody tr:hover td { background: var(--ct-fill); }
 .table tbody tr:last-child td { border-bottom: 0; }
@@ -84,6 +86,11 @@
 .wideOnly { display: none; }
 .narrowOnly { display: block; }
 dl.narrowOnly { display: grid; }
+/* Phone: name on its own line beside the avatar, Profile and + Add scan under it; smaller tile numbers stay on one line. */
+@container (max-width: 399.98px) {
+  .panelName { flex-basis: calc(100% - 40px - var(--ct-space-3)); }
+  .tileValue { font-size: 15px; }
+}
 @container (min-width: 400px) {
   .wideOnly { display: inline; }
   .narrowOnly, dl.narrowOnly { display: none; }
