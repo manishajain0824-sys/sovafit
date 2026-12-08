@@ -424,7 +424,7 @@ function ExerciseRow({
       style={({ pressed }) => [
         styles.rowTop,
         grouped ? undefined : [styles.exercise, { borderRadius: radius.button, paddingHorizontal: space[3] }],
-        { paddingVertical: space[2.5], gap: space[3] },
+        { paddingVertical: space[2], gap: space[3] },
         pressed && styles.pressed,
       ]}
     >
@@ -435,7 +435,7 @@ function ExerciseRow({
         <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} />
         {dotIndex !== null ? (
           <View style={styles.tag} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} />
+            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} sized={PLAN_DOT} />
           </View>
         ) : null}
       </View>
@@ -452,6 +452,9 @@ function ExerciseRow({
     </Pressable>
   );
 }
+
+/** The superset number on the photo's corner: small, so it marks the photo without covering it (head coach, 8 Dec). */
+const PLAN_DOT = { dot: 18, numeral: 11 };
 
 const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -485,5 +488,5 @@ const styles = StyleSheet.create({
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },
   // The number dot on the photo's corner, ringed in the page colour so it stands off the photo.
-  tag: { position: 'absolute', top: -6, left: -6, borderRadius: 999, borderWidth: 2, borderColor: palette.bg },
+  tag: { position: 'absolute', top: -5, left: -5, borderRadius: 999, borderWidth: 1.5, borderColor: palette.bg },
 });

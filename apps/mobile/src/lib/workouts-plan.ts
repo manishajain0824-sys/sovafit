@@ -197,6 +197,34 @@ function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], track
   return `${sets.length} × ${text}`;
 }
 
+/**
+ * Working sets with each run of equal sets said once (head coach feedback, 8 Dec): "65 lb × 5, then 4 × to failure",
+ * "60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6". A run to failure at the weight just said leaves the weight out; a
+ * single set reads as before. All sets equal: "3 × 8 at 60 kg".
+ */
+function groupedTargets(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
+  const runs: Array<WorkoutExerciseDoc['sets'][number][]> = [];
+  let key: string | null = null;
+  for (const s of sets) {
+    const k = formatSetsSummary([s], trackingType, units, side).text;
+    if (k === key && k !== '—') runs[runs.length - 1].push(s);
+    else runs.push([s]);
+    key = k;
+  }
+  const out: string[] = [];
+  let prevWeight: number | null = null;
+  for (const run of runs) {
+    const first = run[0];
+    let text: string;
+    if (run.length === 1) text = formatSetsSummary(run, trackingType, units, side).text;
+    else if (first.toFailure && first.targetWeightKg !== null && first.targetWeightKg === prevWeight) text = `${run.length} × to failure`;
+    else text = sharedTarget(run, trackingType, units, side) ?? formatSetsSummary(run, trackingType, units, side).text;
+    out.push(run.length > 1 && out.length > 0 ? `then ${text}` : text);
+    prevWeight = first.targetWeightKg;
+  }
+  return out.join(', ');
+}
+
 /** A drop's target: "25 kg to failure", "25 kg × 8". */
 function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
   if (s.toFailure) return s.targetWeightKg !== null ? `${formatSideWeight(s.targetWeightKg, units, side.weightPerSide)} to failure` : 'to failure';
@@ -228,8 +256,7 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
   }
   const working = e.sets.filter((s) => s.setType === 'normal');
   if (working.length > 0) {
-    const shared = sharedTarget(working, e.trackingType, units, side);
-    const text = shared ?? formatSetsSummary(working, e.trackingType, units, side).text;
+    const text = groupedTargets(working, e.trackingType, units, side);
     parts.push({ kind: 'work', text: parts.length > 0 ? `then ${text}` : text });
   }
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
