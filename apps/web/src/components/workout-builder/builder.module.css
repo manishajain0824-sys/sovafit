@@ -1126,3 +1126,180 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .reorderHeading .reorderSection { color: var(--ct-text); font-size: var(--ct-size-caption); letter-spacing: 0.06em; }
 .reorderHeading .reorderArrow { background: var(--ct-bg); }
 .reorderEmpty { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+
+/* ---------- Head coach layout batch, 8 Dec ---------- */
+/* The set type letter fills its column, so it never runs into the Reps box beside it (phones: 44 px column). */
+.setCell[data-col='type'] .typeWrap { display: flex; flex: 1; min-width: 0; }
+.setCell[data-col='type'] .kindButton { width: 100%; }
+
+/* Inside a sheet (a program day, a client's workout): the title bar and the phone's bottom bar take the sheet's own
+   colour, so they line up with the sheet edge to edge instead of showing as darker blocks; the builder fills the sheet,
+   so the bottom bar sits at its foot, and the last card keeps room under it. */
+:global(dialog) .builder { min-height: 100%; padding-bottom: calc(var(--ct-space-6) + env(safe-area-inset-bottom)); }
+:global(dialog) .builder > .saveBar { background: var(--ctx-elevated, var(--ct-card)); }
+:global(dialog) .builder > .phoneBar[data-embedded] { margin-top: auto; background: var(--ctx-elevated, var(--ct-card)); }
+@media (max-width: 599.98px) {
+  /* The bottom bar is the builder's last row there: no extra room under it. */
+  :global(dialog) .builder { padding-bottom: 0; }
+}
+/* iPad and desktop: the tools, "+ Exercise" and Save are one height on one line, with room above and below. */
+@media (min-width: 600px) {
+  .saveBar { row-gap: var(--ct-space-3); padding-block: var(--ct-space-3-5); }
+  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-button-min-height); }
+  .saveBar > .barAdd, .saveBar > .saveButton { padding-inline: var(--ct-space-4-5); font-size: var(--ct-size-button); }
+}
+
+/* Phone exercise editor: Tempo, each side and the note always open, in the flow (no folded box). */
+.phoneExercise > .phoneDetailsBody { padding-bottom: 0; }
+
+/* The m:ss wheel (clock-wheel.tsx) under a time box while it has focus: minutes : seconds, the picked row in the
+   middle band. Rows are 36 px with a mouse, 44 px on touch. */
+.clockWrap { position: relative; display: flex; flex: 1; min-width: 0; }
+.clockWrap .narrow { flex: 1; width: 0; min-width: 0; }
+.clockWheel {
+  --clock-row: 36px;
+  position: absolute;
+  top: calc(100% + var(--ct-space-1));
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border-radius: var(--ct-radius-input);
+  background: var(--ctx-elevated, var(--ct-bg));
+  box-shadow: var(--ct-shadow-sticker), 0 0 0 1px var(--ct-border);
+  transform: translateX(-50%);
+}
+/* The middle band: where the picked minute and second sit. */
+.clockWheel::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--ct-space-1);
+  left: var(--ct-space-1);
+  height: var(--clock-row);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.clockColumn {
+  position: relative;
+  width: 52px;
+  height: calc(5 * var(--clock-row));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  /* The rows above and below fade out (a mask reads only the alpha, so any solid token works). */
+  mask-image: linear-gradient(transparent, var(--ct-ink) 35%, var(--ct-ink) 65%, transparent);
+}
+.clockColumn[data-rows='3'] { height: calc(3 * var(--clock-row)); }
+/* No room under the box: the wheel opens over it. */
+.clockWheel[data-side='above'] { top: auto; bottom: calc(100% + var(--ct-space-1)); }
+.clockColumn::-webkit-scrollbar { display: none; }
+.clockOption {
+  display: grid;
+  place-items: center;
+  height: var(--clock-row);
+  color: var(--ct-ink-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ct-weight-button);
+  scroll-snap-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+.clockOption[aria-selected='true'] { color: var(--ct-ink); }
+.clockColon { position: relative; font-weight: var(--ct-weight-button); color: var(--ct-ink); }
+@media (pointer: coarse) {
+  .clockWheel { --clock-row: var(--ct-tap-min); }
+}
+
+/* Desktop with a mouse (iPad keeps its touch sizes): the builder a little tighter, same layout. Every target stays
+   at least 44 px (UI rules: compact 44). */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .builder { gap: var(--ct-space-4); }
+  .blocks { gap: var(--ct-space-3); }
+  .block { gap: var(--ct-space-2-5); padding: var(--ct-space-3-5) var(--ct-space-4); }
+  .blockBody { gap: var(--ct-space-2-5); }
+  .sets { gap: 6px; }
+  .setRow { min-height: 52px; padding-block: 3px; }
+  .kindButton { height: var(--ct-tap-min); }
+  .addSet, .splitAddSet { min-height: var(--ct-tap-min); }
+  .exerciseOptions { gap: var(--ct-space-2) var(--ct-space-4-5); }
+  .exerciseFooter { gap: var(--ct-space-2-5); }
+  .iconButton { width: var(--ct-tap-min); height: var(--ct-tap-min); }
+  .saveBar { row-gap: var(--ct-space-2-5); padding-block: var(--ct-space-3); }
+  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-tap-min); }
+}
+
+/* ---------- Wide screens: the list on the left, every exercise's editor stacked on the right ---------- */
+@container builder-layout (min-width: 1100px) {
+  /* Both panes stick under the top bar and scroll on their own. */
+  .panes { grid-template-columns: 360px minmax(0, 1fr); }
+  .paneList { padding: var(--ct-space-3) var(--ct-space-4) var(--ct-space-6) 2px; }
+  .paneEditor {
+    position: sticky;
+    top: var(--bar-h, 80px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ct-space-3);
+    max-height: calc(100dvh - var(--bar-h, 80px));
+    padding: var(--ct-space-3) var(--ct-space-2) var(--ct-space-12) var(--ct-space-4-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Compact rows, so a whole 8-exercise workout fits in the list at 1440 x 900 (design review, 8 Dec). */
+  .paneRow { min-height: var(--ct-tap-min); gap: var(--ct-space-2-5); padding: 3px var(--ct-space-3); }
+  .paneRow .foldText { gap: 0; }
+  .paneRow .blockNumber { min-width: 28px; height: 28px; }
+  .paneRow .foldTitle { font-size: 15px; line-height: 1.25; }
+  .paneRow .foldLine { font-size: 13px; line-height: 1.25; }
+  /* The Superset chips sit inline on the seam between two rows (a slim 12-14 px strip, the pill overlapping the rows'
+     edges); the button's 44 px tap area reaches into the rows. */
+  .paneList > .chipRow, .paneList > .chipWithReason > .chipRow { min-height: 14px; height: 14px; }
+  .paneList .supersetDivider { min-height: 10px; height: 10px; }
+  .paneList .supersetChip { z-index: 1; min-height: 22px; height: 22px; }
+  .paneList .supersetChip::after { content: ''; position: absolute; inset: -11px 0; }
+  .paneList .supersetChipPill { padding-block: 2px; }
+  /* A section heading on one line, no box: its name as a heading, then ↑ ↓ Remove (each still 44 px). */
+  .paneList > .sectionHeader { gap: var(--ct-space-1); padding-top: var(--ct-space-1); padding-bottom: var(--ct-space-1); }
+  .paneList > .sectionHeader:first-child { padding-top: 0; }
+  .paneList .sectionRow { flex-wrap: nowrap; gap: 2px; padding-bottom: 0; }
+  .paneList .sectionName {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--ct-tap-min);
+    padding-block: 0;
+    padding-inline: var(--ct-space-2);
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--ct-size-caption);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .paneList .sectionName:hover { border-color: var(--ct-line); }
+  .paneList .sectionName:focus { border-color: var(--ct-ink); text-transform: none; letter-spacing: 0; }
+  .paneList .sectionRow .blockTools { flex-wrap: nowrap; flex: none; gap: 2px; }
+  .paneList .sectionRow .smallButton { box-shadow: none; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
+  .paneList .sectionRow .smallButton:hover:not(:disabled) { color: var(--ct-ink); }
+  /* The right pane ends with room to spare, so its last exercises can scroll up to the top too. */
+  .paneEditor::after { content: ''; flex: none; height: 40dvh; }
+  .paneList > :is(.phoneRow, .supersetBox) + :is(.phoneRow, .supersetBox) { margin-top: var(--ct-space-2); }
+  /* A picked row inside a superset's box: its ring sits inside the box, clear of the colour bar and the outline. */
+  .supersetBox > .paneRow { width: auto; margin: 2px 3px 2px 2px; }
+  .supersetBox > .paneRow[aria-pressed='true'] { border-radius: calc(var(--ct-radius-card) - 4px); }
+
+  /* The right pane: one card per exercise, a superset's in its box. */
+  .paneCard { padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); scroll-margin-top: var(--ct-space-2); }
+  .supersetBox > .paneCard { background: transparent; }
+  .paneDivider { height: 1px; margin: 0 var(--ct-space-4); background: color-mix(in srgb, var(--box-tone) 45%, transparent); }
+  .paneSection { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
+  .paneSection:first-child { margin-top: 0; }
+  .block[data-pane][data-superset] { box-shadow: none; }
+  .block[data-pane] .blockTitle { font-size: 20px; }
+  .block[data-pane] .blockHeader .blockNumber { min-width: 30px; height: 30px; }
+  /* ⋯ sits over the sets' × column (the × is inside the row's 8 px padding). */
+  .block[data-pane] .paneMenu { margin-right: var(--ct-space-2); }
+}

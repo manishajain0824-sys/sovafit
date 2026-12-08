@@ -1,7 +1,7 @@
 'use client';
 
 import type { ErrorCode } from '@caltracker/shared';
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BUILDER_SETS,
@@ -147,6 +147,41 @@ const NO_PREFS: Record<string, ExercisePrefs> = {};
 const STRAIGHT_PICK_MAX = 10;
 /** The builder's width from which it shows two panes (keep in step with @container builder-layout in the CSS). */
 const WIDE_MIN = 1100;
+/** Wide screens: how far below the right pane's top an exercise's card must start to count as the one being read. */
+const PANE_SPY_PX = 48;
+
+/**
+ * Wide screens: scrolls the right pane (on its own) to an exercise's card. While that smooth scroll runs, `lock` is
+ * set, so the pane's scroll handler doesn't pick the exercises it passes on the way.
+ */
+function scrollPaneTo(pane: HTMLElement | null, key: string, lock: RefObject<ReturnType<typeof setTimeout> | null>) {
+  const card = pane?.querySelector<HTMLElement>(`[data-pane-card="${CSS.escape(key)}"]`);
+  if (!pane || !card) return;
+  if (lock.current) clearTimeout(lock.current);
+  const unlock = () => {
+    if (lock.current) clearTimeout(lock.current);
+    lock.current = null;
+    pane.removeEventListener('scrollend', unlock);
+  };
+  // Until the smooth scroll has finished (or 1.5 s, for browsers without scrollend).
+  lock.current = setTimeout(unlock, 1500);
+  pane.addEventListener('scrollend', unlock, { once: true });
+  scrollWithin(pane, card, 'start', true);
+}
+
+/** Scrolls `container` (and only it, never the page) so `el` is at its top ('start') or just in sight ('nearest'). */
+function scrollWithin(container: HTMLElement, el: HTMLElement, block: 'start' | 'nearest', smooth: boolean) {
+  const c = container.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const pad = 8;
+  let delta = 0;
+  if (block === 'start') delta = r.top - c.top - pad;
+  else if (r.top < c.top + pad) delta = r.top - c.top - pad;
+  else if (r.bottom > c.bottom - pad) delta = Math.min(r.bottom - c.bottom + pad, r.top - c.top - pad);
+  if (Math.abs(delta) < 1) return;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  container.scrollTo({ top: container.scrollTop + delta, behavior: smooth && !still ? 'smooth' : 'auto' });
+}
 
 /**
  * A new library workout moves to /workouts/[id] after its first save, which mounts a fresh builder. This remembers
@@ -360,7 +395,12 @@ export function WorkoutBuilder({
     const id = scrollToId.current;
     if (id === null || id !== openId) return;
     scrollToId.current = null;
-    // The card, or on an iPhone its row (the other layout is hidden).
+    // Wide screens: the right pane shows it (the left row follows). Otherwise the card, or on an iPhone its row (the
+    // other layout is hidden).
+    if (layoutRef.current && layoutRef.current.getBoundingClientRect().width >= WIDE_MIN) {
+      scrollPaneTo(paneEditorRef.current, id, paneScrollLock);
+      return;
+    }
     const el = [...(builderRef.current?.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`) ?? [])].find(
       (x) => x.getClientRects().length > 0,
     );
@@ -799,9 +839,10 @@ export function WorkoutBuilder({
   // section move) keeps the same exercise in the right pane.
   if (wide && openAt < 0 && selectedAt >= 0) setOpenId(cards[selectedAt]!.key);
   const selectedKey = selectedAt >= 0 ? cards[selectedAt]!.key : null;
-  const selectedItem = selectedKey === null ? undefined : items.find((it) => it.kind === 'card' && it.card.key === selectedKey);
   const paneEditorRef = useRef<HTMLElement>(null);
   const paneListRef = useRef<HTMLElement>(null);
+  // While a click on a row scrolls the right pane, its own scrolling doesn't change the picked row.
+  const paneScrollLock = useRef<ReturnType<typeof setTimeout> | null>(null);
   // After the picked exercise is deleted from the right pane, focus goes to the row picked in its place.
   const focusRowNext = useRef(false);
   useEffect(() => {
@@ -809,6 +850,13 @@ export function WorkoutBuilder({
     focusRowNext.current = false;
     paneListRef.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(selectedKey)}"]`)?.focus();
   }, [selectedKey]);
+  // The picked row stays in sight in the left pane as the right pane scrolls past its exercises.
+  useEffect(() => {
+    const list = paneListRef.current;
+    if (!wide || !list || selectedKey === null) return;
+    const row = list.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(selectedKey)}"]`);
+    if (row) scrollWithin(list, row, 'nearest', false);
+  }, [wide, selectedKey]);
   const paneActions = (blockId: string): BlockActions => {
     const a = actionsFor(blockId);
     return {
@@ -823,15 +871,25 @@ export function WorkoutBuilder({
       },
     };
   };
+  /** Wide screens: the right pane scrolls (on its own) to the exercise's card. */
+  const showInPane = (key: string) => scrollPaneTo(paneEditorRef.current, key, paneScrollLock);
   const selectCard = (key: string) => {
     setOpenId(key);
-    // The page may be scrolled down a long exercise: show the new one from its top.
+    showInPane(key);
+  };
+  /** The right pane scrolled by the coach: the exercise at its top is the picked one (its row lights up). */
+  const onPaneScroll = () => {
     const pane = paneEditorRef.current;
-    const bar = saveBarRef.current;
-    if (pane && bar && pane.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: window.scrollY + pane.getBoundingClientRect().top - bar.getBoundingClientRect().bottom, behavior: still ? 'auto' : 'smooth' });
+    if (!pane || paneScrollLock.current) return;
+    const top = pane.getBoundingClientRect().top + PANE_SPY_PX;
+    let key: string | null = null;
+    for (const el of pane.querySelectorAll<HTMLElement>('[data-pane-card]')) {
+      if (el.getBoundingClientRect().top > top) break;
+      key = el.dataset.paneCard ?? null;
     }
+    // Scrolled to the very end: the last exercise, even when it is too short to reach the top.
+    if (pane.scrollTop > 0 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) key = cards[cards.length - 1]?.key ?? key;
+    if (key !== null && key !== openId) setOpenId(key);
   };
 
   const editingAt = editing === null ? -1 : cards.findIndex((c) => c.key === editing);
@@ -862,12 +920,23 @@ export function WorkoutBuilder({
    * A superset's exercises share one box in its colour, the "Superset" chip on the line between them; between two
    * separate exercises an outlined "Superset" chip joins them (approved Luis builder board, 29 Nov).
    */
-  const renderList = (renderCard: (item: CardItem) => ReactNode): ReactNode[] => {
+  const renderList = (renderCard: (item: CardItem) => ReactNode, pane = false): ReactNode[] => {
     const out: ReactNode[] = [];
+    // The right pane (wide screens) reads like the list: section names and superset boxes, but no switches (they are
+    // in the list beside it).
+    const chip = (link: Card['link']) => (pane || !link ? null : <SupersetChip link={link} />);
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
       if (item.kind === 'section') {
-        out.push(sectionHeader(item));
+        out.push(
+          pane ? (
+            <p key={`section-${item.section.id}`} className={styles.paneSection}>
+              {item.section.name}
+            </p>
+          ) : (
+            sectionHeader(item)
+          ),
+        );
         continue;
       }
       const block = item.card.block;
@@ -875,7 +944,7 @@ export function WorkoutBuilder({
         out.push(
           <Fragment key={item.card.key}>
             {renderCard(item)}
-            {item.card.link ? <SupersetChip link={item.card.link} /> : null}
+            {chip(item.card.link)}
           </Fragment>,
         );
         continue;
@@ -890,11 +959,11 @@ export function WorkoutBuilder({
             {members.map((m, k) => (
               <Fragment key={m.card.key}>
                 {renderCard(m)}
-                {k < members.length - 1 && m.card.link ? <SupersetChip link={m.card.link} /> : null}
+                {k < members.length - 1 ? (pane ? <div className={styles.paneDivider} aria-hidden="true" /> : chip(m.card.link)) : null}
               </Fragment>
             ))}
           </SupersetBox>
-          {last.card.link ? <SupersetChip link={last.card.link} /> : null}
+          {chip(last.card.link)}
         </Fragment>,
       );
     }
@@ -1018,29 +1087,37 @@ export function WorkoutBuilder({
               key={item.card.key}
               card={item.card}
               hasErrors={phoneCardHasErrors(item.card, errors)}
-              selected={selectedItem?.kind === 'card' && selectedItem.card.key === item.card.key}
+              selected={selectedKey === item.card.key}
               onOpen={() => selectCard(item.card.key)}
             />
           ))}
           {doc.blocks.length === 0 ? emptyState : null}
           {blockErrors}
         </section>
-        <section ref={paneEditorRef} aria-label="Selected exercise" className={styles.paneEditor}>
-          {!wide ? null : selectedItem?.kind === 'card' ? (
-            <BlockEditor
-              key={selectedItem.card.key}
-              pane
-              block={selectedItem.card.block}
-              {...(selectedItem.card.member !== undefined ? { member: selectedItem.card.member } : {})}
-              badge={selectedItem.card.badge}
-              sections={doc.sections}
-              units={units}
-              errors={errors}
-              actions={paneActions(selectedItem.card.block.id)}
-              restOff={restOff}
-              siblings={selectedItem.siblings}
-              onMoveTo={(to) => change((d) => moveBlock(d, selectedItem.card.block.id, to))}
-            />
+        {/* Every exercise's editor, one under the other: the coach scrolls through them (this pane scrolls on its own),
+            or clicks a row on the left to jump to one. */}
+        <section ref={paneEditorRef} aria-label="Exercise details" className={styles.paneEditor} onScroll={onPaneScroll}>
+          {!wide ? null : cards.length > 0 ? (
+            renderList(
+              (item) => (
+                <div key={item.card.key} className={styles.paneCard} data-pane-card={item.card.key}>
+                  <BlockEditor
+                    pane
+                    block={item.card.block}
+                    {...(item.card.member !== undefined ? { member: item.card.member } : {})}
+                    badge={item.card.badge}
+                    sections={doc.sections}
+                    units={units}
+                    errors={errors}
+                    actions={paneActions(item.card.block.id)}
+                    restOff={restOff}
+                    siblings={item.siblings}
+                    onMoveTo={(to) => change((d) => moveBlock(d, item.card.block.id, to))}
+                  />
+                </div>
+              ),
+              true,
+            )
           ) : (
             <p className={styles.caption}>Add an exercise to start building this workout.</p>
           )}
@@ -1181,8 +1258,9 @@ export function WorkoutBuilder({
       </div>
 
       {/* iPhone's bottom bar: More, "+ Exercise" and (while there's something to save) Save in thumb reach. On its own
-          page that's the kit's PhoneActionBar; inside a program day's sheet (which has its own Save) a plain bar that
-          sticks to the bottom of the sheet, so nothing is pinned to the page behind it. */}
+          page that's the kit's PhoneActionBar; inside a sheet (a program day, a client's workout) a plain bar at the
+          bottom of the sheet, so nothing is pinned to the page behind it. A sheet's one Save is in its own top bar
+          (head coach, 8 Dec: never two Saves on screen). */}
       {embedded ? (
         <div className={styles.phoneBar} data-embedded="">
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
@@ -1190,7 +1268,7 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant={hideWideSave ? 'secondary' : 'big'}
+          variant="big"
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1199,8 +1277,6 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
-        {/* A client's new workout (its sheet's top bar has Save too): Save also at the end, in thumb reach. */}
-        {hideWideSave ? saveButton('workout_save_sheet_phone', styles.phoneSave) : null}
         </div>
       ) : (
         <PhoneActionBar className={styles.phoneBar} label="Workout actions">

@@ -184,21 +184,22 @@ test('a client workout page: Done goes back to Training; a change shows Save at 
   await expect(cards(page).getByText(renamed)).toBeVisible();
 });
 
-test("a client's New workout sheet has Save at the end of its bottom bar too", async ({ page }) => {
+test("a client's New workout sheet has one Save, in its top bar, and the bottom bar keeps + Exercise", async ({ page }) => {
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}/training`);
   await page.getByRole('button', { name: '+ Add workout' }).first().click();
   await page.getByRole('dialog', { name: 'Add a workout' }).getByRole('button', { name: /New workout/ }).click();
   const sheet = page.getByRole('dialog', { name: 'New workout' });
   await expect(sheet).toBeVisible();
+  // Head coach, 8 Dec: never two Saves on screen. The sheet's one Save is in its top bar; the bottom bar has More
+  // and + Exercise.
   const saves = sheet.getByRole('button', { name: 'Save', exact: true });
-  // The top bar's and the bottom bar's (beside More and + Exercise, sticking to the sheet's bottom as it scrolls).
-  await expect(saves).toHaveCount(2);
-  await expect(saves.last()).toBeInViewport({ ratio: 1 });
-  const top = (await saves.first().boundingBox())!;
-  const bottom = (await saves.last().boundingBox())!;
-  expect(bottom.y).toBeGreaterThan(top.y + 100);
-  await expect(sheet.getByRole('button', { name: '+ Exercise' }).last()).toBeVisible();
+  await expect(saves).toHaveCount(1);
+  await expect(saves).toBeInViewport({ ratio: 1 });
+  const top = (await saves.boundingBox())!;
+  const add = sheet.getByRole('button', { name: '+ Exercise' }).last();
+  await expect(add).toBeVisible();
+  expect((await add.boundingBox())!.y).toBeGreaterThan(top.y + 100);
 });
 
 test('the Today card ⋯ shows "In Library" (greyed) for a copy that is still exactly a library workout', async ({ page }) => {
