@@ -159,12 +159,17 @@ function TodayCardBody({
         <h2 className={styles.todayTitle}>Nothing planned today</h2>
         {t.last ? (
           <p className={styles.caption}>
-            Last: {t.last.name} · {relativeDay(t.last.on, today)}
+            {/* Each line opens its workout (#4). */}
+            <Link href={t.last.href} prefetch={false} className={styles.nearLink}>
+              Last: {t.last.name} · {relativeDay(t.last.on, today)}
+            </Link>
           </p>
         ) : null}
         {t.next ? (
           <p className={styles.caption}>
-            Next: {t.next.name} · {relativeDay(t.next.on, today)}
+            <Link href={t.next.href} prefetch={false} className={styles.nearLink}>
+              Next: {t.next.name} · {relativeDay(t.next.on, today)}
+            </Link>
           </p>
         ) : null}
       </div>
