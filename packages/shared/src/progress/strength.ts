@@ -43,11 +43,17 @@ export type StrengthRange = (typeof STRENGTH_RANGES)[number];
 export const STRENGTH_RANGE_LABELS: Record<StrengthRange, string> = { '1m': '1 mo', '3m': '3 mo', all: 'All' };
 const RANGE_DAYS: Record<StrengthRange, number | null> = { '1m': 30, '3m': MOST_TRAINED_DAYS, all: null };
 
-export function pointsInRange<P extends { date: IsoDate }>(points: readonly P[], range: StrengthRange, today: IsoDate): P[] {
+/** The dates a range covers, or null for all time. The chart's x-axis spans this window, so 1 mo and 3 mo look
+ * different even when every session is recent. */
+export function rangeWindow(range: StrengthRange, today: IsoDate): { from: IsoDate; to: IsoDate } | null {
   const days = RANGE_DAYS[range];
-  if (days === null) return [...points];
-  const from = addDays(today, -days);
-  return points.filter((p) => p.date >= from);
+  return days === null ? null : { from: addDays(today, -days), to: today };
+}
+
+export function pointsInRange<P extends { date: IsoDate }>(points: readonly P[], range: StrengthRange, today: IsoDate): P[] {
+  const window = rangeWindow(range, today);
+  if (window === null) return [...points];
+  return points.filter((p) => p.date >= window.from);
 }
 
 /** The change between two stored weights as shown: from the rounded display values, so it matches the numbers. */

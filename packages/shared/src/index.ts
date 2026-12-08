@@ -920,6 +920,7 @@ export {
   exerciseSessions,
   mostTrained,
   pointsInRange,
+  rangeWindow,
   sessionRows,
   strengthHeadline,
   strengthPickerSections,

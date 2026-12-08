@@ -19,6 +19,7 @@ export function LineChart({
   xLabel,
   onPick,
   resetKey,
+  xDomain,
   testID,
 }: {
   points: readonly ChartPoint[];
@@ -29,6 +30,8 @@ export function LineChart({
   onPick?: (index: number) => void;
   /** Change it to jump back to the latest point (the screen resets its own pick at the same time). */
   resetKey?: string;
+  /** The x range to draw (e.g. the chosen time window); widened if a point falls outside. Default: fit the points. */
+  xDomain?: readonly [number, number];
   testID?: string;
 }) {
   const [width, setWidth] = useState(0);
@@ -51,7 +54,7 @@ export function LineChart({
   };
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
-  const [xMin, xMax] = [Math.min(...xs), Math.max(...xs)];
+  const [xMin, xMax] = xDomain ? [Math.min(xDomain[0], ...xs), Math.max(xDomain[1], ...xs)] : [Math.min(...xs), Math.max(...xs)];
   const rawMin = Math.min(...ys);
   const rawMax = Math.max(...ys);
   const spread = rawMax - rawMin || Math.max(rawMax * 0.1, 1);
