@@ -83,6 +83,7 @@ import { Icon } from './icons';
 import { MoreSheet, PhoneExerciseEditor, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
 import { ReorderDialog, type ReorderItem } from './reorder-dialog';
 import { SupersetBox, SupersetChip } from './superset-switch';
+import { restoreTop } from './keep-in-place';
 import { useKeyboardOffset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 
@@ -560,14 +561,24 @@ export function WorkoutBuilder({
   // The Superset chip just pressed: it moves (into or out of a superset's box), so it gets focus back once the list
   // has changed.
   const refocusLink = useRef<string | null>(null);
-  useEffect(() => {
-    const label = refocusLink.current;
-    if (label === null) return;
-    refocusLink.current = null;
-    const chip = [...(builderRef.current?.querySelectorAll<HTMLElement>('[data-link-label]') ?? [])].find(
+  // Where that chip was on screen when pressed: its cards are drawn afresh (new ids), and the chip is put back at the
+  // same height, so the list (a program day's sheet) doesn't jump (coach report 2026-12-08). Before paint.
+  const linkTop = useRef<number | null>(null);
+  const chipNamed = (label: string) =>
+    [...(builderRef.current?.querySelectorAll<HTMLElement>('[data-link-label]') ?? [])].find(
       (el) => el.dataset.linkLabel === label && el.getClientRects().length > 0,
     );
-    if (chip && document.activeElement !== chip && (document.activeElement === null || document.activeElement === document.body)) chip.focus();
+  useLayoutEffect(() => {
+    const label = refocusLink.current;
+    const top = linkTop.current;
+    if (label === null) return;
+    refocusLink.current = null;
+    linkTop.current = null;
+    const chip = chipNamed(label);
+    if (!chip) return;
+    if (top !== null) restoreTop<HTMLElement>(chip, top, (n) => getComputedStyle(n).overflowY, document.scrollingElement);
+    // preventScroll: the chip is already where it was; focus must not scroll it again.
+    if (document.activeElement !== chip && (document.activeElement === null || document.activeElement === document.body)) chip.focus({ preventScroll: true });
   }, [doc]);
 
   // The rests a Superset switch changed when it went on, so turning it off again gives them back (see restoreRests).
@@ -582,6 +593,7 @@ export function WorkoutBuilder({
     // Nothing changed (blocked): drop the pending refocus, or a later unrelated change would steal focus.
     if (next === doc) {
       refocusLink.current = null;
+      linkTop.current = null;
       return;
     }
     if (splitting) next = restoreRests(doc, next, joinedRests.current);
@@ -717,6 +729,7 @@ export function WorkoutBuilder({
                 : `Supersets hold up to ${MAX_SUPERSET_EXERCISES} exercises`,
             onToggle: () => {
               refocusLink.current = label;
+              linkTop.current = chipNamed(label)?.getBoundingClientRect().top ?? null;
               toggleLink(together ? (d) => splitSuperset(d, blockId, next.member!, makeId) : (d) => joinWithNext(d, blockId, makeId), together);
             },
           };
