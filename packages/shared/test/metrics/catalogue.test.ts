@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   METRIC_CATALOGUE,
+  APPLE_HEALTH_ONLY_KEYS,
+  MANUAL_METRIC_KEYS,
   METRIC_KEYS,
   formatMetricDelta,
   formatMetricValue,
@@ -15,11 +17,15 @@ import {
 } from '../../src/metrics/catalogue';
 
 describe('metric catalogue', () => {
-  it('has the six approved metrics in card order, and no steps', () => {
-    expect(METRIC_KEYS).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm']);
+  it('has the six typed-in metrics in card order, then the Apple Health only ones', () => {
+    expect(MANUAL_METRIC_KEYS).toEqual(['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm']);
+    expect(METRIC_KEYS.slice(6)).toEqual(['steps_count', 'sleep_hours', 'resp_rate_bpm', 'lean_mass_kg', 'hrv_ms']);
     expect(METRIC_KEYS.map((k) => METRIC_CATALOGUE[k].label)).toEqual([
       'Weight', 'Body fat', 'Muscle mass', 'VO2 max', 'Waist', 'Resting heart rate',
+      'Steps', 'Sleep', 'Respiratory rate', 'Lean body mass', 'HRV',
     ]);
+    expect(METRIC_CATALOGUE.lean_mass_kg.longLabel).toMatch(/not InBody muscle mass/);
+    for (const k of APPLE_HEALTH_ONLY_KEYS) expect(METRIC_CATALOGUE[k].sources).toEqual(['apple_health']);
     expect(isMetricKey('steps')).toBe(false);
     expect(isMetricKey('bmi')).toBe(false);
     for (const k of METRIC_KEYS) expect(METRIC_CATALOGUE[k].key).toBe(k);
@@ -29,7 +35,8 @@ describe('metric catalogue', () => {
     const ranges = Object.fromEntries(METRIC_KEYS.map((k) => [k, [METRIC_CATALOGUE[k].min, METRIC_CATALOGUE[k].max]]));
     expect(ranges).toEqual({
       weight_kg: [20, 400], body_fat_pct: [2, 75], smm_kg: [5, 120], vo2_max: [10, 100], waist_cm: [40, 250],
-      resting_hr_bpm: [25, 220],
+      resting_hr_bpm: [25, 220], steps_count: [0, 200000], sleep_hours: [0, 24], resp_rate_bpm: [4, 60],
+      lean_mass_kg: [10, 250], hrv_ms: [1, 500],
     });
     expect(isMetricInRange('resting_hr_bpm', 220)).toBe(true);
     expect(isMetricInRange('resting_hr_bpm', 221)).toBe(false);
@@ -41,7 +48,8 @@ describe('metric catalogue', () => {
     expect(metricAllowsSource('smm_kg', 'apple_health')).toBe(false);
     expect(metricAllowsSource('smm_kg', 'inbody_scan')).toBe(true);
     expect(metricAllowsSource('vo2_max', 'inbody_scan')).toBe(false);
-    for (const k of METRIC_KEYS) expect(metricAllowsSource(k, 'manual')).toBe(true);
+    for (const k of MANUAL_METRIC_KEYS) expect(metricAllowsSource(k, 'manual')).toBe(true);
+    for (const k of APPLE_HEALTH_ONLY_KEYS) expect(metricAllowsSource(k, 'manual')).toBe(false);
   });
 });
 

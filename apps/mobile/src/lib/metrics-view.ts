@@ -2,7 +2,7 @@
 // Numbers and units come from @caltracker/shared (metricSummary, formatMetricValue, metricToDisplay).
 import {
   METRIC_CATALOGUE,
-  METRIC_KEYS,
+  MANUAL_METRIC_KEYS,
   canDeleteMetricEntry,
   canEditMetricEntry,
   formatMetricDelta,
@@ -95,7 +95,7 @@ export function metricRows(
   coachFirstName: string | null,
   customTiles: readonly AnyMetricDefinition[] = [],
 ): MetricRow[] {
-  return metricRowsOf([...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles], entries, range, units, today, coachFirstName);
+  return metricRowsOf([...MANUAL_METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles], entries, range, units, today, coachFirstName);
 }
 
 /**
@@ -110,7 +110,9 @@ export function metricRowsOf(
   today: IsoDate,
   coachFirstName: string | null,
 ): MetricRow[] {
-  return defs.map((def) => {
+  // An Apple Health reading (steps, sleep ...) has a row only once something was imported.
+  const shown = defs.filter((def) => def.sources.includes('manual') || metricDailyEntries(entries, def.key).length > 0);
+  return shown.map((def) => {
     const key = def.key;
     const latest = metricDailyEntries(entries, key).at(-1) ?? null;
     const summary = metricSummary(entries, key, range, today);
@@ -135,7 +137,7 @@ export function metricRowsOf(
  * tiles shown), with its definition for parsing the value.
  */
 export function logChoices(rows: readonly MetricRow[]): { key: MetricTileKey; label: string; def: AnyMetricDefinition }[] {
-  return rows.map((r) => ({ key: r.key, label: r.label, def: r.def }));
+  return rows.filter((r) => r.def.sources.includes('manual')).map((r) => ({ key: r.key, label: r.label, def: r.def }));
 }
 
 /** A metric just added whose log sheet should open; `reloadSeen` once the reload after Add has started. */

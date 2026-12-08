@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METRIC_KEYS, clientMetricItems, customMetricDefinition, shownClientMetrics, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
+import { MANUAL_METRIC_KEYS, clientMetricItems, customMetricDefinition, shownClientMetrics, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
 import { deleteOwnMetricText, logChoices, metricRowsOf, requiredByText } from './metrics-view';
 
 const OWN = '1c8b4d5f-2a3e-4b6c-8d9e-8f7a6b5c4d3e';
@@ -17,7 +17,7 @@ describe('Customize on the Metrics screen and the Log a metric chips', () => {
 
   it('no prefs: the same rows as before (six built-ins, then the client\'s own)', () => {
     const rows = metricRowsOf(shownClientMetrics(clientMetricItems(null, [own], null)), [], '3m', units, '2026-12-05', null);
-    expect(rows.map((r) => r.key)).toEqual([...METRIC_KEYS, customMetricDefinition(own).key]);
+    expect(rows.map((r) => r.key)).toEqual([...MANUAL_METRIC_KEYS, customMetricDefinition(own).key]);
   });
 });
 

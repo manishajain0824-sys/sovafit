@@ -4,8 +4,14 @@
 import { localDateOf } from '@caltracker/shared';
 import type { AppleHealthSample } from './metrics-logic';
 
-/** The metrics Apple Health can bring, in the order the switches show. Muscle mass comes from InBody scans only. */
-export const APPLE_HEALTH_METRICS = ['weight_kg', 'body_fat_pct', 'vo2_max', 'resting_hr_bpm', 'waist_cm'] as const;
+/**
+ * The metrics Apple Health can bring, in the order the switches show. Skeletal muscle mass comes from InBody scans only
+ * (Apple's lean body mass is a different number). The last five are daily values (see DailyKind).
+ */
+export const APPLE_HEALTH_METRICS = [
+  'weight_kg', 'body_fat_pct', 'vo2_max', 'resting_hr_bpm', 'waist_cm',
+  'steps_count', 'sleep_hours', 'resp_rate_bpm', 'lean_mass_kg', 'hrv_ms',
+] as const;
 export type AppleHealthMetric = (typeof APPLE_HEALTH_METRICS)[number];
 
 export type HealthTypeId =
@@ -13,24 +19,46 @@ export type HealthTypeId =
   | 'HKQuantityTypeIdentifierBodyFatPercentage'
   | 'HKQuantityTypeIdentifierVO2Max'
   | 'HKQuantityTypeIdentifierRestingHeartRate'
-  | 'HKQuantityTypeIdentifierWaistCircumference';
+  | 'HKQuantityTypeIdentifierWaistCircumference'
+  | 'HKQuantityTypeIdentifierStepCount'
+  | 'HKCategoryTypeIdentifierSleepAnalysis'
+  | 'HKQuantityTypeIdentifierRespiratoryRate'
+  | 'HKQuantityTypeIdentifierLeanBodyMass'
+  | 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN';
+
+/**
+ * How a metric is read. 'sample': each HealthKit sample is one reading. The daily kinds make one reading per day (id
+ * `daily:<metric>:<date>`, so a re-sync replaces it): 'sum' the day's total, 'avg' the day's average, 'sleep' the hours
+ * asleep in the night.
+ */
+export type DailyKind = 'sum' | 'avg' | 'sleep';
 
 /**
  * The HealthKit type for each metric, the unit asked for, and the factor to the stored unit. HealthKit gives
  * percentages as a fraction (0.22 = 22%), so body fat is multiplied by 100.
  */
-export const HEALTH_TYPES: Record<AppleHealthMetric, { id: HealthTypeId; unit: string; factor: number }> = {
+export const HEALTH_TYPES: Record<AppleHealthMetric, { id: HealthTypeId; unit: string; factor: number; daily?: DailyKind }> = {
   weight_kg: { id: 'HKQuantityTypeIdentifierBodyMass', unit: 'kg', factor: 1 },
   body_fat_pct: { id: 'HKQuantityTypeIdentifierBodyFatPercentage', unit: '%', factor: 100 },
   vo2_max: { id: 'HKQuantityTypeIdentifierVO2Max', unit: 'ml/(kg*min)', factor: 1 },
   resting_hr_bpm: { id: 'HKQuantityTypeIdentifierRestingHeartRate', unit: 'count/min', factor: 1 },
   waist_cm: { id: 'HKQuantityTypeIdentifierWaistCircumference', unit: 'cm', factor: 1 },
+  steps_count: { id: 'HKQuantityTypeIdentifierStepCount', unit: 'count', factor: 1, daily: 'sum' },
+  sleep_hours: { id: 'HKCategoryTypeIdentifierSleepAnalysis', unit: 'h', factor: 1, daily: 'sleep' },
+  resp_rate_bpm: { id: 'HKQuantityTypeIdentifierRespiratoryRate', unit: 'count/min', factor: 1, daily: 'avg' },
+  lean_mass_kg: { id: 'HKQuantityTypeIdentifierLeanBodyMass', unit: 'kg', factor: 1, daily: 'avg' },
+  hrv_ms: { id: 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN', unit: 'ms', factor: 1, daily: 'avg' },
 };
 
 /** A note under a switch ("From Apple Watch"), or null. */
 export const APPLE_HEALTH_NOTES: Partial<Record<AppleHealthMetric, string>> = {
   vo2_max: 'From Apple Watch',
   resting_hr_bpm: 'From Apple Watch',
+  steps_count: 'Daily total',
+  sleep_hours: 'Hours asleep per night',
+  resp_rate_bpm: 'Daily average',
+  lean_mass_kg: 'Apple Health estimate. Not your InBody muscle mass.',
+  hrv_ms: 'Daily average. Needs an Apple Watch.',
 };
 
 export function isAppleHealthMetric(key: string): key is AppleHealthMetric {
@@ -68,6 +96,71 @@ export function toAppleHealthSample(metric: AppleHealthMetric, s: HealthQuantity
   };
 }
 
+/** How many recent days a later sync re-reads for the daily metrics (today's total and last night keep changing). */
+export const DAILY_REREAD_DAYS = 3;
+
+/** A day's value (from HealthKit statistics): the start of the day on the phone's calendar and the number. */
+export interface DailyBucket {
+  start: Date;
+  value: number | undefined;
+}
+
+/** Daily buckets as readings, one per day with a value above zero, with a fixed id so a re-read replaces the day. */
+export function dailySamples(metric: AppleHealthMetric, buckets: readonly DailyBucket[], timeZone?: string): HealthQuantitySample[] {
+  const out: HealthQuantitySample[] = [];
+  for (const b of buckets) {
+    if (b.value === undefined || !Number.isFinite(b.value) || !(b.value > 0) || Number.isNaN(b.start.getTime())) continue;
+    out.push({ uuid: `daily:${metric}:${localDateOf(b.start, timeZone)}`, quantity: b.value, startDate: b.start });
+  }
+  return out;
+}
+
+/** A HealthKit sleep sample: when it began and ended, and CategoryValueSleepAnalysis (0 in bed, 2 awake, 1/3/4/5 asleep). */
+export interface SleepSample {
+  startDate: Date | string;
+  endDate: Date | string;
+  value: number;
+}
+
+const ASLEEP_VALUES = new Set([1, 3, 4, 5]);
+const HOUR_MS = 3_600_000;
+
+/**
+ * Hours asleep per night. Only asleep stages count (not in bed or awake); overlapping samples (watch and phone) are
+ * merged so nothing counts twice. A night belongs to the day you wake up on: the day turns over at 18:00, so 23:30
+ * and 01:00 are the same night, and an afternoon nap counts for that day.
+ */
+export function sleepNightSamples(samples: readonly SleepSample[], timeZone?: string): HealthQuantitySample[] {
+  const spans = samples
+    .filter((s) => ASLEEP_VALUES.has(s.value))
+    .map((s) => [new Date(s.startDate).getTime(), new Date(s.endDate).getTime()] as const)
+    .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b > a)
+    .sort((x, y) => x[0] - y[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [a, b] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const nights = new Map<string, { ms: number; at: Date }>();
+  for (const [a, b] of merged) {
+    const at = new Date((a + b) / 2 + 6 * HOUR_MS);
+    const date = localDateOf(at, timeZone);
+    const n = nights.get(date);
+    if (n) n.ms += b - a;
+    else nights.set(date, { ms: b - a, at });
+  }
+  return [...nights].map(([date, n]) => ({ uuid: `daily:sleep_hours:${date}`, quantity: tidy(n.ms / HOUR_MS), startDate: n.at }));
+}
+
+/** Where a daily metric's read starts: a year back the first time, later the last few days, from midnight on the phone. */
+export function dailyWindowStart(anchor: string | undefined, now: Date): Date {
+  const from = anchor ? new Date(now.getTime() - DAILY_REREAD_DAYS * 86_400_000) : firstSyncStart(now);
+  const d = new Date(from);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 /** What the phone remembers about the import, per client and coach. Forgotten on Sign out. */
 export interface AppleHealthState {
   v: 1;
@@ -97,7 +190,7 @@ export function defaultAppleHealthState(): AppleHealthState {
   return {
     v: 1,
     enabled: false,
-    types: { weight_kg: true, body_fat_pct: true, vo2_max: true, resting_hr_bpm: true, waist_cm: true },
+    types: Object.fromEntries(APPLE_HEALTH_METRICS.map((m) => [m, true])) as Record<AppleHealthMetric, boolean>,
     asked: [],
     anchors: {},
     pending: [],

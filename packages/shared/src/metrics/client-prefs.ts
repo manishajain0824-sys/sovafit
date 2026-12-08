@@ -1,4 +1,4 @@
-import { METRIC_CATALOGUE, METRIC_KEYS, customMetricDefinition, customMetricKey, isMetricTileKey } from './catalogue';
+import { METRIC_CATALOGUE, METRIC_KEYS, MANUAL_METRIC_KEYS, customMetricDefinition, customMetricKey, isMetricTileKey } from './catalogue';
 import type { AnyMetricDefinition, CustomMetricRecord } from './catalogue';
 import { clientCustomTiles, type MetricLayout } from './layout';
 import { customMetricsForClient } from './scope';
@@ -109,7 +109,7 @@ export function withoutClientMetric(items: readonly ClientMetricItem[], key: str
  */
 export function requirableMetrics(customs: readonly CustomMetricRecord[], clientId: string): AnyMetricDefinition[] {
   return [
-    ...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]),
+    ...MANUAL_METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]),
     ...customMetricsForClient(customs, clientId)
       .filter((c) => c.archived_at === null && (c.created_by_role ?? 'coach') === 'coach')
       .map(customMetricDefinition),

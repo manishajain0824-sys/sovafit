@@ -22,6 +22,9 @@ import {
   setMetric,
   shouldAutoSync,
   toAppleHealthSample,
+  dailySamples,
+  sleepNightSamples,
+  dailyWindowStart,
 } from './apple-health-logic';
 import { appleHealthBatches } from './metrics-logic';
 
@@ -82,7 +85,7 @@ describe('switches', () => {
   });
 
   it('reads only what is switched on and was asked about', () => {
-    const types = { ...defaultAppleHealthState().types, waist_cm: false };
+    const types = { ...defaultAppleHealthState().types, waist_cm: false, steps_count: false, sleep_hours: false, resp_rate_bpm: false, lean_mass_kg: false, hrv_ms: false };
     const s = connect(defaultAppleHealthState(), types, ['weight_kg', 'body_fat_pct', 'vo2_max', 'resting_hr_bpm']);
     expect(metricsToRead(s)).toEqual(['weight_kg', 'body_fat_pct', 'vo2_max', 'resting_hr_bpm']);
     expect(metricsToAsk(s)).toEqual([]);
@@ -212,7 +215,8 @@ describe('asking iOS', () => {
   it('connects after the prompt, asking only switched-on metrics not asked before', async () => {
     const asked: string[][] = [];
     const before = { ...defaultAppleHealthState(), asked: ['weight_kg' as const] };
-    const s = await connectWith(before, { ...types, waist_cm: false }, (m) => (asked.push(m), Promise.resolve(true)));
+    const off = { ...types, waist_cm: false, steps_count: false, sleep_hours: false, resp_rate_bpm: false, lean_mass_kg: false, hrv_ms: false };
+    const s = await connectWith(before, off, (m) => (asked.push(m), Promise.resolve(true)));
     expect(asked).toEqual([['body_fat_pct', 'vo2_max', 'resting_hr_bpm']]);
     expect(s.enabled).toBe(true);
     expect(metricsToRead(s)).toEqual(['weight_kg', 'body_fat_pct', 'vo2_max', 'resting_hr_bpm']);
@@ -310,5 +314,62 @@ describe('sending', () => {
     expect(backoffMs(20)).toBe(6 * 60 * 60_000);
     expect(isRefusedForGood({ code: '42501' })).toBe(true);
     expect(isRefusedForGood(new Error('x'))).toBe(false);
+  });
+});
+
+describe('daily Apple Health readings', () => {
+  it('turns daily buckets into one reading per day with a fixed id, skipping empty days', () => {
+    const out = dailySamples(
+      'steps_count',
+      [
+        { start: new Date('2026-11-18T00:00:00Z'), value: 8123 },
+        { start: new Date('2026-11-19T00:00:00Z'), value: undefined },
+        { start: new Date('2026-11-20T00:00:00Z'), value: 0 },
+      ],
+      'UTC',
+    );
+    expect(out).toEqual([{ uuid: 'daily:steps_count:2026-11-18', quantity: 8123, startDate: new Date('2026-11-18T00:00:00Z') }]);
+    const r = toAppleHealthSample('steps_count', out[0], 'UTC');
+    expect(r).toMatchObject({ externalId: 'daily:steps_count:2026-11-18', metricKey: 'steps_count', value: 8123, measuredOn: '2026-11-18' });
+  });
+
+  it('adds up asleep stages for the night, merges overlapping sources and ignores in bed and awake', () => {
+    const out = sleepNightSamples(
+      [
+        { startDate: '2026-11-17T22:30:00Z', endDate: '2026-11-18T00:30:00Z', value: 3 },
+        { startDate: '2026-11-17T22:00:00Z', endDate: '2026-11-18T07:00:00Z', value: 0 },
+        { startDate: '2026-11-18T00:30:00Z', endDate: '2026-11-18T01:00:00Z', value: 2 },
+        { startDate: '2026-11-18T01:00:00Z', endDate: '2026-11-18T06:00:00Z', value: 5 },
+        { startDate: '2026-11-18T02:00:00Z', endDate: '2026-11-18T03:00:00Z', value: 1 },
+      ],
+      'UTC',
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ uuid: 'daily:sleep_hours:2026-11-18', quantity: 7 });
+    expect(toAppleHealthSample('sleep_hours', out[0], 'UTC')?.measuredOn).toBe('2026-11-18');
+  });
+
+  it('counts an afternoon nap on its own day, apart from the night', () => {
+    const out = sleepNightSamples(
+      [
+        { startDate: '2026-11-18T01:00:00Z', endDate: '2026-11-18T07:00:00Z', value: 3 },
+        { startDate: '2026-11-18T14:00:00Z', endDate: '2026-11-18T14:30:00Z', value: 3 },
+      ],
+      'UTC',
+    );
+    expect(out.map((o) => [o.uuid, o.quantity])).toEqual([['daily:sleep_hours:2026-11-18', 6.5]]);
+  });
+
+  it('reads a year back the first time and a few days later', () => {
+    const first = dailyWindowStart(undefined, NOW);
+    expect(NOW.getTime() - first.getTime()).toBeGreaterThanOrEqual(365 * 86_400_000);
+    expect(NOW.getTime() - dailyWindowStart('x', NOW).getTime()).toBeLessThanOrEqual(4 * 86_400_000);
+  });
+
+  it('keeps Apple-only readings out of the manual choices and has daily types for the new metrics', () => {
+    for (const m of ['steps_count', 'sleep_hours', 'resp_rate_bpm', 'lean_mass_kg', 'hrv_ms'] as const) {
+      expect(HEALTH_TYPES[m].daily).toBeDefined();
+      expect(APPLE_HEALTH_METRICS).toContain(m);
+    }
   });
 });
