@@ -1,7 +1,7 @@
 begin;
 select plan(23);
 
--- Measurements choice for distance exercises (20261208400000): a coach can pick Weight / Reps / Time / Distance for
+-- Measurements choice for distance exercises (20261208500000): a coach can pick Weight / Reps / Time / Distance for
 -- any non-cardio workout exercise (Suitcase Carry: Time instead of Distance), saved by save_workout and carried into
 -- the client's log by save_workout_log, with older builds' log saves guarded. Fictional people only.
 select tests.create_user('mc-coach@t.local', 'MC Coach') as coach \gset

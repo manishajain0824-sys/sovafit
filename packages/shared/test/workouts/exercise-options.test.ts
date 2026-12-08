@@ -149,7 +149,7 @@ describe('workoutRowToDoc', () => {
     expect(WorkoutDoc.safeParse(doc).success).toBe(true);
   });
 
-  it('reads an override on a distance exercise (since 20261208400000)', () => {
+  it('reads an override on a distance exercise (since 20261208500000)', () => {
     const r = row({ tracking_type: 'time', exercises: { name: 'Run', tracking_type: 'distance' } });
     expect(workoutRowToDoc(r).blocks[0]!.exercises[0]!.trackingType).toBe('time');
   });
