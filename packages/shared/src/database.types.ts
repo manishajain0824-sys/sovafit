@@ -5958,6 +5958,10 @@ export type Database = {
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
+      move_invite_email: {
+        Args: { p_email: string; p_invite_id: string }
+        Returns: undefined
+      }
       my_access: { Args: never; Returns: Json }
       my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
