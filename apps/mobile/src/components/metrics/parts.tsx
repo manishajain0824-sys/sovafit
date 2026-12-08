@@ -62,22 +62,30 @@ export function SwitchRow({
   last?: boolean;
 }) {
   const { text, space } = useTheme();
+  // A switch that can never be on (muscle mass: InBody scans only) is not drawn as a control: a quiet "InBody only" pill.
+  const unavailable = disabled && !on;
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="switch"
+      accessibilityRole={unavailable ? 'text' : 'switch'}
       accessibilityLabel={note ? `${label}, ${note}` : label}
-      accessibilityState={{ checked: on, disabled }}
+      accessibilityState={unavailable ? undefined : { checked: on, disabled }}
       disabled={disabled}
       onPress={onToggle}
-      style={({ pressed }) => [styles.item, { gap: space[3] }, (pressed || disabled) && styles.dim]}
+      style={({ pressed }) => [styles.item, { gap: space[3] }, pressed && !disabled && styles.dim]}
     >
       {last ? null : <Divider edge="bottom" />}
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
-      <SwitchTrack on={on} disabled={disabled} />
+      {unavailable ? (
+        <View style={styles.pill} {...hidden}>
+          <Text style={text('caption')}>InBody only</Text>
+        </View>
+      ) : (
+        <SwitchTrack on={on} disabled={disabled} />
+      )}
     </Pressable>
   );
 }
@@ -158,6 +166,7 @@ const styles = StyleSheet.create({
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
+  pill: { borderWidth: borderWidth.card, borderColor: palette.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   trackUnavailable: { backgroundColor: 'transparent', borderStyle: 'dashed' },
   knobUnavailable: { backgroundColor: palette.line },
   knobOn: { backgroundColor: switchOnKnob },
