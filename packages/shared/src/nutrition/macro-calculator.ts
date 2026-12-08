@@ -318,3 +318,22 @@ export function goalChangeSummary(before: Partial<Record<keyof NutritionGoal, nu
   }
   return out;
 }
+
+export const CM_PER_IN = 2.54;
+
+/** Centimetres as whole feet and inches to 1 decimal (5 ft 11.9 in, never 5 ft 12 in). */
+export function cmToFeetInches(cm: number): { ft: number; inch: number } {
+  const total = cm / CM_PER_IN;
+  let ft = Math.floor(total / 12);
+  let inch = Math.round((total - ft * 12) * 10) / 10;
+  if (inch >= 12) {
+    ft += 1;
+    inch = 0;
+  }
+  return { ft, inch };
+}
+
+/** Feet and inches as centimetres to 1 decimal (stored metric). */
+export function feetInchesToCm(ft: number, inch: number): number {
+  return Math.round((ft * 12 + inch) * CM_PER_IN * 10) / 10;
+}

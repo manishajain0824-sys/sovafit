@@ -10,6 +10,8 @@ import {
   MACRO_GRAM_KEYS,
   MACRO_PRESETS,
   calculateMacros,
+  cmToFeetInches,
+  feetInchesToCm,
   checkNumber,
   goalRateOptions,
   goalWarnings,
@@ -64,6 +66,14 @@ const RULES = {
 
 const shortDate = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const text1 = (n: number | null) => (n === null ? '' : oneDecimal(n).replace(/\.0$/, ''));
+/** Centimetres as the ft and in boxes' text. */
+function toFeetInches(cm: number | null): { ft: string; inch: string } {
+  if (cm === null) return { ft: '', inch: '' };
+  const fi = cmToFeetInches(cm);
+  return { ft: String(fi.ft), inch: text1(fi.inch) };
+}
+const FEET_RULE: NumberRule = { what: 'Height (ft)', min: 3, max: 8, unit: 'ft', required: false, whole: true };
+const INCH_RULE: NumberRule = { what: 'Height (in)', min: 0, max: 11.9, unit: 'in', required: false };
 
 /**
  * Library › Calculators › Macro calculator (N1). Pick a client and the boxes fill in from their newest InBody scan and
@@ -80,7 +90,10 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
   const [weight, setWeight] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [lean, setLean] = useState('');
+  // Height: centimetres for kg coaches, feet + inches for lb coaches; stored in cm either way.
   const [height, setHeight] = useState('');
+  const [feet, setFeet] = useState('');
+  const [inches, setInches] = useState('');
   const [age, setAge] = useState('');
   const [sex, setSex] = useState<Sex | ''>('');
   const [activity, setActivity] = useState<ActivityLevel>('moderate');
@@ -112,7 +125,11 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
         setWeight(kg === null ? '' : text1(units === 'lb' ? kg / KG_PER_LB : kg));
         setBodyFat(text1(p.scan?.bodyFatPct ?? null));
         setLean(p.scan?.bodyFatPct == null ? text1(p.scan?.leanMassKg ?? null) : '');
-        setHeight(text1(p.scan?.heightCm ?? p.last?.heightCm ?? null));
+        const cm = p.scan?.heightCm ?? p.last?.heightCm ?? null;
+        setHeight(text1(cm));
+        const fi = toFeetInches(cm);
+        setFeet(fi.ft);
+        setInches(fi.inch);
         setAge(p.last?.age == null ? '' : String(p.last.age));
         setSex(p.last?.sex ?? '');
         if (p.last) {
@@ -140,7 +157,11 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
   const weightKg = weightV === null ? null : weightInKg(weightV, units, CALC_LIMITS.weightKg);
   const bodyFatV = read(bodyFat, RULES.bodyFat);
   const leanV = bodyFatV === null ? read(lean, RULES.lean) : null;
-  const heightV = read(height, RULES.height);
+  const feetV = units === 'lb' ? read(feet, FEET_RULE) : null;
+  const inchV = units === 'lb' ? read(inches, INCH_RULE) : null;
+  const imperialCm = feetV === null ? null : feetInchesToCm(feetV, inchV ?? 0);
+  if (units === 'lb' && imperialCm !== null && (imperialCm < CALC_LIMITS.heightCm.min || imperialCm > CALC_LIMITS.heightCm.max)) invalid.push('Height');
+  const heightV = units === 'lb' ? (imperialCm !== null && !invalid.includes('Height') ? imperialCm : null) : read(height, RULES.height);
   const ageV = read(age, RULES.age);
   const result =
     weightKg !== null && sex !== '' && invalid.length === 0
@@ -261,7 +282,14 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
             <NumberBox name="age" label="Age (years)" value={age} onChange={setAge} rule={RULES.age} show={touched.has('age')} onBlur={() => touch('age')} />
           </div>
           <div className={calc.pair}>
-            <NumberBox name="height" label="Height (cm)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={height} onChange={setHeight} rule={RULES.height} show={touched.has('height')} onBlur={() => touch('height')} />
+            {units === 'lb' ? (
+              <div className={calc.pair}>
+                <NumberBox name="height-ft" label="Height (ft)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={feet} onChange={setFeet} rule={FEET_RULE} show={touched.has('height-ft')} onBlur={() => touch('height-ft')} />
+                <NumberBox name="height-in" label="(in)" value={inches} onChange={setInches} rule={INCH_RULE} show={touched.has('height-in')} onBlur={() => touch('height-in')} />
+              </div>
+            ) : (
+              <NumberBox name="height" label="Height (cm)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={height} onChange={setHeight} rule={RULES.height} show={touched.has('height')} onBlur={() => touch('height')} />
+            )}
             {bodyFatV === null ? (
               <NumberBox name="lean" label="Lean mass (kg)" hint="Optional, used without body fat" value={lean} onChange={setLean} rule={RULES.lean} show={touched.has('lean')} onBlur={() => touch('lean')} />
             ) : (

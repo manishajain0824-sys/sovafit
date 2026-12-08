@@ -8,6 +8,8 @@ import {
   calculateMacros,
   calorieAdjustment,
   clientGoalProblems,
+  cmToFeetInches,
+  feetInchesToCm,
   goalChangeSummary,
   goalRateOptions,
   goalWarnings,
@@ -328,5 +330,17 @@ describe('goalChangeSummary', () => {
   it('empty when nothing changed', () => {
     const g = { calories: 2000, protein: 150, carbs: 200, fat: 67 };
     expect(goalChangeSummary(g, g)).toEqual([]);
+  });
+});
+
+describe('feet and inches', () => {
+  it('converts both ways, stored in cm', () => {
+    expect(feetInchesToCm(5, 6)).toBe(167.6);
+    expect(cmToFeetInches(167.6)).toEqual({ ft: 5, inch: 6 });
+    expect(cmToFeetInches(180)).toEqual({ ft: 5, inch: 10.9 });
+  });
+
+  it('never shows 12 inches', () => {
+    expect(cmToFeetInches(182.8)).toEqual({ ft: 6, inch: 0 });
   });
 });
