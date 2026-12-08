@@ -401,6 +401,8 @@ export {
   workoutPickerGroups,
 } from './logs/workout-picker';
 export type { CoachChoice, LogShape, PastLogInput, PlanChanges, PlanShape, PlannedChoiceInput, RepeatChoice } from './logs/workout-picker';
+export { describePlanChanges, planChangeChip, planChangeItems } from './logs/plan-change-list';
+export type { DescribedChange, PlanChangeDescription, PlanChangeItem, PlanChangeKind } from './logs/plan-change-list';
 export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllSets, isLoggedByCoach, loggerKind } from './logs/coach-session';
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
