@@ -45,6 +45,8 @@ import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
 import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { takeReopenSettings } from '@/theme/android-start';
+import { TODAY_TOP } from '@/lib/today-nav';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -60,6 +62,10 @@ export default function Today() {
   const coach = useCoachProfile();
   const { text, device } = useTheme();
   const router = useRouter();
+  // Android: an Appearance change restarted the app from Settings (theme/use-appearance.ts): open it again, over Today.
+  useEffect(() => {
+    if (takeReopenSettings()) router.push(TODAY_TOP.profile);
+  }, [router]);
   const units = useUnits() ?? 'lb';
   const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
     useActiveLog();

@@ -27,6 +27,9 @@ export async function writeAppearance(store: AppearanceStore, appearance: Appear
   }
 }
 
+/** The Match my phone hint on Android (no "iPhone"). */
+export const ANDROID_MATCH_HINT = "Follows your phone's Light or Dark setting.";
+
 /** Settings rows, in the board's order (TH7): Match my phone (default) / Light / Dark. */
 export const APPEARANCE_OPTIONS: ReadonlyArray<{ value: Appearance; label: string; hint?: string }> = [
   { value: 'system', label: 'Match my phone', hint: "Follows your iPhone's Light or Dark setting." },
