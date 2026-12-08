@@ -342,11 +342,11 @@ const CHANGES_OPEN_MAX = 3;
  * short line per change ("Added Face Pull"), folded away behind the counts when there are more than a few.
  */
 function ChangesBox({ heading, changes }: { heading: string; changes: PlanChangeDescription }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   const foldable = changes.count > CHANGES_OPEN_MAX;
   const [open, setOpen] = useState(!foldable);
   return (
-    <View testID="summary-changes" style={[styles.grey, { borderRadius: radius.input + 2, padding: space[3], gap: space[1] }]}>
+    <View testID="summary-changes" style={[styles.changesCard, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift('card')]}>
       <Pressable
         testID="summary-changes-toggle"
         disabled={!foldable}
@@ -391,6 +391,8 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   up: { color: palette.magentaDeep },
   grey: { backgroundColor: palette.surface },
+  // The standard card (head coach review, 8 Dec: the grey box nearly vanished on cream in Light).
+  changesCard: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
   bestRow: { minHeight: 48 },
   endBadge: { alignSelf: 'flex-end' },

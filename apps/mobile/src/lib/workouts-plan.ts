@@ -25,6 +25,7 @@ import {
   type IsoDate,
   type MuscleChip,
   type WorkoutDoc,
+  type WorkoutBlockDoc,
   type WorkoutExerciseDoc,
 } from '@caltracker/shared';
 import type { WorkoutStatus } from './active-log-logic';
@@ -198,9 +199,9 @@ function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], track
 }
 
 /**
- * Working sets with each run of equal sets said once (head coach feedback, 8 Dec): "65 lb × 5, then 4 × to failure",
- * "60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6". A run to failure at the weight just said leaves the weight out; a
- * single set reads as before. All sets equal: "3 × 8 at 60 kg".
+ * Working sets with each run of equal sets said once (head coach feedback, 8 Dec): "65 lb × 5, then 4 × 65 lb to
+ * failure", "60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6". Every run keeps its weight; a single set reads as before.
+ * All sets equal: "3 × 8 at 60 kg".
  */
 function groupedTargets(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
   const runs: Array<WorkoutExerciseDoc['sets'][number][]> = [];
@@ -212,15 +213,12 @@ function groupedTargets(sets: readonly WorkoutExerciseDoc['sets'][number][], tra
     key = k;
   }
   const out: string[] = [];
-  let prevWeight: number | null = null;
   for (const run of runs) {
-    const first = run[0];
-    let text: string;
-    if (run.length === 1) text = formatSetsSummary(run, trackingType, units, side).text;
-    else if (first.toFailure && first.targetWeightKg !== null && first.targetWeightKg === prevWeight) text = `${run.length} × to failure`;
-    else text = sharedTarget(run, trackingType, units, side) ?? formatSetsSummary(run, trackingType, units, side).text;
+    const text =
+      run.length === 1
+        ? formatSetsSummary(run, trackingType, units, side).text
+        : (sharedTarget(run, trackingType, units, side) ?? formatSetsSummary(run, trackingType, units, side).text);
     out.push(run.length > 1 && out.length > 0 ? `then ${text}` : text);
-    prevWeight = first.targetWeightKg;
   }
   return out.join(', ');
 }
@@ -302,6 +300,30 @@ export function supersetPlanInfo(exercises: ReadonlyArray<Pick<WorkoutExerciseDo
 export function exerciseRest(e: Pick<WorkoutExerciseDoc, 'sets'>): string | null {
   const secs = Math.max(0, ...e.sets.filter((s) => s.setType !== 'drop').map((s) => s.restSeconds));
   return secs > 0 ? `Rest ${formatClock(secs)}` : null;
+}
+
+/**
+ * The rest most straight exercises share ("Rest 1:30"), said once under the workout's totals so each row only names a
+ * rest that differs (head coach review, 8 Dec). Ties go to the first; null when no straight exercise rests.
+ */
+export function usualRest(blocks: ReadonlyArray<Pick<WorkoutBlockDoc, 'kind' | 'exercises'>>): string | null {
+  const counts = new Map<string, number>();
+  for (const b of blocks) {
+    if (b.kind !== 'straight') continue;
+    for (const e of b.exercises) {
+      const r = exerciseRest(e);
+      if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+  }
+  let best: string | null = null;
+  let most = 0;
+  for (const [r, c] of counts) {
+    if (c > most) {
+      best = r;
+      most = c;
+    }
+  }
+  return best;
 }
 
 /**

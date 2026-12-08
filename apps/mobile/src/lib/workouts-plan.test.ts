@@ -14,6 +14,7 @@ import {
   planMeta,
   supersetPlanInfo,
   exerciseRest,
+  usualRest,
   planTotals,
   previewSubtitle,
   programDayOf,
@@ -200,12 +201,12 @@ describe('planLineParts groups repeated sets (head coach feedback, 8 Dec)', () =
   const lb = (n: number) => toKg(n, 'lb');
   const fail = (w: number) => set({ targetWeightKg: lb(w), toFailure: true, targetRepsMin: null, targetRepsMax: null });
 
-  it('reads "65 lb × 5, then 4 × to failure" when the failure sets keep the weight', () => {
+  it('reads "65 lb × 5, then 4 × 65 lb to failure", keeping the weight', () => {
     const e = ex([set({ targetWeightKg: lb(65), targetRepsMin: 5, targetRepsMax: 5 }), fail(65), fail(65), fail(65), fail(65)]);
-    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '65 lb × 5, then 4 × to failure' }]);
+    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '65 lb × 5, then 4 × 65 lb to failure' }]);
   });
 
-  it('keeps the weight when it changes: "32.5 lb × 8, then 2 × 40 lb to failure"', () => {
+  it('says a changed weight too: "32.5 lb × 8, then 2 × 40 lb to failure"', () => {
     const e = ex([set({ targetWeightKg: lb(32.5), targetRepsMin: 8, targetRepsMax: 8 }), fail(40), fail(40)]);
     expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '32.5 lb × 8, then 2 × 40 lb to failure' }]);
   });
@@ -305,6 +306,20 @@ describe('supersetPlanInfo and exerciseRest', () => {
     expect(supersetPlanInfo([a, b])).toEqual({ heading: 'Superset · 3 rounds', rest: 'Back to back, then rest 1:00' });
     expect(exerciseRest(a)).toBe('Rest 1:30');
     expect(exerciseRest(ex([set({ restSeconds: 0 })]))).toBeNull();
+  });
+});
+
+describe('usualRest (head coach review, 8 Dec: "Rest 1:30" under every row)', () => {
+  it('is the rest most straight exercises share, said once for the page', () => {
+    const r90 = () => block('straight', [ex([set(), set()])]);
+    const r60 = block('straight', [ex([set({ restSeconds: 60 })])]);
+    const ss = block('superset', [ex([set({ restSeconds: 120 })]), ex([set({ restSeconds: 120 })])]);
+    expect(usualRest([r90(), r60, r90(), ss])).toBe('Rest 1:30');
+  });
+
+  it('is null with no straight exercise that rests', () => {
+    expect(usualRest([block('straight', [ex([set({ restSeconds: 0 })])])])).toBeNull();
+    expect(usualRest([])).toBeNull();
   });
 });
 
