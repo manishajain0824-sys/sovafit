@@ -7,7 +7,8 @@
 // round, 1 → 2 (→ 3), then the next round. Prev / Next and a swipe either way move one step; every step is reachable
 // both ways, whatever is ticked.
 //
-//   header: ×, the workout's name ▾ (the overview): singles "Upper / Exercise 2 of 7 ▾", supersets "Upper ▾" + "12 min in"
+//   header: ×, the workout's name ▾ (the overview): singles "Upper / Exercise 2 of 7 ▾", supersets "Upper ▾"; both
+//     "12 min in" on the right (singles too since the coach's feedback, 8 Dec)
 // Next never asks about sets not ticked (the mock-up has no such question, and a swipe never asked either); Finish
 // workout shows on the last step even with nothing ticked; with sets still open anywhere it asks first in a confirm box
 // (the app's Alert, as the classic logger's leave prompt; lib/logger-v2-finish.ts).
@@ -32,8 +33,13 @@ import {
   loggerStops,
   nextStop,
   prevStop,
+  ADD_EXERCISE_LIMIT,
+  canAddLogExercise,
+  canAddToSuperset,
   canSplitFromSuperset,
+  canSupersetWithNew,
   exerciseStop,
+  SUPERSET_FULL,
   skipSupersetStop,
   stopKey,
   stopName,
@@ -59,6 +65,7 @@ import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
+import { STOPWATCH_IDLE, stopwatchReset, stopwatchToggle, type Stopwatch } from '@/lib/stopwatch';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -150,6 +157,9 @@ export function LoggerV2Pages({
   onAddExercise,
   addExerciseReason,
   onSupersetWithNext = null,
+  onSupersetWithNew = null,
+  onAddAfter = null,
+  onAddInto = null,
   onSplitFromSuperset = null,
   onRemoveExercise = null,
   showInfo,
@@ -190,6 +200,12 @@ export function LoggerV2Pages({
   addExerciseReason: (blockId: string) => string | null;
   /** "Superset with next" on a single exercise's ••• menu (shared supersetWithNext); null hides it (read only). */
   onSupersetWithNext?: ((blockId: string) => void) | null;
+  /** "Superset with a new exercise" on a single exercise's ••• menu: the picker, then shared supersetWithNewExercise. */
+  onSupersetWithNew?: ((blockId: string) => void) | null;
+  /** A superset's ••• "Add exercise after this superset": the picker for its own page after the whole group. */
+  onAddAfter?: ((blockId: string) => void) | null;
+  /** A superset's ••• "Add exercise to Superset A": the picker, then it joins the superset. */
+  onAddInto?: ((blockId: string) => void) | null;
   /** "Remove from superset" on a superset exercise's ••• menu (shared splitFromSuperset); null hides it. */
   onSplitFromSuperset?: ((blockId: string, logExerciseId: string) => void) | null;
   /**
@@ -219,6 +235,9 @@ export function LoggerV2Pages({
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  // The stopwatch between History and Notes: one for the screen, so it runs on while moving between steps.
+  const [stopwatch, setStopwatch] = useState<Stopwatch>(STOPWATCH_IDLE);
+  const onStopwatch = useCallback((action: 'toggle' | 'reset') => setStopwatch((w) => (action === 'reset' ? stopwatchReset() : stopwatchToggle(w, Date.now()))), []);
 
   const blockOrder = useMemo(() => sections.flatMap((s) => s.pages.map((p) => p.blockIndex)), [sections]);
   const blockOrderRef = useRef(blockOrder);
@@ -579,14 +598,49 @@ export function LoggerV2Pages({
   const menuItems: MenuItem[] = ex
     ? [
         { title: 'Swap exercise', testID: 'menu-swap', onPress: () => handlers.onSwap(ex) },
-        ...(onAddExercise
+        ...(onAddExercise && !superset
           ? [
               {
-                title: superset ? `+ Add exercise to Superset ${letter ?? ''}`.trimEnd() : '+ Add exercise after this',
+                title: '+ Add exercise after this',
                 testID: 'menu-add-exercise',
                 disabled: addReason !== null,
                 detail: addReason ?? undefined,
                 onPress: () => onAddExercise(block.id),
+              },
+            ]
+          : []),
+        // A superset: into it, or after the whole group as its own page (coach, 8 Dec: both straight from •••).
+        ...(superset && onAddInto
+          ? [
+              {
+                title: `+ Add exercise to Superset ${letter ?? ''}`.trimEnd(),
+                testID: 'menu-add-exercise',
+                disabled: !canAddToSuperset(log, block.id),
+                detail: canAddToSuperset(log, block.id) ? undefined : SUPERSET_FULL,
+                onPress: () => onAddInto(block.id),
+              },
+            ]
+          : []),
+        ...(superset && onAddAfter
+          ? [
+              {
+                title: '+ Add exercise after this superset',
+                testID: 'menu-add-after-superset',
+                disabled: !canAddLogExercise(log),
+                detail: canAddLogExercise(log) ? undefined : ADD_EXERCISE_LIMIT,
+                onPress: () => onAddAfter(block.id),
+              },
+            ]
+          : []),
+        ...(!superset && onSupersetWithNew && canSupersetWithNew(log, block.id)
+          ? [
+              {
+                title: 'Superset with a new exercise',
+                testID: 'menu-superset-new',
+                onPress: () => {
+                  supersetMade.current = block.id;
+                  onSupersetWithNew(block.id);
+                },
               },
             ]
           : []),
@@ -657,6 +711,8 @@ export function LoggerV2Pages({
     onMore,
     Scroll,
     tickedHere,
+    stopwatch,
+    onStopwatch,
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
@@ -719,14 +775,10 @@ export function LoggerV2Pages({
                 </Text>
               )}
             </Pressable>
-            {superset ? (
-              <Text testID="log-elapsed" style={[text('caption'), styles.elapsed]} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
-                {elapsed}
-              </Text>
-            ) : (
-              // Balances the × so the title stays centred (no time on a single exercise: the mock-up).
-              <View style={styles.elapsed} />
-            )}
+            {/* The workout's time so far (singles too since the coach's feedback, 8 Dec); it balances the × either way. */}
+            <Text testID="log-elapsed" style={[text('caption'), styles.elapsed]} numberOfLines={2} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
+              {elapsed}
+            </Text>
           </View>
           {/* The step: a sideways swipe anywhere on it moves one step (it wraps the vertical scroll, so it can take a
               slightly diagonal swipe first); the old step slides out while the new one slides in. */}

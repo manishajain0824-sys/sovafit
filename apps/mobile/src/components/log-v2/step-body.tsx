@@ -32,6 +32,7 @@ import type { LastResults } from '@/lib/log-api';
 import { buildPage, prefillSets, type ExerciseModel, type FlowSection } from '@/lib/log-flow-model';
 import type { LogLayout } from '@/lib/log-layout';
 import { setsCard } from '@/lib/logger-v2-rows';
+import type { Stopwatch } from '@/lib/stopwatch';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
@@ -43,6 +44,7 @@ import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
 import { SetsCard } from './sets-card';
+import { StopwatchPill } from './stopwatch-pill';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 const KEYBOARD_ROOM = 56;
@@ -106,11 +108,14 @@ export type StepBodyProps = {
   Scroll: PageScrollComponent;
   /** The set last ticked while on a step (by stopKey), kept in memory by the page; null: none since the app opened. */
   tickedHere: (stepKey: string) => string | null;
+  /** The screen's stopwatch (one for the whole workout screen, so it runs on while moving between steps). */
+  stopwatch: Stopwatch;
+  onStopwatch: (action: 'toggle' | 'reset') => void;
 };
 
 function StepBodyView(props: StepBodyProps): ReactNode {
   const { stop, live, log, sections, blockOrder, units, last, history, details, handlers, tableFor, readOnly, recentSetId } = props;
-  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll, tickedHere } = props;
+  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll, tickedHere, stopwatch, onStopwatch } = props;
   const { logText, text, space } = useTheme();
   const nav = useContext(FieldNavContext);
   const host = useContext(RowSwipeContext);
@@ -143,6 +148,8 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   const rounds = stopRounds(log, stop);
   const addReason = addExerciseReason(block.id);
   const table = ex ? tableFor(ex) : null;
+  // The icon-only Swap beside ••• (coach, 8 Dec): the menu's "Swap exercise", shown wherever ••• is.
+  const onSwap = onMore && ex ? () => handlers.onSwap(ex) : null;
   // The gallery strip's neighbours: the previous / next step if it is in the same superset.
   const count = superset ? model.exercises.length : 0;
   const neighbour = (s: Stop | null): StripNeighbour | null => {
@@ -196,6 +203,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
             onNext={() => onMove(next, 1)}
             onHowTo={() => handlers.onInfo(ex)}
             onMore={onMore}
+            onSwap={onSwap}
           />
         </View>
       ) : null}
@@ -208,6 +216,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
             lastLine={ex.lastLine}
             onHowTo={() => handlers.onInfo(ex)}
             onMore={onMore}
+            onSwap={onSwap}
           />
         </View>
       ) : null}
@@ -251,7 +260,9 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   </Text>
                 </View>
               ) : null}
-              <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)} />
+              <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)}
+                middle={readOnly ? null : <StopwatchPill watch={stopwatch} onToggle={() => onStopwatch('toggle')} onReset={() => onStopwatch('reset')} />}
+              />
               {/* A single exercise: the coach substitute under History | Notes. */}
               {superset ? null : substituteSlot(ex, idKey, readOnly, handlers)}
               <View style={{ marginTop: compact ? space[2] : space[3] }}>
