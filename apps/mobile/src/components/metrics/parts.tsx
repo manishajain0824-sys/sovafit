@@ -49,6 +49,7 @@ export function SwitchRow({
   note,
   on,
   disabled = false,
+  unavailableLabel,
   onToggle,
   testID,
   last = false,
@@ -57,13 +58,14 @@ export function SwitchRow({
   note?: string | null;
   on: boolean;
   disabled?: boolean;
+  /** A switch that can never be on here (muscle mass): shows this quiet label instead of a switch. */
+  unavailableLabel?: string;
   onToggle: () => void;
   testID: string;
   last?: boolean;
 }) {
-  const { text, space } = useTheme();
-  // A switch that can never be on (muscle mass: InBody scans only) is not drawn as a control: a quiet "InBody only" pill.
-  const unavailable = disabled && !on;
+  const { text, space, colors } = useTheme();
+  const unavailable = !!unavailableLabel && disabled && !on;
   return (
     <Pressable
       testID={testID}
@@ -80,8 +82,8 @@ export function SwitchRow({
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
       {unavailable ? (
-        <View style={styles.pill} {...hidden}>
-          <Text style={text('caption')}>InBody only</Text>
+        <View style={[styles.pill, { backgroundColor: colors.surface }]} {...hidden}>
+          <Text style={text('caption')}>{unavailableLabel}</Text>
         </View>
       ) : (
         <SwitchTrack on={on} disabled={disabled} />
@@ -166,7 +168,7 @@ const styles = StyleSheet.create({
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
-  pill: { borderWidth: borderWidth.card, borderColor: palette.line, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   trackUnavailable: { backgroundColor: 'transparent', borderStyle: 'dashed' },
   knobUnavailable: { backgroundColor: palette.line },
   knobOn: { backgroundColor: switchOnKnob },
