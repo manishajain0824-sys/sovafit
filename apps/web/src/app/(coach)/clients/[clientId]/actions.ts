@@ -9,6 +9,8 @@ import {
   clientCopyName,
   duplicateWorkoutDoc,
   libraryNameTaken,
+  loggedCopyName,
+  loggedWorkoutDoc,
   scheduleDateError,
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
@@ -18,6 +20,7 @@ import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDoc } from '@/lib/workouts';
+import { loadLog } from '@/lib/logs';
 import { NO_HINTS, loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
 import type { SaveWorkoutOutcome } from '../../workouts/actions';
 
@@ -335,6 +338,52 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   if (error) {
     if (error.code === '23514') return fail('workout_invalid', 'action:clients.saveToLibrary');
     return fail('library_save_failed', 'action:clients.saveToLibrary');
+  }
+  refreshLibrary();
+  return { ok: true, id: data, name };
+}
+
+/**
+ * "Save as done to Library" in a done workout's ⋯ menu (coach feedback 27b): what the client actually did (swapped and
+ * added exercises, only the sets done, each set's actual numbers as its target; loggedWorkoutDoc) becomes a new Library
+ * workout the coach can edit later. The log and the calendar workout don't change. The log is read with the coach's
+ * session, so row-level security limits it to their workspace; save_workout checks the coach and workspace again.
+ * A name already in the Library is refused like saveToLibrary, offering "<name> (<first name>, <day>, as done)".
+ */
+export async function saveLoggedToLibrary(input: { logId: string; name?: string }): Promise<SaveToLibraryOutcome> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(input.logId)) return fail('request_invalid', 'action:clients.saveLoggedToLibrary');
+  const supabase = await createServerSupabase();
+  const loaded = await loadLog(supabase, input.logId);
+  if (!loaded) return fail('workout_not_found', 'action:clients.saveLoggedToLibrary');
+  if (loaded.log.status !== 'completed') return fail('log_not_done', 'action:clients.saveLoggedToLibrary');
+  const built = loggedWorkoutDoc(loaded.log, () => crypto.randomUUID());
+  if (!built.ok) return fail(built.code, 'action:clients.saveLoggedToLibrary');
+
+  const name = (input.name ?? built.doc.name).trim();
+  const copy = WorkoutDoc.safeParse({ ...built.doc, name });
+  if (!copy.success) {
+    const nameIssue = copy.error.issues.find((i) => i.path[0] === 'name');
+    return nameIssue
+      ? { ...fail('workout_fields_invalid', 'action:clients.saveLoggedToLibrary'), issues: [{ path: ['name'], message: nameIssue.message }] }
+      : fail('workout_invalid', 'action:clients.saveLoggedToLibrary');
+  }
+
+  const library = await supabase.from('workouts').select('name').eq('workspace_id', workspaceId).is('client_id', null);
+  if (library.error) return failFor(library.error, 'library_save_failed', 'action:clients.saveLoggedToLibrary');
+  if (libraryNameTaken(name, library.data.map((w) => w.name))) {
+    const profile = await supabase.from('profiles').select('first_name').eq('id', loaded.clientId).maybeSingle();
+    const day = IsoDateSchema.parse(loaded.log.startedAt.slice(0, 10));
+    return {
+      ...fail('library_name_taken', 'action:clients.saveLoggedToLibrary'),
+      suggestion: loggedCopyName(loaded.log.name, profile.data?.first_name ?? '', day),
+    };
+  }
+
+  const { data, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: { ...copy.data, rememberChoices: false } });
+  if (error) {
+    if (error.code === '23514') return fail('workout_invalid', 'action:clients.saveLoggedToLibrary');
+    return fail('library_save_failed', 'action:clients.saveLoggedToLibrary');
   }
   refreshLibrary();
   return { ok: true, id: data, name };

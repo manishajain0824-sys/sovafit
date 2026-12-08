@@ -21,7 +21,7 @@ import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
 import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
@@ -259,13 +259,14 @@ export function ClientCalendar({
     setToastLink(link);
   };
   // "Save to Library" whose name is already in the Library: the dialog asking for another name.
-  const [naming, setNaming] = useState<{ entry: CalendarEntry; suggestion: string } | null>(null);
+  const [naming, setNaming] = useState<{ entry: CalendarEntry; suggestion: string; asDone: boolean } | null>(null);
   const savedToLibrary = (saved: { id: string }) => say('Saved to Library', null, { href: `/workouts/${saved.id}`, label: 'Open' });
-  async function saveItemToLibrary(entry: CalendarEntry) {
+  // `asDone`: what the client did (from its log), not the plan.
+  async function saveItemToLibrary(entry: CalendarEntry, asDone = false) {
     try {
-      const outcome = await saveToLibrary({ workoutId: entry.id });
+      const outcome = asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId }) : await saveToLibrary({ workoutId: entry.id });
       if (outcome.ok) savedToLibrary(outcome);
-      else if (outcome.code === 'library_name_taken' && outcome.suggestion) setNaming({ entry, suggestion: outcome.suggestion });
+      else if (outcome.code === 'library_name_taken' && outcome.suggestion) setNaming({ entry, suggestion: outcome.suggestion, asDone });
       else say(errorMessage(outcome.code));
     } catch (e) {
       const code = failureCode(e, 'library_save_failed');
@@ -567,6 +568,7 @@ export function ClientCalendar({
         onCopy={via(() => setCopying({ ...item, date }))}
         onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
         inLibrary={(item as CalendarEntry).inLibrary === true}
+        onSaveDoneToLibrary={() => void saveItemToLibrary({ ...item, date }, true)}
         onDelete={via(() => setDeleting({ ...item, date }))}
       />
     ) : (
@@ -860,6 +862,7 @@ export function ClientCalendar({
         <LibraryNameDialog
           entry={naming.entry}
           suggestion={naming.suggestion}
+          asDone={naming.asDone}
           onSaved={savedToLibrary}
           onClose={() => setNaming(null)}
         />
