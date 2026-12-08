@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
-import { menuOpensUp, shouldOpenUp } from './menu-placement';
+import { fixedMenuTop, menuOpensUp, shouldOpenUp } from './menu-placement';
 
 const screen = { visibleTop: 0, visibleBottom: 664 };
 
@@ -124,4 +124,19 @@ it('keeps inside a box that scrolls only up and down (overflow-y alone)', () => 
 
 it('ignores the boxes around a fixed menu: it is placed against the window, so none of them cut it off', () => {
   expect(opensUpInBox('overflow: hidden', 'position: fixed')).toBe(true);
+});
+
+it('a menu its grid box cuts off on both sides goes fixed below the button when the screen has room', () => {
+  const box = { visibleTop: 300, visibleBottom: 600, screenTop: 0, screenBottom: 900 };
+  expect(fixedMenuTop({ ...box, buttonTop: 400, buttonBottom: 444, menuHeight: 280 })).toBe(448);
+});
+
+it('it goes fixed above when only the screen above has room', () => {
+  const box = { visibleTop: 300, visibleBottom: 600, screenTop: 0, screenBottom: 620 };
+  expect(fixedMenuTop({ ...box, buttonTop: 400, buttonBottom: 444, menuHeight: 280 })).toBe(116);
+});
+
+it('it stays in the box when the box has room on one side, or the screen has none', () => {
+  expect(fixedMenuTop({ visibleTop: 0, visibleBottom: 600, screenTop: 0, screenBottom: 900, buttonTop: 100, buttonBottom: 144, menuHeight: 280 })).toBeNull();
+  expect(fixedMenuTop({ visibleTop: 300, visibleBottom: 600, screenTop: 290, screenBottom: 610, buttonTop: 400, buttonBottom: 444, menuHeight: 280 })).toBeNull();
 });

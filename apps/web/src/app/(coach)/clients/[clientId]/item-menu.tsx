@@ -6,7 +6,7 @@ import { IsoDateSchema, quickDays, scheduleDateError } from '@caltracker/shared'
 import type { IsoDate } from '@caltracker/shared';
 import { calendarAddDomId, calendarItemDomId, calendarMoreDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatShortDay } from '@/components/calendar/format';
-import { shouldOpenUp } from '@/components/calendar/menu-placement';
+import { placeMenu } from '@/components/calendar/menu-placement';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
 import { errorMessage, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, TextField, type AdaptiveDialogHandle } from '@/components/ui';
@@ -76,7 +76,20 @@ export function ItemMenu({
   useLayoutEffect(() => {
     const button = buttonRef.current;
     const menu = menuRef.current;
-    if (open && button && menu) menu.dataset.placement = shouldOpenUp(button, menu) ? 'up' : 'down';
+    if (!open || !button || !menu) return;
+    const place = placeMenu(button, menu);
+    menu.dataset.placement = place.placement;
+    // Fixed (a grid row too short for the menu on either side): on the screen at the button, out of the grid's box.
+    menu.style.top = place.placement === 'fixed' ? `${place.top}px` : '';
+    menu.style.right = place.placement === 'fixed' ? `${place.right}px` : '';
+  }, [open]);
+
+  // A fixed menu would stay put while the page scrolls under it, so scrolling closes it.
+  useEffect(() => {
+    if (!open || menuRef.current?.dataset.placement !== 'fixed') return;
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', close, { capture: true });
   }, [open]);
 
   useEffect(() => {
