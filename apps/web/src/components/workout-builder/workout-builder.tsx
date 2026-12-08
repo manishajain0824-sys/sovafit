@@ -70,6 +70,7 @@ import { failureCode } from '@/lib/action-errors';
 import { UndoToast } from '@/components/forms/undo-toast';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
+import { useWorkoutDraft } from '@/lib/use-workout-draft';
 import { AddSectionMenu } from './add-section-menu';
 import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
@@ -251,6 +252,8 @@ export function WorkoutBuilder({
   );
   const [errors, setErrors] = useState<Map<string, string[]>>(new Map());
   const [formError, setFormError] = useState<ErrorCode | null>(null);
+  // Why the database refused the save, when it is a known rule (shown under the general message).
+  const [formReason, setFormReason] = useState<string | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   // iPad portrait folds every card to one line and opens one at a time (wider screens ignore this). A card is a
   // block, or one exercise of a superset (keyed by the exercise's id).
@@ -312,6 +315,15 @@ export function WorkoutBuilder({
       setRestOff(restOffIn(d));
     },
     enabled: !embedded,
+  });
+  // A copy in this browser's storage (survives a closed tab and a save that keeps failing), offered back on reopen.
+  // Also inside a sheet (a program day), where the page draft above is off.
+  const localDraft = useWorkoutDraft<WorkoutDoc>({
+    workoutId: initial.id,
+    savedJson,
+    dirty,
+    doc,
+    parse: (raw) => (raw && typeof raw === 'object' && Array.isArray((raw as { blocks?: unknown }).blocks) ? (raw as WorkoutDoc) : null),
   });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
@@ -405,6 +417,7 @@ export function WorkoutBuilder({
       return;
     }
     setFormError(null);
+    setFormReason(null);
     // Weight per side follows the equipment (board WB4): dumbbells and kettlebells per dumbbell, the rest total.
     const based = withWeightBasis(doc);
     // Fields to fix (a name, a bad tempo, an empty section) come first; the question only once they are fine.
@@ -487,10 +500,12 @@ export function WorkoutBuilder({
       if (outcome.ok) {
         invalidateExerciseIndex();
         setPrefsVersion((v) => v + 1);
+        localDraft.saved(outcome.id);
       }
       if (!outcome.ok) {
         setErrors(issuesByKey(snapshot, outcome.issues ?? []));
         setFormError(outcome.code);
+        setFormReason('reason' in outcome && outcome.reason ? outcome.reason : null);
         return;
       }
       setErrors(new Map());
@@ -1112,7 +1127,36 @@ export function WorkoutBuilder({
         </ErrorText>
         ))}
         {formError ? <ErrorText code={formError} /> : null}
+        {formError && formReason ? (
+          <ErrorText code={formError} safe={false}>
+            {formReason}
+          </ErrorText>
+        ) : null}
         {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} askFirst={embedded} /> : null}
+        {localDraft.offer ? (
+          <p role="status" className={styles.caption} data-testid="local-draft-offer" data-ph-safe="">
+            {localDraft.offer.changedSince
+              ? 'Unsaved changes from an earlier visit were found, but this workout was saved since. Restoring replaces what is on screen.'
+              : 'Unsaved changes from an earlier visit were found.'}{' '}
+            <button
+              type="button"
+              className={styles.smallButton}
+              onClick={() =>
+                localDraft.restore((d) => {
+                  setDoc(d);
+                  setRestOff(restOffIn(d));
+                })
+              }
+              data-ph-capture-attribute-label="workout_draft_restore"
+              data-ph-safe=""
+            >
+              Restore unsaved changes
+            </button>{' '}
+            <button type="button" className={styles.smallButton} onClick={localDraft.discard} data-ph-capture-attribute-label="workout_draft_discard" data-ph-safe="">
+              Discard
+            </button>
+          </p>
+        ) : null}
         <RestoredNote
           draft={draft}
           onDiscard={() => {
