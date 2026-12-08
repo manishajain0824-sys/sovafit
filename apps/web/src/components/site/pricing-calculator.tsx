@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import {
   PRICE_TIERS,
   YEARLY_MONTHS,
@@ -8,35 +8,11 @@ import {
   tierForClients,
   type BillingMarket,
 } from '@caltracker/shared';
-import { cx } from './cx';
+import s from './r7/r7.module.css';
 
-// "How many clients do you coach?": the slider, plan chips and monthly/yearly switch on the pricing page, and the slim
-// bar phones show while scrolling (behaviour from the approved mockup's site.js). Prices come from the shared price
-// book (packages/shared/src/billing/price-book.ts), in the visitor's market.
-
-const MAX = 60;
-const START = 24;
-const CHIPS = [
-  { set: 5, plan: 'free', name: 'Free', note: 'up to 5' },
-  { set: 15, plan: 'solo', name: 'Solo', note: 'up to 15' },
-  { set: 30, plan: 'pro', name: 'Pro', note: 'up to 30' },
-  { set: 50, plan: 'studio', name: 'Studio', note: 'up to 50' },
-  { set: 60, plan: 'more', name: '50+', note: 'custom' },
-] as const;
-
-const TICK = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </svg>
-);
+// Pricing page (r7): "How many clients do you coach?" as five choices, monthly or yearly, and the four plans with the
+// matching one highlighted (on a phone it is the open row). Prices come from the shared price book
+// (packages/shared/src/billing/price-book.ts), in the visitor's market.
 
 export type CalculatorResult = {
   plan: string;
@@ -93,6 +69,15 @@ export function calculate(
   };
 }
 
+/** The five answers to "How many clients do you coach?": the top of each plan, and more than 50. */
+const CHOICES = [
+  { n: 5, label: 'Up to 5', plan: 'Free' },
+  { n: 15, label: 'Up to 15', plan: 'Solo' },
+  { n: 30, label: 'Up to 30', plan: 'Pro' },
+  { n: 50, label: 'Up to 50', plan: 'Studio' },
+  { n: 51, label: 'More than 50', plan: '50+' },
+] as const;
+
 export function PricingCalculator({
   market,
   gstIncluded,
@@ -104,165 +89,69 @@ export function PricingCalculator({
   signupHref: string;
   contactHref: string;
 }) {
-  const [n, setN] = useState(START);
+  const [n, setN] = useState(30);
   const [yearly, setYearly] = useState(false);
-  const [live, setLive] = useState('');
-  const [barOn, setBarOn] = useState(false);
-  const r = calculate(n, yearly, market, gstIncluded);
-  const announce = useRef(false);
-
-  const set = (v: number, speak: boolean) => {
-    announce.current = speak;
-    setN(Math.max(1, Math.min(MAX, v)));
-  };
-
-  useEffect(() => {
-    if (announce.current) setLive(r.spoken);
-    announce.current = false;
-  }, [r.spoken]);
-
-  // The table of plans further down highlights the visitor's row.
-  useEffect(() => {
-    const you = cx('is-you');
-    document
-      .querySelectorAll<HTMLElement>('[data-row]')
-      .forEach((row) => row.classList.toggle(you, row.dataset.row === r.code));
-  }, [r.code]);
-
-  // Phones: the slim bar shows once the top button has scrolled away, and hides again over the footer.
-  useEffect(() => {
-    const hero = document.querySelector('[data-herocta]');
-    const foot = document.querySelector('[data-foot]');
-    if (!hero || !window.IntersectionObserver) return;
-    const seen: Record<string, boolean> = {};
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach(
-        (e) => (seen[e.target === hero ? 'hero' : 'foot'] = e.isIntersecting),
-      );
-      setBarOn(seen.hero === false && !seen.foot);
-    });
-    io.observe(hero);
-    if (foot) io.observe(foot);
-    return () => io.disconnect();
-  }, []);
-
-  const go = r.code === 'more' ? contactHref : signupHref;
+  const picked = calculate(n, yearly, market, gstIncluded);
   return (
-    <>
-      <div className={cx('calc')}>
-        <div className={cx('ask')}>
-          <h2>How many clients do you coach?</h2>
-          <div className={cx('num')}>
-            <output htmlFor="clients-range">{n > 50 ? '50+' : n}</output>
-            <span>{n === 1 ? 'active client' : 'active clients'}</span>
-            <span className={cx('step')}>
-              <button
-                type="button"
-                aria-label="One client fewer"
-                onClick={() => set(n - 1, true)}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                aria-label="One more client"
-                onClick={() => set(n + 1, true)}
-              >
-                +
-              </button>
-            </span>
-          </div>
-          <input
-            id="clients-range"
-            className={cx('range')}
-            type="range"
-            min={1}
-            max={MAX}
-            step={1}
-            value={n}
-            aria-label="Number of active clients"
-            aria-valuetext={r.spoken}
-            style={
-              { '--pct': `${((n - 1) / (MAX - 1)) * 100}%` } as CSSProperties
-            }
-            onChange={(e) => set(Number(e.target.value), false)}
-            onPointerUp={() => setLive(r.spoken)}
-            onKeyUp={() => setLive(r.spoken)}
-          />
-          <div
-            className={cx('pchips')}
-            role="group"
-            aria-label="Jump to a plan"
-          >
-            {CHIPS.map((c) => (
-              <button
-                key={c.plan}
-                type="button"
-                aria-current={c.plan === r.code ? 'true' : undefined}
-                onClick={() => set(c.set, true)}
-              >
-                <b>{c.name}</b>
-                <span>{c.note}</span>
-              </button>
-            ))}
-          </div>
-          <div className={cx('bill')} role="group" aria-label="Billing">
-            <button
-              type="button"
-              aria-pressed={!yearly}
-              onClick={() => {
-                announce.current = true;
-                setYearly(false);
-              }}
-            >
-              Monthly
+    <div className={s.picker}>
+      <div className={s.ask}>
+        <h2 className={s.askH} id="clients-q">
+          How many clients do you coach?
+        </h2>
+        <div className={s.choices} role="group" aria-labelledby="clients-q">
+          {CHOICES.map((c) => (
+            <button key={c.n} type="button" aria-pressed={n === c.n} onClick={() => setN(c.n)}>
+              <b>{c.label}</b>
+              <span>{c.plan}</span>
             </button>
-            <button
-              type="button"
-              aria-pressed={yearly}
-              onClick={() => {
-                announce.current = true;
-                setYearly(true);
-              }}
-            >
-              Yearly (2 free)
-            </button>
-          </div>
-          <p className={cx('every under')}>Pay yearly and get 2 months free.</p>
+          ))}
         </div>
-        <div className={cx('res')}>
-          <p className={cx('pl')} style={{ marginTop: 0 }}>
-            Your plan: <b>{r.plan}</b>
-          </p>
-          <p className={cx('pr')}>
-            <span>{r.price}</span>
-            <small>{r.per}</small>
-          </p>
-          <p className={cx('ln')}>{r.line}</p>
-          <p className={cx('nt')}>{r.note}</p>
-          <ul className={cx('ticks rt')}>
-            <li>{TICK}Monthly or yearly billing</li>
-            <li>{TICK}Your clients&apos; app is free</li>
-            <li>{TICK}Change plans any time</li>
-          </ul>
-          <a className={cx('btn')} href={go}>
-            {r.cta}
-          </a>
-          <p className={cx('nc')}>{r.nc}</p>
-          <p className={cx('vh')} aria-live="polite">
-            {live}
-          </p>
+        <div className={s.billing} role="group" aria-label="Billing">
+          <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>
+            Monthly
+          </button>
+          <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>
+            Yearly (2 free)
+          </button>
         </div>
       </div>
-      <div className={cx(barOn ? 'sbar on' : 'sbar')} aria-hidden={!barOn}>
-        <p>
-          <b>{r.code === 'more' ? 'More than 50 clients' : r.plan}</b>
-          <span>{r.price + (r.per ? ` ${r.per}` : '')}</span>
+      <div className={s.results}>
+        <p className={s.vh} aria-live="polite">
+          {picked.spoken}
         </p>
-        <a className={cx('btn sm')} href={go} tabIndex={barOn ? undefined : -1}>
-          {r.cta}
-        </a>
+        <ul className={s.planCards}>
+          {PRICE_TIERS.map((tier) => {
+            const r = calculate(tier.clientLimit, yearly, market, gstIncluded);
+            const on = picked.code === tier.code;
+            return (
+              <li key={tier.code} className={s.planCard} data-on={on ? '' : undefined} data-row={tier.code}>
+                <div className={s.planTop}>
+                  <h3>{tier.name}</h3>
+                  <span className={s.who}>Up to {tier.clientLimit} active clients</span>
+                </div>
+                <p className={s.planPrice}>
+                  <span>{r.price}</span>
+                  <small>{r.per || 'always'}</small>
+                </p>
+                <div className={s.planMore}>
+                  {yearly && r.per ? <p className={s.planLine}>{r.line.replace(/^Up to \d+ active clients\. /, '')}</p> : null}
+                  <a className={on ? s.btn : `${s.btn} ${s.quiet}`} href={signupHref}>
+                    {tier.monthlyMinor[market] === 0 ? 'Start free' : 'Start free trial'}
+                  </a>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className={s.over} data-on={picked.code === 'more' ? '' : undefined}>
+          <p>
+            <b>More than 50 clients?</b> {picked.code === 'more' ? 'Let’s talk. ' : ''}We will set up a plan for you.
+          </p>
+          <a className={s.link} href={contactHref}>
+            Contact us
+          </a>
+        </div>
       </div>
-    </>
+    </div>
   );
 }
