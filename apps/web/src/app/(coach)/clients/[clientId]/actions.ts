@@ -14,7 +14,7 @@ import {
 import type { IsoDate } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
-import { workoutCheckCode } from '@/lib/action-errors';
+import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDoc } from '@/lib/workouts';
@@ -248,7 +248,10 @@ export async function createClientWorkout(input: {
     if (error) {
       if (error.code === '42501') return fail('client_not_current', 'action:clients.createClientWorkout');
       if (error.code === '23505') return fail('schedule_conflict', 'action:clients.createClientWorkout');
-      if (error.code === '23514') return fail(workoutCheckCode(error.message), 'action:clients.createClientWorkout');
+      if (error.code === '23514') {
+        const { code, reason } = workoutCheckFailure(error.message);
+        return { ...fail(code, 'action:clients.createClientWorkout'), ...(reason ? { reason } : {}) };
+      }
       return fail('workout_save_failed', 'action:clients.createClientWorkout');
     }
     refreshCalendar();
@@ -261,7 +264,10 @@ export async function createClientWorkout(input: {
   const libraryDoc = { ...duplicateWorkoutDoc(parsed.data, () => crypto.randomUUID()), id: input.libraryId, name: parsed.data.name };
   const saved = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: libraryDoc });
   if (saved.error) {
-    if (saved.error.code === '23514') return fail(workoutCheckCode(saved.error.message), 'action:clients.createClientWorkout');
+    if (saved.error.code === '23514') {
+      const { code, reason } = workoutCheckFailure(saved.error.message);
+      return { ...fail(code, 'action:clients.createClientWorkout'), ...(reason ? { reason } : {}) };
+    }
     if (saved.error.code === '42501') return fail('workout_edit_denied', 'action:clients.createClientWorkout');
     return fail('workout_save_failed', 'action:clients.createClientWorkout');
   }
