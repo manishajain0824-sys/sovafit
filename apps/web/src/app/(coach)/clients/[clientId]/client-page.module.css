@@ -534,6 +534,9 @@
 .lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* The button sits at the bottom of the card, so View and Open line up. */
 .lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
+/* View and Log, half width each (#45); a lone View fills the row. */
+.lastNextButtons { display: flex; gap: var(--ct-space-2); width: 100%; margin-top: auto; }
+.lastNextButtons > .lastNextButton.lastNextButton { flex: 1 1 0; min-width: 0; margin-top: 0; }
 .lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
 /* A pending swap's chip with its "Client swapped to B" line under it. */
 .lastNextStatus { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); margin: 0; }
