@@ -1,0 +1,117 @@
+/* global process, console */
+// Run by .github/workflows/android-play.yml right after `expo prebuild --platform android`, before Gradle. It makes the
+// generated android/ project a Play release project WITHOUT touching app.json or the config plugins, so the iOS
+// fingerprint stays as it is (docs/runbooks/android-cloud-build.md):
+// 1. Release signing: Expo's template signs `release` with its public debug keystore. This swaps in an `upload`
+//    signing config read from environment variables (SOVAFIT_UPLOAD_STORE_FILE, _STORE_PASSWORD, _KEY_ALIAS,
+//    _KEY_PASSWORD), set only on the Gradle step. Nothing is ever signed with the debug key.
+// 2. Update channel: app.config.ts says "staging" (so both platforms share one fingerprint); the manifest is set to
+//    SOVAFIT_UPDATE_CHANNEL, like plugins/with-update-channel.js does for iOS.
+// 3. Checks: versionCode and applicationId are what the workflow was asked for, and the release manifest does not
+//    allow cleartext traffic.
+// Usage: node scripts/android-release-patch.js <android dir> <versionCode> <applicationId>
+// Every function is pure (text in, text out) and unit tested in src/lib/android-release-patch.test.ts.
+const fs = require('fs');
+const path = require('path');
+
+const RELEASE_SIGNING = `        upload {
+            def storeFilePath = System.getenv('SOVAFIT_UPLOAD_STORE_FILE')
+            if (storeFilePath) {
+                storeFile file(storeFilePath)
+                storePassword System.getenv('SOVAFIT_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('SOVAFIT_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('SOVAFIT_UPLOAD_KEY_PASSWORD')
+            }
+        }
+`;
+
+/**
+ * Gradle text with the release build type signed by the `upload` config. Throws when the template changed shape.
+ * @param {string} gradle
+ * @returns {string}
+ */
+function patchBuildGradle(gradle) {
+  if (gradle.includes('signingConfigs.upload')) return gradle; // already patched
+  const debugBlock = /(signingConfigs \{\s*debug \{[\s\S]*?\n {8}\}\n)( {4}\})/;
+  if (!debugBlock.test(gradle)) throw new Error('android-release-patch: signingConfigs block not found in app/build.gradle');
+  let out = gradle.replace(debugBlock, `$1${RELEASE_SIGNING}$2`);
+  const releaseType = /( {8}release \{\n(?: {12}\/\/.*\n)*?) {12}signingConfig signingConfigs\.debug\n/;
+  if (!releaseType.test(out)) throw new Error('android-release-patch: release buildType signing line not found in app/build.gradle');
+  out = out.replace(releaseType, '$1            signingConfig signingConfigs.upload\n');
+  return out;
+}
+
+/**
+ * The versionCode / applicationId a build.gradle declares.
+ * @param {string} gradle
+ * @returns {{ versionCode: string | null, applicationId: string | null }}
+ */
+function readVersioning(gradle) {
+  const code = /^\s*versionCode\s+(\d+)\s*$/m.exec(gradle);
+  const id = /^\s*applicationId\s+['"]([^'"]+)['"]/m.exec(gradle);
+  return { versionCode: code ? code[1] : null, applicationId: id ? id[1] : null };
+}
+
+const CHANNELS = new Set(['production', 'staging']);
+
+/**
+ * Manifest text with the update channel header set. Throws when the meta-data is missing.
+ * @param {string} xml
+ * @param {string} channel
+ * @returns {string}
+ */
+function patchManifestChannel(xml, channel) {
+  if (!CHANNELS.has(channel)) throw new Error(`android-release-patch: channel must be production or staging (it is ${channel})`);
+  const re = /(<meta-data android:name="expo\.modules\.updates\.UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value=")[^"]*(")/;
+  if (!re.test(xml)) throw new Error('android-release-patch: update request-headers meta-data not found in AndroidManifest.xml');
+  return xml.replace(re, `$1{&quot;expo-channel-name&quot;:&quot;${channel}&quot;}$2`);
+}
+
+/**
+ * The update channel a manifest asks for, or null.
+ * @param {string} xml
+ * @returns {string | null}
+ */
+function channelFromAndroidManifest(xml) {
+  const m = /UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" android:value="[^"]*expo-channel-name(?:&quot;|")\s*:\s*(?:&quot;|")([^&"]*)/.exec(xml);
+  return m ? m[1] : null;
+}
+
+/**
+ * What is wrong with the manifest of a release build; empty when fine.
+ * @param {string} xml
+ * @returns {string[]}
+ */
+function manifestProblems(xml) {
+  const problems = [];
+  if (/usesCleartextTraffic="true"/.test(xml)) problems.push('The release manifest allows cleartext traffic.');
+  return problems;
+}
+
+module.exports = { patchBuildGradle, readVersioning, patchManifestChannel, channelFromAndroidManifest, manifestProblems };
+
+if (require.main === module) {
+  const [dir, versionCode, applicationId] = process.argv.slice(2);
+  if (!dir || !/^\d+$/.test(versionCode ?? '') || !applicationId) {
+    console.error('usage: node scripts/android-release-patch.js <android dir> <versionCode> <applicationId>');
+    process.exit(2);
+  }
+  const gradlePath = path.join(dir, 'app', 'build.gradle');
+  const manifestPath = path.join(dir, 'app', 'src', 'main', 'AndroidManifest.xml');
+  try {
+    const patched = patchBuildGradle(fs.readFileSync(gradlePath, 'utf8'));
+    const v = readVersioning(patched);
+    if (v.versionCode !== versionCode) throw new Error(`build.gradle versionCode is ${v.versionCode}, the build was asked for ${versionCode}. Set android.versionCode in app.json.`);
+    if (v.applicationId !== applicationId) throw new Error(`build.gradle applicationId is ${v.applicationId}, expected ${applicationId}.`);
+    fs.writeFileSync(gradlePath, patched);
+    const channel = process.env.SOVAFIT_UPDATE_CHANNEL || 'staging';
+    const manifest = patchManifestChannel(fs.readFileSync(manifestPath, 'utf8'), channel);
+    const problems = manifestProblems(manifest);
+    if (problems.length) throw new Error(problems.join(' '));
+    fs.writeFileSync(manifestPath, manifest);
+    console.log(`Android release patch OK: ${applicationId} versionCode ${versionCode}, upload signing, update channel ${channel}.`);
+  } catch (e) {
+    console.error(`error: ${e instanceof Error ? e.message : e}`);
+    process.exit(1);
+  }
+}

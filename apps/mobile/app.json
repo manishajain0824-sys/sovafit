@@ -24,6 +24,7 @@
     },
     "android": {
       "package": "app.sovafit.client",
+      "versionCode": 18,
       "adaptiveIcon": {
         "backgroundColor": "#0E0B0C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
