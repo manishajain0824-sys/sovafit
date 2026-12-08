@@ -157,6 +157,23 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: var(--ct-space-3); border-left: 1px solid var(--ct-divider); }
+/* Each tile is a button that opens its breakdown: no button look, the label underlines on hover. */
+button.tile {
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.tile:hover .tileLabel { text-decoration: underline; text-underline-offset: 3px; }
+button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4px; border-radius: 4px; }
 .tile:first-child { border-left: 0; padding-left: 0; }
 @media (max-width: 899.98px) {
   .tile:nth-child(odd) { border-left: 0; padding-left: 0; }
@@ -177,6 +194,7 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 }
 .tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
 .tileLabel { font-weight: var(--ct-weight-button); }
+.tileLabel::after { content: ' ›'; color: var(--ct-text2); }
 .tileShort { display: none; }
 /* Phone: "Workout adherence" wraps and makes its row taller than the other, so it reads "Adherence" (its caption says
    what is measured); the full label stays for screen readers. */
@@ -436,3 +454,9 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
 .attention { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 /* No card inside the card: a list in a section card sits flat on it (the Light refresh lifts lists onto their own card). */
 .card .flatList { padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+
+/* A Client overview tile's breakdown (overview-detail.tsx). */
+.detailBody { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.detailHeading { margin: var(--ct-space-4) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
+.detailEnd { font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.detailWaiting { color: var(--ct-text2); white-space: nowrap; }

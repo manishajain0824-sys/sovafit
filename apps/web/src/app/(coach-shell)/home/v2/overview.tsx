@@ -6,6 +6,7 @@ import { adherencePercent, type Overview } from '@/lib/home-v2/data';
 import { customRangeError, periodLabel, periodRange, type Period } from '@/lib/home-v2/layout';
 import { ErrorText } from '@/components/ui';
 import { Chevron } from './section-card';
+import type { OverviewTileKey } from './overview-detail';
 import styles from './v2.module.css';
 
 const icon = (d: string) => (
@@ -124,7 +125,20 @@ function PeriodPicker({ period, today, onChange }: { period: Period; today: IsoD
 export { PeriodPicker };
 
 /** The four Client overview numbers (one database call: coach_home_overview). */
-export function OverviewTiles({ overview, period, failed, onRetry }: { overview: Overview | null; period: Period; failed: boolean; onRetry: () => void }) {
+export function OverviewTiles({
+  overview,
+  period,
+  failed,
+  onRetry,
+  onOpen,
+}: {
+  overview: Overview | null;
+  period: Period;
+  failed: boolean;
+  onRetry: () => void;
+  /** Tap a tile: what its number is made of (overview-detail.tsx). */
+  onOpen: (tile: OverviewTileKey) => void;
+}) {
   if (failed) {
     return (
       <div className={styles.problem}>
@@ -146,7 +160,15 @@ export function OverviewTiles({ overview, period, failed, onRetry }: { overview:
   return (
     <div className={styles.tiles} aria-busy={o === null}>
       {tiles.map((t) => (
-        <div key={t.key} className={styles.tile} data-overview-tile={t.key}>
+        <button
+          key={t.key}
+          type="button"
+          className={styles.tile}
+          data-overview-tile={t.key}
+          onClick={() => onOpen(t.key)}
+          aria-haspopup="dialog"
+          aria-label={`${t.label}: ${t.value}. ${t.sub}. Show the breakdown`}
+        >
           <span className={styles.tileValue}>
             {ICONS[t.key]}
             {t.value}
@@ -165,7 +187,7 @@ export function OverviewTiles({ overview, period, failed, onRetry }: { overview:
             )}
           </span>
           <span className={styles.tileSub}>{t.sub}</span>
-        </div>
+        </button>
       ))}
     </div>
   );
