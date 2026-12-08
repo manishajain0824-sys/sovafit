@@ -166,8 +166,9 @@ export function OverviewTiles({
           className={styles.tile}
           data-overview-tile={t.key}
           onClick={() => onOpen(t.key)}
+          // No aria-label: the name is the tile's own text (number, full label, line under it), so what a voice-control
+          // user sees is what they can say (axe label-content-name-mismatch); aria-haspopup says it opens the breakdown.
           aria-haspopup="dialog"
-          aria-label={`${t.label}: ${t.value}. ${t.sub}. Show the breakdown`}
         >
           <span className={styles.tileValue}>
             {ICONS[t.key]}
