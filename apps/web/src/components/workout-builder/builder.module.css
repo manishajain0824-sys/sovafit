@@ -1187,15 +1187,17 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .clockColumn {
   position: relative;
   width: 52px;
-  height: calc(3 * var(--clock-row));
-  padding-block: var(--clock-row);
+  height: calc(5 * var(--clock-row));
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
   /* The rows above and below fade out (a mask reads only the alpha, so any solid token works). */
-  mask-image: linear-gradient(transparent, var(--ct-ink) 30%, var(--ct-ink) 70%, transparent);
+  mask-image: linear-gradient(transparent, var(--ct-ink) 35%, var(--ct-ink) 65%, transparent);
 }
+.clockColumn[data-rows='3'] { height: calc(3 * var(--clock-row)); }
+/* No room under the box: the wheel opens over it. */
+.clockWheel[data-side='above'] { top: auto; bottom: calc(100% + var(--ct-space-1)); }
 .clockColumn::-webkit-scrollbar { display: none; }
 .clockOption {
   display: grid;
@@ -1248,26 +1250,45 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* Compact rows, so a whole workout fits in the list. */
-  .paneRow { min-height: var(--ct-tap-min); gap: var(--ct-space-2-5); padding: 4px var(--ct-space-3); }
+  /* Compact rows, so a whole 8-exercise workout fits in the list at 1440 x 900 (design review, 8 Dec). */
+  .paneRow { min-height: var(--ct-tap-min); gap: var(--ct-space-2-5); padding: 3px var(--ct-space-3); }
   .paneRow .foldText { gap: 0; }
   .paneRow .blockNumber { min-width: 28px; height: 28px; }
-  .paneRow .foldTitle { font-size: 15px; }
-  .paneRow .foldLine { font-size: 13px; }
-  /* The Superset chips: a slim line between rows; the button's 44 px tap area reaches into the rows' edges. */
-  .paneList > .chipRow, .paneList > .chipWithReason, .paneList .supersetDivider { min-height: 28px; }
-  .paneList .supersetChip { min-height: 28px; }
-  .paneList .supersetChip::after { content: ''; position: absolute; inset: -8px 0; }
-  .paneList > .sectionHeader { padding-top: var(--ct-space-2); padding-bottom: var(--ct-space-1); }
-  /* A section heading on one line: its name, then ↑ ↓ Remove. */
-  .paneList .sectionRow { flex-wrap: nowrap; gap: var(--ct-space-1); padding-bottom: var(--ct-space-1); }
-  .paneList .sectionName { flex: 1 1 0; min-width: 0; padding-inline: var(--ct-space-2); font-size: var(--ct-size-body); }
-  .paneList .sectionRow .blockTools { flex-wrap: nowrap; flex: none; }
+  .paneRow .foldTitle { font-size: 15px; line-height: 1.25; }
+  .paneRow .foldLine { font-size: 13px; line-height: 1.25; }
+  /* The Superset chips sit inline on the seam between two rows (a slim 12-14 px strip, the pill overlapping the rows'
+     edges); the button's 44 px tap area reaches into the rows. */
+  .paneList > .chipRow, .paneList > .chipWithReason > .chipRow { min-height: 14px; height: 14px; }
+  .paneList .supersetDivider { min-height: 10px; height: 10px; }
+  .paneList .supersetChip { z-index: 1; min-height: 22px; height: 22px; }
+  .paneList .supersetChip::after { content: ''; position: absolute; inset: -11px 0; }
+  .paneList .supersetChipPill { padding-block: 2px; }
+  /* A section heading on one line, no box: its name as a heading, then ↑ ↓ Remove (each still 44 px). */
+  .paneList > .sectionHeader { gap: var(--ct-space-1); padding-top: var(--ct-space-1); padding-bottom: var(--ct-space-1); }
+  .paneList > .sectionHeader:first-child { padding-top: 0; }
+  .paneList .sectionRow { flex-wrap: nowrap; gap: 2px; padding-bottom: 0; }
+  .paneList .sectionName {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--ct-tap-min);
+    padding-block: 0;
+    padding-inline: var(--ct-space-2);
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--ct-size-caption);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .paneList .sectionName:hover { border-color: var(--ct-line); }
+  .paneList .sectionName:focus { border-color: var(--ct-ink); text-transform: none; letter-spacing: 0; }
+  .paneList .sectionRow .blockTools { flex-wrap: nowrap; flex: none; gap: 2px; }
+  .paneList .sectionRow .smallButton { box-shadow: none; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
+  .paneList .sectionRow .smallButton:hover:not(:disabled) { color: var(--ct-ink); }
   /* The right pane ends with room to spare, so its last exercises can scroll up to the top too. */
   .paneEditor::after { content: ''; flex: none; height: 40dvh; }
   .paneList > :is(.phoneRow, .supersetBox) + :is(.phoneRow, .supersetBox) { margin-top: var(--ct-space-2); }
   /* A picked row inside a superset's box: its ring sits inside the box, clear of the colour bar and the outline. */
-  .supersetBox > .paneRow { width: auto; margin: 3px 3px 3px 2px; }
+  .supersetBox > .paneRow { width: auto; margin: 2px 3px 2px 2px; }
   .supersetBox > .paneRow[aria-pressed='true'] { border-radius: calc(var(--ct-radius-card) - 4px); }
 
   /* The right pane: one card per exercise, a superset's in its box. */
