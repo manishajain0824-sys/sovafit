@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import s from '@/components/site/r7/r7.module.css';
 import { SiteShell } from '@/components/site/r7/shell';
+import { JumpBar } from '@/components/site/r7/jump-bar';
 import { Screen } from '@/components/site/r7/shot';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
@@ -33,7 +34,8 @@ const GROUPS: {
   sub: string;
   items: Item[];
   shot: React.ReactNode;
-  note?: React.ReactNode;
+  /** One column beside a tall phone screen, so the list and the picture end together. */
+  oneCol?: boolean;
 }[] = [
   {
     id: 'plan',
@@ -65,11 +67,12 @@ const GROUPS: {
     nav: 'Run sessions',
     title: 'Run sessions in person',
     sub: 'One client or a small group, each person on their own workout.',
+    oneCol: true,
     shot: (
       <Screen
         className={`${s.phone} ${s.phoneShot}`}
         name="ph-logging"
-        size={{ w: 640, h: 1077 }}
+        size={{ w: 640, h: 918 }}
         alt="A workout in progress in the Sovafit iPhone app: Superset A, round 1 of 3, three sets of 44 lb for 10 reps, with Drop set and Add set"
       />
     ),
@@ -98,8 +101,7 @@ const GROUPS: {
     ),
     items: [
       { name: 'Client list', line: 'Who trained today, who missed a session this week, who has nothing planned.' },
-      { name: 'At a glance', line: 'Last session and weekly progress, with search and filters.' },
-      { name: 'Invites', line: 'Invite clients by email; invited and paused clients are listed too.' },
+      { name: 'At a glance', line: 'Last session and weekly progress, with search and filters. Invited and paused clients too.' },
       { name: 'InBody scans', line: 'Add scan results and follow body composition over time.' },
       { name: 'Body-fat and VO₂ max calculators', line: 'Work them out in the session and save them to the client.' },
       { name: 'Apple Health', line: 'With the client’s permission, readings come in.' },
@@ -121,7 +123,7 @@ const GROUPS: {
     ),
     items: [
       { name: 'Messages', line: 'One thread with each client, with photos.' },
-      { name: 'Community', line: 'A private group for your clients, where you can post and pin updates.' },
+      { name: 'Community', line: 'A private group only your clients see, where they share wins and you pin updates.' },
       { name: 'Ready-made intake', line: '33 questions on goals, training, sleep, stress, food and health. Edit any of them.' },
       { name: 'Flagged answers', line: 'A yes to pain, medication or a medical condition gets a follow-up question.' },
       { name: 'Your own check-ins', line: 'Chips, 0–10 scales, sliders, yes or no, and text.' },
@@ -137,15 +139,13 @@ const APP: Item[] = [
   { name: 'Log without signal', line: 'Workouts sync when they are back online.' },
   { name: 'Swap a session', line: 'If you turn it on, they do a past workout or build their own, and you see what they did.' },
   { name: 'Stickers', line: 'Collected for finished workouts: animals, landmarks and more.' },
-  { name: 'Community', line: 'Wins shared with the group, and your pinned posts. Only your clients see it.' },
   { name: 'Meals', line: 'Logged against the targets you set.' },
   { name: 'Flags and check-ins', line: 'They see their own flags and answer your check-ins.' },
-  { name: 'Free on every plan', line: 'Your clients never pay for the app.' },
 ];
 
-function List({ items, label }: { items: Item[]; label?: string }) {
+function List({ items, label, oneCol }: { items: Item[]; label?: string; oneCol?: boolean | undefined }) {
   return (
-    <ul className={s.featList} aria-label={label}>
+    <ul className={oneCol ? `${s.featList} ${s.oneCol}` : s.featList} aria-label={label}>
       {items.map((it) => (
         <li key={it.name}>
           <b>{it.name}</b>
@@ -172,15 +172,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
 
-      <nav className={s.jump} aria-label="On this page">
-        <div className={`${s.wrap} ${s.jumpIn}`}>
-          {jumps.map((j) => (
-            <a key={j.id} href={`#${j.id}`}>
-              {j.nav}
-            </a>
-          ))}
-        </div>
-      </nav>
+      <JumpBar items={jumps} className={s.jump} innerClassName={`${s.wrap} ${s.jumpIn}`} />
 
       <section className={s.group} id="assess" aria-labelledby="assess-h">
         <div className={s.wrap}>
@@ -207,7 +199,20 @@ export default async function Page({ searchParams }: SitePageProps) {
                 For each checkpoint you tap Normal, Slight or Severe, left and right. The movement score comes from what
                 you see.
               </p>
-              <List items={TESTS} label="The nine tests" />
+              <div className={s.testsWide}>
+                <List items={TESTS} label="The nine tests" />
+              </div>
+              <div className={s.testsPhone}>
+                <ul className={s.testNames} aria-label="The nine tests">
+                  {TESTS.map((t) => (
+                    <li key={t.name}>{t.name}</li>
+                  ))}
+                </ul>
+                <details className={s.more}>
+                  <summary>See what each test looks at</summary>
+                  <List items={TESTS} />
+                </details>
+              </div>
               <h3 className={s.listHead}>After the tests</h3>
               <List
                 items={[
@@ -239,7 +244,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </div>
             <div className={s.groupGrid}>
               <figure className={s.groupVis}>{g.shot}</figure>
-              <List items={g.items} />
+              <List items={g.items} oneCol={g.oneCol} />
             </div>
           </div>
         </section>
@@ -251,7 +256,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <h2 className={s.h2} id="client-app-h">
               Your clients&apos; iPhone app
             </h2>
-            <p className={s.sub}>What your clients carry into the gym. They never pay for it, on any plan.</p>
+            <p className={s.sub}>What your clients carry into the gym.</p>
           </div>
           <div className={s.groupGrid}>
             <div className={s.phones}>

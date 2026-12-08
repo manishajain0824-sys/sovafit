@@ -52,16 +52,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.pageHead}>
         <div className={s.wrap}>
           <h1 className={s.h1}>Pay for the clients you coach</h1>
-          <p className={s.lede}>
-            Every coaching feature on every plan. Priced by how many active clients you coach, and your clients get the
-            iPhone app free.
-          </p>
-          <ul className={s.trust}>
-            {trust.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-            {region === 'in' && claims.gstRegistered && <li>All prices include GST.</li>}
-          </ul>
+          <p className={s.lede}>Priced by how many active clients you coach.</p>
         </div>
       </section>
 
@@ -73,6 +64,12 @@ export default async function Page({ searchParams }: SitePageProps) {
             signupHref={href('/signup')}
             contactHref={href('/contact')}
           />
+          <ul className={s.trust}>
+            {trust.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {region === 'in' && claims.gstRegistered && <li>All prices include GST.</li>}
+          </ul>
         </div>
       </section>
 
@@ -94,7 +91,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 2
               </span>
               <b>Pick a plan</b>
-              <span>Choose the plan that fits how many active clients you coach.</span>
+              <span>Choose Solo, Pro or Studio when you are ready.</span>
             </li>
             <li>
               <span className={s.stepDot} aria-hidden="true">
@@ -113,7 +110,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <h2 className={s.h2} id="inc-h">
               What&apos;s included
             </h2>
-            <p className={s.sub}>Every coaching feature on every plan. Plans differ only by how many active clients you coach.</p>
+            <p className={s.sub}>Every coaching feature on every plan.</p>
           </div>
           <div className={s.checkCols}>
             <div>
@@ -125,7 +122,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               </ul>
             </div>
             <div>
-              <h3>Your clients&apos; iPhone app, free</h3>
+              <h3>Your clients&apos; iPhone app</h3>
               <ul className={s.checks}>
                 {CLIENT.map((x) => (
                   <li key={x}>{x}</li>

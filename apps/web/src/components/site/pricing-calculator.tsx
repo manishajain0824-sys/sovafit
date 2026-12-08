@@ -71,11 +71,11 @@ export function calculate(
 
 /** The five answers to "How many clients do you coach?": the top of each plan, and more than 50. */
 const CHOICES = [
-  { n: 5, label: 'Up to 5', plan: 'Free' },
-  { n: 15, label: 'Up to 15', plan: 'Solo' },
-  { n: 30, label: 'Up to 30', plan: 'Pro' },
-  { n: 50, label: 'Up to 50', plan: 'Studio' },
-  { n: 51, label: 'More than 50', plan: '50+' },
+  { n: 5, label: 'Up to 5', short: '5', name: 'Up to 5 clients, Free' },
+  { n: 15, label: 'Up to 15', short: '15', name: 'Up to 15 clients, Solo' },
+  { n: 30, label: 'Up to 30', short: '30', name: 'Up to 30 clients, Pro' },
+  { n: 50, label: 'Up to 50', short: '50', name: 'Up to 50 clients, Studio' },
+  { n: 51, label: '50+', short: '50+', name: 'More than 50 clients, 50+' },
 ] as const;
 
 export function PricingCalculator({
@@ -100,9 +100,16 @@ export function PricingCalculator({
         </h2>
         <div className={s.choices} role="group" aria-labelledby="clients-q">
           {CHOICES.map((c) => (
-            <button key={c.n} type="button" aria-pressed={n === c.n} data-code={tierForClients(c.n)?.code ?? 'more'} onClick={() => setN(c.n)}>
-              <b>{c.label}</b>
-              <span>{c.plan}</span>
+            <button
+              key={c.n}
+              type="button"
+              aria-pressed={n === c.n}
+              aria-label={c.name}
+              data-code={tierForClients(c.n)?.code ?? 'more'}
+              onClick={() => setN(c.n)}
+            >
+              <span className={s.long}>{c.label}</span>
+              <span className={s.short}>{c.short}</span>
             </button>
           ))}
         </div>
