@@ -17,15 +17,28 @@ let rpcErrors: Record<string, { code: string; message: string } | undefined> = {
 let libraryNames: string[] = [];
 let loaded: { doc: WorkoutDoc; clientId: string | null; scheduledOn: string | null } | null = null;
 
+/** The workspace ids the action filtered workout_logs by (the session's must be one of them). */
+const logFilters: Array<[string, unknown]> = [];
+let logWorkspace = 'ws';
 function query(table: string): unknown {
+  const filters: Array<[string, unknown]> = [];
   const builder = {
     select: () => builder,
-    eq: () => builder,
+    eq: (col: string, v: unknown) => {
+      filters.push([col, v]);
+      if (table === 'workout_logs') logFilters.push([col, v]);
+      return builder;
+    },
     is: () => builder,
     not: () => builder,
     maybeSingle: () =>
       Promise.resolve(
-        table === 'profiles'
+        table === 'workout_logs'
+          ? {
+              data: loadedLog && filters.some(([c, v]) => c === 'workspace_id' && v === logWorkspace) ? { id: loadedLog.log.id } : null,
+              error: null,
+            }
+          : table === 'profiles'
           ? { data: { first_name: 'Vera' }, error: null }
           : { data: loaded ? { id: CAL, scheduled_on: loaded.scheduledOn, client_id: loaded.clientId } : null, error: null },
       ),
@@ -62,6 +75,8 @@ beforeEach(() => {
   libraryNames = [];
   loaded = null;
   loadedLog = null;
+  logWorkspace = 'ws';
+  logFilters.length = 0;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));
 });
@@ -208,6 +223,14 @@ describe('saveLoggedToLibrary', () => {
     });
     expect(rpcs).toHaveLength(0);
     expect(await saveLoggedToLibrary({ logId: LOG, name: 'Monday Upper (as done)' })).toMatchObject({ ok: true, name: 'Monday Upper (as done)' });
+  });
+
+  it('refuses a log of another workspace the coach can also read (coach of two workspaces), copying nothing', async () => {
+    loadedLog = { log: logged(), clientId: CLIENT };
+    logWorkspace = 'other-ws';
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({ ok: false, code: 'workout_not_found' });
+    expect(logFilters).toContainEqual(['workspace_id', 'ws']);
+    expect(rpcs).toHaveLength(0);
   });
 
   it('refuses a log it cannot see, one not finished, and one with nothing done', async () => {

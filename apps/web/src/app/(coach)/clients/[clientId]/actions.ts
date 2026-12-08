@@ -354,6 +354,16 @@ export async function saveLoggedToLibrary(input: { logId: string; name?: string 
   const { workspaceId } = await requireCoach();
   if (!isUuid(input.logId)) return fail('request_invalid', 'action:clients.saveLoggedToLibrary');
   const supabase = await createServerSupabase();
+  // Only a log of this session's workspace: RLS alone would also let a coach of two workspaces (or one who is a client
+  // elsewhere) read another workspace's log and copy it, and its client's name, into this Library.
+  const { data: own, error: ownError } = await supabase
+    .from('workout_logs')
+    .select('id')
+    .eq('id', input.logId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+  if (ownError) return fail('library_save_failed', 'action:clients.saveLoggedToLibrary');
+  if (!own) return fail('workout_not_found', 'action:clients.saveLoggedToLibrary');
   const loaded = await loadLog(supabase, input.logId);
   if (!loaded) return fail('workout_not_found', 'action:clients.saveLoggedToLibrary');
   if (loaded.log.status !== 'completed') return fail('log_not_done', 'action:clients.saveLoggedToLibrary');
