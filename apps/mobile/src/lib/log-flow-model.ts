@@ -1084,7 +1084,7 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
+ * A set row's menu (its ···): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */
 export function setMenu(

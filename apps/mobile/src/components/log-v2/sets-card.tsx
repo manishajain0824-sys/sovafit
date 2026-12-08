@@ -88,7 +88,8 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
         </View>
       ) : null}
       <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && styles.onCard]}>
-        <Pressable accessible={false} onLongPress={editable ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
+        {/* No long press on the row: a press held in a weight or reps box opened the set menu (coach report 2026-12-08). The menu is the ••• only. */}
+        <Pressable accessible={false} onPress={swipe.open ? swipe.close : undefined}>
           <View
             testID={`set-${id}`}
             accessibilityActions={actions.length > 0 ? actions : undefined}
