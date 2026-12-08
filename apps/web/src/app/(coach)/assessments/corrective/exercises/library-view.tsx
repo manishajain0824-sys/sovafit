@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DIRECTION_LABELS, doseText, muscleGroup, type MuscleId } from '@caltracker/shared';
 import { Button, ListRow, PageHeader, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { MoreMenu } from '@/components/more-menu';
-import { filterLibrary, groupLibrary, libraryMuscles, type LibraryItem, type LibraryShow } from '@/lib/corrective-library';
+import { filterLibrary, groupLibrary, libraryMuscles, muscleRegions, type LibraryItem, type LibraryShow } from '@/lib/corrective-library';
 import { replaceParam } from '@/lib/url-state';
 import { CorrectiveDialog, type DialogStart } from './corrective-dialog';
 import { CorrectiveSummary, DirectionTag, Thumb, YoursChip } from './parts';
@@ -32,6 +32,87 @@ const SHOWS: { id: LibraryShow; label: string }[] = [
   { id: 'over', label: '↑ Over' },
   { id: 'yours', label: 'Yours' },
 ];
+
+/**
+ * The muscle filter: one "Muscle group" button beside All / Under / Over / Yours that opens a menu of the muscles in
+ * use, as chips grouped by body region (it was a row of 20-odd chips to scroll sideways). Picking one closes it.
+ */
+function MuscleFilter({ muscles, muscle, onPick }: { muscles: readonly MuscleId[]; muscle: MuscleId | null; onPick: (m: MuscleId | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const regions = useMemo(() => muscleRegions(muscles), [muscles]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const pick = (m: MuscleId | null) => {
+    onPick(m);
+    setOpen(false);
+    button.current?.focus();
+  };
+  const name = muscle ? (muscleGroup(muscle)?.name ?? muscle) : null;
+
+  return (
+    <div className={styles.muscleWrap} ref={wrap}>
+      <button
+        ref={button}
+        type="button"
+        className={styles.filterChip}
+        aria-pressed={muscle !== null}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={menuId}
+        aria-label={`Muscle group: ${name ?? 'all'}`}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="muscle-filter"
+      >
+        <span className={styles.muscleButtonText}>{name ?? 'Muscle group'}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+        </svg>
+      </button>
+      {open ? (
+        <div id={menuId} className={styles.muscleMenu} role="dialog" aria-label="Muscle group">
+          <button type="button" className={styles.filterChip} aria-pressed={muscle === null} onClick={() => pick(null)}>
+            All muscles
+          </button>
+          {regions.map((r) => (
+            <div key={r.label} className={styles.muscleRegion} role="group" aria-label={r.label}>
+              <span className={styles.muscleRegionLabel} aria-hidden="true">
+                {r.label}
+              </span>
+              <div className={styles.chipRow}>
+                {r.muscles.map((m) => (
+                  <button key={m} type="button" className={styles.filterChip} aria-pressed={muscle === m} onClick={() => pick(muscle === m ? null : m)}>
+                    {muscleGroup(m)?.name ?? m}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * Assessments › Corrective › Exercises (board AS8): the coach's corrective exercises ("Yours", first) and the built-in
@@ -99,22 +180,15 @@ export function CorrectiveLibrary({
         <div className={styles.listCol}>
           <div className={styles.filters}>
             <SearchBox value={query} onChange={setQuery} label="Search corrective exercises" />
-            <div className={styles.chipRow} role="group" aria-label="Show">
-              {SHOWS.map((s) => (
-                <button key={s.id} type="button" className={styles.filterChip} aria-pressed={show === s.id} onClick={() => pickShow(s.id)} data-ph-safe="">
-                  {s.label}
-                </button>
-              ))}
-            </div>
-            <div className={styles.muscleStrip} role="group" aria-label="Muscle group">
-              <button type="button" className={styles.filterChip} aria-pressed={muscle === null} onClick={() => pickMuscle(null)}>
-                All muscles
-              </button>
-              {muscles.map((m) => (
-                <button key={m} type="button" className={styles.filterChip} aria-pressed={muscle === m} onClick={() => pickMuscle(muscle === m ? null : m)}>
-                  {muscleGroup(m)?.name ?? m}
-                </button>
-              ))}
+            <div className={styles.chipRow}>
+              <div className={styles.chipRow} role="group" aria-label="Show">
+                {SHOWS.map((s) => (
+                  <button key={s.id} type="button" className={styles.filterChip} aria-pressed={show === s.id} onClick={() => pickShow(s.id)} data-ph-safe="">
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <MuscleFilter muscles={muscles} muscle={muscle} onPick={pickMuscle} />
             </div>
           </div>
 

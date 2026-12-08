@@ -5,18 +5,33 @@
   .layout { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); }
 }
 .listCol { display: flex; flex-direction: column; gap: var(--ct-space-6); min-width: 0; container-type: inline-size; }
-.filters { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+.filters { position: relative; display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 
 /* Filter chips: ink fill when on (UI rules §2.4). */
 .chipRow { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
-.muscleStrip {
+/* The muscle filter: a chip that opens a menu of muscles grouped by region, under the filter row (placed against
+   .filters, so it starts at the column's left edge wherever the chip wrapped to). */
+.muscleWrap { display: flex; }
+.filterChip:has(> .muscleButtonText) { display: inline-flex; align-items: center; gap: var(--ct-space-1); padding-right: var(--ct-space-3); }
+.muscleMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
   display: flex;
-  gap: var(--ct-space-2);
-  overflow-x: auto;
-  padding-bottom: var(--ct-space-1);
-  scrollbar-width: thin;
-  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ct-space-3);
+  width: min(420px, calc(100vw - 2 * var(--ct-space-4)));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: var(--ct-space-3);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 0 0 1px var(--ct-divider));
 }
+.muscleRegion { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.muscleRegionLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
 .filterChip {
   flex: none;
   min-height: var(--ct-tap-min);
