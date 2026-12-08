@@ -4802,6 +4802,35 @@ export type Database = {
           },
         ]
       }
+      workout_section_types: {
+        Row: {
+          hidden: string[]
+          names: string[]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          hidden?: string[]
+          names: string[]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          hidden?: string[]
+          names?: string[]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_section_types_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_sets: {
         Row: {
           auto_filled: boolean
@@ -6207,6 +6236,10 @@ export type Database = {
         Returns: string
       }
       save_workout_log: { Args: { p_doc: Json }; Returns: Json }
+      save_workout_section_types: {
+        Args: { p_hidden: string[]; p_names: string[]; p_workspace: string }
+        Returns: undefined
+      }
       scan_path_client: { Args: { name: string }; Returns: string }
       scan_path_workspace: { Args: { name: string }; Returns: string }
       schedule_workout: {
@@ -6217,6 +6250,10 @@ export type Database = {
           p_workout_id: string
         }
         Returns: string
+      }
+      section_type_names_valid: {
+        Args: { p_names: string[] }
+        Returns: boolean
       }
       set_client_required_metrics: {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
