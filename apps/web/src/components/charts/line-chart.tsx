@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import styles from './line-chart.module.css';
 
 export type ChartPoint = {
@@ -28,16 +28,21 @@ type Props = {
   name?: string | undefined;
   /** Keep the summary for screen readers only (when the page already says it in words). */
   summaryHidden?: boolean;
+  /** The x range to draw (the chosen time window); widened if a point falls outside. Default: fit the points. */
+  xDomain?: readonly [number, number] | undefined;
+  /** Change it to jump back to the latest point (another exercise or time range). */
+  resetKey?: string | undefined;
 };
 
 const H = 260;
 const PAD = { top: 16, right: 20, bottom: 36, left: 64 };
 
 /**
- * A small dependency-free line chart drawn as SVG with the design tokens. It is one tab stop: arrow keys move
- * between points (Home and End jump to the ends) and the chosen point is read out below the chart.
+ * The coach site's one time-series chart, drawn as SVG with the design tokens. Point at it (mouse) or drag along it
+ * (touch or a pressed mouse) to scrub through the values with a guide line; it is also one tab stop: arrow keys move
+ * between points (Home and End jump to the ends). The chosen point is read out below the chart.
  */
-export function LineChart({ points, title, summary, yLabel, xLabel, secondary, name, summaryHidden = false }: Props) {
+export function LineChart({ points, title, summary, yLabel, xLabel, secondary, name, summaryHidden = false, xDomain, resetKey }: Props) {
   const id = useId();
   // Drawn at the box's real width (1 SVG unit = 1 px), so the axis labels keep their size on a phone.
   const box = useRef<HTMLDivElement>(null);
@@ -52,6 +57,12 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     return () => ro.disconnect();
   }, []);
   const [active, setActive] = useState(points.length - 1);
+  const [shownKey, setShownKey] = useState(resetKey);
+  if (shownKey !== resetKey) {
+    setShownKey(resetKey);
+    setActive(points.length - 1);
+  }
+  const [scrubbing, setScrubbing] = useState(false);
   const last = points.length - 1;
   const current = Math.min(active, last);
   if (points.length === 0) return <p className={summaryHidden ? styles.srOnly : styles.summary}>{summary}</p>;
@@ -59,7 +70,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
   const xs = points.map((p) => p.x);
   const extra = (secondary?.values ?? []).filter((v): v is number => v !== null);
   const ys = [...points.map((p) => p.y), ...extra];
-  const [xMin, xMax] = [Math.min(...xs), Math.max(...xs)];
+  const [xMin, xMax] = xDomain ? [Math.min(xDomain[0], ...xs), Math.max(xDomain[1], ...xs)] : [Math.min(...xs), Math.max(...xs)];
   // Pad the value range so a flat line sits mid-chart and the line never touches the edges.
   const rawMin = Math.min(...ys);
   const rawMax = Math.max(...ys);
@@ -99,6 +110,26 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     setActive(next);
   };
 
+  // Scrubbing: the nearest point to the pointer, in SVG units (the SVG is drawn at the box's width).
+  const pickAt = (e: PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * W) / (r.width || W);
+    let best = 0;
+    points.forEach((p, i) => {
+      if (Math.abs(px(p.x) - x) < Math.abs(px(points[best]!.x) - x)) best = i;
+    });
+    setActive(best);
+  };
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setScrubbing(true);
+    pickAt(e);
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (scrubbing || e.pointerType === 'mouse') pickAt(e);
+  };
+  const stop = () => setScrubbing(false);
+
   const shown = points[current]!;
   return (
     <div className={styles.wrap} ref={box}>
@@ -109,6 +140,10 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
         aria-label={`${title}. ${points.length} ${points.length === 1 ? 'point' : 'points'}. Use the left and right arrow keys to move between them.`}
         aria-describedby={`${id}-readout`}
         onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={stop}
+        onPointerCancel={stop}
         data-testid="line-chart"
         // A grey box in session recordings: the line is the client's own numbers.
         data-ph-block=""
@@ -122,6 +157,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
           ) : null}
           <text x={px(xMin)} y={H - 12} className={styles.tick} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</text>
           {xMax !== xMin ? <text x={px(xMax)} y={H - 12} className={styles.tick} textAnchor="end">{xLabel(xMax)}</text> : null}
+          {scrubbing ? <line x1={px(shown.x)} x2={px(shown.x)} y1={PAD.top} y2={H - PAD.bottom} className={styles.guide} /> : null}
           {path2 ? <path d={path2} className={styles.line2} data-testid="chart-line-secondary" /> : null}
           <path d={path} className={styles.line} />
           {points.map((p, i) => (
