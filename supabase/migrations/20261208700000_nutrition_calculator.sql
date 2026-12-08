@@ -238,6 +238,7 @@ begin
   returning id into v_id;
 
   if coalesce(p_send, false) then
+    perform pg_advisory_xact_lock(hashtextextended('nutrition_goal:' || p_client_id::text, 0));
     v_floor := least((p_calc ->> 'minimum_calories')::integer, v_kcal);
     perform set_config('sovafit.nutrition_goal_context', jsonb_build_object('kind', 'calculation', 'note', left(coalesce(p_note, ''), 500), 'calculation_id', v_id)::text, true);
     insert into public.nutrition_targets (workspace_id, client_id, calories, protein_g, carbs_g, fat_g, min_calories)
@@ -270,6 +271,8 @@ begin
   if char_length(coalesce(p_note, '')) > 500 then
     raise exception 'Keep the note to 500 characters.' using errcode = '23514';
   end if;
+  -- One goal change per client at a time (a coach's restore or send, another edit).
+  perform pg_advisory_xact_lock(hashtextextended('nutrition_goal:' || v_uid::text, 0));
   select t.min_calories into v_floor from public.nutrition_targets t
   where t.workspace_id = p_workspace_id and t.client_id = v_uid;
   if v_floor is not null and p_calories < v_floor then
@@ -302,14 +305,15 @@ begin
   if not public.is_client_in(v_change.workspace_id, v_change.client_id) then
     raise exception 'This person is no longer your client.' using errcode = '42501';
   end if;
-  if v_change.kind <> 'client_edit' or v_change.review is not null then
-    raise exception 'This change was already answered.' using errcode = '55000';
-  end if;
   if p_action not in ('keep', 'restore') then
     raise exception 'Keep or restore.' using errcode = '22023';
   end if;
-
+  -- Locked before the check, so two answers (or an answer and a new edit) never interleave; the row is read again.
   perform pg_advisory_xact_lock(hashtextextended('nutrition_goal:' || v_change.client_id::text, 0));
+  select * into v_change from public.nutrition_goal_changes c where c.id = p_change_id;
+  if v_change.kind <> 'client_edit' or v_change.review is not null then
+    raise exception 'This change was already answered.' using errcode = '55000';
+  end if;
 
   if p_action = 'keep' then
     update public.nutrition_goal_changes c set review = 'kept', reviewed_by = v_uid, reviewed_at = now()
@@ -334,6 +338,11 @@ begin
     v_coach.new_protein_g := v_first.old_protein_g;
     v_coach.new_carbs_g := v_first.old_carbs_g;
     v_coach.new_fat_g := v_first.old_fat_g;
+  end if;
+  -- The client's own first edit made the goal: there are no coach numbers to put back.
+  if v_coach.new_calories is null then
+    raise exception 'There is no coach goal to restore. Send a calculation instead.' using errcode = '55000',
+      hint = 'nothing_to_restore';
   end if;
 
   perform set_config('sovafit.nutrition_goal_context', jsonb_build_object('kind', 'restore', 'note', '', 'calculation_id', null::uuid)::text, true);
@@ -365,10 +374,10 @@ alter table public.nutrition_calculations enable row level security;
 alter table public.nutrition_goal_changes enable row level security;
 
 -- Calculations: the coach reads their clients' (a past client's too) and adds them for current clients; the client
--- reads their own while a client. Nobody changes or deletes one.
+-- reads their own sent ones (never a draft) while a client. Nobody changes or deletes one.
 create policy nutrition_calculations_select on public.nutrition_calculations for select to authenticated
   using (workspace_id = any ((select public.my_coach_workspaces())::uuid[])
-    or (client_id = (select auth.uid()) and workspace_id = any ((select public.my_client_workspaces())::uuid[])));
+    or (sent and client_id = (select auth.uid()) and workspace_id = any ((select public.my_client_workspaces())::uuid[])));
 create policy nutrition_calculations_insert on public.nutrition_calculations for insert to authenticated
   with check (workspace_id = any ((select public.my_coach_workspaces())::uuid[])
     and public.is_client_in(workspace_id, client_id));

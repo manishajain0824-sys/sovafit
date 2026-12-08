@@ -1,5 +1,5 @@
 begin;
-select plan(52);
+select plan(58);
 
 -- Fixtures (as postgres)
 select tests.create_user('nc-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -77,7 +77,8 @@ select throws_ok(format($$insert into public.nutrition_calculations (workspace_i
 -- Client A1
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.nutrition_goal_changes), 1, 'A1 reads their own history');
-select is((select count(*)::int from public.nutrition_calculations), 2, 'A1 reads their own calculations');
+select is((select count(*)::int from public.nutrition_calculations), 1, 'A1 reads their own sent calculation, never the draft');
+select is((select count(*)::int from public.nutrition_calculations where not sent), 0, 'a client sees no drafts');
 select throws_ok(format($$insert into public.nutrition_calculations (workspace_id, client_id, method, sex, weight_kg,
   body_fat_pct, activity, activity_factor, direction, rate_lb_week, preset, bmr, tdee, calories, protein_g, carbs_g, fat_g,
   minimum_calories, final_calories, final_protein_g, final_carbs_g, final_fat_g)
@@ -85,6 +86,12 @@ select throws_ok(format($$insert into public.nutrition_calculations (workspace_i
   1700, 2300, 170, 230, 77)$$, :'ws_a', :'a1'), '42501', null, 'a client cannot add a calculation');
 select throws_ok(format($$select public.save_nutrition_calculation(%L, %L, %L, %L, true)$$, :'ws_a', :'a1', :'calc', :'goal'),
   '42501', null, 'a client cannot send a calculation');
+update public.nutrition_targets set calories = 1000, min_calories = 0 where client_id = :'a1';
+select is((select array[calories, min_calories] from public.nutrition_targets where client_id = :'a1'), array[1850, 1488]::numeric[],
+  'a client cannot change their goal or floor directly');
+select throws_ok(format($$insert into public.nutrition_targets (workspace_id, client_id, calories) values (%L, %L, 1000)
+  on conflict (workspace_id, client_id) do update set min_calories = 0$$, :'ws_a', :'a1'), '42501', null,
+  'a client cannot write their targets directly');
 select throws_ok(format($$select public.set_my_nutrition_goal(%L, 1400, 130, 150, 50)$$, :'ws_a'), '23514', null,
   'a client cannot go below the coach''s floor');
 select throws_ok(format($$select public.set_my_nutrition_goal(%L, 2000, 130, 235, 60)$$, :'ws_b'), '42501', null,
@@ -155,7 +162,20 @@ select is((select kind from public.nutrition_goal_changes where client_id = :'a1
 select is((select count(*)::int from public.nutrition_goal_changes where client_id = :'a1' and kind = 'client_edit' and review is null), 0,
   'the waiting client edit is replaced');
 
+-- A client's own first edit made the goal: Restore has nothing to put back
+select tests.act_as(:'b1');
+select public.set_my_nutrition_goal(:'ws_b', 2100, 120, 250, 70, '');
+reset role;
+select id as edit_b from public.nutrition_goal_changes where client_id = :'b1' and kind = 'client_edit' \gset
+select tests.act_as(:'coach_b');
+select throws_ok(format($$select public.review_nutrition_goal_change(%L, 'restore')$$, :'edit_b'), '55000', null,
+  'restore refuses when there is no coach goal to put back');
+select is((select array[calories, protein_g, carbs_g, fat_g] from public.nutrition_targets where client_id = :'b1'),
+  array[2100, 120, 250, 70]::numeric[], 'the client''s goal is untouched');
+select lives_ok(format($$select public.review_nutrition_goal_change(%L, 'keep')$$, :'edit_b'), 'coach B can still keep it');
+
 -- A past client
+select tests.act_as(:'coach_a');
 select public.remove_client(:'ws_a', :'a2');
 select tests.act_as(:'a2');
 select throws_ok(format($$select public.set_my_nutrition_goal(%L, 2000, 130, 235, 60)$$, :'ws_a'), '42501', null,

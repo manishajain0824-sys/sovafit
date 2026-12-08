@@ -211,6 +211,7 @@ export const ERROR_CODES = {
   macro_calc_save_failed: "Couldn't save the calculation. Please try again.",
   macro_prefill_failed: "Couldn't load this client's numbers. Type them in or try again.",
   goal_review_answered: 'This change was already answered.',
+  goal_nothing_to_restore: 'There is no coach goal to restore. Send a calculation instead.',
   goal_review_failed: "Couldn't update the goal. Please try again.",
   goal_below_floor: 'That is below the lowest your coach allows.',
   goal_save_failed: "Couldn't save your goals. Please try again.",
