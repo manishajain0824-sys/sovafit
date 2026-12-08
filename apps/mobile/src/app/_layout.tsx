@@ -118,11 +118,11 @@ export default function RootLayout() {
   return (
     <NavigationTheme>
     <SessionProvider>
-      {/* Android draws the light theme only (theme/dynamic-color.ts), so its status bar icons stay dark even when the
+      {/* Android draws the light theme only (theme/dynamic-color.android.ts, theme/use-theme.ts), so its status bar icons stay dark even when the
           phone is in Dark mode; "auto" made them white on the light screens (the Android emulator check, 1 Dec 2026). */}
       <StatusBar style={Platform.OS === 'android' ? 'dark' : 'auto'} />
       <AnalyticsProvider>
-        {/* A build below app_config.ios_min_build sees only the update screen, signed in or out. */}
+        {/* A build below app_config.ios_min_build (Android: android_min_build) sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>
           <UpdateGate>
             {/* Coach billing: a client their coach paused sees only the paused screen (server-gated, off by default). */}
