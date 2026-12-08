@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INBODY_STALE_DAYS, inbodyRoster, rosterChange, rosterView } from '../../src/body/roster';
+import { INBODY_STALE_DAYS, formatScanNumber, inbodyRoster, rosterChange, rosterView } from '../../src/body/roster';
 
 const scan = (clientId: string, measuredOn: string, values: Record<string, number>, createdAt = `${measuredOn}T09:00:00Z`) => ({ clientId, measuredOn, createdAt, values });
 const today = '2026-12-08';
@@ -75,8 +75,34 @@ describe('rosterChange', () => {
     expect(rosterChange('smm_kg', 38.1, 37.6, 'lb')).toEqual({ text: '+1.1', tone: 'good' });
   });
 
-  it('says ±0 with no change, in neither colour', () => {
-    expect(rosterChange('body_fat_pct', 20, 20, 'kg')).toEqual({ text: '±0', tone: 'neutral' });
+  it('says ±0.0 with no change, in neither colour (whole-number measures ±0)', () => {
+    expect(rosterChange('body_fat_pct', 20, 20, 'kg')).toEqual({ text: '±0.0', tone: 'neutral' });
+    expect(rosterChange('visceral_fat', 6, 6, 'kg')).toEqual({ text: '±0', tone: 'neutral' });
+  });
+
+  it('always keeps one decimal on decimal measures', () => {
+    expect(rosterChange('weight_kg', 82, 80, 'kg').text).toBe('+2.0');
+    expect(rosterChange('body_fat_pct', 19, 20, 'kg').text).toBe('−1.0');
+  });
+
+  it('compares the other scan measures without a colour', () => {
+    expect(rosterChange('lbm_kg', 60, 59, 'kg')).toEqual({ text: '+1.0', tone: 'neutral' });
+  });
+});
+
+describe('formatScanNumber', () => {
+  it('keeps one decimal on mass, body fat and BMI, whole numbers for visceral fat and BMR', () => {
+    expect(formatScanNumber('weight_kg', 76.2, 'kg')).toBe('76.2');
+    expect(formatScanNumber('weight_kg', 168 * 0.45359237, 'lb')).toBe('168.0');
+    expect(formatScanNumber('body_fat_pct', 12, 'kg')).toBe('12.0%');
+    expect(formatScanNumber('bmi', 22, 'kg')).toBe('22.0');
+    expect(formatScanNumber('visceral_fat', 6, 'kg')).toBe('6');
+    expect(formatScanNumber('bmr_kcal', 1583.4, 'kg')).toBe('1583');
+  });
+
+  it('adds the coach’s unit to mass when asked', () => {
+    expect(formatScanNumber('smm_kg', 30, 'lb', { unit: true })).toBe('66.1 lb');
+    expect(formatScanNumber('body_fat_pct', 12, 'lb', { unit: true })).toBe('12.0%');
   });
 });
 

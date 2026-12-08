@@ -751,7 +751,7 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
-export { INBODY_STALE_DAYS, ROSTER_METRICS, ROSTER_SORTS, ROSTER_SORT_LABELS, inbodyRoster, rosterChange, rosterView } from './body/roster';
+export { INBODY_STALE_DAYS, ROSTER_METRICS, ROSTER_SORTS, ROSTER_SORT_LABELS, formatScanNumber, inbodyRoster, rosterChange, rosterView } from './body/roster';
 export type { ChangeTone, RosterClient, RosterMetric, RosterRow, RosterScan, RosterSort } from './body/roster';
 export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
 export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';

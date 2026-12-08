@@ -76,16 +76,33 @@ export function inbodyRoster(clients: readonly RosterClient[], scans: readonly R
 }
 
 export type ChangeTone = 'good' | 'bad' | 'neutral';
-/** Which way is the right way: weight depends on the client's goal, so it stays neutral. */
-const GOOD_WHEN: Record<RosterMetric, 'up' | 'down' | null> = { weight_kg: null, body_fat_pct: 'down', smm_kg: 'up', visceral_fat: 'down' };
+/** Which way is the right way. Weight depends on the client's goal, so it (and every other measure) stays neutral. */
+const GOOD_WHEN: Partial<Record<string, 'up' | 'down'>> = { body_fat_pct: 'down', smm_kg: 'up', visceral_fat: 'down' };
+/** Measures shown as whole numbers; every other one keeps one decimal (168.0 lb, 12.0%). */
+const WHOLE = new Set(['visceral_fat', 'bmr_kcal', 'inbody_score']);
+const MASS = new Set<string>(['weight_kg', 'smm_kg', 'bfm_kg', 'lbm_kg', 'tbw_kg', 'seg_lean_ra_kg', 'seg_lean_la_kg', 'seg_lean_trunk_kg', 'seg_lean_rl_kg', 'seg_lean_ll_kg']);
+
+/**
+ * A scan value as the InBody screens show it: "137.9", "10.2%", "1583", "6" (mass in the coach's units, always one
+ * decimal). With `unit`, mass gets " lb" / " kg".
+ */
+export function formatScanNumber(key: string, value: number, units: Units, o: { unit?: boolean } = {}): string {
+  const v = displayValue(key, value, units);
+  if (WHOLE.has(key)) return String(Math.round(v));
+  const text = v.toFixed(1);
+  if (key === 'body_fat_pct') return `${text}%`;
+  return o.unit && MASS.has(key) ? `${text} ${units}` : text;
+}
 
 /** "−1.1" (green when it moved the right way), from the two values as they are shown in the coach's units. */
-export function rosterChange(key: RosterMetric, latest: number, previous: number, units: Units): { text: string; tone: ChangeTone } {
+export function rosterChange(key: string, latest: number, previous: number, units: Units): { text: string; tone: ChangeTone } {
+  const whole = WHOLE.has(key);
   const diff = Math.round((displayValue(key, latest, units) - displayValue(key, previous, units)) * 10) / 10;
-  if (diff === 0) return { text: '±0', tone: 'neutral' };
-  const text = `${diff < 0 ? '−' : '+'}${Math.abs(diff)}`;
+  const size = whole ? String(Math.round(Math.abs(diff))) : Math.abs(diff).toFixed(1);
+  if (diff === 0) return { text: `±${size}`, tone: 'neutral' };
+  const text = `${diff < 0 ? '−' : '+'}${size}`;
   const good = GOOD_WHEN[key];
-  return { text, tone: good === null ? 'neutral' : (diff > 0) === (good === 'up') ? 'good' : 'bad' };
+  return { text, tone: good === undefined ? 'neutral' : (diff > 0) === (good === 'up') ? 'good' : 'bad' };
 }
 
 export const ROSTER_SORTS = ['latest', 'oldest', 'name'] as const;

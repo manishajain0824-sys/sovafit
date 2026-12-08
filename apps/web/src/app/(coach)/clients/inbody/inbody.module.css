@@ -3,7 +3,7 @@
 /* Desktop: the list and the open client's history side by side. Below 1200: the list, or the history on its own page. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
 @media (min-width: 1200px) {
-  .split { grid-template-columns: minmax(0, 1fr) 440px; }
+  .split { grid-template-columns: minmax(0, 1fr) 480px; }
 }
 @media (max-width: 1199.98px) {
   .split[data-open] .listPane { display: none; }
@@ -61,19 +61,42 @@
 .rowName small { font-size: 13px; color: var(--ct-text2); }
 .rowVals { text-align: right; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .chevron { color: var(--ct-text2); }
+/* "+ Add scan" on a row without scans: above the row's stretched link. */
+.rowAdd { position: relative; z-index: 1; }
+.table td.addCell { padding-top: var(--ct-space-1); padding-bottom: var(--ct-space-1); text-align: right; }
+.row:has(.rowAdd) { display: flex; align-items: center; padding-right: var(--ct-space-4); }
+.row:has(.rowAdd) .rowInner { flex: 1; min-width: 0; }
 
-/* The open client's history. */
-.panel { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-4); }
-.panelHead { display: flex; align-items: center; gap: var(--ct-space-3); }
-.panelHead .avatar { width: 40px; height: 40px; }
+/* The open client's history: wide (desktop panel) or narrow (phone page), by the panel's own width. */
+.panel { padding: var(--ct-space-4); container-type: inline-size; }
+.avatarBig { width: 40px; height: 40px; }
 .panelName { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.panelName h2 { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.panelName h2 { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panelName span { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-2); margin: 0; }
-.tile { display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); min-width: 0; }
-.tile dt { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
-.tile dd { margin: 0; font-size: 18px; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
-.tile dd.delta { margin: 0; font-size: var(--ct-size-caption); }
+.tile { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); min-width: 0; }
+.tile dt { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile dd { margin: 0; }
+.tileValue { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ct-space-1); font-size: 17px; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.tileValue .delta { margin: 0; }
+.tileSpark { color: var(--ct-brand); }
+.spark { display: block; width: 100%; height: 24px; }
+.wideOnly { display: none; }
+.narrowOnly { display: block; }
+dl.narrowOnly { display: grid; }
+@container (min-width: 400px) {
+  .wideOnly { display: inline; }
+  .narrowOnly, dl.narrowOnly { display: none; }
+}
 .placeholder { padding: var(--ct-space-6) var(--ct-space-4); text-align: center; color: var(--ct-text2); }
-/* The history section inside the panel starts right under the tiles. */
-.panel section { margin-top: 0; }
+
+/* Phone: the chip and Sort share one row under the search box; "Sort:" stays for screen readers. */
+.controls { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; }
+.controls > label { margin-left: auto; }
+@media (max-width: 599.98px) {
+  .toolbar > :first-child { flex-basis: 100%; }
+  .controls { flex: 1 1 100%; }
+  .controls button { padding: 0 var(--ct-space-3); font-size: 14px; }
+  .controls label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
