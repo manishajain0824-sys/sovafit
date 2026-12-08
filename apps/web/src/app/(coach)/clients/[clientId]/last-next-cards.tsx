@@ -12,9 +12,12 @@ import calendarStyles from '@/components/calendar/calendar.module.css';
 import type { CalendarEntry } from './client-calendar';
 import styles from './client-page.module.css';
 
-/** "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. */
-const metaText = (w: CalendarEntry) => {
-  const n = w.preview ? w.preview.lines.length + w.preview.more : 0;
+/**
+ * "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. A done one counts what was
+ * logged (added and swapped exercises included), not the plan; one logged with nothing ticked falls back to the plan.
+ */
+export const metaText = (w: Pick<CalendarEntry, 'preview' | 'logId' | 'durationS' | 'loggedExercises'>) => {
+  const n = w.logId && w.loggedExercises ? w.loggedExercises : w.preview ? w.preview.lines.length + w.preview.more : 0;
   const parts = [
     ...(n > 0 ? [`${n} ${n === 1 ? 'exercise' : 'exercises'}`] : []),
     ...(w.logId && w.durationS ? [formatLogDuration(w.durationS)] : []),
