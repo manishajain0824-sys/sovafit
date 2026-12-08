@@ -30,6 +30,13 @@ export function LineChart({
 }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(Math.max(points.length - 1, 0));
+  // New data (another exercise or time range) starts on its latest point again. Done here instead of remounting
+  // with a new key, because a remount drops the measured width and the card blinks empty for a frame.
+  const [shown, setShown] = useState(points);
+  if (shown !== points) {
+    setShown(points);
+    setActive(Math.max(points.length - 1, 0));
+  }
   const last = points.length - 1;
   const current = Math.min(active, Math.max(last, 0));
   if (points.length === 0) return null;
@@ -61,7 +68,7 @@ export function LineChart({
   };
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} testID={testID}>
+    <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
       {width > 0 ? (
         <Pressable
           onPress={onPress}

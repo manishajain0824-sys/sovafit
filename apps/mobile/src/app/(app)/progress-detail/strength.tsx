@@ -171,7 +171,6 @@ export default function StrengthScreen() {
             <InkCard>
               {view.chart.points.length > 0 ? (
                 <LineChart
-                  key={`${exercise.exerciseId}-${range}`}
                   testID="strength-chart"
                   points={view.chart.points}
                   title={view.chart.summary}
