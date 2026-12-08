@@ -97,20 +97,26 @@ export async function loadNotifications(
           .in('id', goalIds)
       : Promise.resolve({ data: [], error: null }),
     // What Restore puts back: each client's newest coach change (as review_nutrition_goal_change does).
-    goalClients.length > 0
-      ? supabase
+    // One newest row per notified client (at most the list's 30), so a busy client never hides another's.
+    Promise.all(
+      goalClients.map((clientId) =>
+        supabase
           .from('nutrition_goal_changes')
-          .select('client_id, new_calories, created_at')
+          .select('client_id, new_calories')
           .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
           .eq('changed_by_role', 'coach')
-          .in('client_id', goalClients)
           .order('created_at', { ascending: false })
-          .limit(200)
-      : Promise.resolve({ data: [], error: null }),
+          .limit(1)
+          .maybeSingle(),
+      ),
+    ),
   ]);
-  if (coachGoals.error) throw new Error(`Could not load coach goals: ${coachGoals.error.message}`);
   const coachKcalOf = new Map<string, number | null>();
-  for (const c of coachGoals.data) if (!coachKcalOf.has(c.client_id)) coachKcalOf.set(c.client_id, c.new_calories === null ? null : Number(c.new_calories));
+  for (const c of coachGoals) {
+    if (c.error) throw new Error(`Could not load coach goals: ${c.error.message}`);
+    if (c.data) coachKcalOf.set(c.data.client_id, c.data.new_calories === null ? null : Number(c.data.new_calories));
+  }
   if (goals.error) throw new Error(`Could not load goal changes: ${goals.error.message}`);
   const goalOf = new Map(goals.data.map((g) => [g.id, g]));
   if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
