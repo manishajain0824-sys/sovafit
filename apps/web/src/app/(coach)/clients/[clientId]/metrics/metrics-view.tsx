@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   METRIC_RANGE_LABELS,
   formatMetricDelta,
+  isAppleHealthOnlyKey,
   isMetricTileKey,
   metricEntryMeta,
   metricScopeChip,
@@ -78,8 +79,11 @@ export function MetricsView({
   const customs: CustomMetricRecord[] = progress.customs;
   const { tiles } = resolveMetricLayout(layouts.defaultLayout, layouts.clientLayout, customs);
   const shown = shownMetricTiles(tiles).map((t) => t.def);
-  // The Log metric chips: the cards shown, or all six built-in ones when every card is hidden.
-  const loggable = shown.length > 0 ? shown : tiles.filter((t) => !t.def.custom).map((t) => t.def);
+  // The Log metric chips: the cards shown, or all six built-in ones when every card is hidden. Apple Health readings
+  // (steps, sleep, …) come only from the client's import, so they are never typed in here.
+  const typed = (d: AnyMetricDefinition) => !isAppleHealthOnlyKey(d.key);
+  const shownTyped = shown.filter(typed);
+  const loggable = shownTyped.length > 0 ? shownTyped : tiles.filter((t) => !t.def.custom && typed(t.def)).map((t) => t.def);
   const firstKey = loggable[0]?.key ?? 'weight_kg';
   const summaries = shown.map((def) => ({ def, summary: metricSummary(entries, def.key, range, today) }));
 
@@ -139,7 +143,7 @@ export function MetricsView({
                 units={units}
                 today={today}
                 client={client}
-                readOnly={readOnly}
+                readOnly={readOnly || isAppleHealthOnlyKey(def.key)}
                 onLog={() => setLogging(s.key)}
               />
             </li>
@@ -235,7 +239,8 @@ function MetricCard({
       <>
         {label}
         <span className={styles.notYet}>
-          Not logged yet{readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
+          {isAppleHealthOnlyKey(key) ? 'Nothing from Apple Health yet' : 'Not logged yet'}
+          {readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
         </span>
       </>
     );

@@ -10,6 +10,7 @@ import {
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
+  isAppleHealthOnlyKey,
   metricEntryMeta,
   metricSummary,
   metricToDisplay,
@@ -77,10 +78,13 @@ export function MetricDetail({
     .sort((a, b) => (a.measuredOn !== b.measuredOn ? (a.measuredOn < b.measuredOn ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
   const editable = (e: Entry) => !readOnly && canEditMetricEntry(e, 'coach');
   const deletable = (e: Entry) => !readOnly && canDeleteMetricEntry(e, 'coach');
+  // Steps, sleep and the other Apple Health readings come only from the client's import: nothing to log by hand.
+  const loggable = !readOnly && !isAppleHealthOnlyKey(metricKey);
 
   useSheetOnLoad((id) => {
     if (readOnly) return false;
     if (id === 'log-metric') {
+      if (!loggable) return false;
       setEditing({ entry: null });
       return true;
     }
@@ -118,7 +122,7 @@ export function MetricDetail({
       <PageHeader
         title={def.longLabel}
         action={
-          readOnly ? undefined : (
+          !loggable ? undefined : (
             <Button variant="create" size="compact" onClick={() => setEditing({ entry: null })} aria-label={`Log ${word}`}>
               + Log
             </Button>
