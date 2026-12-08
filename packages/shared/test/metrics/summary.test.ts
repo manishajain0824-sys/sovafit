@@ -134,10 +134,32 @@ describe('metricSummary', () => {
     expect(s.change).toBe(0.2);
   });
 
+  it("leaves today's partial daily total (steps, sleep) out of the change, but keeps its point", () => {
+    const steps = [
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: '2026-11-17', value: 10000 }),
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: '2026-11-18', value: 12500 }),
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: today, value: 3000 }),
+    ];
+    const s = metricSummary(steps, 'steps_count', '3m', today);
+    expect(s.partialToday).toBe(true);
+    expect(s.change).toBe(2500);
+    expect(s.latest?.value).toBe(3000);
+    expect(s.points.at(-1)).toEqual({ date: today, value: 3000 });
+    // Only yesterday and today: no complete pair, so no change.
+    expect(metricSummary(steps.slice(1), 'steps_count', '3m', today).change).toBe(null);
+    // Before today's value arrives, the change runs to the latest day as usual.
+    expect(metricSummary(steps.slice(0, 2), 'steps_count', '3m', today)).toMatchObject({ change: 2500, partialToday: false });
+  });
+
+  it("still compares today's value of a metric that is not a daily total", () => {
+    const s = metricSummary([entry({ measuredOn: '2026-11-01', value: 80 }), entry({ measuredOn: today, value: 79 })], 'weight_kg', '3m', today);
+    expect(s).toMatchObject({ change: -1, partialToday: false });
+  });
+
   it('gives every card in catalogue order, empty ones included', () => {
     const all = metricsSummary(entries, '3m', today);
     expect(all.map((s) => s.key)).toEqual([...METRIC_KEYS]);
-    expect(all[3]).toEqual({ key: 'vo2_max', latest: null, change: null, changeFrom: null, points: [] });
+    expect(all[3]).toEqual({ key: 'vo2_max', latest: null, change: null, changeFrom: null, partialToday: false, points: [] });
   });
 });
 
