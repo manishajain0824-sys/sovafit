@@ -77,6 +77,7 @@ export default function AppLayout() {
         <Stack.Screen name="progress-detail" />
         <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/meal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="coach-meals/index" />
         <Stack.Screen name="coach-meals/[id]" />
         <Stack.Screen name="notifications" />

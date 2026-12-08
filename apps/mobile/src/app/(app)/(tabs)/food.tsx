@@ -124,6 +124,8 @@ export default function FoodScreen() {
       />
 
       <KcalCard card={kcalCard(totals, food.targets, day, today)} coachName={food.coachName} />
+      {/* The active goal, which the client may change (their coach is told). */}
+      {food.targets ? <TextButton title="My goals" align="start" testID="food-my-goals" onPress={() => router.push('/food/goals')} /> : null}
 
       <Pressable
         onPress={() => router.push({ pathname: '/food/add', params: { day } })}
