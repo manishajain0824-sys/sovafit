@@ -6362,6 +6362,10 @@ export type Database = {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
       }
+      sync_health_metrics: {
+        Args: { p_samples: Json; p_source: string; p_workspace_id: string }
+        Returns: number
+      }
       take_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }
         Returns: undefined
