@@ -29,7 +29,7 @@ Status: **Same** = shared JavaScript, expected to behave the same. **Fix** = kno
 | Web-only: coach Home v2, schedule, Training tab, fixtures, health check (#161, #165, #177, #183, #186, #192, #194, #200, #208, #210, #220) | Shipped | n/a | Server |
 | Apple Health import | Shipped | **Hide** in v1; Health Connect is v1.1 | A8, Phase C |
 | Lock-screen card (Live Activity) | Shipped | **Hide** in v1; ongoing notification is v1.1 | A8, Phase D |
-| Update gate ("Update in TestFlight") | Shipped | **Fix**: Android versionCode must stay in lockstep with `ios.buildNumber` (set to 18 here) and the button text/URL is iOS-only | A3 |
+| Update gate ("Update in TestFlight") | Shipped | **Fix**: Android versionCode must stay in lockstep with `ios.buildNumber` (set at build time) and the button text/URL is iOS-only | A3 |
 | Invite links (`/invite/*`) | Universal links | **Fix**: no `assetlinks.json`, no intent filters yet (the `caltracker://` scheme works) | Phase E |
 | OTA updates | Shipped | Channel is written into the Android manifest by the build script; `publish-update.sh` is iOS-only | Phase F |
 | Sign-in autofill | Shipped | **Fix**: `sign-in.tsx` has no `autoComplete` on email/password | A9 |

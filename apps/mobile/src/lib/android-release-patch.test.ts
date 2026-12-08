@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   channelFromAndroidManifest,
   manifestProblems,
+  patchAppJson,
   patchBuildGradle,
   patchManifestChannel,
   readVersioning,
@@ -80,5 +81,22 @@ describe('manifestProblems', () => {
   it('flags cleartext traffic only', () => {
     expect(manifestProblems(MANIFEST)).toEqual([]);
     expect(manifestProblems('<application android:usesCleartextTraffic="true"/>')).toHaveLength(1);
+  });
+});
+
+describe('patchAppJson', () => {
+  const APP = JSON.stringify({ expo: { ios: { buildNumber: '18' }, android: { adaptiveIcon: { backgroundColor: '#000' }, package: 'app.caltracker.client' } } });
+  it('sets package and versionCode and keeps the rest', () => {
+    const out = JSON.parse(patchAppJson(APP, '19', 'app.sovafit.client')) as { expo: { android: Record<string, unknown> } };
+    expect(out.expo.android).toEqual({ adaptiveIcon: { backgroundColor: '#000' }, package: 'app.sovafit.client', versionCode: 19 });
+  });
+  it('works when app.json has no android versionCode yet, and equal to ios is allowed', () => {
+    expect(patchAppJson(APP, '18', 'app.sovafit.client')).toContain('"versionCode": 18');
+  });
+  it('refuses a versionCode below ios.buildNumber, junk, or a bad package', () => {
+    expect(() => patchAppJson(APP, '17', 'app.sovafit.client')).toThrow(/lockstep/);
+    expect(() => patchAppJson(APP, '0', 'app.sovafit.client')).toThrow(/positive/);
+    expect(() => patchAppJson(APP, '19', 'not a package')).toThrow(/bad application id/);
+    expect(() => patchAppJson('{"expo":{}}', '19', 'app.sovafit.client')).toThrow(/buildNumber/);
   });
 });

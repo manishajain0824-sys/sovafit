@@ -14,10 +14,6 @@ on:
         description: 'Version code (must equal android.versionCode in apps/mobile/app.json; Play needs a higher one for every upload)'
         type: string
         required: true
-      ref:
-        description: 'Branch or tag to build (default main). Use the PR branch to build before it merges.'
-        type: string
-        default: main
       target:
         description: 'Backend and update channel the build uses'
         type: choice
@@ -49,29 +45,26 @@ jobs:
       - name: Check inputs
         env:
           REF: ${{ github.ref }}
-          BUILD_REF: ${{ inputs.ref }}
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
-          [ "$REF" = "refs/heads/main" ] || { echo "::error::Run this workflow from main (use the ref input to build another branch)."; exit 1; }
-          printf '%s' "$BUILD_REF" | grep -Eq '^[A-Za-z0-9._/-]{1,200}$' || { echo "::error::ref has odd characters."; exit 1; }
+          [ "$REF" = "refs/heads/main" ] || { echo "::error::Run this workflow from main. It builds main only."; exit 1; }
           printf '%s' "$VERSION_CODE" | grep -Eq '^[0-9]+$' || { echo "::error::version_code must be digits only."; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
 
-      - name: Check version code and package match app.json
+      # The committed app.json keeps iOS's package and no versionCode (so the iPhone fingerprint is untouched). The
+      # CI copy gets the Android package and the requested versionCode before anything reads it.
+      - name: Set Android package and version code (CI copy of app.json)
         env:
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
-          want="$(node -p 'require("./apps/mobile/app.json").expo.android.versionCode')"
-          [ "$want" = "$VERSION_CODE" ] || { echo "::error::version_code $VERSION_CODE does not match app.json android.versionCode $want. Bump app.json in a PR first."; exit 1; }
-          pkg="$(node -p 'require("./apps/mobile/app.json").expo.android.package')"
-          [ "$pkg" = "$APPLICATION_ID" ] || { echo "::error::android.package is $pkg, expected $APPLICATION_ID."; exit 1; }
-          echo "::notice::Building $(git log --oneline -1) as versionCode $VERSION_CODE ($pkg)."
+          node apps/mobile/scripts/android-release-patch.js app-json apps/mobile/app.json "$VERSION_CODE" "$APPLICATION_ID"
+          echo "::notice::Building $(git log --oneline -1) as versionCode $VERSION_CODE ($APPLICATION_ID)."
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -82,10 +75,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      # Caches Gradle's dependency and wrapper downloads (not build outputs or secrets) to keep the minutes low.
+      # Restore-only: this job holds the upload key, so it never writes the shared cache (a poisoned cache entry
+      # could otherwise run in a later signed build). Costs a few extra minutes of downloads per run.
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
-          cache-read-only: false
+          cache-read-only: true
           add-job-summary: never
       - run: pnpm install --frozen-lockfile
 
@@ -115,7 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           npx expo prebuild --platform android --clean --no-install > "$RUNNER_TEMP/prebuild.log" 2>&1 || { tail -40 "$RUNNER_TEMP/prebuild.log"; exit 1; }
-          node scripts/android-release-patch.js android "$VERSION_CODE" "$APPLICATION_ID"
+          node scripts/android-release-patch.js android android "$VERSION_CODE" "$APPLICATION_ID"
           # Same check Xcode runs for iPhone Release builds: https URL, public key, database matches the channel.
           node plugins/release-env.js .
 

@@ -32,10 +32,12 @@ Package: `app.sovafit.client` (Play Console app created 7 Dec 2026). The iPhone 
 
 ## Build and upload
 
-1. In a PR, set `android.versionCode` in `apps/mobile/app.json` (lockstep with `ios.buildNumber`; Play needs a higher
-   number for every upload) and merge it.
-2. Actions -> **Android Play build** -> Run workflow (branch `main`): `ref` = `main`, or a PR branch to build before it merges (the app.json with `android.package` and `versionCode` must be on that ref); `version_code` = the number in `app.json`,
-   `target` = `production` (real backend and channel) or `staging`.
+1. Pick the version code: at least `ios.buildNumber` in `apps/mobile/app.json` (lockstep), and higher than every
+   earlier Play upload. Nothing is committed: the workflow sets `android.package` (`app.sovafit.client`) and
+   `android.versionCode` in its own checkout before prebuild, so the committed `app.json` and the iPhone fingerprint
+   do not change (PR #254 is not needed for Android builds).
+2. Actions -> **Android Play build** -> Run workflow (branch `main` only; it refuses any other branch and builds the
+   commit it was started on): `version_code`, and `target` = `production` (real backend and channel) or `staging`.
 3. About 15-25 minutes (first run; Gradle downloads are cached after). The run summary shows the upload-key
    certificate SHA-256. The `.aab` is attached to the run for 3 days (it holds only public values).
 4. Play Console -> Testing -> **Closed testing** -> create release -> upload the `.aab`. The first upload fixes the
@@ -44,8 +46,8 @@ Package: `app.sovafit.client` (Play Console app created 7 Dec 2026). The iPhone 
 
 ## What the workflow does
 
-Checks it runs from `main` (building the `ref` branch) and that `version_code` and `android.package` match `app.json`; installs Node, JDK 17 and
-Gradle (cached); writes `.env.local` (production or staging); `expo prebuild --platform android`; then
+Checks it runs from `main`; sets package and versionCode in the CI copy of `app.json`; installs Node, JDK 17 and
+Gradle (restore-only cache: the job holds the upload key, so it never writes the shared cache); writes `.env.local` (production or staging); `expo prebuild --platform android`; then
 `apps/mobile/scripts/android-release-patch.js` (release signing from env vars instead of Expo's debug key, update
 channel set in the manifest, versionCode check, no cleartext) and `plugins/release-env.js`; `gradlew bundleRelease` with
 the keystore present only in that step; checks the bundle is not debug-signed; always deletes the keystore, env file and

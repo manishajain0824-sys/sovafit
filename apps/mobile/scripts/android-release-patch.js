@@ -1,7 +1,10 @@
 /* global process, console */
-// Run by .github/workflows/android-play.yml right after `expo prebuild --platform android`, before Gradle. It makes the
-// generated android/ project a Play release project WITHOUT touching app.json or the config plugins, so the iOS
-// fingerprint stays as it is (docs/runbooks/android-cloud-build.md):
+// Run by .github/workflows/android-play.yml in the CI checkout only. It makes the Android build a Play release build
+// WITHOUT changing the committed app.json or the config plugins, so the iOS fingerprint stays as it is
+// (docs/runbooks/android-cloud-build.md). Two steps:
+// 0. `app-json` (BEFORE prebuild): sets android.package and android.versionCode in the CI copy of app.json. The
+//    versionCode must be at least ios.buildNumber (build numbers stay in lockstep, plan constraint 8).
+// Then, AFTER `expo prebuild --platform android`:
 // 1. Release signing: Expo's template signs `release` with its public debug keystore. This swaps in an `upload`
 //    signing config read from environment variables (SOVAFIT_UPLOAD_STORE_FILE, _STORE_PASSWORD, _KEY_ALIAS,
 //    _KEY_PASSWORD), set only on the Gradle step. Nothing is ever signed with the debug key.
@@ -9,7 +12,8 @@
 //    SOVAFIT_UPDATE_CHANNEL, like plugins/with-update-channel.js does for iOS.
 // 3. Checks: versionCode and applicationId are what the workflow was asked for, and the release manifest does not
 //    allow cleartext traffic.
-// Usage: node scripts/android-release-patch.js <android dir> <versionCode> <applicationId>
+// Usage: node scripts/android-release-patch.js app-json <app.json> <versionCode> <applicationId>
+//        node scripts/android-release-patch.js android <android dir> <versionCode> <applicationId>
 // Every function is pure (text in, text out) and unit tested in src/lib/android-release-patch.test.ts.
 const fs = require('fs');
 const path = require('path');
@@ -52,6 +56,25 @@ function readVersioning(gradle) {
   return { versionCode: code ? code[1] : null, applicationId: id ? id[1] : null };
 }
 
+/**
+ * app.json text with android.package and android.versionCode set (CI copy only).
+ * @param {string} text
+ * @param {string} versionCode digits
+ * @param {string} applicationId
+ * @returns {string}
+ */
+function patchAppJson(text, versionCode, applicationId) {
+  if (!/^[1-9]\d{0,9}$/.test(versionCode)) throw new Error(`android-release-patch: versionCode must be a positive number (it is ${versionCode})`);
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(applicationId)) throw new Error(`android-release-patch: bad application id ${applicationId}`);
+  /** @type {{ expo: { ios?: { buildNumber?: string }, android?: Record<string, unknown> } }} */
+  const json = JSON.parse(text);
+  const ios = Number(json.expo.ios?.buildNumber);
+  if (!Number.isInteger(ios)) throw new Error('android-release-patch: ios.buildNumber missing from app.json');
+  if (Number(versionCode) < ios) throw new Error(`android-release-patch: versionCode ${versionCode} is below ios.buildNumber ${ios}; build numbers stay in lockstep.`);
+  json.expo.android = { ...json.expo.android, package: applicationId, versionCode: Number(versionCode) };
+  return `${JSON.stringify(json, null, 2)}\n`;
+}
+
 const CHANNELS = new Set(['production', 'staging']);
 
 /**
@@ -88,20 +111,25 @@ function manifestProblems(xml) {
   return problems;
 }
 
-module.exports = { patchBuildGradle, readVersioning, patchManifestChannel, channelFromAndroidManifest, manifestProblems };
+module.exports = { patchAppJson, patchBuildGradle, readVersioning, patchManifestChannel, channelFromAndroidManifest, manifestProblems };
 
 if (require.main === module) {
-  const [dir, versionCode, applicationId] = process.argv.slice(2);
-  if (!dir || !/^\d+$/.test(versionCode ?? '') || !applicationId) {
-    console.error('usage: node scripts/android-release-patch.js <android dir> <versionCode> <applicationId>');
+  const [mode, target, versionCode, applicationId] = process.argv.slice(2);
+  if ((mode !== 'app-json' && mode !== 'android') || !target || !/^\d+$/.test(versionCode ?? '') || !applicationId) {
+    console.error('usage: node scripts/android-release-patch.js <app-json|android> <app.json | android dir> <versionCode> <applicationId>');
     process.exit(2);
   }
-  const gradlePath = path.join(dir, 'app', 'build.gradle');
-  const manifestPath = path.join(dir, 'app', 'src', 'main', 'AndroidManifest.xml');
   try {
+    if (mode === 'app-json') {
+      fs.writeFileSync(target, patchAppJson(fs.readFileSync(target, 'utf8'), versionCode, applicationId));
+      console.log(`app.json (CI copy): android.package ${applicationId}, versionCode ${versionCode}.`);
+      process.exit(0);
+    }
+    const gradlePath = path.join(target, 'app', 'build.gradle');
+    const manifestPath = path.join(target, 'app', 'src', 'main', 'AndroidManifest.xml');
     const patched = patchBuildGradle(fs.readFileSync(gradlePath, 'utf8'));
     const v = readVersioning(patched);
-    if (v.versionCode !== versionCode) throw new Error(`build.gradle versionCode is ${v.versionCode}, the build was asked for ${versionCode}. Set android.versionCode in app.json.`);
+    if (v.versionCode !== versionCode) throw new Error(`build.gradle versionCode is ${v.versionCode}, the build was asked for ${versionCode}.`);
     if (v.applicationId !== applicationId) throw new Error(`build.gradle applicationId is ${v.applicationId}, expected ${applicationId}.`);
     fs.writeFileSync(gradlePath, patched);
     const channel = process.env.SOVAFIT_UPDATE_CHANNEL || 'staging';
