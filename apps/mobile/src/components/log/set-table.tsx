@@ -24,6 +24,7 @@ import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type D
 import { revealDelta } from '@/lib/keyboard-reveal';
 import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
 import { setKeyboardProps } from '@/lib/set-keyboard';
+import { pressIsTap, type Point } from '@/lib/tap-or-swipe';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
@@ -462,6 +463,8 @@ export function Cell({
   const [invalid, setInvalid] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
+  /** Where the finger went down on the box: a press that ends a sideways swipe away is not a tap (Android). */
+  const pressStart = useRef<Point | null>(null);
   /** The stored value when the box was focused: what an unreadable draft goes back to (nothing half-typed is kept). */
   const atFocus = useRef(cell.value);
   const restoreFocusValue = () => {
@@ -598,7 +601,14 @@ export function Cell({
         testID={`box-${testID}`}
         accessible={false}
         disabled={!editable}
-        onPress={() => input.current?.focus()}
+        onPressIn={(e) => {
+          pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        }}
+        onPress={(e) => {
+          // Android: a sideways swipe that started on the box (row Delete, step change) doesn't focus it.
+          if (!pressIsTap(Platform.OS, pressStart.current, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })) return;
+          input.current?.focus();
+        }}
         style={[boxStyle, styles.boxRow]}
       >
         {withPrefix ? (
