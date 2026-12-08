@@ -75,7 +75,7 @@ type ButtonProps = {
 };
 
 /**
- * Chunky button. Primary and finish sit on a 4 pt coloured base and sink 2 pt when pressed
+ * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
 export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false }: ButtonProps) {

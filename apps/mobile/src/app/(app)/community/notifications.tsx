@@ -59,7 +59,7 @@ export default function NotificationsScreen() {
       <NotificationsOffBanner
         testID="inbox-notifications-off-banner"
         heading="Notifications are off"
-        caption="Turn them on to hear about workouts, messages and reactions."
+        caption="Turn them on to hear about workouts, messages and reactions."
       />
       {notifications.length === 0 ? <Text style={text('body')}>No activity yet</Text> : null}
       {notifications.map((n) => {

@@ -75,16 +75,18 @@ export function SwitchRow({
         <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
-      <SwitchTrack on={on} />
+      <SwitchTrack on={on} disabled={disabled} />
     </Pressable>
   );
 }
 
 /** The switch's track and knob alone (decorative: the button around it is the switch). */
-export function SwitchTrack({ on }: { on: boolean }) {
+export function SwitchTrack({ on, disabled = false }: { on: boolean; disabled?: boolean }) {
+  // Unavailable: an empty dashed track with a quiet knob (not the solid dark dot), in Light and Dark.
+  const off = disabled && !on;
   return (
-    <View style={[styles.track, on ? styles.trackOn : styles.trackOff]} {...hidden}>
-      <View style={[styles.knob, on && styles.knobOn]} />
+    <View style={[styles.track, on ? styles.trackOn : styles.trackOff, off && styles.trackUnavailable]} {...hidden}>
+      <View style={[styles.knob, on && styles.knobOn, off && styles.knobUnavailable]} />
     </View>
   );
 }
@@ -154,5 +156,7 @@ const styles = StyleSheet.create({
   trackOn: { backgroundColor: switchOnTrack, alignItems: 'flex-end' },
   trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
   knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
+  trackUnavailable: { backgroundColor: 'transparent', borderStyle: 'dashed' },
+  knobUnavailable: { backgroundColor: palette.line },
   knobOn: { backgroundColor: switchOnKnob },
 });
