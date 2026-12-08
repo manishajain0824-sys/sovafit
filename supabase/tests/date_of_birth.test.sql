@@ -1,5 +1,5 @@
 begin;
-select plan(23);
+select plan(25);
 
 select tests.create_user('dob-coach@t.local', 'Dana Coach') as coach \gset
 select tests.create_workspace('DOB Coaching', :'coach') as ws \gset
@@ -76,6 +76,16 @@ reset role;
 select tests.act_as(:'other_coach');
 select is((select count(*)::int from public.birth_dates(array[:'sam'::uuid, :'kim'::uuid])), 0,
   'a coach of another workspace reads none');
+reset role;
+
+-- A staff coach of the workspace reads it too (two-step done), not without two-step.
+select tests.create_user('dob-staff@t.local', 'Stef Staff') as staff \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'staff', 'staff');
+select tests.act_as(:'staff');
+select is((select date_of_birth from public.birth_dates(array[:'sam'::uuid])), '1990-03-07'::date, 'a staff coach reads a client''s date of birth');
+reset role;
+select tests.act_as_session(:'staff', gen_random_uuid(), 'aal1');
+select is((select count(*)::int from public.birth_dates(array[:'sam'::uuid])), 0, 'a staff coach without two-step reads nothing');
 reset role;
 
 -- A removed client is no longer readable by the old coach.

@@ -435,7 +435,7 @@ export default function Today() {
   const pushCard = userId ? (
     <>
       <PushCard userId={userId} coachName={coach?.name ?? null} />
-      <DobCard userId={userId} />
+      <DobCard userId={userId} required={session?.user.app_metadata?.dob_pending === true} />
     </>
   ) : null;
 

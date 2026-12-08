@@ -12,7 +12,14 @@ import { useTheme } from '@/theme/use-theme';
  * "Add your date of birth" (age gate, 8 Dec 2026): a one-time strip on Today for clients who joined before dates of
  * birth were asked. Add opens Profile › Date of birth; × puts it away for good on this phone. Gone once a date is saved.
  */
-export function DobCard({ userId }: { userId: string }) {
+export function DobCard({ userId, required = false }: {
+  userId: string;
+  /**
+   * The account joined without a date of birth (dob_pending: an app binary from before the age gate): no ×, the card
+   * stays until a date is saved. TODO: remove with accept-invite's fallback once the minimum binary has the form.
+   */
+  required?: boolean;
+}) {
   const { text, space, lift } = useTheme();
   const router = useRouter();
   const dob = useMyBirthDate(userId);
@@ -27,7 +34,7 @@ export function DobCard({ userId }: { userId: string }) {
     };
   }, [userId]);
 
-  if (dob !== null || dismissed !== false) return null;
+  if (dob !== null || (!required && dismissed !== false)) return null;
 
   return (
     <View testID="dob-card" style={[styles.banner, lift(), { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }]}>
@@ -41,6 +48,7 @@ export function DobCard({ userId }: { userId: string }) {
       >
         <Text style={[text('sectionHeading'), styles.addText]}>Add</Text>
       </Pressable>
+      {required ? null : (
       <Pressable
         testID="dob-card-dismiss"
         onPress={() => {
@@ -53,6 +61,7 @@ export function DobCard({ userId }: { userId: string }) {
       >
         <CloseIcon color={palette.text2} />
       </Pressable>
+      )}
     </View>
   );
 }

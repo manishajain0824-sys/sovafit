@@ -23,10 +23,16 @@ export const AcceptInviteRequest = z.object({
   firstName: FirstName,
   lastName: LastName.default(''),
   /** ISO date of birth (age gate, 8 Dec 2026). The Edge Function refuses anyone under 18 (`under_18`). */
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   /** The "I'm 18 or older" tick box: must be ticked. */
-  adult: z.literal(true),
-});
+  adult: z.literal(true).optional(),
+}).refine(
+  // Both or neither. Neither = a binary's built-in JS from before the age gate (a fresh install runs it on first
+  // launch, before the OTA): the join goes through and the app then asks for the date of birth on Today.
+  // TODO: require both (drop `.optional()` and this refine) once the minimum supported binary has the form.
+  (r) => (r.dateOfBirth === undefined) === (r.adult === undefined),
+  'Send the date of birth and the 18-or-older tick together.',
+);
 export type AcceptInviteRequest = z.infer<typeof AcceptInviteRequest>;
 
 export const ACCEPT_INVITE_REASONS = [

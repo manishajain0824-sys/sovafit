@@ -256,6 +256,39 @@ t('age gate: under 18 is refused with no account; a missing date or unticked box
   assertEquals(await (await join(token, { dateOfBirth: yearsAgo(18) })).json(), { ok: true, email: to });
 });
 
+t('an app from before the age gate (no date of birth and no tick): joins, marked dob_pending, no date stored', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join N');
+  const to = email('legacy');
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await join(token, { dateOfBirth: undefined, adult: undefined })).json(), { ok: true, email: to });
+  const user = await findUser(to);
+  assert(user);
+  assertEquals(user.app_metadata?.dob_pending, true, 'Today keeps asking for the date of birth');
+  const { data: profile } = await admin.from('profiles').select('date_of_birth').eq('id', user.id).single();
+  assertEquals(profile, { date_of_birth: null });
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+});
+
+t('only one of date of birth and tick is an invalid request (both are sent by any app with the form)', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join O');
+  const to = email('half');
+  const { token } = await makeInvite(ws, ownerId, to);
+  for (const extra of [{ dateOfBirth: undefined }, { adult: undefined }, { dateOfBirth: undefined, adult: false }]) {
+    const res = await join(token, extra);
+    assertEquals(res.status, 400, JSON.stringify(extra));
+    assertEquals(await res.json(), { ok: false, reason: 'invalid_request' });
+  }
+  assertEquals(await findUser(to), undefined, 'nothing was created');
+});
+
+t('with the form: a joined account is not marked dob_pending', async () => {
+  const { ws, ownerId } = await makeWorkspace('Join P');
+  const to = email('form');
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals((await (await join(token)).json()).ok, true);
+  assertEquals((await findUser(to))?.app_metadata?.dob_pending, undefined);
+});
+
 /** A fresh service-role client whose Auth admin calls can be patched for one test. */
 function patchableAdmin() {
   return createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
