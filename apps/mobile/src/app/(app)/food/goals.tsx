@@ -8,9 +8,9 @@ import {
   kcalFromGrams,
   localToday,
   percentsFromGrams,
-  setGoalCalories,
-  setMacroGrams,
-  setMacroPercent,
+  typeIntoGoal,
+  type GoalField,
+  type GoalTyping,
   type MacroGramKey,
   type NutritionGoal,
 } from '@caltracker/shared';
@@ -47,10 +47,9 @@ export default function GoalsScreen() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  // What is being typed in a box, so "1" on the way to "120" isn't reformatted under the finger. `from` is the goal
-  // when typing in that box began: each keystroke is applied to it, not to the last keystroke's rounded result, or
-  // the small numbers on the way ("2", "20" kcal) would wreck the macro split.
-  const [typing, setTyping] = useState<{ key: string; text: string; from: NutritionGoal } | null>(null);
+  // What is being typed in a box, so "1" on the way to "120" isn't reformatted under the finger, and the goal when
+  // typing in that box began (typeIntoGoal applies every keystroke to it, so "2", "20" kcal never wreck the split).
+  const [typing, setTyping] = useState<{ text: string; state: NonNullable<GoalTyping['typing']> } | null>(null);
 
   useEffect(() => {
     if (!me || !workspaceId) return;
@@ -92,18 +91,18 @@ export default function GoalsScreen() {
       });
   }
 
-  const box = (key: string, value: number, onChange: (from: NutritionGoal, n: number) => void, label: string, unit: string, testID: string, opts: { grouped?: boolean; invalid?: boolean } = {}) => (
+  const box = (key: GoalField, value: number, label: string, unit: string, testID: string, opts: { grouped?: boolean; invalid?: boolean } = {}) => (
     <View style={[styles.input, styles.unitBox, opts.invalid && styles.invalid]}>
       <FoodInput
         testID={testID}
         accessibilityLabel={label}
-        value={typing?.key === key ? typing.text : opts.grouped ? groupNumber(value) : String(value)}
+        value={typing?.state.field === key ? typing.text : opts.grouped ? groupNumber(value) : String(value)}
         aria-invalid={opts.invalid ? true : undefined}
         onChangeText={(t) => {
           if (!goal) return;
-          const from = typing?.key === key ? typing.from : goal;
-          setTyping({ key, text: t, from });
-          onChange(from, digits(t));
+          const next = typeIntoGoal({ goal, typing: typing?.state ?? null }, key, digits(t));
+          setGoal(next.goal);
+          if (next.typing) setTyping({ text: t, state: next.typing });
           if (problems.length > 0) setProblems([]);
         }}
         onBlur={() => setTyping(null)}
@@ -162,7 +161,7 @@ export default function GoalsScreen() {
         <>
           <View style={styles.field}>
             <Text style={font(700, 15)}>Daily calories</Text>
-            {box('calories', goal.calories, (from, n) => setGoal(setGoalCalories(from, n)), 'Daily calories in kcal', 'kcal', 'goals-calories', { grouped: true, invalid: belowFloor })}
+            {box('calories', goal.calories, 'Daily calories in kcal', 'kcal', 'goals-calories', { grouped: true, invalid: belowFloor })}
             {loaded?.coach?.calories != null ? <Text style={[font(700, 13), foodText.muted]}>Coach set {groupNumber(loaded.coach.calories)} kcal</Text> : null}
             {loaded?.floor != null ? (
               belowFloor ? (
@@ -202,8 +201,8 @@ export default function GoalsScreen() {
               </View>
               <View style={styles.macroBox}>
                 {mode === 'percent'
-                  ? box(`${k}-pct`, percents[k], (from, n) => setGoal(setMacroPercent(from, k, n)), `${NAMES[k]} percent`, '%', `goals-${k}-pct`)
-                  : box(`${k}-g`, goal[k], (from, n) => setGoal(setMacroGrams(from, k, n)), `${NAMES[k]} grams`, 'g', `goals-${k}-g`)}
+                  ? box(`${k}-pct`, percents[k], `${NAMES[k]} percent`, '%', `goals-${k}-pct`)
+                  : box(`${k}-g`, goal[k], `${NAMES[k]} grams`, 'g', `goals-${k}-g`)}
               </View>
               <Text style={[font(700, 14), foodText.muted, styles.other]}>{mode === 'percent' ? `${goal[k]} g` : `${percents[k]}%`}</Text>
             </View>

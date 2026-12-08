@@ -230,6 +230,29 @@ export function setGoalCalories(goal: NutritionGoal, calories: number): Nutritio
   return { calories: kcal, ...gramsFromPercents(kcal, p) };
 }
 
+/** A number box on the client's My goals screen: calories, a macro's percent or a macro's grams. */
+export type GoalField = 'calories' | `${MacroGramKey}-pct` | `${MacroGramKey}-g`;
+
+/** The goal after typing `typed` into one box, starting from `from`. */
+export function typedGoal(from: NutritionGoal, field: GoalField, typed: number): NutritionGoal {
+  if (field === 'calories') return setGoalCalories(from, typed);
+  const [key, unit] = field.split('-') as [MacroGramKey, 'pct' | 'g'];
+  return unit === 'pct' ? setMacroPercent(from, key, typed) : setMacroGrams(from, key, typed);
+}
+
+/** The goal while the client types, and the goal as it was when typing began in the current box (null: none yet). */
+export type GoalTyping = { goal: NutritionGoal; typing: { field: GoalField; from: NutritionGoal } | null };
+
+/**
+ * One keystroke in a box. Each keystroke is applied to the goal as it was when typing in that box began, never to the
+ * last keystroke's rounded result: typing 2000 passes 2, 20 and 200 kcal, whose whole grams would wreck the split.
+ * Moving to another box (or `typing: null` after leaving one) starts from the current goal.
+ */
+export function typeIntoGoal(state: GoalTyping, field: GoalField, typed: number): GoalTyping {
+  const from = state.typing?.field === field ? state.typing.from : state.goal;
+  return { goal: typedGoal(from, field, typed), typing: { field, from } };
+}
+
 export type MacroCalcInput = {
   weightKg: number;
   bodyFatPct: number | null;

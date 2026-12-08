@@ -26,9 +26,12 @@ import {
   roundCalories,
   safeRateLb,
   setMacroGrams,
-  setGoalCalories,
   setMacroPercent,
   tdee,
+  typeIntoGoal,
+  typedGoal,
+  type GoalField,
+  type GoalTyping,
   type MacroCalcInput,
 } from '../../src/nutrition/macro-calculator';
 
@@ -239,37 +242,46 @@ describe('linked editing', () => {
     expect(setMacroGrams({ calories: 1850, protein: 130, carbs: 202, fat: 58 }, 'fat', 60.6).fat).toBe(61);
   });
 
-  // The app applies each keystroke to the goal as it was when typing began (My goals, PR #289): the small numbers on
-  // the way ("2", "20", "200") must not change the split the final number gets.
+  // My goals (PR #289) runs every keystroke through typeIntoGoal: each one starts from the goal as it was when typing
+  // in that box began, so the small numbers on the way ("2", "20", "200") never change the split the final number gets.
   const baseline = { calories: 1850, protein: 130, carbs: 202, fat: 58 };
+  const typeAll = (field: GoalField, keys: number[], start: GoalTyping = { goal: baseline, typing: null }) =>
+    keys.reduce((s, n) => typeIntoGoal(s, field, n), start);
 
-  it('typing calories from one baseline keeps the split (2 → 20 → 200 → 2000)', () => {
-    let goal = baseline;
-    for (const typed of [2, 20, 200, 2000]) goal = setGoalCalories(baseline, typed);
-    expect(goal).toEqual(setGoalCalories(baseline, 2000));
+  it('typing calories 2 → 20 → 200 → 2000 gives the same goal as a direct 2000, with the split kept', () => {
+    const { goal } = typeAll('calories', [2, 20, 200, 2000]);
+    expect(goal).toEqual(typedGoal(baseline, 'calories', 2000));
     // Whole grams at the new calories: each percent within 1 of the baseline's.
     const [now, was] = [percentsFromGrams(goal), percentsFromGrams(baseline)];
     for (const k of ['protein', 'carbs', 'fat'] as const) expect(Math.abs(now[k] - was[k])).toBeLessThanOrEqual(1);
   });
 
-  it('back to the baseline calories gives the baseline grams (2000 → 20 → 200 → 1850)', () => {
-    let goal = baseline;
-    for (const typed of [2000, 20, 200, 1850]) goal = setGoalCalories(baseline, typed);
-    expect(goal).toEqual(setGoalCalories(baseline, 1850));
-    expect(goal).toEqual(baseline);
+  it('typing back to the baseline calories (2000 → 20 → 200 → 1850) gives the baseline grams', () => {
+    expect(typeAll('calories', [2000, 20, 200, 1850]).goal).toEqual(baseline);
   });
 
-  it('typing a percent from one baseline equals typing it directly (2 → 26)', () => {
-    let goal = baseline;
-    for (const typed of [2, 26]) goal = setMacroPercent(baseline, 'protein', typed);
-    expect(goal).toEqual(setMacroPercent(baseline, 'protein', 26));
+  it('typing a macro percent 2 → 26 gives the same goal as a direct 26', () => {
+    const { goal } = typeAll('protein-pct', [2, 26]);
+    expect(goal).toEqual(typedGoal(baseline, 'protein-pct', 26));
     expect(goal.calories).toBe(1850);
     expect(percentsFromGrams(goal).protein).toBe(26);
   });
 
-  it('chaining keystrokes on rounded results is what broke the split (why the baseline is needed)', () => {
+  it('typing macro grams 2 → 24 → 240 gives the same goal as a direct 240', () => {
+    expect(typeAll('carbs-g', [2, 24, 240]).goal).toEqual(typedGoal(baseline, 'carbs-g', 240));
+  });
+
+  it('a new box starts from the current goal, keeping the earlier box’s change', () => {
+    const afterCalories = typeAll('calories', [2, 20, 200, 2000]);
+    const { goal, typing } = typeAll('protein-pct', [2, 26], afterCalories);
+    expect(typing?.from).toEqual(afterCalories.goal);
+    expect(goal).toEqual(typedGoal(afterCalories.goal, 'protein-pct', 26));
+    expect(goal.calories).toBe(2000);
+  });
+
+  it('applying each keystroke to the last rounded result would break the split (why the baseline is kept)', () => {
     let goal = baseline;
-    for (const typed of [2, 20, 200, 2000]) goal = setGoalCalories(goal, typed);
+    for (const typed of [2, 20, 200, 2000]) goal = typedGoal(goal, 'calories', typed);
     expect(percentsFromGrams(goal)).not.toEqual(percentsFromGrams(baseline));
   });
 });
