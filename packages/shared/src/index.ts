@@ -327,6 +327,7 @@ export {
   measurementsLabel,
   measurementsOf,
   setColumns,
+  measurementSwapHint,
   toggleMeasurement,
   trackingTypeOf,
 } from './workouts/measurements';

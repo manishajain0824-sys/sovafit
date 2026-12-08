@@ -22,7 +22,7 @@ import type { ExerciseOptionsPatch, Measurement, WorkoutBlockDoc, WorkoutExercis
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon, type IconName } from './icons';
-import { MeasurementChips } from './measurements-menu';
+import { MeasurementChips, focusMeasurementChips } from './measurements-menu';
 import { type SetPatch } from './set-row';
 import { SetTable } from './set-table';
 import { SupersetAddSet } from './superset-add-set';
@@ -164,6 +164,7 @@ export function BlockEditor({
   const headingId = useId();
   const bodyId = useId();
   const noteId = useId();
+  const chipsId = useId();
   const [moving, setMoving] = useState(false);
   const inSuperset = member !== undefined;
   const choice = block.kind === 'choice' && !inSuperset;
@@ -193,6 +194,10 @@ export function BlockEditor({
     // After the card has unfolded.
     requestAnimationFrame(() => setTimeout(() => document.getElementById(noteId)?.focus(), 0));
   };
+  const changeMetrics = () => {
+    if (!unfolded) onToggle?.();
+    focusMeasurementChips(chipsId);
+  };
   const remove = inSuperset ? () => actions.onRemoveExercise(first.id) : actions.onRemoveBlock;
   const menuItems: MenuItem[] = [
     ...(!inSuperset ? [{ label: 'Move to top', disabled: place <= 0, onSelect: () => onMoveTo?.(siblings[0]!.index) }] : []),
@@ -207,6 +212,8 @@ export function BlockEditor({
           },
         ]
       : []),
+    // The coach's way to this exercise's measurements in this workout (Weight / Reps / Time / Distance, Rest).
+    ...(!choice ? [{ label: 'Change metrics', onSelect: changeMetrics }] : []),
     { label: 'Notes', onSelect: focusNote },
     { label: choice ? 'Delete pick-one group' : 'Delete exercise', danger: true, onSelect: remove },
   ];
@@ -320,6 +327,7 @@ export function BlockEditor({
       {!choice ? (
         // What the exercise measures: the same toggle chips on every size (rulebook §9.5).
         <MeasurementChips
+          id={chipsId}
           trackingType={first.trackingType}
           exerciseName={first.exerciseName}
           onToggle={(m) => actions.onToggleMeasurement(first.id, m)}
