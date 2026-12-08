@@ -283,7 +283,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
           </div>
           <div className={calc.pair}>
             {units === 'lb' ? (
-              <div className={calc.pair}>
+              <div className={styles.feetInches}>
                 <NumberBox name="height-ft" label="Height (ft)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={feet} onChange={setFeet} rule={FEET_RULE} show={touched.has('height-ft')} onBlur={() => touch('height-ft')} />
                 <NumberBox name="height-in" label="(in)" value={inches} onChange={setInches} rule={INCH_RULE} show={touched.has('height-in')} onBlur={() => touch('height-in')} />
               </div>
@@ -322,7 +322,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
 
           <fieldset className={calc.fieldset}>
             <legend className={calc.legend}>Goal</legend>
-            <Segmented label="Goal" options={DIRECTION_OPTIONS} value={direction} onChange={(v) => setDirection(v as GoalDirection)} />
+            <Segmented compact label="Goal" options={DIRECTION_OPTIONS} value={direction} onChange={(v) => setDirection(v as GoalDirection)} />
             {direction !== 'maintain' ? <PillSelect label="Rate" name="rate" value={String(rate)} onChange={(v) => setRate(Number(v))} options={RATE_OPTIONS} /> : null}
             <p className={calc.muted} data-ph-safe="">
               Safe: lose up to 1% of body weight a week, gain up to 0.5%. Calories stay above BMR (or 1,200 kcal women / 1,500 men).

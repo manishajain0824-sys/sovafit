@@ -109,3 +109,6 @@
   .macros thead th:last-child, .macros td:last-child, .macros tfoot td:last-child { display: none; }
 }
 .actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+
+/* Height in ft and in: two boxes side by side at every width. */
+.feetInches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2); align-items: start; }
