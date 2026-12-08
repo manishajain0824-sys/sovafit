@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { quarantinePattern } from './e2e/quarantine';
 
 const isCI = Boolean(process.env.CI);
 // Web app port. 3000 locally; the self-hosted CI runner sets E2E_WEB_PORT so it never clashes with a developer's server.
@@ -15,6 +16,9 @@ export default defineConfig({
   // can use E2E_WORKERS (set in .github/workflows/ci.yml).
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: isCI,
+  // Known-flaky tests (e2e/quarantine.ts): E2E_QUARANTINE=skip leaves them out, =only runs just them.
+  ...(process.env.E2E_QUARANTINE === 'skip' && { grepInvert: quarantinePattern }),
+  ...(process.env.E2E_QUARANTINE === 'only' && { grep: quarantinePattern }),
   retries: isCI ? 1 : 0,
   // CI writes a blob report per shard; the e2e-report job merges them into one HTML report.
   reporter: isCI ? [['list'], ['blob']] : 'list',
