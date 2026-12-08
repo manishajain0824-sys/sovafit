@@ -154,7 +154,8 @@ export function MetricDetail({
         </p>
       ) : (
         <LineChart
-          key={range}
+          resetKey={range}
+          xDomain={from !== null ? [diffDays(EPOCH, from), diffDays(EPOCH, today)] : points[0] ? [points[0].x, diffDays(EPOCH, today)] : undefined}
           title={`${def.label}, ${over}`}
           points={points}
           summary={chartSummary}

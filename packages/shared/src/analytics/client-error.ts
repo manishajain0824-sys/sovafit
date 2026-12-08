@@ -157,12 +157,19 @@ export interface ErrorClass {
  */
 export function classifyError(error: unknown): ErrorClass {
   const message = messageOf(error).slice(0, 2000);
-  const e = error && typeof error === 'object' ? (error as { code?: unknown; status?: unknown; statusCode?: unknown }) : {};
   const out: ErrorClass = { kind: 'unknown' };
-  if (typeof e.code === 'string' && CODE_PATTERN.test(e.code)) out.errorCode = e.code;
-  else if (typeof e.code === 'number' && Number.isInteger(e.code) && e.code >= 0 && e.code < 1_000_000) out.errorCode = String(e.code);
-  const status = Number(e.status ?? e.statusCode);
-  if (Number.isInteger(status) && status >= 100 && status <= 599) out.httpStatus = status;
+  // Reading code/status can throw (a getter, a Proxy, a frozen host object): the report still goes out, just without them.
+  try {
+    const e = error && typeof error === 'object' ? (error as { code?: unknown; status?: unknown; statusCode?: unknown }) : {};
+    const code = e.code;
+    if (typeof code === 'string' && CODE_PATTERN.test(code)) out.errorCode = code;
+    else if (typeof code === 'number' && Number.isInteger(code) && code >= 0 && code < 1_000_000) out.errorCode = String(code);
+    const status = Number(e.status ?? e.statusCode);
+    if (Number.isInteger(status) && status >= 100 && status <= 599) out.httpStatus = status;
+  } catch {
+    delete out.errorCode;
+    delete out.httpStatus;
+  }
   const hit = KIND_TABLE.find(([re]) => re.test(message));
   if (hit) out.kind = hit[1];
   else if (out.httpStatus === 413) out.kind = 'upload_too_large';
@@ -333,10 +340,13 @@ export function parseStack(stack: unknown, message?: unknown): ClientErrorFrame[
   if (typeof stack !== 'string') return [];
   let lines = dropMessage(stack, message).slice(0, MAX_STACK).split('\n');
   const isAt = (l: string) => l.trim().startsWith('at ');
+  // Hermes prints "... skipping 12 frames" between frames: part of the closing run, so the frames after it are not
+  // mistaken for message text and the innermost ones are kept.
+  const isSkip = (l: string) => /^\.\.\. skipping \d{1,6} frames?$/.test(l.trim());
   const v8 = lines.some(isAt);
   if (v8) {
     let last = lines.length - 1;
-    while (last >= 0 && (isAt(lines[last]!) || lines[last]!.trim() === '')) last--;
+    while (last >= 0 && (isAt(lines[last]!) || isSkip(lines[last]!) || lines[last]!.trim() === '')) last--;
     lines = lines.slice(last + 1);
   }
   lines = lines.filter((l) => l.length <= MAX_LINE);

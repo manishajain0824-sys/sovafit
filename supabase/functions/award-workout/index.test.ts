@@ -170,9 +170,17 @@ type OneStickerConfig = {
   ios_min_build?: number;
   sticker_set2_min_build?: number | null;
 };
+// The app_config row is shared by every test in this file and by other test files, so a write can meet a transient
+// error (a lock, a dropped connection) or a concurrent writer: retry a few times instead of failing the test.
 async function setOneSticker(values: OneStickerConfig) {
-  const { error } = await admin.from('app_config').update(values).eq('id', true);
-  if (error) throw error;
+  let last: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await admin.from('app_config').update(values).eq('id', true);
+    if (!error) return;
+    last = error;
+    await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+  }
+  throw last;
 }
 const setOneStickerFrom = (value: string | null) => setOneSticker({ one_sticker_from: value });
 
@@ -203,8 +211,12 @@ function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: strin
       try {
         await fn();
       } finally {
-        await setOneSticker(before);
-        await cleanup();
+        // Put the row back first and always, even if cleanup fails, so one test never leaks config into the next.
+        try {
+          await setOneSticker(before);
+        } finally {
+          await cleanup();
+        }
       }
     },
   });

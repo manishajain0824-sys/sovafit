@@ -67,6 +67,17 @@ describe('parseStack', () => {
       expect(parseStack(`Error: ${only}`, only)).toEqual([]);
     });
 
+    it('a Hermes "... skipping N frames" line is part of the closing run, so the innermost frames are kept', () => {
+      const stack = 'Error: x\n    at inner (app:///index.bundle:1:2)\n    ... skipping 12 frames\n    at outer (app:///index.bundle:3:4)';
+      expect(parseStack(stack).map((f) => f.function)).toEqual(['outer', 'inner']);
+    });
+
+    it('accepted limit: a message whose last line is a valid frame with a line number can still be read as a frame', () => {
+      const message = 'Could not save\n    at Luca (diary:1:2)';
+      const frames = parseStack(`Error: ${message}\n    at real (app:///index.bundle:5:6)`);
+      expect(frames.map((f) => f.function)).toEqual(['real', 'Luca']);
+    });
+
     it('frames without a line number are skipped ("at gym (Luca)", "(native)", "(<anonymous>)")', () => {
       expect(parseStack('Error: x\n    at gym (Luca)\n    at f (native)\n    at new Promise (<anonymous>)')).toEqual([]);
     });
@@ -380,6 +391,16 @@ describe('area reports carry no message text (allowlist only)', () => {
 });
 
 describe('classifyError kinds', () => {
+  it('an error whose code or status getter throws is still classified', () => {
+    const odd = new Proxy(new Error('Network request failed'), {
+      get(t, k): unknown {
+        if (k === 'code' || k === 'status') throw new Error('boom');
+        return Reflect.get(t, k) as unknown;
+      },
+    });
+    expect(classifyError(odd).kind).toBe('network');
+  });
+
   const kinds: [unknown, string][] = [
     [new Error('no valid "aps-environment" entitlement string found for application'), 'aps_entitlement_missing'],
     [new Error('Authorization not determined for type HKQuantityTypeIdentifierBodyMass'), 'health_not_authorized'],
