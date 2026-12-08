@@ -41,6 +41,8 @@ export function useWorkoutDraft<T>({
   const key = enabled && userId ? workoutDraftKey(userId, workoutId) : null;
   const [offer, setOffer] = useState<WorkoutDraftOffer<T> | null>(null);
   const ready = useRef(false);
+  // Set the moment a draft is offered (state would be a render late) until the coach chooses: the stored copy stays.
+  const holding = useRef(false);
   const first = useRef({ savedJson, parse });
   const base = fingerprint(savedJson);
 
@@ -62,8 +64,10 @@ export function useWorkoutDraft<T>({
     if (raw !== null) {
       const o = offerableDraft(raw, { userId, savedJson: first.current.savedJson, base, now: Date.now() });
       const parsed = o ? first.current.parse(o.doc) : null;
-      if (o && parsed) setOffer({ doc: parsed, savedAt: o.savedAt, changedSince: o.changedSince });
-      else removeWorkoutDraft(key);
+      if (o && parsed) {
+        holding.current = true;
+        setOffer({ doc: parsed, savedAt: o.savedAt, changedSince: o.changedSince });
+      } else removeWorkoutDraft(key);
     }
     ready.current = true;
     return () => {
@@ -76,7 +80,7 @@ export function useWorkoutDraft<T>({
   // While unsaved: keep the latest copy a moment after the last edit. Saved: remove it.
   const paused = offer !== null;
   useEffect(() => {
-    if (!key || !userId || !ready.current || paused) return;
+    if (!key || !userId || !ready.current || paused || holding.current) return;
     if (!dirty) {
       removeWorkoutDraft(key);
       return;
@@ -89,6 +93,7 @@ export function useWorkoutDraft<T>({
   /** Puts the offered copy back (it is then unsaved, so it is kept again). */
   const restore = useCallback(
     (put: (d: T) => void) => {
+      holding.current = false;
       if (offer) put(offer.doc);
       setOffer(null);
     },
@@ -96,6 +101,7 @@ export function useWorkoutDraft<T>({
   );
   /** Throws the offered copy away. */
   const discard = useCallback(() => {
+    holding.current = false;
     if (key) removeWorkoutDraft(key);
     setOffer(null);
   }, [key]);
