@@ -64,7 +64,7 @@ export function AppleHealthConnect({
             onToggle={() => setTypes((t) => ({ ...t, [m]: !t[m] }))}
           />
         ))}
-        <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled onToggle={() => undefined} last />
+        <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled unavailableLabel="InBody only" onToggle={() => undefined} last />
       </View>
       <Text style={text('caption')}>Read only. Nothing is written to Apple Health. Turn off any time in Settings.</Text>
       {failed ? <ErrorText code="save_failed">Could not connect Apple Health. Try again.</ErrorText> : null}

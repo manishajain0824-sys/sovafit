@@ -26,6 +26,14 @@ describe('fingerprintProblems (an update must match a live build on its channel)
     expect(fingerprintProblems('production', 'b'.repeat(40), live)).toHaveLength(1);
     expect(fingerprintProblems('production', BUILD_19, {})).toHaveLength(1);
   });
+  it('checks Android fingerprints against the android list only (each platform has its own)', () => {
+    const both = { ...live, android: { production: [{ fingerprint: OTHER }] } };
+    expect(fingerprintProblems('production', OTHER, both, 'android')).toEqual([]);
+    expect(fingerprintProblems('production', BUILD_19, both, 'android')[0]).toMatch(/No live android production build/);
+    expect(fingerprintProblems('staging', OTHER, both, 'android')).toHaveLength(1);
+    expect(fingerprintProblems('production', OTHER, both, 'ios')).toHaveLength(1);
+    expect(fingerprintProblems('production', BUILD_19, both, 'web')[0]).toMatch(/Unknown platform/);
+  });
   it('refuses a missing fingerprint or an unknown branch', () => {
     expect(fingerprintProblems('production', '', live)[0]).toMatch(/Could not compute/);
     expect(fingerprintProblems('production', 'undefined', live)).toHaveLength(1);
@@ -67,8 +75,8 @@ describe('bundleProblems (the exported JS talks only to its branch database)', (
 describe('update-guards.js command line (what publish-update.sh runs)', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'update-guards-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
-  const dist = (name: string, contents: string) => {
-    const js = path.join(dir, name, '_expo', 'static', 'js', 'ios');
+  const dist = (name: string, contents: string, platform = 'ios') => {
+    const js = path.join(dir, name, '_expo', 'static', 'js', platform);
     mkdirSync(js, { recursive: true });
     writeFileSync(path.join(js, 'entry-abc.hbc'), contents, 'latin1');
     return path.join(dir, name);
@@ -95,5 +103,13 @@ describe('update-guards.js command line (what publish-update.sh runs)', () => {
     expect(run('bundle', 'production', path.join(dir, 'missing')).out).toMatch(/No iOS bundle/);
     expect(run('fingerprint', 'production', OTHER).code).toBe(1);
     expect(run('nonsense').code).toBe(1);
+  });
+  it('reads the Android bundle and the android fingerprints with the platform argument; iOS stays the default', () => {
+    expect(run('bundle', 'staging', dist('a1', stagingBundle, 'android'), 'android').code).toBe(0);
+    expect(run('bundle', 'staging', dist('a2', stagingBundle, 'android')).out).toMatch(/No iOS bundle/);
+    expect(run('bundle', 'staging', dist('a3', stagingBundle), 'android').out).toMatch(/No Android bundle/);
+    expect(run('bundle', 'staging', dist('a4', prodBundle, 'android'), 'android').code).toBe(1);
+    // The iPhone build's fingerprint is never an Android one: an Android update needs its own listed build.
+    expect(run('fingerprint', 'production', BUILD_19, 'android').code).toBe(1);
   });
 });

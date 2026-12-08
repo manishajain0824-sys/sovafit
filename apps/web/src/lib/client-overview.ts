@@ -36,7 +36,13 @@ export type ClientOverview = {
   highlights: { stickers: number; volumeKg: number; personalBests: number; workouts: number };
   scans: OverviewScan[];
   events: OverviewEvent[];
-  profile: { email: string | null; timeZone: string | null; joinedAt: string | null };
+  profile: {
+    email: string | null;
+    timeZone: string | null;
+    joinedAt: string | null;
+    /** The client's date of birth (ISO), for their age; null when they haven't added one (or for a past client). */
+    dateOfBirth: string | null;
+  };
   goal: { goal: string; targetDate: IsoDate | null } | null;
   /** The coach's flags (pains, injuries, limitations), open and resolved, newest since first. */
   flags: ClientFlag[];
@@ -190,12 +196,14 @@ export async function loadClientOverview(
           .eq('status', 'submitted')
           .order('submitted_at', { ascending: false })
           .limit(UPDATES_SHOWN),
+        // Profile: the date of birth, for the age (birth_dates: only a client's own coaches can read it).
+        supabase.rpc('birth_dates', { p_people: [clientId] }),
       ]),
     ),
   ]);
   if (!found) return null;
   const { client, details } = found;
-  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent] = reads();
+  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent, birth] = reads();
   // A past client can't be training.
   const live = client.removedAt === null ? liveLogs : [];
   for (const [what, r] of [
@@ -301,6 +309,8 @@ export async function loadClientOverview(
       // A removed client's profile is hidden from the coach, so their zone is unknown.
       timeZone: details.timeZone,
       joinedAt: details.joinedAt,
+      // Not an error worth failing Overview for: without it the card asks for the date of birth.
+      dateOfBirth: client.removedAt === null ? (birth.data?.[0]?.date_of_birth ?? null) : null,
     },
     goal: goal.data ? { goal: goal.data.goal, targetDate: goal.data.target_date } : null,
     flags: (flags.data ?? []).map(rowToFlag),

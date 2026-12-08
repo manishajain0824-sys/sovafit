@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';

@@ -1,7 +1,8 @@
 import { useRef, useState, type RefObject } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View, type HostInstance, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native';
 import { CLAMP_LINES, MORE_LABEL, clampLines, commentTimeLabel, mentionRuns, postAge, replyCountLabel, seeMoreRepliesLabel, splitLinks, type LaidOutLine, type Thread } from '@caltracker/shared';
-import { CoachBadge } from '@/components/community/post-item';
+import { CoachBadge, ProfileTap } from '@/components/community/post-item';
+import type { CardPerson } from '@/components/community/profile-card-sheet';
 import { useReactions } from '@/components/community/reactions';
 import { commentColors, tintFor } from '@/theme/comment-colors';
 import type { FeedComment } from '@/lib/community-api';
@@ -31,6 +32,8 @@ type Common = {
   onChanged: () => void;
   onReply: (c: FeedComment) => void;
   onMenu: (c: FeedComment) => void;
+  /** Tap a photo or initials: open that member's profile card. */
+  onOpenProfile?: ((person: CardPerson) => void) | undefined;
 };
 
 /** One comment with its replies: a thread line and elbow join the replies to their comment's avatar. */
@@ -146,7 +149,12 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
   );
   return (
     <View style={styles.row}>
-      <Avatar name={c.authorName} userId={c.authorId} url={p.avatarOf(c.authorAvatarPath)} size={avatar} />
+      <ProfileTap
+        name={c.authorName}
+        onPress={p.onOpenProfile && !c.deletedAt ? () => p.onOpenProfile?.({ id: c.authorId, name: c.authorName, avatarUrl: p.avatarOf(c.authorAvatarPath) }) : undefined}
+      >
+        <Avatar name={c.authorName} userId={c.authorId} url={p.avatarOf(c.authorAvatarPath)} size={avatar} />
+      </ProfileTap>
       <View ref={highlighted || editing ? p.revealRef : undefined} collapsable={false} style={styles.col} testID={editing ? 'comment-editing' : undefined}>
         <View ref={box} collapsable={false}>
         {highlighted || editing ? (

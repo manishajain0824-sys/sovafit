@@ -1,6 +1,6 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
-import type { UnitsLike } from '@caltracker/shared';
+import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
   autoFinish,
   completedSetCount,
@@ -249,20 +249,24 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
 }
 
 /**
- * "Leg Extension: 2 of 3 sets", "Plank: skipped", for the summary's Changes from the plan. An added exercise never
- * started isn't skipped (it was never planned): it shows only as "+ Added …".
+ * Planned exercises not finished, for the summary's Changes from the plan: "Leg Extension · 2 of 3 sets" (part done)
+ * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added.
  */
-export function unfinishedLines(log: WorkoutLogDoc): string[] {
-  const out: string[] = [];
+export function unfinishedLines(log: WorkoutLogDoc): PlanChangeItem[] {
+  const out: PlanChangeItem[] = [];
   for (const b of withoutUntouchedAdded(log).blocks) {
     if (needsPick(b)) {
-      out.push(`${b.exercises.map((e) => e.exerciseName).join(' or ')}: skipped`);
+      out.push({ kind: 'skipped', name: b.exercises.map((e) => e.exerciseName).join(' or ') });
       continue;
     }
     for (const { exercise } of liveExercises(b)) {
       const done = exercise.sets.filter((x) => x.completedAt !== null).length;
       if (done === exercise.sets.length) continue;
-      out.push(done === 0 ? `${exercise.exerciseName}: skipped` : `${exercise.exerciseName}: ${done} of ${exercise.sets.length} sets`);
+      out.push(
+        done === 0
+          ? { kind: 'skipped', name: exercise.exerciseName }
+          : { kind: 'partial', name: exercise.exerciseName, detail: `${done} of ${exercise.sets.length} sets` },
+      );
     }
   }
   return out;

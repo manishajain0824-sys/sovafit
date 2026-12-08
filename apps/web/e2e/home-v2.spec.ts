@@ -83,6 +83,13 @@ test('the default layout, then reorder (keyboard) and hide in Edit Home, kept af
   // The weekly summary line is gone; its numbers live in Client overview.
   await expect(page.getByText(/^This week:/)).toHaveCount(0);
   await expect(page.locator('[data-overview-tile]')).toHaveCount(4);
+  // Tap a tile: what its number is made of, for the period.
+  await page.locator('[data-overview-tile="adherence"]').click();
+  const detail = page.getByRole('dialog', { name: 'Workout adherence' });
+  await expect(detail.getByTestId('overview-detail-adherence')).toBeVisible();
+  await expect(detail.getByText('Loading…')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(detail).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Edit Home' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Edit Home' })).toBeVisible();

@@ -88,14 +88,15 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
         </View>
       ) : null}
       <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && styles.onCard]}>
-        <Pressable accessible={false} onLongPress={editable ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
+        {/* No long press on the row: a press held in a weight or reps box opened the set menu (coach report 2026-12-08). The menu is the ••• only. */}
+        <Pressable accessible={false} onPress={swipe.open ? swipe.close : undefined}>
           <View
             testID={`set-${id}`}
             accessibilityActions={actions.length > 0 ? actions : undefined}
             onAccessibilityAction={onAction}
             style={[
               styles.row,
-              { gap: compact ? 6 : space[2], paddingVertical: compact ? 2 : space[1], paddingHorizontal: space[1], borderRadius: radius.input },
+              { gap: compact ? 6 : space[2], paddingVertical: compact ? 2 : 3, paddingHorizontal: space[1], borderRadius: radius.input },
               row.done ? styles.rowDone : styles.rowOpen,
               outlined && styles.rowNow,
               outlined && darkRefresh && styles.rowNowHairline,
@@ -262,9 +263,10 @@ export function SetsCard({
   const { logText: text, space, radius, lift } = useTheme();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
-  // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts).
+  // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts). Other
+  // screens are a touch tighter too since the coach's feedback (8 Dec: "slightly more compact", same layout).
   const compact = isCompact(width, height);
-  const gap = compact ? space[1] : space[2];
+  const gap = compact ? space[1] : 6;
   // One number size for every row of the card, so rows never differ (a long number on one set shrinks them all).
   const [cellWidth, setCellWidth] = useState(0);
   const numberSize = useRowNumberSize(
@@ -272,7 +274,7 @@ export function SetsCard({
     cellWidth,
   );
   return (
-    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3], gap }, lift()]}>
+    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3] - 2, gap }, lift()]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
       <View>
         <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>

@@ -45,6 +45,9 @@ export function SignupForm({ siteKey, country, legal }: Props) {
   const [waitNote, setWaitNote] = useState(false);
   // Controlled: React resets a form's uncontrolled fields after its action runs, and a refused sign-up must keep them.
   const [password, setPassword] = useState('');
+  // Age gate (8 Dec 2026): the "18 or older" box is required, the date of birth optional for coaches.
+  const [dob, setDob] = useState('');
+  const [adult, setAdult] = useState(false);
   const [fields, setFields] = useState({ name: '', business: '', email: '' });
   const bind = (key: 'name' | 'business' | 'email') => ({ name: key, value: fields[key], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setFields((f) => ({ ...f, [key]: e.target.value })) });
   const codeInput = useRef<HTMLInputElement>(null);
@@ -84,7 +87,8 @@ export function SignupForm({ siteKey, country, legal }: Props) {
   );
 
   return (
-    <div>
+    // sgform: placed in the sign-up grid like the Request access form (the grid places `form` children).
+    <div className={cx('sgform')}>
       <form
         className={cx('formcard')}
         aria-label="Start your 30-day free trial"
@@ -119,6 +123,16 @@ export function SignupForm({ siteKey, country, legal }: Props) {
             {...invalid('password')}
           />
         </label>
+        <label>
+          <span>
+            Date of birth <span className={cx('opt')}>(optional)</span>
+          </span>
+          <input type="date" name="dob" autoComplete="bday" min="1900-01-01" value={dob} onChange={(e) => setDob(e.target.value)} {...invalid('dob')} />
+        </label>
+        <label className={cx('tick')}>
+          <input type="checkbox" name="adult" checked={adult} onChange={(e) => setAdult(e.target.checked)} required {...invalid('adult')} />
+          <span>I’m 18 or older</span>
+        </label>
         <input type="hidden" name="timezone" defaultValue="" />
         {country ? (
           <p className={cx('where')}>
@@ -144,6 +158,8 @@ export function SignupForm({ siteKey, country, legal }: Props) {
           </p>
           <input type="hidden" name="signupId" value={started.signupId} />
           <input type="hidden" name="password" value={password} />
+          <input type="hidden" name="dob" value={dob} />
+          {adult ? <input type="hidden" name="adult" value="on" /> : null}
           <input type="hidden" name="timezone" defaultValue="" />
           <label>
             Code

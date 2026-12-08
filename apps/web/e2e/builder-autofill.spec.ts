@@ -183,8 +183,9 @@ for (const s of SIZES) {
         await expect(ask.getByText('All 3 sets are blank.')).toBeVisible();
         // The standard pop-up: a bottom sheet on a phone, centred on iPad and desktop, with the 44 px × .
         const close = ask.getByRole('button', { name: 'Close' });
+        // Measured once the pop-up's opening animation (a small scale-up) has finished.
+        await expect.poll(async () => Math.round((await close.boundingBox())!.width)).toBeGreaterThanOrEqual(44);
         const box = (await close.boundingBox())!;
-        expect(Math.round(box.width)).toBeGreaterThanOrEqual(44);
         expect(Math.round(box.height)).toBeGreaterThanOrEqual(44);
         if (s.size !== 'iphone') {
           const d = (await ask.boundingBox())!;

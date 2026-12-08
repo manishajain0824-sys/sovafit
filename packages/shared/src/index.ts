@@ -24,6 +24,14 @@ export {
   inviteAppLinks,
   isAppleTeamId,
 } from './invites/universal-links';
+export {
+  ANDROID_APP_SIGNING_SHA256,
+  ANDROID_PACKAGE,
+  ANDROID_UPLOAD_SHA256,
+  androidAssetLinks,
+  androidCertFingerprints,
+  isSha256Fingerprint,
+} from './invites/android-app-links';
 export type { InviteResultStatus } from './invites/schema';
 export {
   CLIENT_CSV_MAX_ROWS,
@@ -274,6 +282,7 @@ export {
   keepRestOff,
   reorderBlocks,
   rememberRests,
+  restOffForNewExercises,
   restoreRests,
   setExerciseRest,
   splitSuperset,
@@ -318,6 +327,7 @@ export {
   measurementsLabel,
   measurementsOf,
   setColumns,
+  measurementSwapHint,
   toggleMeasurement,
   trackingTypeOf,
 } from './workouts/measurements';
@@ -401,6 +411,8 @@ export {
   workoutPickerGroups,
 } from './logs/workout-picker';
 export type { CoachChoice, LogShape, PastLogInput, PlanChanges, PlanShape, PlannedChoiceInput, RepeatChoice } from './logs/workout-picker';
+export { describePlanChanges, planChangeChip, planChangeItems } from './logs/plan-change-list';
+export type { DescribedChange, PlanChangeDescription, PlanChangeItem, PlanChangeKind } from './logs/plan-change-list';
 export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllSets, isLoggedByCoach, loggerKind } from './logs/coach-session';
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
@@ -417,7 +429,10 @@ export {
   addLogExerciseToSuperset,
   canAddToSuperset,
   canSplitFromSuperset,
+  canSupersetWithNew,
+  setEachSide,
   splitFromSuperset,
+  supersetWithNewExercise,
   supersetWithNext,
   supersetWithNextName,
   supersetWithNextTarget,
@@ -636,7 +651,7 @@ export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, st
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
 export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
 export type { StrengthPoint } from './awards/strength-series';
-export { awardPrEvents, liftsImprovedBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
+export { awardPrEvents, liftsImprovedBetween, liftsImprovedListBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
 export type { PrEvent } from './awards/week-prs';
 export { RECENT_PR_DAYS, RECENT_PR_LIMIT, awardRecords, recentPrAmount, recentPrs } from './awards/recent-prs';
 export { awardBonusStickers, computeAward, oneStickerRule, planAward, revealCards } from './awards/award';
@@ -696,6 +711,19 @@ export {
   ProfileInput,
   characterCount,
 } from './profile/schema';
+export {
+  ADULT_AGE,
+  AdultDateOfBirth,
+  BIRTH_YEAR_MIN,
+  UNDER_18_MESSAGE,
+  ageOn,
+  birthDateFromParts,
+  birthDateParts,
+  checkBirthDate,
+  formatBirthDate,
+  isAdultOn,
+} from './profile/birth-date';
+export type { BirthDateParts, BirthDateResult } from './profile/birth-date';
 export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
@@ -1018,6 +1046,9 @@ export {
   isCustomMetricKind,
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
+  DAILY_TOTAL_KEYS,
+  formatMetricCompact,
+  isDailyTotalKey,
 } from './metrics/catalogue';
 export type {
   AnyMetricDefinition,
@@ -1037,7 +1068,7 @@ export type {
   ParsedMetricInput,
 } from './metrics/catalogue';
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
-export { clientMetricItems, clientPrefsOf, moveClientMetric, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
+export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export { coachNotificationLine, handBackRequestHref, handBackRequestLine, HAND_BACK_REQUEST, notificationWhen } from './metrics/notifications';
@@ -1181,3 +1212,27 @@ export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rock
 export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
 export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
 export type { NumberCheck } from './calculators/input';
+export {
+  DEFAULT_PROFILE_CARD,
+  PROFILE_CARD_BIO_MAX,
+  PROFILE_CARD_COLUMNS,
+  PROFILE_CARD_SHELF_MAX,
+  PROFILE_CARD_SWITCHES,
+  SHELF_FULL_MESSAGE,
+  STREAK_CAPTION,
+  bioProblem,
+  cleanBio,
+  earnedShelf,
+  isBareCard,
+  memberSinceLabel,
+  parseProfileCard,
+  settingsFromRow,
+  settingsToRow,
+  shelfPickedLabel,
+  stickersCaption,
+  stickersDiscoveredLabel,
+  cardStreakLabel,
+  toggleShelf,
+  workoutsCaption,
+} from './community/profile-card';
+export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';

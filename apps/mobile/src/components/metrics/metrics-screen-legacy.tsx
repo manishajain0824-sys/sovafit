@@ -2,7 +2,8 @@
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricKey, type MetricRange } from '@caltracker/shared';

@@ -36,7 +36,7 @@ function straights(...sets: number[]) {
 }
 
 describe('joinWithNext', () => {
-  it('joins two straight exercises into a superset; the first goes straight on where the second has a set', () => {
+  it('joins two straight exercises into a superset; the shorter is padded and the first goes straight on (#42)', () => {
     const d = straights(3, 1);
     const out = valid(joinWithNext(d, d.blocks[0]!.id, makeId));
     expect(out.blocks).toHaveLength(1);
@@ -44,8 +44,8 @@ describe('joinWithNext', () => {
     expect(out.blocks[0]!.id).toBe(d.blocks[0]!.id);
     expect(out.blocks[0]!.exercises[0]!.id).toBe(d.blocks[0]!.exercises[0]!.id);
     expect(out.blocks[0]!.exercises[1]!.id).not.toBe(d.blocks[1]!.exercises[0]!.id);
-    expect(rests(out, 0, 0)).toEqual([0, 90, 90]);
-    expect(rests(out, 0, 1)).toEqual([90]);
+    expect(rests(out, 0, 0)).toEqual([0, 0, 0]);
+    expect(rests(out, 0, 1)).toEqual([90, 90, 90]);
   });
 
   it('chains: joining a superset with the next exercise makes one superset of three', () => {
@@ -115,9 +115,11 @@ describe('splitSuperset', () => {
   });
 
   it('splits a superset of three in the middle, keeping the rest rule in the part left a superset', () => {
-    let d = straights(3, 1, 3);
+    let d = straights(1, 1, 1);
     d = joinWithNext(d, d.blocks[0]!.id, makeId);
     d = joinWithNext(d, d.blocks[0]!.id, makeId);
+    // Made uneven on purpose ("Only …"): exercises 1 and 3 get 3 sets, exercise 2 keeps 1.
+    for (const ei of [0, 2]) for (let k = 0; k < 2; k++) d = addSet(d, d.blocks[0]!.id, d.blocks[0]!.exercises[ei]!.id, makeId);
     const out = valid(splitSuperset(d, d.blocks[0]!.id, 2, makeId));
     expect(out.blocks.map((b) => b.kind)).toEqual(['superset', 'straight']);
     // Exercise 1's rounds 2 and 3 went on to exercise 3; now no later exercise has them, so they rest.
@@ -187,11 +189,12 @@ describe('Rest checkbox', () => {
   });
 
   it('keepRestOff zeroes a rest an edit gave an exercise whose Rest is off, and is a no-op otherwise', () => {
-    let d = straights(1, 2);
+    let d = straights(1, 1);
     d = joinWithNext(d, d.blocks[0]!.id, makeId);
     const first = d.blocks[0]!.exercises[0]!.id;
     const grown = addSet(d, d.blocks[0]!.id, first, makeId);
-    expect(rests(grown, 0, 0)).toEqual([0, 0]);
+    // "Only" the first: its 2nd set has no later exercise to go on to, so it rests.
+    expect(rests(grown, 0, 0)).toEqual([0, 90]);
     d = setExerciseRest(d, d.blocks[0]!.id, d.blocks[0]!.exercises[1]!.id, true);
     const split = splitSuperset(d, d.blocks[0]!.id, 1, makeId);
     expect(rests(split, 0, 0)).toEqual([90]);

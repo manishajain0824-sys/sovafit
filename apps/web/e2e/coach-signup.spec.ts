@@ -75,6 +75,9 @@ async function fillDetails(page: Page, email: string, business: string) {
   await form.getByLabel('Business name').fill(business);
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill('a-good-long-password');
+  // Age gate (8 Dec 2026): the date of birth is optional for coaches, the "18 or older" box is not.
+  await form.getByLabel('Date of birth').fill('1988-06-01');
+  await form.getByLabel('I’m 18 or older').check();
   // Cloudflare's test keys pass by themselves; wait for the token.
   await expect(form.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
   await form.getByRole('button', { name: 'Start 30-day free trial' }).click();
@@ -87,6 +90,27 @@ test('billing off: the sign-up page is today\'s Request access form', async ({ p
   await expect(page.getByRole('heading', { level: 1, name: /Request your 30.day free trial/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Request access' })).toBeVisible();
   await expect(page.getByLabel('Password')).toHaveCount(0);
+});
+
+test('billing on: someone under 18 is stopped before any code is sent, even with the box ticked', async ({ page }) => {
+  await setBilling(true);
+  try {
+    await preview(page);
+    await page.goto(`${SITE}/signup`);
+    const form = page.getByRole('form', { name: 'Start your 30-day free trial' });
+    await form.getByLabel('Your name').fill('Young Person');
+    await form.getByLabel('Business name').fill('Too Young Fit');
+    await form.getByLabel('Email').fill(`e2e-young-${randomUUID().slice(0, 8)}@t.local`);
+    await form.getByLabel('Password').fill('a-good-long-password');
+    await form.getByLabel('Date of birth').fill(`${new Date().getUTCFullYear() - 15}-04-04`);
+    await form.getByLabel('I’m 18 or older').check();
+    await expect(form.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
+    await form.getByRole('button', { name: 'Start 30-day free trial' }).click();
+    await expect(form.getByRole('status')).toHaveText('Sovafit is for adults 18 and over.', { timeout: 20_000 });
+    await expect(page.getByRole('heading', { name: 'Check your email' })).toHaveCount(0);
+  } finally {
+    await setBilling(false);
+  }
 });
 
 test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets a notice', async ({ page }) => {
@@ -129,6 +153,9 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
     await mailText(email, 'Welcome to Sovafit', since);
 
     const { data: ws } = await admin.from('workspaces').select('id').eq('name', business).single();
+    const { data: owner } = await admin.from('workspace_members').select('user_id').eq('workspace_id', ws!.id).eq('role', 'owner').single();
+    const { data: profile } = await admin.from('profiles').select('date_of_birth').eq('id', owner!.user_id).single();
+    expect(profile?.date_of_birth).toBe('1988-06-01');
     const { data: billing } = await admin.from('workspace_billing').select('status, market, trial_ends_at').eq('workspace_id', ws!.id).single();
     expect(billing).toMatchObject({ status: 'trialing', market: 'usd' });
     const days = (Date.parse(billing!.trial_ends_at!) - Date.now()) / 86_400_000;

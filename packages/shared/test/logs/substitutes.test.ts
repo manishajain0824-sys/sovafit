@@ -303,6 +303,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
           check(ops.undoSwapLogExercise(ops.swapLogExercise(log, e.id, FACE, T1), e.id, T1), 'undoSwapLogExercise');
           check(ops.removeLogExercise(log, e.id, T1), 'removeLogExercise');
           check(ops.setExerciseNote(log, e.id, 'n', T1), 'setExerciseNote');
+          check(ops.setEachSide(log, e.id, true, T1), 'setEachSide');
           for (const o of e.substituteOptions) check(chooseSubstitute(log, e.id, o.substituteId, uuid, T1), 'chooseSubstitute');
           check(chooseSubstitute(log, e.id, uuid(), uuid, T1), 'chooseSubstitute');
           check(clearSubstitute(log, e.id, uuid, T1), 'clearSubstitute');
@@ -310,6 +311,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
         check(ops.pickChoice(log, b.id, null, T1), 'pickChoice');
         check(ops.addLogExerciseToSuperset(log, ROW, b.id, uuid, T1), 'addLogExerciseToSuperset');
         check(ops.supersetWithNext(log, b.id, T1), 'supersetWithNext');
+        check(ops.supersetWithNewExercise(log, ROW, b.id, uuid, T1), 'supersetWithNewExercise');
         for (const e of b.exercises) check(ops.splitFromSuperset(log, b.id, e.id, uuid, T1), 'splitFromSuperset');
       }
       check(ops.addLogExercise(log, ROW, uuid, T1), 'addLogExercise');
@@ -324,6 +326,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
       'dropParentId',
       'canAddToSuperset',
       'canSplitFromSuperset',
+      'canSupersetWithNew',
       'supersetWithNextName',
       'supersetWithNextTarget',
       'activeSwap',

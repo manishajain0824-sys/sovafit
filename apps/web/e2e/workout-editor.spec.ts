@@ -43,8 +43,9 @@ test('tapping the exercise name swaps it; the header has icon buttons only', asy
     const button = squat.getByRole('button', { name: label, exact: true });
     await expect(button).toHaveAttribute('title', tip);
     const box = (await button.boundingBox())!;
-    expect(Math.round(box.width)).toBe(48);
-    expect(Math.round(box.height)).toBe(48);
+    // 44 px on a desktop with a mouse (the tighter desktop builder, head coach 8 Dec; UI rules: compact 44).
+    expect(Math.round(box.width)).toBe(44);
+    expect(Math.round(box.height)).toBe(44);
   }
 
   await squat.getByRole('button', { name: 'Swap exercise: Barbell Squat', exact: true }).click();

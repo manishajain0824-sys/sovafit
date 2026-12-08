@@ -19,14 +19,18 @@ export default function PrivacyPage() {
       </div>
       <LegalSection title="Who we are">
         <p>
-          Sovafit is a coaching app run by Sovafit Technologies, a sole proprietorship of Manisha Jain, New Delhi, India. For
-          anything about your data or this policy, email <SupportEmail />.
+          Sovafit is a coaching app for adults 18 and over, run by Sovafit Technologies, a sole proprietorship of Manisha
+          Jain, New Delhi, India. For anything about your data or this policy, email <SupportEmail />.
         </p>
       </LegalSection>
       <LegalSection title="What we collect">
         <p>
-          Your name and email; workouts, sets and personal bests; meals and food targets; body scans and goals; messages, photos
+          Your name, email and date of birth; workouts, sets and personal bests; meals and food targets; body scans and goals; messages, photos
           and community posts; your phone’s notification token; and how you use the app (taps and screens) to improve it.
+        </p>
+        <p>
+          We ask for your date of birth to confirm you’re 18 or over and so your coach knows your age. Only you and your coach
+          can see it, and it is never part of usage statistics.
         </p>
         <p>
           Usage statistics know you only by a random account number, never by your name or email. We don’t record screens or

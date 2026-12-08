@@ -28,6 +28,7 @@ import type { SetKind } from '@caltracker/shared';
 import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { ClockWheel } from './clock-wheel';
 import { Icon } from './icons';
 import { REST_PICKS, activeRestPick, restPickLabel, restPicksShown } from './rest-picks';
 import { SetTypeMenu } from './set-type-menu';
@@ -391,19 +392,33 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
 
       {fields.includes('duration') ? (
         <Cell col="duration">
-          <NumberInput
-            label="Duration (m:ss)"
-            {...copied}
-            inputMode="numeric"
-            placeholder="m:ss"
-            className={styles.narrow}
-            value={set.targetDurationS}
-            format={formatClock}
-            parse={parseClock}
-            onFocus={() => focusOn('duration')}
-            onBlur={blur}
-            onCommit={(n) => onChange({ targetDurationS: n })}
-          />
+          {/* Typing works as before; while the box has focus a minutes : seconds wheel drops down under it. */}
+          <span className={styles.clockWrap}>
+            <NumberInput
+              label="Duration (m:ss)"
+              {...copied}
+              inputMode="numeric"
+              placeholder="m:ss"
+              className={styles.narrow}
+              value={set.targetDurationS}
+              format={formatClock}
+              parse={parseClock}
+              resetKey={focused === 'duration' ? stepped : 0}
+              onFocus={() => focusOn('duration')}
+              onBlur={blur}
+              onCommit={(n) => onChange({ targetDurationS: n })}
+            />
+            {focused === 'duration' ? (
+              <ClockWheel
+                value={set.targetDurationS}
+                label={`${name} time`}
+                onPick={(n) => {
+                  onChange({ targetDurationS: n });
+                  setStepped((k) => k + 1);
+                }}
+              />
+            ) : null}
+          </span>
         </Cell>
       ) : null}
 
