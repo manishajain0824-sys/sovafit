@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
 import styles from './line-chart.module.css';
 
 export type ChartPoint = {
@@ -35,7 +36,11 @@ type Props = {
 };
 
 const H = 260;
-const PAD = { top: 16, right: 20, bottom: 36, left: 64 };
+const BASE_PAD = { top: 16, right: 20, bottom: 36 };
+/** The tick labels' size: the caption token is 12 px, 13 on a phone; the larger keeps the y-axis labels clear of the edge. */
+const TICK_PX = 13;
+const TIP_VALUE_PX = 15; // --ct-size-body
+const TIP_DATE_PX = 13; // --ct-size-caption on a phone
 
 /**
  * The coach site's one time-series chart, drawn as SVG with the design tokens. Point at it (mouse) or drag along it
@@ -58,9 +63,12 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
   }, []);
   const [active, setActive] = useState(points.length - 1);
   const [shownKey, setShownKey] = useState(resetKey);
+  // The value bubble over the chosen point: shown once the coach taps, points at or arrows to a point.
+  const [tip, setTip] = useState(false);
   if (shownKey !== resetKey) {
     setShownKey(resetKey);
     setActive(points.length - 1);
+    setTip(false);
   }
   const [scrubbing, setScrubbing] = useState(false);
   // Pointer moves change the readout quietly; only keyboard moves are announced (a hover would read every point).
@@ -83,6 +91,8 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
   const rawMin = Math.min(...ys);
   const rawMax = Math.max(...ys);
   const spread = rawMax - rawMin || Math.max(rawMax * 0.1, 1);
+  // Room on the left for the longest value label ("49.9 mL/kg/min" was cut off at a fixed 64).
+  const PAD = { ...BASE_PAD, left: leftPadFor([yLabel(rawMax), yLabel(rawMin)], TICK_PX, W) };
   const yMin = rawMin - spread * 0.15;
   const yMax = rawMax + spread * 0.15;
   const px = (x: number) => (xMax === xMin ? (PAD.left + W - PAD.right) / 2 : PAD.left + ((x - xMin) / (xMax - xMin)) * (W - PAD.left - PAD.right));
@@ -116,6 +126,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     if (next === null) return;
     e.preventDefault();
     setByPointer(false);
+    setTip(true);
     setActive(next);
   };
 
@@ -128,6 +139,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
       if (Math.abs(px(p.x) - x) < Math.abs(px(points[best]!.x) - x)) best = i;
     });
     setByPointer(true);
+    setTip(true);
     setActive(best);
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -139,8 +151,19 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     if (scrubbing || e.pointerType === 'mouse') pickAt(e);
   };
   const stop = () => setScrubbing(false);
+  // A mouse moving off the chart takes its bubble with it; a tap's bubble stays until the next tap.
+  const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && !scrubbing) setTip(false);
+  };
 
   const shown = points[current]!;
+  const tipText = splitPointLabel(shown.label);
+  const tipW = Math.max(textWidth(tipText.value, TIP_VALUE_PX), textWidth(tipText.date, TIP_DATE_PX)) + 20;
+  const tipBox = calloutBox({ x: px(shown.x), y: py(shown.y) }, Math.min(tipW, W - PAD.left - PAD.right), tipText.date ? 44 : 28, {
+    left: PAD.left,
+    right: W - PAD.right,
+    top: 0,
+  });
   return (
     <div className={styles.wrap} ref={box}>
       <div
@@ -154,6 +177,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
         onPointerMove={onPointerMove}
         onPointerUp={stop}
         onPointerCancel={stop}
+        onPointerLeave={onPointerLeave}
         data-testid="line-chart"
         // A grey box in session recordings: the line is the client's own numbers.
         data-ph-block=""
@@ -180,6 +204,15 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
               data-testid="chart-point"
             />
           ))}
+          {tip ? (
+            <g data-testid="chart-tip">
+              <rect x={tipBox.x} y={tipBox.y} width={tipBox.width} height={tipBox.height} rx={8} className={styles.tip} />
+              <text x={tipBox.x + tipBox.width / 2} y={tipBox.y + 19} textAnchor="middle" className={styles.tipValue}>{tipText.value}</text>
+              {tipText.date ? (
+                <text x={tipBox.x + tipBox.width / 2} y={tipBox.y + 35} textAnchor="middle" className={styles.tipDate}>{tipText.date}</text>
+              ) : null}
+            </g>
+          ) : null}
         </svg>
       </div>
       {secondary ? (
