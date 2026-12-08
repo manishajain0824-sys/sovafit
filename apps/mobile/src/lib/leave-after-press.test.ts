@@ -54,4 +54,40 @@ describe('makeLeaveAfterPress', () => {
     leave(go);
     expect(go).toHaveBeenCalledTimes(2);
   });
+
+  it('Android: cancel (hardware Back, blur, unmount) drops a navigation still waiting', () => {
+    const m = manual();
+    const go = vi.fn();
+    const leave = makeLeaveAfterPress('android', m.scheduler);
+    leave(go);
+    m.flushPress();
+    m.frame();
+    leave.cancel(); // Back popped the screen between the two frames
+    m.frame();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('Android: after a cancel, a new Done still leaves once (and only the new one runs)', () => {
+    const m = manual();
+    const first = vi.fn();
+    const second = vi.fn();
+    const leave = makeLeaveAfterPress('android', m.scheduler);
+    leave(first);
+    leave.cancel();
+    leave(second);
+    m.flushPress();
+    m.frame();
+    m.frame();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('iOS: cancel is a no-op', () => {
+    const m = manual();
+    const go = vi.fn();
+    const leave = makeLeaveAfterPress('ios', m.scheduler);
+    leave.cancel();
+    leave(go);
+    expect(go).toHaveBeenCalledTimes(1);
+  });
 });

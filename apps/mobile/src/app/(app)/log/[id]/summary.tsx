@@ -1,7 +1,7 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { canReopen, describePlanChanges, logVolumeKg, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { Sticker } from '@/components/stickers/sticker';
@@ -145,6 +145,19 @@ export default function SummaryScreen() {
       afterPress: (fn) => void setTimeout(fn, 0),
       nextFrame: (fn) => void requestAnimationFrame(fn),
     }),
+  );
+  // Left another way while Done waits (hardware Back, blur, unmount): drop Done's navigation, or it would pop twice.
+  useFocusEffect(
+    useCallback(() => {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        leave.cancel();
+        return false; // the normal Back still happens
+      });
+      return () => {
+        back.remove();
+        leave.cancel();
+      };
+    }, [leave]),
   );
   const done = useCallback(() => leave(() => (router.canGoBack() ? router.back() : router.replace('/today'))), [leave, router]);
 

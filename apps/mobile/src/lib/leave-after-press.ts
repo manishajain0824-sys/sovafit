@@ -16,17 +16,33 @@ export type LeaveScheduler = {
   nextFrame: (fn: () => void) => void;
 };
 
+/** `leave(go)`, plus `cancel()` to drop a navigation still waiting (the screen went away some other way). */
+export type LeaveAfterPress = ((go: () => void) => void) & { cancel: () => void };
+
 /**
  * Returns `leave(go)`: on Android it runs `go` after the press has settled and two frames have passed (the first
  * commits the press re-render, the second has it mounted), and only once however often it is tapped meanwhile (a
  * second `router.back()` would pop the screen under this one too). Elsewhere `go` runs at once, every time.
+ * `cancel()` drops a `go` still waiting: the screen calls it when it is left another way first (hardware Back,
+ * blur, unmount), so that Back and Done never pop twice. A cancelled leave can be started again.
  */
-export function makeLeaveAfterPress(platform: string, scheduler: LeaveScheduler): (go: () => void) => void {
-  if (platform !== 'android') return (go) => go();
-  let leaving = false;
-  return (go) => {
-    if (leaving) return;
-    leaving = true;
-    scheduler.afterPress(() => scheduler.nextFrame(() => scheduler.nextFrame(go)));
+export function makeLeaveAfterPress(platform: string, scheduler: LeaveScheduler): LeaveAfterPress {
+  if (platform !== 'android') return Object.assign((go: () => void) => go(), { cancel: () => undefined });
+  let pending: number | null = null;
+  let next = 0;
+  const leave = (go: () => void) => {
+    if (pending !== null) return;
+    const ticket = ++next;
+    pending = ticket;
+    const run = () => {
+      if (pending !== ticket) return; // cancelled meanwhile
+      go();
+    };
+    scheduler.afterPress(() => scheduler.nextFrame(() => scheduler.nextFrame(run)));
   };
+  return Object.assign(leave, {
+    cancel: () => {
+      pending = null;
+    },
+  });
 }
