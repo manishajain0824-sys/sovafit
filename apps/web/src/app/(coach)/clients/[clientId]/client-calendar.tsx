@@ -30,6 +30,7 @@ import { AssignDialog, type ExistingWorkout } from './assign-dialog';
 import { AssignmentsPanel } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { CalendarBar, LastNextCards } from './last-next-cards';
+import { workoutLink } from '@/lib/workout-link';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 import Link from 'next/link';
@@ -685,8 +686,7 @@ export function ClientCalendar({
             last={last}
             next={next}
             today={today}
-            // Where the calendar card goes: a done workout's log, any other workout's editor.
-            hrefOf={(w) => (w.logId ? logHref(w.logId) : `/clients/${client.id}/workouts/${w.id}`)}
+            clientId={client.id}
             // The calendar card's ⋯ options, on the cards too (Log session, Edit, Move, Copy, Save to Library, Delete).
             menuOf={cardMenu}
             className={phoneOpen ? pageStyles.phoneHidden : undefined}
@@ -716,8 +716,9 @@ export function ClientCalendar({
         ) : (
           <MonthCalendar
             {...grid}
-            // Clicking a card: a done workout opens its log; any other opens it for editing, on a past day too.
-            itemHref={(item) => (item.logId ? logHref(item.logId) : `/clients/${client.id}/workouts/${item.id}`)}
+            // Clicking a card: a done workout opens its log; one in progress its live log (#43); any other opens it for
+            // editing, on a past day too.
+            itemHref={(item) => workoutLink(client.id, item).href}
             editableFrom={today}
             onDropItem={move}
             onAddToDay={(date) => setPicker({ date })}

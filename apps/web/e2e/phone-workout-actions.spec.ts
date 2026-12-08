@@ -154,7 +154,7 @@ test('a client workout page: Done goes back to Training; a change shows Save at 
   test.slow();
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}/training`);
-  await cards(page).getByRole('link', { name: `Open ${s.nextName}` }).click();
+  await cards(page).getByRole('link', { name: `View ${s.nextName}` }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}/workouts/${s.nextId}`));
   const bar = page.getByRole('group', { name: 'Workout actions' });
   const done = bar.getByRole('button', { name: 'Done', exact: true });

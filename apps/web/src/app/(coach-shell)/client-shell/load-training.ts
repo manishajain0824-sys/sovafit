@@ -45,13 +45,13 @@ const CALENDAR_SELECT =
   'done_logs:workout_logs(id, name, started_at, finished_at, logged_by, ' +
   'log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
   'exercises!log_exercises_exercise_id_fkey(name), log_sets(completed_at)))), ' +
-  'started_logs:workout_logs(id), live_logs:workout_logs(id)';
+  'started_logs:workout_logs(id), live_logs:workout_logs(id, logged_by)';
 type CalendarRow = WorkoutTreeRow & {
   customised_at: string | null;
   program_assignments: { program_name: string; programs: { live_sync: boolean } | null } | null;
   done_logs: ({ id: string; name: string; started_at: string; finished_at: string | null; logged_by: string | null } & PlanChangeLogRow)[];
   started_logs: { id: string }[];
-  live_logs: { id: string }[];
+  live_logs: { id: string; logged_by: string | null }[];
 };
 
 /** What the address and the remembered view say about the days on screen (the server page's own reading). */
@@ -248,7 +248,8 @@ export async function loadTraining(
           ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at), loggedExercises: loggedExerciseCount(log) } : {}),
           loggedByCoach: log ? isLoggedByCoach({ loggedBy: log.logged_by, clientId }) : false,
           ...(changes ? { changes } : {}),
-          ...(!log && w.live_logs.length > 0 ? { inProgress: true } : {}),
+          // In progress: Open goes to that live log (the client's, or the coach's own session), not a new one (#43).
+          ...(!log && w.live_logs[0] ? { inProgress: true, liveLog: { id: w.live_logs[0].id, mine: w.live_logs[0].logged_by === userId } } : {}),
           preview: workoutPreview(doc, units),
           ...(w.program_assignments
             ? {
