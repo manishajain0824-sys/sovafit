@@ -69,7 +69,12 @@ describe('clientToday', () => {
         workout('e', '2026-11-17', [], 'Later'),
       ]),
     );
-    expect(t).toEqual({ kind: 'nothing', last: { name: 'Hypertrophy day 12', on: '2026-11-12' }, next: { name: 'Hypertrophy day 14', on: '2026-11-15' } });
+    // Each line opens its workout (#4): the last one's log, the next one's page (view, edit; swap from its ⋯ on Training).
+    expect(t).toEqual({
+      kind: 'nothing',
+      last: { name: 'Hypertrophy day 12', on: '2026-11-12', href: '/clients/c1/logs/d1' },
+      next: { name: 'Hypertrophy day 14', on: '2026-11-15', href: '/clients/c1/workouts/d' },
+    });
   });
 
   it('says nothing today with no last or next when the calendar is empty', () => {

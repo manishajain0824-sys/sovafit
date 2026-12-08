@@ -1,5 +1,5 @@
 # Changing the sets while logging ("E2E Log", 3 sets of Barbell Squat 132 lb × 8), logger-changes board: Delete set
-# from a row's long press, its swipe and its ···, each without "Are you sure?" and with an Undo toast that
+# from a row's ··· and its swipe (no long press since coach report 2026-12-08), each without "Are you sure?" and with an Undo toast that
 # puts the set back; the last set can't go (its Delete set is off, saying why); "↓ Drop set" beside "+ Add set" (off
 # until a set is ticked, then a drop after the last ticked set at 75%, rounded down to 5 lb).
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
@@ -31,9 +31,9 @@ env:
     text: 'Drop set goes after set 3, your last set.'
 - takeScreenshot: lc-1-nothing-ticked
 
-# ---- Long press → Delete set: gone at once, Undo puts it back ----
-- longPressOn:
-    id: tag-0-0-1
+# ---- ··· → Delete set: gone at once, Undo puts it back ----
+- tapOn:
+    id: set-more-0-0-1
 - extendedWaitUntil:
     visible:
       id: menu-delete-set
@@ -99,8 +99,8 @@ env:
 - assertVisible: 'Set 2 deleted · 132 lb × 8'
 
 # ---- The last set can't go: Delete set is off and says why ----
-- longPressOn:
-    id: tag-0-0-0
+- tapOn:
+    id: set-more-0-0-0
 - extendedWaitUntil:
     visible:
       id: menu-delete-set

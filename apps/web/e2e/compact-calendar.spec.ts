@@ -82,9 +82,9 @@ test.describe('phone', () => {
     await expect(lastCard).toContainText(`Pull ${tag}`);
     await expect(lastCard).toContainText('✓ Done');
     await expect(cards(page).getByRole('link', { name: `View Pull ${tag}` })).toHaveAttribute('href', `/clients/${client.id}/logs/${last.logId}`);
-    const open = cards(page).getByRole('link', { name: `Open Push ${tag}` });
+    const open = cards(page).getByRole('link', { name: `View Push ${tag}` });
     await expect(open).toHaveAttribute('href', `/clients/${client.id}/workouts/${nextId}`);
-    // Open is the one copper button; + Add workout is an outline beside it.
+    // View is the one copper button on a later day (no Log yet, #45); + Add workout is an outline beside it.
     const copper = await background(open);
     expect(await background(addWorkout(page))).not.toBe(copper);
     for (const target of [bar(page), open, cards(page).getByRole('link', { name: `View Pull ${tag}` })]) {
@@ -141,7 +141,7 @@ test.describe('phone', () => {
     const nextId = await plan(client.id, addDays(today, 1), `Arms ${tag}`);
     await page.goto(`/clients/${client.id}/training`);
     await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
-    await cards(page).getByRole('link', { name: `Open Arms ${tag}` }).click();
+    await cards(page).getByRole('link', { name: `View Arms ${tag}` }).click();
     await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/workouts/${nextId}$`));
     await page.getByRole('link', { name: /'s calendar$/ }).click();
     // (A link to ?from=<its day>, or a step back in history: either way the phone stays as the coach left it.)
@@ -208,14 +208,14 @@ test.describe('phone', () => {
     await plan(planned.id, addDays(today, 2), `Plan ${tag}`);
     await page.goto(`/clients/${planned.id}/training`);
     await expect(cards(page)).toContainText('None yet');
-    await expect(cards(page).getByRole('link', { name: `Open Plan ${tag}` })).toBeVisible();
+    await expect(cards(page).getByRole('link', { name: `View Plan ${tag}` })).toBeVisible();
 
     // Only history: nothing planned, and + Add workout is the copper button.
     const history = await newClient('Hana');
     await done(history.id, addDays(today, -3), `Old ${tag}`);
     await page.goto(`/clients/${history.id}/training`);
     await expect(cards(page)).toContainText('Nothing planned');
-    await expect(cards(page).getByRole('link', { name: /^Open / })).toHaveCount(0);
+    await expect(cards(page).getByRole('link', { name: /^Log / })).toHaveCount(0);
     const assign = page.getByRole('button', { name: 'Assign program', exact: true });
     expect(await background(addWorkout(page))).not.toBe(await background(assign));
 
@@ -244,8 +244,8 @@ test.describe('iPad', () => {
     await expect(cards(page)).toBeVisible();
     await expect(viewSwitch(page)).toBeVisible();
     expect((await cards(page).boundingBox())!.y).toBeLessThan((await viewSwitch(page).boundingBox())!.y);
-    // Open is the copper button; + Add workout is an outline.
-    const open = cards(page).getByRole('link', { name: `Open Chest ${tag}` });
+    // View is the copper button on a later day (no Log yet); + Add workout is an outline.
+    const open = cards(page).getByRole('link', { name: `View Chest ${tag}` });
     expect(await background(addWorkout(page))).not.toBe(await background(open));
   });
 });

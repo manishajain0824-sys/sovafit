@@ -19,7 +19,7 @@ describe('loadClientOverview', () => {
       metric_entries: [],
     });
     const data = await loadClientOverview(db, 'ws', ID, later({ client, details }), '2026-11-11');
-    expect(data?.profile).toEqual({ email: null, timeZone: 'Europe/Madrid', joinedAt: '2026-11-01T00:00:00Z' });
+    expect(data?.profile).toEqual({ email: null, timeZone: 'Europe/Madrid', joinedAt: '2026-11-01T00:00:00Z', dateOfBirth: null });
     // Today's programs come from the same workouts read (± a day only); the sticker count from the recent-stickers read.
     expect(data?.todayPrograms).toEqual({ 'w-today': 'Strength' });
     expect(data?.highlights.stickers).toBe(1);

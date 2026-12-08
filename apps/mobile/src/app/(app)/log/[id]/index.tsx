@@ -46,7 +46,9 @@ import {
   composeFinishNotes,
   readFinishNotes,
   removeLogExercise,
+  setEachSide,
   splitFromSuperset,
+  supersetWithNewExercise,
   supersetWithNext,
   removeLogSets,
   resolveSetValues,
@@ -160,7 +162,11 @@ import { Divider } from '@/components/ui/divider';
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
 /** + Exercise: after a page (`afterBlockId`), or into a superset (`intoBlockId`); or Swap. */
-type Picker = { mode: 'add'; afterBlockId: string | null } | { mode: 'into'; intoBlockId: string } | { mode: 'swap'; ex: LogExerciseDoc };
+type Picker =
+  | { mode: 'add'; afterBlockId: string | null }
+  | { mode: 'into'; intoBlockId: string }
+  | { mode: 'pair'; blockId: string }
+  | { mode: 'swap'; ex: LogExerciseDoc };
 type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
@@ -370,7 +376,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [infoFor, setInfoFor] = useState<{ name: string; exerciseId: string } | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
   /**
-   * A set's menu (its ··· or a long press: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
+   * A set's menu (its ···: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
    * superset's "Drop set for which exercise?".
    */
   const [setMenu, setSetMenu] = useState<{ title: string; subtitle?: string; items: MenuItem[] } | null>(null);
@@ -582,7 +588,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   );
 
   /**
-   * Delete set (swipe, ··· or long press, VoiceOver's action, the ⋯ menu): no "Are you sure?" any more; the set (with
+   * Delete set (swipe, ···, VoiceOver's action, the ⋯ menu): no "Are you sure?" any more; the set (with
    * its drops) goes at once and "Set 2 deleted · 140 lb × 6 · Undo" puts it back in its place, numbers and tick
    * included (logger-changes board). A newer delete replaces the toast.
    */
@@ -683,6 +689,18 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
               ? { title: m.title, testID: 'menu-row-add-drop', onPress: () => addDropNow(exId, row.setId) }
               : { title: m.title, testID: 'menu-delete-set', destructive: true, disabled: m.disabled, detail: m.reason, onPress: () => deleteNow(exId, row.setId) },
           );
+          // "Per side" (coach, 8 Dec): marks the whole exercise Each side, like the coach's option; it says On or Off.
+          // Logger v2 only (the classic screen keeps its menu); cardio has no sides.
+          const doc = docOf(exId);
+          if (v2Ref.current && doc && doc.trackingType !== 'cardio') {
+            const on = doc.eachSide === true;
+            items.splice(items.length - 1, 0, {
+              title: 'Per side',
+              testID: 'menu-per-side',
+              detail: on ? 'On' : 'Off',
+              onPress: () => void op((l) => setEachSide(l, exId, !on, nowIso())),
+            });
+          }
           if (items.length > 0) setSetMenu({ title: name ? `${row.name} · ${name}` : row.name, items });
         },
         onTag: (row) => {
@@ -1076,6 +1094,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     setInfo({ title: 'Can’t add another exercise', lines: [ADD_EXERCISE_LIMIT], testID: 'add-limit-info' });
   };
 
+  /** Logger v2 •••: the exercise picker straight away (a superset's "Add … after" / "to Superset A", "Superset with a new exercise"). */
+  const openPicker = (p: Picker) => {
+    Keyboard.dismiss();
+    setPicker(p);
+  };
   /** Logger v2 ••• "Superset with next": this exercise and the next block become one superset; the page stays (same block id). */
   const supersetWithNextNow = (blockId: string) => {
     Keyboard.dismiss();
@@ -1100,6 +1123,11 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       // The swapped exercise's deleted set belongs to the old one: its Undo goes.
       setDeleted(null);
       void op((l) => swapLogExercise(l, p.ex.id, choice, nowIso()));
+      return;
+    }
+    if (p?.mode === 'pair') {
+      // "Superset with a new exercise": the page stays (same block id), now a superset with the new exercise second.
+      void op((l) => supersetWithNewExercise(l, choice, p.blockId, randomUUID, nowIso()));
       return;
     }
     if (p?.mode === 'into') {
@@ -1210,7 +1238,15 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const sheets = (
     <WindowInsets>
       <ExercisePicker
-        title={picker?.mode === 'swap' ? `Swap ${picker.ex.exerciseName}` : picker?.mode === 'into' ? 'Add to this superset' : 'Add an exercise'}
+        title={
+          picker?.mode === 'swap'
+            ? `Swap ${picker.ex.exerciseName}`
+            : picker?.mode === 'into'
+              ? 'Add to this superset'
+              : picker?.mode === 'pair'
+                ? 'Superset with a new exercise'
+                : 'Add an exercise'
+        }
         subtitle={
           picker?.mode === 'add'
             ? (addExerciseLine(log, picker.afterBlockId) ?? undefined)
@@ -1452,6 +1488,9 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
             onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
+            onSupersetWithNew={can.addExercise ? (blockId) => openPicker({ mode: 'pair', blockId }) : null}
+            onAddAfter={can.addExercise ? (blockId) => openPicker({ mode: 'add', afterBlockId: blockId }) : null}
+            onAddInto={can.addExercise ? (blockId) => openPicker({ mode: 'into', intoBlockId: blockId }) : null}
             onSplitFromSuperset={can.addExercise ? splitFromSupersetNow : null}
             onRemoveExercise={can.more ? removeFromMenu : null}
             showInfo={setInfo}

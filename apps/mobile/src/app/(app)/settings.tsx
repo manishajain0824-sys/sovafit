@@ -2,13 +2,14 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import type { DistanceUnit, Units } from '@caltracker/shared';
+import { formatBirthDate, type DistanceUnit, type Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
+import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useAppleHealth } from '@/lib/apple-health-sync';
 import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
@@ -55,6 +56,7 @@ export default function SettingsScreen() {
   const { prefs, permission, requestPermission } = usePush();
   const paused = notificationsPaused(permission);
   const health = useAppleHealth();
+  const dob = useMyBirthDate(userId);
 
   // Sign out forgets everything this phone saved, unsent items too: askToSignOut says so first.
   const confirmSignOut = () => void askToSignOut();
@@ -95,18 +97,23 @@ export default function SettingsScreen() {
 
       {/* Dark mode draws only on iOS so far (theme/dynamic-color.ts returns the light colour elsewhere), so Android
           doesn't offer a choice that would do nothing (the Android emulator check, 1 Dec 2026). */}
-      {Platform.OS === 'ios' ? (
-        <View>
-          <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
-            Appearance
-          </Text>
-          <AppearanceList />
-        </View>
-      ) : null}
+      <View>
+        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+          Appearance
+        </Text>
+        <AppearanceList />
+      </View>
 
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
         <SettingsRow testID="settings-distance-unit" label="Distance" accessory={<DistanceUnitSwitch />} />
+        <SettingsRow testID="settings-profile-card" label="Edit my profile card" onPress={() => router.push('/community/profile-card')} />
+        <SettingsRow
+          testID="settings-dob"
+          label="Date of birth"
+          value={dob === undefined ? null : dob ? formatBirthDate(dob) : 'Add'}
+          onPress={() => router.push('/date-of-birth')}
+        />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
@@ -178,7 +185,8 @@ export default function SettingsScreen() {
 
 /**
  * "Lock-screen card" (approved Live Activity boards): a workout in progress shows on the lock screen and in the
- * Dynamic Island, with ✓ to log the set. On by default; off ends the card at once.
+ * Dynamic Island, with ✓ to log the set; on Android, an ongoing notification with "✓ Log set". On by default; off
+ * ends the card at once.
  */
 function LockCardSwitch() {
   const { space } = useTheme();
@@ -197,14 +205,22 @@ function LockCardSwitch() {
     <View style={{ paddingHorizontal: space[3] }}>
       <SwitchRow
         testID="settings-lock-card"
-        label="Lock-screen card"
-        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings'}
+        label={Platform.OS === 'android' ? 'Workout notification' : 'Lock-screen card'}
+        note={lockCardNote(allowed)}
         on={on}
         onToggle={() => void set(!on)}
         last
       />
     </View>
   );
+}
+
+/** The switch's note; Android's card is an ongoing notification, which needs notifications allowed. */
+function lockCardNote(allowed: boolean): string {
+  if (Platform.OS === 'android') {
+    return allowed ? 'Your current set, with Log set, on the lock screen during a workout' : 'Notifications are off for Sovafit in Android Settings';
+  }
+  return allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings';
 }
 
 /** "New logger (preview)": off by default; on draws logger v2 on this phone (development or staging build only). */

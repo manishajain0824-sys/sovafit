@@ -93,10 +93,20 @@ export async function checkSignupCode(id: string, codeHash: string): Promise<Che
   }
 }
 
-export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'unavailable' };
+export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'under_18' | 'unavailable' };
 
-/** The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. */
-export async function createCoachAccount(a: { email: string; password: string; firstName: string; lastName: string }): Promise<CreateAccountResult> {
+/**
+ * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
+ * optional date of birth goes on the profile (never in user_metadata, which every session token carries); the database
+ * refuses under 18, and then the account is removed again.
+ */
+export async function createCoachAccount(a: {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string | null;
+}): Promise<CreateAccountResult> {
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
   try {
@@ -111,6 +121,14 @@ export async function createCoachAccount(a: { email: string; password: string; f
       if (error?.code === 'weak_password') return { ok: false, reason: 'weak_password' };
       logFailure('create account', error);
       return { ok: false, reason: 'unavailable' };
+    }
+    if (a.dateOfBirth) {
+      const { error: dobError } = await db.from('profiles').update({ date_of_birth: a.dateOfBirth }).eq('id', data.user.id);
+      if (dobError) {
+        logFailure('date of birth', dobError);
+        await deleteAccount(data.user.id);
+        return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : 'unavailable' };
+      }
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {

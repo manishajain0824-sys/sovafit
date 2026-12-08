@@ -4,7 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { BellIcon, PhotoIcon } from '@/components/community/icons';
-import { PostItem, type PostContext } from '@/components/community/post-item';
+import { PostItem, ProfileTap, type PostContext } from '@/components/community/post-item';
+import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
@@ -38,6 +39,7 @@ export default function CommunityScreen() {
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [profile, setProfile] = useState<{ name: string; avatarPath: string | null } | null>(null);
   const [coachNames, setCoachNames] = useState<Record<string, string>>({});
+  const [cardFor, setCardFor] = useState<CardPerson | null>(null);
 
   // My photo is an extra (the feed shows without it), fetched on arrival and pull to refresh only, not on every live
   // change. The header shows no member count, so it isn't fetched.
@@ -137,6 +139,7 @@ export default function CommunityScreen() {
         onChanged: () => void load(),
         onBlocked: (id) => setBlocked(new Set([...blocked, id])),
         onReported: hideReported,
+        onOpenProfile: setCardFor,
       }
     : null;
 
@@ -218,7 +221,12 @@ export default function CommunityScreen() {
       {community && ctx ? (
         <View style={{ gap: space[3.5] }}>
           <View style={[styles.row, styles.shareBox, lift(), { borderRadius: radius.card, gap: space[2.5], paddingHorizontal: space[3], paddingVertical: space[2.5] }]}>
-            <CoachAvatar name={profile?.name ?? 'You'} url={media.avatarOf(profile?.avatarPath ?? null)} size={40} ring={2} self />
+            <ProfileTap
+              name={profile?.name ?? 'You'}
+              onPress={me ? () => setCardFor({ id: me, name: profile?.name ?? 'You', avatarUrl: media.avatarOf(profile?.avatarPath ?? null) }) : undefined}
+            >
+              <CoachAvatar name={profile?.name ?? 'You'} url={media.avatarOf(profile?.avatarPath ?? null)} size={40} ring={2} self />
+            </ProfileTap>
             <Pressable
               testID="community-new-post"
               accessibilityRole="button"
@@ -284,6 +292,7 @@ export default function CommunityScreen() {
               onOpenComments={() => router.push({ pathname: '/community/[id]', params: { id: p.id } })}
             />
           ))}
+          <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} />
         </View>
       ) : null}
     </Screen>

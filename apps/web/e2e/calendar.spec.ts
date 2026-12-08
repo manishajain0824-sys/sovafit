@@ -4,6 +4,15 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
 import { seedLibraryWorkout, seedProgram } from './assign-helpers';
 
+/** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
+async function openSeeProgram(page: Page): Promise<Locator | null> {
+  const button = page.getByRole('button', { name: 'See program', exact: true });
+  await expect(button.or(page.getByRole('link', { name: /^See program: / }))).toBeVisible();
+  if ((await button.count()) === 0) return null;
+  await button.click();
+  return page.getByRole('list', { name: 'Programs on the calendar' });
+}
+
 /** The server-action call that checks a library workout or program for blank exercises before assigning it (WB2). */
 const isAssignCheck = (body: string | null) => /^\[\{"kind":"(workout|program)","id":/.test(body ?? '');
 
@@ -142,10 +151,11 @@ test('assign a program from next Monday; a double click still copies it once', a
   await dialog.getByRole('button', { name: 'Assign', exact: true }).dblclick();
   await expect(dialog).toBeHidden();
 
-  // Assigned programs is one line ("N programs on the calendar"); a tap shows each with its dates.
-  const programs = page.getByRole('region', { name: 'Assigned programs' });
-  await programs.getByRole('button', { name: / on the calendar/ }).click();
-  await expect(programs.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
+  // See program sits beside Assign program (#41): straight to the program with one, a picker with each and its dates
+  // with more.
+  const picker = await openSeeProgram(page);
+  if (picker) await expect(picker.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
+  else await expect(page.getByRole('link', { name: `See program: ${program}` })).toHaveAttribute('href', /\/programs\//);
 
   await page.goto(calendarUrl(monthOf(monday), me));
   await expect(item(page, monday, workout)).toHaveCount(1);
@@ -390,9 +400,8 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   if (seeded.error) throw seeded.error;
   await page.reload();
 
-  // Remove from calendar is in the program's ⋯, under the folded "Assigned programs" line.
-  const panel = page.getByRole('region', { name: 'Assigned programs' });
-  await panel.getByRole('button', { name: /on the calendar/ }).click();
+  // Remove from calendar is in the program's ⋯: beside See program (one program) or in its picker (more).
+  const panel = (await openSeeProgram(page)) ?? page.locator('main');
   await panel.getByRole('button', { name: `Options for ${program}`, exact: true }).click();
   await panel.getByRole('menuitem', { name: 'Remove from calendar' }).click();
   const confirm = page.getByRole('dialog', { name: `Remove ${program} from the calendar?` });

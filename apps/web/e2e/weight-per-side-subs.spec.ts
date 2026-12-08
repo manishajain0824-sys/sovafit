@@ -88,7 +88,7 @@ for (const s of SIZES) {
       await set1.getByLabel('Reps').fill('12');
       await set1.getByLabel('Weight (kg each)').fill('14');
       for (let i = 0; i < 2; i++) await scope.getByRole('button', { name: `Add a set to ${ex.name}` }).click();
-      if (s.size === 'iphone') await scope.getByText('Tempo, each side, note').click();
+      // Tempo, each side and the note are always open on the iPhone too (head coach, 8 Dec): nothing to unfold.
       // Only Each side is left; the weight column says "each".
       await expect(scope.getByRole('checkbox', { name: `Weight per side for ${ex.name}` })).toHaveCount(0);
       await expect(scope.getByText('reps per leg / arm')).toBeVisible();

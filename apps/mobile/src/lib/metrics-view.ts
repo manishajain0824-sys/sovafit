@@ -7,9 +7,12 @@ import {
   diffDays,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  formatMetricCompact,
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
+  groupThousands,
+  isDailyTotalKey,
   metricDailyEntries,
   metricDefinition,
   metricRangeWindow,
@@ -58,10 +61,10 @@ export function clientCanDelete(entry: MetricEntry<string>): boolean {
   return canDeleteMetricEntry(entry, 'client') || clientEditKind(entry) === 'weighin';
 }
 
-/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"; "42", "reps"). */
+/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"; "12,597", "steps"). */
 export function metricParts(metric: MetricRef, stored: number, units: Units): { value: string; unit: string } {
   const def = metricDefinition(metric);
-  return { value: metricToDisplay(def, stored, units).toFixed(def.decimals), unit: metricUnit(def, units) };
+  return { value: groupThousands(metricToDisplay(def, stored, units).toFixed(def.decimals)), unit: metricUnit(def, units) };
 }
 
 /** The expanded custom tile's line about who made the metric. */
@@ -80,8 +83,10 @@ export interface MetricRow {
   unit: string;
   /** "12 Nov · InBody scan", or "Not logged yet". */
   meta: string;
-  /** "−1.5 kg" over the range, or null. */
+  /** "−1.5 kg" over the range, or null. A daily total (steps, sleep) runs to the last complete day, not today's. */
   change: string | null;
+  /** The latest value is today's running total of a daily-total metric: the meta says "Today so far". */
+  partialToday: boolean;
   /** The trend line's points in the range, oldest first (stored units). */
   points: SeriesPoint[];
   latest: MetricEntry<MetricTileKey> | null;
@@ -128,8 +133,11 @@ export function metricRowsOf(
       chip: metricScopeChip(def, 'client', ''),
       owner: def.custom ? (def.createdBy === 'client' ? 'you' : 'coach') : null,
       ...parts,
-      meta: latest ? `${dayLabel(latest.measuredOn, today)} · ${metricSourceLabel(latest, coachFirstName)}` : 'Not logged yet',
+      meta: latest
+        ? `${summary.partialToday ? 'Today so far' : dayLabel(latest.measuredOn, today)} · ${metricSourceLabel(latest, coachFirstName)}`
+        : 'Not logged yet',
       change: summary.change === null ? null : formatMetricDelta(def, summary.change, units),
+      partialToday: summary.partialToday,
       points: summary.points,
       latest,
     };
@@ -174,6 +182,11 @@ export function metricHistory<K extends string>(entries: readonly MetricEntry<K>
         ? a.measuredOn < b.measuredOn ? 1 : -1
         : (b.measuredAt ?? b.createdAt).localeCompare(a.measuredAt ?? a.createdAt),
     );
+}
+
+/** Apple Health only (steps, sleep ...): nothing can be typed in, so the row offers no "+ Log" and lists every entry. */
+export function metricLoggable(def: Pick<AnyMetricDefinition, 'sources'>): boolean {
+  return def.sources.includes('manual');
 }
 
 /** A row's entries other than the latest one (which the row itself shows), newest first. */
@@ -275,10 +288,11 @@ const EPOCH = '2000-01-01';
 export function metricChart(row: Pick<MetricRow, 'def' | 'label' | 'points'>, range: MetricRange, units: Units, today: IsoDate) {
   if (row.points.length < 2) return null;
   // Oldest first, whatever order the row keeps, so the chart starts on the newest value.
+  const partial = isDailyTotalKey(row.def.key);
   const points = [...row.points].sort((a, b) => a.date.localeCompare(b.date)).map<ChartPoint>((p) => ({
     x: diffDays(EPOCH, p.date),
     y: p.value,
-    label: `${formatShortDate(p.date, today)}: ${formatMetricValue(row.def, p.value, units)}`,
+    label: `${formatShortDate(p.date, today)}${partial && p.date === today ? ' (so far)' : ''}: ${formatMetricValue(row.def, p.value, units)}`,
   }));
   const window = metricRangeWindow(range, today);
   const xDomain: [number, number] = window ? [diffDays(EPOCH, window.from), diffDays(EPOCH, window.to)] : [points[0].x, diffDays(EPOCH, today)];
@@ -287,6 +301,10 @@ export function metricChart(row: Pick<MetricRow, 'def' | 'label' | 'points'>, ra
     xDomain,
     summary: `${row.label} over time: ${points.length} values`,
     yLabel: (y: number) => formatMetricValue(row.def, y, units),
+    /** The y-axis: short ("12.6k steps"), so it fits beside the plot. */
+    yTick: (y: number) => formatMetricCompact(row.def, y, units),
+    /** Steps: one bar per day (a daily total reads as bars, like Apple Health); the rest a line. */
+    variant: row.def.key === 'steps_count' ? ('bars' as const) : ('line' as const),
     xLabel: (x: number) => formatShortDate(addDays(EPOCH, x), today),
   };
 }

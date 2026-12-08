@@ -47,7 +47,7 @@ describe('planChanges', () => {
   it('finds nothing when the plan was done as written', () => {
     const p = plan();
     const c = planChanges(p, doAll(startLogFromWorkout(p, uuid, AT)));
-    expect(c).toEqual({ swaps: [], added: 0, removed: 0 });
+    expect(c).toEqual({ swaps: [], added: 0, removed: 0, addedNames: [], removedNames: [] });
     expect(isChanged(c)).toBe(false);
   });
 
@@ -65,7 +65,7 @@ describe('planChanges', () => {
     log = swapLogExercise(log, exAt(log, 0, 0).id, { id: uuid(), name: 'Push-up', trackingType: 'reps' }, AT);
     log = addLogExercise(log, { id: uuid(), name: 'Plank', trackingType: 'time' }, uuid, AT);
     const c = planChanges(p, doAll(log));
-    expect(c).toEqual({ swaps: [{ done: 'Push-up', planned: 'Dumbbell Bench Press' }], added: 1, removed: 0 });
+    expect(c).toEqual({ swaps: [{ done: 'Push-up', planned: 'Dumbbell Bench Press' }], added: 1, removed: 0, addedNames: ['Plank'], removedNames: [] });
     expect(planChangesLine(c)).toBe('Push-up instead of Dumbbell Bench Press · +1 exercise');
     expect(planChangesParts(c)[0]).toEqual({ strong: 'Push-up', text: ' instead of Dumbbell Bench Press' });
   });
@@ -76,7 +76,7 @@ describe('planChanges', () => {
     for (const s of exAt(log, 0, 0).sets) log = completeSet(log, s.id, AT);
     for (const s of exAt(log, 1, 0).sets) log = completeSet(log, s.id, AT);
     const c = planChanges(p, finishLog(log, AT));
-    expect(c).toEqual({ swaps: [], added: 0, removed: 1 });
+    expect(c).toEqual({ swaps: [], added: 0, removed: 1, addedNames: [], removedNames: ['Squat'] });
     expect(planChangesLine(c)).toBe('−1 exercise');
   });
 
@@ -105,6 +105,8 @@ describe('planChanges', () => {
       ],
       added: 0,
       removed: 2,
+      addedNames: [],
+      removedNames: ['G', 'H'],
     };
     expect(planChangesLine(c)).toBe('A instead of B · C instead of D · 1 more swapped · −2 exercises');
   });

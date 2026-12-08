@@ -35,7 +35,8 @@ export function timeAgo(at: string, nowMs: number, timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 }
 
-function prValue(p: ActivityPr, units: Units): string {
+/** A PR's new value: "100 kg", "8 reps at 80 kg", "est. 1RM 110 kg". */
+export function prValue(p: Pick<ActivityPr, 'kind' | 'valueKg' | 'reps'>, units: Units): string {
   const w = formatWeight(p.valueKg, units);
   if (p.kind === 'e1rm') return `est. 1RM ${w}`;
   if (p.kind === 'reps_at_weight' && p.reps) return `${p.reps} reps at ${w}`;

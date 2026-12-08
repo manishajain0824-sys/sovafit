@@ -3,6 +3,7 @@ import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
 import { DarkThemeSync } from '@/lib/dark-theme-flag';
+import { ThemeRestartGuard } from '@/theme/android-follow-phone';
 import { LightThemeSync } from '@/lib/light-theme-flag';
 import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
@@ -12,7 +13,6 @@ import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
 import { FormsProvider } from '@/lib/use-forms';
 import { PushProvider } from '@/lib/use-push';
-import { Platform } from 'react-native';
 import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useAppearanceKey } from '@/theme/use-appearance';
@@ -44,6 +44,8 @@ export default function AppLayout() {
     <LightThemeSync />
     {/* The dark-theme refresh's switch (internal accounts first): rewrites the dark colours and redraws on a change. */}
     <DarkThemeSync />
+    {/* Android: no restart into the phone's new Light/Dark while a workout is stored (theme/android-follow-phone.ts). */}
+    <ThemeRestartGuard />
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
     <LockCardBridge />
     <MessagesProvider>
@@ -55,7 +57,7 @@ export default function AppLayout() {
     <ReactionBubbleProvider>
     <Stack
       key={appearanceKey}
-      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}
+      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
     >
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
         <Stack.Screen name="(tabs)" />
@@ -73,6 +75,7 @@ export default function AppLayout() {
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />
         <Stack.Screen name="community/notifications" />
+        <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
         <Stack.Screen name="progress-detail" />
         <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />

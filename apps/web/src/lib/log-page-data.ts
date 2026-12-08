@@ -1,12 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   WORKOUT_TREE_SELECT,
+  describePlanChanges,
   isChanged,
   linkedPlanExerciseIds,
+  planChangeItems,
   planChanges,
-  planChangesLine,
   workoutRowToDoc,
   type Database,
+  type PlanChangeDescription,
   type WorkoutLogDoc,
   type WorkoutTreeRow,
 } from '@caltracker/shared';
@@ -41,8 +43,8 @@ export type LogPage =
       /** The award's result (PRs), or null. */
       awardResult: unknown;
       eachIds: string[];
-      /** "Changed · …" when it didn't follow its plan; null when it did or has none. */
-      changedLine: string | null;
+      /** How it differed from its plan, for the "Changed" tag and its list; null when it followed it or has none. */
+      changes: PlanChangeDescription | null;
     };
 
 export async function loadLogPage(
@@ -118,6 +120,6 @@ export async function loadLogPage(
     swappedFrom: Object.fromEntries(swapped.data.map((e) => [e.id, e.name])),
     awardResult: award.data?.result ?? null,
     eachIds,
-    changedLine: changes && isChanged(changes) ? planChangesLine(changes) : null,
+    changes: changes && isChanged(changes) ? describePlanChanges(planChangeItems(changes)) : null,
   };
 }

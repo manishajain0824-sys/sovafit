@@ -15,7 +15,10 @@ import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from './home
 export type ClientToday =
   | { kind: 'live'; log: LiveLog; minutes: number; action: TodayAction }
   | { kind: 'planned'; workout: HomeWorkout; status: WorkoutStatus; action: TodayAction; moreToday: number }
-  | { kind: 'nothing'; last: { name: string; on: IsoDate } | null; next: { name: string; on: IsoDate } | null };
+  | { kind: 'nothing'; last: NearWorkout | null; next: NearWorkout | null };
+
+/** The Nothing-planned card's Last / Next line, and where a tap on it goes (#4). */
+export type NearWorkout = { name: string; on: IsoDate; href: string };
 
 export type ClientTodayInput = {
   clientId: string;
@@ -52,9 +55,15 @@ export function clientToday({ clientId, coachId, today, nowMs, workouts, live }:
   }
   return {
     kind: 'nothing',
-    last: last ? { name: last.name, on: last.scheduledOn } : null,
-    next: next ? { name: next.name, on: next.scheduledOn } : null,
+    last: last ? { name: last.name, on: last.scheduledOn, href: nearHref(clientId, last) } : null,
+    next: next ? { name: next.name, on: next.scheduledOn, href: nearHref(clientId, next) } : null,
   };
+}
+
+/** A done workout opens its log; one still to do opens its page (view and edit; the Training tab's ⋯ swaps it). */
+function nearHref(clientId: string, w: HomeWorkout): string {
+  const status = workoutStatus(w);
+  return status.kind === 'done' ? `/clients/${clientId}/logs/${status.logId}` : `/clients/${clientId}/workouts/${w.id}`;
 }
 
 /** "yesterday", "today", "tomorrow", else "Sun 15 Nov". */

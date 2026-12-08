@@ -14,7 +14,7 @@ import type { HomeLoad } from '@/lib/home-data';
 import { liveLogByClient, trainingNow } from '@/lib/home-live';
 import { recentActivity, type ActivityInput } from '@/lib/home-v2/activity';
 import { loadActivityParts, loadExerciseCounts, loadHomePrefs, loadOverview, loadPausedIds, saveHomePrefs, type Overview } from '@/lib/home-v2/data';
-import { DEFAULT_LAYOUT, periodRange, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
+import { DEFAULT_LAYOUT, periodLabel, periodRange, type HomeLayout, type Period, type SectionKey } from '@/lib/home-v2/layout';
 import { createLayoutSaver, type LayoutChange } from '@/lib/home-v2/layout-saver';
 import { collapsedSummaries } from '@/lib/home-v2/summary';
 import { RowActionToast } from '@/components/row-toast';
@@ -29,6 +29,7 @@ import { PinnedForms } from '../pinned-forms';
 import home from '../home.module.css';
 import { EditHome } from './edit-home';
 import { OverviewTiles, PeriodPicker } from './overview';
+import { OverviewDetail, type OverviewTileKey } from './overview-detail';
 import { SectionCard } from './section-card';
 import { ATTENTION_FILTERS, ATTENTION_SHOWN, ActivityList, AttentionBody, QuickActions, UpcomingList, attentionView } from './sections';
 import type { AttentionFilter } from '@/lib/home-attention';
@@ -90,6 +91,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   const [overviewFailed, setOverviewFailed] = useState<string | null>(null);
   const [overviewTries, setOverviewTries] = useState(0);
   const [parts, setParts] = useState<Parts | null>(null);
+  const [overviewOpen, setOverviewOpen] = useState<OverviewTileKey | null>(null);
 
   // The layout: once. A failed read shows the default layout (Home never becomes an error page over it).
   useEffect(() => {
@@ -359,7 +361,28 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         extra={<PeriodPicker period={layout.period} today={today} onChange={setPeriod} />}
         wide
       >
-        <OverviewTiles overview={shownOverview} period={layout.period} failed={overviewFailed !== null && !shownOverview} onRetry={() => setOverviewTries((n) => n + 1)} />
+        <OverviewTiles
+          overview={shownOverview}
+          period={layout.period}
+          failed={overviewFailed !== null && !shownOverview}
+          onRetry={() => setOverviewTries((n) => n + 1)}
+          onOpen={setOverviewOpen}
+        />
+        {overviewOpen && range ? (
+          <OverviewDetail
+            tile={overviewOpen}
+            supabase={supabase}
+            workspaceId={coach.workspaceId}
+            range={range}
+            periodText={periodLabel(layout.period)}
+            today={today}
+            timeZone={timeZone}
+            units={coach.units}
+            clients={data.data.clients}
+            paused={parts?.paused ?? new Set()}
+            onClose={() => setOverviewOpen(null)}
+          />
+        ) : null}
       </SectionCard>
     ),
     upcoming: () => (

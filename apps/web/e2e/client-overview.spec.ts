@@ -51,7 +51,7 @@ async function setup(): Promise<Setup> {
       created_at: new Date(Date.now() - 40 * MS_DAY).toISOString(),
     }),
     await admin.from('profiles').update({ units: 'kg' }).eq('id', coachId),
-    await admin.from('profiles').update({ time_zone: 'Asia/Dubai' }).eq('id', clientId),
+    await admin.from('profiles').update({ time_zone: 'Asia/Dubai', date_of_birth: '1990-01-01' }).eq('id', clientId),
     await admin.from('client_invites').insert({
       workspace_id: s.workspaceId,
       created_by: coachId,
@@ -168,6 +168,8 @@ test('Overview is the default tab and shows training, highlights, body metrics, 
   const profile = card(page, 'Profile');
   await expect(profile.getByRole('link', { name: /^tara-.*@example\.com$/ })).toBeVisible();
   await expect(profile.getByText(/Dubai \(Asia\/Dubai\)/)).toBeVisible();
+  // The age from the client's date of birth (age gate, 8 Dec 2026).
+  await expect(profile.getByTestId('client-age')).toHaveText(/^\d{2} years$/);
 });
 
 test('the Today card keeps the date, status, name and button but lists no exercises, on a phone, an iPad and a desktop', async ({ page }) => {

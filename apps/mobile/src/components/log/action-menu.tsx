@@ -15,8 +15,9 @@ export type MenuItem = {
 /** Which icon a logger or summary row gets, from its stable test id (superset rows with a numbered dot keep the dot). */
 export function menuIconFor(testID: string): MenuIconName | undefined {
   if (testID === 'menu-swap') return 'swap';
-  if (testID === 'menu-add-exercise') return 'plus';
-  if (testID === 'menu-superset-next') return 'link';
+  if (testID === 'menu-add-exercise' || testID === 'menu-add-after-superset') return 'plus';
+  if (testID === 'menu-superset-next' || testID === 'menu-superset-new') return 'link';
+  if (testID === 'menu-per-side') return 'sides';
   if (testID === 'menu-split-superset') return 'unlink';
   if (testID === 'menu-remove-exercise') return 'minus';
   if (testID === 'menu-row-add-drop' || testID.startsWith('menu-line-drop-') || testID === 'menu-drop-all') return 'drop';

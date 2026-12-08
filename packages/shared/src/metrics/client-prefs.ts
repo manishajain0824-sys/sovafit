@@ -93,6 +93,16 @@ export function moveClientMetric(items: readonly ClientMetricItem[], key: string
   return out;
 }
 
+/** Drag to reorder (coach, 8 Dec): moves one item to index `to` (clamped to the list); unknown key: nothing changes. */
+export function moveClientMetricTo(items: readonly ClientMetricItem[], key: string, to: number): ClientMetricItem[] {
+  const at = items.findIndex((i) => i.def.key === key);
+  if (at < 0) return [...items];
+  const out = [...items];
+  const [item] = out.splice(at, 1);
+  out.splice(Math.max(0, Math.min(out.length, to)), 0, item!);
+  return out;
+}
+
 /** Shows or hides one item; a required one always shows. */
 export function setClientMetricShown(items: readonly ClientMetricItem[], key: string, shown: boolean): ClientMetricItem[] {
   return items.map((i) => (i.def.key === key && !i.required ? { ...i, shown } : i));

@@ -46,6 +46,13 @@ export default async function CalculatorPage({ params, searchParams }: { params:
       : supabase.from('profiles').select('id, first_name, last_name').in('id', members.data.map((m) => m.user_id)),
   ]);
   const pausedIds = new Set(paused);
+  // The clients' dates of birth, for their age when one is picked (only their coaches can read these).
+  const births =
+    members.error || members.data.length === 0
+      ? { data: [] as { person_id: string; date_of_birth: string | null }[] }
+      : await supabase.rpc('birth_dates', { p_people: members.data.map((m) => m.user_id) });
+  const birthDates: Record<string, string> = {};
+  for (const b of births.data ?? []) if (b.date_of_birth) birthDates[b.person_id] = b.date_of_birth;
   const clientList: ClientList = profiles.error
     ? { ok: false }
     : {
@@ -55,6 +62,7 @@ export default async function CalculatorPage({ params, searchParams }: { params:
           .map((p) => ({ id: p.id, firstName: p.first_name ?? '', lastName: p.last_name ?? '' }))
           .sort(compareByLastName),
         pausedLeftOut: pausedIds.size,
+        birthDates,
       };
   const Form = FORMS[calc.slug];
   return (

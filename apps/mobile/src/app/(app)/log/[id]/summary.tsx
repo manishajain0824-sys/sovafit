@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { canReopen, logVolumeKg, sessionBestRows, type AwardResult, type WorkoutLogDoc } from '@caltracker/shared';
+import { canReopen, describePlanChanges, logVolumeKg, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { Sticker } from '@/components/stickers/sticker';
@@ -26,9 +26,10 @@ import { planChanges } from '@/lib/log-flow-model';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
-import { palette, stickerTheme, tabletColumnMaxWidth } from '@/theme/theme';
+import { palette, pressedOpacity, stickerTheme, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { ChevronIcon } from '@/components/ui/icons';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 /** Saving the stickers usually takes a moment; after this long the summary says it is still saving. */
@@ -179,7 +180,7 @@ export default function SummaryScreen() {
   }
 
   const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
-  const changes = [...planned, ...unfinishedLines(log)];
+  const changes = describePlanChanges([...planned, ...unfinishedLines(log)]);
   const best = sessionBestRows(log, history, units, timeZone());
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
@@ -239,14 +240,7 @@ export default function SummaryScreen() {
         ) : null}
       </View>
 
-      {changes.length > 0 ? (
-        <View testID="summary-changes" style={[styles.grey, { borderRadius: radius.input + 2, padding: space[3], gap: 2 }]}>
-          <Text style={text('sectionHeading')} accessibilityRole="header">
-            {changesHeading(log, planned.length)}
-          </Text>
-          <Text style={text('body')}>{changes.join(' · ')}</Text>
-        </View>
-      ) : null}
+      {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
 
       {best.length > 0 ? (
         <View testID="summary-progress" style={{ gap: space[1] }}>
@@ -259,7 +253,7 @@ export default function SummaryScreen() {
               testID={`summary-best-${r.exerciseId}`}
               accessible
               accessibilityLabel={[r.name, `best set ${r.best}`, r.compare?.text, r.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ')}
-              style={[styles.row, styles.bestRow, { paddingVertical: space[3], gap: space[3] }]}
+              style={[styles.row, styles.bestRow, { paddingVertical: space[2], gap: space[3] }]}
             >
               <Divider edge="bottom" />
               <View style={styles.flex}>
@@ -340,6 +334,49 @@ export default function SummaryScreen() {
   );
 }
 
+/** Changes folded open on their own when there are this many or fewer; more start folded to the counts. */
+const CHANGES_OPEN_MAX = 3;
+
+/**
+ * Changes from the plan (head coach feedback, 8 Dec): the counts ("Swapped 1 · Added 6") under the heading, and one
+ * short line per change ("Added Face Pull"), folded away behind the counts when there are more than a few.
+ */
+function ChangesBox({ heading, changes }: { heading: string; changes: PlanChangeDescription }) {
+  const { text, space, radius, lift } = useTheme();
+  const foldable = changes.count > CHANGES_OPEN_MAX;
+  const [open, setOpen] = useState(!foldable);
+  return (
+    <View testID="summary-changes" style={[styles.changesCard, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift('card')]}>
+      <Pressable
+        testID="summary-changes-toggle"
+        disabled={!foldable}
+        onPress={() => setOpen((v) => !v)}
+        accessibilityRole={foldable ? 'button' : 'header'}
+        accessibilityState={foldable ? { expanded: open } : undefined}
+        accessibilityLabel={`${heading}: ${changes.headline}`}
+        accessibilityHint={foldable ? (open ? 'Hides the list' : 'Shows each change') : undefined}
+        style={({ pressed }) => [styles.row, { gap: space[2] }, pressed && { opacity: pressedOpacity }]}
+      >
+        <View style={styles.flex}>
+          <Text style={text('sectionHeading')}>{heading}</Text>
+          <Text testID="summary-changes-counts" style={[text('body'), styles.soft]}>
+            {changes.headline}
+          </Text>
+        </View>
+        {foldable ? <ChevronIcon direction={open ? 'up' : 'down'} size={18} color={palette.text2} /> : null}
+      </Pressable>
+      {open
+        ? changes.items.map((c, i) => (
+            <Text key={i} testID={`summary-change-${i}`} style={text('body')}>
+              <Text style={styles.bold}>{c.verb}</Text>
+              {` ${c.text}`}
+            </Text>
+          ))
+        : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
@@ -354,8 +391,10 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   up: { color: palette.magentaDeep },
   grey: { backgroundColor: palette.surface },
+  // The standard card (head coach review, 8 Dec: the grey box nearly vanished on cream in Light).
+  changesCard: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
-  bestRow: { minHeight: 56 },
+  bestRow: { minHeight: 48 },
   endBadge: { alignSelf: 'flex-end' },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
