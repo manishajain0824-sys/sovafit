@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
+import { TIP_BAND, calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
 
 describe('textWidth', () => {
   it('grows with the text and the font size', () => {
@@ -33,19 +33,16 @@ describe('splitPointLabel', () => {
 });
 
 describe('calloutBox', () => {
-  const area = { left: 60, right: 340, top: 0 };
-  it('sits above the point, centred on it', () => {
-    const b = calloutBox({ x: 200, y: 120 }, 80, 40, area);
-    expect(b.x).toBe(160);
-    expect(b.y + b.height).toBeLessThan(120);
+  const area = { left: 60, right: 340, top: 4 };
+  it('sits in the band above the plot, centred on the point', () => {
+    expect(calloutBox(200, 80, 44, area)).toEqual({ x: 160, y: 4, width: 80, height: 44 });
   });
-  it('stays inside the chart at either end', () => {
-    expect(calloutBox({ x: 62, y: 120 }, 80, 40, area).x).toBe(60);
-    const right = calloutBox({ x: 338, y: 120 }, 80, 40, area);
+  it('stays inside the plot’s width at either end', () => {
+    expect(calloutBox(62, 80, 44, area).x).toBe(60);
+    const right = calloutBox(338, 80, 44, area);
     expect(right.x + right.width).toBe(340);
   });
-  it('drops below the point when there is no room above', () => {
-    const b = calloutBox({ x: 200, y: 20 }, 80, 40, area);
-    expect(b.y).toBeGreaterThan(20);
+  it('is never taller than the band it sits in', () => {
+    expect(44 + 4).toBeLessThanOrEqual(TIP_BAND);
   });
 });

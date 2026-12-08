@@ -20,20 +20,19 @@ export function splitPointLabel(label: string): { date: string; value: string } 
   return at < 0 ? { date: '', value: label } : { date: label.slice(0, at), value: label.slice(at + 2) };
 }
 
-const GAP = 10;
+/** Height of the band above the plot that holds the chosen point's value bubble. */
+export const TIP_BAND = 52;
 
 /**
- * Where the chosen point's value bubble goes: centred above the point, pushed back inside the plot at either end, and
- * below the point when the top of the chart has no room for it.
+ * Where the chosen point's value bubble goes: in the band above the plot (so it never covers a dot or the line),
+ * centred over the point and pushed back inside the plot's width at either end.
  */
 export function calloutBox(
-  point: { x: number; y: number },
+  pointX: number,
   width: number,
   height: number,
   area: { left: number; right: number; top: number },
 ): { x: number; y: number; width: number; height: number } {
-  const x = Math.min(Math.max(point.x - width / 2, area.left), area.right - width);
-  const above = point.y - GAP - height;
-  const y = above >= area.top ? above : point.y + GAP;
-  return { x, y, width, height };
+  const x = Math.min(Math.max(pointX - width / 2, area.left), area.right - width);
+  return { x, y: area.top, width, height };
 }

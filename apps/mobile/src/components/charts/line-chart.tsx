@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { calloutBox, leftPadFor, splitPointLabel, textWidth } from '@/lib/chart-geometry';
+import { TIP_BAND, calloutBox, leftPadFor, splitPointLabel, textWidth } from '@/lib/chart-geometry';
 import { useTheme } from '@/theme/use-theme';
 
 export type ChartPoint = { x: number; y: number; label: string };
 
-const H = 220;
-const BASE_PAD = { top: 14, right: 18, bottom: 30 };
+// The top TIP_BAND points hold the chosen point's value bubble, clear of the line and its dots.
+const H = 220 + TIP_BAND;
+const BASE_PAD = { top: 14 + TIP_BAND, right: 18, bottom: 30 };
 const TICK_PX = 12;
 const TIP_VALUE_PX = 15;
 const TIP_DATE_PX = 12;
@@ -137,10 +138,10 @@ export function LineChart({
   // The bubble: the value as the axis writes it (short; a Strength label lists every set) and the label's date.
   const tipText = { value: yLabel(shown.y), date: splitPointLabel(shown.label).date };
   const tipW = Math.max(textWidth(tipText.value, TIP_VALUE_PX), textWidth(tipText.date, TIP_DATE_PX)) + 20;
-  const tipBox = calloutBox({ x: px(shown.x), y: py(shown.y) }, Math.min(tipW, width - PAD.left - PAD.right), tipText.date ? 44 : 28, {
+  const tipBox = calloutBox(px(shown.x), Math.min(tipW, width - PAD.left - PAD.right), tipText.date ? 44 : 28, {
     left: PAD.left,
     right: width - PAD.right,
-    top: 0,
+    top: 4,
   });
 
   return (
@@ -165,8 +166,9 @@ export function LineChart({
             ) : null}
             <SvgText x={px(xMin)} y={H - 8} fill={colors.text2} fontSize={TICK_PX} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
             {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={colors.text2} fontSize={TICK_PX} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
-            {scrubbing ? (
-              <Line x1={px(points[current].x)} x2={px(points[current].x)} y1={PAD.top} y2={H - PAD.bottom} stroke={colors.text2} strokeWidth={1.5} strokeDasharray="4 4" />
+            {/* The guide joins the bubble to its point (and marks the point while scrubbing). */}
+            {scrubbing || tip ? (
+              <Line x1={px(shown.x)} x2={px(shown.x)} y1={tip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} stroke={colors.text2} strokeWidth={1.5} strokeDasharray="4 4" />
             ) : null}
             <Path d={path} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
