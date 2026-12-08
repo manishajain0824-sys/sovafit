@@ -80,6 +80,7 @@ select is(
     'personal_records(client_id)>auth.users:c',
     'planned_swaps(client_id)>auth.users:c',
     'privacy_prefs(user_id)>auth.users:c',
+    'profile_cards(user_id)>auth.users:c',
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
     'programs(created_by)>auth.users:n',
@@ -279,6 +280,7 @@ insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic'
 insert into public.notification_prefs (user_id) values (:'vic');
 -- Privacy: Vic switched usage statistics off.
 insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
+insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
 -- Kay's own things, which must all survive.

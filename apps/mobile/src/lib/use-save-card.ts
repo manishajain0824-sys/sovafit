@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { Alert, Linking, type HostInstance } from 'react-native';
-import { SAVE_MESSAGES, saveCardToPhotos } from './save-image';
+import { SAVE_DENIED_TITLE, SAVE_MESSAGES, saveCardToPhotos } from './save-image';
 
 /**
- * "Save image" for a share card: saving shows a "Saved to Photos" toast; a refused permission explains itself and
+ * "Save image" for a share card: saving shows a "Saved to Photos" toast ("Saved to Gallery" on Android); a refused permission explains itself and
  * offers Settings (iOS won't ask twice); any other failure says so and offers to try again. Never silent.
  */
 export function useSaveCard(card: RefObject<HostInstance | null>) {
@@ -22,7 +22,7 @@ export function useSaveCard(card: RefObject<HostInstance | null>) {
     if (result === 'saved') {
       setToast(SAVE_MESSAGES.saved);
     } else if (result === 'denied') {
-      Alert.alert('Allow saving to Photos', SAVE_MESSAGES.denied, [
+      Alert.alert(SAVE_DENIED_TITLE, SAVE_MESSAGES.denied, [
         { text: 'Not now', style: 'cancel' },
         { text: 'Open Settings', onPress: () => void Linking.openSettings() },
       ]);

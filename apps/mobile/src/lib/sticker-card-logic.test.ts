@@ -53,6 +53,34 @@ describe('weight animal cards', () => {
   });
 });
 
+describe('the workout’s total weight on the card (head coach feedback, 8 Dec)', () => {
+  it('adds "18,860 lb lifted" under the name when the pill says something else', () => {
+    const c = workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(lb(18860), 'lb', 'Monday Upper'));
+    expect(c.pill).toBe('10 personal bests');
+    expect(c.sub).toBe('Monday Upper · 18,860 lb lifted');
+    expect(c.label).toContain('18,860 lb lifted');
+  });
+
+  it('says it in kg for a kg lifter', () => {
+    expect(workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(8555, 'kg', 'Monday Upper')).sub).toBe('Monday Upper · 8,555 kg lifted');
+  });
+
+  it('leaves it out when the pill already is the total', () => {
+    expect(workoutStickerCard({ type: 'ladder', key: 'giraffe', isNew: true, count: 1, shiny: false }, ctx(lb(3175), 'lb', 'Wednesday – Lower')).sub).toBe(
+      'Wednesday – Lower',
+    );
+  });
+
+  it('leaves it out for a bodyweight-only workout', () => {
+    expect(workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(0, 'lb', 'Monday Upper')).sub).toBe('Monday Upper');
+  });
+
+  it('shortens a long name so the total always fits', () => {
+    const sub = workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(lb(18860), 'lb', 'A very long workout name that goes on and on and on')).sub!;
+    expect(sub).toBe('A very long workout name that goes on a… · 18,860 lb lifted');
+  });
+});
+
 describe('the Bull (first personal best, about 1,900 lb)', () => {
   it('says why, then "almost 10 times"', () => {
     const c = workoutStickerCard({ type: 'special', key: 'bull' }, ctx(lb(18830)));
@@ -227,9 +255,9 @@ describe('collected later (Surprise!)', () => {
 describe('revealCardLabel', () => {
   it('reads the headline then the card, not saying the top line twice', () => {
     const later = workoutStickerCard({ type: 'rare', key: 'quokka' }, { ...ctx(1000, 'kg'), surprise: true });
-    expect(revealCardLabel('Surprise!', 'Quokka!', later)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    expect(revealCardLabel('Surprise!', 'Quokka!', later)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper · 1,000 kg lifted. The Quokka. For training 4 weeks in a row.');
     const fresh = workoutStickerCard({ type: 'rare', key: 'quokka' }, ctx(1000, 'kg'));
-    expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper · 1,000 kg lifted. The Quokka. For training 4 weeks in a row.');
     // A different top line keeps the badge's words.
     expect(revealCardLabel('Milestone!', 'Quokka!', fresh)).toMatch(/^Quokka! Rare find! Your streak/);
   });

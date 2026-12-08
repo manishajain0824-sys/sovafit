@@ -8,3 +8,6 @@ export const SETTINGS_APP = Platform.OS === 'ios' ? 'iPhone Settings' : 'Setting
 
 /** Where the app is updated from: "the App Store" on iOS, "Google Play" on Android. */
 export const APP_STORE = Platform.OS === 'ios' ? 'the App Store' : 'Google Play';
+
+/** This device in a sentence: "iPhone" on iOS, "phone" on Android ("paused while phone notifications are off"). */
+export const DEVICE = Platform.OS === 'ios' ? 'iPhone' : 'phone';

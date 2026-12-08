@@ -52,6 +52,7 @@ import {
   planTotals,
   previewSubtitle,
   supersetPlanInfo,
+  usualRest,
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
@@ -268,6 +269,10 @@ export default function PlanPreview() {
             <Text testID="plan-meta" style={[text('body'), styles.bold]}>
               {planMeta(planTotals(workout.doc), true)}
             </Text>
+            {/* The usual rest, once: rows name only a rest that differs. */}
+            {usualRest(workout.doc.blocks) ? (
+              <Text testID="plan-usual-rest" style={[text('caption'), styles.muted]}>{`${usualRest(workout.doc.blocks)} between sets`}</Text>
+            ) : null}
           </View>
 
           {workout.doc.notes ? (
@@ -292,6 +297,7 @@ export default function PlanPreview() {
                   <BlockRows
                     key={block.id}
                     block={block}
+                    usualRest={usualRest(workout.doc.blocks)}
                     units={units}
                     last={last}
                     details={details}
@@ -319,26 +325,29 @@ export default function PlanPreview() {
  */
 function BlockRows({
   block,
+  usualRest: usual = null,
   units,
   last,
   details,
   onInfo,
 }: {
   block: WorkoutBlockDoc;
+  /** The workout's usual rest (usualRest): a row shows its own rest only when it differs. */
+  usualRest?: string | null;
   units: UnitsLike;
   last: LastResults | null;
   details: Record<string, ExerciseDetail>;
   onInfo: (e: WorkoutExerciseDoc) => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   if (block.kind === 'straight') {
     const e = block.exercises[0];
-    return e ? <ExerciseRow exercise={e} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
+    return e ? <ExerciseRow exercise={e} usualRest={usual} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
   }
   if (block.kind === 'superset') {
     const info = supersetPlanInfo(block.exercises);
     return (
-      <View testID={`plan-superset-${block.id}`} style={[styles.superset, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+      <View testID={`plan-superset-${block.id}`} style={[styles.superset, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift('card')]}>
         {/* Wraps: at large text the rest goes under the heading instead of squeezing it. */}
         <View style={[styles.rowTop, styles.wrap, { columnGap: space[2] }]}>
           <Text style={[text('caption'), styles.overline, styles.grow]}>{info.heading}</Text>
@@ -381,6 +390,7 @@ function BlockRows({
 
 function ExerciseRow({
   exercise,
+  usualRest: usual = null,
   dotIndex = null,
   units,
   last,
@@ -390,6 +400,8 @@ function ExerciseRow({
   divider = false,
 }: {
   exercise: WorkoutExerciseDoc;
+  /** The workout's usual rest: the row's own rest shows only when it differs. */
+  usualRest?: string | null;
   /** In a superset: its place, drawn as its number on its colour on the photo's corner (no A1 / B1 any more). */
   dotIndex?: number | null;
   units: UnitsLike;
@@ -404,7 +416,8 @@ function ExerciseRow({
   const parts = planLineParts(exercise, units);
   const unitNote = weightUnitNote(exercise);
   const lastLine = lastTimeLine(exercise, last, units);
-  const rest = grouped ? null : exerciseRest(exercise);
+  const own = grouped ? null : exerciseRest(exercise);
+  const rest = own !== usual ? own : null;
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
   const badges = exerciseBadges(exercise);
   return (
@@ -424,7 +437,7 @@ function ExerciseRow({
       style={({ pressed }) => [
         styles.rowTop,
         grouped ? undefined : [styles.exercise, { borderRadius: radius.button, paddingHorizontal: space[3] }],
-        { paddingVertical: space[2.5], gap: space[3] },
+        { paddingVertical: space[2], gap: space[3] },
         pressed && styles.pressed,
       ]}
     >
@@ -435,15 +448,15 @@ function ExerciseRow({
         <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} />
         {dotIndex !== null ? (
           <View style={styles.tag} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} />
+            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} sized={PLAN_DOT} />
           </View>
         ) : null}
       </View>
       <View style={[styles.flex, { gap: 2 }]}>
         <Text style={text('sectionHeading')}>
           {exercise.exerciseName}
-          {/* A dumbbell's "each", said once: every set below keeps its "lb". */}
-          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{` · ${unitNote}`}</Text> : null}
+          {/* A dumbbell's "each", said once: every set below keeps its "lb". Non-breaking, so it never wraps alone. */}
+          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{`\u00A0·\u00A0${unitNote}`}</Text> : null}
         </Text>
         <PlanLine parts={parts} />
         <ExerciseBadges badges={badges.badges} help={badges.help} showHelp={false} testID={`plan-badges-${exercise.id}`} />
@@ -452,6 +465,9 @@ function ExerciseRow({
     </Pressable>
   );
 }
+
+/** The superset number on the photo's corner: small, so it marks the photo without covering it (head coach, 8 Dec). */
+const PLAN_DOT = { dot: 18, numeral: 11 };
 
 const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -479,11 +495,12 @@ const styles = StyleSheet.create({
   noteBody: { fontSize: 16, lineHeight: 22 },
   overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
   exercise: { borderWidth: borderWidth.card, borderColor: palette.border },
-  superset: { backgroundColor: palette.surface },
+  // The standard card (head coach review, 8 Dec: the grey group nearly vanished on cream in Light).
+  superset: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
   pickOne: { borderWidth: borderWidth.secondaryButton, borderStyle: 'dashed', borderColor: palette.borderStrong },
   orRow: { alignItems: 'center' },
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },
-  // The number dot on the photo's corner, ringed in the page colour so it stands off the photo.
-  tag: { position: 'absolute', top: -6, left: -6, borderRadius: 999, borderWidth: 2, borderColor: palette.bg },
+  // The number dot off the photo's corner (clear of the dumbbell icon), ringed in the card colour so it stands off it.
+  tag: { position: 'absolute', top: -9, left: -9, borderRadius: 999, borderWidth: 1.5, borderColor: palette.card },
 });

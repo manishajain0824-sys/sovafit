@@ -73,6 +73,7 @@ export default function AppLayout() {
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />
         <Stack.Screen name="community/notifications" />
+        <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
         <Stack.Screen name="progress-detail" />
         <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />

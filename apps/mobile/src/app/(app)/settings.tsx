@@ -107,6 +107,7 @@ export default function SettingsScreen() {
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
         <SettingsRow testID="settings-distance-unit" label="Distance" accessory={<DistanceUnitSwitch />} />
+        <SettingsRow testID="settings-profile-card" label="Edit my profile card" onPress={() => router.push('/community/profile-card')} />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
@@ -178,7 +179,8 @@ export default function SettingsScreen() {
 
 /**
  * "Lock-screen card" (approved Live Activity boards): a workout in progress shows on the lock screen and in the
- * Dynamic Island, with ✓ to log the set. On by default; off ends the card at once.
+ * Dynamic Island, with ✓ to log the set; on Android, an ongoing notification with "✓ Log set". On by default; off
+ * ends the card at once.
  */
 function LockCardSwitch() {
   const { space } = useTheme();
@@ -197,14 +199,22 @@ function LockCardSwitch() {
     <View style={{ paddingHorizontal: space[3] }}>
       <SwitchRow
         testID="settings-lock-card"
-        label="Lock-screen card"
-        note={allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings'}
+        label={Platform.OS === 'android' ? 'Workout notification' : 'Lock-screen card'}
+        note={lockCardNote(allowed)}
         on={on}
         onToggle={() => void set(!on)}
         last
       />
     </View>
   );
+}
+
+/** The switch's note; Android's card is an ongoing notification, which needs notifications allowed. */
+function lockCardNote(allowed: boolean): string {
+  if (Platform.OS === 'android') {
+    return allowed ? 'Your current set, with Log set, on the lock screen during a workout' : 'Notifications are off for Sovafit in Android Settings';
+  }
+  return allowed ? 'Log sets from the lock screen during a workout' : 'Live Activities are off for Sovafit in iPhone Settings';
 }
 
 /** "New logger (preview)": off by default; on draws logger v2 on this phone (development or staging build only). */

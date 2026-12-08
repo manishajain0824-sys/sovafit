@@ -129,7 +129,7 @@ test('a sideways swipe changes the week, but not when it starts on a workout car
   await expect(page).toHaveURL(new RegExp(`view=1w&from=${monday}`));
 });
 
-test('the assign dialog lists programs with full names; the assigned row opens the program', async ({ page }) => {
+test('the assign dialog lists programs with full names; See program opens the assigned program', async ({ page }) => {
   test.slow();
   await signInAsCoach(page);
   const tag = unique();
@@ -163,11 +163,10 @@ test('the assign dialog lists programs with full names; the assigned row opens t
   await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  const panel = page.getByRole('region', { name: 'Assigned programs' });
-  await panel.getByRole('button', { name: / on the calendar/ }).click();
-  const link = panel.getByRole('link', { name: new RegExp(`^${program}`) });
+  // One program: See program, beside Assign program, opens it; its ⋯ sits beside it (#41, PR #270).
+  const link = page.getByRole('link', { name: `See program: ${program}`, exact: true });
   await expect(link).toBeVisible();
-  await expect(panel.getByRole('button', { name: `Options for ${program}`, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/programs/${programId}$`));
 });

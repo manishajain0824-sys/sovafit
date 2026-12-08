@@ -10,6 +10,7 @@ import { ErrorText, Screen } from '@/components/ui';
 import { clockLabel, notificationsPaused, prefsEditable, prefsNote, settingsSections, type SettingsRow, type TimeField } from '@/lib/notification-settings-logic';
 import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
+import { DEVICE } from '@/lib/platform-copy';
 import { usePush } from '@/lib/use-push';
 import { inkSwitchKnob, inkSwitchTrack, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -163,7 +164,7 @@ function SettingsRowView({
     <Pressable
       testID={row.kind === 'switch' ? `notif-switch-${row.type}` : 'notif-switch-quiet'}
       accessibilityRole="switch"
-      accessibilityLabel={paused ? `${row.label}, paused while iPhone notifications are off` : row.label}
+      accessibilityLabel={paused ? `${row.label}, paused while ${DEVICE} notifications are off` : row.label}
       accessibilityState={{ checked: row.on, disabled }}
       disabled={disabled}
       onPress={onToggle}

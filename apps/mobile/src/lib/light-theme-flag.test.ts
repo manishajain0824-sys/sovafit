@@ -28,15 +28,17 @@ describe('light-theme refresh switch', () => {
     expect(lightThemeOn({ everyone: false, internal: false, ios: true })).toBe(false);
     expect(lightThemeAtLoad({ everyone: false, ios: true })).toBe(false);
   });
-  it('Android never applies it at load', () => {
-    expect(lightThemeAtLoad({ everyone: true, ios: false })).toBe(false);
+  it('Android applies it at load while it is rolled out to everyone (its colours are made refreshed), never otherwise', () => {
+    expect(lightThemeAtLoad({ everyone: true, ios: false })).toBe(true);
+    expect(lightThemeAtLoad({ everyone: false, ios: false })).toBe(false);
   });
   it('rolled out to everyone: every iOS client gets it, internal or not', () => {
     expect(lightThemeOn({ everyone: true, internal: false, ios: true })).toBe(true);
     expect(lightThemeOn({ everyone: true, internal: true, ios: true })).toBe(true);
   });
-  it('never on Android (its colours are plain strings that cannot change in place)', () => {
-    expect(lightThemeOn({ everyone: true, internal: true, ios: false })).toBe(false);
+  it('Android: on for everyone, never for internal accounts only (its colours are plain strings that cannot change in place)', () => {
+    expect(lightThemeOn({ everyone: true, internal: false, ios: false })).toBe(true);
+    expect(lightThemeOn({ everyone: false, internal: true, ios: false })).toBe(false);
   });
   it('never redraws the screens while a workout is stored on the phone (it would drop what is being typed)', () => {
     expect(canApplyLightTheme({ workoutStored: true })).toBe(false);

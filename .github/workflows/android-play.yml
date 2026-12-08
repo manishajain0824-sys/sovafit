@@ -83,6 +83,20 @@ jobs:
           add-job-summary: never
       - run: pnpm install --frozen-lockfile
 
+      # The fingerprint (runtime version) OTA updates for this build must match: add it to the `android` section of
+      # apps/mobile/release/live-fingerprints.json when the bundle ships (docs/runbooks/ota-updates.md, Android).
+      # Resolved from the CI copy of app.json, before prebuild, the same way publish-update.sh resolves it.
+      - name: Android fingerprint (for OTA updates)
+        working-directory: apps/mobile
+        continue-on-error: true
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          fp=$(npx expo-updates runtimeversion:resolve --platform android | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s.slice(s.indexOf("{"))).runtimeVersion)))')
+          echo "::notice::Android fingerprint: $fp"
+          echo "Android fingerprint ($TARGET channel): \`$fp\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Write apps/mobile/.env.local
         env:
           TARGET: ${{ inputs.target }}

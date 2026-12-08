@@ -1,6 +1,7 @@
 // Logger v2: the History | Notes bar above the Sets card (approved mock-up v16), the same on single exercises and
 // supersets. History: the last sessions (chart, sets, notes, "Use these numbers"). Notes: past notes for the exercise
-// and today's note to the coach (a small dot when there is one).
+// and today's note to the coach (a small dot when there is one). Between them, the small stopwatch (coach, 8 Dec).
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -39,11 +40,26 @@ function Segment({ testID, title, hint, icon, dot = false, onPress }: { testID: 
   );
 }
 
-export function SegmentBar({ name, hasNote, onHistory, onNotes }: { name: string; /** This exercise has a note today (a small dot on Notes). */ hasNote: boolean; onHistory: () => void; onNotes: (() => void) | null }) {
+export function SegmentBar({
+  name,
+  hasNote,
+  onHistory,
+  onNotes,
+  middle = null,
+}: {
+  name: string;
+  /** This exercise has a note today (a small dot on Notes). */
+  hasNote: boolean;
+  onHistory: () => void;
+  onNotes: (() => void) | null;
+  /** Drawn between History and Notes at its own width (the stopwatch); null: none. */
+  middle?: ReactNode;
+}) {
   const { space, radius, darkRefresh } = useTheme();
   return (
     <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }, darkRefresh && [styles.barOpen, { gap: space[2] }]]}>
       <Segment testID="seg-history" title="History" hint={`Last sessions for ${name}`} icon="M5 20V12M12 20V5M19 20v-9" onPress={onHistory} />
+      {middle}
       {onNotes ? (
         <Segment testID="seg-notes" title="Notes" hint={`A note to your coach about ${name}`} icon="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" dot={hasNote} onPress={onNotes} />
       ) : null}

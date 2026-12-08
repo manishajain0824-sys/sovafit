@@ -6,6 +6,7 @@
 import { REMINDER_DELAY_MS } from '@caltracker/shared';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
+import { WORKOUT_NOTIFICATION_ID } from './workout-notification-model';
 
 /** The rest alarm of earlier versions (there is no rest timer any more): cancelled at start-up, never scheduled. */
 const OLD_REST_ID = 'caltracker.rest-end';
@@ -24,8 +25,13 @@ export function initNotifications(): void {
   handlerSet = true;
   cancel(OLD_REST_ID);
   Notifications.setNotificationHandler({
-    handleNotification: () =>
-      Promise.resolve({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    handleNotification: (n) =>
+      Promise.resolve(
+        // Android's ongoing workout notification (workout-notification.ts) is re-posted on every set: silent, no banner.
+        n.request.identifier === WORKOUT_NOTIFICATION_ID
+          ? { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }
+          : { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false },
+      ),
   });
 }
 

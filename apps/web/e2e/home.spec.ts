@@ -186,9 +186,15 @@ test('each Upcoming row has at most one action, and today\'s row has exactly one
   await plan(await newClient(last), 'Upper', dayOffset(0));
   await signInAsCoach(page);
   await page.goto('/home');
-  await expect(rowFor(page, last)).toBeVisible();
-  await expect(rowFor(page, last).getByRole('link')).toHaveCount(1);
-  const perRow = await page.locator('li[data-upcoming-row]').evaluateAll((els) => els.map((el) => el.querySelectorAll('a').length));
+  const row = rowFor(page, last);
+  await expect(row).toBeVisible();
+  // The row itself opens the workout (#5, PR #270); besides it, today's row has exactly one action.
+  const workoutId = await row.getAttribute('data-upcoming-row');
+  await expect(row.locator(`a[href$="/workouts/${workoutId}"]`)).toHaveCount(1);
+  await expect(row.locator(`a:not([href$="/workouts/${workoutId}"])`)).toHaveCount(1);
+  const perRow = await page
+    .locator('li[data-upcoming-row]')
+    .evaluateAll((els) => els.map((el) => [...el.querySelectorAll('a')].filter((a) => !a.getAttribute('href')?.endsWith(`/workouts/${el.getAttribute('data-upcoming-row')}`)).length));
   expect(perRow.every((n) => n <= 1), `actions per row: ${perRow.join(', ')}`).toBe(true);
 });
 

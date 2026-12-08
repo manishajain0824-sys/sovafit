@@ -8,6 +8,9 @@ import { instantMs } from './ladder';
 // (planAward); a milestone is not a sticker and comes with the animal. Workouts finished before its cutoff kept theirs.
 
 // Sticker set 2 (2026-11-28) adds PR counts, firsts and seasonal stickers, and a milestone may carry a sticker.
+// A first (first superset, drop set, coach-logged session, night session) belongs to the workout that did it, so it never
+// waits in the queue (coach report 2026-12-08: a one-exercise run was handed the superset first an earlier workout had
+// earned). One not given is dropped, not lost: it is not owned, so the next workout that does it earns it again.
 
 export type BonusKind = 'milestone' | 'seasonal' | 'pr' | 'legend' | 'first' | 'landmark' | 'rare' | 'drop';
 
@@ -60,7 +63,9 @@ export function pickBonus(args: {
   owned: ReadonlySet<string>;
 }): BonusPick {
   const finished = instantMs(args.finishedAt);
-  const discard = args.queue.filter((q) => oneOff(q) && q.key !== null && args.owned.has(q.key)).map((q) => q.id);
+  const discard = args.queue
+    .filter((q) => q.kind === 'first' || (oneOff(q) && q.key !== null && args.owned.has(q.key)))
+    .map((q) => q.id);
   const live = args.queue.filter((q) => !discard.includes(q.id));
   const waitingKeys = new Set(live.filter(oneOff).map((q) => q.key));
   // A milestone number already waiting (its workout was reopened, and the next one reached the same count) is the
@@ -85,13 +90,16 @@ export function pickBonus(args: {
   const best = [...fresh].sort((a, b) => rank(a) - rank(b))[0] ?? null;
 
   if (oldest && (!best || rank(oldest) <= rank(best))) {
-    return { give: strip(oldest), fromQueue: oldest.id, enqueue: sortByRank(fresh), discard };
+    return { give: strip(oldest), fromQueue: oldest.id, enqueue: queueable(fresh), discard };
   }
   if (best) {
-    return { give: best, fromQueue: null, enqueue: sortByRank(fresh.filter((b) => b !== best)), discard };
+    return { give: best, fromQueue: null, enqueue: queueable(fresh.filter((b) => b !== best)), discard };
   }
   return { give: null, fromQueue: null, enqueue: [], discard };
 }
+
+/** What may wait for a later workout (not a first), in priority order. */
+const queueable = (bs: readonly Bonus[]): Bonus[] => sortByRank(bs.filter((b) => b.kind !== 'first'));
 
 /** Stable: equal ranks keep the order they were earned in. */
 function sortByRank(bs: readonly Bonus[]): Bonus[] {
