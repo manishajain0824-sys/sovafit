@@ -37,7 +37,7 @@ export type CoachNotificationItem = {
   when: string;
   unread: boolean;
   /** A client's nutrition goal change (N1): old → new lines, their note, and whether it still waits for Keep / Restore. */
-  goal?: { changeId: string; summary: string[]; note: string; pending: boolean; restoreKcal: number | null };
+  goal?: { changeId: string; summary: string[]; note: string; pending: boolean; /** What Restore puts back (the coach's newest calories); null: nothing to restore. */ restoreKcal: number | null };
 };
 
 /** The coach's unread lines in the workspace they are working in (the bell's badge). */
@@ -82,8 +82,9 @@ export async function loadNotifications(
   const clientIds = [...new Set(rows.data.map((r) => r.client_id))];
   const customIds = [...new Set(rows.data.flatMap((r) => (r.metric_key && isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
   const logIds = [...new Set(rows.data.flatMap((r) => (r.kind === HAND_BACK_REQUEST && r.log_id ? [r.log_id] : [])))];
+  const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
   const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
-  const [profiles, customs, logs, goals] = await Promise.all([
+  const [profiles, customs, logs, goals, coachGoals] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
@@ -95,7 +96,21 @@ export async function loadNotifications(
           .select('id, note, review, old_calories, old_protein_g, old_carbs_g, old_fat_g, new_calories, new_protein_g, new_carbs_g, new_fat_g')
           .in('id', goalIds)
       : Promise.resolve({ data: [], error: null }),
+    // What Restore puts back: each client's newest coach change (as review_nutrition_goal_change does).
+    goalClients.length > 0
+      ? supabase
+          .from('nutrition_goal_changes')
+          .select('client_id, new_calories, created_at')
+          .eq('workspace_id', workspaceId)
+          .eq('changed_by_role', 'coach')
+          .in('client_id', goalClients)
+          .order('created_at', { ascending: false })
+          .limit(200)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  if (coachGoals.error) throw new Error(`Could not load coach goals: ${coachGoals.error.message}`);
+  const coachKcalOf = new Map<string, number | null>();
+  for (const c of coachGoals.data) if (!coachKcalOf.has(c.client_id)) coachKcalOf.set(c.client_id, c.new_calories === null ? null : Number(c.new_calories));
   if (goals.error) throw new Error(`Could not load goal changes: ${goals.error.message}`);
   const goalOf = new Map(goals.data.map((g) => [g.id, g]));
   if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
@@ -142,7 +157,7 @@ export async function loadNotifications(
           href: `/clients/${r.client_id}/nutrition`,
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
-          goal: { changeId: g.id, summary, note: g.note, pending: g.review === null, restoreKcal: num(g.old_calories) },
+          goal: { changeId: g.id, summary, note: g.note, pending: g.review === null, restoreKcal: coachKcalOf.has(r.client_id) ? (coachKcalOf.get(r.client_id) ?? null) : num(g.old_calories) },
         },
       ];
     }

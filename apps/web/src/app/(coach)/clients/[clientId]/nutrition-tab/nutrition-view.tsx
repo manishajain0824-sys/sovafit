@@ -44,6 +44,9 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   const { active, coach, history, pendingChangeId } = data;
   const latestCoachId = history.find((h) => h.byRole === 'coach')?.id ?? null;
   const pendingRow = history.find((h) => h.id === pendingChangeId) ?? null;
+  // What Restore puts back: the coach's newest numbers, else what the client started from (the oldest waiting edit).
+  const firstPending = [...history].reverse().find((h) => h.kind === 'client_edit' && h.review === null) ?? null;
+  const restoreKcal = coach ? coach.calories : (firstPending?.before?.calories ?? null);
 
   async function review(action: 'keep' | 'restore') {
     if (!pendingChangeId) return;
@@ -115,9 +118,11 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
               <Button variant="primary" size="compact" pending={pending === 'keep'} disabled={pending !== null} onClick={() => void review('keep')} phSafe>
                 Keep
               </Button>
-              <Button variant="secondary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void review('restore')} phSafe>
-                Restore {coach?.calories != null ? groupNumber(coach.calories) : 'coach goal'}
-              </Button>
+              {restoreKcal !== null ? (
+                <Button variant="secondary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void review('restore')} phSafe>
+                  Restore {groupNumber(restoreKcal)}
+                </Button>
+              ) : null}
             </div>
             {error ? <ErrorText code={error.code} /> : null}
           </div>

@@ -456,9 +456,11 @@ function GoalChangeCard({ goal, onDone }: { goal: NonNullable<CoachNotificationI
           <Button variant="primary" size="compact" pending={pending === 'keep'} disabled={pending !== null} onClick={() => void answer('keep')} phSafe>
             Keep
           </Button>
-          <Button variant="secondary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void answer('restore')} phSafe>
-            Restore{goal.restoreKcal !== null ? ` ${groupNumber(goal.restoreKcal)}` : ''}
-          </Button>
+          {goal.restoreKcal !== null ? (
+            <Button variant="secondary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void answer('restore')} phSafe>
+              Restore {groupNumber(goal.restoreKcal)}
+            </Button>
+          ) : null}
         </span>
       ) : null}
       {error ? <ErrorText code={error.code} /> : null}

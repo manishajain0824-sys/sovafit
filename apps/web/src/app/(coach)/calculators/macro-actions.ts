@@ -150,7 +150,7 @@ export async function reviewGoalChange(changeId: string, action: 'keep' | 'resto
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('review_nutrition_goal_change', { p_change_id: changeId, p_action: action });
   if (error) {
-    const code = error.code === '55000' ? 'goal_review_answered' : error.code === '42501' ? 'targets_client_removed' : 'goal_review_failed';
+    const code = error.hint === 'nothing_to_restore' ? 'goal_nothing_to_restore' : error.code === '55000' ? 'goal_review_answered' : error.code === '42501' ? 'targets_client_removed' : 'goal_review_failed';
     return failFor(error, code, 'action:nutrition.review');
   }
   revalidatePath('/clients/[clientId]/nutrition', 'page');
