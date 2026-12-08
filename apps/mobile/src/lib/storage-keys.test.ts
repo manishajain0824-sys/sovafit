@@ -50,6 +50,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.forms.',
   'caltracker.form.',
   'caltracker.lockCard.',
+  // Android: "✓ Log set" presses waiting for the app (workout-notification.ts); forgotten on Sign out.
+  'caltracker.lockCard.androidTicks',
   'caltracker.shareUsage.',
   // Error reports sent today on this install (the daily cap; forgotten on Sign out, which only resets the count).
   'caltracker.errorReports.day',
@@ -76,6 +78,7 @@ const KNOWN_NAMES = new Set([
   // Notification identifiers, not storage keys.
   'caltracker.rest-end',
   'caltracker.reminder',
+  'caltracker.workout',
 ]);
 
 /**
@@ -106,6 +109,7 @@ const KNOWN_WRITERS = new Set([
   'lib/body-api.ts',
   'lib/use-community.tsx',
   'lib/lock-card-pref.ts',
+  'lib/workout-notification.ts',
   'lib/usage-sharing-logic.ts',
   'lib/usage-sharing.ts',
   'lib/error-reporting.ts',
