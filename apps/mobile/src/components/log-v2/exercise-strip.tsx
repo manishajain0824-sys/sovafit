@@ -136,9 +136,12 @@ function BigFace({
           style={[text('body'), styles.name]}
         />
       </Pressable>
-      {onSwap ? <SwapButton testID={live ? 'strip-swap' : 'strip-swap-ghost'} onPress={live ? onSwap : () => undefined} /> : null}
       {onMore ? (
-        <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
+        // The card is narrow: Swap sits under the ••• so the name keeps its width (coach, 8 Dec).
+        <View style={styles.actions}>
+          <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
+          {onSwap ? <SwapButton stacked testID={live ? 'strip-swap' : 'strip-swap-ghost'} onPress={live ? onSwap : () => undefined} /> : null}
+        </View>
       ) : (
         <View style={{ width: space[2] }} />
       )}
@@ -357,6 +360,7 @@ export function ExerciseStrip({
 }
 
 const styles = StyleSheet.create({
+  actions: { alignItems: 'center' },
   flex: { flex: 1 },
   abs: { position: 'absolute' },
   fillAbs: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
