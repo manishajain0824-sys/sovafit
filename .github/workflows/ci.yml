@@ -139,6 +139,59 @@ jobs:
             pnpm check
           fi
 
+  # Guard against a change that silently moves the iPhone app's native fingerprint (= its runtime version): OTA updates
+  # then reach nobody until a new build ships (docs/runbooks/ota-updates.md). Cheap: resolves the fingerprint only, no
+  # build. Fails unless the fingerprint is listed in apps/mobile/release/live-fingerprints.json. A PR that is MEANT to
+  # change native code (a new build will ship) carries the `native` label, which skips the check. The label is read
+  # live from the API, so adding it and re-running the job is enough.
+  mobile-fingerprint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            mobile:
+              - 'apps/mobile/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+      - name: Has the native label?
+        id: label
+        if: steps.filter.outputs.mobile == 'true'
+        run: |
+          if gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' | grep -qx native; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+      - name: The iOS fingerprint is listed in live-fingerprints.json
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+        working-directory: apps/mobile
+        run: |
+          fp=$(npx expo-updates runtimeversion:resolve --platform ios | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s.slice(s.indexOf("{"))).runtimeVersion)))')
+          echo "iOS fingerprint: $fp"
+          if ! grep -q "\"$fp\"" release/live-fingerprints.json; then
+            echo "::error::The iOS native fingerprint is now $fp, which no live build has (release/live-fingerprints.json). OTA updates would reach nobody. If this PR changes native code on purpose (a new build will ship), add the 'native' label and re-run this job."
+            exit 1
+          fi
+
   db:
     needs: changes
     runs-on: ubuntu-latest
