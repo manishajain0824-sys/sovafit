@@ -27,7 +27,7 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { AssignmentsPanel } from './assignments-panel';
+import { SeeProgram } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { CalendarBar, LastNextCards } from './last-next-cards';
 import type { ClientRef } from './client';
@@ -659,8 +659,16 @@ export function ClientCalendar({
             <p className={styles.caption}>Assign a program to plan weeks at once, or add a single workout to any day.</p>
           )}
         </div>
-        {readOnly ? null : (
+        {readOnly ? (
+          assignments.length > 0 ? (
+            <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
+              <SeeProgram assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
+            </div>
+          ) : null
+        ) : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
+            {/* The client's program(s), small, beside Assign program (#41): it replaced the wide programs row. */}
+            <SeeProgram assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
@@ -700,9 +708,6 @@ export function ClientCalendar({
           onAdd={() => setAdding(true)}
         />
       ) : null}
-
-      {/* Programs stay on screen with the calendar closed: on a phone they fold into one line. */}
-      <AssignmentsPanel assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
 
       <p role="status" className={cx(styles.status, pageStyles.trainingStatus)}>
         {status}
