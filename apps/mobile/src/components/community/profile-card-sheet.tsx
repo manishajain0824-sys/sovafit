@@ -17,7 +17,7 @@ import { Button, useReduceMotion } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { fetchProfileCard } from '@/lib/profile-card-api';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, sheetFill, stickerTheme, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, sheetFill, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { CoachBadge } from './post-item';
 
@@ -200,7 +200,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: palette.scrim },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: sheetFill },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, marginTop: 8, backgroundColor: palette.divider },
   closeRow: { alignItems: 'flex-end', marginTop: -6, marginBottom: -36, zIndex: 1, elevation: 1 },
