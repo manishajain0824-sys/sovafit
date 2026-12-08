@@ -21,12 +21,12 @@ export function TodayCard({ data, today, coachId, clientName }: { data: ClientOv
   // The ⋯ menu's messages live here, so "Deleted Legs." stays once the card has nothing planned.
   const [message, setMessage] = useState<ActionMessage | null>(null);
   const dismiss = useCallback(() => setMessage(null), []);
-  // A delete or move took the workout off the card (its menu is gone): focus goes to the card's first control now
-  // ("+ Add workout", or the next workout's ⋯), never to the page.
+  // A delete or move took the workout off the card (its menu is gone): focus goes to what replaced it ("+ Add workout",
+  // not the Last/Next lines above it, #4), or else the card's first control (the next workout's ⋯), never the page.
   const onGone = useCallback(() => {
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>('section[aria-label="Today"][data-today]');
-      (card?.querySelector<HTMLElement>('a[href], button') ?? card)?.focus();
+      (card?.querySelector<HTMLElement>('[data-focus-after-gone]') ?? card?.querySelector<HTMLElement>('a[href], button') ?? card)?.focus();
     });
   }, []);
   return (
@@ -173,7 +173,13 @@ function TodayCardBody({
           </p>
         ) : null}
       </div>
-      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} prefetch={false} variant="big" className={styles.todayAction}>
+      <ButtonLink
+        href={`/clients/${data.clientId}/training?add=workout`}
+        prefetch={false}
+        variant="big"
+        className={styles.todayAction}
+        data-focus-after-gone=""
+      >
         + Add workout
       </ButtonLink>
     </section>
