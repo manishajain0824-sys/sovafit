@@ -63,9 +63,17 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     setActive(points.length - 1);
   }
   const [scrubbing, setScrubbing] = useState(false);
+  // Pointer moves change the readout quietly; only keyboard moves are announced (a hover would read every point).
+  const [byPointer, setByPointer] = useState(false);
   const last = points.length - 1;
   const current = Math.min(active, last);
-  if (points.length === 0) return <p className={summaryHidden ? styles.srOnly : styles.summary}>{summary}</p>;
+  // The measured box is there even with no points, so the width is known when points arrive (a range switch).
+  if (points.length === 0)
+    return (
+      <div className={styles.wrap} ref={box}>
+        <p className={summaryHidden ? styles.srOnly : styles.summary}>{summary}</p>
+      </div>
+    );
 
   const xs = points.map((p) => p.x);
   const extra = (secondary?.values ?? []).filter((v): v is number => v !== null);
@@ -107,6 +115,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
       : null;
     if (next === null) return;
     e.preventDefault();
+    setByPointer(false);
     setActive(next);
   };
 
@@ -118,6 +127,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
     points.forEach((p, i) => {
       if (Math.abs(px(p.x) - x) < Math.abs(px(points[best]!.x) - x)) best = i;
     });
+    setByPointer(true);
     setActive(best);
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -178,7 +188,7 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
           <li><span className={styles.swatch2} />{secondary.name}</li>
         </ul>
       ) : null}
-      <p id={`${id}-readout`} className={summaryHidden ? styles.readoutQuiet : styles.readout} aria-live="polite" data-testid="chart-readout">{shown.label}</p>
+      <p id={`${id}-readout`} className={summaryHidden ? styles.readoutQuiet : styles.readout} aria-live={byPointer ? 'off' : 'polite'} data-testid="chart-readout">{shown.label}</p>
       <p className={summaryHidden ? styles.srOnly : styles.summary}>{summary}</p>
     </div>
   );
