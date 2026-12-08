@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { PRIVACY_LAST_UPDATED } from '../last-updated';
+import { PRIVACY_LAST_UPDATED, PRIVACY_DRAFT_UNDER_REVIEW } from '../last-updated';
 import { LegalHeading, LegalSection, SupportEmail } from '../legal-page';
 import styles from '../legal.module.css';
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Privacy policy' };
 export default function PrivacyPage() {
   return (
     <>
-      <LegalHeading title="Privacy policy" updated={PRIVACY_LAST_UPDATED} />
+      <LegalHeading title="Privacy policy" updated={PRIVACY_LAST_UPDATED} draft={PRIVACY_DRAFT_UNDER_REVIEW} />
       <div className={styles.summary}>
         <p className={styles.summaryTitle}>The short version</p>
         <p>
@@ -19,7 +19,8 @@ export default function PrivacyPage() {
       </div>
       <LegalSection title="Who we are">
         <p>
-          Sovafit is a coaching app. For anything about your data or this policy, email <SupportEmail />.
+          Sovafit is a coaching app run by Sovafit Technologies, a sole proprietorship of Manisha Jain, New Delhi, India. For
+          anything about your data or this policy, email <SupportEmail />.
         </p>
       </LegalSection>
       <LegalSection title="What we collect">
