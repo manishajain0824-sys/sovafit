@@ -33,6 +33,7 @@ import type { ChartPoint } from '@/components/charts/line-chart';
 /** Where a value came from, in the client's words: "logged by you", "logged by Luca", "InBody scan", "from Apple Health". */
 export function metricSourceLabel(entry: MetricEntry<string>, coachFirstName: string | null): string {
   if (entry.source === 'apple_health') return 'from Apple Health';
+  if (entry.source === 'health_connect') return 'from Health Connect';
   if (entry.source === 'inbody_scan') return 'InBody scan';
   return entry.enteredBy === 'client' ? 'logged by you' : `logged by ${coachFirstName ?? 'your coach'}`;
 }
@@ -202,7 +203,7 @@ export function metricsTile(entries: readonly MetricEntry[], units: Units, today
   const { change } = metricSummary(entries, 'weight_kg', '3m', today);
   return {
     value: formatMetricValue('weight_kg', latest.value, units),
-    sub: ['Weight', change === null ? 'latest weigh-in' : `${formatMetricDelta('weight_kg', change, units)} in 3 months`, latest.source === 'apple_health' ? 'from Apple Health' : null]
+    sub: ['Weight', change === null ? 'latest weigh-in' : `${formatMetricDelta('weight_kg', change, units)} in 3 months`, latest.source === 'apple_health' ? 'from Apple Health' : latest.source === 'health_connect' ? 'from Health Connect' : null]
       .filter(Boolean)
       .join(' · '),
   };

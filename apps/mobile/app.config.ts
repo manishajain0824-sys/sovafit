@@ -36,6 +36,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           requestHeaders: { 'expo-channel-name': 'staging' },
         }
       : { enabled: false },
-    plugins: [...(config.plugins ?? []), './plugins/with-release-guards', './plugins/with-update-channel'],
+    // with-health-connect: Android only (Health Connect READ permissions, its privacy-policy screen, minSdk 26).
+    plugins: [...(config.plugins ?? []), './plugins/with-release-guards', './plugins/with-update-channel', './plugins/with-health-connect'],
   };
 };

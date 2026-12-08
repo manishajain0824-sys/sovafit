@@ -17,6 +17,7 @@ import {
   type ClientMetricPrefs,
   type CustomMetricKind,
   type CustomMetricRecord,
+  type DeviceMetricSource,
   type IsoDate,
   type MetricEntry,
   type MetricEntryRow,
@@ -45,6 +46,7 @@ export const METRICS_LOAD_FAILED = 'Something went wrong. Pull down to try again
 export const METRIC_SAVE_FAILED = 'Could not save that. Check your connection and try again.';
 export const METRIC_DELETE_FAILED = 'Could not delete that entry. Check your connection and try again.';
 export const APPLE_HEALTH_SYNC_FAILED = 'Could not bring in your Apple Health data. Try again later.';
+export const HEALTH_CONNECT_SYNC_FAILED = 'Could not bring in your Health Connect data. Try again later.';
 export const METRIC_ADD_FAILED = 'Could not add that metric. Check your connection and try again.';
 export const METRIC_INVALID = 'Enter a name of up to 40 characters, and a unit of up to 10.';
 export const METRIC_RENAME_FAILED = 'Could not rename that metric. Check your connection and try again.';
@@ -308,11 +310,27 @@ export async function syncAppleHealthMetrics(
   samples: readonly AppleHealthSample[],
   stillOk: () => Promise<boolean> = () => Promise.resolve(true),
 ): Promise<number> {
-  return sendBatches(appleHealthBatches(samples), stillOk, async (batch) => {
-    const { data, error } = await supabase.rpc('sync_apple_health_metrics', { p_workspace_id: workspaceId, p_samples: batch });
+  return syncHealthMetrics(workspaceId, 'apple_health', samples, stillOk);
+}
+
+/**
+ * Sends health-app samples from `source`. Apple Health keeps its own RPC (sync_apple_health_metrics), so the iPhone app
+ * never depends on a newer database; Health Connect uses sync_health_metrics (migration 20261208400000).
+ */
+export async function syncHealthMetrics(
+  workspaceId: string,
+  source: DeviceMetricSource,
+  samples: readonly AppleHealthSample[],
+  stillOk: () => Promise<boolean> = () => Promise.resolve(true),
+): Promise<number> {
+  return sendBatches(appleHealthBatches(samples, new Date(), undefined, source), stillOk, async (batch) => {
+    const { data, error } =
+      source === 'apple_health'
+        ? await supabase.rpc('sync_apple_health_metrics', { p_workspace_id: workspaceId, p_samples: batch })
+        : await supabase.rpc('sync_health_metrics', { p_workspace_id: workspaceId, p_source: source, p_samples: batch });
     if (error) {
-      warn('apple health sync', error);
-      throw withCode(APPLE_HEALTH_SYNC_FAILED, error);
+      warn(`${source} sync`, error);
+      throw withCode(source === 'apple_health' ? APPLE_HEALTH_SYNC_FAILED : HEALTH_CONNECT_SYNC_FAILED, error);
     }
     return data;
   });
@@ -323,14 +341,19 @@ export async function syncAppleHealthMetrics(
  * chooses to remove it, or a sample was deleted in Apple Health: pass its ids).
  */
 export async function deleteMyAppleHealthMetrics(workspaceId: string, externalIds?: readonly string[]): Promise<void> {
+  return deleteMyHealthMetrics(workspaceId, 'apple_health', externalIds);
+}
+
+/** The same for any health app: everything imported from `source` with this coach, or only these ids. */
+export async function deleteMyHealthMetrics(workspaceId: string, source: DeviceMetricSource, externalIds?: readonly string[]): Promise<void> {
   // Ids go in the request address, so at most 100 per request.
   const groups = externalIds ? chunk(externalIds, DELETE_CHUNK) : [null];
   for (const ids of groups) {
-    let q = supabase.from('body_metrics').delete().eq('workspace_id', workspaceId).eq('source', 'apple_health');
+    let q = supabase.from('body_metrics').delete().eq('workspace_id', workspaceId).eq('source', source);
     if (ids) q = q.in('external_id', ids);
     const { error } = await q;
     if (error) {
-      warn('apple health delete', error);
+      warn(`${source} delete`, error);
       throw withCode(METRIC_DELETE_FAILED, error);
     }
   }
