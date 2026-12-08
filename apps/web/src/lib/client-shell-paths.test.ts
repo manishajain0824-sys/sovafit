@@ -11,7 +11,7 @@ const get = (url: string, headers: Record<string, string> = {}, method = 'GET') 
 describe('clientShellRoute: which addresses are the client page', () => {
   it('the Overview, every tab, and one form', () => {
     expect(clientShellRoute(`/clients/${ID}`)).toEqual({ clientId: ID, tab: null, formId: null });
-    for (const tab of ['training', 'metrics', 'limitations', 'food', 'documents', 'forms', 'settings', 'body'] as const) {
+    for (const tab of ['training', 'metrics', 'limitations', 'food', 'nutrition', 'documents', 'forms', 'settings', 'body'] as const) {
       expect(clientShellRoute(`/clients/${ID}/${tab}`)).toEqual({ clientId: ID, tab, formId: null });
     }
     expect(clientShellRoute(`/clients/${ID}/forms/abc`)).toEqual({ clientId: ID, tab: 'forms', formId: 'abc' });

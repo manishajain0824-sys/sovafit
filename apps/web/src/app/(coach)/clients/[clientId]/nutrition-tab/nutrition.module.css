@@ -1,0 +1,38 @@
+/* Client profile > Nutrition (N1 mockup section 3). Colours, radii and sizes only via var(--ct-*). */
+.tab { display: flex; flex-direction: column; gap: var(--ct-space-4); }
+.card { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.spacer { flex: 1; }
+.heading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.muted { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+
+.compare { display: flex; flex-direction: column; font-size: var(--ct-size-body); font-variant-numeric: tabular-nums; }
+.compareRow { display: grid; grid-template-columns: minmax(90px, 150px) 1fr 1fr; }
+.compareRow > span { padding: var(--ct-space-2) var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
+.compareRow:first-child > span { border-top: 0; }
+.hd { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.changed { background: var(--ct-warning-bg); font-weight: 800; }
+.compare .muted { padding: var(--ct-space-2) var(--ct-space-3) 0; }
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  padding: var(--ct-space-3);
+  border-left: 3px solid var(--ct-ink);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+}
+.reviewText { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+
+.historyWrap { overflow-x: auto; }
+.history { width: 100%; border-collapse: collapse; font-size: var(--ct-size-caption); }
+.history th, .history td { padding: var(--ct-space-2) var(--ct-space-2-5); border-top: 1px solid var(--ct-divider); text-align: left; vertical-align: top; }
+.history thead th { border-top: 0; color: var(--ct-ink-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+@media (max-width: 599.98px) {
+  .history thead { display: none; }
+  .history tr { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--ct-space-2); padding: var(--ct-space-2) 0; border-top: 1px solid var(--ct-divider); }
+  .history td { padding: 0; border-top: 0; }
+  .history td:nth-child(3), .history td:nth-child(4) { grid-column: 1 / -1; }
+}
