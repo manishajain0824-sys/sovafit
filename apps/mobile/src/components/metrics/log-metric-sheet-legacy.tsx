@@ -7,7 +7,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
   METRIC_CATALOGUE,
-  METRIC_KEYS,
+  MANUAL_METRIC_KEYS,
   formatShortDate,
   localToday,
   metricInputValue,
@@ -174,7 +174,7 @@ export function LogMetricSheetLegacy({
                     onScroll={chipRow.onScroll}
                     scrollEventThrottle={16}
                     contentContainerStyle={[styles.row, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
+                  {MANUAL_METRIC_KEYS.map((k) => {
                     const on = k === key;
                     return (
                       <Pressable
@@ -201,7 +201,7 @@ export function LogMetricSheetLegacy({
                   </ScrollView>
                 ) : (
                   <View style={[styles.wrap, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
+                  {MANUAL_METRIC_KEYS.map((k) => {
                     const on = k === key;
                     return (
                       <Pressable

@@ -100,6 +100,8 @@ describe('saveMetricEntry', () => {
     expect(await saveMetricEntry({ ...input, measuredOn: 'today' })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(await saveMetricEntry({ ...input, clientId: 'nope' })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(await saveMetricEntry({ ...input, metricKey: 'custom:nope' })).toEqual({ ok: false, code: 'metric_invalid' });
+    // Apple Health readings come only from the client's import (body_metrics_apple_only).
+    expect(await saveMetricEntry({ ...input, metricKey: 'steps_count', value: 8000 })).toEqual({ ok: false, code: 'metric_invalid' });
     expect(calls).toHaveLength(0);
   });
 

@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { billingRefusal, isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, validateCustomMetricName, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
+import { billingRefusal, isAppleHealthOnlyKey, isMetricInRange, isMetricKey, isMetricTileKey, validateCustomMetric, validateCustomMetricName, type CustomMetricInput, type MetricTileKey } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -34,7 +34,7 @@ export async function saveMetricEntry(input: SaveMetricInput): Promise<Outcome> 
   const { workspaceId } = await requireCoach();
   const { id, clientId, metricKey, measuredOn, value } = input;
   if (
-    !isUuid(id) || !isUuid(clientId) || !isMetricTileKey(metricKey) || typeof measuredOn !== 'string' ||
+    !isUuid(id) || !isUuid(clientId) || !isMetricTileKey(metricKey) || isAppleHealthOnlyKey(metricKey) || typeof measuredOn !== 'string' ||
     !DATE.test(measuredOn) || typeof value !== 'number' || !Number.isFinite(value) ||
     (isMetricKey(metricKey) && !isMetricInRange(metricKey, value))
   ) {

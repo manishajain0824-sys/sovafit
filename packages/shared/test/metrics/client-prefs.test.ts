@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METRIC_KEYS } from '../../src/metrics/catalogue';
+import { MANUAL_METRIC_KEYS, METRIC_KEYS } from '../../src/metrics/catalogue';
 import type { CustomMetricRecord } from '../../src/metrics/catalogue';
 import {
   clientMetricItems,
@@ -98,7 +98,7 @@ describe('requirableMetrics and toggleRequired', () => {
   const all = [...customs, custom(FOR_OTHER, 'Shin', { client_id: OTHER }), custom(OWN, 'Archived', { archived_at: '2026-12-01T00:00:00Z' })];
 
   it('lists the built-ins and the coach\'s active metrics for this client, never the client\'s own', () => {
-    expect(requirableMetrics(all, ME).map((d) => d.key)).toEqual([...METRIC_KEYS, `custom:${HIP}`, `custom:${HIDDEN_BY_COACH}`]);
+    expect(requirableMetrics(all, ME).map((d) => d.key)).toEqual([...MANUAL_METRIC_KEYS, `custom:${HIP}`, `custom:${HIDDEN_BY_COACH}`]);
   });
 
   it('keeps the list order and drops keys no longer listed', () => {
