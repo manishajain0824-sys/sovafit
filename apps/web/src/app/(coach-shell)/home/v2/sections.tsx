@@ -28,7 +28,7 @@ import styles from './v2.module.css';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function Avatar({ name }: { name: string }) {
+export function Avatar({ name }: { name: string }) {
   return (
     <span aria-hidden="true" className={home.avatar}>
       {initials(name)}

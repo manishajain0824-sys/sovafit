@@ -650,7 +650,7 @@ export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, st
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
 export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
 export type { StrengthPoint } from './awards/strength-series';
-export { awardPrEvents, liftsImprovedBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
+export { awardPrEvents, liftsImprovedBetween, liftsImprovedListBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
 export type { PrEvent } from './awards/week-prs';
 export { RECENT_PR_DAYS, RECENT_PR_LIMIT, awardRecords, recentPrAmount, recentPrs } from './awards/recent-prs';
 export { awardBonusStickers, computeAward, oneStickerRule, planAward, revealCards } from './awards/award';
