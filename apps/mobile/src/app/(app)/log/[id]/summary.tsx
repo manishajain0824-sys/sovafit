@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { canReopen, describePlanChanges, logVolumeKg, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { Sticker } from '@/components/stickers/sticker';
@@ -15,6 +15,7 @@ import { useSaveCard } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero, summaryStickers } from '@/lib/awards-logic';
 import { changesHeading, effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
+import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -137,7 +138,15 @@ export default function SummaryScreen() {
     };
   }, [id, attempt, hasLocal]);
 
-  const done = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/today')), [router]);
+  // Android: Done pops this screen only once its own press has settled and been drawn (see leave-after-press.ts: the
+  // blank white screen after Done, Android device check 8 Dec 2026). iOS leaves at once, as before.
+  const [leave] = useState(() =>
+    makeLeaveAfterPress(Platform.OS, {
+      afterPress: (fn) => void setTimeout(fn, 0),
+      nextFrame: (fn) => void requestAnimationFrame(fn),
+    }),
+  );
+  const done = useCallback(() => leave(() => (router.canGoBack() ? router.back() : router.replace('/today'))), [leave, router]);
 
   const log = local ?? (remote.kind === 'ok' ? remote.log : null);
   // The names of exercises swapped out: the log keeps only their ids.
