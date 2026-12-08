@@ -11,6 +11,7 @@ import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
+import { LineChart } from '@/components/charts/line-chart';
 import { Badge } from '@/components/ui/badge';
 import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
@@ -21,7 +22,7 @@ import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sy
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
-import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
@@ -224,6 +225,7 @@ export function MetricsScreenV2() {
                   onMore={(anchor) => setMenu({ row: r, anchor })}
                   coachFirst={coachFirst}
                   today={today}
+                  range={range}
                 />
               ))}
             </View>
@@ -338,6 +340,7 @@ function MetricRowView({
   onMore,
   coachFirst,
   today,
+  range,
 }: {
   row: MetricRow;
   expanded: boolean;
@@ -350,12 +353,14 @@ function MetricRowView({
   onMore: (anchor: MenuAnchor | null) => void;
   coachFirst: string | null;
   today: string;
+  range: MetricRange;
 }) {
   const { text, space } = useTheme();
   const moreRef = useRef<ComponentRef<typeof View>>(null);
   const units = useUnits();
   const [all, setAll] = useState(false);
   const shown = all ? history : history.slice(0, HISTORY_SHOWN);
+  const chart = useMemo(() => (expanded && units ? metricChart(row, range, units, today) : null), [expanded, row, range, units, today]);
   const opens = row.latest !== null || row.owner === 'you';
   const said = row.latest
     ? `${row.label}${row.chip ? `, ${row.chip}` : ''}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}`
@@ -404,6 +409,18 @@ function MetricRowView({
       </Pressable>
       {expanded && units ? (
         <View style={{ paddingBottom: space[3], gap: space[1] }} testID={`metric-history-${row.key}`}>
+          {chart ? (
+            <LineChart
+              testID={`metric-chart-${row.key}`}
+              resetKey={`${row.key}-${range}`}
+              points={chart.points}
+              xDomain={chart.xDomain}
+              title={chart.summary}
+              yLabel={chart.yLabel}
+              xLabel={chart.xLabel}
+              readout
+            />
+          ) : null}
           {row.owner ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
               <Text style={[text('caption'), styles.flex]} testID={`metric-owner-${row.key}`}>

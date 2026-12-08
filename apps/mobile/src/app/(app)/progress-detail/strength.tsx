@@ -79,7 +79,7 @@ export default function StrengthScreen() {
     return {
       stats: strengthStats(inRange, units, style, today),
       line: heaviestSentence(exercise.name, inRange, units, style, today, inRange.length === all.length),
-      chart: chartModel(exercise.name, inRange, style, units, today),
+      chart: chartModel(exercise.name, inRange, style, units, today, range),
       sessions: heaviestSessionRows(all, units, style, today).slice(0, 5),
     };
   }, [exercise, hub.data, range, units, today]);
@@ -174,6 +174,7 @@ export default function StrengthScreen() {
                   resetKey={`${exercise.exerciseId}-${range}`}
                   testID="strength-chart"
                   points={view.chart.points}
+                  xDomain={view.chart.xDomain}
                   title={view.chart.summary}
                   yLabel={view.chart.yLabel}
                   xLabel={view.chart.xLabel}
