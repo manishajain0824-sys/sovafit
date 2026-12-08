@@ -5,7 +5,7 @@
  * safe overestimate for digits and lowercase letters (an underestimate is what cut "45 mL/kg/min" off at the left).
  */
 export function textWidth(text: string, fontPx: number): number {
-  return Math.ceil(text.length * fontPx * 0.62);
+  return Math.ceil(text.length * fontPx * 0.58);
 }
 
 /** The space left of the y-axis: the widest value label plus a gap, at least 40, at most 40% of the chart. */
