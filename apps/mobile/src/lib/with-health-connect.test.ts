@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 // CommonJS config plugin, run at prebuild (Android only).
 import { ACTIVITY_SOURCE, READ_PERMISSIONS, addHealthConnectManifest, withMinSdk } from '../../plugins/with-health-connect.js';
+import { skipAndroidOnlyPlugins } from '../../fingerprint.config.js';
 
 type Node = { $: Record<string, string>; 'intent-filter'?: { action?: Node[]; category?: Node[] }[] };
 type Manifest = { manifest: { 'uses-permission'?: Node[]; application: { activity?: Node[]; 'activity-alias'?: Node[] }[] } };
@@ -58,12 +59,9 @@ describe('withMinSdk (gradle.properties)', () => {
 });
 
 describe('fingerprint.config.js: the Android-only plugin is left out of the iPhone fingerprint', () => {
-  it('drops only ./plugins/with-health-connect from the hashed app config', async () => {
-    const { skipAndroidOnlyPlugins } = (await import('../../fingerprint.config.js')) as {
-      skipAndroidOnlyPlugins: (s: { type: string; id?: string }, c: string | null) => string | null;
-    };
+  it('drops only ./plugins/with-health-connect from the hashed app config', () => {
     const cfg = JSON.stringify({ name: 'Sovafit', plugins: ['expo-router', './plugins/with-health-connect', './plugins/with-update-channel'] });
-    const out = JSON.parse(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, cfg) ?? '') as { plugins: string[] };
+    const out = JSON.parse(String(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, cfg))) as { plugins: string[] };
     expect(out.plugins).toEqual(['expo-router', './plugins/with-update-channel']);
     const without = JSON.stringify({ name: 'Sovafit', plugins: ['expo-router'] });
     expect(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, without)).toBe(without);
