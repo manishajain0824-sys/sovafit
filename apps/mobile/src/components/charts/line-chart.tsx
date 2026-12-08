@@ -18,6 +18,7 @@ export function LineChart({
   yLabel,
   xLabel,
   onPick,
+  resetKey,
   testID,
 }: {
   points: readonly ChartPoint[];
@@ -26,15 +27,17 @@ export function LineChart({
   xLabel: (x: number) => string;
   /** Called with the chosen point, so the screen can show its text. */
   onPick?: (index: number) => void;
+  /** Change it to jump back to the latest point (the screen resets its own pick at the same time). */
+  resetKey?: string;
   testID?: string;
 }) {
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(Math.max(points.length - 1, 0));
-  // New data (another exercise or time range) starts on its latest point again. Done here instead of remounting
+  // A new resetKey (another exercise or time range) starts on its latest point again. Done here instead of remounting
   // with a new key, because a remount drops the measured width and the card blinks empty for a frame.
-  const [shown, setShown] = useState(points);
-  if (shown !== points) {
-    setShown(points);
+  const [shownKey, setShownKey] = useState(resetKey);
+  if (shownKey !== resetKey) {
+    setShownKey(resetKey);
     setActive(Math.max(points.length - 1, 0));
   }
   const last = points.length - 1;
