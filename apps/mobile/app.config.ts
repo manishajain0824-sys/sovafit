@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { UNIVERSAL_LINK_HOSTS } from '../../packages/shared/src/invites/universal-links.ts';
 
@@ -10,7 +12,12 @@ import { UNIVERSAL_LINK_HOSTS } from '../../packages/shared/src/invites/universa
 //   (written by `eas init`). The runtime version is the native fingerprint, so a JS update only reaches builds with
 //   the same native code. The app starts from what it already has and downloads a new update in the background for
 //   the next launch. plugins/with-update-channel.js sets the channel the build asks for (production for TestFlight).
-export default ({ config }: ConfigContext): ExpoConfig => {
+// - Android push (FCM): google-services.json is not committed. The Play build workflow writes it from a secret before
+//   prebuild (.github/workflows/android-play.yml), so it is named only when the file is there: local and iOS prebuilds
+//   are unchanged, and Expo's fingerprint hashes it for Android only.
+const GOOGLE_SERVICES_FILE = './google-services.json';
+
+export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const projectId = (config.extra as { eas?: { projectId?: unknown } } | undefined)?.eas?.projectId;
   const hasProject = typeof projectId === 'string' && projectId.length > 0;
   // stderr, so `expo config --json` output stays parseable.
@@ -21,6 +28,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.ios,
       associatedDomains: UNIVERSAL_LINK_HOSTS.map((host) => `applinks:${host}`),
     },
+    ...(existsSync(join(projectRoot, GOOGLE_SERVICES_FILE))
+      ? { android: { ...config.android, googleServicesFile: GOOGLE_SERVICES_FILE } }
+      : {}),
     // Stated, not detected: Expo adds "web" when it can find react-dom, which pnpm's bin shims (NODE_PATH) make
     // visible to `eas update` but not to the Xcode build, giving them different fingerprints for the same code.
     platforms: ['ios', 'android'],
