@@ -38,7 +38,7 @@ Package: `app.sovafit.client` (Play Console app created 7 Dec 2026). The iPhone 
    do not change (PR #254 is not needed for Android builds).
 2. Actions -> **Android Play build** -> Run workflow (branch `main` only; it refuses any other branch and builds the
    commit it was started on): `version_code`, and `target` = `production` (real backend and channel) or `staging`.
-3. About 15-25 minutes (first run; Gradle downloads are cached after). The run summary shows the upload-key
+3. About 15-25 minutes (Gradle downloads are not cached across runs). The run summary shows the upload-key
    certificate SHA-256. The `.aab` is attached to the run for 3 days (it holds only public values).
 4. Play Console -> Testing -> **Closed testing** -> create release -> upload the `.aab`. The first upload fixes the
    upload key; the SHA-256 in the summary must match the one Play shows. Add the 12+ testers and keep them opted in
