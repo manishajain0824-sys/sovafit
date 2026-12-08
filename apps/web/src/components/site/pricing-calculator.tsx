@@ -100,7 +100,7 @@ export function PricingCalculator({
         </h2>
         <div className={s.choices} role="group" aria-labelledby="clients-q">
           {CHOICES.map((c) => (
-            <button key={c.n} type="button" aria-pressed={n === c.n} onClick={() => setN(c.n)}>
+            <button key={c.n} type="button" aria-pressed={n === c.n} data-code={tierForClients(c.n)?.code ?? 'more'} onClick={() => setN(c.n)}>
               <b>{c.label}</b>
               <span>{c.plan}</span>
             </button>
@@ -122,6 +122,9 @@ export function PricingCalculator({
         <ul className={s.planCards}>
           {PRICE_TIERS.map((tier) => {
             const r = calculate(tier.clientLimit, yearly, market, gstIncluded);
+            // Both prices ride along, so a static copy of the page (the owner's preview) can switch them too.
+            const m = calculate(tier.clientLimit, false, market, gstIncluded);
+            const y = calculate(tier.clientLimit, true, market, gstIncluded);
             const on = picked.code === tier.code;
             return (
               <li key={tier.code} className={s.planCard} data-on={on ? '' : undefined} data-row={tier.code}>
@@ -129,7 +132,7 @@ export function PricingCalculator({
                   <h3>{tier.name}</h3>
                   <span className={s.who}>Up to {tier.clientLimit} active clients</span>
                 </div>
-                <p className={s.planPrice}>
+                <p className={s.planPrice} data-m={m.price} data-y={y.price} data-mper={m.per || 'always'} data-yper={y.per || 'always'}>
                   <span>{r.price}</span>
                   <small>{r.per || 'always'}</small>
                 </p>
