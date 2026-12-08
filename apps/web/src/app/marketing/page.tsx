@@ -334,7 +334,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               </li>
               <li>
                 <b>Log for them, or hand it back.</b> Log sets for a client yourself, then hand logging back to their own
-                iPhone. Both end up in the same workout history.
+                phone. Both end up in the same workout history.
               </li>
             </ul>
           </div>
@@ -364,7 +364,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 name="ph-dana-logger"
                 size={{ w: 640, h: 1319 }}
                 themed={false}
-                alt="Dana's Full Body A in the Sovafit iPhone app, four sets of dumbbell bench press ticked"
+                alt="Dana's Full Body A in the Sovafit app, four sets of dumbbell bench press ticked"
               />
             </>
             <>
@@ -375,7 +375,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 className={`${s.livePhone} ${s.phone}`}
                 name="ph-marco-superset"
                 size={{ w: 640, h: 1326 }}
-                alt="Marco's Upper Superset in the Sovafit iPhone app, round 1 finished and folded away, round 2 of 3 open"
+                alt="Marco's Upper Superset in the Sovafit app, round 1 finished and folded away, round 2 of 3 open"
               />
             </>
             <>
@@ -387,7 +387,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 name="ph-priya-summary"
                 size={{ w: 640, h: 1319 }}
                 themed={false}
-                alt="Priya's workout summary in the Sovafit iPhone app: Full Body A done, progress and a new sticker"
+                alt="Priya's workout summary in the Sovafit app: Full Body A done, progress and a new sticker"
               />
             </>
           </TabSet>
@@ -503,7 +503,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <div className={s.appCopy}>
               <h2 className={s.h2}>Your clients get their own app</h2>
               <p className={s.sub}>
-                Free for your clients on iPhone. Their week of workouts, what they did last time, and a summary after
+                Free for your clients on iPhone and Android. Their week of workouts, what they did last time, and a summary after
                 every session.
               </p>
               <ul className={s.points}>
@@ -662,7 +662,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
           <div className={s.faqList}>
             <Faq q="Which phones does the client app run on?">
-              iPhone. You plan and run assessments on the coach website, in any browser on a computer or tablet.
+              iPhone and Android. You plan and run assessments on the coach website, in any browser on a computer or tablet.
             </Faq>
             <Faq q="Can I use my own corrective exercises?">
               Yes. Tag your own exercises to a muscle and they are offered first, marked Yours, before the built-in

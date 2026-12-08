@@ -73,13 +73,13 @@ const GROUPS: {
         className={`${s.phone} ${s.phoneShot}`}
         name="ph-logging"
         size={{ w: 640, h: 918 }}
-        alt="A workout in progress in the Sovafit iPhone app: Superset A, round 1 of 3, three sets of 44 lb for 10 reps, with Drop set and Add set"
+        alt="A workout in progress in the Sovafit app: Superset A, round 1 of 3, three sets of 44 lb for 10 reps, with Drop set and Add set"
       />
     ),
     items: [
       { name: 'Several clients at once', line: 'Start one session for a single client or a small group.' },
       { name: 'Switch in one tap', line: 'You land on that client’s current exercise and set.' },
-      { name: 'Log for them', line: 'Log sets for a client yourself, then hand logging back to their iPhone.' },
+      { name: 'Log for them', line: 'Log sets for a client yourself, then hand logging back to their phone.' },
       { name: 'One history', line: 'What you log and what they log end up in the same workout history.' },
       { name: 'Last time', line: 'Last session’s numbers beside every exercise.' },
       { name: 'Drop sets and extra sets', line: 'Added on the spot while you train.' },
@@ -118,7 +118,7 @@ const GROUPS: {
         className={`${s.shot} ${s.chatShot}`}
         name="ph-chat"
         size={{ w: 640, h: 403 }}
-        alt="Messages between a coach and a client in the Sovafit iPhone app: Nice work on Tuesday! Keep the bench at 44 lb today. Will do, thanks!"
+        alt="Messages between a coach and a client in the Sovafit app: Nice work on Tuesday! Keep the bench at 44 lb today. Will do, thanks!"
       />
     ),
     items: [
@@ -166,7 +166,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={s.wrap}>
           <h1 className={s.h1}>What you and your clients get</h1>
           <p className={s.lede}>
-            A website for you and a free iPhone app for your clients. Coach plans differ only by how many active clients
+            A website for you and a free iPhone and Android app for your clients. Coach plans differ only by how many active clients
             you coach.
           </p>
         </div>
@@ -254,7 +254,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={s.wrap}>
           <div className={s.groupHead}>
             <h2 className={s.h2} id="client-app-h">
-              Your clients&apos; iPhone app
+              Your clients&apos; app
             </h2>
             <p className={s.sub}>What your clients carry into the gym.</p>
           </div>

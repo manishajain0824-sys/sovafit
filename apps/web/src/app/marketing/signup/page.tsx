@@ -67,7 +67,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               </li>
               <li>
                 <b>A free app for clients</b>
-                <span>Invite clients by email. They download the iPhone app and see today’s workout.</span>
+                <span>Invite clients by email. They download the app on iPhone or Android and see today’s workout.</span>
               </li>
               <li>
                 <b>After 30 days</b>

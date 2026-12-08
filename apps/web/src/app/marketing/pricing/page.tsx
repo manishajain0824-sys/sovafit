@@ -122,7 +122,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               </ul>
             </div>
             <div>
-              <h3>Your clients&apos; iPhone app</h3>
+              <h3>Your clients&apos; app</h3>
               <ul className={s.checks}>
                 {CLIENT.map((x) => (
                   <li key={x}>{x}</li>
@@ -163,7 +163,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you have paid for.'
                 : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
             </Q>
-            <Q q="Do my clients pay?">No. The iPhone app is free for them.</Q>
+            <Q q="Do my clients pay?">No. The iPhone and Android app is free for them.</Q>
             <Q q="How do I pay?">
               {!claims.checkoutLive
                 ? 'Paid plans open soon. Until then, start free: the trial and the Free plan need no card.'

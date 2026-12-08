@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             </ul>
             <p className={s.about}>
               Sovafit is coaching software for personal trainers in the USA and India: a website for coaches and a free
-              iPhone app for their clients.
+              iPhone and Android app for their clients.
             </p>
           </aside>
         </div>
