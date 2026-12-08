@@ -67,13 +67,14 @@ export default function SexScreen() {
       {value === undefined ? (
         <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
       ) : (
-        <View style={[styles.group, lift()]} accessibilityRole="radiogroup" accessibilityLabel="Sex">
+        // ph-no-capture: a tap here is never autocaptured (the choice is private), and the testIDs carry no value.
+        <View style={[styles.group, lift()]} accessibilityRole="radiogroup" accessibilityLabel="Sex" ph-no-capture>
           {PROFILE_SEXES.map((s, i) => {
             const on = s === value;
             return (
               <Pressable
                 key={s}
-                testID={`sex-${s}`}
+                testID={`sex-option-${i}`}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on, disabled: saving }}
                 accessibilityLabel={PROFILE_SEX_LABELS[s]}
@@ -83,7 +84,7 @@ export default function SexScreen() {
                 {i > 0 ? <Divider edge="top" inset={space[3]} /> : null}
                 <Text style={[text('sectionHeading'), styles.label]}>{PROFILE_SEX_LABELS[s]}</Text>
                 {on ? (
-                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.copperText} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" testID={`sex-${s}-on`}>
+                  <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.copperText} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" testID={`sex-option-${i}-on`}>
                     <Path d="M5 12.5l4.5 4.5L19 7.5" />
                   </Svg>
                 ) : null}

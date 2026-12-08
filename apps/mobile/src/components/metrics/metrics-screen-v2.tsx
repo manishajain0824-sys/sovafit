@@ -236,7 +236,7 @@ export function MetricsScreenV2() {
                   coachFirst={coachFirst}
                   today={today}
                   range={range}
-                  trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today)) : null}
+                  trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today), new Date().getHours()) : null}
                   age={age}
                   sex={sex}
                 />

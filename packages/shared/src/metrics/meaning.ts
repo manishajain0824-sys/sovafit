@@ -72,6 +72,11 @@ export function metricMeaning(def: Pick<AnyMetricDefinition, 'key' | 'custom'>):
 /** A short window needs this many days with a value in it, and in the window before, to compare averages. */
 const WEEK_MIN_DAYS = 3;
 const MONTH_MIN_DAYS = 2;
+/**
+ * Sleep is dated by the day you wake up on, so today's value is last night: counted in the trend from this hour (local),
+ * once the night is over. Before it, the night may still be going on, so the windows end on yesterday.
+ */
+export const SLEEP_NIGHT_OVER_HOUR = 10;
 
 function mean(values: readonly number[]): number {
   return values.reduce((a, b) => a + b, 0) / values.length;
@@ -82,8 +87,9 @@ function mean(values: readonly number[]): number {
  * - Values on most days: "7-day average 47 ms, up 3 ms on the 7 days before."
  * - Fewer: the same over 30 days.
  * - Fewer still: "Latest 70.5 kg, down 1.2 kg since your entry on 12 Nov."
- * A daily total (steps, sleep) leaves today's running total out: the windows end on yesterday. Null with nothing to
- * say (no complete values).
+ * A daily total leaves today's running total out (steps: the windows end on yesterday). Sleep counts today's value,
+ * last night, once the night is over (`nowHour` at or after SLEEP_NIGHT_OVER_HOUR). Null with nothing to say (no
+ * complete values).
  */
 export function metricTrendLine(
   entries: readonly MetricEntry<string>[],
@@ -91,8 +97,11 @@ export function metricTrendLine(
   units: Units,
   today: IsoDate,
   formatDay: (d: IsoDate) => string,
+  /** The local hour now (0–23). */
+  nowHour: number,
 ): string | null {
-  const partial = isDailyTotalKey(def.key);
+  const nightOver = def.key === 'sleep_hours' && nowHour >= SLEEP_NIGHT_OVER_HOUR;
+  const partial = isDailyTotalKey(def.key) && !nightOver;
   const end = partial ? addDays(today, -1) : today;
   const daily = metricDailyEntries(entries, def.key).filter((e) => e.measuredOn <= end);
   if (daily.length === 0) return null;
