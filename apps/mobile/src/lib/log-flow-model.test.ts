@@ -14,7 +14,9 @@ import {
   toggleSet,
   updateActual,
   WorkoutLogDoc as LogSchema,
+  workoutRowToDoc,
   type WorkoutLogDoc,
+  type WorkoutTreeRow,
 } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import type { LastResults } from './log-api';
@@ -933,6 +935,66 @@ describe('measurements: chosen columns, each side and tempo', () => {
     const noTarget = measuredLog('weight_reps_time');
     const bare = { ...noTarget, blocks: [{ ...noTarget.blocks[0], exercises: [{ ...noTarget.blocks[0].exercises[0], sets: noTarget.blocks[0].exercises[0].sets.map((s) => ({ ...s, target: { ...s.target, weightKg: null } })) }] }] };
     expect(markAllPlan(bare, [bare.blocks[0].exercises[0].id], {}).noWeight).toBe(2);
+  });
+});
+
+describe('a distance exercise with the coach\'s chosen measurements (head coach, 8 Dec 2026)', () => {
+  /** Suitcase Carry as the server sends it: library distance (older builds) / weight_distance, and the plan's pick. */
+  function carryLog(pick: string | null): WorkoutLogDoc {
+    const row: WorkoutTreeRow = {
+      id: uuid(),
+      name: 'Carries',
+      notes: null,
+      client_id: null,
+      scheduled_on: null,
+      workout_blocks: [
+        {
+          id: uuid(),
+          position: 0,
+          kind: 'straight',
+          section_id: null,
+          section_name: null,
+          workout_exercises: [
+            {
+              id: uuid(),
+              position: 0,
+              exercise_id: uuid(),
+              note: null,
+              tracking_type: pick as WorkoutTreeRow['workout_blocks'][number]['workout_exercises'][number]['tracking_type'],
+              exercises: { name: 'Suitcase Carry', tracking_type: 'distance', tracking_type_v2: 'weight_distance' },
+              workout_sets: [
+                {
+                  id: uuid(),
+                  position: 0,
+                  set_type: 'normal',
+                  target_reps_min: null,
+                  target_reps_max: null,
+                  target_weight_kg: 24,
+                  target_duration_s: pick === 'weight_time' ? 45 : null,
+                  target_distance_m: pick === null ? '40.00' : null,
+                  to_failure: false,
+                  rest_seconds: 60,
+                  note: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    return startLogFromWorkout(workoutRowToDoc(row), uuid, NOW);
+  }
+  const heads = (log: WorkoutLogDoc) => setRows(log.blocks[0].exercises[0], 'kg', [])[0].cells.map((c) => c.heading);
+
+  it('logs weight and time when the coach picked Time instead of Distance', () => {
+    const log = carryLog('weight_time');
+    expect(log.blocks[0].exercises[0].trackingType).toBe('weight_time');
+    expect(heads(log)).toEqual(['KG', 'TIME']);
+    expect(setRows(log.blocks[0].exercises[0], 'kg', [])[0].cells.map((c) => c.placeholder)).toEqual(['24', '0:45']);
+  });
+
+  it('logs weight and distance, as before, when the coach picked nothing', () => {
+    expect(heads(carryLog(null))).toEqual(['KG', 'KM']);
   });
 });
 
