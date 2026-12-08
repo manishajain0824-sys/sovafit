@@ -10,12 +10,13 @@
 //    _KEY_PASSWORD), set only on the Gradle step. Nothing is ever signed with the debug key.
 // 2. Update channel: app.config.ts says "staging" (so both platforms share one fingerprint); the manifest is set to
 //    SOVAFIT_UPDATE_CHANNEL, like plugins/with-update-channel.js does for iOS.
-// 3. Permissions: the release manifest removes SYSTEM_ALERT_WINDOW, DUMP, WRITE_EXTERNAL_STORAGE and USE_FINGERPRINT
-//    (tools:node="remove", so the manifest merger also drops them when a library asks for them). The app never uses
-//    them (USE_BIOMETRIC replaces USE_FINGERPRINT; sticker cards are saved through MediaStore). INTERNET, CAMERA,
-//    POST_NOTIFICATIONS, VIBRATE, USE_BIOMETRIC and the rest stay.
+// 3. Permissions: the release manifest removes SYSTEM_ALERT_WINDOW, DUMP and USE_FINGERPRINT (tools:node="remove", so
+//    the manifest merger also drops them when a library asks for them; USE_BIOMETRIC replaces USE_FINGERPRINT), and
+//    keeps WRITE_EXTERNAL_STORAGE only up to Android 9 (maxSdkVersion 28, tools:node="replace"): "Save image" needs it
+//    there, newer Android saves through MediaStore without it. INTERNET, CAMERA, POST_NOTIFICATIONS, VIBRATE,
+//    USE_BIOMETRIC and the rest stay.
 // 4. Checks: versionCode and applicationId are what the workflow was asked for, and the release manifest does not
-//    allow cleartext traffic and removes every permission in (3).
+//    allow cleartext traffic and has every permission in (3) removed or capped.
 // Usage: node scripts/android-release-patch.js app-json <app.json> <versionCode> <applicationId>
 //        node scripts/android-release-patch.js android <android dir> <versionCode> <applicationId>
 // Every function is pure (text in, text out) and unit tested in src/lib/android-release-patch.test.ts.
@@ -105,7 +106,9 @@ function channelFromAndroidManifest(xml) {
 }
 
 /** Permissions a release build must not ask for (removed from the merged manifest too). */
-const REMOVED_PERMISSIONS = ['SYSTEM_ALERT_WINDOW', 'DUMP', 'WRITE_EXTERNAL_STORAGE', 'USE_FINGERPRINT'];
+const REMOVED_PERMISSIONS = ['SYSTEM_ALERT_WINDOW', 'DUMP', 'USE_FINGERPRINT'];
+/** Permissions kept only up to an API level (Save image on Android 7–9 needs WRITE_EXTERNAL_STORAGE). */
+const CAPPED_PERMISSIONS = { WRITE_EXTERNAL_STORAGE: 28 };
 const TOOLS_NS = 'xmlns:tools="http://schemas.android.com/tools"';
 
 /**
@@ -129,8 +132,9 @@ function permissionTags(xml, name) {
 }
 
 /**
- * Manifest text with each REMOVED_PERMISSIONS entry replaced by a tools:node="remove" marker (and the tools namespace
- * declared), so neither the app nor a library can add it back in the merged release manifest. Idempotent.
+ * Manifest text with each REMOVED_PERMISSIONS entry replaced by a tools:node="remove" marker and each
+ * CAPPED_PERMISSIONS entry by a maxSdkVersion declaration with tools:node="replace" (and the tools namespace
+ * declared), so no library can add them back uncapped in the merged release manifest. Idempotent.
  * @param {string} xml
  * @returns {string}
  */
@@ -139,8 +143,12 @@ function patchManifestPermissions(xml) {
   if (!open) throw new Error('android-release-patch: <manifest> tag not found in AndroidManifest.xml');
   let out = xml;
   if (!open[0].includes('xmlns:tools=')) out = out.replace(open[0], open[0].replace(/<manifest\b/, `<manifest ${TOOLS_NS}`));
-  for (const name of REMOVED_PERMISSIONS) out = out.replace(permissionTag(name), '');
-  const markers = REMOVED_PERMISSIONS.map((n) => `  <uses-permission android:name="android.permission.${n}" tools:node="remove"/>\n`).join('');
+  for (const name of [...REMOVED_PERMISSIONS, ...Object.keys(CAPPED_PERMISSIONS)]) out = out.replace(permissionTag(name), '');
+  const markers =
+    REMOVED_PERMISSIONS.map((n) => `  <uses-permission android:name="android.permission.${n}" tools:node="remove"/>\n`).join('') +
+    Object.entries(CAPPED_PERMISSIONS)
+      .map(([n, max]) => `  <uses-permission android:name="android.permission.${n}" android:maxSdkVersion="${max}" tools:node="replace"/>\n`)
+      .join('');
   return out.replace(/(<manifest\b[^>]*>\n?)/, (m) => `${m.endsWith('\n') ? m : `${m}\n`}${markers}`);
 }
 
@@ -156,6 +164,12 @@ function manifestProblems(xml) {
     const tags = permissionTags(xml, name);
     if (tags.length !== 1 || !tags[0].includes('tools:node="remove"')) problems.push(`The release manifest does not remove ${name}.`);
   }
+  for (const [name, max] of Object.entries(CAPPED_PERMISSIONS)) {
+    const tags = permissionTags(xml, name);
+    if (tags.length !== 1 || !tags[0].includes(`android:maxSdkVersion="${max}"`) || !tags[0].includes('tools:node="replace"')) {
+      problems.push(`The release manifest does not cap ${name} at API ${max}.`);
+    }
+  }
   return problems;
 }
 
@@ -168,6 +182,7 @@ module.exports = {
   channelFromAndroidManifest,
   manifestProblems,
   REMOVED_PERMISSIONS,
+  CAPPED_PERMISSIONS,
 };
 
 if (require.main === module) {
@@ -194,7 +209,7 @@ if (require.main === module) {
     const problems = manifestProblems(manifest);
     if (problems.length) throw new Error(problems.join(' '));
     fs.writeFileSync(manifestPath, manifest);
-    console.log(`Android release patch OK: ${applicationId} versionCode ${versionCode}, upload signing, update channel ${channel}, removed ${REMOVED_PERMISSIONS.join(', ')}.`);
+    console.log(`Android release patch OK: ${applicationId} versionCode ${versionCode}, upload signing, update channel ${channel}, removed ${REMOVED_PERMISSIONS.join(', ')}, capped ${Object.keys(CAPPED_PERMISSIONS).join(', ')}.`);
   } catch (e) {
     console.error(`error: ${e instanceof Error ? e.message : e}`);
     process.exit(1);

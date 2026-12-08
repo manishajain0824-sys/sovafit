@@ -9,6 +9,7 @@ import {
   patchManifestPermissions,
   readVersioning,
   REMOVED_PERMISSIONS,
+  CAPPED_PERMISSIONS,
 } from '../../scripts/android-release-patch.js';
 
 // The shape Expo SDK 58's template generates (copied from a real `expo prebuild --platform android`).
@@ -119,7 +120,7 @@ const FULL_MANIFEST = `<manifest xmlns:android="http://schemas.android.com/apk/r
 `;
 
 describe('release permissions', () => {
-  it('removes SYSTEM_ALERT_WINDOW, DUMP, WRITE_EXTERNAL_STORAGE and USE_FINGERPRINT with tools:node="remove"', () => {
+  it('removes SYSTEM_ALERT_WINDOW, DUMP and USE_FINGERPRINT with tools:node="remove"', () => {
     const out = patchManifestPermissions(FULL_MANIFEST);
     expect(out).toContain('xmlns:tools="http://schemas.android.com/tools"');
     for (const name of REMOVED_PERMISSIONS) {
@@ -127,6 +128,14 @@ describe('release permissions', () => {
       expect(out.match(new RegExp(`android\\.permission\\.${name}"`, 'g'))).toHaveLength(1);
     }
     expect(manifestProblems(out)).toEqual([]);
+  });
+  it('keeps WRITE_EXTERNAL_STORAGE only up to Android 9 (Save image on API 24–28), replacing any library declaration', () => {
+    expect(CAPPED_PERMISSIONS).toEqual({ WRITE_EXTERNAL_STORAGE: 28 });
+    const out = patchManifestPermissions(FULL_MANIFEST);
+    expect(out).toContain('<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" tools:node="replace"/>');
+    expect(out.match(/android\.permission\.WRITE_EXTERNAL_STORAGE"/g)).toHaveLength(1);
+    const uncapped = out.replace(' android:maxSdkVersion="28"', '');
+    expect(manifestProblems(uncapped).join(' ')).toMatch(/does not cap WRITE_EXTERNAL_STORAGE at API 28/);
   });
   it('keeps INTERNET, CAMERA, POST_NOTIFICATIONS, VIBRATE and USE_BIOMETRIC, and the channel', () => {
     const out = patchManifestPermissions(FULL_MANIFEST);
@@ -142,7 +151,7 @@ describe('release permissions', () => {
     expect(patchManifestPermissions(withTools).match(/xmlns:tools=/g)).toHaveLength(1);
   });
   it('flags a release manifest that still asks for a removed permission, and one without a <manifest> tag', () => {
-    expect(manifestProblems(FULL_MANIFEST).join(' ')).toMatch(/SYSTEM_ALERT_WINDOW.*DUMP.*WRITE_EXTERNAL_STORAGE.*USE_FINGERPRINT/);
+    expect(manifestProblems(FULL_MANIFEST).join(' ')).toMatch(/SYSTEM_ALERT_WINDOW.*DUMP.*USE_FINGERPRINT.*WRITE_EXTERNAL_STORAGE/);
     expect(() => patchManifestPermissions('<application/>')).toThrow(/manifest/);
   });
 });
