@@ -1046,6 +1046,7 @@ export {
   canDeleteMetricEntry,
   canEditMetricEntry,
   metricDailyEntries,
+  metricRangeWindow,
   metricSummary,
   metricsSummary,
   toMetricEntries,

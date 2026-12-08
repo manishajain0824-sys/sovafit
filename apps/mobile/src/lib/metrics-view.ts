@@ -2,6 +2,8 @@
 // Numbers and units come from @caltracker/shared (metricSummary, formatMetricValue, metricToDisplay).
 import {
   METRIC_CATALOGUE,
+  addDays,
+  diffDays,
   METRIC_KEYS,
   canDeleteMetricEntry,
   canEditMetricEntry,
@@ -10,6 +12,7 @@ import {
   formatShortDate,
   metricDailyEntries,
   metricDefinition,
+  metricRangeWindow,
   metricScopeChip,
   metricSummary,
   metricToDisplay,
@@ -25,6 +28,7 @@ import {
   type Units,
 } from '@caltracker/shared';
 import type { SeriesPoint } from '@caltracker/shared';
+import type { ChartPoint } from '@/components/charts/line-chart';
 
 /** Where a value came from, in the client's words: "logged by you", "logged by Luca", "InBody scan", "from Apple Health". */
 export function metricSourceLabel(entry: MetricEntry<string>, coachFirstName: string | null): string {
@@ -258,4 +262,28 @@ export function deleteOwnMetricText(label: string, entryCount: number): { title:
 /** "Required by Luis" on a metric the coach requires ("Required by your coach" without a name). */
 export function requiredByText(coachFirstName: string | null): string {
   return `Required by ${coachFirstName?.trim() || 'your coach'}`;
+}
+
+const EPOCH = '2000-01-01';
+
+/**
+ * The full chart in an opened Metrics row (owner, 6 Dec): the row's points over the chosen range, an x-axis that
+ * spans the whole window (All: first value to today) and texts in the client's units. Null under 2 points.
+ */
+export function metricChart(row: Pick<MetricRow, 'def' | 'label' | 'points'>, range: MetricRange, units: Units, today: IsoDate) {
+  if (row.points.length < 2) return null;
+  const points = row.points.map<ChartPoint>((p) => ({
+    x: diffDays(EPOCH, p.date),
+    y: p.value,
+    label: `${formatShortDate(p.date, today)}: ${formatMetricValue(row.def, p.value, units)}`,
+  }));
+  const window = metricRangeWindow(range, today);
+  const xDomain: [number, number] = window ? [diffDays(EPOCH, window.from), diffDays(EPOCH, window.to)] : [points[0].x, diffDays(EPOCH, today)];
+  return {
+    points,
+    xDomain,
+    summary: `${row.label} over time: ${points.length} values`,
+    yLabel: (y: number) => formatMetricValue(row.def, y, units),
+    xLabel: (x: number) => formatShortDate(addDays(EPOCH, x), today),
+  };
 }

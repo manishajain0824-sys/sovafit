@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Pressable, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 export type ChartPoint = { x: number; y: number; label: string };
 
@@ -9,8 +10,9 @@ const H = 220;
 const PAD = { top: 14, right: 18, bottom: 30, left: 58 };
 
 /**
- * A small line chart drawn with react-native-svg and the palette. Tap near a point to pick it; with a screen reader
- * the chart is one adjustable element (swipe up or down to move between points) and reads the chosen point.
+ * The app's one time-series chart (Strength, Metrics), drawn with react-native-svg and the palette. Tap near a point
+ * to pick it; press and hold (or drag sideways) to scrub along the line, like Apple Health. With a screen reader the
+ * chart is one adjustable element (swipe up or down to move between points) and reads the chosen point.
  */
 export function LineChart({
   points,
@@ -20,6 +22,7 @@ export function LineChart({
   onPick,
   resetKey,
   xDomain,
+  readout = false,
   testID,
 }: {
   points: readonly ChartPoint[];
@@ -32,8 +35,11 @@ export function LineChart({
   resetKey?: string;
   /** The x range to draw (e.g. the chosen time window); widened if a point falls outside. Default: fit the points. */
   xDomain?: readonly [number, number];
+  /** Show the chosen point's text under the chart (screens without their own readout). */
+  readout?: boolean;
   testID?: string;
 }) {
+  const { text } = useTheme();
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(Math.max(points.length - 1, 0));
   // A new resetKey (another exercise or time range) starts on its latest point again. Done here instead of remounting
@@ -45,10 +51,47 @@ export function LineChart({
   }
   const last = points.length - 1;
   const current = Math.min(active, Math.max(last, 0));
+
+  // Scrubbing: the responder is created once, so it calls the latest render's nearest-point picker through a ref.
+  const [scrubbing, setScrubbing] = useState(false);
+  const pickAt = useRef<(x: number) => void>(() => {});
+  const live = useRef({ scrubbing: false, left: 0, hold: null as ReturnType<typeof setTimeout> | null });
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e) => {
+        live.current.left = e.nativeEvent.pageX - e.nativeEvent.locationX;
+        pickAt.current(e.nativeEvent.locationX);
+        live.current.hold = setTimeout(() => start(), 250);
+      },
+      onPanResponderMove: (_e, g) => {
+        if (!live.current.scrubbing && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy)) start();
+        if (live.current.scrubbing) pickAt.current(g.moveX - live.current.left);
+      },
+      // While scrubbing the page must not scroll away with the finger; before that, a vertical swipe still scrolls.
+      onPanResponderTerminationRequest: () => !live.current.scrubbing,
+      onPanResponderRelease: () => end(),
+      onPanResponderTerminate: () => end(),
+    }),
+  ).current;
+  function start() {
+    live.current.scrubbing = true;
+    setScrubbing(true);
+  }
+  function end() {
+    if (live.current.hold) clearTimeout(live.current.hold);
+    live.current = { ...live.current, scrubbing: false, hold: null };
+    setScrubbing(false);
+  }
+  useEffect(() => () => {
+    if (live.current.hold) clearTimeout(live.current.hold);
+  }, []);
+
   if (points.length === 0) return null;
 
   const choose = (i: number) => {
     const next = Math.max(0, Math.min(last, i));
+    if (next === current) return;
     setActive(next);
     onPick?.(next);
   };
@@ -64,8 +107,7 @@ export function LineChart({
   const py = (y: number) => PAD.top + (1 - (y - yMin) / (yMax - yMin)) * (H - PAD.top - PAD.bottom);
   const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ');
 
-  const onPress = (e: GestureResponderEvent) => {
-    const tapX = e.nativeEvent.locationX;
+  pickAt.current = (tapX: number) => {
     let best = 0;
     points.forEach((p, i) => {
       if (Math.abs(px(p.x) - tapX) < Math.abs(px(points[best].x) - tapX)) best = i;
@@ -76,8 +118,9 @@ export function LineChart({
   return (
     <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
       {width > 0 ? (
-        <Pressable
-          onPress={onPress}
+        <View
+          {...responder.panHandlers}
+          testID={testID ? `${testID}-plot` : undefined}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={`${title}. ${points.length} ${points.length === 1 ? 'point' : 'points'}.`}
@@ -94,6 +137,9 @@ export function LineChart({
             ) : null}
             <SvgText x={px(xMin)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
             {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
+            {scrubbing ? (
+              <Line x1={px(points[current].x)} x2={px(points[current].x)} y1={PAD.top} y2={H - PAD.bottom} stroke={palette.text2} strokeWidth={1.5} strokeDasharray="4 4" />
+            ) : null}
             <Path d={path} fill="none" stroke={palette.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
               <Circle
@@ -107,7 +153,12 @@ export function LineChart({
               />
             ))}
           </Svg>
-        </Pressable>
+        </View>
+      ) : null}
+      {readout && width > 0 ? (
+        <Text style={text('caption')} accessibilityLiveRegion="polite" testID={testID ? `${testID}-readout` : undefined}>
+          {points[current].label}
+        </Text>
       ) : null}
     </View>
   );

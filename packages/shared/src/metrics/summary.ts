@@ -138,6 +138,12 @@ export interface MetricSummary<K extends string = MetricKey> {
   points: SeriesPoint[];
 }
 
+/** The dates a Metrics range covers, or null for all time (the chart's x-axis spans this window). */
+export function metricRangeWindow(range: MetricRange, today: IsoDate): { from: IsoDate; to: IsoDate } | null {
+  const days = RANGE_DAYS[range];
+  return days === null ? null : { from: addDays(today, -days), to: today };
+}
+
 /** One Metrics card: latest value, change over the range, and its points. */
 export function metricSummary<K extends string>(entries: readonly MetricEntry<K>[], key: K, range: MetricRange, today: IsoDate): MetricSummary<K> {
   const days = RANGE_DAYS[range];
