@@ -3995,6 +3995,45 @@ export type Database = {
         }
         Relationships: []
       }
+      profile_cards: {
+        Row: {
+          bio: string
+          shelf: string[]
+          show_bio: boolean
+          show_member_since: boolean
+          show_shelf: boolean
+          show_stickers: boolean
+          show_streak: boolean
+          show_workouts: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
@@ -5874,6 +5913,10 @@ export type Database = {
       get_or_create_conversation: {
         Args: { p_client_id: string }
         Returns: string
+      }
+      get_profile_card: {
+        Args: { p_community_id: string; p_user_id: string }
+        Returns: Json
       }
       give_back_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }

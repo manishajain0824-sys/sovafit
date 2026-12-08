@@ -107,6 +107,7 @@ export default function SettingsScreen() {
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
         <SettingsRow testID="settings-distance-unit" label="Distance" accessory={<DistanceUnitSwitch />} />
+        <SettingsRow testID="settings-profile-card" label="Edit my profile card" onPress={() => router.push('/community/profile-card')} />
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 

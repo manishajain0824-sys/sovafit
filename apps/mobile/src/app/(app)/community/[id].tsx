@@ -6,6 +6,7 @@ import { COMMENT_BODY_MAX, CommentInput, buildThreads, checkCommentEdit, comment
 import { ThreadView } from '@/components/community/comment-thread';
 import { commentColors } from '@/theme/comment-colors';
 import { PostItem, openPostMenu, useContentMenu, type PostContext } from '@/components/community/post-item';
+import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -45,6 +46,7 @@ export default function PostScreen() {
   const units = useUnits() ?? 'lb';
   const { community, coaches, blocked, setBlocked, reported, hideReported } = useCommunity();
   const [post, setPost] = useState<FeedPost | null | undefined>(undefined);
+  const [cardFor, setCardFor] = useState<CardPerson | null>(null);
   // Set once this page has gone back, so a follow-up Block (after Report) doesn't pop a second screen.
   const left = useRef(false);
   const [comments, setComments] = useState<FeedComment[]>([]);
@@ -119,6 +121,7 @@ export default function PostScreen() {
             router.back();
           }
         },
+        onOpenProfile: setCardFor,
       }
     : null;
   // Hooks come before any early return.
@@ -317,6 +320,7 @@ export default function PostScreen() {
               revealRef={revealRef}
               onChanged={() => void load()}
               onReply={startReply}
+              onOpenProfile={setCardFor}
               onMenu={(c) =>
                 menu.open({
                   kind: 'comment',
@@ -338,6 +342,7 @@ export default function PostScreen() {
       <RevealWhen target={revealRef} keyId={replyingTo?.id ?? editing?.id ?? null} />
       {menu.element}
       {postMenu.element}
+      {community ? <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} /> : null}
     </Screen>
   );
 }
