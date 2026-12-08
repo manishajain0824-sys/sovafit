@@ -38,7 +38,7 @@ export function CoachLoggingBanner({ coach, onBack }: { coach: CoachLogging; onB
             {finished
               ? 'It is in your history, and any stickers it earned are in your album.'
               : coach.canReclaim
-                ? `Your coach stopped logging ${idle} min ago. You can carry on here.`
+                ? `Idle for ${idle} min. You can carry on here.`
                 : 'They are filling it in for you, so it can’t be changed here. It shows in your history when they finish.'}
           </Text>
         </View>
