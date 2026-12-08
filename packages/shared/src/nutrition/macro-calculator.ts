@@ -170,12 +170,30 @@ function apportion(shares: MacroPercents, total: number): MacroPercents {
   return out;
 }
 
-/** Whole grams for a split; carbs take the rounding so the grams add back to the calories (within 3 kcal). */
+/**
+ * Whole grams for a split that add up to the calories exactly (4 · P + 4 · C + 9 · F = calories): protein is rounded,
+ * fat moves to the nearest whole gram that leaves a multiple of 4 kcal (at most 2 g off; 9 ≡ 1 mod 4), and carbs take
+ * the rest. Only when carbs would go below 0 (a split with almost no carbs) can the total differ.
+ */
 export function gramsFromPercents(calories: number, p: MacroPercents): MacroGrams {
-  const protein = Math.max(0, Math.round((calories * p.protein) / 100 / KCAL_PER_GRAM.protein));
-  const fat = Math.max(0, Math.round((calories * p.fat) / 100 / KCAL_PER_GRAM.fat));
-  const carbs = p.carbs <= 0 && p.protein + p.fat > 0 ? 0 : Math.max(0, Math.round((calories - protein * 4 - fat * 9) / 4));
-  return { protein, carbs, fat };
+  const kcal = Math.max(0, Math.round(calories));
+  const protein = Math.max(0, Math.round((kcal * p.protein) / 100 / KCAL_PER_GRAM.protein));
+  const rawFat = (kcal * p.fat) / 100 / KCAL_PER_GRAM.fat;
+  // Fat grams f with (kcal − 4 · protein − 9 · f) divisible by 4, i.e. f ≡ kcal (mod 4); the closest to the raw value.
+  const want = ((kcal % 4) + 4) % 4;
+  const base = Math.floor(rawFat);
+  let fat = Math.max(0, Math.round(rawFat));
+  let best = Number.POSITIVE_INFINITY;
+  for (let f = Math.max(0, base - 3); f <= base + 4; f++) {
+    if (((f % 4) + 4) % 4 !== want) continue;
+    const d = Math.abs(f - rawFat);
+    if (d < best) {
+      best = d;
+      fat = f;
+    }
+  }
+  const carbs = Math.max(0, (kcal - protein * 4 - fat * 9) / 4);
+  return { protein, carbs: Math.round(carbs), fat };
 }
 
 /** Whole percents of the grams' calories, always adding up to 100 (all 0 when there are none). */

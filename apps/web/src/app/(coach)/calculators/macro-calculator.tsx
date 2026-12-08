@@ -326,7 +326,10 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
 
           <fieldset className={calc.fieldset}>
             <legend className={calc.legend}>Goal</legend>
-            <Segmented compact label="Goal" options={DIRECTION_OPTIONS} value={direction} onChange={(v) => setDirection(v as GoalDirection)} />
+            {/* Full width like Sex; the legend above names it (no second "Goal" label). */}
+            <div>
+              <Segmented compact label="Goal" options={DIRECTION_OPTIONS} value={direction} onChange={(v) => setDirection(v as GoalDirection)} />
+            </div>
             {direction !== 'maintain' ? <PillSelect label="Rate" name="rate" value={String(rate)} onChange={(v) => setRate(Number(v))} options={RATE_OPTIONS} /> : null}
             <p className={calc.muted} data-ph-safe="">
               {weightKg !== null && direction !== 'maintain'

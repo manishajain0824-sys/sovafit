@@ -152,17 +152,27 @@ describe('% ↔ grams (4 / 4 / 9 kcal per gram)', () => {
     expect(kcalFromGrams({ protein: 130, carbs: 202, fat: 58 })).toBe(130 * 4 + 202 * 4 + 58 * 9);
   });
 
-  it('grams from percents keep the calories (carbs take the rounding)', () => {
+  it('grams from percents add up to the calories exactly (fat nudged, carbs take the rest)', () => {
     const g = gramsFromPercents(2000, { protein: 30, carbs: 40, fat: 30 });
-    expect(g).toEqual({ protein: 150, carbs: 199, fat: 67 });
-    expect(Math.abs(kcalFromGrams(g) - 2000)).toBeLessThanOrEqual(3);
+    expect(g).toEqual({ protein: 150, carbs: 197, fat: 68 });
+    expect(kcalFromGrams(g)).toBe(2000);
+  });
+
+  it('800 kcal adds up to 800, not 799', () => {
+    const g = gramsFromPercents(800, { protein: 30, carbs: 40, fat: 30 });
+    expect(g).toEqual({ protein: 60, carbs: 77, fat: 28 });
+    expect(kcalFromGrams(g)).toBe(800);
+  });
+
+  it('any whole calories, not only multiples of 50', () => {
+    for (const kcal of [1201, 1202, 1203, 1999, 2345]) expect(kcalFromGrams(gramsFromPercents(kcal, { protein: 30, carbs: 40, fat: 30 }))).toBe(kcal);
   });
 
   it('every preset lands within a few kcal of the target, for many targets', () => {
     for (const preset of MACRO_PRESETS.filter((p) => p.percents)) {
       for (let kcal = 1200; kcal <= 4000; kcal += 50) {
         const g = gramsFromPercents(kcal, preset.percents!);
-        expect(Math.abs(kcalFromGrams(g) - kcal)).toBeLessThanOrEqual(3);
+        expect(kcalFromGrams(g)).toBe(kcal);
         expect(Object.values(g).every((v) => Number.isInteger(v) && v >= 0)).toBe(true);
       }
     }
@@ -215,7 +225,7 @@ describe('linked editing', () => {
     const goal = setMacroPercent({ calories: 2000, protein: 150, carbs: 200, fat: 67 }, 'protein', 40);
     expect(goal.calories).toBe(2000);
     expect(goal.protein).toBe(200);
-    expect(Math.abs(kcalFromGrams(goal) - 2000)).toBeLessThanOrEqual(3);
+    expect(kcalFromGrams(goal)).toBe(2000);
   });
 
   it('setMacroGrams changes calories to match the grams', () => {
@@ -241,7 +251,7 @@ describe('calculateMacros', () => {
     expect(r.calories).toBe(1800);
     expect(r.minimum).toBe(1488);
     expect(r.percents).toEqual({ protein: 30, carbs: 40, fat: 30 });
-    expect(Math.abs(kcalFromGrams(r.grams) - r.calories)).toBeLessThanOrEqual(3);
+    expect(kcalFromGrams(r.grams)).toBe(r.calories);
     expect(r.warnings).toEqual([]);
   });
 
