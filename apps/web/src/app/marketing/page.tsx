@@ -22,6 +22,17 @@ const STEPS = [
   { key: 'reassess', name: 'Re-assess', say: 'Test again and compare.' },
 ] as const;
 
+/**
+ * The hero's pins, in the app's own words (packages/shared/src/assessment): the overhead squat's "Feet turn out"
+ * checkpoint, and the muscles its rule suggests, as the body map labels them. x/y: % of the photo. dir: where the label
+ * sits from the dot; phone: the same on narrow screens, or "off" to leave the pin out there.
+ */
+const PINS = [
+  { key: 'glute', name: 'Glute medius', value: 'Possibly underactive', x: 77, y: 53, dir: 'l', phone: 'l' },
+  { key: 'calves', name: 'Calves', value: 'Possibly overactive', x: 51, y: 74, dir: 'r', phone: 'off' },
+  { key: 'feet', name: 'Feet turn out', value: 'Slight · L R', x: 77.5, y: 87, dir: 'l', phone: 'l' },
+] as const;
+
 const CLIENTS = [
   { key: 'dana', name: 'Dana' },
   { key: 'marco', name: 'Marco' },
@@ -71,45 +82,45 @@ export default async function Page({ searchParams }: SitePageProps) {
               </a>
               <small>No card needed</small>
             </div>
-            <ol className={s.loopLine} aria-label="How Sovafit works">
-              {STEPS.map((st, i) => (
-                <li key={st.key}>
-                  <span aria-hidden="true">{i + 1}</span>
-                  {st.name}
-                </li>
-              ))}
-            </ol>
           </div>
-          {/* Three coaching moments and the body map, each a tile on one grid (owner, 8 Dec: more photos). */}
-          <div className={s.collage}>
-            <Photo
-              name="coach-pushup"
-              size={{ w: 1200, h: 800 }}
-              alt="A coach kneels beside a client and watches her push-up form"
-              eager
-              className={`${s.tile} ${s.tA}`}
-            />
-            <Photo
-              name="coach-plan"
-              size={{ w: 1200, h: 675 }}
-              alt="A coach and his client sit side by side and write down her training plan"
-              className={`${s.tile} ${s.tB}`}
-            />
-            <Photo
-              name="coach-cue"
-              size={{ w: 1200, h: 675 }}
-              alt="A coach explains lifting technique to a client standing beside a loaded barbell"
-              className={`${s.tile} ${s.tD}`}
-            />
-            <figure className={`${s.tC} ${s.shot}`}>
+          {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
+              joints in the app's own words, then the body map those ratings build. Pins sit in % of a 3:2 box that
+              always shows the whole photo, so they stay on the joints at every width. */}
+          <figure className={s.read}>
+            <div className={s.readPhoto}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- static WebP, sized; the hero's one large picture */}
+              <img
+                src="/site/home/coach-squat.webp"
+                width={1500}
+                height={1000}
+                fetchPriority="high"
+                alt="A coach kneels beside a client in a wide dumbbell squat and rates her movement on a tablet."
+              />
+              <ul className={s.pins} aria-label="What the coach rates in this squat">
+                {PINS.map((p, i) => (
+                  <li
+                    key={p.key}
+                    className={`${s.pin} ${s[`pin_${p.dir}`]} ${s[`pinPhone_${p.phone}`]}`}
+                    style={{ '--x': `${p.x}%`, '--y': `${p.y}%`, '--i': i } as React.CSSProperties}
+                  >
+                    <span className={s.pinLine} aria-hidden="true" />
+                    <span className={s.chip}>
+                      <b>{p.name}</b> {p.value}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className={`${s.readCard} ${s.shot}`}>
               <Screen
                 name="cw-bodymap-phone"
                 size={{ w: 1086, h: 688 }}
                 eager
-                alt="Muscles confirmed by the coach on a front and back body map: possibly overactive and underactive"
+                alt="The body map those ratings build: muscles marked possibly overactive and possibly underactive, front and back, left and right"
               />
-            </figure>
-          </div>
+            </div>
+            <figcaption className={s.vh}>Sample ratings. Sovafit suggests possible contributors; the coach confirms them.</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -677,9 +688,9 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={s.wrap}>
           <div className={s.cta}>
             <Photo
-              name="coach-lift"
-              size={{ w: 1200, h: 750 }}
-              alt="A client lifts a loaded barbell from the floor while her coach watches her form"
+              name="coach-pushup"
+              size={{ w: 1200, h: 800 }}
+              alt="A coach kneels beside a client and watches her push-up form"
               className={s.ctaPhoto}
             />
             <div className={s.ctaCopy}>
