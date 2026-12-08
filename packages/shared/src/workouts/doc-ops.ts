@@ -877,6 +877,17 @@ export function keepRestOff(doc: WorkoutDoc, off: ReadonlySet<string>): WorkoutD
   };
 }
 
+/**
+ * The coach's builder (#38): an exercise the coach adds starts with its Rest checkbox off (the coach turns it on per
+ * exercise). Returns `off` plus every exercise that is new in `after`, or `off` itself when nothing is new. The
+ * doc-ops still give new sets the default rest, for every other caller; keepRestOff with this set zeroes them.
+ */
+export function restOffForNewExercises(before: WorkoutDoc, after: WorkoutDoc, off: ReadonlySet<string>): ReadonlySet<string> {
+  const had = new Set(before.blocks.flatMap((b) => b.exercises.map((e) => e.id)));
+  const fresh = after.blocks.flatMap((b) => b.exercises.filter((e) => !had.has(e.id)).map((e) => e.id));
+  return fresh.length === 0 ? off : new Set([...off, ...fresh]);
+}
+
 /** Each set's rest before and after a Superset switch was turned on, by set id (only the sets whose rest changed). */
 export type RestMemory = Readonly<Record<string, { before: number; after: number }>>;
 
