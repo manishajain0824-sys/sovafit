@@ -42,6 +42,7 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
+import { SwapButton } from './swap-button';
 import { PlayBadge } from './play-badge';
 import { StripMotionContext } from './strip-motion';
 
@@ -98,6 +99,7 @@ function BigFace({
   sizes,
   onHowTo,
   onMore,
+  onSwap,
 }: {
   live: boolean;
   name: string;
@@ -107,6 +109,8 @@ function BigFace({
   sizes: StripSizes;
   onHowTo: () => void;
   onMore: (() => void) | null;
+  /** The icon-only Swap beside •••; null hides it. */
+  onSwap: (() => void) | null;
 }) {
   const { logText: text, space } = useTheme();
   return (
@@ -132,6 +136,7 @@ function BigFace({
           style={[text('body'), styles.name]}
         />
       </Pressable>
+      {onSwap ? <SwapButton testID={live ? 'strip-swap' : 'strip-swap-ghost'} onPress={live ? onSwap : () => undefined} /> : null}
       {onMore ? (
         <MoreButton testID={live ? 'strip-more' : 'strip-more-ghost'} label={`More for ${name}: swap, add, superset or remove`} onPress={live ? onMore : () => undefined} />
       ) : (
@@ -235,6 +240,7 @@ export function ExerciseStrip({
   onNext,
   onHowTo,
   onMore,
+  onSwap = null,
 }: {
   left: SideCard | null;
   right: SideCard | null;
@@ -260,6 +266,8 @@ export function ExerciseStrip({
   onHowTo: () => void;
   /** •••: Swap exercise / + Add exercise; null hides it (read only). */
   onMore: (() => void) | null;
+  /** The icon-only Swap beside •••; null hides it (read only). */
+  onSwap?: (() => void) | null;
 }) {
   const { space } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -319,7 +327,7 @@ export function ExerciseStrip({
         sideLabel={`${which === 'left' ? 'Back to' : 'Next:'} ${faceCard.name}, round ${faceCard.round}${faceCard.done ? ', done' : ''}`}
         sideTestID={shown ? (which === 'left' ? 'strip-prev' : 'strip-next') : undefined}
         bigLive={false}
-        big={<BigFace live={false} name={n.card.name} number={n.card.number} tag={n.tag} detail={n.detail} sizes={sizes} onHowTo={onHowTo} onMore={onMore} />}
+        big={<BigFace live={false} name={n.card.name} number={n.card.number} tag={n.tag} detail={n.detail} sizes={sizes} onHowTo={onHowTo} onMore={onMore} onSwap={onSwap} />}
       />
     );
   };
@@ -340,7 +348,7 @@ export function ExerciseStrip({
             sideTestID={undefined}
             bigLive
             bigA11y={bigA11y}
-            big={<BigFace live name={name} number={number} tag={tag} detail={detail} sizes={sizes} onHowTo={onHowTo} onMore={onMore} />}
+            big={<BigFace live name={name} number={number} tag={tag} detail={detail} sizes={sizes} onHowTo={onHowTo} onMore={onMore} onSwap={onSwap} />}
           />
         </Animated.View>
       </View>
