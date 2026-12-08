@@ -435,6 +435,8 @@
 .seeProgram { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); }
 .programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
 .programsPicker[hidden] { display: none; }
+/* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
+.programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
 @media (max-width: 599.98px) {
@@ -442,7 +444,10 @@
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
-  .trainingActions.trainingActions > .seeProgram { flex: 0 1 auto; padding-inline: 0; }
+  /* See program gets its own line on a phone (three buttons don't fit 390 px): full width, its ⋯ at the end. */
+  .trainingActions.trainingActions:has(> .seeProgram) { flex-wrap: wrap; row-gap: var(--ct-space-2); }
+  .trainingActions.trainingActions > .seeProgram { flex: 1 0 100%; padding-inline: 0; }
+  .seeProgram > :first-child { flex: 1 1 auto; }
   /* Empty until something saves; then "Saving…" takes one line. */
   .trainingStatus.trainingStatus { min-height: 0; }
 }
