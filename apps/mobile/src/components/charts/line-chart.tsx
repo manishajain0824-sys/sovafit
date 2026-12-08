@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
-import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ChartPoint = { x: number; y: number; label: string };
@@ -10,7 +9,7 @@ const H = 220;
 const PAD = { top: 14, right: 18, bottom: 30, left: 58 };
 
 /**
- * The app's one time-series chart (Strength, Metrics), drawn with react-native-svg and the palette. Tap near a point
+ * The app's one time-series chart (Strength, Metrics), drawn with react-native-svg in `useTheme().colors`. Tap near a point
  * to pick it; press and hold (or drag sideways) to scrub along the line, like Apple Health. With a screen reader the
  * chart is one adjustable element (swipe up or down to move between points) and reads the chosen point.
  */
@@ -39,8 +38,18 @@ export function LineChart({
   readout?: boolean;
   testID?: string;
 }) {
-  const { text } = useTheme();
+  const { text, colors } = useTheme();
   const [width, setWidth] = useState(0);
+  // Also measure once the box exists, not only in onLayout: right after an in-app Light to Dark switch (the navigator
+  // remounts every screen) onLayout sometimes never reached a freshly mounted chart, so width stayed 0 and the card
+  // stayed an empty box until the next theme switch (8 Dec phone check).
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const hasPoints = points.length > 0;
+  useLayoutEffect(() => {
+    box.current?.measure((_x, _y, w) => {
+      if (w > 0) setWidth((old) => (old > 0 ? old : w));
+    });
+  }, [hasPoints]);
   const [active, setActive] = useState(Math.max(points.length - 1, 0));
   // A new resetKey (another exercise or time range) starts on its latest point again. Done here instead of remounting
   // with a new key, because a remount drops the measured width and the card blinks empty for a frame.
@@ -116,7 +125,7 @@ export function LineChart({
   };
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
+    <View ref={box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
       {width > 0 ? (
         <View
           {...responder.panHandlers}
@@ -129,26 +138,26 @@ export function LineChart({
           onAccessibilityAction={(e) => choose(current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
           <Svg width={width} height={H}>
-            <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={palette.border} strokeWidth={2} />
-            <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke={palette.border} strokeWidth={2} />
-            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={palette.text2} fontSize={12} textAnchor="end">{yLabel(rawMax)}</SvgText>
+            <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
+            <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
+            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={colors.text2} fontSize={12} textAnchor="end">{yLabel(rawMax)}</SvgText>
             {rawMax !== rawMin ? (
-              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={palette.text2} fontSize={12} textAnchor="end">{yLabel(rawMin)}</SvgText>
+              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={colors.text2} fontSize={12} textAnchor="end">{yLabel(rawMin)}</SvgText>
             ) : null}
-            <SvgText x={px(xMin)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
-            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={palette.text2} fontSize={12} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
+            <SvgText x={px(xMin)} y={H - 8} fill={colors.text2} fontSize={12} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
+            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={colors.text2} fontSize={12} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
             {scrubbing ? (
-              <Line x1={px(points[current].x)} x2={px(points[current].x)} y1={PAD.top} y2={H - PAD.bottom} stroke={palette.text2} strokeWidth={1.5} strokeDasharray="4 4" />
+              <Line x1={px(points[current].x)} x2={px(points[current].x)} y1={PAD.top} y2={H - PAD.bottom} stroke={colors.text2} strokeWidth={1.5} strokeDasharray="4 4" />
             ) : null}
-            <Path d={path} fill="none" stroke={palette.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+            <Path d={path} fill="none" stroke={colors.ink} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
             {points.map((p, i) => (
               <Circle
                 key={i}
                 cx={px(p.x)}
                 cy={py(p.y)}
                 r={i === current ? 7 : 4.5}
-                fill={i === current ? palette.brand : palette.bg}
-                stroke={palette.ink}
+                fill={i === current ? colors.brand : colors.bg}
+                stroke={colors.ink}
                 strokeWidth={i === current ? 3 : 2.5}
               />
             ))}
