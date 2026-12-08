@@ -25,7 +25,8 @@ import { secretKey } from '../_shared/keys.ts';
 // APNs secrets: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC, APNS_ENV (sandbox | production; TestFlight and
 // App Store builds use production, a local Debug build gets sandbox tokens). See docs/runbooks/environments.md.
 // FCM secret: FCM_SERVICE_ACCOUNT_JSON (a service-account key). Each platform's transport stands alone:
-//   unset   -> that platform's devices are skipped (a user with only such devices ends no_device); the other still sends.
+//   unset   -> FCM: Android devices are skipped (a user with only those ends no_device). APNs: each iPhone answers retry,
+//              so its rows wait and back off as before Android push; the other platform still sends.
 //   invalid -> (set but unusable) or a failed access-token mint: that platform's devices answer retry, so rows back off
 //              and end failed after PUSH_MAX_ATTEMPTS, and the run answers 502 so withErrorReporting reports it.
 // 503 only when neither transport is configured.
@@ -267,9 +268,12 @@ export function createHandler({
             return { kind: 'retry', reason: `send failed: ${e instanceof Error ? e.message : String(e)}` };
           }
         };
-        // iPhones: APNs, or skipped when its secrets are not set.
+        // iPhones: APNs. Without its secrets each iPhone answers retry (the row waits, as before FCM), never no_device.
         const iosTokens = apnsClient ? send.tokens : [];
         skipped.ios += send.tokens.length - iosTokens.length;
+        const iosUnset: PushResult[] = apnsClient
+          ? []
+          : send.tokens.map(() => ({ kind: 'retry', reason: 'APNs secrets are not set' }));
         // Android: FCM; unset skips the devices, invalid answers retry for each (never dropped silently).
         const androidAll = send.androidTokens ?? [];
         const androidTokens = fcm.kind === 'unset' ? [] : androidAll;
@@ -299,7 +303,7 @@ export function createHandler({
           deadTokens.push(androidTokens[j]!);
           console.warn(`send-push: FCM rejected device token ${androidTokens[j]!.slice(0, 8)}…: ${a.reason}; removing it`);
         });
-        const outcome = groupOutcome(send, [...iosAnswers, ...androidAnswers], at);
+        const outcome = groupOutcome(send, [...iosAnswers, ...iosUnset, ...androidAnswers], at);
         if (outcome.outcome === 'failed' || outcome.outcome === 'retry') {
           console.warn(`send-push: ${send.payload.type} ${outcome.outcome}: ${outcome.error}`);
         }
@@ -309,7 +313,7 @@ export function createHandler({
       if (!(await finish(results, deadTokens))) return fail('finish failed', 500);
     }
 
-    if (skipped.ios > 0) console.warn(`send-push: APNs secrets are not set; skipped ${skipped.ios} iPhone device(s)`);
+    if (skipped.ios > 0) console.warn(`send-push: APNs secrets are not set; ${skipped.ios} iPhone device(s) will retry`);
     if (skipped.android > 0) {
       console.warn(`send-push: FCM_SERVICE_ACCOUNT_JSON is not set; skipped ${skipped.android} Android device(s)`);
     }

@@ -567,3 +567,19 @@ ta('android: APNs unset but FCM set: Android still gets its push (no 503)', asyn
   assertEquals(res.status, 200);
   assertEquals(m.fcmCalls.filter((c) => c.token === android).length, 1);
 });
+
+ta('android: APNs unset (FCM set): an iPhone-only user retries, never no_device', async () => {
+  const { ws, coach, client } = await makeClient();
+  const ios = await addDevice(client);
+  await coachMessage(ws, coach, client);
+  const m = mockBoth();
+  const res = await call(handlerWith({ fetch: m.fetch, apns: null, fcm: FCM }), { job: 'send' });
+  assertEquals(res.status, 200);
+  assertEquals(m.apns.calls.length, 0);
+  const [row] = await outbox(client);
+  assertEquals(row!.sent_at, null);
+  assertEquals(row!.outcome, null);
+  assertEquals(row!.attempts, 1);
+  assertStringIncludes(row!.last_error ?? '', 'APNs secrets are not set');
+  assertEquals(await devices(client), [ios], 'the device is kept');
+});
