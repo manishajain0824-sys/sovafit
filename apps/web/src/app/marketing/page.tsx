@@ -379,7 +379,7 @@ export default async function Page({ searchParams }: SitePageProps) {
             <Screen
               className={`${s.shot} ${s.mStrength}`}
               name="cw-strength"
-              size={{ w: 1400, h: 480 }}
+              size={{ w: 1464, h: 528 }}
               alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
             />
             <Screen
