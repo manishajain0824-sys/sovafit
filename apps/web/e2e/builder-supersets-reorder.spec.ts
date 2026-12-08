@@ -141,7 +141,11 @@ for (const { size, use } of SIZES) {
       await expect(visible(page.getByRole('button', { name: `Superset ${SQUAT} with ${DEADLIFT}`, exact: true }))).toHaveCount(0);
       // Small: a 44 px tap area at most, and no sideways scroll, no tiny targets or overlaps in the builder.
       expect((await between.boundingBox())!.height).toBeLessThanOrEqual(46);
-      const audit = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow: [], scope: '[data-workout-builder]' });
+      // Wide screens (the list on the left, head coach 8 Dec): the chip is a slim pill on the seam between two rows; its
+      // 44 px tap area is a ::after the audit can't see, reaching into the rows by design.
+      const seam = '[class*="_paneList"] [class*="_supersetChip"]';
+      const allow = size === 'desktop' ? [{ i: 0, rule: 'target', selector: seam }, { i: 1, rule: 'overlap', selector: seam }] : [];
+      const audit = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow, scope: '[data-workout-builder]' });
       expect(audit.found.map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
       await shot(page, `supersets-${size}`);
 
@@ -153,7 +157,8 @@ for (const { size, use } of SIZES) {
       await expect(visible(page.getByRole('group', { name: /^Superset: / }))).toHaveCount(0);
       // Joining the next two makes a new box.
       await between.click();
-      await expect(visible(page.getByRole('group', { name: `Superset: ${RDL} and ${LUNGE}`, exact: true }))).toBeVisible();
+      // .first(): on wide screens the right pane shows the same box around the exercises' cards.
+      await expect(visible(page.getByRole('group', { name: `Superset: ${RDL} and ${LUNGE}`, exact: true })).first()).toBeVisible();
       await save(page);
       expect(await saved(id)).toEqual([
         { section: null, exercises: [SQUAT] },
