@@ -1037,7 +1037,7 @@ export type {
   ParsedMetricInput,
 } from './metrics/catalogue';
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
-export { clientMetricItems, clientPrefsOf, moveClientMetric, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
+export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export { coachNotificationLine, handBackRequestHref, handBackRequestLine, HAND_BACK_REQUEST, notificationWhen } from './metrics/notifications';
