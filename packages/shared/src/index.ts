@@ -1181,3 +1181,27 @@ export { VO2_CATEGORIES, VO2_CATEGORIES_SOURCE, VO2_LIMITS, estimateVo2Max, rock
 export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-max';
 export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
 export type { NumberCheck } from './calculators/input';
+export {
+  DEFAULT_PROFILE_CARD,
+  PROFILE_CARD_BIO_MAX,
+  PROFILE_CARD_COLUMNS,
+  PROFILE_CARD_SHELF_MAX,
+  PROFILE_CARD_SWITCHES,
+  SHELF_FULL_MESSAGE,
+  STREAK_CAPTION,
+  bioProblem,
+  cleanBio,
+  earnedShelf,
+  isBareCard,
+  memberSinceLabel,
+  parseProfileCard,
+  settingsFromRow,
+  settingsToRow,
+  shelfPickedLabel,
+  stickersCaption,
+  stickersDiscoveredLabel,
+  cardStreakLabel,
+  toggleShelf,
+  workoutsCaption,
+} from './community/profile-card';
+export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';
