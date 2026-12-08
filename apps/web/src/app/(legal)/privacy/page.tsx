@@ -45,8 +45,9 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="Apple Health">
         <p>
-          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size and
-          resting heart rate. Nothing else, and only after you say yes.
+          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, lean body mass, VO2 max, waist
+          size, resting heart rate, heart rate variability, respiratory rate, steps and sleep. Nothing else, and only after you
+          say yes.
         </p>
         <p>
           Your coach sees these values next to the ones you log yourself. We never use Apple Health data for ads, never sell
