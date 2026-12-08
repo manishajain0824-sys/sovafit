@@ -64,40 +64,35 @@ export function choiceNeedsRestart(start: Pick<StartTheme, 'scheme'>, next: Appe
 }
 
 /**
- * With Match my phone, whether the phone's change of Light/Dark should restart the app now: only when the phone now
- * differs from the theme drawn, and never while a workout is stored on the phone (a restart would drop what is being
- * typed in the logger; it applies once the workout is gone, or at the next start).
+ * With Match my phone, whether the phone's change of Light/Dark asks for a restart: only when the phone now differs
+ * from the theme drawn. (When it may happen is restart-safety.ts's call.)
  */
 export function followPhoneNow({
   choice,
   phone,
   start,
-  blocked,
 }: {
   choice: Appearance;
   phone: string | null | undefined;
   start: Pick<StartTheme, 'scheme'>;
-  blocked: boolean;
 }): boolean {
-  return choice === 'system' && !blocked && schemeOf('system', phone) !== start.scheme;
+  return choice === 'system' && schemeOf('system', phone) !== start.scheme;
 }
 
 /**
  * What to do when the dark refresh's gate answers on Android (signed in). `save`: remember the answer on this phone,
- * so the next start makes its colours with it. `restart`: only to turn it ON, only while Dark is on screen, and never
- * during a workout. Turning it off waits for the next start: the internal-account answer is briefly "no" while it is
+ * so the next start makes its colours with it. `restart`: ask for one only to turn it ON, only while Dark is on screen
+ * (restart-safety.ts then waits for a safe moment). Turning it off waits for the next start: the internal-account answer is briefly "no" while it is
  * read at launch, and restarting on that would flicker.
  */
 export function darkRefreshStep({
   on,
   saved,
   start,
-  workoutStored,
 }: {
   on: boolean;
   saved: boolean;
   start: Pick<StartTheme, 'scheme' | 'darkRefresh'>;
-  workoutStored: boolean;
 }): { save: boolean; restart: boolean } {
-  return { save: on !== saved, restart: on && !start.darkRefresh && start.scheme === 'dark' && !workoutStored };
+  return { save: on !== saved, restart: on && !start.darkRefresh && start.scheme === 'dark' };
 }

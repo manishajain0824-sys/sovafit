@@ -64,6 +64,11 @@ export function markReopenSettings(): void {
   write(REOPEN_SETTINGS_KEY, '1');
 }
 
+/** Undoes markReopenSettings when the restart didn't happen (so a later start doesn't open Settings). */
+export function clearReopenSettings(): void {
+  write(REOPEN_SETTINGS_KEY, '0');
+}
+
 /** Read once at start: whether to reopen Settings. Cleared so it happens once. */
 let reopenSettings = android && read(REOPEN_SETTINGS_KEY) === '1';
 if (reopenSettings) write(REOPEN_SETTINGS_KEY, '0');

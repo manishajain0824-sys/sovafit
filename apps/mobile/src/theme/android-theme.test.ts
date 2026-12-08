@@ -39,20 +39,18 @@ describe('Android theme changes restart the app’s code', () => {
     expect(choiceNeedsRestart({ scheme: 'dark' }, 'system', 'dark')).toBe(false);
     expect(choiceNeedsRestart({ scheme: 'dark' }, 'system', 'light')).toBe(true);
   });
-  it('follows the phone only with Match my phone, when it differs, and never during a workout', () => {
+  it('asks to follow the phone only with Match my phone and when it differs', () => {
     const start = { scheme: 'light' } as const;
-    expect(followPhoneNow({ choice: 'system', phone: 'dark', start, blocked: false })).toBe(true);
-    expect(followPhoneNow({ choice: 'system', phone: 'dark', start, blocked: true })).toBe(false);
-    expect(followPhoneNow({ choice: 'system', phone: 'light', start, blocked: false })).toBe(false);
-    expect(followPhoneNow({ choice: 'light', phone: 'dark', start, blocked: false })).toBe(false);
+    expect(followPhoneNow({ choice: 'system', phone: 'dark', start })).toBe(true);
+    expect(followPhoneNow({ choice: 'system', phone: 'light', start })).toBe(false);
+    expect(followPhoneNow({ choice: 'light', phone: 'dark', start })).toBe(false);
   });
-  it('the dark refresh: saves every new answer, restarts only to turn it on in Dark outside a workout', () => {
+  it('the dark refresh: saves every new answer, asks for a restart only to turn it on in Dark', () => {
     const dark = { scheme: 'dark', darkRefresh: false } as const;
-    expect(darkRefreshStep({ on: true, saved: false, start: dark, workoutStored: false })).toEqual({ save: true, restart: true });
-    expect(darkRefreshStep({ on: true, saved: false, start: dark, workoutStored: true })).toEqual({ save: true, restart: false });
-    expect(darkRefreshStep({ on: true, saved: false, start: { scheme: 'light', darkRefresh: false }, workoutStored: false })).toEqual({ save: true, restart: false });
+    expect(darkRefreshStep({ on: true, saved: false, start: dark })).toEqual({ save: true, restart: true });
+    expect(darkRefreshStep({ on: true, saved: false, start: { scheme: 'light', darkRefresh: false } })).toEqual({ save: true, restart: false });
     // Already drawn with it: nothing to restart; the brief "no" while the answer loads is saved but never restarts.
-    expect(darkRefreshStep({ on: true, saved: true, start: { scheme: 'dark', darkRefresh: true }, workoutStored: false })).toEqual({ save: false, restart: false });
-    expect(darkRefreshStep({ on: false, saved: true, start: { scheme: 'dark', darkRefresh: true }, workoutStored: false })).toEqual({ save: true, restart: false });
+    expect(darkRefreshStep({ on: true, saved: true, start: { scheme: 'dark', darkRefresh: true } })).toEqual({ save: false, restart: false });
+    expect(darkRefreshStep({ on: false, saved: true, start: { scheme: 'dark', darkRefresh: true } })).toEqual({ save: true, restart: false });
   });
 });

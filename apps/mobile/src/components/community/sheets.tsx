@@ -1,4 +1,5 @@
-import { Image, Modal, Pressable, StyleSheet } from 'react-native';
+import { Image, Pressable, StyleSheet } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { MenuSheet, type MenuIconName } from '@/components/ui/menu-sheet';
 import { palette } from '@/theme/theme';
 

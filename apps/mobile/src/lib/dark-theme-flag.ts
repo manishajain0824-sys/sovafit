@@ -7,7 +7,7 @@
 // the signed-in email; no address is ever in the app). Every other client keeps today's dark theme. Light mode is not
 // touched (its refresh has its own switch). iPhone, iPad and Android alike. Android's colours are made once, when the
 // app's code starts (theme/android-theme.ts), so there the answer is saved on the phone and used from the next start;
-// turning it on while Dark is on screen restarts the app's code once (never during a workout).
+// turning it on while Dark is on screen restarts the app's code once, at a safe moment (theme/restart-safety.ts).
 // - DARK_THEME_EVERYONE = true gives it to every client: it is then applied when this module loads (the root
 //   layout imports it), before the first frame: no internal-account check, no redraw, no remount. One OTA.
 import { useEffect } from 'react';
@@ -18,7 +18,7 @@ import { setDarkRefresh } from '../theme/dark-refresh';
 import { DARK_THEME_EVERYONE } from '../theme/dark-theme-everyone';
 import { redrawScreens } from '../theme/use-appearance';
 import { useInternalAccount } from './logger-v2-flag';
-import { reloadApp } from './reload-app';
+import { requestAutoRestart } from '../theme/restart-safety';
 import { useActiveLog } from './use-active-log';
 
 export { DARK_THEME_EVERYONE };
@@ -70,11 +70,12 @@ export function DarkThemeSync(): null {
   const workoutStored = useActiveLog().log !== null;
   useEffect(() => {
     if (Platform.OS === 'android') {
-      // Android's colours stay as made until the next start: save the answer, restart only to turn it on in Dark.
-      const step = darkRefreshStep({ on, saved: savedDarkRefreshAnswer(), start: START, workoutStored });
+      // Android's colours stay as made until the next start: save the answer, restart only to turn it on in Dark, and
+      // only at a safe moment (a tab's own screen, no sheet open, no workout stored; else at the next safe return).
+      const step = darkRefreshStep({ on, saved: savedDarkRefreshAnswer(), start: START });
       if (step.save) saveDarkRefreshAnswer(on);
       // Restart only once the answer is saved: unsaved, the next start would make the same colours again (a loop).
-      if (step.restart && savedDarkRefreshAnswer() === on) void reloadApp();
+      if (step.restart && savedDarkRefreshAnswer() === on) requestAutoRestart();
       return;
     }
     if (!canApplyDarkTheme({ workoutStored })) return;

@@ -1,5 +1,6 @@
 import { Fragment, useRef, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fontFamilyFor } from '@/theme/fonts';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';

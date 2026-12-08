@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useSyncExternalStore } from 'react';
 import { Appearance as NativeAppearance, Platform } from 'react-native';
 import { DEFAULT_APPEARANCE, type Appearance } from '@caltracker/design-tokens';
-import { reloadApp } from '../lib/reload-app';
-import { markReopenSettings, saveStartChoice, START } from './android-start';
+import { reloadOntoSettings } from '../lib/reload-app';
+import { clearReopenSettings, markReopenSettings, saveStartChoice, START } from './android-start';
 import { choiceNeedsRestart } from './android-theme';
 import { overrideFor, readAppearance, writeAppearance } from './appearance';
 import { pinDynamicColors } from './dynamic-color';
@@ -75,8 +75,8 @@ async function setAppearanceAndroid(next: Appearance): Promise<void> {
   await writeAppearance(AsyncStorage, next);
   const phone = next === 'system' ? await phoneSchemeSoon() : NativeAppearance.getColorScheme();
   if (!saved || !choiceNeedsRestart(START, next, phone)) return;
-  markReopenSettings();
-  await reloadApp();
+  // The person asked for it on Settings, so it restarts at once; Settings is reopened only if it really restarts.
+  await reloadOntoSettings({ mark: markReopenSettings, clear: clearReopenSettings });
 }
 
 /**
