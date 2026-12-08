@@ -1,13 +1,29 @@
 {
-  "_about": "Native fingerprints (runtime versions) of the iPhone builds people run, per EAS Update channel. scripts/publish-update.sh refuses an update whose fingerprint is not listed for its branch (it would reach nobody). Add a build's fingerprint (Sovafit.app/EXUpdates.bundle/fingerprint) when it ships; remove it when nobody runs it. Staging and production builds of the same commit share one fingerprint.",
+  "_about": "Native fingerprints (runtime versions) of the builds people run, per platform and EAS Update channel. scripts/publish-update.sh refuses an update whose fingerprint is not listed for its platform and branch (it would reach nobody). iOS: add a build's fingerprint (Sovafit.app/EXUpdates.bundle/fingerprint) when it ships. Android: add the fingerprint the Android Play build workflow prints in its run summary when that bundle ships on Play. Remove one when nobody runs it. Staging and production builds of the same commit share one fingerprint.",
   "ios": {
     "production": [
-      { "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9", "build": "19" },
-      { "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9", "build": "20" }
+      {
+        "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9",
+        "build": "19"
+      },
+      {
+        "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9",
+        "build": "20"
+      }
     ],
     "staging": [
-      { "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9", "build": "19 (Release, channel staging)" },
-      { "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9", "build": "20 (Release, channel staging)" }
+      {
+        "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9",
+        "build": "19 (Release, channel staging)"
+      },
+      {
+        "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9",
+        "build": "20 (Release, channel staging)"
+      }
     ]
+  },
+  "android": {
+    "production": [],
+    "staging": []
   }
 }

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useSyncExternalStore } from 'react';
-import { Appearance as NativeAppearance } from 'react-native';
+import { Appearance as NativeAppearance, Platform } from 'react-native';
 import { DEFAULT_APPEARANCE, type Appearance } from '@caltracker/design-tokens';
 import { overrideFor, readAppearance, writeAppearance } from './appearance';
 import { pinDynamicColors } from './dynamic-color';
@@ -11,9 +11,18 @@ let current: Appearance = DEFAULT_APPEARANCE.app;
 let generation = 0;
 const listeners = new Set<() => void>();
 
+/**
+ * The native override for a choice. Android is always Light until a real Android dark mode ships (useTheme's
+ * schemeFor says why), so its native views (alerts, pickers, keyboard) never go dark either.
+ */
+export function nativeOverrideFor(a: Appearance, os: string): 'light' | 'dark' | 'auto' {
+  return os === 'android' ? 'light' : overrideFor(a);
+}
+
 /** The pin in force and the theme on screen. With Match my phone, the theme comes from the phone. */
 function shown(a: Appearance): Shown {
   const pin = pinFor(overrideFor(a));
+  if (Platform.OS === 'android') return { pin, scheme: 'light' };
   return { pin, scheme: pin ?? (NativeAppearance.getColorScheme() === 'dark' ? 'dark' : 'light') };
 }
 
@@ -25,7 +34,7 @@ function apply(next: Appearance): void {
   const before = shown(current);
   current = next;
   pinDynamicColors(pinFor(overrideFor(next)));
-  NativeAppearance.setColorScheme(overrideFor(next));
+  NativeAppearance.setColorScheme(nativeOverrideFor(next, Platform.OS));
   if (needsRedraw(before, shown(next))) generation += 1;
   listeners.forEach((l) => l());
 }

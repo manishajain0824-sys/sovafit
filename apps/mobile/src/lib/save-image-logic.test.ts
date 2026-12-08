@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SAVED_CARD_PX, SAVE_MESSAGES, captureSize, saveCard, type SaveImageDeps } from './save-image-logic';
+import { SAVED_CARD_PX, SAVE_MESSAGES, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
 
 function deps(over: Partial<SaveImageDeps> = {}): SaveImageDeps & { calls: string[] } {
   const calls: string[] = [];
@@ -71,6 +71,15 @@ describe('saveCard', () => {
   it('confirms with the toast text the product owner asked for', () => {
     expect(SAVE_MESSAGES.saved).toBe('Saved to Photos');
     expect(SAVE_MESSAGES.denied).toMatch(/Settings/);
+  });
+
+  it('says Photos only on iOS; Android names its Gallery and never Photos or "Add Photos Only"', () => {
+    expect(saveMessages('ios')).toBe(SAVE_MESSAGES);
+    expect(saveMessages('android').saved).toBe('Saved to Gallery');
+    expect(saveMessages('android').denied).toMatch(/Settings/);
+    expect(JSON.stringify(saveMessages('android'))).not.toMatch(/to Photos|Add Photos Only|iPhone/);
+    expect(saveDeniedTitle('ios')).toBe('Allow saving to Photos');
+    expect(saveDeniedTitle('android')).not.toMatch(/Photos/);
   });
 });
 

@@ -130,6 +130,9 @@ export type Database = {
       app_config: {
         Row: {
           admin_db_two_step: boolean
+          android_latest_build: number | null
+          android_min_build: number | null
+          android_update_url: string | null
           billing_enabled: boolean
           billing_enforced: boolean
           billing_lock_min_build: number | null
@@ -146,6 +149,9 @@ export type Database = {
         }
         Insert: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
           billing_lock_min_build?: number | null
@@ -162,6 +168,9 @@ export type Database = {
         }
         Update: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
           billing_lock_min_build?: number | null
