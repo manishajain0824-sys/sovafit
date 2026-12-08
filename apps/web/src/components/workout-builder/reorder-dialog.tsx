@@ -14,6 +14,13 @@ export type ReorderItem = {
   names: string[];
 };
 
+/**
+ * What the coach is moving (coach feedback, 8 Dec: a heading dragged on its own looked like it left its exercises
+ * behind). "sections": only headings move, each carrying its exercises, which sit indented under it with no handle.
+ * "exercises": only exercises move, one at a time (past a heading it joins that section); headings stay put.
+ */
+export type ReorderMode = 'sections' | 'exercises';
+
 /** How long neighbours take to slide into their new places, and the dropped row to settle (ms). */
 const SLIDE_MS = 180;
 const DROP_MS = 160;
@@ -33,10 +40,11 @@ const tick = () => {
 const box = (el: HTMLElement) => ({ top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight });
 
 /**
- * "Reorder": one list of section headings and exercises (approved Luis builder board, 29 Nov). Drag a row by its
- * handle (mouse, finger or pen) or use ↑ and ↓. A heading carries its whole section with it; an exercise (a superset
- * or pick-one group moves as one) dragged or stepped past a heading joins that section, and above the first heading it
- * has no section. The lifted row grows a little and follows the finger, the others slide aside (FLIP), and it eases
+ * "Reorder": one list of section headings and exercises (approved builder board, 29 Nov). With 2+ sections the coach
+ * picks what moves (ReorderMode): "Whole sections" (the default: a heading carries its exercises, shown indented under
+ * it) or "Single exercises" (an exercise, a superset or pick-one group moving as one, dragged or stepped past a heading
+ * joins that section, and above the first heading it has no section). Drag a row by its handle (mouse, finger or pen)
+ * or use ↑ and ↓. The lifted row grows a little and follows the finger, the others slide aside (FLIP), and it eases
  * into place on drop; a light vibration marks pick-up and drop where supported. Reduced motion: no movement, rows just
  * swap. Each row shows the builder's badge (1, then a superset's 1, 2 on their colours). Cancel (or ×, Back) leaves
  * the workout as it was, asking first once something moved; Done applies the new order (applyReorder: a section left
@@ -46,6 +54,7 @@ export function ReorderDialog({
   initial,
   blocks,
   sections,
+  initialMode,
   onDone,
   onClose,
 }: {
@@ -53,12 +62,18 @@ export function ReorderDialog({
   initial: readonly ReorderEntry[];
   blocks: ReadonlyMap<string, ReorderItem>;
   sections: ReadonlyArray<{ id: string; name: string }>;
+  /** Which choice is picked when it opens; by default whole sections once there are 2 or more to move. */
+  initialMode?: ReorderMode | undefined;
   onDone: (entries: ReorderEntry[]) => void;
   onClose: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [start] = useState(() => [...initial]);
   const [order, setOrder] = useState<ReorderEntry[]>(start);
+  // Moving a section only means something with another section to swap with.
+  const canChoose = start.filter((e) => e.kind === 'section').length >= 2;
+  const [picked, setPicked] = useState<ReorderMode>(() => initialMode ?? (canChoose ? 'sections' : 'exercises'));
+  const mode: ReorderMode = canChoose ? picked : 'exercises';
   const dirty = order.map((e) => e.id).join() !== start.map((e) => e.id).join();
   // The builder's own badges (1, a superset's 1 and 2 in colour, 3…) for the order as it stands, so they follow each move.
   const blockOrder = order.flatMap((e) => (e.kind === 'block' && blocks.has(e.id) ? [blocks.get(e.id)!] : []));
@@ -255,7 +270,7 @@ export function ReorderDialog({
       historyId="reorder"
       title="Reorder"
       titleSafe
-      subtitle="Drag exercises or whole sections."
+      subtitle={mode === 'sections' ? 'Drag a section: its exercises move with it.' : 'Drag an exercise: past a heading it joins that section.'}
       onClose={onClose}
       dirty={dirty}
       noKeyboardOnTouch
@@ -279,32 +294,70 @@ export function ReorderDialog({
       }
     >
       <div className={styles.reorderBody}>
+        {canChoose ? (
+          <div role="radiogroup" aria-label="Move" className={styles.reorderModes}>
+            {(
+              [
+                ['sections', 'Whole sections'],
+                ['exercises', 'Single exercises'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                className={styles.reorderMode}
+                data-ph-capture-attribute-label={`workout_reorder_mode_${value}`}
+                onClick={() => {
+                  if (drag.current) return;
+                  setPicked(value);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <ol className={styles.reorderList} ref={list}>
           {order.map((entry) => {
             if (entry.kind === 'section') {
               const name = sectionName.get(entry.id) ?? '';
               const emptied = hadBlocks.has(entry.id) && ![...sectionOf.values()].includes(entry.id);
+              const count = [...sectionOf].reduce((n, [id, s]) => (s === entry.id ? n + (blocks.get(id)?.names.length ?? 0) : n), 0);
+              const movable = mode === 'sections';
               return (
                 <li
                   key={entry.id}
                   data-id={entry.id}
                   data-kind="section"
+                  data-fixed={movable ? undefined : ''}
                   className={cx(styles.reorderItem, styles.reorderHeading, isLifted(entry) && styles.reorderDragging)}
                 >
-                  <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
-                    ⠿
-                  </span>
+                  {movable ? (
+                    <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                      ⠿
+                    </span>
+                  ) : null}
                   <span className={styles.reorderNames}>
                     <h3 className={styles.reorderSection}>{name}</h3>
+                    {movable ? (
+                      <span className={styles.reorderEmpty}>
+                        {count === 1 ? '1 exercise moves with it' : `${count} exercises move with it`}
+                      </span>
+                    ) : null}
                     {emptied ? <span className={styles.reorderEmpty}>No exercises left: this section goes when you press Done.</span> : null}
                   </span>
-                  {arrows(entry, `section ${name}`)}
+                  {movable ? arrows(entry, `section ${name} and its ${count === 1 ? '1 exercise' : `${count} exercises`}`) : null}
                 </li>
               );
             }
             const item = blocks.get(entry.id);
             if (!item) return null;
             const name = item.tag ? `${item.tag}: ${item.names.join(', ')}` : item.names.join(', ');
+            const movable = mode === 'exercises';
+            // In "Whole sections" an exercise is shown as part of its section (or, with none, stays at the top).
+            const member = !movable && (sectionOf.get(entry.id) ?? null) !== null;
             return (
               <li
                 key={entry.id}
@@ -312,10 +365,14 @@ export function ReorderDialog({
                 data-kind="block"
                 className={cx(styles.reorderItem, isLifted(entry) && styles.reorderDragging)}
                 data-superset={item.kind === 'superset' ? '' : undefined}
+                data-member={member ? '' : undefined}
+                data-fixed={movable ? undefined : ''}
               >
-                <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
-                  ⠿
-                </span>
+                {movable ? (
+                  <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                    ⠿
+                  </span>
+                ) : null}
                 <span className={styles.reorderNames}>
                   {item.tag ? <span className={styles.reorderTag}>{item.tag}</span> : null}
                   {item.names.map((n, k) => (
@@ -332,7 +389,7 @@ export function ReorderDialog({
                     </span>
                   ))}
                 </span>
-                {arrows(entry, name)}
+                {movable ? arrows(entry, name) : null}
               </li>
             );
           })}
