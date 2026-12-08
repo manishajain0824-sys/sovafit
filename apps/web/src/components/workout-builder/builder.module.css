@@ -1172,7 +1172,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .typesTools { display: flex; gap: var(--ct-space-1); }
 .typesAdd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ct-space-2); align-items: center; }
 .typesReset {
-  align-self: flex-start;
+  flex: none;
   min-height: var(--ct-tap-min);
   padding: 0;
   border: 0;
@@ -1185,9 +1185,10 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   text-underline-offset: 3px;
   cursor: pointer;
 }
-/* Phone: the name takes its own line, the switch and tools under it. */
+/* One row per type at every width: on a phone the switch and tools tighten (each still a 44 px target). */
+.typesHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 @media (max-width: 599.98px) {
-  .typesRow { grid-template-columns: auto minmax(0, 1fr); }
-  .typesName { grid-column: 1 / -1; }
-  .typesTools { justify-self: end; }
+  .typesRow { gap: var(--ct-space-1); padding: var(--ct-space-1); }
+  .typesShown { min-width: 0; padding: 0 var(--ct-space-2-5); }
+  .typesTools { gap: 0; }
 }

@@ -15,6 +15,8 @@ import { failureCode } from '@/lib/action-errors';
 import { saveSectionTypes } from '@/app/(coach)/workouts/section-types-actions';
 import styles from './builder.module.css';
 
+const EXAMPLES = ['Mobility', 'Prehab', 'Activation', 'Conditioning'];
+
 /** A row being edited: a stable key, so renaming doesn't move focus. */
 type Row = SectionType & { key: number };
 
@@ -44,6 +46,9 @@ export function SectionTypesDialog({
   const dirty = JSON.stringify(types) !== JSON.stringify(initial.map(({ name, shown }) => ({ name, shown })));
   const problem = sectionTypesProblem(types);
   const full = rows.length >= MAX_SECTION_TYPES;
+  // An example that isn't in the list already.
+  const taken = new Set(rows.map((r) => r.name.trim().toLocaleLowerCase('en')));
+  const example = EXAMPLES.find((x) => !taken.has(x.toLocaleLowerCase('en'))) ?? 'Prehab';
 
   const update = (key: number, patch: Partial<SectionType>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x)));
   const move = (at: number, delta: -1 | 1) =>
@@ -109,6 +114,16 @@ export function SectionTypesDialog({
       }
     >
       <div className={styles.typesBody}>
+        <div className={styles.typesHead}>
+          <span className={styles.caption}>{rows.length === 1 ? '1 type' : `${rows.length} types`}</span>
+          <button
+            type="button"
+            className={styles.typesReset}
+            onClick={() => setRows(sectionTypesFromRow(null).map((t) => ({ ...t, key: nextKey.current++ })))}
+          >
+            Use the built-in five
+          </button>
+        </div>
         <ol className={styles.typesList}>
           {rows.map((row, i) => {
             const label = row.name.trim() || 'this type';
@@ -170,7 +185,7 @@ export function SectionTypesDialog({
           <input
             type="text"
             aria-label="New section type"
-            placeholder="New type, e.g. Mobility"
+            placeholder={`New type, e.g. ${example}`}
             {...notAContact('new-section-type')}
             maxLength={MAX_SECTION_TYPE_NAME}
             className={styles.input}
@@ -189,13 +204,6 @@ export function SectionTypesDialog({
           </ErrorText>
         ) : null}
         {error ? <ErrorText code={error}>{errorMessage(error)}</ErrorText> : null}
-        <button
-          type="button"
-          className={styles.typesReset}
-          onClick={() => setRows(sectionTypesFromRow(null).map((t) => ({ ...t, key: nextKey.current++ })))}
-        >
-          Use the built-in five
-        </button>
       </div>
     </AdaptiveDialog>
   );
