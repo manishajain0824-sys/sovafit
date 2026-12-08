@@ -85,10 +85,10 @@ describe('manifestProblems', () => {
 });
 
 describe('patchAppJson', () => {
-  const APP = JSON.stringify({ expo: { ios: { buildNumber: '18' }, android: { adaptiveIcon: { backgroundColor: '#000' }, package: 'app.caltracker.client' } } });
+  const APP = JSON.stringify({ expo: { ios: { buildNumber: '18' }, android: { adaptiveIcon: { backgroundColor: 'kept' }, package: 'app.caltracker.client' } } });
   it('sets package and versionCode and keeps the rest', () => {
     const out = JSON.parse(patchAppJson(APP, '19', 'app.sovafit.client')) as { expo: { android: Record<string, unknown> } };
-    expect(out.expo.android).toEqual({ adaptiveIcon: { backgroundColor: '#000' }, package: 'app.sovafit.client', versionCode: 19 });
+    expect(out.expo.android).toEqual({ adaptiveIcon: { backgroundColor: 'kept' }, package: 'app.sovafit.client', versionCode: 19 });
   });
   it('works when app.json has no android versionCode yet, and equal to ios is allowed', () => {
     expect(patchAppJson(APP, '18', 'app.sovafit.client')).toContain('"versionCode": 18');
