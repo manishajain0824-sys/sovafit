@@ -11,6 +11,7 @@ vi.mock('./supabase', () => {
   q.limit = () => Promise.resolve(answer.current);
   return { supabase: { rpc, from: () => q } };
 });
+vi.mock('./platform-copy', () => ({ HEALTH_APP: 'Apple Health' }));
 
 import { currentWorkspace, joinQuestion, pendingInvite } from './claim';
 
@@ -38,6 +39,10 @@ describe('joinQuestion', () => {
     expect(q.title).toBe('Join Luca Fitness?');
     expect(q.button).toBe('Join Luca Fitness');
     expect(q.body).toContain('they will see your workouts, meals, body scans, Apple Health numbers and form answers');
+  });
+
+  it('names Health Connect on Android', () => {
+    expect(joinQuestion('Luca Fitness', 'Health Connect').body).toContain('body scans, Health Connect numbers and form answers');
   });
 });
 

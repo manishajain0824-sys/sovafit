@@ -1,7 +1,7 @@
 // The Health Connect calls (Android; read only: nothing is ever written to Health Connect). The library is loaded
 // lazily and only on Android, and every call is guarded, so iOS, a build without the native part, or a phone without
 // Health Connect simply reports "not available" instead of crashing. The pure parts are in health-connect-logic.ts.
-import { Platform } from 'react-native';
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import { dailyWindowStart, firstSyncStart, sleepNightSamples, dailySamples, type AppleHealthMetric, type HealthRead } from './apple-health-logic';
 import {
   HEALTH_CONNECT_TYPES,
@@ -34,6 +34,9 @@ function module(): HealthConnectModule | null {
   if (loaded !== undefined) return loaded;
   if (Platform.OS !== 'android') return (loaded = null);
   try {
+    // An Android build made before Health Connect was added (it can still get this JS over the air) has no native
+    // module: report "not available" so the rows stay hidden there.
+    if (!TurboModuleRegistry.get('HealthConnect') && !NativeModules.HealthConnect) return (loaded = null);
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on first use, Android only, so iOS and a build without the native part never fail at start-up
     loaded = require('react-native-health-connect') as HealthConnectModule;
   } catch {

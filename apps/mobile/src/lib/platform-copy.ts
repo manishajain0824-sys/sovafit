@@ -8,3 +8,6 @@ export const SETTINGS_APP = Platform.OS === 'ios' ? 'iPhone Settings' : 'Setting
 
 /** Where the app is updated from: "the App Store" on iOS, "Google Play" on Android. */
 export const APP_STORE = Platform.OS === 'ios' ? 'the App Store' : 'Google Play';
+
+/** The phone's health app: "Apple Health" on iOS, "Health Connect" on Android (lib/health-source.ts reads it). */
+export const HEALTH_APP = Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect';

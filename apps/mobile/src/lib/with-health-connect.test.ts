@@ -56,3 +56,18 @@ describe('withMinSdk (gradle.properties)', () => {
     expect(withMinSdk([{ type: 'property', key: 'android.minSdkVersion', value: '28' }])[0].value).toBe('28');
   });
 });
+
+describe('fingerprint.config.js: the Android-only plugin is left out of the iPhone fingerprint', () => {
+  it('drops only ./plugins/with-health-connect from the hashed app config', async () => {
+    const { skipAndroidOnlyPlugins } = (await import('../../fingerprint.config.js')) as {
+      skipAndroidOnlyPlugins: (s: { type: string; id?: string }, c: string | null) => string | null;
+    };
+    const cfg = JSON.stringify({ name: 'Sovafit', plugins: ['expo-router', './plugins/with-health-connect', './plugins/with-update-channel'] });
+    const out = JSON.parse(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, cfg) ?? '') as { plugins: string[] };
+    expect(out.plugins).toEqual(['expo-router', './plugins/with-update-channel']);
+    const without = JSON.stringify({ name: 'Sovafit', plugins: ['expo-router'] });
+    expect(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, without)).toBe(without);
+    expect(skipAndroidOnlyPlugins({ type: 'file' }, cfg)).toBe(cfg);
+    expect(skipAndroidOnlyPlugins({ type: 'contents', id: 'expoConfig' }, null)).toBeNull();
+  });
+});
