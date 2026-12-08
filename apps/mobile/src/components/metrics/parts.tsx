@@ -35,9 +35,9 @@ export function HeartTile({ size = 40, tint = palette.bg }: { size?: number; tin
 /** A small trend line (decorative; the row reads the change aloud). */
 export function Sparkline({ points, width = 96, height = 34 }: { points: readonly SeriesPoint[]; width?: number; height?: number }) {
   const pts = sparklinePoints(points, width, height);
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   return (
-    <Svg key={scheme} width={width} height={height} viewBox={`0 0 ${width} ${height}`} {...hidden}>
+    <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} {...hidden}>
       {pts ? <Polyline points={pts} fill="none" stroke={colors.brand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
     </Svg>
   );

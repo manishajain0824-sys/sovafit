@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 import { useTheme } from '@/theme/use-theme';
@@ -38,8 +38,18 @@ export function LineChart({
   readout?: boolean;
   testID?: string;
 }) {
-  const { text, colors, scheme } = useTheme();
+  const { text, colors } = useTheme();
   const [width, setWidth] = useState(0);
+  // Also measure once the box exists, not only in onLayout: right after an in-app Light to Dark switch (the navigator
+  // remounts every screen) onLayout sometimes never reached a freshly mounted chart, so width stayed 0 and the card
+  // stayed an empty box until the next theme switch (8 Dec phone check).
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const hasPoints = points.length > 0;
+  useLayoutEffect(() => {
+    box.current?.measure((_x, _y, w) => {
+      if (w > 0) setWidth((old) => (old > 0 ? old : w));
+    });
+  }, [hasPoints]);
   const [active, setActive] = useState(Math.max(points.length - 1, 0));
   // A new resetKey (another exercise or time range) starts on its latest point again. Done here instead of remounting
   // with a new key, because a remount drops the measured width and the card blinks empty for a frame.
@@ -115,7 +125,7 @@ export function LineChart({
   };
 
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
+    <View ref={box} onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)} style={{ minHeight: H }} testID={testID}>
       {width > 0 ? (
         <View
           {...responder.panHandlers}
@@ -127,9 +137,7 @@ export function LineChart({
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => choose(current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
-          {/* Plain colour strings (SVG doesn't follow the shared dynamic palette), and a fresh native SVG per theme: after
-              an in-app Light to Dark switch the reused one sometimes stayed blank until the next switch (8 Dec check). */}
-          <Svg key={scheme} width={width} height={H}>
+          <Svg width={width} height={H}>
             <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
             <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
             <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={colors.text2} fontSize={12} textAnchor="end">{yLabel(rawMax)}</SvgText>
