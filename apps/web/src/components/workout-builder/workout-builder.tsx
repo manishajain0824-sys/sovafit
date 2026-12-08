@@ -500,6 +500,7 @@ export function WorkoutBuilder({
       if (outcome.ok) {
         invalidateExerciseIndex();
         setPrefsVersion((v) => v + 1);
+        localDraft.saved(outcome.id);
       }
       if (!outcome.ok) {
         setErrors(issuesByKey(snapshot, outcome.issues ?? []));

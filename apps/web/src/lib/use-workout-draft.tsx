@@ -105,5 +105,16 @@ export function useWorkoutDraft<T>({
     if (key) removeWorkoutDraft(key);
     setOffer(null);
   }, [key]);
-  return { offer, restore, discard, close };
+  /**
+   * A save went through as workout `id`: its stored copy goes too. Usually that is this key, but a new workout's
+   * reload (a deploy) mounts with a fresh id while the restored doc, and so the save, keeps the first load's id, whose
+   * copy would otherwise be offered on the saved workout's page.
+   */
+  const saved = useCallback(
+    (id: string) => {
+      if (enabled && userId) removeWorkoutDraft(workoutDraftKey(userId, id));
+    },
+    [enabled, userId],
+  );
+  return { offer, restore, discard, close, saved };
 }

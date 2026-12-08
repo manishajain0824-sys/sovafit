@@ -54,4 +54,12 @@ describe('useWorkoutDraft', () => {
     expect(readWorkoutDraft(key)).toBeNull();
     expect(get().offer).toBeNull();
   });
+
+  it('a save removes the stored copy under the saved id, even when it is not this key', () => {
+    const other = workoutDraftKey('u1', 'w0');
+    localStorage.setItem(other, JSON.stringify({ userId: 'u1', savedAt: Date.now() - 1000, base: 'x', doc: { blocks: [], name: 'Before reload' } }));
+    mount();
+    act(() => get().saved('w0'));
+    expect(readWorkoutDraft(other)).toBeNull();
+  });
 });
