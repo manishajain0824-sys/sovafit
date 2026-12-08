@@ -148,7 +148,7 @@ export function PricingCalculator({
         </ul>
         <div className={s.over} data-on={picked.code === 'more' ? '' : undefined}>
           <p>
-            <b>More than 50 clients?</b> {picked.code === 'more' ? 'Let’s talk. ' : ''}We will set up a plan for you.
+            <b>More than 50 clients?</b> Let’s talk. We will set up a plan for you.
           </p>
           <a className={s.link} href={contactHref}>
             Contact us
