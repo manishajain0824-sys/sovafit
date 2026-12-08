@@ -112,3 +112,7 @@
 
 /* Height in ft and in: two boxes side by side at every width. */
 .feetInches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2); align-items: start; }
+
+/* Phones: the Recommended column is hidden, so each macro's range sits under its name. */
+.rangeUnder { display: none; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+@media (max-width: 599.98px) { .rangeUnder { display: block; } }

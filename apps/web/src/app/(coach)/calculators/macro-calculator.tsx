@@ -10,6 +10,8 @@ import {
   MACRO_GRAM_KEYS,
   MACRO_PRESETS,
   calculateMacros,
+  ratePercentOfWeight,
+  safeRateLb,
   cmToFeetInches,
   feetInchesToCm,
   checkNumber,
@@ -56,10 +58,10 @@ const RATE_OPTIONS = goalRateOptions().map((r) => ({ value: String(r), label: `$
 const MACRO_NAMES: Record<MacroGramKey, string> = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
 const FILL = 'Fill in weight, sex, and body fat % (or height and age) to see the results.';
 
+const leanRule = (unit: Units): NumberRule => ({ what: 'Lean mass', ...(unit === 'kg' ? CALC_LIMITS.leanMassKg : lbRange(CALC_LIMITS.leanMassKg)), unit, required: false });
 const weightRule = (unit: Units): NumberRule => ({ what: 'Weight', ...(unit === 'kg' ? CALC_LIMITS.weightKg : lbRange(CALC_LIMITS.weightKg)), unit });
 const RULES = {
   bodyFat: { what: 'Body fat', ...CALC_LIMITS.bodyFatPct, unit: '%', required: false },
-  lean: { what: 'Lean mass', ...CALC_LIMITS.leanMassKg, unit: 'kg', required: false },
   height: { what: 'Height', ...CALC_LIMITS.heightCm, unit: 'cm', required: false },
   age: { what: 'Age', ...CALC_LIMITS.age, unit: 'years', required: false, whole: true },
 } satisfies Record<string, NumberRule>;
@@ -124,7 +126,8 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
         const kg = p.scan?.weightKg ?? null;
         setWeight(kg === null ? '' : text1(units === 'lb' ? kg / KG_PER_LB : kg));
         setBodyFat(text1(p.scan?.bodyFatPct ?? null));
-        setLean(p.scan?.bodyFatPct == null ? text1(p.scan?.leanMassKg ?? null) : '');
+        const lbm = p.scan?.bodyFatPct == null ? (p.scan?.leanMassKg ?? null) : null;
+        setLean(lbm === null ? '' : text1(units === 'lb' ? lbm / KG_PER_LB : lbm));
         const cm = p.scan?.heightCm ?? p.last?.heightCm ?? null;
         setHeight(text1(cm));
         const fi = toFeetInches(cm);
@@ -156,7 +159,8 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
   const weightV = read(weight, weightRule(units));
   const weightKg = weightV === null ? null : weightInKg(weightV, units, CALC_LIMITS.weightKg);
   const bodyFatV = read(bodyFat, RULES.bodyFat);
-  const leanV = bodyFatV === null ? read(lean, RULES.lean) : null;
+  const leanTyped = bodyFatV === null ? read(lean, leanRule(units)) : null;
+  const leanV = leanTyped === null ? null : weightInKg(leanTyped, units, CALC_LIMITS.leanMassKg);
   const feetV = units === 'lb' ? read(feet, FEET_RULE) : null;
   const inchV = units === 'lb' ? read(inches, INCH_RULE) : null;
   const imperialCm = feetV === null ? null : feetInchesToCm(feetV, inchV ?? 0);
@@ -291,11 +295,11 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
               <NumberBox name="height" label="Height (cm)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={height} onChange={setHeight} rule={RULES.height} show={touched.has('height')} onBlur={() => touch('height')} />
             )}
             {bodyFatV === null ? (
-              <NumberBox name="lean" label="Lean mass (kg)" hint="Optional, used without body fat" value={lean} onChange={setLean} rule={RULES.lean} show={touched.has('lean')} onBlur={() => touch('lean')} />
+              <NumberBox name="lean" label={`Lean mass (${units})`} hint="Optional, used without body fat" value={lean} onChange={setLean} rule={leanRule(units)} show={touched.has('lean')} onBlur={() => touch('lean')} />
             ) : (
               <div className={styles.calcValue}>
                 <span className={styles.calcLabel}>Lean mass</span>
-                <b>{result?.leanMassKg ?? '—'} kg</b>
+                <b>{result?.leanMassKg == null ? '—' : `${text1(units === 'lb' ? result.leanMassKg / KG_PER_LB : result.leanMassKg)} ${units}`}</b>
                 <span className={calc.muted}>Calculated</span>
               </div>
             )}
@@ -325,7 +329,10 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
             <Segmented compact label="Goal" options={DIRECTION_OPTIONS} value={direction} onChange={(v) => setDirection(v as GoalDirection)} />
             {direction !== 'maintain' ? <PillSelect label="Rate" name="rate" value={String(rate)} onChange={(v) => setRate(Number(v))} options={RATE_OPTIONS} /> : null}
             <p className={calc.muted} data-ph-safe="">
-              Safe: lose up to 1% of body weight a week, gain up to 0.5%. Calories stay above BMR (or 1,200 kcal women / 1,500 men).
+              {weightKg !== null && direction !== 'maintain'
+                ? `${rate} lb a week is ${ratePercentOfWeight(weightKg, rate)}% of body weight. Safe for this client: up to ${safeRateLb(weightKg, direction)} lb a week (${direction === 'lose' ? '1' : '0.5'}% of body weight). `
+                : 'Safe: lose up to 1% of body weight a week, gain up to 0.5%. '}
+              Calories stay above BMR (or 1,200 kcal women / 1,500 men).
             </p>
           </fieldset>
         </form>
@@ -335,11 +342,9 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
             <h2 id="macro-results" className={calc.sectionHeading}>
               Results
             </h2>
-            {edited ? (
-              <Button variant="quiet" size="compact" onClick={() => setEdited(null)} phSafe>
-                Reset to calculated
-              </Button>
-            ) : null}
+            <Button variant="quiet" size="compact" onClick={() => setEdited(null)} disabled={!edited} disabledReason="The numbers are the calculated ones." phSafe>
+              Reset to calculated
+            </Button>
           </div>
           {!result || !goal || !percents ? (
             <p className={calc.muted} data-ph-safe="">
@@ -366,7 +371,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                     id="macro-kcal"
                     className={styles.kcalInput}
                     inputMode="numeric"
-                    value={String(goal.calories)}
+                    value={groupNumber(goal.calories)}
                     onChange={(e) => editGoal(setGoalCalories(goal, Number(e.target.value.replace(/[^\d]/g, '')) || 0))}
                   />
                   <span>
@@ -419,7 +424,14 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                 <tbody>
                   {MACRO_GRAM_KEYS.map((k) => (
                     <tr key={k}>
-                      <th scope="row">{MACRO_NAMES[k]}</th>
+                      <th scope="row">
+                        {MACRO_NAMES[k]}
+                        {ranges ? (
+                          <span className={styles.rangeUnder}>
+                            {ranges[k].min}–{ranges[k].max} g
+                          </span>
+                        ) : null}
+                      </th>
                       <td>
                         <input
                           aria-label={`${MACRO_NAMES[k]} grams`}

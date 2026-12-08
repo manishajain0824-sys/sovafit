@@ -337,3 +337,16 @@ export function cmToFeetInches(cm: number): { ft: number; inch: number } {
 export function feetInchesToCm(ft: number, inch: number): number {
   return Math.round((ft * 12 + inch) * CM_PER_IN * 10) / 10;
 }
+
+/** This client's safe pace in lb a week (1% of body weight to lose, 0.5% to gain), to 1 decimal; 0 to maintain. */
+export function safeRateLb(weightKg: number, direction: GoalDirection): number {
+  if (direction === 'maintain') return 0;
+  const pct = direction === 'lose' ? SAFE_LOSS_PCT_PER_WEEK : SAFE_GAIN_PCT_PER_WEEK;
+  return Math.round(((weightKg / KG_PER_LB) * pct) / 100 * 10) / 10;
+}
+
+/** A rate in lb a week as % of body weight, to 2 decimals. */
+export function ratePercentOfWeight(weightKg: number, rateLbPerWeek: number): number {
+  if (weightKg <= 0) return 0;
+  return Math.round((rateLbPerWeek / (weightKg / KG_PER_LB)) * 100 * 100) / 100;
+}

@@ -22,7 +22,9 @@ import {
   percentsFromGrams,
   pickBmrMethod,
   recommendedMinimum,
+  ratePercentOfWeight,
   roundCalories,
+  safeRateLb,
   setMacroGrams,
   setMacroPercent,
   tdee,
@@ -342,5 +344,19 @@ describe('feet and inches', () => {
 
   it('never shows 12 inches', () => {
     expect(cmToFeetInches(182.8)).toEqual({ ft: 6, inch: 0 });
+  });
+});
+
+describe('safe rate for this client', () => {
+  it('1% of body weight a week to lose, 0.5% to gain, in lb', () => {
+    // 72.4 kg = 159.6 lb
+    expect(safeRateLb(72.4, 'lose')).toBe(1.6);
+    expect(safeRateLb(72.4, 'gain')).toBe(0.8);
+    expect(safeRateLb(72.4, 'maintain')).toBe(0);
+  });
+
+  it('a rate as % of body weight a week', () => {
+    expect(ratePercentOfWeight(72.4, 1)).toBe(0.63);
+    expect(ratePercentOfWeight(72.4, 0)).toBe(0);
   });
 });

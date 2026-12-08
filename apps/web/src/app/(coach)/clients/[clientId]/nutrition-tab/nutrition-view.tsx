@@ -112,8 +112,8 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           <div className={styles.review}>
             <p className={styles.reviewText}>
               {name} changed their goal: {changeText(pendingRow)}
-              {pendingRow.note ? ` “${pendingRow.note}”` : ''}
             </p>
+            {pendingRow.note ? <p className={styles.reviewNote}>“{pendingRow.note}”</p> : null}
             <div className={styles.actions}>
               <Button variant="primary" size="compact" pending={pending === 'keep'} disabled={pending !== null} onClick={() => void review('keep')} phSafe>
                 Keep
