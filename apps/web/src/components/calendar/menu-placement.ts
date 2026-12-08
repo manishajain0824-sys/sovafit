@@ -5,6 +5,8 @@ const EDGE = 8;
  * Whether a menu that normally opens below its button should open above it instead: when it would run past the
  * bottom of what's visible (`visibleBottom`) and there is more room above the button (down to `visibleTop`).
  */
+const GAP = 4;
+
 export function menuOpensUp(input: { buttonTop: number; buttonBottom: number; menuHeight: number; visibleTop: number; visibleBottom: number }): boolean {
   const { buttonTop, buttonBottom, menuHeight, visibleTop, visibleBottom } = input;
   const below = visibleBottom - EDGE - buttonBottom;
@@ -87,4 +89,50 @@ export function shouldOpenUp(button: HTMLElement, menu: HTMLElement): boolean {
     visibleTop: edges.top,
     visibleBottom: edges.bottom,
   });
+}
+
+export type MenuPlacement = { placement: 'up' | 'down' } | { placement: 'fixed'; top: number; right: number };
+
+/**
+ * Like shouldOpenUp, plus a way out of a scrolling box that is too short for the menu on either side of its button
+ * (a month grid's row: the box cuts the menu off, and the clicks land on whatever is under it). The menu is then
+ * placed fixed on the screen, below the button if it fits there, else above. 7 Dec 2026: coaches couldn't reach
+ * "Edit" or "Log session" on some calendar rows.
+ */
+export function placeMenu(button: HTMLElement, menu: HTMLElement): MenuPlacement {
+  const doc = button.ownerDocument;
+  const win = doc.defaultView;
+  if (!win) return { placement: 'down' };
+  const vv = win.visualViewport;
+  const top = vv ? vv.offsetTop : 0;
+  const height = vv ? vv.height : win.innerHeight;
+  const b = button.getBoundingClientRect();
+  const screen = overlayEdges(doc, top, top + height - measure(doc.body, 'env(safe-area-inset-bottom, 0px)'));
+  const edges = clippingEdges(menu, screen.top, screen.bottom);
+  const menuHeight = menu.getBoundingClientRect().height;
+  const input = { buttonTop: b.top, buttonBottom: b.bottom, menuHeight };
+  const fixed = fixedMenuTop({ ...input, visibleTop: edges.top, visibleBottom: edges.bottom, screenTop: screen.top, screenBottom: screen.bottom });
+  if (fixed !== null) return { placement: 'fixed', top: fixed, right: Math.max(0, win.innerWidth - b.right) };
+  return { placement: menuOpensUp({ ...input, visibleTop: edges.top, visibleBottom: edges.bottom }) ? 'up' : 'down' };
+}
+
+/**
+ * The fixed top for a menu its scrolling box cuts off on both sides of the button but the screen has room for; null
+ * when the box has room on one side (the normal up/down choice) or the screen has none either.
+ */
+export function fixedMenuTop(input: {
+  buttonTop: number;
+  buttonBottom: number;
+  menuHeight: number;
+  visibleTop: number;
+  visibleBottom: number;
+  screenTop: number;
+  screenBottom: number;
+}): number | null {
+  const { buttonTop, buttonBottom, menuHeight, visibleTop, visibleBottom, screenTop, screenBottom } = input;
+  const fitsInBox = menuHeight <= visibleBottom - EDGE - buttonBottom || menuHeight <= buttonTop - EDGE - visibleTop;
+  if (fitsInBox) return null;
+  if (menuHeight <= screenBottom - EDGE - buttonBottom) return buttonBottom + GAP;
+  if (menuHeight <= buttonTop - EDGE - screenTop) return buttonTop - GAP - menuHeight;
+  return null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { customMetricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
+import { customMetricDefinition, metricDefinition, type CustomMetricRecord, type MetricEntry, type MetricTileKey } from '@caltracker/shared';
 import {
   METRIC_NAME_TAKEN,
   METRIC_NAME_TAKEN_BY_COACH,
@@ -10,6 +10,7 @@ import {
   earlierEntries,
   lastValueLine,
   logChoices,
+  metricChart,
   metricHistory,
   metricNameTakenText,
   metricRows,
@@ -224,5 +225,25 @@ describe('name clash words (Add a metric, Rename…)', () => {
   it("ignores the client's removed metrics and the one being renamed", () => {
     expect(metricNameTakenText('Waist', [cm({ created_by_role: 'client', archived_at: '2026-12-01T00:00:00Z' })])).toBe(METRIC_NAME_TAKEN_BY_COACH);
     expect(metricNameTakenText('Waist', [cm({ created_by_role: 'client' })], 'c1')).toBe(METRIC_NAME_TAKEN_BY_COACH);
+  });
+});
+
+describe('metricChart', () => {
+  const row = { label: 'Weight', def: metricDefinition('weight_kg'), points: [{ date: '2026-11-20', value: 80 }, { date: '2026-11-27', value: 79.5 }] };
+  it('spans the whole range window, ending today, with texts in the client units', () => {
+    const c = metricChart(row, '3m', 'kg', '2026-12-01')!;
+    expect(c.xDomain[1] - c.points[1].x).toBe(4);
+    expect(c.xDomain[1] - c.xDomain[0]).toBe(91);
+    expect(c.points[0].label).toContain('80');
+    expect(c.yLabel(79.5)).toContain('kg');
+  });
+  it('puts the values oldest first, so the chart starts on the newest', () => {
+    const c = metricChart({ ...row, points: [...row.points].reverse() }, 'all', 'kg', '2026-12-01')!;
+    expect(c.points.at(-1)!.label).toContain('79.5');
+  });
+  it('runs All from the first value to today, and needs two values', () => {
+    const c = metricChart(row, 'all', 'kg', '2026-12-01')!;
+    expect(c.xDomain[0]).toBe(c.points[0].x);
+    expect(metricChart({ ...row, points: row.points.slice(0, 1) }, 'all', 'kg', '2026-12-01')).toBeNull();
   });
 });

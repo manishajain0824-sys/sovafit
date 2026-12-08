@@ -67,7 +67,9 @@ jobs:
               - 'supabase/**'
               - 'packages/shared/**'
               - 'scripts/**'
-      # PRs: run the full e2e suite unless the PR changes nothing but docs.
+      # PRs: run the full e2e suite unless the PR changes nothing but docs and the mobile app. The web e2e suite never
+      # loads apps/mobile, and mobile typecheck/tests run in `check`. Pushes to main still run everything (Deploy
+      # staging trusts it). Saves ~80 job-minutes per mobile-only PR for the private-repo Actions budget (7 Dec 2026).
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: prcode
         if: github.event_name == 'pull_request'
@@ -79,6 +81,7 @@ jobs:
               - '**'
               - '!docs/**'
               - '!**/*.md'
+              - '!apps/mobile/**'
       # On main: skip the heavy jobs only when the push changed nothing but docs. Any doubt (a new branch, a filter
       # error) runs everything, because Deploy staging trusts this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
