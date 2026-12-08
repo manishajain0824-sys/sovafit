@@ -105,6 +105,33 @@ describe('pickBonus', () => {
     const r = pickBonus({ ...at, earned: [milestone(10), landmark('chichen-itza')], queue: [waiting] });
     expect(r.enqueue).toEqual([landmark('chichen-itza')]);
   });
+
+  // Coach report 2026-12-08: a 5k run (one exercise) showed "Your first Superset", because the superset first earned by an
+  // earlier workout waited in the queue and was handed to the run. A first belongs to the workout that did it.
+  const first = (key: string): Bonus => ({ kind: 'first', key, value: null });
+
+  it('never queues a first: one not given this workout is dropped (the next workout that does it earns it again)', () => {
+    const r = pickBonus({ ...at, earned: [milestone(5), first('otter-pair'), first('sova')], queue: [] });
+    expect(r.give).toEqual(milestone(5));
+    expect(r.enqueue).toEqual([]);
+    const two = pickBonus({ ...at, earned: [first('otter-pair'), first('sova')], queue: [] });
+    expect(two.give).toEqual(first('otter-pair'));
+    expect(two.enqueue).toEqual([]);
+  });
+
+  it('never hands a waiting first to a later workout: it is discarded', () => {
+    const q = queued(first('otter-pair'), '2026-11-05T09:00:00.000Z');
+    const r = pickBonus({ ...at, earned: [], queue: [q] });
+    expect(r.give).toBeNull();
+    expect(r.discard).toEqual([q.id]);
+  });
+
+  it('still gives a first the workout itself earned when a waiting first is discarded', () => {
+    const q = queued(first('otter-pair'), '2026-11-05T09:00:00.000Z');
+    const r = pickBonus({ ...at, earned: [first('otter-pair')], queue: [q] });
+    expect(r.give).toEqual(first('otter-pair'));
+    expect(r.discard).toEqual([q.id]);
+  });
 });
 
 describe('planAward: at most one bonus sticker per workout', () => {
