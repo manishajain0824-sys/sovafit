@@ -85,6 +85,17 @@ describe('metricDailyEntries', () => {
     expect(daily.map((e) => e.value)).toEqual([80]);
   });
 
+  it('prefers a value someone entered over a Health Connect import of the same day', () => {
+    const daily = metricDailyEntries(
+      [
+        entry({ source: 'manual', enteredBy: 'client', value: 81, createdAt: '2026-11-01T09:00:00Z' }),
+        entry({ source: 'health_connect', value: 79, measuredAt: '2026-11-01T22:00:00Z', createdAt: '2026-11-02T01:00:00Z' }),
+      ],
+      'weight_kg',
+    );
+    expect(daily.map((e) => e.value)).toEqual([81]);
+  });
+
   it('orders Apple Health samples of one day by their measured time', () => {
     const daily = metricDailyEntries(
       [

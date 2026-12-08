@@ -13,8 +13,8 @@ import type { ErrorCode } from '../analytics/error-codes';
 
 export const MANUAL_METRIC_KEYS = ['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm'] as const;
 /**
- * Readings that only Apple Health brings (daily values, one row per metric per day): they can't be typed in, scanned or
- * required by a coach. Lean body mass here is Apple's estimate, NOT InBody skeletal muscle mass.
+ * Readings that only a health app brings (Apple Health or Health Connect; daily values, one row per metric per day): they can't be typed in, scanned or
+ * required by a coach. Lean body mass here is the health app's estimate, NOT InBody skeletal muscle mass.
  */
 export const APPLE_HEALTH_ONLY_KEYS = ['steps_count', 'sleep_hours', 'resp_rate_bpm', 'lean_mass_kg', 'hrv_ms'] as const;
 export const METRIC_KEYS = [...MANUAL_METRIC_KEYS, ...APPLE_HEALTH_ONLY_KEYS] as const;
@@ -25,14 +25,23 @@ export function isAppleHealthOnlyKey(v: unknown): v is AppleHealthOnlyKey {
   return typeof v === 'string' && (APPLE_HEALTH_ONLY_KEYS as readonly string[]).includes(v);
 }
 
-/** Where a value came from: typed in by hand, an InBody scan, or the client's Apple Health. */
-export const METRIC_SOURCES = ['manual', 'inbody_scan', 'apple_health'] as const;
+/** Where a value came from: typed in by hand, an InBody scan, or the client's Apple Health (iPhone) or Health Connect (Android). */
+export const METRIC_SOURCES = ['manual', 'inbody_scan', 'apple_health', 'health_connect'] as const;
 export type MetricSource = (typeof METRIC_SOURCES)[number];
 export const METRIC_SOURCE_LABELS: Record<MetricSource, string> = {
   manual: 'Logged',
   inbody_scan: 'InBody scan',
   apple_health: 'Apple Health',
+  health_connect: 'Health Connect',
 };
+
+/** The sources imported from a phone's health app (read only, never typed in). */
+export const DEVICE_METRIC_SOURCES = ['apple_health', 'health_connect'] as const;
+export type DeviceMetricSource = (typeof DEVICE_METRIC_SOURCES)[number];
+
+export function isDeviceMetricSource(v: unknown): v is DeviceMetricSource {
+  return typeof v === 'string' && (DEVICE_METRIC_SOURCES as readonly string[]).includes(v);
+}
 
 /** Who entered a value. */
 export const METRIC_ENTERED_BY = ['coach', 'client'] as const;
@@ -62,11 +71,11 @@ export interface MetricDefinition {
 export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   weight_kg: {
     key: 'weight_kg', label: 'Weight', longLabel: 'Weight', kind: 'mass', canonicalUnit: 'kg', decimals: 1,
-    min: 20, max: 400, sources: ['manual', 'inbody_scan', 'apple_health'],
+    min: 20, max: 400, sources: ['manual', 'inbody_scan', 'apple_health', 'health_connect'],
   },
   body_fat_pct: {
     key: 'body_fat_pct', label: 'Body fat', longLabel: 'Body fat', kind: 'percent', canonicalUnit: '%', decimals: 1,
-    min: 2, max: 75, sources: ['manual', 'inbody_scan', 'apple_health'],
+    min: 2, max: 75, sources: ['manual', 'inbody_scan', 'apple_health', 'health_connect'],
   },
   smm_kg: {
     key: 'smm_kg', label: 'Muscle mass', longLabel: 'Skeletal muscle mass', kind: 'mass', canonicalUnit: 'kg',
@@ -74,7 +83,7 @@ export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   },
   vo2_max: {
     key: 'vo2_max', label: 'VO2 max', longLabel: 'VO2 max', kind: 'vo2', canonicalUnit: 'mL/kg/min', decimals: 1,
-    min: 10, max: 100, sources: ['manual', 'apple_health'],
+    min: 10, max: 100, sources: ['manual', 'apple_health', 'health_connect'],
   },
   waist_cm: {
     key: 'waist_cm', label: 'Waist', longLabel: 'Waist', kind: 'length', canonicalUnit: 'cm', decimals: 1,
@@ -82,27 +91,27 @@ export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   },
   resting_hr_bpm: {
     key: 'resting_hr_bpm', label: 'Resting heart rate', longLabel: 'Resting heart rate', kind: 'heart_rate',
-    canonicalUnit: 'bpm', decimals: 0, min: 25, max: 220, sources: ['manual', 'apple_health'],
+    canonicalUnit: 'bpm', decimals: 0, min: 25, max: 220, sources: ['manual', 'apple_health', 'health_connect'],
   },
   steps_count: {
     key: 'steps_count', label: 'Steps', longLabel: 'Steps (daily total)', kind: 'count', canonicalUnit: 'steps',
-    decimals: 0, min: 0, max: 200000, sources: ['apple_health'],
+    decimals: 0, min: 0, max: 200000, sources: ['apple_health', 'health_connect'],
   },
   sleep_hours: {
     key: 'sleep_hours', label: 'Sleep', longLabel: 'Sleep (hours per night)', kind: 'hours', canonicalUnit: 'h',
-    decimals: 1, min: 0, max: 24, sources: ['apple_health'],
+    decimals: 1, min: 0, max: 24, sources: ['apple_health', 'health_connect'],
   },
   resp_rate_bpm: {
     key: 'resp_rate_bpm', label: 'Respiratory rate', longLabel: 'Respiratory rate (daily average)', kind: 'rate',
-    canonicalUnit: 'br/min', decimals: 1, min: 4, max: 60, sources: ['apple_health'],
+    canonicalUnit: 'br/min', decimals: 1, min: 4, max: 60, sources: ['apple_health', 'health_connect'],
   },
   lean_mass_kg: {
-    key: 'lean_mass_kg', label: 'Lean body mass', longLabel: 'Lean body mass (Apple Health, not InBody muscle mass)',
-    kind: 'mass', canonicalUnit: 'kg', decimals: 1, min: 10, max: 250, sources: ['apple_health'],
+    key: 'lean_mass_kg', label: 'Lean body mass', longLabel: 'Lean body mass (health app estimate, not InBody muscle mass)',
+    kind: 'mass', canonicalUnit: 'kg', decimals: 1, min: 10, max: 250, sources: ['apple_health', 'health_connect'],
   },
   hrv_ms: {
     key: 'hrv_ms', label: 'HRV', longLabel: 'Heart rate variability (daily average, Apple Watch)', kind: 'hrv',
-    canonicalUnit: 'ms', decimals: 0, min: 1, max: 500, sources: ['apple_health'],
+    canonicalUnit: 'ms', decimals: 0, min: 1, max: 500, sources: ['apple_health', 'health_connect'],
   },
 };
 

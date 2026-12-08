@@ -101,10 +101,10 @@ export function toMetricTileEntries(rows: readonly MetricEntryRow[]): MetricEntr
 
 /**
  * When one day has several values for a metric, which one the card shows. A value someone entered (by hand or from
- * an InBody scan) beats an Apple Health import of the same day; within the same rank the later one wins (measured
+ * an InBody scan) beats an Apple Health or Health Connect import of the same day; within the same rank the later one wins (measured
  * time, else when it was saved).
  */
-const SOURCE_RANK: Record<MetricSource, number> = { apple_health: 0, inbody_scan: 1, manual: 1 };
+const SOURCE_RANK: Record<MetricSource, number> = { apple_health: 0, health_connect: 0, inbody_scan: 1, manual: 1 };
 
 function beats(a: MetricEntry<string>, b: MetricEntry<string>): boolean {
   const ra = SOURCE_RANK[a.source];
