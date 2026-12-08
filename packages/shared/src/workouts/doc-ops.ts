@@ -391,35 +391,63 @@ export function addSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: stri
 }
 
 /** False when a superset's "+ Set" can't add a round: an exercise (or a substitute) already has MAX_SETS sets. */
-export function canAddRound(b: WorkoutBlockDoc): boolean {
-  const full = (sets: readonly WorkoutSetDoc[]) => sets.length >= MAX_SETS;
-  return b.kind === 'superset' && !b.exercises.some((e) => full(e.sets) || e.substitutes.some((x) => full(x.sets)));
-}
+/** A list's working sets (drops ride on the set above, so they are not a set or a round of their own). */
+const workingCount = (sets: readonly WorkoutSetDoc[]): number => sets.filter((s) => s.setType !== 'drop').length;
 
-export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string): WorkoutDoc {
-  return mapBlock(doc, blockId, (b) => {
-    // Choice groups have no rounds. Substitutes get the round too, so they keep the same number of sets.
-    const full = (sets: readonly WorkoutSetDoc[]) => sets.length >= MAX_SETS;
-    if (b.kind !== 'superset' || b.exercises.some((e) => full(e.sets) || e.substitutes.some((x) => full(x.sets)))) return b;
-    const last = b.exercises.length - 1;
-    // Each exercise copies its own last working set (type and to-failure included; drops are skipped), like "+ Set".
-    const grow = (sets: WorkoutSetDoc[], i: number, link: boolean): WorkoutSetDoc[] => {
-      const from = lastNonDrop(sets);
+/** The most working sets of any exercise in the block: its rounds. */
+const blockRounds = (b: WorkoutBlockDoc): number => Math.max(0, ...b.exercises.map((e) => workingCount(e.sets)));
+
+/**
+ * A superset's sets padded to `rounds` working sets: each exercise (and each of its substitutes) gets copies of its
+ * own last working set (type and to-failure included, like "+ Set"), and only the round's last exercise rests after it
+ * (#42, head coach 8 Dec: in a superset the set counts match). Null when an exercise would pass MAX_SETS rows.
+ */
+function padRounds(b: WorkoutBlockDoc, rounds: number, makeId: () => string): WorkoutBlockDoc | null {
+  const last = b.exercises.length - 1;
+  const grow = (sets: WorkoutSetDoc[], i: number, link: boolean): WorkoutSetDoc[] | null => {
+    const need = rounds - workingCount(sets);
+    if (need <= 0) return sets;
+    if (sets.length + need > MAX_SETS) return null;
+    let out = sets;
+    for (let k = 0; k < need; k += 1) {
+      const from = lastNonDrop(out);
       const rest = i === last ? (from?.restSeconds ?? DEFAULT_REST) : 0;
       const added = from ? fitKind({ ...from, id: makeId(), note: null, restSeconds: rest }) : newSet(makeId, rest);
-      return [...sets, link ? following(sets, from, added) : added];
-    };
-    const grown = {
-      ...b,
-      exercises: b.exercises.map((e, i) => ({
-        ...e,
-        sets: grow(e.sets, i, true),
-        substitutes: e.substitutes.map((sub) => ({ ...sub, sets: grow(sub.sets, i, false) })),
-      })),
-    };
-    // Uneven supersets: a set that was its round's last and now goes straight on to a later exercise rests 0.
-    return { ...grown, exercises: grown.exercises.map((e, i) => withRest(e, coveredRest(grown, i))) };
-  });
+      out = [...out, link ? following(out, from, added) : added];
+    }
+    return out;
+  };
+  const exercises: WorkoutExerciseDoc[] = [];
+  for (const [i, e] of b.exercises.entries()) {
+    const sets = grow(e.sets, i, true);
+    if (!sets) return null;
+    const substitutes: WorkoutSubstituteDoc[] = [];
+    for (const sub of e.substitutes) {
+      const subSets = grow(sub.sets, i, false);
+      if (!subSets) return null;
+      substitutes.push({ ...sub, sets: subSets });
+    }
+    exercises.push({ ...e, sets, substitutes });
+  }
+  const grown = { ...b, exercises };
+  // A set that was its round's last and now goes straight on to a later exercise rests 0.
+  return { ...grown, exercises: grown.exercises.map((e, i) => withRest(e, coveredRest(grown, i))) };
+}
+
+/** Whether the superset's "+ Set" can add a round: every exercise then has the most sets + 1, within MAX_SETS. */
+export function canAddRound(b: WorkoutBlockDoc): boolean {
+  if (b.kind !== 'superset') return false;
+  const rounds = blockRounds(b) + 1;
+  const fits = (sets: readonly WorkoutSetDoc[]) => sets.length + rounds - workingCount(sets) <= MAX_SETS;
+  return b.exercises.every((e) => fits(e.sets) && e.substitutes.every((x) => fits(x.sets)));
+}
+
+/**
+ * A superset's "+ Set": every exercise goes to the most sets any of them has + 1, so the counts match (#42); an
+ * exercise made longer on purpose ("Only <name>", addSet) is caught up by the others. Choice groups have no rounds.
+ */
+export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string): WorkoutDoc {
+  return mapBlock(doc, blockId, (b) => (canAddRound(b) ? (padRounds(b, blockRounds(b) + 1, makeId) ?? b) : b));
 }
 
 function withoutLastRound(sets: WorkoutSetDoc[]): WorkoutSetDoc[] {
@@ -777,7 +805,8 @@ export function canJoinWithNext(doc: WorkoutDoc, blockId: string): boolean {
 
 /**
  * The switch turned on: this block and the next become one superset (either may already be one, so switches chain
- * into a superset of 3 or more). Each exercise keeps its own sets (uneven rounds are fine). The rest after a round sits
+ * into a superset of 3 or more). The shorter exercises are padded to the longest with copies of their own last set
+ * (#42: in a superset the set counts match; "Only <name>" can still make one differ). The rest after a round sits
  * on the round's last exercise, so an earlier exercise's set gets rest 0 wherever a later exercise has a set in its
  * round. The next block's exercises move into this one (with new ids, see reIded). Refused (same doc) when
  * canJoinWithNext is false.
@@ -788,7 +817,11 @@ export function joinWithNext(doc: WorkoutDoc, blockId: string, makeId: () => str
   const a = doc.blocks[i]!;
   const next = doc.blocks[i + 1]!;
   const joined: WorkoutBlockDoc = { ...a, kind: 'superset', exercises: [...a.exercises, ...next.exercises.map((e) => reIded(e, makeId))] };
-  const block = { ...joined, exercises: joined.exercises.map((e, ei) => withRest(e, coveredRest(joined, ei))) };
+  // The counts match (#42): the shorter exercises are padded to the longest (never past MAX_SETS: then left as is).
+  const block = padRounds(joined, blockRounds(joined), makeId) ?? {
+    ...joined,
+    exercises: joined.exercises.map((e, ei) => withRest(e, coveredRest(joined, ei))),
+  };
   return { ...doc, blocks: [...doc.blocks.slice(0, i), block, ...doc.blocks.slice(i + 2)] };
 }
 
