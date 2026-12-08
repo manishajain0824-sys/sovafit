@@ -307,6 +307,20 @@ export function ReorderDialog({
                 type="button"
                 role="radio"
                 aria-checked={mode === value}
+                // Roving focus: only the picked choice is a tab stop (and where the window puts focus on open); ← / → switch.
+                tabIndex={mode === value ? 0 : -1}
+                // The window opens with focus on the picked choice, never the other (AdaptiveDialog looks for [autofocus]).
+                ref={(el) => {
+                  el?.toggleAttribute('autofocus', mode === value);
+                }}
+                onKeyDown={(e) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) || drag.current) return;
+                  e.preventDefault();
+                  const next: ReorderMode = mode === 'sections' ? 'exercises' : 'sections';
+                  setPicked(next);
+                  const group = e.currentTarget.parentElement;
+                  requestAnimationFrame(() => group?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
+                }}
                 className={styles.reorderMode}
                 data-ph-capture-attribute-label={`workout_reorder_mode_${value}`}
                 onClick={() => {
@@ -341,14 +355,14 @@ export function ReorderDialog({
                   ) : null}
                   <span className={styles.reorderNames}>
                     <h3 className={styles.reorderSection}>{name}</h3>
-                    {movable ? (
+                    {movable && !emptied ? (
                       <span className={styles.reorderEmpty}>
-                        {count === 1 ? '1 exercise moves with it' : `${count} exercises move with it`}
+                        {count === 0 ? 'No exercises yet' : count === 1 ? '1 exercise moves with it' : `${count} exercises move with it`}
                       </span>
                     ) : null}
                     {emptied ? <span className={styles.reorderEmpty}>No exercises left: this section goes when you press Done.</span> : null}
                   </span>
-                  {movable ? arrows(entry, `section ${name} and its ${count === 1 ? '1 exercise' : `${count} exercises`}`) : null}
+                  {movable ? arrows(entry, count === 0 ? `section ${name}` : `section ${name} and its ${count === 1 ? '1 exercise' : `${count} exercises`}`) : null}
                 </li>
               );
             }

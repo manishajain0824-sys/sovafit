@@ -79,6 +79,20 @@ describe('Reorder', () => {
     expect(row(html, 'b3')).not.toContain('data-member');
   });
 
+  it('only the picked choice is a tab stop (so focus never opens on the other one)', () => {
+    const html = render('exercises');
+    expect(html).toMatch(/<button[^>]*role="radio"[^>]*aria-checked="false"[^>]*tabindex="-1"[^>]*>Whole sections/);
+    expect(html).toMatch(/<button[^>]*role="radio"[^>]*aria-checked="true"[^>]*tabindex="0"[^>]*>Single exercises/);
+  });
+
+  it('a section with no exercises yet says so (not "0 exercises move with it")', () => {
+    const list: ReorderEntry[] = [...entries, { kind: 'section', id: 's3' }];
+    const html = render('sections', list, [...sections, { id: 's3', name: 'Finisher' }]);
+    expect(row(html, 's3')).toContain('No exercises yet');
+    expect(html).not.toContain('0 exercises');
+    expect(button(html, 'Move section Finisher up')).not.toContain('disabled');
+  });
+
   it('with fewer than 2 sections there is nothing to choose: exercises only', () => {
     const list: ReorderEntry[] = [{ kind: 'section', id: 's1' }, { kind: 'block', id: 'b1' }, { kind: 'block', id: 'b3' }];
     const html = render(undefined, list, [sections[0]!]);
