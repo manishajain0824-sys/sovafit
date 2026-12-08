@@ -303,13 +303,14 @@ function CustomizeRow({
   // The handle: a resting finger lifts the row after LIFT_MS, then it follows the finger; moving first does nothing.
   const latest = useRef({ index, onDragStart, onDragMove, onDragEnd, lockScroll });
   latest.current = { index, onDragStart, onDragMove, onDragEnd, lockScroll };
+  // The long-press timer, kept outside the responder so unmounting the row can clear it.
+  const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pan = useMemo(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
     let active = false;
     let stopped = false;
     const end = () => {
-      if (timer) clearTimeout(timer);
-      timer = null;
+      if (liftTimer.current) clearTimeout(liftTimer.current);
+      liftTimer.current = null;
       if (active) {
         latest.current.lockScroll(false);
         latest.current.onDragEnd();
@@ -322,8 +323,8 @@ function CustomizeRow({
       onPanResponderTerminationRequest: () => !active,
       onPanResponderGrant: () => {
         stopped = false;
-        timer = setTimeout(() => {
-          timer = null;
+        liftTimer.current = setTimeout(() => {
+          liftTimer.current = null;
           if (stopped) return;
           active = true;
           tapHaptic();
@@ -335,8 +336,8 @@ function CustomizeRow({
         if (active) latest.current.onDragMove(g.dy);
         else if (Math.abs(g.dy) > 8 || Math.abs(g.dx) > 8) {
           stopped = true;
-          if (timer) clearTimeout(timer);
-          timer = null;
+          if (liftTimer.current) clearTimeout(liftTimer.current);
+          liftTimer.current = null;
         }
       },
       onPanResponderRelease: end,
@@ -345,6 +346,9 @@ function CustomizeRow({
   }, []);
   useEffect(
     () => () => {
+      // A row that goes mid-press (deleted, list reloaded) never lifts later.
+      if (liftTimer.current) clearTimeout(liftTimer.current);
+      liftTimer.current = null;
       latest.current.lockScroll(false);
     },
     [],
