@@ -1,859 +1,702 @@
 import type { Metadata } from 'next';
-import { cx } from '@/components/site/cx';
-import { SiteShell } from '@/components/site/shell';
+import { SiteShell } from '@/components/site/r7/shell';
+import s from '@/components/site/r7/r7.module.css';
+import { Photo, Screen } from '@/components/site/r7/shot';
+import { TabSet } from '@/components/site/r7/tab-set';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
-import {
-  ScreenIndex1,
-  ScreenIndex2,
-  ScreenIndex3,
-  ScreenIndex4,
-  ScreenIndex5,
-} from '@/components/site/screens';
 
+// The home page, r7 (8 Dec 2026): the loop (assess, find, fix, protect, re-assess) first, then live sessions,
+// measured progress, check-ins and the client app, everything else, pricing, FAQ. Mockup and benchmark notes:
+// sovafit-ops/mockups/website-r7.
 export const metadata: Metadata = {
-  title: { absolute: 'Sovafit' },
+  title: { absolute: 'Sovafit: coaching software that knows the body doing the workout' },
   description:
-    'Coaching software for personal trainers: build programs on the coach website, clients train with the free iPhone app.',
+    'Coaching software that assesses how your client moves, finds what is tight or weak on each side, and keeps their pains in view in every session.',
 };
+
+const STEPS = [
+  { key: 'assess', name: 'Assess', say: 'Nine movement tests, in person.' },
+  { key: 'find', name: 'Find', say: 'Tight and weak muscles, per side.' },
+  { key: 'fix', name: 'Fix', say: 'A suggested corrective workout.' },
+  { key: 'protect', name: 'Protect', say: 'Pains follow the client everywhere.' },
+  { key: 'reassess', name: 'Re-assess', say: 'Test again and compare.' },
+] as const;
+
+/**
+ * The hero's pins, in the app's own words (packages/shared/src/assessment): the overhead squat's "Feet turn out"
+ * checkpoint, and the muscles its rule suggests, as the body map labels them. x/y: % of the photo. dir: where the label
+ * sits from the dot; phone: the same on narrow screens, or "off" to leave the pin out there.
+ */
+const PINS = [
+  { key: 'glute', name: 'Glute medius', value: 'Possibly underactive', x: 77, y: 53, dir: 'l', phone: 'l' },
+  { key: 'calves', name: 'Calves', value: 'Possibly overactive', x: 51, y: 74, dir: 'r', phone: 'off' },
+  { key: 'feet', name: 'Feet turn out', value: 'Slight · L R', x: 77.5, y: 87, dir: 'l', phone: 'l' },
+] as const;
+
+const CLIENTS = [
+  { key: 'dana', name: 'Dana' },
+  { key: 'marco', name: 'Marco' },
+  { key: 'priya', name: 'Priya' },
+] as const;
+
+function StepHead({ n, name }: { n: number; name: string }) {
+  return (
+    <div className={s.stepHead}>
+      <span className={s.stepNum} aria-hidden="true">
+        {n}
+      </span>
+      <h3>{name}</h3>
+    </div>
+  );
+}
+
+function Faq({ q, children }: { q: string; children: React.ReactNode }) {
+  return (
+    <details>
+      <summary>
+        {q}
+        <span className={s.pm} aria-hidden="true" />
+      </summary>
+      <p>{children}</p>
+    </details>
+  );
+}
 
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
   const { region, href, claims } = site;
   return (
     <SiteShell site={site} current="home">
-      <section className={cx('hero')}>
-        <div className={cx('wrap in')}>
-          <div className={cx('copy')}>
-            <h1 className={cx('h1')}>
-              Write the program. Your clients take it to the gym.
-            </h1>
-            <p className={cx('lede')}>
-              Build workouts on the coach website. Clients train and log every
-              set in a free iPhone app.
+      {/* 1. Hero */}
+      <section className={s.hero}>
+        <div className={`${s.wrap} ${s.heroGrid}`}>
+          <div className={s.heroCopy}>
+            <h1 className={s.h1}>Any app can log a workout. Sovafit knows the body doing it.</h1>
+            <p className={s.lede}>
+              Assess how your client moves, see which muscles are tight or weak on each side, and give them the
+              corrective work to fix it. Their pains and injuries stay in view in every session after that.
             </p>
-            <div className={cx('cta')} data-herocta="">
-              <a className={cx('btn')} href={href('/signup')}>
+            <div className={s.heroCta}>
+              <a className={s.btn} href={href('/signup')}>
                 Start 30-day free trial
               </a>
-              <small>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-                No card needed
-              </small>
+              <small>No card needed</small>
             </div>
-            <ul className={cx('facts')}>
+          </div>
+          {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
+              joints in the app's own words, then the body map those ratings build. Pins sit in % of a 3:2 box that
+              always shows the whole photo, so they stay on the joints at every width. */}
+          <figure className={s.read}>
+            <div className={s.readPhoto}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- static WebP, sized; the hero's one large picture */}
+              <img
+                src="/site/home/coach-squat.webp"
+                width={1500}
+                height={1000}
+                fetchPriority="high"
+                alt="A coach kneels beside a client in a wide dumbbell squat and rates her movement on a tablet."
+              />
+              <ul className={s.pins} aria-label="What the coach rates in this squat">
+                {PINS.map((p, i) => (
+                  <li
+                    key={p.key}
+                    className={`${s.pin} ${s[`pin_${p.dir}`]} ${s[`pinPhone_${p.phone}`]}`}
+                    style={{ '--x': `${p.x}%`, '--y': `${p.y}%`, '--i': i } as React.CSSProperties}
+                  >
+                    <span className={s.pinLine} aria-hidden="true" />
+                    <span className={s.chip}>
+                      <b>{p.name}</b> {p.value}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className={`${s.readCard} ${s.shot}`}>
+              <Screen
+                name="cw-bodymap-phone"
+                size={{ w: 1086, h: 688 }}
+                eager
+                alt="The body map those ratings build: muscles marked possibly overactive and possibly underactive, front and back, left and right"
+              />
+            </div>
+            <figcaption className={s.vh}>Sample ratings. Sovafit suggests possible contributors; the coach confirms them.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      {/* Proof slot: a quote from Luis goes here once he gives permission for his quote and photo. */}
+      <section className={s.proof} aria-hidden="true" />
+
+      {/* 2. The loop */}
+      <section className={s.sec} id="assessment">
+        <div className={s.wrap}>
+          <div className={s.head}>
+            <h2 className={s.h2}>Assess, find, fix, protect, and check again</h2>
+            <p className={s.sub}>
+              The assessment runs on the coach website, on a tablet or laptop beside your client. Each step feeds the
+              next, and the last one takes you back to the first.
+            </p>
+          </div>
+          <TabSet
+            label="The five steps"
+            className={s.loopSet}
+            listClassName={s.stepTabs}
+            tabClassName={s.stepTab}
+            panelsClassName={s.stage}
+            panelClassName={s.stepPanel}
+            tabs={STEPS.map((st, i) => ({
+              key: st.key,
+              label: (
+                <>
+                  <span className={s.stepNum}>{i + 1}</span>
+                  <b>{st.name}</b>
+                  <span>{st.say}</span>
+                </>
+              ),
+            }))}
+          >
+            <>
+              <div className={s.stepCopy}>
+                <StepHead n={1} name="Assess" />
+                <p className={s.say}>Nine movement tests, done in person.</p>
+                <p className={s.body}>
+                  Front view, then side. For each checkpoint, such as heels lift or knees cave in, tap Normal, Slight or
+                  Severe for the left and right side. The movement score comes from what you see.
+                </p>
+                <ul className={s.tests} aria-label="The nine tests">
+                  <li>Overhead squat</li>
+                  <li>Single-leg squat</li>
+                  <li>Push-up</li>
+                  <li>Shoulder mobility</li>
+                  <li>Straight-leg raise</li>
+                  <li>Posture</li>
+                  <li>Side-lying hip hold</li>
+                  <li>Wall shoulder flexion</li>
+                  <li>Seated hip internal rotation</li>
+                </ul>
+              </div>
+              <figure className={s.stepVis}>
+                <div className={`${s.well} ${s.wScore}`}>
+                  <Screen
+                    className={s.shot}
+                    name="cw-score"
+                    size={{ w: 1086, h: 833 }}
+                    phone={{ w: 1086, h: 403 }}
+                    alt="Movement score 87 out of 100 for the overhead squat, and what to work on first: calves, shins, adductors, TFL and hamstrings, left and right"
+                  />
+                </div>
+                <figcaption className={s.cap}>Dana&apos;s movement score after the overhead squat.</figcaption>
+              </figure>
+            </>
+            <>
+              <div className={s.stepCopy}>
+                <StepHead n={2} name="Find" />
+                <p className={s.say}>Tight and weak muscles, per side, on one body map.</p>
+                <p className={s.body}>
+                  Each finding suggests the muscles likely behind it. You confirm each one, left and right, and only
+                  what you confirm goes on the map.
+                </p>
+                <ul className={s.points}>
+                  <li>
+                    <b>Two colours,</b> overactive and underactive, front and back.
+                  </li>
+                  <li>
+                    <b>Left and right</b> confirmed on their own, so one-sided problems show.
+                  </li>
+                  <li>
+                    <b>The same picture</b> for you and your client.
+                  </li>
+                </ul>
+              </div>
+              <figure className={s.stepVis}>
+                <div className={`${s.well} ${s.wFind}`}>
+                  <Screen
+                    className={s.shot}
+                    name="cw-findings-phone"
+                    size={{ w: 917, h: 924 }}
+                    alt="Findings: calves, adductors, TFL and hamstrings each confirmed on the left and the right"
+                  />
+                </div>
+                <figcaption className={s.cap}>Possible contributors the coach confirmed, not a diagnosis.</figcaption>
+              </figure>
+            </>
+            <>
+              <div className={s.stepCopy}>
+                <StepHead n={3} name="Fix" />
+                <p className={s.say}>A suggested corrective workout from your library.</p>
+                <p className={s.body}>
+                  Correctives are grouped by confirmed muscle, with the evidence for each. Tap Make suggested workout and
+                  Sovafit builds Corrective – Dana with sets and rest filled in.
+                </p>
+                <ul className={s.points}>
+                  <li>
+                    <b>Yours first.</b> Exercises you have tagged to a muscle are offered before the built-in ones.
+                  </li>
+                  <li>
+                    <b>Nothing is sent</b> until you change what you want and assign it to her app.
+                  </li>
+                </ul>
+              </div>
+              <figure className={s.stepVis}>
+                <div className={`${s.well} ${s.wFix}`}>
+                  <Screen
+                    className={s.shot}
+                    name="cw-correctives"
+                    size={{ w: 1400, h: 741 }}
+                    phone={{ w: 720, h: 784 }}
+                    alt="Corrective exercises for shins and glute medius, each with sets, reps and evidence, one picked for each muscle"
+                  />
+                </div>
+                <figcaption className={s.cap}>Picking correctives for each confirmed muscle.</figcaption>
+              </figure>
+            </>
+            <>
+              <div className={s.stepCopy}>
+                <StepHead n={4} name="Protect" />
+                <p className={s.say}>Pains and injuries follow the client everywhere.</p>
+                <p className={s.body}>Pains, injuries and limitations go on a body map that you and your client both see.</p>
+                <ul className={s.points}>
+                  <li>
+                    <b>Check-ins:</b> clients pin where it hurts, and it lands on this map.
+                  </li>
+                  <li>
+                    <b>Workout builder:</b> the flags sit above every workout you build for them.
+                  </li>
+                  <li>
+                    <b>Session logger:</b> they stay in view while you log a set.
+                  </li>
+                  <li>
+                    <b>Client&apos;s app:</b> Dana sees her own flags too.
+                  </li>
+                </ul>
+              </div>
+              <figure className={s.stepVis}>
+                <div className={`${s.well} ${s.wFlags}`}>
+                  <Screen
+                    className={s.shot}
+                    name="cw-flags"
+                    size={{ w: 873, h: 1374 }}
+                    alt="Limitations and injuries for Dana: left knee pain and right shoulder pain since 30 November, pinned on a front and back body map"
+                  />
+                </div>
+                <figcaption className={s.cap}>Dana&apos;s flags: left knee, right shoulder.</figcaption>
+              </figure>
+            </>
+            <>
+              <div className={s.stepCopy}>
+                <StepHead n={5} name="Re-assess" />
+                <p className={s.say}>Run the tests again and compare.</p>
+                <p className={s.body}>
+                  Retests are planned in a cycle. When one is due, repeat the assessment, and Compare to last time shows
+                  what changed on each side.
+                </p>
+                <p className={s.back}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
+                    <path d="M4 3.5V8h4.5" />
+                  </svg>
+                  Then back to step&nbsp;1.
+                </p>
+              </div>
+              <figure className={s.stepVis}>
+                <div className={`${s.well} ${s.wCycle}`}>
+                  <Screen
+                    className={s.shot}
+                    name="cw-cycle"
+                    size={{ w: 1351, h: 456 }}
+                    phone={{ w: 838, h: 325 }}
+                    alt="Dana's assessment cycle: Initial done on 30 November with score 87, Retest 1 due 28 December with a Start button, Retest 2 optional"
+                  />
+                </div>
+                <figcaption className={s.cap}>Dana&apos;s cycle: Retest 1 is due on 28 Dec.</figcaption>
+              </figure>
+            </>
+          </TabSet>
+        </div>
+      </section>
+
+      {/* 3. Live sessions */}
+      <section className={s.sec} id="sessions">
+        <div className={`${s.wrap} ${s.split}`}>
+          <div className={s.liveCopy}>
+            <div className={s.head}>
+              <h2 className={s.h2}>Coach several clients in one session</h2>
+              <p className={s.sub}>Run group or semi-private sessions in person. Each person keeps their own workout.</p>
+            </div>
+            <ul className={s.points}>
               <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="9" cy="8" r="3.5" />
-                  <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" />
-                  <path d="M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2" />
-                </svg>
-                30-day trial, then free for up to 5 clients
+                <b>Several clients at once.</b> Start one session for a single client or a small group. Marco can run an
+                upper-body superset while Dana and Priya work through Full Body A.
               </li>
               <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
-                  <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
-                  <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
-                  <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
-                </svg>
-                Plan on any computer
+                <b>Switch in one tap.</b> Tap a name and you land on that client&apos;s current exercise and set, not the
+                top of the workout.
               </li>
               <li>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="6.5" y="2.5" width="11" height="19" rx="2.8" />
-                  <path d="M10.5 18.5h3" />
-                </svg>
-                Free iPhone app for your clients
+                <b>Log for them, or hand it back.</b> Log sets for a client yourself, then hand logging back to their own
+                phone. Both end up in the same workout history.
               </li>
             </ul>
           </div>
-          <div
-            className={cx('trio')}
-            role="img"
-            aria-label="Three screens of the Sovafit iPhone app: logging sets, today's workout, and the client community"
+          <TabSet
+            label="Clients in this session"
+            className={s.liveSet}
+            listClassName={s.clientTabs}
+            tabClassName={s.clientTab}
+            panelsClassName={s.liveStage}
+            panelClassName={s.livePanel}
+            tabs={CLIENTS.map((c) => ({ key: c.key, label: c.name }))}
+            stage={
+              <Photo
+                name="group-class"
+                size={{ w: 1200, h: 1200 }}
+                alt="A small group trains together with dumbbells in a bright studio"
+                className={s.livePhoto}
+              />
+            }
           >
-            <div className={cx('slot s2')}>
-              <ScreenIndex1 region={region} />
-            </div>
-            <div className={cx('slot s3')}>
-              <ScreenIndex2 />
-            </div>
-            <div className={cx('slot s1')}>
-              <ScreenIndex3 />
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap')}>
-          <div className={cx('head')}>
-            <h2 className={cx('h2')}>What you write is what they see</h2>
-            <p className={cx('sub')}>
-              Maya builds Monday Lower on the coach website. It’s waiting in
-              Dana’s app when she walks into the gym, with last time’s numbers
-              beside every set.
-            </p>
-          </div>
-          <div className={cx('stage')}>
-            <div className={cx('grid')}>
-              <ScreenIndex4 region={region} /> <ScreenIndex5 region={region} />
-            </div>
-          </div>
-          <div className={cx('caps')}>
-            <div>
-              <span className={cx('ic')}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="2.5" y="4" width="19" height="13" rx="2" />
-                  <path d="M8.5 21h7M12 17v4" />
-                </svg>
-              </span>
-              <p>
-                <b>On the coach website</b>Build workouts with sections and
-                supersets, then lay them out week by week as a program.
+            <>
+              <p className={s.note}>
+                <b>Dana is on Full Body A.</b> Four sets ticked, and the next exercise is one tap away.
               </p>
-            </div>
-            <div>
-              <span className={cx('ic')}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="6.5" y="2.5" width="11" height="19" rx="2.8" />
-                  <path d="M10.5 18.5h3" />
-                </svg>
-              </span>
-              <p>
-                <b>In your client’s app</b>Weight and reps for every set, with
-                the previous session as a guide.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap')}>
-          <div className={cx('head')}>
-            <h2 className={cx('h2')}>How it works</h2>
-            <p className={cx('sub')}>
-              One plan, two screens. You work at your desk, your clients work on
-              the gym floor.
-            </p>
-          </div>
-          <div className={cx('how')}>
-            <article className={cx('card')}>
-              <div
-                className={cx('pic')}
-                style={{ backgroundImage: 'url(/site/coach.webp)' }}
-                role="img"
-                aria-label="A coach talking a client through a set on a machine"
+              <Screen
+                className={`${s.livePhone} ${s.phone}`}
+                name="ph-dana-logger"
+                size={{ w: 640, h: 1319 }}
+                themed={false}
+                alt="Dana's Full Body A in the Sovafit app, four sets of dumbbell bench press ticked"
               />
-              <h3 className={cx('h3')}>For you, the coach</h3>
-              <ol>
-                <li>
-                  <span>
-                    <b>Build a program.</b> Put workouts together from your
-                    exercise library and set them week by week.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>Invite your clients.</b> They get an email and download
-                    the free app.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>See who trained.</b> Your client list shows logged
-                    sessions, missed ones and swaps.
-                  </span>
-                </li>
-              </ol>
-            </article>
-            <article className={cx('card')}>
-              <div
-                className={cx('pic')}
-                style={{
-                  backgroundImage: 'url(/site/ropes.webp)',
-                  backgroundPosition: 'center 30%',
-                }}
-                role="img"
-                aria-label="An athlete training with battle ropes"
+            </>
+            <>
+              <p className={s.note}>
+                <b>Marco is on Superset A.</b> He ticks each exercise on his phone, and the finished round folds away.
+              </p>
+              <Screen
+                className={`${s.livePhone} ${s.phone}`}
+                name="ph-marco-superset"
+                size={{ w: 640, h: 1326 }}
+                alt="Marco's Upper Superset in the Sovafit app, round 1 finished and folded away, round 2 of 3 open"
               />
-              <h3 className={cx('h3')}>For your clients</h3>
-              <ol>
-                <li>
-                  <span>
-                    <b>Open today’s workout.</b> It’s on the first screen, one
-                    tap to start.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>Log every set.</b> Weight and reps, with the previous
-                    session alongside.
-                  </span>
-                </li>
-                <li>
-                  <span>
-                    <b>Collect stickers.</b> Finished workouts earn stickers
-                    they can share in your private community.
-                  </span>
-                </li>
-              </ol>
-            </article>
+            </>
+            <>
+              <p className={s.note}>
+                <b>Priya is done.</b> She gets a summary of the session and a sticker for finishing.
+              </p>
+              <Screen
+                className={`${s.livePhone} ${s.phone}`}
+                name="ph-priya-summary"
+                size={{ w: 640, h: 1319 }}
+                themed={false}
+                alt="Priya's workout summary in the Sovafit app: Full Body A done, progress and a new sticker"
+              />
+            </>
+          </TabSet>
+        </div>
+      </section>
+
+      {/* 4. Measured progress */}
+      <section className={s.sec} id="progress">
+        <div className={`${s.wrap} ${s.split} ${s.flip}`}>
+          <div className={s.measureVis}>
+            <Screen
+              className={`${s.shot} ${s.mStrength}`}
+              name="cw-strength"
+              size={{ w: 1464, h: 528 }}
+              alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
+            />
+            <Screen
+              className={s.shot}
+              name="cw-weight"
+              size={{ w: 735, h: 259 }}
+              alt="Weight card: 178.5 lb, down 1.5 lb over a year, logged by Dana"
+            />
+            <p className={s.cap}>From Dana&apos;s Metrics tab on the coach website.</p>
+          </div>
+          <div className={s.measureCopy}>
+            <div className={s.head}>
+              <h2 className={s.h2}>Progress you can measure</h2>
+              <p className={s.sub}>Numbers that belong to the client, saved in one place.</p>
+            </div>
+            <ul className={s.metrics}>
+              <li>
+                <b>InBody scans</b>
+                <span>Add scan results and follow body composition over time.</span>
+              </li>
+              <li>
+                <b>Body-fat calculator</b>
+                <span>Work it out in the session and save it to the client.</span>
+              </li>
+              <li>
+                <b>
+                  VO<sub>2</sub> max calculator
+                </b>
+                <span>Run the test, and the estimate is saved to the client.</span>
+              </li>
+              <li>
+                <b>Apple Health</b>
+                <span>With the client&apos;s permission, readings come in.</span>
+              </li>
+              <li className={s.wide}>
+                <b>Lifts</b>
+                <span>Heaviest set and last session, exercise by exercise.</span>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap')}>
-          <div className={cx('head split')}>
-            <div>
-              <h2 className={cx('h2')}>All coaching features on every plan</h2>
-              <p className={cx('sub')}>
-                No add-ons. Coach plans differ only by how many active clients
-                you coach.
-              </p>
+
+      {/* 5. Check-ins and the client app */}
+      <section className={s.sec} id="checkins">
+        <div className={s.wrap}>
+          <div className={s.split}>
+            <div className={s.checkCopy}>
+              <div className={s.head}>
+                <h2 className={s.h2}>Questionnaires and check-ins, in the app</h2>
+                <p className={s.sub}>
+                  Gather key client information, create your own check-ins, and send them whenever you need.
+                </p>
+              </div>
+              <ul className={s.points}>
+                <li>
+                  <b>Ready-made intake.</b> 33 questions on goals, training, sleep, stress, food and health. Edit any of
+                  them.
+                </li>
+                <li>
+                  <b>Flagged for you.</b> A yes to pain, medication or a medical condition gets a follow-up question.
+                </li>
+                <li>
+                  <b>Your own check-ins.</b> Chips, 0–10 scales, sliders, yes or no, and text. Clients get a push and a
+                  tile on Today.
+                </li>
+              </ul>
             </div>
-            <a className={cx('tlink')} href={href('/features')}>
+            <figure>
+              <Screen
+                className={s.shot}
+                name="cw-intake"
+                size={{ w: 1234, h: 845 }}
+                phone={{ w: 873, h: 621 }}
+                alt="The ready-made Initial client interview: 33 questions in four sections, Goals and Motivation, Exercise History, Barriers and Health and Lifestyle"
+              />
+              <figcaption className={s.cap}>The ready-made intake: 33 questions in four sections.</figcaption>
+            </figure>
+          </div>
+          <div className={`${s.split} ${s.flip} ${s.appRow}`}>
+            <div className={s.phones}>
+              <figure>
+                <Screen
+                  className={s.phone}
+                  name="ph-today"
+                  size={{ w: 640, h: 1326 }}
+                  alt="Dana's Today screen: today's Upper Superset with a Start workout button, her streak and newest sticker"
+                />
+              </figure>
+              <figure>
+                <Screen
+                  className={s.phone}
+                  name="ph-week"
+                  size={{ w: 640, h: 1326 }}
+                  alt="Dana's Workouts tab: this week's days, today's Upper Superset and Full Body A coming up on Wednesday"
+                />
+              </figure>
+            </div>
+            <div className={s.appCopy}>
+              <h2 className={s.h2}>Your clients get their own app</h2>
+              <p className={s.sub}>
+                Free for your clients on iPhone and Android. Their week of workouts, what they did last time, and a summary after
+                every session.
+              </p>
+              <ul className={s.points}>
+                <li>
+                  <b>Today</b> shows their workout, streak and newest sticker.
+                </li>
+                <li>
+                  <b>The week ahead,</b> with what is coming up next.
+                </li>
+                <li>
+                  <b>Last time</b> beside every exercise, so they know what to beat.
+                </li>
+                <li>
+                  <b>Check-ins and flags</b> they can answer and see.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Also in Sovafit */}
+      <section className={s.sec} id="features">
+        <div className={s.wrap}>
+          <div className={s.head}>
+            <h2 className={s.h2}>Also in Sovafit</h2>
+            <p className={s.sub}>The everyday tools for running your coaching.</p>
+          </div>
+          <div className={s.bento}>
+            <div className={`${s.tile} ${s.tBuilder}`}>
+              <h3>Workout builder</h3>
+              <p>Build a session the way you coach it.</p>
+              <ul>
+                <li>Sections and supersets</li>
+                <li>Load, reps, time and rest per set</li>
+                <li>Drop sets and each-side work</li>
+                <li>Save to your library and reuse</li>
+              </ul>
+            </div>
+            <div className={`${s.tile} ${s.t4}`}>
+              <h3>Programs</h3>
+              <p>Week by week. Edits reach clients already on it.</p>
+            </div>
+            <div className={`${s.tile} ${s.t3}`}>
+              <h3>Logging</h3>
+              <p>Sets ticked on the client&apos;s phone or yours. Log without signal: it syncs later.</p>
+            </div>
+            <div className={`${s.tile} ${s.t3}`}>
+              <h3>Messages</h3>
+              <p>One-to-one chat with each client.</p>
+            </div>
+            <div className={`${s.tile} ${s.t4}`}>
+              <h3>Community</h3>
+              <p>A private feed where your clients share wins.</p>
+            </div>
+            <div className={`${s.tile} ${s.t4}`}>
+              <h3>Meals</h3>
+              <p>Clients log meals against the targets you set.</p>
+            </div>
+            <div className={`${s.tile} ${s.t3}`}>
+              <h3>Swaps</h3>
+              <p>Clients swap a session, if you allow it.</p>
+            </div>
+            <div className={`${s.tile} ${s.tStickers}`}>
+              <div>
+                <h3>Stickers</h3>
+                <p>Collected for finished workouts, from the Golden Gate to the Taj Mahal.</p>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static sticker, sized in the markup */}
+              <img src="/site/home/sticker-golden-gate.webp" width={88} height={88} loading="lazy" alt="Golden Gate Bridge sticker" />
+            </div>
+          </div>
+          <div className={s.alsoFoot}>
+            <a className={s.link} href={href('/features')}>
               See every feature
             </a>
           </div>
-          <div className={cx('inc')}>
-            <div className={cx('panel')}>
-              <h3 className={cx('h3')}>
-                Your coach website <small>For you</small>
-              </h3>
-              <ul className={cx('feat')}>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-                      <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Programs</b>
-                    <span>Lay workouts out week by week</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 6h11M9 12h11M9 18h11" />
-                      <circle cx="4.5" cy="6" r="1.2" />
-                      <circle cx="4.5" cy="12" r="1.2" />
-                      <circle cx="4.5" cy="18" r="1.2" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Workout builder</b>
-                    <span>Sections, supersets, reps, load and rest</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="9" cy="8" r="3.5" />
-                      <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" />
-                      <path d="M16 4.8a3.5 3.5 0 010 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Client list</b>
-                    <span>Who trained, who missed a session</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4 5.5h16a1.5 1.5 0 011.5 1.5v9a1.5 1.5 0 01-1.5 1.5H10l-4.5 3.5V17.5H4A1.5 1.5 0 012.5 16V7A1.5 1.5 0 014 5.5z" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Messages</b>
-                    <span>Talk to each client in one place</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <InjuryIcon />
-                  </span>
-                  <p>
-                    <b>Injuries and limitations</b>
-                    <span>On a body map, with a reminder as you plan</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="5" y="4" width="14" height="17" rx="2" />
-                      <path d="M9 4V2.8h6V4M8.5 10h7M8.5 14h7M8.5 18h4" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Forms</b>
-                    <span>Intake and check-in questions</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 19c0-8 5-13.5 15-14-.3 9.5-5.8 14.5-13 14.5" />
-                      <path d="M5 19l7-7" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Nutrition targets</b>
-                    <span>Set daily goals per client</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3.5 3.5v17h17" />
-                      <path d="M7.5 15l4-4.5 3 2.5 5-6" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>InBody and progress</b>
-                    <span>Body scans and results over time</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="7.5" r="3" />
-                      <circle cx="5" cy="10" r="2.2" />
-                      <circle cx="19" cy="10" r="2.2" />
-                      <path d="M6.5 20c.5-3.4 2.6-5.3 5.5-5.3s5 1.9 5.5 5.3M1.8 18.5c.3-2 1.4-3.3 3.2-3.6M22.2 18.5c-.3-2-1.4-3.3-3.2-3.6" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Community</b>
-                    <span>A private group for your clients</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M2.5 12h2M19.5 12h2M6.5 8v8M17.5 8v8M4.5 9.5v5M19.5 9.5v5M6.5 12h11" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Exercise library</b>
-                    <span>Add your own, with YouTube how-tos</span>
-                  </p>
-                </li>
-              </ul>
-            </div>
-            <div className={cx('panel')}>
-              <h3 className={cx('h3')}>
-                Client iPhone app <small>Free for them</small>
-              </h3>
-              <ul className={cx('feat')}>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="4" />
-                      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Today</b>
-                    <span>Today’s workout, streak and newest sticker</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="12" r="9" />
-                      <path d="M8 12.5l3 3 5-6" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Workout logging</b>
-                    <span>Every set, with last time as a guide</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Swap a session</b>
-                    <span>Only if you turn it on for them</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 3.2l2.6 5.5 6 .8-4.4 4.1 1.1 5.9L12 16.6l-5.3 2.9 1.1-5.9-4.4-4.1 6-.8z" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Collectible stickers</b>
-                    <span>Animals, dinosaurs, landmarks and more</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4 5.5h16a1.5 1.5 0 011.5 1.5v9a1.5 1.5 0 01-1.5 1.5H10l-4.5 3.5V17.5H4A1.5 1.5 0 012.5 16V7A1.5 1.5 0 014 5.5z" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Message their coach</b>
-                    <span>Questions go straight to you</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <InjuryIcon />
-                  </span>
-                  <p>
-                    <b>Tell you what hurts</b>
-                    <span>Add an injury from the app, so you know</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3.5 3.5v17h17" />
-                      <path d="M7.5 15l4-4.5 3 2.5 5-6" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Their progress</b>
-                    <span>Lifts, InBody scans and body results</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 19c0-8 5-13.5 15-14-.3 9.5-5.8 14.5-13 14.5" />
-                      <path d="M5 19l7-7" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Nutrition log</b>
-                    <span>Meals logged against your targets</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <circle cx="12" cy="7.5" r="3" />
-                      <circle cx="5" cy="10" r="2.2" />
-                      <circle cx="19" cy="10" r="2.2" />
-                      <path d="M6.5 20c.5-3.4 2.6-5.3 5.5-5.3s5 1.9 5.5 5.3M1.8 18.5c.3-2 1.4-3.3 3.2-3.6M22.2 18.5c-.3-2-1.4-3.3-3.2-3.6" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Community</b>
-                    <span>Share wins with the group</span>
-                  </p>
-                </li>
-                <li>
-                  <span className={cx('ic')}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M7 18.5h10.5a4 4 0 00.6-7.95A6 6 0 006.6 9.1 4.7 4.7 0 007 18.5z" />
-                      <path d="M3 3l18 18" />
-                    </svg>
-                  </span>
-                  <p>
-                    <b>Log without signal</b>
-                    <span>Workouts sync when you’re back online</span>
-                  </p>
-                </li>
-              </ul>
-            </div>
-          </div>
         </div>
       </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap')}>
-          <div className={cx('head split')}>
-            <div>
-              <h2 className={cx('h2')}>Pay for the clients you coach</h2>
-              <p className={cx('sub')}>
-                Free for 30 days with up to 15 clients. After that, stay free
-                with up to 5.
-              </p>
+
+      {/* 7. Pricing */}
+      <section className={s.sec} id="pricing">
+        <div className={s.wrap}>
+          <div className={s.headRow}>
+            <div className={s.head}>
+              <h2 className={s.h2}>Pay for the clients you coach</h2>
+              <p className={s.sub}>Free for 30 days with up to 15 clients. After that, stay free with up to 5.</p>
             </div>
-            <a className={cx('tlink')} href={href('/pricing')}>
+            <a className={s.link} href={href('/pricing')}>
               See all plans
             </a>
           </div>
-          <div className={cx('plans')}>
-            <a className={cx('plan')} href={href('/pricing')}>
-              <h3>Free</h3>
-              <p className={cx('n')}>Up to 5 clients</p>
-              <p className={cx('p')}>
+          <div className={s.plans}>
+            <div className={s.plan}>
+              <span className={s.planName}>Free</span>
+              <span className={s.who}>Up to 5 clients</span>
+              <span className={s.price}>
                 <span data-p="free.m">{price(region, 'free.m')}</span>
                 <small>always</small>
-              </p>
-              <span className={cx('go')}>See plan</span>
-            </a>{' '}
-            <a className={cx('plan')} href={href('/pricing')}>
-              <h3>Solo</h3>
-              <p className={cx('n')}>Up to 15 clients</p>
-              <p className={cx('p')}>
+              </span>
+              <a className={`${s.btn} ${s.quiet}`} href={href('/signup')}>
+                Start free
+              </a>
+            </div>
+            <div className={s.plan}>
+              <span className={s.planName}>Solo</span>
+              <span className={s.who}>Up to 15 clients</span>
+              <span className={s.price}>
                 <span data-p="solo.m">{price(region, 'solo.m')}</span>
                 <small>a month</small>
-              </p>
-              <span className={cx('go')}>See plan</span>
-            </a>{' '}
-            <a className={cx('plan pop')} href={href('/pricing')}>
-              <h3>Pro</h3>
-              <p className={cx('n')}>Up to 30 clients</p>
-              <p className={cx('p')}>
+              </span>
+              <a className={`${s.btn} ${s.quiet}`} href={href('/pricing')}>
+                See Solo
+              </a>
+            </div>
+            <div className={`${s.plan} ${s.rec}`}>
+              <span className={s.planName}>
+                Pro <span className={s.badge}>Recommended</span>
+              </span>
+              <span className={s.who}>Up to 30 clients</span>
+              <span className={s.price}>
                 <span data-p="pro.m">{price(region, 'pro.m')}</span>
                 <small>a month</small>
-              </p>
-              <span className={cx('go')}>See plan</span>
-            </a>{' '}
-            <a className={cx('plan')} href={href('/pricing')}>
-              <h3>Studio</h3>
-              <p className={cx('n')}>Up to 50 clients</p>
-              <p className={cx('p')}>
+              </span>
+              <a className={s.btn} href={href('/pricing')}>
+                See Pro
+              </a>
+            </div>
+            <div className={s.plan}>
+              <span className={s.planName}>Studio</span>
+              <span className={s.who}>Up to 50 clients</span>
+              <span className={s.price}>
                 <span data-p="studio.m">{price(region, 'studio.m')}</span>
                 <small>a month</small>
-              </p>
-              <span className={cx('go')}>See plan</span>
-            </a>
+              </span>
+              <a className={`${s.btn} ${s.quiet}`} href={href('/pricing')}>
+                See Studio
+              </a>
+            </div>
           </div>
-          <div className={cx('pfoot')}>
-            <p>Your clients never pay for the app.</p>
+          <p className={s.priceNote}>Your clients never pay for the app.</p>
+        </div>
+      </section>
+
+      {/* 8. FAQ */}
+      <section className={s.sec} id="faq">
+        <div className={`${s.wrap} ${s.faqGrid}`}>
+          <div className={s.faqHead}>
+            <h2 className={s.h2}>Questions coaches ask first</h2>
+            <p>
+              Something else?{' '}
+              <a className={s.link} href={href('/contact')}>
+                Send us a message
+              </a>
+            </p>
+          </div>
+          <div className={s.faqList}>
+            <Faq q="Which phones does the client app run on?">
+              iPhone and Android. You plan and run assessments on the coach website, in any browser on a computer or tablet.
+            </Faq>
+            <Faq q="Can I use my own corrective exercises?">
+              Yes. Tag your own exercises to a muscle and they are offered first, marked Yours, before the built-in
+              suggestions.
+            </Faq>
+            <Faq q="Are some features only on bigger plans?">
+              No. Coach plans differ only by how many active clients you coach.
+            </Faq>
+            <Faq q="What happens when the trial ends?">
+              You move to the Free plan for up to 5 clients unless you choose a paid plan. Nothing is deleted.
+            </Faq>
+            <Faq q="Can I change or cancel any time?">
+              {claims.checkoutLive
+                ? 'Yes. Upgrades start right away. Downgrades and cancellations take effect at the end of the period you’ve paid for.'
+                : 'Yes. Paid plans aren’t open yet, so there is nothing to cancel: the trial and the Free plan need no card.'}
+            </Faq>
           </div>
         </div>
       </section>
-      <section className={cx('sec')}>
-        <div className={cx('wrap')}>
-          <div className={cx('fgrid2')}>
-            <div className={cx('head')}>
-              <h2 className={cx('h2')}>Questions coaches ask first</h2>
-              <p className={cx('sub')}>
-                Something else?{' '}
-                <a className={cx('tlink')} href={href('/contact')}>
-                  Send us a message
-                </a>
-                .
-              </p>
-            </div>
-            <div className={cx('faq')}>
-              <details>
-                <summary>
-                  Do my clients pay for the app?
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </summary>
-                <p>
-                  No. The Sovafit iPhone app is free for your clients on every
-                  plan, including Free.
-                </p>
-              </details>
-              <details>
-                <summary>
-                  Do I need a card to start the trial?
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </summary>
-                <p>
-                  No. Sign up with your email and get every feature for 30 days,
-                  for up to 15 clients.
-                </p>
-              </details>
-              <details>
-                <summary>
-                  What happens when the trial ends?
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </summary>
-                <p>
-                  You move to the Free plan for up to 5 clients unless you
-                  choose a paid plan. Nothing is deleted.
-                </p>
-              </details>
-              <details>
-                <summary>
-                  Are some features only on bigger plans?
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </summary>
-                <p>
-                  No. Coach plans differ only by how many active clients you
-                  coach.
-                </p>
-              </details>
-              <details>
-                <summary>
-                  Can I change or cancel any time?
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </summary>
-                {claims.checkoutLive ? (
-                  <p>
-                    Yes. Upgrades start right away. Downgrades and cancellations
-                    take effect at the end of the period you’ve paid for.
-                  </p>
-                ) : (
-                  <p>
-                    Yes. Paid plans aren’t open yet, so there is nothing to
-                    cancel: the trial and the Free plan need no card.
-                  </p>
-                )}
-              </details>
-            </div>
-          </div>
-          <div className={cx('close')}>
-            <div className={cx('photo')} aria-hidden="true" />
-            <div>
-              <h2 className={cx('h2')}>Try it with your next client</h2>
-              <p className={cx('sub')}>
-                Build a workout today and invite a client to the app. Free for
-                30 days.
-              </p>
-            </div>
-            <div className={cx('cta')}>
-              <a className={cx('btn')} href={href('/signup')}>
+
+      {/* 9. Final call to action */}
+      <section className={s.sec}>
+        <div className={s.wrap}>
+          <div className={s.cta}>
+            <Photo
+              name="coach-pushup"
+              size={{ w: 1200, h: 800 }}
+              alt="A coach kneels beside a client and watches her push-up form"
+              className={s.ctaPhoto}
+            />
+            <div className={s.ctaCopy}>
+              <h2 className={s.h2}>Try it with your next client</h2>
+              <p className={s.sub}>Run an assessment and send their first corrective workout today.</p>
+              <a className={s.btn} href={href('/signup')}>
                 Start 30-day free trial
               </a>
             </div>
@@ -861,23 +704,5 @@ export default async function Page({ searchParams }: SitePageProps) {
         </div>
       </section>
     </SiteShell>
-  );
-}
-
-/** Injuries and limitations: a plaster. */
-function InjuryIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <rect x="2.8" y="8" width="18.4" height="8" rx="4" transform="rotate(-45 12 12)" />
-      <path d="M10 10h.01M14 10h.01M10 14h.01M14 14h.01" />
-    </svg>
   );
 }

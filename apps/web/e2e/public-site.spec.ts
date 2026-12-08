@@ -9,7 +9,7 @@ const SITE = `http://127.0.0.1:${port}`;
 const E2E_PREVIEW_TOKEN = process.env.E2E_PREVIEW_TOKEN ?? 'e2e-preview-token-0123456789abcdef';
 
 const PAGES: [path: string, heading: RegExp][] = [
-  ['/', /Write the program/],
+  ['/', /Any app can log a workout/],
   ['/pricing', /Pay for the clients you coach/],
   ['/features', /What you and your clients get/],
   ['/gyms', /Gym plans are coming soon/],
