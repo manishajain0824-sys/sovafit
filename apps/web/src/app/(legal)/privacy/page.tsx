@@ -64,7 +64,8 @@ export default function PrivacyPage() {
           <a href="https://support.google.com/googleplay/android-developer/answer/12991134">Health Connect Permissions policy</a>,
           including the Limited Use requirements. We use Health Connect data only to show it in your Metrics and to your coach,
           we don’t transfer it to anyone except to run Sovafit (the services below), and no person reads it except your coach,
-          or Sovafit staff when you ask us to fix a problem or the law requires it.
+          or Sovafit staff when you ask for help, for security, or when the law requires it. We never use it to decide credit,
+          lending, insurance or employment. Health readings are never sent to our usage statistics or crash reports.
         </p>
       </LegalSection>
       <LegalSection title="Services we use">
