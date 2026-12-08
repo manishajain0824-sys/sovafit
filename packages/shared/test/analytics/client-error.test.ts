@@ -392,7 +392,12 @@ describe('area reports carry no message text (allowlist only)', () => {
 
 describe('classifyError kinds', () => {
   it('an error whose code or status getter throws is still classified', () => {
-    const odd = new Proxy(new Error('Network request failed'), { get: (t, k) => (k === 'code' || k === 'status' ? (() => { throw new Error('boom'); })() : Reflect.get(t, k)) });
+    const odd = new Proxy(new Error('Network request failed'), {
+      get(t, k): unknown {
+        if (k === 'code' || k === 'status') throw new Error('boom');
+        return Reflect.get(t, k) as unknown;
+      },
+    });
     expect(classifyError(odd).kind).toBe('network');
   });
 
