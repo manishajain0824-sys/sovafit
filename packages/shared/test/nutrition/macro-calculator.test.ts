@@ -26,6 +26,7 @@ import {
   roundCalories,
   safeRateLb,
   setMacroGrams,
+  setGoalCalories,
   setMacroPercent,
   tdee,
   type MacroCalcInput,
@@ -236,6 +237,40 @@ describe('linked editing', () => {
   it('setMacroGrams rounds to whole grams and never goes negative', () => {
     expect(setMacroGrams({ calories: 1850, protein: 130, carbs: 202, fat: 58 }, 'fat', -3).fat).toBe(0);
     expect(setMacroGrams({ calories: 1850, protein: 130, carbs: 202, fat: 58 }, 'fat', 60.6).fat).toBe(61);
+  });
+
+  // The app applies each keystroke to the goal as it was when typing began (My goals, PR #289): the small numbers on
+  // the way ("2", "20", "200") must not change the split the final number gets.
+  const baseline = { calories: 1850, protein: 130, carbs: 202, fat: 58 };
+
+  it('typing calories from one baseline keeps the split (2 → 20 → 200 → 2000)', () => {
+    let goal = baseline;
+    for (const typed of [2, 20, 200, 2000]) goal = setGoalCalories(baseline, typed);
+    expect(goal).toEqual(setGoalCalories(baseline, 2000));
+    // Whole grams at the new calories: each percent within 1 of the baseline's.
+    const [now, was] = [percentsFromGrams(goal), percentsFromGrams(baseline)];
+    for (const k of ['protein', 'carbs', 'fat'] as const) expect(Math.abs(now[k] - was[k])).toBeLessThanOrEqual(1);
+  });
+
+  it('back to the baseline calories gives the baseline grams (2000 → 20 → 200 → 1850)', () => {
+    let goal = baseline;
+    for (const typed of [2000, 20, 200, 1850]) goal = setGoalCalories(baseline, typed);
+    expect(goal).toEqual(setGoalCalories(baseline, 1850));
+    expect(goal).toEqual(baseline);
+  });
+
+  it('typing a percent from one baseline equals typing it directly (2 → 26)', () => {
+    let goal = baseline;
+    for (const typed of [2, 26]) goal = setMacroPercent(baseline, 'protein', typed);
+    expect(goal).toEqual(setMacroPercent(baseline, 'protein', 26));
+    expect(goal.calories).toBe(1850);
+    expect(percentsFromGrams(goal).protein).toBe(26);
+  });
+
+  it('chaining keystrokes on rounded results is what broke the split (why the baseline is needed)', () => {
+    let goal = baseline;
+    for (const typed of [2, 20, 200, 2000]) goal = setGoalCalories(goal, typed);
+    expect(percentsFromGrams(goal)).not.toEqual(percentsFromGrams(baseline));
   });
 });
 
