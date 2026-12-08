@@ -24,12 +24,16 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="What we collect">
         <p>
-          Your name, email and date of birth; workouts, sets and personal bests; meals and food targets; body scans and goals; messages, photos
+          Your name, email and date of birth, and your sex if you choose to add it; workouts, sets and personal bests; meals and food targets; body scans and goals; messages, photos
           and community posts; your phone’s notification token; and how you use the app (taps and screens) to improve it.
         </p>
         <p>
           We ask for your date of birth to confirm you’re 18 or over and so your coach knows your age. Only you and your coach
           can see it, and it is never part of usage statistics.
+        </p>
+        <p>
+          Adding your sex is optional (Female, Male or Prefer not to say). We use it only to show the typical range for your
+          age and sex on Metrics. Only you and your coach can see it, and it is never part of usage statistics.
         </p>
         <p>
           Usage statistics know you only by a random account number, never by your name or email. We don’t record screens or

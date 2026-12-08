@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'r
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupThousands, localToday, metricTrendLine, type MetricEntry, type MetricRange, type MetricTileKey, shownClientMetrics } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
@@ -25,6 +25,7 @@ import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
 import { useMyBirthDate } from '@/lib/birth-date-api';
+import { useMySex } from '@/lib/profile-sex-api';
 import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricHistory, metricLoggable, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
@@ -82,6 +83,8 @@ export function MetricsScreenV2() {
   // "Typical for your age" (resting heart rate, VO2 max, body fat): undefined while the date of birth loads.
   const dob = useMyBirthDate(userId);
   const age = dob === undefined ? undefined : dob === null ? null : ageOn(dob, today);
+  // Only the matching line when Female or Male is set (Profile › Sex); both lines otherwise.
+  const sex = typicalSexOf(useMySex(userId));
   const deleting = useDeleteOwnMetric(reload);
   // The client's own order and hidden metrics (Customize), the coach's required ones always shown.
   const shownDefs = useMemo(
@@ -235,6 +238,7 @@ export function MetricsScreenV2() {
                   range={range}
                   trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today)) : null}
                   age={age}
+                  sex={sex}
                 />
               ))}
             </View>
@@ -352,6 +356,7 @@ function MetricRowView({
   range,
   trend,
   age,
+  sex,
 }: {
   row: MetricRow;
   expanded: boolean;
@@ -369,6 +374,7 @@ function MetricRowView({
   trend: string | null;
   /** The client's age for "Typical for your age": undefined while loading, null with no date of birth. */
   age: number | null | undefined;
+  sex: TypicalSex | null;
 }) {
   const { text, space } = useTheme();
   const moreRef = useRef<ComponentRef<typeof View>>(null);
@@ -442,7 +448,7 @@ function MetricRowView({
               readout
             />
           ) : null}
-          <MetricMeaning def={row.def} age={age} />
+          <MetricMeaning def={row.def} age={age} sex={sex} />
           {row.owner ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
               <Text style={[text('caption'), styles.flex]} testID={`metric-owner-${row.key}`}>

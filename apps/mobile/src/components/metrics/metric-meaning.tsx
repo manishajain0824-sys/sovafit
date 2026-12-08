@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { TYPICAL_NEEDS_DOB, hasTypicalRange, metricMeaning, typicalRangeLines, type AnyMetricDefinition } from '@caltracker/shared';
+import { TYPICAL_NEEDS_DOB, hasTypicalRange, metricMeaning, typicalRangeLines, type AnyMetricDefinition, type TypicalSex } from '@caltracker/shared';
 import { TextButton } from '@/components/ui';
 import { Divider } from '@/components/ui/divider';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -25,14 +25,14 @@ export function MetricTrend({ line, testID }: { line: string | null; testID: str
 
 /**
  * Under the chart: "What this is" (two fixed lines; none for a coach's own metric) and, for resting heart rate, VO2
- * max and body fat only, "Typical for your age" with its source. The client's sex isn't stored, so both women's and
- * men's ranges show. `age`: undefined while the date of birth loads (the section waits), null when there is none.
+ * max and body fat only, "Typical for your age" with its source: only the line for the client's sex when they
+ * set Female or Male in Profile, women's and men's otherwise. `age`: undefined while the date of birth loads (the section waits), null when there is none.
  */
-export function MetricMeaning({ def, age }: { def: AnyMetricDefinition; age: number | null | undefined }) {
+export function MetricMeaning({ def, age, sex }: { def: AnyMetricDefinition; age: number | null | undefined; sex: TypicalSex | null }) {
   const { text, space } = useTheme();
   const meaning = metricMeaning(def);
   const typicalKey = !def.custom && hasTypicalRange(def.key) ? def.key : null;
-  const typical = typicalKey && typeof age === 'number' ? typicalRangeLines(typicalKey, def, age) : null;
+  const typical = typicalKey && typeof age === 'number' ? typicalRangeLines(typicalKey, def, age, sex) : null;
   if (!meaning && !typicalKey) return null;
   return (
     <View testID={`metric-meaning-${def.key}`}>

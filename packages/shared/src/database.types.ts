@@ -4045,6 +4045,7 @@ export type Database = {
           full_name: string
           id: string
           last_name: string
+          sex: string | null
           time_zone: string
           units: string
           updated_at: string | null
@@ -4059,6 +4060,7 @@ export type Database = {
           full_name?: string
           id: string
           last_name?: string
+          sex?: string | null
           time_zone?: string
           units?: string
           updated_at?: string | null
@@ -4073,6 +4075,7 @@ export type Database = {
           full_name?: string
           id?: string
           last_name?: string
+          sex?: string | null
           time_zone?: string
           units?: string
           updated_at?: string | null
@@ -6094,6 +6097,13 @@ export type Database = {
           primary_muscles: string[]
           session: number
           set_type: Database["public"]["Enums"]["set_type"]
+        }[]
+      }
+      profile_sexes: {
+        Args: { p_people: string[] }
+        Returns: {
+          person_id: string
+          sex: string
         }[]
       }
       push_badge_count: { Args: { p_user: string }; Returns: number }

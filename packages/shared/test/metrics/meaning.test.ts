@@ -127,3 +127,14 @@ describe('typical ranges', () => {
     }
   });
 });
+
+describe('typical range for a known sex', () => {
+  it('shows only that line', () => {
+    expect(typicalRangeLines('resting_hr_bpm', METRIC_CATALOGUE.resting_hr_bpm, 38, 'male').lines).toEqual([
+      'The middle half of men aged 20–39 measure 61–76 bpm.',
+    ]);
+    expect(typicalRangeLines('body_fat_pct', METRIC_CATALOGUE.body_fat_pct, 38, 'female').lines).toEqual([
+      'The middle half of women aged 20–39 measure 32.5–42.9%.',
+    ]);
+  });
+});
