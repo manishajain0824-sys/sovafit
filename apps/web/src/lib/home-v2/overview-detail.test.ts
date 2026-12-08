@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adherenceByClient, formsSentList, prsList, type PlannedRow } from './overview-detail';
+import { adherenceByClient, formsSentList, prDetailValue, prsList, type PlannedRow } from './overview-detail';
 import type { ActivityPr } from './activity';
 
 const TODAY = '2026-12-08';
@@ -101,5 +101,14 @@ describe('prsList', () => {
       ['l2', 'bp', 'reps_at_weight'],
       ['l1', 'sq', 'heaviest'],
     ]);
+  });
+});
+
+describe('prDetailValue', () => {
+  it('writes every record as weight × reps (est. 1RM marked), in the coach’s units', () => {
+    expect(prDetailValue({ kind: 'reps_at_weight', valueKg: 60, reps: 8 }, 'kg')).toBe('60 kg × 8');
+    expect(prDetailValue({ kind: 'heaviest', valueKg: 100, reps: 5 }, 'kg')).toBe('100 kg × 5');
+    expect(prDetailValue({ kind: 'heaviest', valueKg: 100, reps: null }, 'kg')).toBe('100 kg');
+    expect(prDetailValue({ kind: 'e1rm', valueKg: 142.5, reps: null }, 'kg')).toBe('142.5 kg (est. 1RM)');
   });
 });

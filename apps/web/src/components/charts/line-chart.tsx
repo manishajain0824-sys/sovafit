@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
+import { TIP_BAND, calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
 import styles from './line-chart.module.css';
 
 export type ChartPoint = {
@@ -35,8 +35,9 @@ type Props = {
   resetKey?: string | undefined;
 };
 
-const H = 260;
-const BASE_PAD = { top: 16, right: 20, bottom: 36 };
+// The top TIP_BAND px hold the chosen point's value bubble, clear of the line and its dots.
+const H = 260 + TIP_BAND;
+const BASE_PAD = { top: 16 + TIP_BAND, right: 20, bottom: 36 };
 /** The tick labels' size: the caption token is 12 px, 13 on a phone; the larger keeps the y-axis labels clear of the edge. */
 const TICK_PX = 13;
 const TIP_VALUE_PX = 15; // --ct-size-body
@@ -159,10 +160,10 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
   const shown = points[current]!;
   const tipText = splitPointLabel(shown.label);
   const tipW = Math.max(textWidth(tipText.value, TIP_VALUE_PX), textWidth(tipText.date, TIP_DATE_PX)) + 20;
-  const tipBox = calloutBox({ x: px(shown.x), y: py(shown.y) }, Math.min(tipW, W - PAD.left - PAD.right), tipText.date ? 44 : 28, {
+  const tipBox = calloutBox(px(shown.x), Math.min(tipW, W - PAD.left - PAD.right), tipText.date ? 44 : 28, {
     left: PAD.left,
     right: W - PAD.right,
-    top: 0,
+    top: 4,
   });
   return (
     <div className={styles.wrap} ref={box}>
@@ -191,7 +192,10 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
           ) : null}
           <text x={px(xMin)} y={H - 12} className={styles.tick} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</text>
           {xMax !== xMin ? <text x={px(xMax)} y={H - 12} className={styles.tick} textAnchor="end">{xLabel(xMax)}</text> : null}
-          {scrubbing ? <line x1={px(shown.x)} x2={px(shown.x)} y1={PAD.top} y2={H - PAD.bottom} className={styles.guide} /> : null}
+          {/* The guide joins the bubble to its point (and marks the point while scrubbing). */}
+          {scrubbing || tip ? (
+            <line x1={px(shown.x)} x2={px(shown.x)} y1={tip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} className={styles.guide} />
+          ) : null}
           {path2 ? <path d={path2} className={styles.line2} data-testid="chart-line-secondary" /> : null}
           <path d={path} className={styles.line} />
           {points.map((p, i) => (

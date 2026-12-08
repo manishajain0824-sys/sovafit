@@ -35,7 +35,8 @@ const SHOWS: { id: LibraryShow; label: string }[] = [
 
 /**
  * The muscle filter: one "Muscle group" button beside All / Under / Over / Yours that opens a menu of the muscles in
- * use, as chips grouped by body region (it was a row of 20-odd chips to scroll sideways). Picking one closes it.
+ * use, as chips grouped by body region, in a panel under the chips (it was a row of 20-odd chips to scroll sideways).
+ * Picking one closes it.
  */
 function MuscleFilter({ muscles, muscle, onPick }: { muscles: readonly MuscleId[]; muscle: MuscleId | null; onPick: (m: MuscleId | null) => void }) {
   const [open, setOpen] = useState(false);
@@ -77,7 +78,6 @@ function MuscleFilter({ muscles, muscle, onPick }: { muscles: readonly MuscleId[
         type="button"
         className={styles.filterChip}
         aria-pressed={muscle !== null}
-        aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={menuId}
         aria-label={`Muscle group: ${name ?? 'all'}`}
@@ -90,7 +90,7 @@ function MuscleFilter({ muscles, muscle, onPick }: { muscles: readonly MuscleId[
         </svg>
       </button>
       {open ? (
-        <div id={menuId} className={styles.muscleMenu} role="dialog" aria-label="Muscle group">
+        <div id={menuId} className={styles.muscleMenu} role="group" aria-label="Muscle groups">
           <button type="button" className={styles.filterChip} aria-pressed={muscle === null} onClick={() => pick(null)}>
             All muscles
           </button>

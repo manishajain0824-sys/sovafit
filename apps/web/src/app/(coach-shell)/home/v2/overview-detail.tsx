@@ -3,13 +3,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { compareByLastName, formatShortDate, localDateOf, type IsoDate, type Units } from '@caltracker/shared';
 import { AdaptiveDialog, ErrorText, ListRow, RowList } from '@/components/ui';
-import { prValue, type ActivityPr } from '@/lib/home-v2/activity';
+import type { ActivityPr } from '@/lib/home-v2/activity';
 import {
   adherenceByClient,
   formsSentList,
   loadAdherenceParts,
   loadPeriodPrs,
   loadSentForms,
+  prDetailValue,
   prsList,
   type ClientAdherence,
   type SentForm,
@@ -167,7 +168,7 @@ export function OverviewDetail({
                 leading={<Avatar name={fullName(c)} />}
                 title={f.name}
                 meta={`${fullName(c)} · Sent ${day(f.createdAt)}${returned && f.submittedAt ? ` · Returned ${day(f.submittedAt)}` : ''}`}
-                end={<span className={returned ? styles.detailEnd : styles.detailWaiting}>{returned ? 'Returned' : 'Waiting'}</span>}
+                end={returned ? undefined : <span className={styles.detailWaiting}>Waiting</span>}
               />
             );
           })}
@@ -189,8 +190,9 @@ export function OverviewDetail({
                 key={`${p.clientId}|${p.logId}|${p.exerciseId}`}
                 href={`/clients/${p.clientId}/logs/${p.logId}`}
                 leading={<Avatar name={fullName(c)} />}
-                title={`${names.get(p.exerciseId) ?? 'Exercise'} ${prValue(p, units)}`}
+                title={names.get(p.exerciseId) ?? 'Exercise'}
                 meta={`${fullName(c)} · ${day(p.achievedAt)}`}
+                end={<span className={styles.detailEnd}>{prDetailValue(p, units)}</span>}
               />
             );
           })}

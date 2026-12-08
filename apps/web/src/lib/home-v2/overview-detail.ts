@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, liftsImprovedListBetween, type Database, type IsoDate, type PrKind } from '@caltracker/shared';
+import { addDays, formatWeight, liftsImprovedListBetween, type Database, type IsoDate, type PrKind, type Units } from '@caltracker/shared';
 import { firstPageCount, readAll } from '@/lib/coach-home';
 import type { ActivityPr } from './activity';
 import { awardPrs, COUNT_CHUNK } from './data';
@@ -58,6 +58,13 @@ const KIND_RANK: Record<PrKind, number> = { heaviest: 0, reps_at_weight: 1, e1rm
 export function prsList(prs: readonly ActivityPr[], activeIds: ReadonlySet<string>, range: Range, timeZone: string): ActivityPr[] {
   const ranked = prs.filter((p) => activeIds.has(p.clientId)).sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   return liftsImprovedListBetween(ranked, range.from, range.to, timeZone).sort((a, b) => Date.parse(b.achievedAt) - Date.parse(a.achievedAt));
+}
+
+/** One format for every row of the New PRs list: "60 kg × 8", "100 kg", "142.5 kg (est. 1RM)". */
+export function prDetailValue(p: Pick<ActivityPr, 'kind' | 'valueKg' | 'reps'>, units: Units): string {
+  const w = formatWeight(p.valueKg, units);
+  if (p.kind === 'e1rm') return `${w} (est. 1RM)`;
+  return p.reps ? `${w} × ${p.reps}` : w;
 }
 
 /** The instant a day starts in the browser's time zone (the coach's: the overview reads days in it). */
