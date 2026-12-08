@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { HomeShell } from '@/components/site/home/home-shell';
-import s from '@/components/site/home/home.module.css';
-import { Photo, Screen } from '@/components/site/home/shot';
-import { TabSet } from '@/components/site/home/tab-set';
+import { SiteShell } from '@/components/site/r7/shell';
+import s from '@/components/site/r7/r7.module.css';
+import { Photo, Screen } from '@/components/site/r7/shot';
+import { TabSet } from '@/components/site/r7/tab-set';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
 
 // The home page, r7 (8 Dec 2026): the loop (assess, find, fix, protect, re-assess) first, then live sessions,
@@ -55,7 +55,7 @@ export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
   const { region, href, claims } = site;
   return (
-    <HomeShell site={site}>
+    <SiteShell site={site} current="home">
       {/* 1. Hero */}
       <section className={s.hero}>
         <div className={`${s.wrap} ${s.heroGrid}`}>
@@ -681,6 +681,6 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
         </div>
       </section>
-    </HomeShell>
+    </SiteShell>
   );
 }

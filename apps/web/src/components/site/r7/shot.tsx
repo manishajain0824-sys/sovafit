@@ -1,4 +1,4 @@
-import s from './home.module.css';
+import s from './r7.module.css';
 
 const DIR = '/site/home';
 

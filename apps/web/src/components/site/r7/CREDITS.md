@@ -12,3 +12,8 @@ Unsplash+). Cropped, resized, warm-graded, saved as WebP.
 App screens are real Sovafit screenshots with demo data: cw-* captured read-only from staging on 8 Dec 2026 in Light
 and Dark (`-phone` = a tighter crop for phones), ph-* simulator captures with the status bar cropped off. The sticker
 belongs to Sovafit.
+
+Features page screens (8 Dec 2026), cropped from the 3 Dec app-refresh captures in sovafit-ops/screenshots, with local
+sample data (Coach Luca, clients Maya Reyes, Cora Lane, Leo Park): cw-builder and cw-clients from the coach website
+(2026-12-03-coach-light-theme, 2026-12-03-coach-dark-theme), ph-logging and ph-chat from the client app
+(2026-12-03-light-theme-everyone). Each in Light and Dark.
