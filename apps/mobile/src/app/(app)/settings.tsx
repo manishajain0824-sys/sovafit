@@ -97,14 +97,12 @@ export default function SettingsScreen() {
 
       {/* Dark mode draws only on iOS so far (theme/dynamic-color.ts returns the light colour elsewhere), so Android
           doesn't offer a choice that would do nothing (the Android emulator check, 1 Dec 2026). */}
-      {Platform.OS === 'ios' ? (
-        <View>
-          <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
-            Appearance
-          </Text>
-          <AppearanceList />
-        </View>
-      ) : null}
+      <View>
+        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+          Appearance
+        </Text>
+        <AppearanceList />
+      </View>
 
       <SettingsGroup title="Account">
         <SettingsRow testID="settings-units" label="Weight" accessory={<WeightUnitSwitch />} />
