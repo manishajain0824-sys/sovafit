@@ -370,7 +370,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const [infoFor, setInfoFor] = useState<{ name: string; exerciseId: string } | null>(null);
   const [info, setInfo] = useState<Info | null>(null);
   /**
-   * A set's menu (its ··· or a long press: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
+   * A set's menu (its ···: Add drop set, Delete set), "Delete set" → which set, from the ⋯ menu, or a
    * superset's "Drop set for which exercise?".
    */
   const [setMenu, setSetMenu] = useState<{ title: string; subtitle?: string; items: MenuItem[] } | null>(null);
@@ -582,7 +582,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   );
 
   /**
-   * Delete set (swipe, ··· or long press, VoiceOver's action, the ⋯ menu): no "Are you sure?" any more; the set (with
+   * Delete set (swipe, ···, VoiceOver's action, the ⋯ menu): no "Are you sure?" any more; the set (with
    * its drops) goes at once and "Set 2 deleted · 140 lb × 6 · Undo" puts it back in its place, numbers and tick
    * included (logger-changes board). A newer delete replaces the toast.
    */

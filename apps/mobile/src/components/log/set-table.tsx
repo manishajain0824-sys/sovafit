@@ -393,7 +393,7 @@ export type TableHandlers = {
   onDelete: (row: RowModel) => void;
   /** VoiceOver's "Add drop set" action (and the set menu's): a drop after this set, the cursor in its reps. */
   onAddDrop: (row: RowModel) => void;
-  /** The row's ··· or a long press: the set menu (Add drop set, Delete set). Only for a set that has either. */
+  /** The row's ··· (no long press: a press held in a box opened it, coach report 2026-12-08): the set menu (Add drop set, Delete set). Only for a set that has either. */
   onRowMenu: (row: RowModel) => void;
   /** The W / D / F tag: what it means. */
   onTag: (row: RowModel) => void;
@@ -782,7 +782,7 @@ function SetRowLineView({
       ) : null}
       <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && (surface === 'card' ? styles.onCard : styles.onPage)]}>
     {/* Not one element for VoiceOver (accessible false): the boxes and ✓ stay separate. */}
-    <Pressable accessible={false} onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
+    <Pressable accessible={false} onPress={swipe.open ? swipe.close : undefined}>
       <View
         testID={`set-${id}`}
         accessibilityActions={actions.length > 0 ? actions : undefined}
