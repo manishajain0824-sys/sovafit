@@ -10,8 +10,12 @@
 //    _KEY_PASSWORD), set only on the Gradle step. Nothing is ever signed with the debug key.
 // 2. Update channel: app.config.ts says "staging" (so both platforms share one fingerprint); the manifest is set to
 //    SOVAFIT_UPDATE_CHANNEL, like plugins/with-update-channel.js does for iOS.
-// 3. Checks: versionCode and applicationId are what the workflow was asked for, and the release manifest does not
-//    allow cleartext traffic.
+// 3. Permissions: the release manifest removes SYSTEM_ALERT_WINDOW, DUMP, WRITE_EXTERNAL_STORAGE and USE_FINGERPRINT
+//    (tools:node="remove", so the manifest merger also drops them when a library asks for them). The app never uses
+//    them (USE_BIOMETRIC replaces USE_FINGERPRINT; sticker cards are saved through MediaStore). INTERNET, CAMERA,
+//    POST_NOTIFICATIONS, VIBRATE, USE_BIOMETRIC and the rest stay.
+// 4. Checks: versionCode and applicationId are what the workflow was asked for, and the release manifest does not
+//    allow cleartext traffic and removes every permission in (3).
 // Usage: node scripts/android-release-patch.js app-json <app.json> <versionCode> <applicationId>
 //        node scripts/android-release-patch.js android <android dir> <versionCode> <applicationId>
 // Every function is pure (text in, text out) and unit tested in src/lib/android-release-patch.test.ts.
@@ -100,6 +104,46 @@ function channelFromAndroidManifest(xml) {
   return m ? m[1] : null;
 }
 
+/** Permissions a release build must not ask for (removed from the merged manifest too). */
+const REMOVED_PERMISSIONS = ['SYSTEM_ALERT_WINDOW', 'DUMP', 'WRITE_EXTERNAL_STORAGE', 'USE_FINGERPRINT'];
+const TOOLS_NS = 'xmlns:tools="http://schemas.android.com/tools"';
+
+/**
+ * A pattern for every <uses-permission> tag naming android.permission.<name> (with the spaces before and the line
+ * break after, so removing it leaves no blank line).
+ * @param {string} name
+ * @returns {RegExp}
+ */
+function permissionTag(name) {
+  return new RegExp(`[ \\t]*<uses-permission\\b[^>]*android:name="android\\.permission\\.${name}"[^>]*/?>[ \\t]*\\n?`, 'g');
+}
+
+/**
+ * Every <uses-permission> tag naming android.permission.<name>.
+ * @param {string} xml
+ * @param {string} name
+ * @returns {string[]}
+ */
+function permissionTags(xml, name) {
+  return xml.match(permissionTag(name)) ?? [];
+}
+
+/**
+ * Manifest text with each REMOVED_PERMISSIONS entry replaced by a tools:node="remove" marker (and the tools namespace
+ * declared), so neither the app nor a library can add it back in the merged release manifest. Idempotent.
+ * @param {string} xml
+ * @returns {string}
+ */
+function patchManifestPermissions(xml) {
+  const open = /<manifest\b[^>]*>/.exec(xml);
+  if (!open) throw new Error('android-release-patch: <manifest> tag not found in AndroidManifest.xml');
+  let out = xml;
+  if (!open[0].includes('xmlns:tools=')) out = out.replace(open[0], open[0].replace(/<manifest\b/, `<manifest ${TOOLS_NS}`));
+  for (const name of REMOVED_PERMISSIONS) out = out.replace(permissionTag(name), '');
+  const markers = REMOVED_PERMISSIONS.map((n) => `  <uses-permission android:name="android.permission.${n}" tools:node="remove"/>\n`).join('');
+  return out.replace(/(<manifest\b[^>]*>\n?)/, (m) => `${m.endsWith('\n') ? m : `${m}\n`}${markers}`);
+}
+
 /**
  * What is wrong with the manifest of a release build; empty when fine.
  * @param {string} xml
@@ -108,10 +152,23 @@ function channelFromAndroidManifest(xml) {
 function manifestProblems(xml) {
   const problems = [];
   if (/usesCleartextTraffic="true"/.test(xml)) problems.push('The release manifest allows cleartext traffic.');
+  for (const name of REMOVED_PERMISSIONS) {
+    const tags = permissionTags(xml, name);
+    if (tags.length !== 1 || !tags[0].includes('tools:node="remove"')) problems.push(`The release manifest does not remove ${name}.`);
+  }
   return problems;
 }
 
-module.exports = { patchAppJson, patchBuildGradle, readVersioning, patchManifestChannel, channelFromAndroidManifest, manifestProblems };
+module.exports = {
+  patchAppJson,
+  patchBuildGradle,
+  readVersioning,
+  patchManifestChannel,
+  patchManifestPermissions,
+  channelFromAndroidManifest,
+  manifestProblems,
+  REMOVED_PERMISSIONS,
+};
 
 if (require.main === module) {
   const [mode, target, versionCode, applicationId] = process.argv.slice(2);
@@ -133,11 +190,11 @@ if (require.main === module) {
     if (v.applicationId !== applicationId) throw new Error(`build.gradle applicationId is ${v.applicationId}, expected ${applicationId}.`);
     fs.writeFileSync(gradlePath, patched);
     const channel = process.env.SOVAFIT_UPDATE_CHANNEL || 'staging';
-    const manifest = patchManifestChannel(fs.readFileSync(manifestPath, 'utf8'), channel);
+    const manifest = patchManifestPermissions(patchManifestChannel(fs.readFileSync(manifestPath, 'utf8'), channel));
     const problems = manifestProblems(manifest);
     if (problems.length) throw new Error(problems.join(' '));
     fs.writeFileSync(manifestPath, manifest);
-    console.log(`Android release patch OK: ${applicationId} versionCode ${versionCode}, upload signing, update channel ${channel}.`);
+    console.log(`Android release patch OK: ${applicationId} versionCode ${versionCode}, upload signing, update channel ${channel}, removed ${REMOVED_PERMISSIONS.join(', ')}.`);
   } catch (e) {
     console.error(`error: ${e instanceof Error ? e.message : e}`);
     process.exit(1);
