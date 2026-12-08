@@ -1045,6 +1045,9 @@ export {
   isCustomMetricKind,
   CUSTOM_METRIC_KINDS,
   CUSTOM_METRIC_KIND_LABELS,
+  DAILY_TOTAL_KEYS,
+  formatMetricCompact,
+  isDailyTotalKey,
 } from './metrics/catalogue';
 export type {
   AnyMetricDefinition,
