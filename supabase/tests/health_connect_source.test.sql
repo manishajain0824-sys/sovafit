@@ -1,7 +1,7 @@
 begin;
 select plan(27);
 
--- Health Connect as a Metrics source (migration 20261208400000_health_connect_source.sql): body_metrics accepts
+-- Health Connect as a Metrics source (migration 20261208410000_health_connect_source.sql): body_metrics accepts
 -- source 'health_connect' under the same rules as Apple Health, and sync_health_metrics imports either source.
 -- The old sync_apple_health_metrics is unchanged (body_metrics.test.sql keeps covering it).
 
