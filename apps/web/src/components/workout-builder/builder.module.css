@@ -855,13 +855,15 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* A set as a card in the phone editor: "Set 1", its type and ×, then one labelled line per box with − / +. */
 
 /* ---------- Wide screens: two panes (approved "Wide workout builder" mockup) ----------
-   When the builder has at least 1100 px (a desktop window of about 1360 px or more), the exercises are compact rows
-   on the left and the picked one's full editor fills the right. Narrower (iPad, small laptops, the program's day
-   sheet) keeps the cards above; iPhones keep their own list. A container query, so it follows the builder's own
-   width, not the window's. */
+   When the builder has at least 1000 px (a desktop window of about 1312 px or more, or an iPad in landscape: 1366 and
+   1180 px screens), the exercises are compact rows on the left and every exercise's editor is stacked on the right.
+   Narrower (an iPad in portrait, a 1280 px laptop) keeps the cards above; iPhones keep their own list. A container query, so it follows the
+   builder's own width, not the window's. Inside a sheet (a program day, a client's workout) the container has another
+   name, so the sheet keeps one column at any width (head coach, 8 Dec). */
 .layout { container: builder-layout / inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
+.layout[data-embedded] { container-name: builder-sheet; }
 .panes { display: none; }
-@container builder-layout (min-width: 1100px) {
+@container builder-layout (min-width: 1000px) {
   /* One line tall (it still grows when dragged). */
   .details textarea { height: 50px; min-height: 50px; }
   .wideList { display: none; }
@@ -1235,7 +1237,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 }
 
 /* ---------- Wide screens: the list on the left, every exercise's editor stacked on the right ---------- */
-@container builder-layout (min-width: 1100px) {
+@container builder-layout (min-width: 1000px) {
   /* Both panes stick under the top bar and scroll on their own. */
   .panes { grid-template-columns: 360px minmax(0, 1fr); }
   .paneList { padding: var(--ct-space-3) var(--ct-space-4) var(--ct-space-6) 2px; }

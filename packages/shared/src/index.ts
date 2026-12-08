@@ -274,6 +274,7 @@ export {
   keepRestOff,
   reorderBlocks,
   rememberRests,
+  restOffForNewExercises,
   restoreRests,
   setExerciseRest,
   splitSuperset,
