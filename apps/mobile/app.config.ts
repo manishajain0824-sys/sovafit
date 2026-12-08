@@ -34,7 +34,7 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
     android: {
       ...config.android,
       // FCM credentials for Android push, only when the file is present (it is not in git).
-      ...(existsSync(join(projectRoot, GOOGLE_SERVICES_FILE)) ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
+      ...(projectRoot && existsSync(join(projectRoot, GOOGLE_SERVICES_FILE)) ? { googleServicesFile: GOOGLE_SERVICES_FILE } : {}),
       intentFilters: [
         {
           action: 'VIEW',
