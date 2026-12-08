@@ -270,7 +270,7 @@ const LEAKS: [string, RegExp][] = [
 ];
 
 describe('area reports carry no message text (allowlist only)', () => {
-  const ALLOWED = ['$exception_list', 'error_source', 'code', 'where', 'screen', 'error_kind', 'error_code', 'http_status', 'fingerprint', 'extra', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version'];
+  const ALLOWED = ['$exception_list', 'error_source', 'code', 'where', 'screen', 'error_kind', 'error_code', 'http_status', 'fingerprint', 'extra', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version', 'os', 'os_version'];
 
   for (const [msg, leak] of LEAKS) {
     it(`nothing of this leaves: ${msg.slice(0, 45)}`, () => {
@@ -286,7 +286,7 @@ describe('area reports carry no message text (allowlist only)', () => {
   }
 
   it('an area report has exactly the allowlisted keys', () => {
-    const props = buildClientErrorProps({ error: Object.assign(new TypeError('boom'), { code: 'PGRST116', status: 404 }), where: 'app:push', screen: '/x', tags: { app_build: '1', app_version: '1.0', ota_update_id: 'a', ota_channel: 'p', ota_runtime_version: 'r', ios_version: '18' }, extra: { step: 'a' } });
+    const props = buildClientErrorProps({ error: Object.assign(new TypeError('boom'), { code: 'PGRST116', status: 404 }), where: 'app:push', screen: '/x', tags: { app_build: '1', app_version: '1.0', ota_update_id: 'a', ota_channel: 'p', ota_runtime_version: 'r', ios_version: '18', os: 'android', os_version: '35' }, extra: { step: 'a' } });
     expect(Object.keys(props ?? {}).sort()).toEqual([...ALLOWED].sort());
     expect(props?.error_kind).toBe('unknown');
     expect(props?.error_code).toBe('PGRST116');
