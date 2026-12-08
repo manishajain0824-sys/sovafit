@@ -12,10 +12,11 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 
 /** Apple Health's heart, as in the approved boards. Decorative. */
 export function HeartIcon({ size = 22 }: { size?: number }) {
+  const { colors } = useTheme();
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...hidden}>
       <Path
-        fill={palette.danger}
+        fill={colors.danger}
         d="M12 21s-7.5-4.6-9.3-9.2C1.4 8.4 3.6 5 7 5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 16.4 12 21 12 21z"
       />
     </Svg>
@@ -34,9 +35,10 @@ export function HeartTile({ size = 40, tint = palette.bg }: { size?: number; tin
 /** A small trend line (decorative; the row reads the change aloud). */
 export function Sparkline({ points, width = 96, height = 34 }: { points: readonly SeriesPoint[]; width?: number; height?: number }) {
   const pts = sparklinePoints(points, width, height);
+  const { colors, scheme } = useTheme();
   return (
-    <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} {...hidden}>
-      {pts ? <Polyline points={pts} fill="none" stroke={palette.brand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
+    <Svg key={scheme} width={width} height={height} viewBox={`0 0 ${width} ${height}`} {...hidden}>
+      {pts ? <Polyline points={pts} fill="none" stroke={colors.brand} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
     </Svg>
   );
 }
@@ -107,7 +109,7 @@ export function LinkRow({
   testID: string;
   tint?: ColorValue;
 }) {
-  const { text, space, radius, refresh, darkRefresh, lift } = useTheme();
+  const { text, space, radius, refresh, darkRefresh, lift, colors } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -123,7 +125,7 @@ export function LinkRow({
           {sub}
         </Text>
       </View>
-      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2.4} strokeLinecap="round" {...hidden}>
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2.4} strokeLinecap="round" {...hidden}>
         <Path d="M9 5l7 7-7 7" />
       </Svg>
     </Pressable>
