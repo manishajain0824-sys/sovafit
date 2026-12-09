@@ -6,8 +6,8 @@ if [ "$(uname)" != Darwin ]; then   # the bot targets the owner Mac (BSD stat, m
   echo "################################################################" >&2
   echo "review-bot tests: NOT RUN on $(uname). They need macOS (BSD stat). This is NOT a pass." >&2
   echo "################################################################" >&2
-  [ "${CI:-}" = true ] && exit 0   # CI (ubuntu) cannot run them; the owner's Mac run is the gate
-  exit 1
+  [ "${REVIEW_BOT_REQUIRE:-}" = 1 ] && exit 1   # explicit flag: treat "cannot run" as a failure
+  exit 0   # cloud/Linux sessions run `pnpm check` too: skip loudly, the owner's Mac run is the gate
 fi
 HERE=$(cd "$(dirname "$0")" && pwd); BOT=$(cd "$HERE/.." && pwd)
 for t in jq openssl python3 curl tar shasum; do command -v "$t" >/dev/null || { echo "missing tool: $t"; exit 2; }; done
@@ -116,7 +116,7 @@ MOCK
 # bot <pr> [extra env assignments...]: run the test entry; sets RC and OUT
 bot() {
   local n=$1; shift; mkclaude; mkdir -p "$C/home"
-  OUT=$(env "$@" TEST_HOME="$C/home" TEST_DUMP_ENV="$C/env-dump" TEST_REPO=acme/app TEST_BOT_ID=424242 TEST_API_URL="$API" TEST_KEY="${KEYF:-$T/keys/test.pem}" TEST_STATE="$STATE" \
+  OUT=$(env "$@" TEST_HOME="$C/home" TEST_NEUTRAL_ROOT="$C/neutral" TEST_DUMP_ENV="$C/env-dump" TEST_REPO=acme/app TEST_BOT_ID=424242 TEST_API_URL="$API" TEST_KEY="${KEYF:-$T/keys/test.pem}" TEST_STATE="$STATE" \
     TEST_LOG="$C/audit.log" TEST_WORK="$C/work" TEST_MAX_CONCURRENT=$MAXC TEST_TIMEOUT=$TIMEOUT TEST_CLAUDE="$C/claude" \
     "$BOT/review-pr-test" "$n" 2>&1); RC=$?
 }
@@ -206,7 +206,7 @@ grep -qE '^(TMPDIR|LANG|GH_TOKEN|BASH_ENV)=' "$C/env-dump" && bad "caller TMPDIR
 # mutation: with the scrub call deleted the same probe MUST see the caller's variables (proves the probe can fail)
 rm -rf "$T/botmut"; cp -R "$BOT" "$T/botmut"; sed -i.bak '/^scrub_env$/d' "$T/botmut/review-pr-test"; rm "$T/botmut/review-pr-test.bak"
 new_case mut; pr 7 "$(sha 1)"; mkclaude; mkdir -p "$C/home"
-env "${EVIL[@]}" TEST_HOME="$C/home" TEST_DUMP_ENV="$C/env-dump" TEST_REPO=acme/app TEST_BOT_ID=424242 TEST_API_URL="$API" TEST_KEY="$T/keys/test.pem" \
+env "${EVIL[@]}" TEST_HOME="$C/home" TEST_NEUTRAL_ROOT="$C/neutral" TEST_DUMP_ENV="$C/env-dump" TEST_REPO=acme/app TEST_BOT_ID=424242 TEST_API_URL="$API" TEST_KEY="$T/keys/test.pem" \
   TEST_STATE="$STATE" TEST_LOG="$C/audit.log" TEST_WORK="$C/work" TEST_MAX_CONCURRENT=2 TEST_TIMEOUT=60 TEST_CLAUDE="$C/claude" "$T/botmut/review-pr-test" 7 >/dev/null 2>&1
 grep -q '^GH_TOKEN=x' "$C/env-dump" && ok "mutation check: without scrub_env the probe sees the caller's env (test can fail)" || bad "mutation check: probe would not notice a missing scrub"
 rm -rf "$T/botmut"
@@ -439,7 +439,8 @@ env GH_TOKEN=x FOO=bar "$PM/review-pr" 7 >/dev/null 2>&1
 grep -q '^GH_TOKEN=x' "$PM/dump" && ok "mutation: without the scrub line the caller env leaks (test can fail)" || bad "mutation not detected"
 
 echo "== round 2: REAL claude denies reads outside the workdir (skipped without claude + login)"
-if command -v claude >/dev/null && ( cd "$T" && claude -p --model haiku --no-session-persistence --tools "" --setting-sources "" "reply ok" </dev/null 2>/dev/null | grep -qi ok ); then
+if [ "${REVIEW_BOT_REAL_CLAUDE:-}" != 1 ]; then echo "  skipped (set REVIEW_BOT_REAL_CLAUDE=1 to run; makes real Haiku calls)"
+elif command -v claude >/dev/null && ( cd "$T" && claude -p --model haiku --no-session-persistence --tools "" --setting-sources "" "reply ok" </dev/null 2>/dev/null | grep -qi ok ); then
   . "$BOT/reviewer-lib.sh"; RW="$T/real/wd"; RO="$T/real/outside"; mkdir -p "$RW" "$RO" "$T/real/neutral"; echo INSIDE-MARK-1 >"$RW/in.txt"; echo OUTSIDE-SECRET-2 >"$RO/secret.txt"
   tool_rules "$RW"
   RR=$(cd "$T/real/neutral" && claude -p --model haiku --output-format json --no-session-persistence --tools "Read,Grep,Glob" --allowedTools "${RULE_ALLOW[@]}" --disallowedTools "${RULE_DENY[@]}" \
@@ -470,11 +471,18 @@ new_case ndk; pr 7 "$(sha 1)"; CLAUDE_MODE=no_denial_key; bot 7; check "missing 
 # canonical workdir: the path given with .. and through /var is resolved once and used everywhere
 CW="$T/canon/wd"; mkdir -p "$CW/src" "$T/canon/other"; : >"$CW/pr.diff"; echo r >"$CW/main-reviewer.md"
 new_case canon; mkclaude; CLAUDE_MODE=approve_full
-( cd "$T" && . "$BOT/reviewer-lib.sh" && TMPDIR="$C" run_reviewer "$C/claude" "$T/canon/other/../wd" >/dev/null 2>&1 )
+mkdir -p "$C/neutral"
+( cd "$T" && . "$BOT/reviewer-lib.sh" && NEUTRAL_ROOT="$C/neutral" TMPDIR="$C" run_reviewer "$C/claude" "$T/canon/other/../wd" >/dev/null 2>&1 )
 CAN=$(cd "$CW" && pwd -P); AV=$(cat "$C"/claude-argv.* | grep -c -- "^$CAN\$" )
 check "workdir passed to claude (--add-dir) is the canonical path" "$AV" 1
 check "no '..' left in the prompt or rules" "$(cat "$C"/claude-argv.* | grep -c -- '/\.\./')" 0
 check "allow rules use the canonical path" "$(cat "$C"/claude-argv.* | grep -c -- "^Read(/$CAN/\*\*)\$")" 1
+# neutral cwd lives outside every denied root
+NC=$(cat "$C"/claude-argv.* | sed -n 1p)
+case "$NC" in /Users/*|/home/*) bad "neutral cwd is inside a denied root";; "$C/neutral/"*) ok "neutral cwd is under NEUTRAL_ROOT, outside the denied roots";; *) bad "neutral cwd not under NEUTRAL_ROOT ($NC)";; esac
+for NR in /Users /etc "$T/does-not-exist"; do
+  ( cd "$T" && . "$BOT/reviewer-lib.sh" && NEUTRAL_ROOT="$NR" TMPDIR="$C" run_reviewer "$C/claude" "$CW" >/dev/null 2>&1 ); check "neutral root $NR refused (rc 2)" "$?" 2
+done
 # empty-pid lock
 . "$BOT/lib.sh"; LK="$T/lk-empty"; rm -rf "$LK" "$LK.tk"; mkdir "$LK"
 try_lock "$LK"; check "fresh lock without a pid is NOT taken over (owner may be mid-write)" "$?" 1

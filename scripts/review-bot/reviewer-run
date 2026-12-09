@@ -6,7 +6,7 @@ PATH=/usr/bin:/bin:/usr/sbin:/sbin
 for v in $(compgen -e); do unset "$v" 2>/dev/null || true; done
 PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH LC_ALL=C   # PATH was unset by the loop above: set it again
 HOME=/Users/sovareview; export HOME   # hardcoded: never from the caller
-DIR=/usr/local/libexec/sovafit-review; WORK_ROOT=/var/sovafit-review/work; CLAUDE_BIN=/usr/local/bin/claude
+DIR=/usr/local/libexec/sovafit-review; WORK_ROOT=/var/sovafit-review/work; CLAUDE_BIN=/usr/local/libexec/sovafit-claude/claude   # root-owned single-file native binary copied there at install: no link, no shared /usr/local/bin (a subdir of $DIR would fail its integrity scan)
 [ "$#" -eq 1 ] || { echo "usage: reviewer-run <workdir>" >&2; exit 64; }
 case "$1" in "$WORK_ROOT"/pr[0-9]*.??????) ;; *) echo "bad workdir" >&2; exit 64;; esac
 case "${1#"$WORK_ROOT"/}" in */*|*..*) echo "bad workdir" >&2; exit 64;; esac
