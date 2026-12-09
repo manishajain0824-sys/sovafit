@@ -9,7 +9,7 @@ export const CLIENT_SHELL_PATH = '/client-shell';
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
 /** The tab segments after /clients/<id>. `body` is Metrics' old name (its old links land on Metrics). */
-export const CLIENT_TAB_SEGMENTS = ['training', 'metrics', 'limitations', 'food', 'documents', 'forms', 'settings', 'body'] as const;
+export const CLIENT_TAB_SEGMENTS = ['training', 'metrics', 'limitations', 'food', 'nutrition', 'documents', 'forms', 'settings', 'body'] as const;
 export type ClientTabSegment = (typeof CLIENT_TAB_SEGMENTS)[number];
 
 /**

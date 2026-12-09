@@ -9,6 +9,8 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import pageStyles from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { DocumentsView } from '@/app/(coach)/clients/[clientId]/documents-tab/documents-view';
 import { FoodView } from '@/app/(coach)/clients/[clientId]/food-tab/food-view';
+import { NutritionView } from '@/app/(coach)/clients/[clientId]/nutrition-tab/nutrition-view';
+import type { NutritionTabData } from '@/lib/nutrition';
 import { FormsTabView } from '@/app/(coach)/clients/[clientId]/forms-tab/forms-tab-view';
 import { LimitationsView } from '@/app/(coach)/clients/[clientId]/assessments/limitations-view';
 import { MetricsView } from '@/app/(coach)/clients/[clientId]/metrics/metrics-view';
@@ -194,4 +196,8 @@ export function SettingsTab({ client, allowSwap }: { client: Client; allowSwap: 
       </Card>
     </section>
   );
+}
+
+export function NutritionTab({ client, data }: { client: Client; data: NutritionTabData }) {
+  return <NutritionView clientId={client.id} firstName={client.firstName} data={data} readOnly={readOnlyOf(client)} />;
 }

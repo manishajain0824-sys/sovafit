@@ -280,14 +280,17 @@ alter table public.coach_notifications
   add column swap_name text check (char_length(swap_name) <= 200);
 alter table public.coach_notifications
   add constraint coach_notifications_kind_check
-    check (kind in ('metric_logged', 'metric_changed', 'hand_back_request', 'workout_swapped')),
+    check (kind in ('metric_logged', 'metric_changed', 'hand_back_request', 'nutrition_goal_changed', 'workout_swapped')),
   add constraint coach_notifications_one_source check (
     (kind in ('metric_logged', 'metric_changed') and metric_key is not null and value is not null and log_id is null
-      and workout_id is null and num_nonnulls(body_metric_id, measurement_id) = 1)
+      and goal_change_id is null and workout_id is null and num_nonnulls(body_metric_id, measurement_id) = 1)
     or (kind = 'hand_back_request' and log_id is not null and metric_key is null and value is null
-      and body_metric_id is null and measurement_id is null and workout_id is null)
+      and body_metric_id is null and measurement_id is null and goal_change_id is null and workout_id is null)
+    or (kind = 'nutrition_goal_changed' and goal_change_id is not null and log_id is null and metric_key is null
+      and value is null and body_metric_id is null and measurement_id is null and workout_id is null)
     or (kind = 'workout_swapped' and workout_id is not null and swap_name is not null and log_id is null
-      and metric_key is null and value is null and body_metric_id is null and measurement_id is null)
+      and metric_key is null and value is null and body_metric_id is null and measurement_id is null
+      and goal_change_id is null)
   );
 create index coach_notifications_workout_idx on public.coach_notifications (workout_id) where workout_id is not null;
 

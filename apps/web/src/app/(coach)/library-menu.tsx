@@ -32,7 +32,7 @@ const SECTIONS = [
   { href: '/workouts', icon: 'workouts', name: 'Workouts', sub: 'Single sessions' },
   { href: '/exercises', icon: 'exercises', name: 'Exercise library', sub: 'Built-in and your own' },
   { href: '/programs', icon: 'programs', name: 'Programs', sub: 'Weeks on a schedule' },
-  { href: '/calculators', icon: 'calculators', name: 'Calculators', sub: 'Body fat, VO2 max' },
+  { href: '/calculators', icon: 'calculators', name: 'Calculators', sub: 'Macros, body fat, VO2 max' },
 ] as const satisfies readonly { href: string; icon: NavIconName; name: string; sub: string }[];
 
 /**

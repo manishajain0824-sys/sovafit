@@ -1,0 +1,29 @@
+/* Compact scan history (Clients › InBody scans panel). Colours, radii and sizes only via var(--ct-*). */
+.wrap { container-type: inline-size; min-width: 0; }
+.wide { display: none; width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.narrow { display: block; }
+@container (min-width: 400px) {
+  .wide { display: table; }
+  .narrow { display: none; }
+}
+.caption { caption-side: bottom; padding-top: var(--ct-space-2); text-align: left; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.wide th { padding: var(--ct-space-1) var(--ct-space-1); border-bottom: 1px solid var(--ct-divider); text-align: left; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.wide td { padding: var(--ct-space-1) var(--ct-space-1); border-bottom: 1px solid var(--ct-divider); white-space: nowrap; vertical-align: top; }
+.wide td:first-child, .wide th:first-child { padding-left: 0; }
+.wide .delta { display: block; margin: 0; }
+.menu { width: var(--ct-tap-min); text-align: right; }
+.wide td.menu { padding: 0; vertical-align: middle; }
+
+.list { margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 64px repeat(3, minmax(0, 1fr)) var(--ct-tap-min); align-items: center; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; border-bottom: 1px solid var(--ct-divider); font-size: 14px; font-variant-numeric: tabular-nums; }
+.head { padding-bottom: var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
+.cell { display: flex; flex-direction: column; }
+.delta { margin-left: var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.cell .delta { margin: 0; }
+.by { display: block; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+
+/* The sign is always written; colour adds the direction (never colour alone). */
+.good { color: var(--ct-success-text); }
+.bad { color: var(--ct-error); }
+.neutral { color: var(--ct-text2); }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

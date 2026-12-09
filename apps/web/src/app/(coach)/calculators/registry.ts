@@ -6,6 +6,12 @@ import type { CalculatorIcon } from './icons';
  */
 export const CALCULATORS = [
   {
+    slug: 'macros',
+    name: 'Macro calculator',
+    sub: 'Calories and macros from InBody and activity; send as the client’s goal',
+    icon: 'macros',
+  },
+  {
     slug: 'body-fat',
     name: 'Body fat (skinfolds)',
     sub: 'Estimate body fat from caliper skinfolds',

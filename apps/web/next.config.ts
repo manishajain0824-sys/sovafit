@@ -62,7 +62,7 @@ const nextConfig: NextConfig = {
   // anywhere). Drop either and that page 404s on in-app navigation.
   rewrites() {
     const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-    const tabs = 'training|metrics|limitations|food|documents|forms|settings|body';
+    const tabs = 'training|metrics|limitations|food|nutrition|documents|forms|settings|body';
     return Promise.resolve({
       beforeFiles: [],
       afterFiles: [

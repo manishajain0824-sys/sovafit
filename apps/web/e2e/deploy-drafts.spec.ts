@@ -13,11 +13,15 @@ test.afterAll(async () => {
 });
 
 /** What Next 16 answers when a page from before a deploy calls a server action the new deploy doesn't have. */
-async function failActions(page: Page, path: RegExp, times: number): Promise<{ count: () => number }> {
+/**
+ * Like a real deploy, every server action of the page is refused (also the builder's own reads, such as the "+ Section"
+ * menu loading its section types) until `times` saves were refused; a save is told apart by the workout name it sends.
+ */
+async function failActions(page: Page, path: RegExp, times: number, save: string): Promise<{ count: () => number }> {
   let n = 0;
   await page.route(path, (route) => {
     if (route.request().method() !== 'POST' || !route.request().headers()['next-action'] || n >= times) return route.continue();
-    n += 1;
+    if ((route.request().postData() ?? '').includes(save)) n += 1;
     return route.fulfill({
       status: 409,
       headers: { 'content-type': 'text/plain', 'x-nextjs-action-not-found': '1' },
@@ -44,7 +48,7 @@ test('a save refused after a deploy reloads the builder and keeps the unsaved wo
     .toBe(1);
 
   // The deploy happens now: the next two saves are refused.
-  const refused = await failActions(page, /\/workouts\/new$/, 2);
+  const refused = await failActions(page, /\/workouts\/new$/, 2, name);
   // No "Leave page?" prompt: the page reloads by itself (Playwright would otherwise dismiss it, and the reload stop).
   const prompts: string[] = [];
   page.on('dialog', (d) => {

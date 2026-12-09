@@ -26,3 +26,12 @@ export function clientCopyName(name: string, firstName: string, date: IsoDate): 
   const who = firstName.trim();
   return copyName(name, 100, ` (${who ? `${who}, ` : ''}${formatPlainDay(date)})`);
 }
+
+/**
+ * The name offered when saving what a client did (a done workout's "Save as done to Library") clashes:
+ * "Monday Upper (Vera, Mon 7 Dec, as done)", shortened to fit 100 characters.
+ */
+export function loggedCopyName(name: string, firstName: string, date: IsoDate): string {
+  const who = firstName.trim();
+  return copyName(name, 100, ` (${who ? `${who}, ` : ''}${formatPlainDay(date)}, as done)`);
+}

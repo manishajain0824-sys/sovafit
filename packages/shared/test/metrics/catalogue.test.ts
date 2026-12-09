@@ -16,6 +16,8 @@ import {
   metricToDisplay,
   metricUnit,
   parseMetricInput,
+  METRIC_SOURCE_LABELS,
+  isDeviceMetricSource,
 } from '../../src/metrics/catalogue';
 
 describe('metric catalogue', () => {
@@ -27,7 +29,14 @@ describe('metric catalogue', () => {
       'Steps', 'Sleep', 'Respiratory rate', 'Lean body mass', 'HRV',
     ]);
     expect(METRIC_CATALOGUE.lean_mass_kg.longLabel).toMatch(/not InBody muscle mass/);
-    for (const k of APPLE_HEALTH_ONLY_KEYS) expect(METRIC_CATALOGUE[k].sources).toEqual(['apple_health']);
+    for (const k of APPLE_HEALTH_ONLY_KEYS) expect(METRIC_CATALOGUE[k].sources).toEqual(['apple_health', 'health_connect']);
+    // Health Connect has no waist circumference type and neither health app has InBody muscle mass.
+    expect(METRIC_CATALOGUE.waist_cm.sources).toEqual(['manual', 'apple_health']);
+    expect(METRIC_CATALOGUE.smm_kg.sources).not.toContain('health_connect');
+    expect(METRIC_SOURCE_LABELS.health_connect).toBe('Health Connect');
+    expect(isDeviceMetricSource('health_connect')).toBe(true);
+    expect(isDeviceMetricSource('apple_health')).toBe(true);
+    expect(isDeviceMetricSource('manual')).toBe(false);
     expect(isMetricKey('steps')).toBe(false);
     expect(isMetricKey('bmi')).toBe(false);
     for (const k of METRIC_KEYS) expect(METRIC_CATALOGUE[k].key).toBe(k);

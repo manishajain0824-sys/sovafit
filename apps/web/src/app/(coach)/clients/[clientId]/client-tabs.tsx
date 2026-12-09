@@ -12,6 +12,8 @@ export const CLIENT_TABS = [
   { segment: 'metrics', path: '/metrics', label: 'Metrics' },
   { segment: 'limitations', path: '/limitations', label: 'Limitations & injuries' },
   { segment: 'food', path: '/food', label: 'Food' },
+  // The coach's calculation vs the active goal, and the goal history (N1).
+  { segment: 'nutrition', path: '/nutrition', label: 'Nutrition' },
   { segment: 'documents', path: '/documents', label: 'Documents', short: 'Docs' },
   // Questionnaires sent to the client and their answers (QN5, QN8).
   { segment: 'forms', path: '/forms', label: 'Forms' },

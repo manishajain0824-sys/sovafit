@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   coachNotificationLine,
+  goalChangeSummary,
   handBackRequestHref,
   handBackRequestLine,
   HAND_BACK_REQUEST,
@@ -38,6 +39,8 @@ export type CoachNotificationItem = {
   /** "2h ago", "Yesterday", "Fri 27 Nov". */
   when: string;
   unread: boolean;
+  /** A client's nutrition goal change (N1): old → new lines, their note, and whether it still waits for Keep / Restore. */
+  goal?: { changeId: string; summary: string[]; note: string; pending: boolean; /** What Restore puts back (the coach's newest calories); null: nothing to restore. */ restoreKcal: number | null };
 };
 
 /** The coach's unread lines in the workspace they are working in (the bell's badge). */
@@ -68,7 +71,7 @@ export async function loadNotifications(
   const [rows, me] = await Promise.all([
     supabase
       .from('coach_notifications')
-      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, created_at, read_at')
+      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, goal_change_id, created_at, read_at')
       .eq('recipient_id', userId)
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
@@ -83,14 +86,44 @@ export async function loadNotifications(
   const customIds = [...new Set(rows.data.flatMap((r) => (r.metric_key && isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
   const logIds = [...new Set(rows.data.flatMap((r) => (r.kind === HAND_BACK_REQUEST && r.log_id ? [r.log_id] : [])))];
   const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
-  const [profiles, customs, logs, swapped] = await Promise.all([
+  const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
+  const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
+  const [profiles, customs, logs, swapped, goals, coachGoals] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
       : Promise.resolve({ data: [], error: null }),
     logIds.length > 0 ? supabase.from('workout_logs').select('id, workout_id').in('id', logIds) : Promise.resolve({ data: [], error: null }),
     swappedIds.length > 0 ? supabase.from('workouts').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
+    goalIds.length > 0
+      ? supabase
+          .from('nutrition_goal_changes')
+          .select('id, note, review, old_calories, old_protein_g, old_carbs_g, old_fat_g, new_calories, new_protein_g, new_carbs_g, new_fat_g')
+          .in('id', goalIds)
+      : Promise.resolve({ data: [], error: null }),
+    // What Restore puts back: each client's newest coach change (as review_nutrition_goal_change does).
+    // One newest row per notified client (at most the list's 30), so a busy client never hides another's.
+    Promise.all(
+      goalClients.map((clientId) =>
+        supabase
+          .from('nutrition_goal_changes')
+          .select('client_id, new_calories')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .eq('changed_by_role', 'coach')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ),
+    ),
   ]);
+  const coachKcalOf = new Map<string, number | null>();
+  for (const c of coachGoals) {
+    if (c.error) throw new Error(`Could not load coach goals: ${c.error.message}`);
+    if (c.data) coachKcalOf.set(c.data.client_id, c.data.new_calories === null ? null : Number(c.data.new_calories));
+  }
+  if (goals.error) throw new Error(`Could not load goal changes: ${goals.error.message}`);
+  const goalOf = new Map(goals.data.map((g) => [g.id, g]));
   if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
   if (customs.error) throw new Error(`Could not load metric names: ${customs.error.message}`);
   if (logs.error) throw new Error(`Could not load sessions: ${logs.error.message}`);
@@ -129,6 +162,30 @@ export async function loadNotifications(
           href: workoutSwappedHref(r.client_id),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === 'nutrition_goal_changed') {
+      const g = r.goal_change_id ? goalOf.get(r.goal_change_id) : undefined;
+      if (!g) return [];
+      const num = (v: number | null) => (v === null ? null : Number(v));
+      const summary = goalChangeSummary(
+        { calories: num(g.old_calories), protein: num(g.old_protein_g), carbs: num(g.old_carbs_g), fat: num(g.old_fat_g) },
+        { calories: num(g.new_calories), protein: num(g.new_protein_g), carbs: num(g.new_carbs_g), fat: num(g.new_fat_g) },
+      );
+      const unchanged = ['protein', 'carbs', 'fat'].filter((k) => !summary.some((l) => l.toLowerCase().startsWith(k)));
+      if (unchanged.length > 0 && summary.length > 0) summary.push(`${unchanged.map((k) => k[0]!.toUpperCase() + k.slice(1)).join(', ')} unchanged`);
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: `${name.first || 'A client'} changed their nutrition goal`,
+          href: `/clients/${r.client_id}/nutrition`,
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+          goal: { changeId: g.id, summary, note: g.note, pending: g.review === null, restoreKcal: coachKcalOf.has(r.client_id) ? (coachKcalOf.get(r.client_id) ?? null) : num(g.old_calories) },
         },
       ];
     }

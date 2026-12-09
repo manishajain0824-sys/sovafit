@@ -191,6 +191,15 @@ export {
   substituteSetProblems,
 } from './workouts/schema';
 export { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, SECTION_PRESETS, countExercises, sectionPlace, sectionRuns } from './workouts/sections';
+export {
+  MAX_SECTION_TYPES,
+  MAX_SECTION_TYPE_NAME,
+  sectionMenuNames,
+  sectionTypesFromRow,
+  sectionTypesProblem,
+  sectionTypesToRow,
+} from './workouts/section-types';
+export type { SectionType } from './workouts/section-types';
 export { blockSetRange, logBlockSetRange, logSetCount, planSetRange, setProgressText, setRangeNumber, setRangeText, skippedSetCount } from './workouts/set-count';
 export type { SetRange } from './workouts/set-count';
 export type { SectionRun } from './workouts/sections';
@@ -382,6 +391,8 @@ export {
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export { emptyLog, startLogFromWorkout } from './logs/start';
+export { loggedWorkoutDoc } from './logs/to-library';
+export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
   PAST_WORKOUT_CHOICES,
   canSwapFromPast,
@@ -751,6 +762,8 @@ export type { BuiltInMetricKey, CustomMetricDef, MetricDef } from './body/metric
 export { CHART_RANGES, CHART_RANGE_LABELS, changeSince, formatShortDate, measurementSeries } from './body/series';
 export type { ChartRange, SeriesPoint } from './body/series';
 export { SCAN_DUE_DAYS, isScanDue } from './body/due';
+export { INBODY_STALE_DAYS, ROSTER_METRICS, ROSTER_SORTS, ROSTER_SORT_LABELS, formatScanNumber, inbodyRoster, rosterChange, rosterView } from './body/roster';
+export type { ChangeTone, RosterClient, RosterMetric, RosterRow, RosterScan, RosterSort } from './body/roster';
 export { DEFAULT_SCAN_FIELDS, customKey, inputsFor, parseScanForm, scanFieldChoice, scanFieldToggles, scanFields } from './body/scan-form';
 export type { CustomMetric as ScanCustomMetric, ScanField, ScanParse } from './body/scan-form';
 export { ageLabel, latestUpdates, trackedCount, trainingSummary } from './coach-home/client-overview';
@@ -896,6 +909,7 @@ export {
   dayStrip,
   foodDayLabel,
   formatMacro,
+  group as groupNumber,
   formatMealTime,
   hasAnyMacro,
   hasAnyTarget,
@@ -1022,6 +1036,8 @@ export {
   isAppleHealthOnlyKey,
   METRIC_SOURCES,
   METRIC_SOURCE_LABELS,
+  DEVICE_METRIC_SOURCES,
+  isDeviceMetricSource,
   formatMetricDelta,
   formatMetricValue,
   isMetricInRange,
@@ -1064,6 +1080,7 @@ export type {
   MetricKind,
   MetricRef,
   MetricSource,
+  DeviceMetricSource,
   MetricTileKey,
   ParsedMetricInput,
 } from './metrics/catalogue';
@@ -1099,7 +1116,7 @@ export {
 export type { MetricEntry, MetricEntryRow, MetricOrigin, MetricRange, MetricSummary } from './metrics/summary';
 export { readAllPages } from './metrics/pages';
 export { metricDayText, metricEntryMeta, metricEntryWho, metricValueParts } from './metrics/card';
-export { clientCopyName, libraryNameKey, libraryNameTaken } from './workouts/library-name';
+export { clientCopyName, libraryNameKey, libraryNameTaken, loggedCopyName } from './workouts/library-name';
 export { compactExerciseName, exerciseNameKey, findNearDuplicate, sameExerciseName } from './exercises/near-duplicate';
 
 // Movement assessments (Limitations & injuries tab).
@@ -1222,6 +1239,64 @@ export type { RockportInput, Vo2Category, Vo2Result } from './calculators/vo2-ma
 export { checkNumber, lbRange, parseDecimal, typedNumberText, weightInKg } from './calculators/input';
 export type { NumberCheck } from './calculators/input';
 export {
+  ACTIVITY_KEYS,
+  ACTIVITY_LEVELS,
+  BMR_METHOD_NAMES,
+  CALC_LIMITS,
+  CM_PER_IN,
+  GOAL_DIRECTIONS,
+  GOAL_RATE_MAX_LB,
+  GOAL_RATE_STEP_LB,
+  KCAL_PER_LB,
+  MACRO_GRAM_KEYS,
+  MACRO_PRESETS,
+  MIN_KCAL,
+  activityFactor,
+  adjustPercent,
+  calculateMacros,
+  calorieAdjustment,
+  clientGoalProblems,
+  cmToFeetInches,
+  feetInchesToCm,
+  goalChangeSummary,
+  goalRateOptions,
+  goalWarnings,
+  gramsFromPercents,
+  katchMcArdle,
+  kcalFromGrams,
+  leanMassKg,
+  macroRanges,
+  mifflinStJeor,
+  percentsFromGrams,
+  pickBmrMethod,
+  ratePercentOfWeight,
+  recommendedMinimum,
+  roundCalories,
+  safeRateLb,
+  setGoalCalories,
+  typeIntoGoal,
+  typedGoal,
+  setMacroGrams,
+  setMacroPercent,
+  snapRate,
+  tdee,
+} from './nutrition/macro-calculator';
+export type {
+  ActivityLevel,
+  BmrMethod,
+  GoalDirection,
+  GoalField,
+  GoalTyping,
+  GoalWarning,
+  MacroCalcInput,
+  MacroCalcResult,
+  MacroGramKey,
+  MacroGrams,
+  MacroPercents,
+  MacroPreset,
+  NutritionGoal,
+} from './nutrition/macro-calculator';
+export {
   DEFAULT_PROFILE_CARD,
   PROFILE_CARD_BIO_MAX,
   PROFILE_CARD_COLUMNS,
@@ -1245,3 +1320,7 @@ export {
   workoutsCaption,
 } from './community/profile-card';
 export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';
+export { METRIC_MEANING, SLEEP_NIGHT_OVER_HOUR, TYPICAL_NEEDS_DOB, TYPICAL_RANGE_KEYS, hasTypicalRange, metricMeaning, metricTrendLine, typicalRange, typicalRangeLines } from './metrics/meaning';
+export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meaning';
+export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
+export type { ProfileSex } from './profile/sex';

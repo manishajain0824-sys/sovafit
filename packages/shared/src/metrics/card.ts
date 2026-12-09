@@ -16,11 +16,12 @@ export function metricDayText(day: IsoDate, today: IsoDate): string {
 
 /**
  * Who or what a value came from, seen by `viewer`: "logged by you", "logged by Maya" (the other person's first name;
- * the client sees "your coach"), "InBody scan", "from Apple Health".
+ * the client sees "your coach"), "InBody scan", "from Apple Health", "from Health Connect".
  */
 export function metricEntryWho(entry: MetricEntry<string>, viewer: MetricEnteredBy, otherFirstName: string): string {
   if (entry.source === 'inbody_scan') return 'InBody scan';
   if (entry.source === 'apple_health') return 'from Apple Health';
+  if (entry.source === 'health_connect') return 'from Health Connect';
   if (entry.enteredBy === viewer) return 'logged by you';
   if (viewer === 'client') return 'logged by your coach';
   const name = otherFirstName.trim();

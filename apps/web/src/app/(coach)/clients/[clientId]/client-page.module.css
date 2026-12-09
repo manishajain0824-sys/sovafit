@@ -168,7 +168,13 @@
   .tabList .tab { justify-content: center; min-width: var(--ct-tap-min); padding: 0 var(--ct-space-2); }
   .tabLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@media (max-width: 599.98px) {
+/* iPad portrait: with Nutrition (eight tabs) "Documents" also shows as "Docs", so the row still fits at 820 px and no
+   arrow covers a tab. */
+@media (min-width: 600px) and (max-width: 1023.98px) {
+  .tabLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabs { position: relative; }
+}
+@media (max-width: 1023.98px) {
   /* "Docs" on screen only: the empty alt text after "/" keeps it out of the link's name. */
   /* The first line is for browsers without alt text in content (Safari before 17.4); the second wins where supported. */
   .tab[data-short]::before { content: attr(data-short); content: attr(data-short) / ''; }
@@ -200,7 +206,7 @@
   border-radius: 2px;
   background: var(--ctx-on-page-mark, var(--ct-brand));
 }
-/* iPad (QN5 board): all seven tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
+/* iPad (QN5 board): all eight tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .tabs .tabList { gap: 0; }
   .tabList .tab { padding: 0 var(--ct-space-2); }

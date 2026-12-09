@@ -992,7 +992,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
     await page.goto(calendarUrl(monthOf(pastDate)));
     await day(page, pastDate).getByRole('button', { name: `Options for ${done}`, exact: true }).click();
     const menu = day(page, pastDate).getByRole('menu', { name: `Options for ${done}` });
-    await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
     await menu.getByRole('menuitem', { name: 'View log' }).click();
     await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/logs/${logId}$`));
   } finally {
@@ -1018,7 +1018,7 @@ test('a done workout on today or later has no Move and is not draggable; the ser
     // its plan isn't edited (the log was done against it).
     await expect(item(page, today, name)).toHaveCount(0);
     await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-    await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+    await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   } finally {
     await admin.from('workout_logs').delete().eq('id', logId);
   }
