@@ -51,6 +51,9 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
    # edit config.prod.sh first: APP_ID, INSTALL_ID, BOT_ID (numbers). REPO is already set.
    sudo install -o root -g wheel -m 755 review-pr reviewer-run $D/
    sudo install -o root -g wheel -m 644 config.prod.sh lib.sh reviewer-lib.sh $D/
+   # the claude binary: /usr/local/bin/claude must resolve (readlink -f) to a root-owned file whose parents are all root-owned
+   # and not group/other-writable (reviewer-run checks this and exits 70 otherwise). A Homebrew/npm copy owned by the owner
+   # fails on purpose: install a root-owned copy and point /usr/local/bin/claude at it.
    sudo sh -c "cd $D && bash $PWD/make-manifest.sh $D > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
    cat $D/MANIFEST.sha256        # compare with `shasum -a 256` of the repo files; keep a copy in ~/sovafit-ops
    ```
@@ -58,10 +61,16 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
 7. Audit log append-only: `sudo -u sovasign touch /Users/sovasign/.sovafit/log/audit.log && sudo chflags sappnd /Users/sovasign/.sovafit/log/audit.log`.
 8. sudoers (via `sudo visudo -f /etc/sudoers.d/sovafit-review`; replace `OWNER` with the owner's short user name):
    ```
-   Defaults:OWNER env_reset
+   Defaults:OWNER env_reset, !env_keep, !setenv, always_set_home
+   Defaults:sovasign env_reset, !env_keep, !setenv, always_set_home
    OWNER ALL=(sovasign) NOPASSWD: /usr/local/libexec/sovafit-review/review-pr [1-9]*
    sovasign ALL=(sovareview) NOPASSWD: /usr/local/libexec/sovafit-review/reviewer-run /var/sovafit-review/work/pr*
    ```
+   `env_reset` with no `env_keep` means nothing from the caller (HOME, TMPDIR, PWD, LANG, PATH...) reaches the scripts;
+   `always_set_home` sets HOME to the target user's home, and both scripts also hardcode HOME themselves
+   (`/Users/sovasign`, `/Users/sovareview`) and unset every other variable. The signer refuses to run (exit 70) if its home
+   holds `.jq`, `.curlrc`, `_curlrc` or `.netrc` (jq and curl read those); curl always runs with `-q`. Verify after install:
+   `sudo -u sovasign env -i /usr/bin/env` shows only sudo's own variables, and `ls -A /Users/sovasign` has no dotfile config.
    sudoers wildcards are loose; the scripts re-validate their one argument (digits / a direct child of the work dir) themselves.
 9. Smoke test with the owner's login: `sudo -u sovasign /usr/local/libexec/sovafit-review/review-pr 7` on a throwaway PR in
    Stage 1 only. Isolation checks (must all fail): `cat /Users/sovasign/.sovafit/app.pem`, `ls /Users/sovareview`,
@@ -90,11 +99,33 @@ without `sudo` fails the integrity check (exit 70) by design.
 5. No wrapper reinstall is needed (the key path is fixed; the key is not in the manifest).
 
 ## Not verified in Stage 0 (needs the owner's Mac and a real login)
-- `claude -p` with `--setting-sources ""`, `--tools "Read,Grep,Glob"`, `--strict-mcp-config`, `--disable-slash-commands`,
-  `--permission-mode dontAsk`, `--output-format json` exist in `claude --help` (2.1.332) but were **not run** (no login, no
-  spend). Open: does an empty `--setting-sources` also skip user-level `CLAUDE.md`/memory in `~/.claude`? Is the JSON
-  envelope field `.result`? Does `dontAsk` plus `--allowedTools` permit Read under `--add-dir` without prompting?
-  `--bare` would be tighter but skips OAuth/keychain, so it cannot use the subscription login.
-- The reviewer's findings are not carried anywhere (only the one-line verdict). A findings channel is a later decision.
-- The real GitHub API shapes (tarball redirect, `Accept` types, bot `type=Bot`) are mocked from knowledge of the API.
-- `sudo` argument matching, `chflags sappnd`, and file ownership checks only run against real root-owned files after install.
+- The reviewer's real login: with `env -i HOME=...` the real `claude -p` answered "Not logged in" (run under the owner's
+  account with the scrubbed env). `sovareview` needs its own interactive `claude` login (install step 3); confirm that login
+  survives `env -i PATH HOME LANG` as run by `reviewer-run`. Not tested (no second user, by design).
+- `sudo` argument matching, `chflags sappnd`, root-owned integrity checks and the sudoers `Defaults` lines only run for real after install.
+- The bot tests are macOS-only (BSD `stat`); on Linux CI they print a loud NOT RUN banner and are not a pass.
+
+## Verified against the real tools (Stage 0, 9 Dec 2026, no credentials involved)
+Real `claude` 2.1.332, run once from an empty directory with the exact reviewer flags (`-p --output-format json
+--tools "Read,Grep,Glob" --allowedTools Read Grep Glob --permission-mode dontAsk --setting-sources "" --strict-mcp-config
+--disable-slash-commands --no-session-persistence --add-dir <dir> --append-system-prompt ...`), under the owner's own login:
+- Empty `--setting-sources` skipped the owner's global `~/.claude/CLAUDE.md` (the model reported no "Owner rule" instructions)
+  and user settings/hooks (none showed up). Project hooks were not tested separately; the workdir has no `.claude` and the cwd is empty.
+- The JSON envelope is `{"type":"result","is_error":false,"result":"<text>",...}`; `.result` is the text, as `reviewer-lib.sh` expects.
+- `Read` under `--add-dir` with `dontAsk` + `--allowedTools` worked with no prompt and no permission denial.
+- The model reported it has no Bash tool and no web tool.
+- Found and fixed: `--add-dir` is variadic and swallows a positional prompt placed directly after it. The script keeps
+  `--append-system-prompt` between them; do not reorder.
+
+GitHub API shapes, checked against the public REST docs from memory (not re-fetched live; confirm in Stage 1):
+`GET /repos/{o}/{r}/compare/{base}...{head}` with `Accept: application/vnd.github.diff` returns the diff; `GET .../tarball/{ref}`
+answers 302 to codeload.github.com (the bot uses `curl -L`, https only; curl drops `Authorization` on a host change, and the
+mock 302s to a different host name so the test checks no token arrives); `POST /app/installations/{id}/access_tokens` takes
+`{"repositories":["name"],"permissions":{...}}`; `DELETE /installation/token` answers 204; issue comments take `per_page` (max
+100) and `page` (the bot pages until a short page).
+
+## Findings channel
+`fix-first` verdicts may add a second line `---FINDINGS---` plus plain text. The signer posts it as a **separate** comment
+headed "Automated review findings (untrusted text)", sanitized: printable ASCII only; links, `@`, `#`, backticks, markup
+characters and any line mentioning Review-Record, `sha=` or `verdict=` removed; 1500 characters max. The merge gate parses only
+the Review-Record comment. Findings are never part of it and never posted for `approve`.

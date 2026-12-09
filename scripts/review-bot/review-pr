@@ -3,8 +3,10 @@
 # Accepts exactly one argument: the PR number. Ignores every env var and config override: all paths are hardcoded below.
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
-for v in $(compgen -e); do case "$v" in HOME|USER|LOGNAME|TMPDIR|PWD|SHLVL|_|LANG) ;; *) unset "$v" 2>/dev/null || true;; esac; done
+# drop EVERY inherited variable (HOME, TMPDIR, PWD, LANG, BASH_ENV, PATH...): nothing from the caller is trusted
+for v in $(compgen -e); do unset "$v" 2>/dev/null || true; done
 export PATH LC_ALL=C
+HOME=/Users/sovasign; export HOME     # hardcoded: never from the caller (jq reads ~/.jq, curl reads ~/.curlrc)
 INSTALL_DIR=/usr/local/libexec/sovafit-review
 
 # 1. arguments (inline: nothing from INSTALL_DIR is trusted yet)
@@ -12,32 +14,42 @@ if [ "$#" -ne 1 ]; then echo "usage: review-pr <pr-number>" >&2; exit 64; fi
 case "$1" in ''|*[!0-9]*|0*) echo "usage: review-pr <pr-number> (digits only)" >&2; exit 64;; esac
 [ "${#1}" -le 7 ] || { echo "usage: PR number too long" >&2; exit 64; }
 
-# 2. integrity self-check: dir and every parent root-owned and not group/other writable, no symlinks,
-#    file set == sha256 manifest, every file root-owned and not group/other writable.
+# 2. integrity self-check
+# BEGIN integrity (identical copy lives in reviewer-run; a test diffs them)
 integrity_fail() { echo "review-bot: integrity check failed: $1" >&2; exit 70; }
-integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (prod: /)
-  local dir=$1 uid=$2 top=$3 d f st
-  [ -d "$dir" ] && [ ! -L "$dir" ] || integrity_fail "install dir missing or symlink"
-  d=$dir
+# chain_ok <path> <uid> <top>: path and every parent up to <top> owned by uid, no symlinks, not group/other writable
+chain_ok() {
+  local d=$1 uid=$2 top=$3 st
   while :; do
-    [ ! -L "$d" ] || integrity_fail "symlink in path"
-    st=$(stat -f '%u %Lp' "$d") || integrity_fail "stat"
+    [ ! -L "$d" ] || integrity_fail "symlink in path: $d"
+    st=$(stat -f '%u %Lp' "$d") || integrity_fail "stat $d"
     [ "${st% *}" = "$uid" ] || integrity_fail "$d not owned by expected owner"
     [ $(( 8#${st#* } & 8#022 )) -eq 0 ] || integrity_fail "$d writable by group/other"
     [ "$d" = "$top" ] && break
     d=$(dirname "$d")
   done
+}
+# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok
+exe_ok() {
+  local p
+  p=$(readlink -f "$1" 2>/dev/null) || integrity_fail "cannot resolve $1"
+  [ -f "$p" ] && [ -x "$p" ] || integrity_fail "$1 is not an executable file"
+  chain_ok "$p" "$2" "$3"
+}
+integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (prod: /)
+  local dir=$1 uid=$2 top=$3 f st
+  [ -d "$dir" ] && [ ! -L "$dir" ] || integrity_fail "install dir missing or symlink"
+  chain_ok "$dir" "$uid" "$top"
   [ -f "$dir/MANIFEST.sha256" ] || integrity_fail "manifest missing"
   for f in "$dir"/* "$dir"/.[!.]*; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     [ -f "$f" ] && [ ! -L "$f" ] || integrity_fail "unexpected non-file $f"
-    st=$(stat -f '%u %Lp' "$f")
-    [ "${st% *}" = "$uid" ] || integrity_fail "$f not owned by expected owner"
-    [ $(( 8#${st#* } & 8#022 )) -eq 0 ] || integrity_fail "$f writable by group/other"
+    chain_ok "$f" "$uid" "$dir"
     [ "$f" = "$dir/MANIFEST.sha256" ] || grep -q -- "  $(basename "$f")\$" "$dir/MANIFEST.sha256" || integrity_fail "unlisted file $(basename "$f")"
   done
   ( cd "$dir" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null 2>&1 ) || integrity_fail "sha256 mismatch"
 }
+# END integrity
 integrity_check "$INSTALL_DIR" 0 /
 
 # 3. only now load trusted code

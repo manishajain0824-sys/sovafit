@@ -22,11 +22,11 @@ validate_args() { # exactly one arg: a positive integer without leading zero
   [ "${#1}" -le 7 ] || { echo "usage: PR number too long" >&2; exit 64; }
 }
 
-# Drop every inherited variable except a minimal allowlist; fix PATH. Call first thing.
+# Drop every inherited variable (HOME, TMPDIR, PWD, LANG included: the entry sets HOME itself); only TEST_* survive for the test entry.
 scrub_env() {
   local v
   for v in $(compgen -e); do
-    case "$v" in HOME|USER|LOGNAME|TMPDIR|PWD|SHLVL|_|LANG|TEST_*) ;; *) unset "$v" 2>/dev/null || true;; esac
+    case "$v" in TEST_*) ;; *) unset "$v" 2>/dev/null || true;; esac
   done
   export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
 }
@@ -76,23 +76,28 @@ take_slot() { local i=1; while [ "$i" -le "$MAX_CONCURRENT" ]; do try_lock "$STA
 # ---------- GitHub API (token only via curl config on stdin; never argv) ----------
 b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 mint_token() {
-  local now hdr pay sig jwt resp
+  local now hdr pay sig jwt resp body
   now=$(date +%s)
   hdr=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
   pay=$(printf '{"iat":%s,"exp":%s,"iss":"%s"}' "$((now-30))" "$((now+300))" "$APP_ID" | b64url)
   sig=$(printf '%s.%s' "$hdr" "$pay" | openssl dgst -sha256 -sign "$KEY_FILE" -binary | b64url) || die 17 "signing failed"
   jwt="$hdr.$pay.$sig"
-  resp=$(printf 'header = "Authorization: Bearer %s"\n' "$jwt" | curl -sS -K - --max-time 30 -X POST \
-    -H 'Accept: application/vnd.github+json' "$API_URL/app/installations/$INSTALL_ID/access_tokens") || die 17 "token request failed"
+  # least privilege: this repository only; comments (issues:write), read code, read PR
+  body=$(jq -nc --arg r "${REPO#*/}" '{repositories:[$r],permissions:{issues:"write",contents:"read",pull_requests:"read"}}')
+  resp=$(printf 'header = "Authorization: Bearer %s"\n' "$jwt" | curl -q -sS -K - --max-time 30 -X POST \
+    -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' --data-binary "$body" \
+    "$API_URL/app/installations/$INSTALL_ID/access_tokens") || die 17 "token request failed"
   TOKEN=$(printf '%s' "$resp" | jq -r '.token // empty')
   [ -n "$TOKEN" ] || die 17 "no token returned"
   unset jwt sig resp
 }
-api() { # $1 METHOD $2 path [$3 accept] [$4 body-file] [$5 out-file] -> body on stdout or in out-file
-  local m=$1 p=$2 acc=${3:-application/vnd.github+json} body=${4:-} out=${5:-} args
-  args=(-sS -K - --max-time 60 --connect-timeout 10 --max-filesize 104857600 -X "$m" -H "Accept: $acc" -w '%{http_code}')
+api() { # $1 METHOD $2 path [$3 accept] [$4 body-file] [$5 out-file] [$6 follow-redirects=1] -> body on stdout or in out-file
+  local m=$1 p=$2 acc=${3:-application/vnd.github+json} body=${4:-} out=${5:-} follow=${6:-} args
+  args=(-q -sS -K - --max-time 60 --connect-timeout 10 --max-filesize 104857600 -X "$m" -H "Accept: $acc" -w '%{http_code}')
   [ -n "$body" ] && args+=(-H 'Content-Type: application/json' --data-binary "@$body")
-  local tmp; tmp=$(mktemp "${TMPDIR:-/tmp}/rb.XXXXXX")
+  # redirects only for the tarball (GitHub 302s to a storage host); curl drops the Authorization header on a host change
+  [ -z "$follow" ] || args+=(-L --max-redirs 3 --proto-redir "${REDIR_PROTO:-=https}")
+  local tmp; tmp=$(mktemp "$TMPDIR/rb.XXXXXX")
   local code
   code=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl "${args[@]}" -o "$tmp" "$API_URL$p") || { rm -f "$tmp"; return 1; }
   case "$code" in 2??) ;; *) rm -f "$tmp"; API_CODE=$code; return 1;; esac
@@ -106,14 +111,23 @@ read_pr() { # sets PR_JSON ; validates; sets HEAD
   [ "$(printf '%s' "$PR_JSON" | jq -r '.base.repo.full_name')" = "$REPO" ] || die 15 "wrong repository"
   [ "$(printf '%s' "$PR_JSON" | jq -r '.head.repo.full_name // empty')" = "$REPO" ] || die 15 "head is not in this repository (fork?)"
   HEAD=$(printf '%s' "$PR_JSON" | jq -r '.head.sha')
+  BASE_SHA=$(printf '%s' "$PR_JSON" | jq -r '.base.sha')
   printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || die 17 "bad head sha"
+  printf '%s' "$BASE_SHA" | grep -Eq '^[0-9a-f]{40}$' || die 17 "bad base sha"
 }
 
 # Remote replay check: only comments by the bot (numeric id AND type Bot) count; look-alike names are ignored.
 remote_record_exists() { # $1 sha ; fails closed on API errors
-  local c; c=$(api GET "/repos/$REPO/issues/$PR/comments?per_page=100") || die 17 "cannot read PR comments"
-  printf '%s' "$c" | jq -e --arg id "$BOT_ID" --arg sha "$1" \
-    'any(.[]; (.user.id|tostring)==$id and .user.type=="Bot" and ((.body|split("\n")[0]|startswith("Review-Record: sha=" + $sha + " "))))' >/dev/null
+  local page=1 c n
+  while [ "$page" -le 50 ]; do   # paginate: a record on a later page must still be seen
+    c=$(api GET "/repos/$REPO/issues/$PR/comments?per_page=100&page=$page") || die 17 "cannot read PR comments"
+    printf '%s' "$c" | jq -e --arg id "$BOT_ID" --arg sha "$1" \
+      'any(.[]; (.user.id|tostring)==$id and .user.type=="Bot" and ((.body|split("\n")[0]|startswith("Review-Record: sha=" + $sha + " "))))' >/dev/null && return 0
+    n=$(printf '%s' "$c" | jq 'length') || die 17 "bad comments page"
+    [ "$n" -ge 100 ] || return 1
+    page=$((page+1))
+  done
+  die 17 "too many comment pages (fail closed)"
 }
 
 # ---------- workdir for the reviewer: read-only copy of head + diff, no .claude/CLAUDE.md/hooks/.git ----------
@@ -121,7 +135,7 @@ build_workdir() { # $1 sha ; sets WORKDIR
   mkdir -p "$WORK_ROOT" 2>/dev/null || true
   WORKDIR=$(mktemp -d "$WORK_ROOT/pr$PR.XXXXXX") || die 17 "cannot create workdir"
   mkdir "$WORKDIR/src"
-  api GET "/repos/$REPO/tarball/$1" application/vnd.github+json "" "$WORKDIR/src.tgz" || die 17 "tarball fetch failed"
+  api GET "/repos/$REPO/tarball/$1" application/vnd.github+json "" "$WORKDIR/src.tgz" 1 || die 17 "tarball fetch failed"
   # bsdtar refuses absolute paths and '..'; --no-same-owner/-permissions: never trust archive metadata
   tar -xzf "$WORKDIR/src.tgz" -C "$WORKDIR/src" --strip-components=1 --no-same-owner --no-same-permissions 2>/dev/null || die 17 "tarball extract failed"
   rm -f "$WORKDIR/src.tgz"
@@ -129,25 +143,54 @@ build_workdir() { # $1 sha ; sets WORKDIR
   find "$WORKDIR/src" \( -type l -o -name .claude -o -name .git -o -name .husky -o -name .github -o -name CLAUDE.md -o -name CLAUDE.local.md \
     -o -name .gitattributes -o -name .gitmodules -o -name .mcp.json -o -name .worktreeinclude -o -name .envrc \) -prune -exec rm -rf {} + 2>/dev/null || true
   find "$WORKDIR/src" -type f -exec chmod 444 {} + ; find "$WORKDIR/src" -type d -exec chmod 555 {} +
-  api GET "/repos/$REPO/pulls/$PR" application/vnd.github.diff "" "$WORKDIR/pr.diff" || die 17 "diff fetch failed"
+  # the diff of EXACTLY the reviewed sha (pulls/N would follow a moving head); also used for the scope check
+  api GET "/repos/$REPO/compare/$BASE_SHA...$1" application/vnd.github.diff "" "$WORKDIR/pr.diff" || die 17 "diff fetch failed"
   [ "$(wc -c <"$WORKDIR/pr.diff")" -le 5242880 ] || die 17 "diff too large"
   printf '%s' "$PR_JSON" | jq '{number, title, body, author: .user.login, changed_files}' >"$WORKDIR/pr-meta.json"
   # trusted instructions come from main, never from the PR
   api GET "/repos/$REPO/contents/.claude/agents/reviewer.md?ref=main" application/vnd.github.raw "" "$WORKDIR/main-reviewer.md" || die 17 "cannot read trusted instructions from main"
   chmod 444 "$WORKDIR/pr.diff" "$WORKDIR/pr-meta.json" "$WORKDIR/main-reviewer.md"; chmod 555 "$WORKDIR" "$WORKDIR/src"
 }
+revoke_token() { # best effort: the installation token dies with the run
+  [ -n "${TOKEN:-}" ] || return 0
+  api DELETE /installation/token >/dev/null 2>&1 || true; TOKEN=""
+}
 cleanup_workdir() { [ -n "${WORKDIR:-}" ] && [ -d "$WORKDIR" ] && { chmod -R u+w "$WORKDIR" 2>/dev/null; rm -rf "$WORKDIR"; }; return 0; }
 
-# Strict parser: exactly one line, exactly {"verdict":"approve|fix-first","scope":"full|scoped|security"}
-parse_verdict() { # $1 raw ; sets VERDICT SCOPE ; returns 1 if invalid
-  local raw=$1 line
-  line=$(printf '%s' "$raw" | sed -e 's/[[:space:]]*$//')   # trailing whitespace/newlines only
-  [ "$(printf '%s' "$line" | wc -l | tr -d ' ')" = "0" ] || return 1
-  [[ $line =~ ^\{\"verdict\":\"(approve|fix-first)\",\"scope\":\"(full|scoped|security)\"\}$ ]] || return 1
-  VERDICT=${BASH_REMATCH[1]}; SCOPE=${BASH_REMATCH[2]}
+# Strict parser. Line 1 must be exactly {"verdict":"approve|fix-first","scope":"full|scoped|security"}.
+# Optional: line 2 exactly ---FINDINGS--- then free text (untrusted; only used for fix-first, always sanitized). Anything else is rejected.
+parse_verdict() { # $1 raw ; sets VERDICT SCOPE FINDINGS_RAW ; returns 1 if invalid
+  local raw=$1 l1 l2 rest
+  raw=$(printf '%s' "$raw" | sed -e 's/[[:space:]]*$//')
+  l1=$(printf '%s\n' "$raw" | sed -n 1p); l2=$(printf '%s\n' "$raw" | sed -n 2p); rest=$(printf '%s\n' "$raw" | sed -n '3,$p')
+  [[ $l1 =~ ^\{\"verdict\":\"(approve|fix-first)\",\"scope\":\"(full|scoped|security)\"\}$ ]] || return 1
+  VERDICT=${BASH_REMATCH[1]}; SCOPE=${BASH_REMATCH[2]}; FINDINGS_RAW=""
+  if [ "$(printf '%s\n' "$raw" | wc -l | tr -d ' ')" -ge 2 ]; then
+    [ "$l2" = "---FINDINGS---" ] || return 1
+    [ "$VERDICT" = fix-first ] && FINDINGS_RAW=$rest
+  fi
+  return 0
+}
+# Findings are untrusted model output derived from untrusted PR text. Plain ASCII text only: no links, mentions, #refs, code fences,
+# markdown/HTML punctuation, record-looking lines, control or unicode-format characters. Capped. Printed indented (markdown code block).
+sanitize_findings() { # $1 raw -> stdout (may be empty)
+  printf '%s' "$1" | LC_ALL=C tr -cd '\n\040-\176' \
+    | LC_ALL=C sed -E -e '/[Rr][Ee][Vv][Ii][Ee][Ww]-?[Rr][Ee][Cc][Oo][Rr][Dd]/d' -e '/(sha|verdict|scope|reviewer)[[:space:]]*=/d' \
+        -e 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#[link removed]#g' -e 's#(www\.|[A-Za-z0-9-]+\.(com|org|net|io|dev|app|ai|sh|co|me|ly|gg|xyz))[^[:space:]]*#[link removed]#g' \
+        -e 's/[]@#`<>[()|*_~\\&]//g' -e 's/^[[:space:]]+//' -e '/^$/d' \
+    | head -c 1500 | sed -e 's/^/    /'
+}
+post_findings() { # best effort, separate comment; never part of the record
+  local txt body bf
+  txt=$(sanitize_findings "$FINDINGS_RAW"); [ -n "$txt" ] || return 0
+  body=$(printf 'Automated review findings (untrusted text), commit %s:\n\n%s\n' "${SHA:0:8}" "$txt")
+  bf=$(mktemp "$TMPDIR/rb.XXXXXX"); jq -n --arg b "$body" '{body:$b}' >"$bf"
+  api POST "/repos/$REPO/issues/$PR/comments" application/vnd.github+json "$bf" >/dev/null && log_event "findings-posted" || log_event "findings-post-failed"
+  rm -f "$bf"
 }
 needs_security_scope() { # diff must be at least scope=security when it touches these paths
-  grep -E '^diff --git a/' "$WORKDIR/pr.diff" | grep -Eq ' (a|b)/(supabase/|\.github/|\.claude/|CLAUDE\.md|SECURITY\.md|scripts/review-bot/)'
+  # git quotes non-ASCII/odd paths as "a/..." so accept a space or a quote before a/ or b/
+  grep -E '^diff --git ' "$WORKDIR/pr.diff" | grep -Eq '[ "](a|b)/(supabase/|\.github/|\.claude/|CLAUDE\.md|SECURITY\.md|scripts/review-bot/)'
 }
 
 run_with_timeout() { # $1 secs $2 outfile ; rest: command. exit 124 on timeout
@@ -162,7 +205,11 @@ run_with_timeout() { # $1 secs $2 outfile ; rest: command. exit 124 on timeout
 
 review_main() { # $1 = PR number (already validated)
   PR=$1; SHA=-; TOKEN=""; WORKDIR=""
-  trap 'cleanup_workdir; release_all' EXIT
+  trap 'cleanup_workdir; release_all; revoke_token' EXIT
+  [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ] || die 17 "HOME not set by the entry"
+  # tools read config from HOME: refuse to run if the signer account has any (jq: ~/.jq ; curl: ~/.curlrc, ~/.netrc)
+  local f; for f in .jq .curlrc .netrc _curlrc; do [ ! -e "$HOME/$f" ] || die 70 "unexpected $HOME/$f"; done
+  export TMPDIR="$HOME/tmp"; mkdir -p -m 700 "$TMPDIR" || die 17 "cannot create tmp"
   [ -r "$KEY_FILE" ] || die 17 "signing key unreadable"
   init_state
   take_slot || die 75 "busy (global concurrency cap)"
@@ -193,20 +240,22 @@ review_main() { # $1 = PR number (already validated)
   fi
 
   wait_lock "$lk" || die 75 "busy (sha lock)"
+  local base0=$BASE_SHA
   read_pr   # re-read right before posting
-  [ "$HEAD" = "$SHA" ] || die 12 "head moved during review (stale), refusing to post"
+  [ "$HEAD" = "$SHA" ] && [ "$BASE_SHA" = "$base0" ] || die 12 "head moved during review (stale), refusing to post"
   read_state "$sd/posted"; [ -z "$RS" ] || die 10 "a record was already posted for this sha (replay refused)"
   read_state "$sd/verdict"; local prev=$RS
   if [ -n "$prev" ] && [ "$prev" != "$VERDICT" ]; then die 11 "verdict on this sha cannot be changed ($prev -> $VERDICT)"; fi
   if remote_record_exists "$SHA"; then die 10 "bot record for this sha already on the PR (replay refused)"; fi
   write_atomic "$sd/verdict" "$VERDICT"
   local line="Review-Record: sha=$SHA reviewer=$REVIEWER_MODEL_ID scope=$SCOPE verdict=$VERDICT" bf
-  bf=$(mktemp "${TMPDIR:-/tmp}/rb.XXXXXX")
+  bf=$(mktemp "$TMPDIR/rb.XXXXXX")
   jq -n --arg b "$line" '{body:$b}' >"$bf"
   if api POST "/repos/$REPO/issues/$PR/comments" application/vnd.github+json "$bf" >/dev/null; then
     rm -f "$bf"; write_atomic "$sd/posted" "$VERDICT"; log_event "posted" "verdict=$VERDICT scope=$SCOPE"
   else
     rm -f "$bf"; die 17 "post failed (http ${API_CODE:-?})"
   fi
+  [ "$VERDICT" != fix-first ] || post_findings
   echo "posted: $line"
 }
