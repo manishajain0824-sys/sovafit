@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // Runs scripts/validate-claude-config.sh against a copy of this repo's .claude/ folder.
@@ -11,14 +11,21 @@ const repoClaude = join(__dirname, '..', '.claude');
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'claude-config-'));
-  cpSync(repoClaude, join(root, '.claude'), { recursive: true });
+  cpSync(repoClaude, join(root, '.claude'), {
+    recursive: true,
+    filter: (src) => !/^(worktrees|node_modules)([\\/]|$)|settings\.local\.json$/.test(relative(repoClaude, src)),
+  });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const run = () => spawnSync('bash', [script, root], { encoding: 'utf8' });
 const settingsPath = () => join(root, '.claude', 'settings.json');
-const edit = (fn: (s: any) => void) => {
-  const s = JSON.parse(readFileSync(settingsPath(), 'utf8'));
+interface Settings {
+  permissions: { allow: string[]; deny: string[]; defaultMode?: string };
+  env: Record<string, string>;
+}
+const edit = (fn: (s: Settings) => void) => {
+  const s = JSON.parse(readFileSync(settingsPath(), 'utf8')) as Settings;
   fn(s);
   writeFileSync(settingsPath(), JSON.stringify(s));
 };
@@ -47,6 +54,13 @@ describe('validate-claude-config.sh', () => {
   it('fails when deploy is auto-allowed', () => {
     edit((s) => s.permissions.allow.push('Bash(gh workflow run deploy-production*)'));
     expect(run().status).not.toBe(0);
+  });
+
+  it('fails on a blanket allow or bypass mode', () => {
+    edit((s) => s.permissions.allow.push('Bash(gh *)'));
+    expect(run().status).not.toBe(0);
+    edit((s) => (s.permissions.defaultMode = 'bypassPermissions'));
+    expect(run().stdout).toContain('defaultMode');
   });
 
   it('fails when the compact window is above 250000', () => {

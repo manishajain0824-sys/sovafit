@@ -2,6 +2,9 @@ import { defineConfig, devices, type ReporterDescription } from '@playwright/tes
 import { quarantinePattern } from './e2e/quarantine';
 
 const isCI = Boolean(process.env.CI);
+// CI writes a blob report per shard (the e2e-report job merges them); the quarantine run also writes JSON for its summary.
+const ciReporters: ReporterDescription[] = [['list'], ['blob']];
+if (process.env.E2E_QUARANTINE === 'only') ciReporters.push(['json']);
 // Web app port. 3000 locally; the self-hosted CI runner sets E2E_WEB_PORT so it never clashes with a developer's server.
 const port = process.env.E2E_WEB_PORT ?? '3000';
 const baseURL = `http://localhost:${port}`;
@@ -20,10 +23,7 @@ export default defineConfig({
   ...(process.env.E2E_QUARANTINE === 'skip' && { grepInvert: quarantinePattern }),
   ...(process.env.E2E_QUARANTINE === 'only' && { grep: quarantinePattern }),
   retries: isCI ? 1 : 0,
-  // CI writes a blob report per shard; the e2e-report job merges them into one HTML report.
-  reporter: isCI
-    ? ([['list'], ['blob'], ...(process.env.E2E_QUARANTINE === 'only' ? [['json']] : [])] as ReporterDescription[])
-    : 'list',
+  reporter: isCI ? ciReporters : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).
