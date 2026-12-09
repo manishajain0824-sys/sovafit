@@ -94,8 +94,9 @@ mint_token() {
   pay=$(printf '{"iat":%s,"exp":%s,"iss":"%s"}' "$((now-30))" "$((now+300))" "$APP_ID" | b64url)
   sig=$(printf '%s.%s' "$hdr" "$pay" | openssl dgst -sha256 -sign "$KEY_FILE" -binary | b64url) || die 17 "signing failed"
   jwt="$hdr.$pay.$sig"
-  # least privilege: this repository only; comments (issues:write), read code, read PR
-  body=$(jq -nc --arg r "${REPO#*/}" '{repositories:[$r],permissions:{issues:"write",contents:"read",pull_requests:"read"}}')
+  # least privilege: this repository only; read code. Posting a PR timeline comment needs pull_requests:write (GitHub answers 403
+  # to issues:write + pull_requests:read, github/rest-api-description#6994); issues stays read; contents stays read.
+  body=$(jq -nc --arg r "${REPO#*/}" '{repositories:[$r],permissions:{issues:"read",contents:"read",pull_requests:"write"}}')
   resp=$(printf 'header = "Authorization: Bearer %s"\n' "$jwt" | curl -q -sS -K - --max-time 30 -X POST \
     -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/json' --data-binary "$body" \
     "$API_URL/app/installations/$INSTALL_ID/access_tokens") || die 17 "token request failed"

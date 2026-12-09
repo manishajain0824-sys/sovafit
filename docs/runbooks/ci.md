@@ -9,8 +9,16 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 |---|---|---|
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
-| Docs-only change (`docs/**`, `*.md`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
+| Docs-only change (`docs/**`, `*.md`, `.claude/**`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
+| Mobile-only PR (`apps/mobile/**`) | check + fingerprint | no (on `main` a mobile merge still runs db and e2e) |
+| Draft PR | nothing | nothing; marking it ready for review starts the run |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
+
+`scripts/ci/classify-changes.sh` decides all of this from the changed files and fails closed (unknown path, workflow,
+config, lockfile, packages, supabase, scripts = everything runs). Pushes to `main` use `--main`: only docs and
+`.claude` skip; web/admin/mobile merges run db and e2e as before. Deploy staging (`plan` job, `plan-staging.sh`) skips
+only when nothing deployable changed since the newest commit that passed staging; a skipped commit gets no
+`deploy/staging` status, so pass its sha with `allow_unstaged` to promote it. Tests: `scripts/ci/test-*.sh` (run in `check`).
 
 Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,
 reusable). The visual regression job compares screenshots with committed baselines: docs/runbooks/visual-tests.md.
