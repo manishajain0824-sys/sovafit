@@ -407,7 +407,8 @@ test.describe('logged workout page', () => {
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
     await page.getByRole('button', { name: 'Post comment' }).click();
-    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today');
+    // Posting is a plain insert, but the page refresh queues behind the shared client's parallel award recompute, so it needs the long timeout too.
+    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today', { timeout: 30_000 });
     await page.screenshot({ path: process.env.SHOT_LOG ?? 'test-results/log-page.png', fullPage: true });
   });
 
@@ -530,7 +531,7 @@ test.describe('logged workout page', () => {
     await page.getByRole('button', { name: 'Save corrections' }).click();
     // Saving waits for the award-workout recompute (see the planned-against-actual test).
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('table', { name: 'Barbell Squat' }).getByRole('row').nth(1)).toContainText('60 kg × 6');
     const rows = await admin.from('log_sets').select('actual_reps, position').eq('log_id', id).order('position');
     expect(rows.data?.map((r) => r.actual_reps)).toEqual([6, 8, 8]);
