@@ -44,6 +44,8 @@ ok "only new owner remains" "$(cut -f2 "$T/ops/claims.tsv")" new
 ok "gc removes stale only" "$("$C" gc)" "removed 1 stale claim(s)"
 "$C" renew docs/a.md --owner new --ttl 2h >/dev/null; ok "renew ok" "$?" 0
 "$C" claim x --owner o --ttl 5x --no-gh >/dev/null 2>&1; ok "bad ttl rejected" "$?" 2
+"$C" claim x --owner o --ttl abch --no-gh >/dev/null 2>&1; ok "non-numeric ttl exits 2" "$?" 2
+"$C" claim x --owner o --ttl h --no-gh >/dev/null 2>&1; ok "empty ttl number exits 2" "$?" 2
 
 # 5. open-PR overlap via read-only gh
 reset; echo '[{"number":42,"files":[{"path":"apps/web/app/p.tsx"}]}]' > "$FAKE_PRS"
@@ -61,6 +63,20 @@ grep -q 'do thing — a' "$T/ops/TASKS.md"; ok "TASKS.md line added" "$?" 0
 "$C" release a/b.ts --owner z --force >/dev/null 2>&1; ok "--force releases" "$?" 0
 "$C" claim a/b.ts --owner a --no-gh >/dev/null; "$C" release --all --owner a >/dev/null; ok "release --all" "$(grep -c . "$T/ops/claims.tsv")" 0
 ok "TASKS.md line removed" "$(grep -c 'claim:a' "$T/ops/TASKS.md")" 0
+# partial release: the owner still has a claim, so its mirror line must stay
+reset; "$C" claim p/one.ts --owner a --no-gh --task "t1" >/dev/null; "$C" claim p/two.ts --owner a --no-gh --task "t2" >/dev/null
+"$C" release p/one.ts --owner a >/dev/null; ok "partial release keeps other claim" "$(cut -f1 "$T/ops/claims.tsv")" p/two.ts
+ok "partial release keeps mirror line" "$(grep -c 'claim:a' "$T/ops/TASKS.md")" 2
+"$C" release p/two.ts --owner a >/dev/null; ok "last release drops mirror" "$(grep -c 'claim:a' "$T/ops/TASKS.md")" 0
+# regex metacharacters in path/owner are matched literally
+reset; "$C" claim 'a+b.ts' --owner 'o.w' --no-gh >/dev/null; "$C" claim 'aab.ts' --owner 'oXw' --no-gh >/dev/null
+"$C" claim 'a+b.ts' --owner 'o.w' --no-gh >/dev/null; ok "re-claim replaces own row only" "$(grep -c . "$T/ops/claims.tsv")" 2
+"$C" release 'a+b.ts' --owner 'o.w' >/dev/null; ok "release is literal match" "$(cut -f1 "$T/ops/claims.tsv")" aab.ts
+# no temp files left behind
+ok "no temp files left" "$(ls -a "$T/ops" | grep -c '^\.claim\.')" 0
+# missing jq warns on stderr
+reset; echo '[{"number":1,"files":[{"path":"q.ts"}]}]' > "$FAKE_PRS"; mkdir -p "$T/nojq"; for b in bash env date mktemp awk grep sed cut tr mv rm mkdir cat sleep dirname head touch stat; do p=$(command -v $b) && ln -sf "$p" "$T/nojq/$b"; done; ln -sf "$T/bin/gh" "$T/nojq/gh"
+err=$(PATH="$T/nojq" "$C" claim q.ts --owner a 2>&1 >/dev/null); grep -q "jq missing" <<<"$err"; ok "missing jq warns" "$?" 0
 "$C" claim ../etc --owner a --no-gh >/dev/null 2>&1; ok "path traversal rejected" "$?" 2
 "$C" claim /abs --owner a --no-gh >/dev/null 2>&1; ok "absolute path rejected" "$?" 2
 "$T/ops/bin/lock.sh" acquire '../x' >/dev/null 2>&1; ok "lock name validated" "$?" 2

@@ -17,7 +17,7 @@ Helper: `~/sovafit-ops/bin/claim.sh` (source and tests: `scripts/sessions/`; cop
 ~/sovafit-ops/bin/claim.sh release --all --owner NAME   # when your PR is open
 ```
 - A path is a file or directory; a directory covers everything under it. Default TTL 4h; renew if you run longer.
-- A claim is also mirrored as a line in `~/sovafit-ops/TASKS.md` and removed on release.
+- A claim is also mirrored as a line in `~/sovafit-ops/TASKS.md` and removed on release. TASKS.md edits take the same lock as `status-update.sh` (`~/sovafit-ops/.status.lock`, via macOS `lockf`); where `lockf` is missing they run unlocked.
 - `claim` also lists open PRs touching the same files (read-only `gh pr list`). Exit codes: 0 ok, 1 live claim by another session, 3 open-PR overlap, 2 usage.
 - Claims are atomic: if 5 sessions claim the same file, one wins.
 

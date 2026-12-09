@@ -9,7 +9,9 @@ cmd="${1:-}"; n="${2:-}"; note="${3:-$$}"
 case "$n" in *[!A-Za-z0-9._-]*|.|..|.*) echo "invalid lock name: $n" >&2; exit 2;; esac
 L="$D/$n.lock"
 age() { # seconds since owner file mtime
-  local m; m=$(stat -f %m "$L/owner" 2>/dev/null || stat -c %Y "$L/owner" 2>/dev/null || echo 0); echo $(( $(date +%s) - m )); }
+  local m; m=$(stat -c %Y "$L/owner" 2>/dev/null || true)  # GNU first: GNU `stat -f` means filesystem status and prints garbage
+  case "$m" in ""|*[!0-9]*) m=$(stat -f %m "$L/owner" 2>/dev/null || true);; esac  # BSD/macOS
+  case "$m" in ""|*[!0-9]*) m=0;; esac; echo $(( $(date +%s) - m )); }
 case "$cmd" in
   acquire) if mkdir "$L" 2>/dev/null; then echo "$note @ $(date -u +%FT%TZ)" > "$L/owner"; echo "acquired $n"
            else s=""; [ "$(age)" -gt 14400 ] && s=" (STALE >4h: verify, then release manually)"
