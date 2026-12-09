@@ -5,8 +5,8 @@ Owner rules, short. Nothing here relaxes a safety rule, deny rule, Review-Record
 ## Startup context (chars, as loaded each session)
 | Item | Before | After |
 |---|---|---|
-| CLAUDE.md | 7,718 | see PR |
-| builder.md + reviewer.md | 5,615 | see PR |
+| CLAUDE.md | 7,718 | 7,287 |
+| builder.md + reviewer.md | 5,615 | 5996 |
 | STATUS.md injected by SessionStart | ≤4,096 (3.4 KB now) | same, but no longer re-injected after `/compact` |
 Tool schemas (~17k tokens floor) and MCP servers dominate startup; see `~/sovafit-ops/context-optimization-report.md`.
 
