@@ -44,7 +44,6 @@
       "mcp__claude-code-remote__send_message"
     ],
     "deny": [
-      "NotebookEdit",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(git push origin main *)",

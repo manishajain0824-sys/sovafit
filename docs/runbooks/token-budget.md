@@ -35,4 +35,18 @@ This PR: about 0 per-session startup tokens; the STATUS skip on `/compact` saves
 - Batch PRs into one release.
 
 ## Open (needs owner)
-Disabling MCP servers (artifacts, Docs, visualize, claude-code-remote ≈ up to 20k tokens) and the rare-tool deny list (Workflow/Cron/Monitor etc.) wait for the Phase 4 orchestration decision. Only `NotebookEdit` is denied now.
+Disabling MCP servers (artifacts, Docs, visualize, claude-code-remote ≈ up to 20k tokens) and the rare-tool deny list (Workflow/Cron/Monitor etc.) wait for the Phase 4 orchestration decision. Nothing is denied now (owner deferred).
+
+## The 12 rare built-ins (candidate deny list, NOT applied; owner deferred)
+Together measured -2.1k to -3.9k tokens (about 0.2-0.3k each; per-tool split not measured). Deferred tools only cost their name until loaded, so the saving is the eager schemas.
+| Tool | Used for | Lost if denied | Relied on by us / Remote Control |
+|---|---|---|---|
+| Workflow | multi-agent scripts | overnight/orchestration (Phase 4 undecided) | Not by agents/hooks. RC: untested |
+| CronCreate, CronDelete, CronList | in-session scheduled prompts | `/loop` and `/schedule`-style repeat checks | `loop` skill uses them. RC: untested |
+| Monitor | wait on background process | event-driven watching (replaces polling) | Wanted by the no-polling rule: keep |
+| EnterWorktree, ExitWorktree | switch session into a worktree | Claude moving itself into a worktree | CLAUDE.md says work in worktrees; Desktop creates them itself. Medium risk |
+| EnterPlanMode, ExitPlanMode | plan mode | `opusplan` / plan-then-approve flow | Relied on: DO NOT deny |
+| NotebookEdit | Jupyter edit | nothing (repo has no notebooks) | None. Safe |
+| PushNotification | phone/desktop alerts | "done" pings to the owner | RC: some (alerts) |
+| RemoteTrigger | cloud scheduled triggers | cloud trigger management | Cloud-session flow. RC: untested |
+Safe now: NotebookEdit. Do not deny: ExitPlanMode, EnterPlanMode, Monitor. The rest wait for Phase 4 and a Remote Control test.
