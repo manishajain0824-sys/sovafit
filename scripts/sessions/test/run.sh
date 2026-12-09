@@ -83,4 +83,21 @@ err=$(PATH="$T/nojq" "$C" claim q.ts --owner a 2>&1 >/dev/null); grep -q "jq mis
 "$T/ops/bin/lock.sh" acquire migrations me >/dev/null; "$T/ops/bin/lock.sh" acquire migrations you >/dev/null 2>&1; ok "lock held -> exit 1" "$?" 1
 "$T/ops/bin/lock.sh" release migrations >/dev/null
 
+# temp files are removed by the EXIT trap when a command fails midway (TASKS.md is a dir -> mirror mv fails)
+reset; "$C" claim t/x.ts --owner a --no-gh >/dev/null; mkdir -p "$T/fm"; printf '#!/bin/sh\nfor a; do last=$a; done\ncase "$last" in *TASKS.md) exit 1;; esac\nexec /bin/mv "$@"\n' > "$T/fm/mv"; chmod +x "$T/fm/mv"
+PATH="$T/fm:$PATH" "$C" release t/x.ts --owner a >/dev/null 2>&1; ok "failing release exits non-zero" "$([ $? != 0 ] && echo y)" y
+ok "failure leaves no temp file" "$(ls -a "$T/ops" | grep -c '^\.claim\.')" 0
+# --branch with tab/newline is sanitised (one row, 5 fields)
+reset; "$C" claim t/y.ts --owner a --no-gh --branch "$(printf 'x\ty\nz')" >/dev/null; ok "branch sanitised" "$(awk -F'\t' '{print NF}' "$T/ops/claims.tsv")" 5
+# backslash in owner is matched literally
+reset; "$C" claim t/z.ts --owner 'a\nb' --no-gh >/dev/null; "$C" claim t/z.ts --owner 'a\nb' --no-gh >/dev/null; ok "backslash owner single row" "$(grep -c . "$T/ops/claims.tsv")" 1
+# ops lock unavailable: claim still succeeds (rc 0), warns, mirror skipped
+if [ -x /usr/bin/lockf ]; then reset; /usr/bin/lockf -t 5 "$T/ops/.status.lock" sleep 4 & sleep 0.5
+  err=$(SOVAFIT_LOCK_TIMEOUT=1 "$C" claim t/l.ts --owner a --no-gh 2>&1 >/dev/null); ok "lock timeout -> rc 0" "$?" 0
+  grep -q "could not get ops lock" <<<"$err"; ok "lock timeout warns" "$?" 0
+  ok "claim recorded despite lock timeout" "$(grep -c . "$T/ops/claims.tsv")" 1; wait; fi
+# lock.sh age: GNU `stat -c` first, garbage from `stat -f` ignored
+mkdir -p "$T/fs"; printf '#!/bin/sh\n[ "$1" = "-c" ] && { echo 1000; exit 0; }\necho "File: garbage"; exit 0\n' > "$T/fs/stat"; chmod +x "$T/fs/stat"
+"$T/ops/bin/lock.sh" acquire stl me >/dev/null; ok "stale lock via stat -c" "$(PATH="$T/fs:$PATH" "$T/ops/bin/lock.sh" status stl | grep -c STALE)" 1; "$T/ops/bin/lock.sh" release stl >/dev/null
+
 echo "sessions tests: $pass passed, $failn failed"; [ $failn = 0 ]

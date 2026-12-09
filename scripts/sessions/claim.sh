@@ -22,11 +22,12 @@ held=0; tmpfiles=""
 cleanup() { [ -z "$tmpfiles" ] || rm -f $tmpfiles; [ $held = 0 ] || "$LOCK" release claims >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 # temp files live in $OPS (same filesystem as the targets) so mv is an atomic rename; removed on exit
-mktmp() { local f; f=$(mktemp "$OPS/.claim.XXXXXX"); tmpfiles="$tmpfiles $f"; echo "$f"; }
+# sets global MK (not echoed: a $(...) subshell would lose the tmpfiles update and the trap would clean nothing)
+MK=""; mktmp() { MK=$(mktemp "$OPS/.claim.XXXXXX"); tmpfiles="$tmpfiles $MK"; }
 lock() { local i=0; until "$LOCK" acquire claims "claim.sh $$" >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 100 ] && die "claims lock busy (if stuck: lock.sh release claims)"; sleep 0.1; done; held=1; }
 # Run a command holding the same lock as status-update.sh (lockf on $OPS/.status.lock); plain run where lockf is absent.
-with_ops_lock() { if [ -x /usr/bin/lockf ]; then ( exec 9>"$OPS/.status.lock"; /usr/bin/lockf -s -t 30 9 || { echo "could not get ops lock" >&2; exit 1; }; "$@" ); else "$@"; fi; }
-drop_mirror() { local t; t=$(mktmp); grep -vF "[claim:$1]" "$TASKS" > "$t" || true; mv "$t" "$TASKS"; }
+with_ops_lock() { if [ -x /usr/bin/lockf ]; then ( exec 9>"$OPS/.status.lock"; /usr/bin/lockf -s -t "${SOVAFIT_LOCK_TIMEOUT:-30}" 9 || { echo "warn: could not get ops lock, TASKS.md mirror not updated (claims.tsv is correct)" >&2; exit 0; }; "$@" ); else "$@"; fi; }
+drop_mirror() { grep -vF "[claim:$1]" "$TASKS" > "$2" || true; mv "$2" "$TASKS"; }
 fmt() { date -r "$1" '+%F %H:%M' 2>/dev/null || date -d "@$1" '+%F %H:%M'; }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
@@ -36,7 +37,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --task) task="${2:?}"; shift 2;; --allow-pr-overlap) allowpr=1; shift;; --no-gh) nogh=1; shift;;
   --force) force=1; shift;; --all) all=1; shift;; -*) die "unknown flag $1";; *) paths+=("$(norm "$1")"); shift;; esac; done
 clean() { printf '%s' "$1" | tr '\t\n' '  '; }
-need_owner() { [ -n "$owner" ] || die "--owner required"; owner=$(clean "$owner"); task=$(clean "$task"); }
+need_owner() { [ -n "$owner" ] || die "--owner required"; owner=$(clean "$owner"); task=$(clean "$task"); branch=$(clean "$branch"); }
 
 # stdout: "PR#<n> <path-it-touches>" lines for open PRs touching any of $@ (read-only gh)
 pr_overlaps() {
@@ -49,7 +50,7 @@ pr_overlaps() {
 
 case "$cmd" in
   claim) [ ${#paths[@]} -gt 0 ] || die "no paths"; need_owner; secs=$(ttl_s "$ttl")
-    lock; t=$(now); tmp=$(mktmp); stale=""; conflicts=""
+    lock; t=$(now); mktmp; tmp=$MK; stale=""; conflicts=""
     while IFS=$'\t' read -r p o exp b k; do [ -n "$p" ] || continue
       hit=0; for w in "${paths[@]}"; do overlap "$w" "$p" && hit=1; done
       if [ $hit = 1 ] && [ "$o" != "$owner" ]; then
@@ -61,24 +62,24 @@ case "$cmd" in
     if [ $nogh = 0 ] && [ $allowpr = 0 ]; then ov=$(pr_overlaps "${paths[@]}" || true)
       if [ -n "$ov" ]; then rm -f "$tmp"; printf 'PR OVERLAP, nothing claimed (coordinate with the PR owner, or --allow-pr-overlap):\n%s\n' "$(echo "$ov" | sed 's/^/  /')"; exit 3; fi; fi
     exp=$(( t + secs ))
-    for w in "${paths[@]}"; do t2=$(mktmp); awk -F'\t' -v w="$w" -v o="$owner" '!($1==w && $2==o)' "$tmp" > "$t2"; mv "$t2" "$tmp"
+    for w in "${paths[@]}"; do mktmp; t2=$MK; W="$w" O="$owner" awk -F'\t' '!($1==ENVIRON["W"] && $2==ENVIRON["O"])' "$tmp" > "$t2"; mv "$t2" "$tmp"
       printf '%s\t%s\t%s\t%s\t%s\n' "$w" "$owner" "$exp" "$branch" "$task" >> "$tmp"; done
     mv "$tmp" "$DB"; [ -z "$stale" ] || printf '%s' "$stale"
     with_ops_lock sh -c 'printf -- "- [ ] %s — %s — %s — %s [claim:%s]\n" "$1" "$2" "$3" "$4" "$2" >> "$5"' _ "$task" "$owner" "$branch" "${paths[*]}" "$TASKS"
     echo "claimed ${paths[*]} for $owner until $(fmt "$exp")";;
-  renew) [ ${#paths[@]} -gt 0 ] || die "no paths"; need_owner; secs=$(ttl_s "$ttl"); lock; exp=$(( $(now) + secs )); tmp=$(mktmp); n=0
+  renew) [ ${#paths[@]} -gt 0 ] || die "no paths"; need_owner; secs=$(ttl_s "$ttl"); lock; exp=$(( $(now) + secs )); mktmp; tmp=$MK; n=0
     while IFS=$'\t' read -r p o e b k; do [ -n "$p" ] || continue
       for w in "${paths[@]}"; do [ "$w" = "$p" ] && [ "$o" = "$owner" ] && { e=$exp; n=$((n+1)); }; done
       printf '%s\t%s\t%s\t%s\t%s\n' "$p" "$o" "$e" "$b" "$k" >> "$tmp"; done < "$DB"
     mv "$tmp" "$DB"; [ $n -gt 0 ] || { echo "nothing to renew for $owner"; exit 1; }; echo "renewed $n claim(s) until $(fmt "$exp")";;
-  release) need_owner; [ $all = 1 ] || [ ${#paths[@]} -gt 0 ] || die "paths or --all"; lock; tmp=$(mktmp); n=0
+  release) need_owner; [ $all = 1 ] || [ ${#paths[@]} -gt 0 ] || die "paths or --all"; lock; mktmp; tmp=$MK; n=0
     while IFS=$'\t' read -r p o e b k; do [ -n "$p" ] || continue; drop=0
       if [ $all = 1 ]; then [ "$o" = "$owner" ] && drop=1; else for w in "${paths[@]}"; do [ "$w" = "$p" ] && { [ "$o" = "$owner" ] || [ $force = 1 ]; } && drop=1; done; fi
       if [ $drop = 1 ]; then n=$((n+1)); else printf '%s\t%s\t%s\t%s\t%s\n' "$p" "$o" "$e" "$b" "$k" >> "$tmp"; fi; done < "$DB"
     mv "$tmp" "$DB"
-    if ! awk -F'\t' -v o="$owner" '$2==o{f=1} END{exit !f}' "$DB" && [ -f "$TASKS" ]; then with_ops_lock drop_mirror "$owner"; fi
+    if ! O="$owner" awk -F'\t' '$2==ENVIRON["O"]{f=1} END{exit !f}' "$DB" && [ -f "$TASKS" ]; then { mktmp; with_ops_lock drop_mirror "$owner" "$MK"; }; fi
     [ $n -gt 0 ] || { echo "nothing released (not yours? use --force)"; exit 1; }; echo "released $n claim(s)";;
-  gc) lock; t=$(now); tmp=$(mktmp); n=0
+  gc) lock; t=$(now); mktmp; tmp=$MK; n=0
     while IFS=$'\t' read -r p o e b k; do [ -n "$p" ] || continue
       if [ "$e" -le "$t" ]; then n=$((n+1)); else printf '%s\t%s\t%s\t%s\t%s\n' "$p" "$o" "$e" "$b" "$k" >> "$tmp"; fi; done < "$DB"
     mv "$tmp" "$DB"; echo "removed $n stale claim(s)";;
