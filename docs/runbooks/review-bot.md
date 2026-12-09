@@ -42,7 +42,7 @@ EOF
 ```
 
 ### 2. GitHub App (web UI; no key yet)
-Create the App `sovafit-reviewer`: permissions Pull requests **read**, Issues **write** (comments), Contents **read**, Metadata **read**; **no webhook**, no events; installed on this repo only
+Create the App `sovafit-reviewer`: permissions Pull requests **write** (needed to post the PR comment: GitHub answers 403 to Issues write + Pull requests read, rest-api-description#6994), Issues **read**, Contents **read**, Metadata **read**; **no webhook**, no events; installed on this repo only
 (this matches the token the bot asks for). Note the App id and installation id. Do **not** generate or download a private key yet (step 10). Then read the bot's numeric user id:
 ```
 gh api '/users/sovafit-reviewer%5Bbot%5D' --jq .id
@@ -127,16 +127,17 @@ EOF
 ```
 (After a Claude update on the Mac, the bot keeps running the old copy until this block is re-run with the new Caskroom path.)
 
-### 6. Log `claude` in as `sovareview` (needs steps 4 and 5)
-`sovareview` cannot read your current directory, so the command changes into its own neutral directory first (the `cd` is inside the `sudo`ed shell). Run it, log in with the owner's subscription (confirm the plan terms), and exit:
-```
-sudo -u sovareview -H sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/local/libexec/sovafit-claude/claude'
-```
-If the login cannot be completed or saved (for example `claude` reports no usable keychain for a user without a GUI login session), **stop**: do not weaken any permission, do not log in as yourself or copy credentials, and report the exact message to the coordinator.
-Then confirm the login works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
+### 6. Give `sovareview` a subscription token (needs steps 4 and 5)
+An interactive `claude` login does not survive the bot's headless `sudo` + `env -i` call (it answers "Not logged in": the login lives in a keychain that only a GUI session unlocks). Use the official long-lived token instead (`claude setup-token`, subscription billing, inference only; the bot runs it as `CLAUDE_CODE_OAUTH_TOKEN` inside `env -i`, so no API key and no pay-per-token billing). The token lives only in `/Users/sovareview/.sovafit-review/oauth-token` (dir 700, file 600, owned by `sovareview`); `reviewer-run` refuses to start if it is missing, loose, a symlink or malformed. Never paste it in chat, a PR or a shell history.
+1. In the `sovareview` desktop session, open Terminal and run `/usr/local/libexec/sovafit-claude/claude setup-token`; sign in with the owner's subscription and copy the token it prints.
+2. Still as `sovareview`, save it without echoing it: `umask 077; mkdir -p ~/.sovafit-review; chmod 700 ~/.sovafit-review; read -rs T; printf '%s\n' "$T" > ~/.sovafit-review/oauth-token; unset T; chmod 600 ~/.sovafit-review/oauth-token` (paste at the silent prompt, Enter). Clear the clipboard.
+3. Lifetime and revocation: Anthropic documents the token as valid for one year, with no refresh; calendar a rotation (repeat 1-2, overwrite the file) before it ends. Revocation is **not documented**: to cut it off now, delete the file (the bot then refuses to start) and remove the old keychain login there (`claude` then `/logout`); check the owner's Claude account settings for a way to end the token's access and treat it as unverified until you have seen it. Plans: Pro, Max, Ultra, Team and Enterprise are listed with no per-tier difference, so a downgrade from Ultra to Max needs no change (if the reviewer later answers 401/"invalid", re-run 1-2).
+4. No paid fallback: the bot never has an API key (`env -i`; a test proves `ANTHROPIC_*` from the caller never reaches claude) and never uses `--bare`. A bad or expired token fails closed with an error; it does not switch to pay-per-token billing.
+If `setup-token` is unavailable for the plan, **stop**: do not weaken any permission, do not log in as yourself or copy credentials, and report the exact message to the coordinator.
+Then confirm the token works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
 ```
 bash -euo pipefail <<'EOF'
-out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec </dev/null /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
+out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec </dev/null /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /bin/bash -c "CLAUDE_CODE_OAUTH_TOKEN=\$(<\$HOME/.sovafit-review/oauth-token); export CLAUDE_CODE_OAUTH_TOKEN; exec /usr/local/libexec/sovafit-claude/claude -p \"reply with the single word ok\" --model haiku --setting-sources \"\" --no-session-persistence --tools \"\""') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
 case "$out" in *[Oo]k*) ;; *) echo "STOP: reviewer login did not answer: $out"; exit 1;; esac
 extra=$(sudo ls -A /Users/sovareview/.claude 2>/dev/null | grep -E '^(settings(\.local)?\.json|CLAUDE\.md|hooks|\.mcp\.json|commands|agents)$' || true)
 [ -z "$extra" ] || { echo "STOP: unexpected reviewer config: $extra"; exit 1; }
@@ -335,7 +336,7 @@ EOF
 ```
 
 ### 12. Stage 1 (after the smoke test passed)
-The gate PR "bot OR writers" (security review, merged normally); then the bot runs live on 3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
+The gate PR "bot OR writers" (security review, merged normally; done in PR "Stage 1 gate": `review-record.yml` also counts a record whose comment author has user id 367076882 AND type Bot, mapped to `@bot`; bot-only is the Stage 2 flip); then the bot runs live on 3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
 ### 13. Stage 2 (bot-only gate)
 Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
 ### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
@@ -354,7 +355,7 @@ cwd (run `REVIEW_BOT_REAL_CLAUDE=1 pnpm test:review-bot` on the Mac).
 | Domain | macOS user | Holds | Can do |
 |---|---|---|---|
 | signer | `sovasign` | App private key, state, audit log | mint 1 h tokens, read PRs, fetch the head, post the Review-Record. Never runs reviewer text or PR code |
-| reviewer-runner | `sovareview` | Claude login only. **No key, no token** | read a read-only copy of the PR and answer one JSON line |
+| reviewer-runner | `sovareview` | Claude setup-token file only; **no GitHub key or token** | read a read-only copy of the PR and answer one JSON line |
 
 Flow for `review-pr <n>` (run as `sovasign`): validate digits, scrub env, integrity self-check, take global slot + per-PR
 lock, mint token, read PR (open, base `main`, head in this repo), per-sha checks (replay, max 3), fetch the exact head
@@ -382,6 +383,7 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
 ## Updating the wrapper
 Change in a PR, review (security scope), merge, repeat checklist steps 1 and 7 from the new `main` (they re-verify against GitHub and main). Any edit on the Mac
 without `sudo` fails the integrity check (exit 70) by design.
+Permission change (Pull requests read -> write, Issues write -> read; owner only): GitHub App settings -> Permissions -> set both, save; then Install App -> accept the new permissions on the installation (until accepted, the bot's token request answers 422). Then reinstall (steps 1 and 7; `lib.sh` is hashed). Posting a PR comment with Issues write + Pull requests read is a 403 (github/rest-api-description#6994); Contents stays read.
 
 ## Recovery
 - Re-running step 7 says "staging dir not empty": empty it, then re-run the whole block from its top:
@@ -411,9 +413,9 @@ without `sudo` fails the integrity check (exit 70) by design.
 5. No wrapper reinstall is needed (the key path is fixed; the key is not in the manifest).
 
 ## Not verified in Stage 0 (needs the owner's Mac and a real login)
-- The reviewer's real login: with `env -i HOME=...` the real `claude -p` answered "Not logged in" (run under the owner's
-  account with the scrubbed env). `sovareview` needs its own interactive `claude` login (checklist step 6); confirm that login
-  survives `env -i PATH HOME LANG` as run by `reviewer-run`. Not tested (no second user, by design).
+- The reviewer's real auth: an interactive login answers "Not logged in" under `env -i` + headless `sudo`. Step 6 now uses `claude setup-token`
+  + `CLAUDE_CODE_OAUTH_TOKEN` (verified 2.1.332: under `env -i` with a dummy token claude reports a 401, i.e. the variable is honored). A real
+  token, and subscription billing, are confirmed only by the step 6 check on the owner's Mac.
 - `sudo` argument matching, `chflags sappnd`, root-owned integrity checks and the sudoers `Defaults` lines only run for real after install.
 - Across the real `sudo` boundary the signer cannot signal the runner's user, so the 14-minute kill is done by `reviewer-run`
   itself (its own process group); the signer's 15-minute limit only frees the signer. Confirm after install with a throwaway sleep.
