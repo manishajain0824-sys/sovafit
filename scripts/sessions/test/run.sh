@@ -22,12 +22,15 @@ ok "race: one db row" "$(grep -c . "$T/ops/claims.tsv")" 1
 ok "race: lock released" "$("$T/ops/bin/lock.sh" status claims)" free
 
 # 2. race on disjoint files: all 5 succeed, none lost
+for round in $(seq 1 40); do   # DIAGNOSTIC: repeat to catch the CI-only flake in one run
 reset; for i in 1 2 3 4 5; do ( "$C" claim "apps/web/f$i.ts" --owner "s$i" --no-gh >"$T/d$i.out" 2>&1; echo $? > "$T/d$i.rc" ) & done; wait
 ok "disjoint: 5 rows kept" "$(grep -c . "$T/ops/claims.tsv")" 5
 if [ "$(grep -c . "$T/ops/claims.tsv")" != 5 ]; then   # say which claim failed and why
   for i in 1 2 3 4 5; do echo "  claim s$i f$i.ts: exit $(cat "$T/d$i.rc" 2>/dev/null || echo '?') row=$(grep -c "f$i.ts" "$T/ops/claims.tsv") out: $(tr '\n' ' ' < "$T/d$i.out")"; done
   echo "  claims.tsv:"; sed 's/^/    /' "$T/ops/claims.tsv"; echo "  ops dir:"; ls -la "$T/ops" "$T/ops/locks" 2>&1 | sed 's/^/    /'
+  echo "  (round $round)"; break
 fi
+done
 
 # 3. dir vs file overlap, same owner allowed, sibling prefix not an overlap
 reset; "$C" claim apps/web --owner a --no-gh >/dev/null
