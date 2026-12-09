@@ -1,10 +1,11 @@
 name: CI
 
-# Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
-# 8 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
-# public, so Actions minutes are free. Deploy staging waits for this workflow on main.
+# Policy (docs/runbooks/ci.md): `check` always runs. The db job and the e2e suite (8 web shards, admin e2e, visual) run
+# unless the changed files are all docs, Claude Code config or the mobile app (scripts/ci/classify-changes.sh decides,
+# failing closed). Draft PRs run nothing until marked ready. Deploy staging waits for this workflow on main.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -34,81 +35,41 @@ env:
   CI_SITE_URL: http://localhost:3300
 
 jobs:
-  # Decides which jobs this run needs. Anything shared (lockfile, root config, workflows) counts for every job.
+  # Decides which jobs this run needs, from the changed files (scripts/ci/classify-changes.sh, tested by
+  # scripts/ci/test-classify-changes.sh). Fails closed: a manual run, a new branch, a git error or any path the script
+  # does not know runs everything. Shared files (lockfile, root config, workflows, packages, scripts, supabase) always do.
   changes:
+    # A draft PR runs nothing; marking it ready for review starts the run (see `on:` above).
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    # dorny/paths-filter reads the PR's changed files through the API.
     permissions:
       contents: read
-      pull-requests: read
     outputs:
-      db: ${{ github.event_name != 'pull_request' && steps.code.outputs.code != 'false' || steps.filter.outputs.db == 'true' }}
-      # The full e2e suite (web shards + admin).
-      full: >-
-        ${{ (github.event_name == 'workflow_dispatch')
-        || (github.event_name == 'push' && steps.code.outputs.code != 'false')
-        || (github.event_name == 'pull_request' && steps.prcode.outputs.code != 'false') }}
+      db: ${{ steps.classify.outputs.db }}
+      # The full e2e suite (web shards + admin + visual).
+      full: ${{ steps.classify.outputs.full }}
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name == 'pull_request'
-        with:
-          filters: |
-            shared: &shared
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
-              - '.nvmrc'
-              - 'tsconfig*.json'
-              - '.github/workflows/**'
-            db:
-              - *shared
-              - 'supabase/**'
-              - 'packages/shared/**'
-              - 'scripts/**'
-      # PRs: run the full e2e suite unless the PR changes nothing but docs and the mobile app. The web e2e suite never
-      # loads apps/mobile, and mobile typecheck/tests run in `check`. Pushes to main still run everything (Deploy
-      # staging trusts it). Saves ~80 job-minutes per mobile-only PR for the private-repo Actions budget (7 Dec 2026).
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: prcode
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-              - '!apps/mobile/**'
-              # Claude Code configuration (agents, hooks, settings) is read by no app, test or deploy. `check` still
-              # runs, and validates it (scripts/validate-claude-config.sh).
-              - '!.claude/**'
-              - '!.worktreeinclude'
-      # On main: skip the heavy jobs only when the push changed nothing but docs. Any doubt (a new branch, a filter
-      # error) runs everything, because Deploy staging trusts this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: code
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
-        continue-on-error: true
-        with:
-          base: ${{ github.event.before }}
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-              - '!.claude/**'
-              - '!.worktreeinclude'
+      - name: Classify the changed files
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A PR run checks out the merge of the PR into main: its first parent is main, so this is the PR's own diff.
+          files=""
+          case "$EVENT" in
+            pull_request) files="$(git diff --name-only --no-renames HEAD^1 HEAD)" || files="" ;;
+            push) if [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then files="$(git diff --name-only --no-renames "$BEFORE" HEAD)" || files=""; fi ;;
+          esac
+          # Empty (manual run, new branch, git error) makes the script run everything.
+          printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh | tee -a "$GITHUB_OUTPUT"
 
   check:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,6 +97,8 @@ jobs:
         run: bash scripts/check-migrations.sh
       - name: Claude Code configuration is valid and keeps its safeguards
         run: bash scripts/validate-claude-config.sh
+      - name: Change classifier (decides which CI jobs run) keeps failing closed
+        run: bash scripts/ci/test-classify-changes.sh
       - run: pnpm install --frozen-lockfile
       # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
       # config counts as changing everything. Pushes to main check everything.
@@ -153,7 +116,7 @@ jobs:
   # change native code (a new build will ship) carries the `native` label, which skips the check. The label is read
   # live from the API, so adding it and re-running the job is enough.
   mobile-fingerprint:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
