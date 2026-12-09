@@ -27,7 +27,7 @@ reset; for i in 1 2 3 4 5; do ( "$C" claim "apps/web/f$i.ts" --owner "s$i" --no-
 ok "disjoint: 5 rows kept" "$(grep -c . "$T/ops/claims.tsv")" 5
 if [ "$(grep -c . "$T/ops/claims.tsv")" != 5 ]; then   # say which claim failed and why
   for i in 1 2 3 4 5; do echo "  claim s$i f$i.ts: exit $(cat "$T/d$i.rc" 2>/dev/null || echo '?') row=$(grep -c "f$i.ts" "$T/ops/claims.tsv") out: $(tr '\n' ' ' < "$T/d$i.out")"; done
-  echo "  claims.tsv:"; sed 's/^/    /' "$T/ops/claims.tsv"; echo "  ops dir:"; ls -la "$T/ops" "$T/ops/locks" 2>&1 | sed 's/^/    /'
+  echo "  lock.log:"; sed 's/^/    /' "$T/ops/lock.log" 2>&1; for i in 1 2 3 4 5; do echo "  s$i pid?"; done >/dev/null; echo "  claims.tsv:"; sed 's/^/    /' "$T/ops/claims.tsv"; echo "  ops dir:"; ls -la "$T/ops" "$T/ops/locks" 2>&1 | sed 's/^/    /'
   echo "  (round $round)"; break
 fi
 done
