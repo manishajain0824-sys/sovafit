@@ -10,13 +10,13 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
 | Docs-only change (`docs/**`, `*.md`, `.claude/**`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
-| Isolated dev-tooling PR (`scripts/review-bot/**`, `scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.*`, plus docs) | check only (runs the tooling's own tests) | no: same skip as docs; `e2e / e2e` still reports success |
+| Isolated dev-tooling PR (`scripts/review-bot/**`, `scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.sh` and its `.unit.test.ts`, plus docs) | check only (on a PR `check` runs turbo `--affected` plus `test:review-bot`, `test:batch`, `test:sessions`) | no: same skip as docs; `e2e / e2e` still reports success |
 | Mobile-only PR (`apps/mobile/**`) | check + fingerprint | no (on `main` a mobile merge still runs db and e2e) |
 | Draft PR | nothing | nothing; marking it ready for review starts the run |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
 
 `scripts/ci/classify-changes.sh` decides all of this from the changed files and fails closed (unknown path, workflow,
-config, lockfile, packages, supabase, `scripts/ci/**` and any other scripts = everything runs; the tooling allowlist above is the only scripts exception, and a symlink or file-mode change anywhere runs everything). The PR diff is the PR's own diff against main (the merge's first parent), so an update-from-main doesn't pull main's changes in; nothing is cached across SHAs; renames count with both paths. Review-Record scope rules (`RISKY_RE`) are unchanged: tooling PRs under risky paths still need `scope=security`. Pushes to `main` use `--main`: only docs and
+config, lockfile, packages, supabase, `scripts/ci/**` and any other scripts = everything runs; the tooling allowlist above is the only scripts exception, and a symlink, submodule or file-mode change anywhere, on PRs and pushes to `main`, or a failing `git diff`, runs everything). The PR diff is the PR's own diff against main (the merge's first parent), so an update-from-main doesn't pull main's changes in; nothing is cached across SHAs; renames count with both paths. Review-Record scope rules (`RISKY_RE`) are unchanged: tooling PRs under risky paths still need `scope=security`. Pushes to `main` use `--main`: only docs and
 `.claude` skip; web/admin/mobile merges run db and e2e as before. Deploy staging (`plan` job, `plan-staging.sh`) skips
 only when nothing deployable changed since the newest commit that passed staging; a skipped commit gets no
 `deploy/staging` status, so pass its sha with `allow_unstaged` to promote it. Tests: `scripts/ci/test-*.sh` (run in `check`).

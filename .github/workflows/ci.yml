@@ -59,15 +59,18 @@ jobs:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
         run: |
+          set -eo pipefail
           # A PR run checks out the merge of the PR into main: its first parent is main, so this is the PR's own diff.
-          files=""
+          files=""; base=""
           case "$EVENT" in
-            pull_request) files="$(git diff --name-only --no-renames HEAD^1 HEAD)" || files="" ;;
-            push) if [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then files="$(git diff --name-only --no-renames "$BEFORE" HEAD)" || files=""; fi ;;
+            pull_request) base=HEAD^1 ;;
+            push) [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || base="$BEFORE" ;;
           esac
-          # Symlink, submodule or file-mode changes can't be judged by path: add a marker path the classifier rejects.
-          if [ "$EVENT" = pull_request ]; then
-            odd="$(git diff --raw --no-renames HEAD^1 HEAD | awk '{ a=substr($1,2); b=$2; if (a ~ /^1[26]0000$/ || b ~ /^1[26]0000$/ || (a != "000000" && b != "000000" && a != b)) print "x" }')" || odd="x"
+          if [ -n "$base" ]; then
+            files="$(git diff --name-only --no-renames "$base" HEAD)" || files=""
+            # Symlink, submodule or file-mode changes can't be judged by path: add a marker path the classifier rejects.
+            # A failing git diff --raw (pipefail) counts as one too.
+            if odd="$(git diff --raw --no-renames "$base" HEAD | awk '{ a=substr($1,2); b=$2; if (a ~ /^1[26]0000$/ || b ~ /^1[26]0000$/ || (a != "000000" && b != "000000" && a != b)) print "x" }')"; then :; else odd=x; fi
             [ -z "$odd" ] || files="$(printf '%s\n:non-regular-change' "$files")"
           fi
           # Empty (manual run, new branch, git error) makes the script run everything.
@@ -114,6 +117,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then
             pnpm exec turbo typecheck lint test --affected
+            # The root bash suites (not part of turbo) test the dev tooling that tooling-only PRs change.
+            pnpm test:review-bot && pnpm test:batch && pnpm test:sessions
           else
             pnpm check
           fi
