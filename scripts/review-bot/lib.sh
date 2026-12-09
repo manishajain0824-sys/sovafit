@@ -210,7 +210,7 @@ post_findings() { # best effort, separate comment; never part of the record
 }
 # RISKY_GATE_RE must stay byte-identical to RISKY_RE in scripts/review-record-eval.sh (a test enforces it). The extras below are
 # additionally treated as security scope: tooling, scripts and the review machinery itself.
-RISKY_GATE_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security)|auth|billing'
+RISKY_GATE_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security|scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|auth|billing|(^|/)middleware\.ts$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$'
 RISKY_EXTRA_RE='^(scripts/|supabase/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|review-record|review-bot'
 needs_security_scope() { # diff must be at least scope=security when any touched path (either side of a rename) matches
   # git quotes odd paths as "a/..." and may print " b/" inside names: test both sides, and the whole header line for the unanchored words

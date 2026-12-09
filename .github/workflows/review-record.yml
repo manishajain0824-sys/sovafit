@@ -147,13 +147,15 @@ jobs:
             esac
           }
 
-          # "<sha> <scope> <verdict> <reviewer>" per writer's record, in comment order.
+          # "<sha> <scope> <verdict> <reviewer> <bot|human>" per writer's record, in comment order.
           file=$RUNNER_TEMP/records
           : > "$file"
           if [ -n "$records" ]; then
             while read -r login _ sha reviewer scope verdict; do
               can_write "$login" || continue
-              echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=}" >> "$file"
+              src=human
+              [ "$login" = "@bot" ] && src=bot
+              echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=} $src" >> "$file"
             done <<<"$records"
           fi
 

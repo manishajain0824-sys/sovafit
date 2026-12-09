@@ -366,7 +366,7 @@ denied), run in their own process group with a 14-minute limit enforced by the r
 (stale: refuse), then the signer builds `Review-Record: sha=<40hex> reviewer=<id> scope=<s> verdict=<v>` itself and posts.
 Reviewer text is never pasted anywhere. Diffs touching `supabase/`, `.github/`, `.claude/`, `CLAUDE.md`, `SECURITY.md`,
 `scripts/`, and anything matching the merge gate's risky list (`supabase/migrations/`, `.github/`, `supabase/functions/`,
-`apps/web/src/app/security`, any path containing `auth` or `billing`, `review-record`) can only be approved with `scope=security`.
+`apps/web/src/app/security`, any `middleware.ts`, package lockfiles, any path containing `auth` or `billing`, `review-record`) can only be approved with `scope=security`.
 The gate's regex is copied into `lib.sh` as `RISKY_GATE_RE`; a test fails if it drifts from `scripts/review-record-eval.sh`.
 A run whose result reports any permission denial, or no tool use at all (nothing was read), is refused (exit 14): the bot never approves unread code.
 
