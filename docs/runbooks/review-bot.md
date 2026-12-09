@@ -391,25 +391,28 @@ The script also refuses to run (exit 70) if its own path, the install dir, the p
 **Install** (after steps 1 to 11; step 7 installs `autotrigger.sh` and `autotrigger-lib.sh` into the manifest, so re-run step 7 from the new `main` first):
 ```
 bash -euo pipefail <<'EOF'
+PATH=/usr/bin:/bin:/usr/sbin:/sbin   # every tool below is the system one; /usr/bin/sudo is called by its absolute path too
+EXPECT=PASTE_THE_SAME_40_HEX_FROM_STEP_1
 G=~/sovafit-install; D=/usr/local/libexec/sovafit-review; L=app.caltracker.review-autotrigger; P=/Library/LaunchDaemons/$L.plist
 [ -f "$D/autotrigger.sh" ] || { echo "STOP: run step 7 first"; exit 1; }
 (cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
-sudo install -d -o sovasign -g wheel -m 755 /private/var/sovafit-review/ctl
+/usr/bin/sudo /usr/bin/install -d -o sovasign -g wheel -m 755 /private/var/sovafit-review/ctl
 # the template is read ONLY from the verified commit (git show), never from the checkout's working files, which builder sessions can edit
 H=$(/usr/bin/git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the install checkout"; exit 1; }
-[ "$(/usr/bin/git -C ~/sovafit rev-parse origin/main)" = "$H" ] || { echo "STOP: install checkout is not origin/main (redo step 1)"; exit 1; }
-rm_plist() { sudo launchctl bootout "system/$L" 2>/dev/null || true; sudo rm -f "$P"; }
+[ "$H" = "$EXPECT" ] || { echo "STOP: install checkout HEAD is not the step-1 sha (the one read from GitHub)"; exit 1; }
+[ "$(/usr/bin/git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
+rm_plist() { /usr/bin/sudo /bin/launchctl bootout "system/$L" 2>/dev/null || true; /usr/bin/sudo /bin/rm -f "$P"; }
 /usr/bin/git -C "$G" show "$H:scripts/review-bot/launchd/$L.plist.template" \
-  | sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" | sudo tee "$P" >/dev/null
-sudo chown root:wheel "$P"; sudo chmod 644 "$P"
-if sudo grep -q '__' "$P"; then rm_plist; echo "STOP: placeholder left in plist"; exit 1; fi
-sudo plutil -lint "$P" || { rm_plist; echo "STOP: plist invalid, removed"; exit 1; }
+  | /usr/bin/sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" | /usr/bin/sudo /usr/bin/tee "$P" >/dev/null
+/usr/bin/sudo /usr/sbin/chown root:wheel "$P"; /usr/bin/sudo /bin/chmod 644 "$P"
+if /usr/bin/sudo /usr/bin/grep -q '__' "$P"; then rm_plist; echo "STOP: placeholder left in plist"; exit 1; fi
+/usr/bin/sudo /usr/bin/plutil -lint "$P" || { rm_plist; echo "STOP: plist invalid, removed"; exit 1; }
 # the installed plist must be EXACTLY the expected content: UserName sovasign, one program argument, and no other keys
-want=$(jq -nSc --arg l "$L" --arg p "$D/autotrigger.sh" '{Label:$l,UserName:"sovasign",ProgramArguments:[$p],StartInterval:120,RunAtLoad:false,ProcessType:"Background",StandardOutPath:"/dev/null",StandardErrorPath:"/dev/null"}')
-got=$(sudo plutil -convert json -o - "$P" | jq -Sc .) || got=UNREADABLE
+want=$(/usr/bin/jq -nSc --arg l "$L" --arg p "$D/autotrigger.sh" '{Label:$l,UserName:"sovasign",ProgramArguments:[$p],StartInterval:120,RunAtLoad:false,ProcessType:"Background",StandardOutPath:"/dev/null",StandardErrorPath:"/dev/null"}')
+got=$(/usr/bin/sudo /usr/bin/plutil -convert json -o - "$P" | /usr/bin/jq -Sc .) || got=UNREADABLE
 [ "$got" = "$want" ] || { rm_plist; echo "STOP: plist content differs from the expected one, removed"; exit 1; }
-[ "$(sudo plutil -extract UserName raw -o - "$P")" = sovasign ] || { rm_plist; echo "STOP: UserName is not sovasign, removed"; exit 1; }
-chk() { got=$(sudo stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+[ "$(/usr/bin/sudo /usr/bin/plutil -extract UserName raw -o - "$P")" = sovasign ] || { rm_plist; echo "STOP: UserName is not sovasign, removed"; exit 1; }
+chk() { got=$(/usr/bin/sudo /usr/bin/stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$P" "-rw-r--r-- root:wheel"; chk /private/var/sovafit-review/ctl "drwxr-xr-x sovasign:wheel"; chk "$D/autotrigger.sh" "-rwxr-xr-x root:wheel"
 echo "OK-autotrigger-files (not started yet; run the probes, then the start command)"
 EOF
