@@ -1,0 +1,17 @@
+#!/bin/bash -p
+# TEST entry: same signer code as production, but configuration comes from TEST_* variables so tests can point at a mock
+# GitHub API, a throwaway key and a mock reviewer. NEVER installed (not in the manifest). Ignores non-TEST_ env.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+scrub_env
+validate_args "$@"
+REPO=${TEST_REPO:?}; APP_ID=${TEST_APP_ID:-1}; INSTALL_ID=${TEST_INSTALL_ID:-2}; BOT_ID=${TEST_BOT_ID:?}
+API_URL=${TEST_API_URL:?}; KEY_FILE=${TEST_KEY:?}; STATE_DIR=${TEST_STATE:?}; LOG_FILE=${TEST_LOG:?}
+WORK_ROOT=${TEST_WORK:?}; MAX_CONCURRENT=${TEST_MAX_CONCURRENT:-2}; REVIEW_TIMEOUT=${TEST_TIMEOUT:-60}
+REVIEWER_MODEL_ID="claude-test"
+run_runner() { "$HERE/reviewer-run-test" "$1"; }
+mkdir -p "$(dirname "$LOG_FILE")"
+review_main "$1"

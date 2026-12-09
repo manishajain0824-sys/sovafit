@@ -1,0 +1,14 @@
+#!/bin/bash -p
+# PRODUCTION reviewer entry (REVIEWER-RUNNER domain, user sovareview). No key, no token. One arg: a workdir under WORK_ROOT.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+for v in $(compgen -e); do case "$v" in HOME|USER|LOGNAME|TMPDIR|PWD|SHLVL|_|LANG) ;; *) unset "$v" 2>/dev/null || true;; esac; done
+export PATH LC_ALL=C
+DIR=/usr/local/libexec/sovafit-review; WORK_ROOT=/var/sovafit-review/work; CLAUDE_BIN=/usr/local/bin/claude
+[ "$#" -eq 1 ] || { echo "usage: reviewer-run <workdir>" >&2; exit 64; }
+case "$1" in "$WORK_ROOT"/pr[0-9]*.??????) ;; *) echo "bad workdir" >&2; exit 64;; esac
+case "${1#"$WORK_ROOT"/}" in */*|*..*) echo "bad workdir" >&2; exit 64;; esac
+[ -d "$1" ] && [ ! -L "$1" ] || { echo "bad workdir" >&2; exit 64; }
+# shellcheck source=/dev/null
+. "$DIR/reviewer-lib.sh"
+run_reviewer "$CLAUDE_BIN" "$1"
