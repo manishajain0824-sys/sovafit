@@ -81,7 +81,7 @@ reset; "$C" claim 'a+b.ts' --owner 'o.w' --no-gh >/dev/null; "$C" claim 'aab.ts'
 # no temp files left behind
 ok "no temp files left" "$(ls -a "$T/ops" | grep -c '^\.claim\.')" 0
 # missing jq warns on stderr
-reset; echo '[{"number":1,"files":[{"path":"q.ts"}]}]' > "$FAKE_PRS"; mkdir -p "$T/nojq"; for b in bash env date mktemp awk grep sed cut tr mv rm mkdir cat sleep dirname head touch stat; do p=$(command -v $b) && ln -sf "$p" "$T/nojq/$b"; done; ln -sf "$T/bin/gh" "$T/nojq/gh"
+reset; echo '[{"number":1,"files":[{"path":"q.ts"}]}]' > "$FAKE_PRS"; mkdir -p "$T/nojq"; for b in bash env date mktemp awk grep sed cut tr mv rm mkdir cat sleep dirname head touch stat ln; do p=$(command -v $b) && ln -sf "$p" "$T/nojq/$b"; done; ln -sf "$T/bin/gh" "$T/nojq/gh"
 err=$(PATH="$T/nojq" "$C" claim q.ts --owner a 2>&1 >/dev/null); grep -q "jq missing" <<<"$err"; ok "missing jq warns" "$?" 0
 "$C" claim ../etc --owner a --no-gh >/dev/null 2>&1; ok "path traversal rejected" "$?" 2
 "$C" claim /abs --owner a --no-gh >/dev/null 2>&1; ok "absolute path rejected" "$?" 2
