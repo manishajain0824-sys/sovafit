@@ -11,6 +11,7 @@ import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
 import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useAppleHealth } from '@/lib/apple-health-sync';
+import { HEALTH } from '@/lib/health-source';
 import { coachFirstName } from '@/lib/coach-tab';
 import { HELP_LEGAL_ROWS } from '@/lib/help-legal';
 import { NOTIFICATION_GROUPS, groupState, groupTitle, notificationsPaused } from '@/lib/notification-settings-logic';
@@ -131,7 +132,7 @@ export default function SettingsScreen() {
         <SettingsGroup title="Connections">
           <SettingsRow
             testID="settings-apple-health"
-            label="Apple Health"
+            label={HEALTH.name}
             value={health.state.enabled ? appleHealthStatus(health.state, new Date()) : 'Connect'}
             onPress={() => router.push('/apple-health')}
           />

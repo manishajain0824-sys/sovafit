@@ -20,6 +20,7 @@ import { Button, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
+import { HEALTH } from '@/lib/health-source';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
@@ -181,7 +182,7 @@ export function MetricsScreenV2() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Apple Health connected"
+              title={`${HEALTH.name} connected`}
               sub={health.state.sawData || health.state.lastSyncAt === null ? appleHealthStatus(health.state, new Date()) : 'No readings found yet'}
               onPress={() => router.push('/apple-health')}
             />
@@ -189,7 +190,7 @@ export function MetricsScreenV2() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Connect Apple Health"
+              title={`Connect ${HEALTH.name}`}
               sub="Auto-fill weight and more"
               onPress={() => setConnectOpen(true)}
             />

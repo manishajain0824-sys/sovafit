@@ -48,22 +48,36 @@ export default function PrivacyPage() {
           account in support view.
         </p>
       </LegalSection>
-      <LegalSection title="Apple Health">
+      <LegalSection title="Apple Health and Health Connect">
         <p>
-          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, lean body mass, VO2 max, waist
-          size, resting heart rate, heart rate variability, respiratory rate, steps and sleep. Nothing else, and only after you
+          If you turn it on in the app, Sovafit reads these from Apple Health (iPhone): weight, body fat, lean body mass, VO2
+          max, waist size, resting heart rate, heart rate variability, respiratory rate, steps and sleep. On Android it reads
+          the same from Health Connect, except waist size, which Health Connect doesn’t have. Nothing else, and only after you
           say yes.
         </p>
         <p>
-          Your coach sees these values next to the ones you log yourself. We never use Apple Health data for ads, never sell
-          it, and never write anything back to Apple Health. It is deleted with your account. You can turn it off any time in
-          the app, or on your iPhone in Settings › Health.
+          Your coach sees these values next to the ones you log yourself. We never use Apple Health or Health Connect data for
+          ads, never sell it, and never write anything back to Apple Health or Health Connect. It is deleted with your account.
+        </p>
+        <p>
+          You can turn it off any time in the app (Settings › Connections). On your iPhone you can also remove access in
+          Settings › Health › Data Access &amp; Devices › Sovafit. On Android, open Health Connect › App permissions › Sovafit
+          and turn off any reading, or remove all access.
+        </p>
+        <p>
+          Sovafit’s use of information received from Health Connect adheres to the{' '}
+          <a href="https://support.google.com/googleplay/android-developer/answer/12991134">Health Connect Permissions policy</a>,
+          including the Limited Use requirements. We use Health Connect data only to show it in your Metrics and to your coach,
+          we don’t transfer it to anyone except to run Sovafit (the services below), and no person reads it except your coach,
+          or Sovafit staff when you ask for help, for security, or when the law requires it. We never use it to decide credit,
+          lending, insurance or employment. Health readings are never sent to our usage statistics or crash reports.
         </p>
       </LegalSection>
       <LegalSection title="Services we use">
         <p>
-          Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (notifications) and PostHog (usage
-          statistics). They only process data to run Sovafit.
+          Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (iPhone notifications), Google
+          (Android notifications, through Firebase Cloud Messaging), Google Play (Android app downloads and updates) and
+          PostHog (usage statistics). They only process data to run Sovafit.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">

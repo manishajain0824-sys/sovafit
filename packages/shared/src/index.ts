@@ -1022,6 +1022,8 @@ export {
   isAppleHealthOnlyKey,
   METRIC_SOURCES,
   METRIC_SOURCE_LABELS,
+  DEVICE_METRIC_SOURCES,
+  isDeviceMetricSource,
   formatMetricDelta,
   formatMetricValue,
   isMetricInRange,
@@ -1064,6 +1066,7 @@ export type {
   MetricKind,
   MetricRef,
   MetricSource,
+  DeviceMetricSource,
   MetricTileKey,
   ParsedMetricInput,
 } from './metrics/catalogue';
