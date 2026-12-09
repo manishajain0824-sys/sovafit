@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claim files/areas so parallel Claude sessions don't collide. Built on lock.sh (atomic mkdir).
+# Claim files/areas so parallel Claude sessions don't collide. Built on lock.sh (atomic hard link).
 #   claim.sh claim <path>... --owner NAME [--ttl 4h] [--branch B] [--task TEXT] [--allow-pr-overlap] [--no-gh]
 #   claim.sh release (<path>...|--all) --owner NAME [--force]
 #   claim.sh renew <path>... --owner NAME [--ttl 4h]

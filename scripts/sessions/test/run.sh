@@ -27,6 +27,10 @@ dbl=0; for r in $(seq 1 60); do "$T/ops/bin/lock.sh" release rx >/dev/null; : > 
   [ "$(grep -c w "$T/rx.res")" -eq 1 ] || dbl=$((dbl+1)); done
 ok "lock: exactly one winner in 60 rounds" "$dbl" 0; "$T/ops/bin/lock.sh" release rx >/dev/null
 
+# 2c. legacy lock folder counts as HELD (ln would otherwise link inside it and succeed)
+mkdir -p "$T/ops/locks/old.lock"; "$T/ops/bin/lock.sh" acquire old me >/dev/null 2>&1; ok "legacy lock dir -> HELD" "$?" 1; rm -rf "$T/ops/locks/old.lock"
+ok "legacy dir: nothing linked inside" "$(ls -A "$T/ops/locks" | grep -c '^old')" 0
+
 # 2. race on disjoint files: all 5 succeed, none lost
 reset; for i in 1 2 3 4 5; do ( "$C" claim "apps/web/f$i.ts" --owner "s$i" --no-gh >/dev/null 2>&1 ) & done; wait
 ok "disjoint: 5 rows kept" "$(grep -c . "$T/ops/claims.tsv")" 5

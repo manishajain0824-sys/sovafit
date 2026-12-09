@@ -14,7 +14,7 @@ age() { # seconds since lock file mtime
   case "$m" in ""|*[!0-9]*) m=0;; esac; echo $(( $(date +%s) - m )); }
 case "$cmd" in
   acquire) t="$D/.$n.$$.$RANDOM.tmp"; echo "$note @ $(date -u +%FT%TZ)" > "$t"   # owner text is complete before the lock appears
-           if ln "$t" "$L" 2>/dev/null; then rm -f "$t"; echo "acquired $n"
+           if [ ! -d "$L" ] && ln "$t" "$L" 2>/dev/null; then rm -f "$t"; echo "acquired $n"
            else rm -f "$t"; s=""; [ "$(age)" -gt 14400 ] && s=" (STALE >4h: verify, then release manually)"
                 echo "HELD $n by: $(cat "$L" 2>/dev/null)$s"; exit 1; fi ;;
   release) rm -rf "$L"; echo "released $n" ;;
