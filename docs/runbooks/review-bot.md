@@ -156,8 +156,8 @@ G=~/sovafit-install; SRC=$G/scripts/review-bot; H=$(git -C "$G" rev-parse HEAD) 
 [ "$(git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
 git -C "$G" diff --quiet "$H" -- scripts/review-bot || { echo "STOP: checkout changed since step 1"; exit 1; }
 D=/usr/local/libexec/sovafit-review; S=/private/var/sovafit-review/stage; W=$(mktemp -d) || { echo "STOP: mktemp failed"; exit 1; }; trap 'rm -rf "$W"' EXIT
-sed -e "s/^APP_ID=\"CHANGE_ME\"/APP_ID=\"$APP_ID\"/" -e "s/^INSTALL_ID=\"CHANGE_ME\"/INSTALL_ID=\"$INSTALL_ID\"/" -e "s/^BOT_ID=\"CHANGE_ME\"/BOT_ID=\"$BOT_ID\"/" "$SRC/config.prod.sh" > "$W/config.prod.sh"
-! grep -q CHANGE_ME "$W/config.prod.sh" || { echo "STOP: a CHANGE_ME is left in config.prod.sh"; exit 1; }
+sed -e "s/^APP_ID=\"CHANGE_ME\".*/APP_ID=\"$APP_ID\"/" -e "s/^INSTALL_ID=\"CHANGE_ME\".*/INSTALL_ID=\"$INSTALL_ID\"/" -e "s/^BOT_ID=\"CHANGE_ME\".*/BOT_ID=\"$BOT_ID\"/" "$SRC/config.prod.sh" > "$W/config.prod.sh"
+! grep -qE '^(APP_ID|INSTALL_ID|BOT_ID)="CHANGE_ME"' "$W/config.prod.sh" || { echo "STOP: a CHANGE_ME is left in config.prod.sh"; exit 1; }
 cnt() { { diff "$1" "$2" || true; } | { grep -c "$3" || true; }; }   # diff exits 1 when files differ, grep -c exits 1 on 0 matches: both are expected here
 [ "$(cnt "$SRC/config.prod.sh" "$W/config.prod.sh" '^>')" = 3 ] || { echo "STOP: config.prod.sh must differ in exactly 3 lines"; exit 1; }
 [ -z "$(sudo ls -A "$S")" ] || { echo "STOP: staging dir not empty"; exit 1; }
@@ -165,13 +165,13 @@ sudo install -d -o root -g wheel -m 755 "$D"
 for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do sudo install -o root -g wheel -m 644 "$SRC/$f" "$S/$f"; done
 sudo install -o root -g wheel -m 644 "$W/config.prod.sh" "$S/config.prod.sh"
 for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do
-  want=$(git -C "$G" show "$H:scripts/review-bot/$f" | /usr/bin/shasum -a 256 | cut -d' ' -f1)
-  got=$(sudo /usr/bin/shasum -a 256 "$S/$f" | cut -d' ' -f1)
+  want=$(git -C "$G" show "$H:scripts/review-bot/$f" | /usr/bin/shasum -a 256 | cut -d' ' -f1) || { echo "STOP: cannot read $f from the commit"; exit 1; }
+  got=$(sudo /usr/bin/shasum -a 256 "$S/$f" | cut -d' ' -f1) || { echo "STOP: cannot hash staged $f"; exit 1; }
   [ "$want" = "$got" ] || { echo "STOP: staged $f differs from the commit"; exit 1; }
 done
 sudo cat "$S/config.prod.sh" | diff - "$W/config.prod.sh" || { echo "STOP: staged config.prod.sh differs from the edited copy"; exit 1; }
-git -C "$G" show "$EXPECT:scripts/review-bot/config.prod.sh" > "$W/config.orig"
-sudo cat "$S/config.prod.sh" > "$W/config.staged"
+git -C "$G" show "$EXPECT:scripts/review-bot/config.prod.sh" > "$W/config.orig" || { echo "STOP: cannot read config.prod.sh from $EXPECT"; exit 1; }
+sudo cat "$S/config.prod.sh" > "$W/config.staged" || { echo "STOP: cannot read the staged config.prod.sh"; exit 1; }
 chg=$( { diff "$W/config.orig" "$W/config.staged" || true; } | { grep '^>' || true; } | sed 's/^> //')
 [ "$(printf '%s\n' "$chg" | wc -l | tr -d ' ')" = 3 ] || { echo "STOP: staged config differs from main in other than 3 lines"; exit 1; }
 [ -z "$(printf '%s\n' "$chg" | { grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$' || true; })" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
@@ -179,11 +179,11 @@ chg=$( { diff "$W/config.orig" "$W/config.staged" || true; } | { grep '^>' || tr
 sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$D/"
 sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$D/"
 sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
-[ "$(sudo ls -A "$D" | paste -sd' ' -)" = "MANIFEST.sha256 config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
+[ "$(sudo ls -A "$D" | LC_ALL=C sort | paste -sd' ' -)" = "MANIFEST.sha256 config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
 (cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
 chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$D" "drwxr-xr-x root:wheel"; chk "$D/review-pr" "-rwxr-xr-x root:wheel"; chk "$D/reviewer-run" "-rwxr-xr-x root:wheel"
-chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
+chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/reviewer-lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
 sudo find "$S" -mindepth 1 -delete
 cp "$D/MANIFEST.sha256" ~/sovafit-ops/review-bot-manifest.txt
 echo "OK-wrapper-installed sha=$H"
@@ -381,7 +381,7 @@ without `sudo` fails the integrity check (exit 70) by design.
 - Re-running step 7 says "staging dir not empty": empty it, then re-run the whole block from its top:
   `sudo find /private/var/sovafit-review/stage -mindepth 1 -delete`
 - Integrity check fails (exit 70): do not "fix" in place. Re-run checklist steps 1 and 7 (they fail closed) from a clean checkout of `main`.
-- Stuck lock or slot: `ls /Users/sovasign/.sovafit/state/locks /state/slots`; dead-pid locks are taken over automatically. If a live pid
+- Stuck lock or slot: `sudo -u sovasign ls /Users/sovasign/.sovafit/state/locks /Users/sovasign/.sovafit/state/slots`; dead-pid locks are taken over automatically. If a live pid
   looks wrong, check `ps`, then `sudo -u sovasign rm -rf` that one directory.
 - A sha is stuck (3 reviews used or a record posted): intended. Push a new commit (new sha). The owner can merge with the
   admin bypass as in `docs/runbooks/review-records.md` / the Phase 2B plan section 4.
