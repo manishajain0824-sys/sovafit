@@ -34,6 +34,17 @@ Coaching platform: coaches build and assign workout programs, log in-person sess
 - `.worktreeinclude` copies `supabase/functions/.env` (local, no keys) into new worktrees. Never add files that can hold keys; run `pnpm --filter web env:local` / `pnpm --filter mobile env:local` in the worktree instead.
 - Personal overrides go in `.claude/settings.local.json` (git-ignored).
 
+## Sessions, context and models (owner, Phase 1, 8 Dec 2026)
+- Start Sovafit sessions in `~/sovafit` or a worktree, never in the home folder (project agents, hooks and permissions only load in the repo).
+- Main session: Sonnet by default (`model` in `.claude/settings.json`); switch to `/model opusplan` for complex planning. Auto-compact window 150k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
+- Start a fresh session per independent task, after every production release, and when `/context` is over ~120k with no task in flight.
+- Status lives in `~/sovafit-ops/STATUS.md`; change it only with `~/sovafit-ops/bin/status-update.sh` (locked, atomic).
+- Keep tool output small: no whole logs, diffs or files in the main session (use `ci-fail.sh`, `--jq`, line ranges; agents read the big files). Read a file once.
+- Agent models: implementer Sonnet, reviewer Opus, discovery Haiku, architecture/security/high-risk release approval Opus. Fable only after an escalation and the owner's yes. Prefer the dedicated agents to ad-hoc general-purpose ones.
+- Soft budgets (exceed them when the task justifies it, and say why in the report): briefs ≤1,500 characters (rules live in agent files and this file, not in briefs); builder ≈25 files read / 40 turns before stopping to report; checker ≈60 turns, screenshots to files.
+- Permission rules in `.claude/settings.json` (deploy/workflow/gh-api writes ask; admin merges, API merges, `gh repo edit`, ruleset/environment/secret changes denied) are a speed bump, not a security boundary: they match command text, so other spellings or shell variables can slip past. The real controls are the GitHub ruleset, required checks and review-record; never try to work around a denied or asked command.
+- Reviewers are not limited to changed files: read the callers, dependencies and security boundaries (RLS, auth, security-definer functions, API routes) the change can affect.
+
 ## Cloud sessions (Claude Code on the web)
 Cloud sessions can't see the owner's Mac (no ops notes, no Keychain, no simulator). These rules stand in for them.
 - **Do:** code changes for app, web and shared code, unit tests, `pnpm check`, code reviews, dependency updates and research. Open a PR; the owner's Mac sessions handle the rest.
