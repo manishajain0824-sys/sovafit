@@ -38,7 +38,7 @@ function contrastOf(el: Element): number {
 
 for (const theme of ['dark', 'light'] as const) {
   for (const { device, width, height } of SIZES) {
-    test(`${device} (${width}), ${theme}: a tap on Library shows the four choices, readable and on top, and one opens its page`, async ({ browser }) => {
+    test(`${device} (${width}), ${theme}: a tap on Library shows the five choices, readable and on top, and one opens its page`, async ({ browser }) => {
       const page = await touchPage(browser, { width, height }, theme);
       await page.goto('/home');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -48,7 +48,7 @@ for (const theme of ['dark', 'light'] as const) {
       const panel = phone ? page.getByRole('dialog', { name: 'Library' }) : page.getByRole('menu', { name: 'Library' });
       await expect(panel).toBeVisible();
       const choices = panel.getByRole(phone ? 'link' : 'menuitem');
-      await expect(choices).toHaveCount(4);
+      await expect(choices).toHaveCount(5);
 
       for (const choice of await choices.all()) {
         await expect(choice).toBeInViewport({ ratio: 1 });

@@ -620,3 +620,28 @@
   /* The drag-from-Library panel is a mouse aid: on a phone each day's "+" picks a workout instead. */
   .workspace > .library { display: none; }
 }
+
+/* "Planner ›" under "Copy week": that week's days side by side in Library > Planner (board luis-dec8). */
+.plannerLink { display: flex; width: fit-content; align-items: center; margin-top: var(--ct-space-1); text-decoration: none; }
+
+/* Compact phone calendar (request #24, board luis-dec8 §3): each day is one row, "DAY 1 · workout · +", instead of a
+   tall card, so a whole week fits on one screen. Taps stay 44 px. */
+@media (max-width: 599.98px) {
+  .dayList { gap: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); overflow: hidden; }
+  .dayRow {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ct-space-2);
+    min-height: var(--ct-tap-min);
+    padding: var(--ct-space-1) var(--ct-space-1) var(--ct-space-1) var(--ct-space-3);
+    border-radius: 0;
+    background: transparent;
+  }
+  .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+  /* The head's two parts become the row's ends: the day first, "+" last; the workouts (or Rest) fill the middle. */
+  .dayRowHead { display: contents; }
+  .dayRowName { order: 0; flex: none; width: 3.25rem; }
+  .dayRow .chips { order: 1; flex: 1 1 auto; min-width: 0; margin-right: 0; }
+  .dayRow .rest { order: 1; flex: 1 1 auto; padding: 0; font-size: var(--ct-size-body); }
+  .dayRow .addButton { order: 2; flex: none; width: var(--ct-tap-min); }
+}

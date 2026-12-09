@@ -18,10 +18,11 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PROGRAM_WEEKS_MAX, copySlotTo, copyWeek, errorMessage, type PlanCell, type UnitsLike } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
-import { Button } from '@/components/ui';
+import { Button, ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { STALE_DEPLOY_MESSAGE, failureMessage } from '@/lib/action-errors';
 import { addProgramWorkout, copyProgramWeek, moveProgramWorkout, removeProgramWorkout, updateProgram } from '../actions';
@@ -530,6 +531,14 @@ export function ProgramGrid({
                     >
                       Copy week
                     </Button>
+                    <ButtonLink
+                      variant="secondary"
+                      href={`/planner?program=${program.id}&week=${shownWeek}`}
+                      aria-label={`Open week ${shownWeek} in Planner`}
+                      data-ph-capture-attribute-label="program_open_planner"
+                    >
+                      Planner ›
+                    </ButtonLink>
                   </div>
                 </div>
                 <div role="tabpanel" id={`${dndId}-week`} aria-labelledby={weekTabDomId(shownWeek)} className={styles.dayList}>
@@ -568,6 +577,14 @@ export function ProgramGrid({
                               >
                                 Copy week
                               </button>
+                              <Link
+                                href={`/planner?program=${program.id}&week=${w}`}
+                                className={cx(styles.smallButton, styles.plannerLink)}
+                                aria-label={`Open week ${w} in Planner`}
+                                data-ph-capture-attribute-label="program_open_planner"
+                              >
+                                Planner ›
+                              </Link>
                             </div>
                           </th>
                           {DAYS.map((d) => (
