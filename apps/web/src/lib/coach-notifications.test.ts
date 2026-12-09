@@ -118,6 +118,19 @@ describe('loadNotifications', () => {
     expect(items.map((i) => [i.id, i.line, i.unread])).toEqual([['w', 'Maya changed Weight to 182.4 lb', false]]);
   });
 
+  it('builds a swap line from the planned workout and the one swapped to, leading to Training', async () => {
+    const d = fakeDb({
+      coach_notifications: [
+        line({ id: 's1', kind: 'workout_swapped', metric_key: null, value: null, workout_id: 'w1', swap_name: 'Zone 2 Cardio' }),
+        line({ id: 's2', kind: 'workout_swapped', metric_key: null, value: null, workout_id: null, swap_name: 'Zone 2 Cardio' }),
+      ],
+      profiles: [{ id: COACH, units: 'lb' }, { id: MAYA, first_name: 'Client', last_name: 'A' }],
+      workouts: [{ id: 'w1', name: 'Upper B – Pull' }],
+    });
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['s1', 'Client swapped Upper B – Pull for Zone 2 Cardio', '/clients/client-maya/training']]);
+  });
+
   it("only reads the coach's own lines, in the workspace they are working in", async () => {
     expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });

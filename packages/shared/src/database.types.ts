@@ -1947,7 +1947,9 @@ export type Database = {
           metric_key: string | null
           read_at: string | null
           recipient_id: string
+          swap_name: string | null
           value: number | null
+          workout_id: string | null
           workspace_id: string
         }
         Insert: {
@@ -1962,7 +1964,9 @@ export type Database = {
           metric_key?: string | null
           read_at?: string | null
           recipient_id: string
+          swap_name?: string | null
           value?: number | null
+          workout_id?: string | null
           workspace_id: string
         }
         Update: {
@@ -1977,7 +1981,9 @@ export type Database = {
           metric_key?: string | null
           read_at?: string | null
           recipient_id?: string
+          swap_name?: string | null
           value?: number | null
+          workout_id?: string | null
           workspace_id?: string
         }
         Relationships: [
@@ -2007,6 +2013,13 @@ export type Database = {
             columns: ["measurement_id"]
             isOneToOne: false
             referencedRelation: "body_measurements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
             referencedColumns: ["id"]
           },
           {
@@ -4368,6 +4381,64 @@ export type Database = {
         }
         Relationships: []
       }
+      program_workout_alternates: {
+        Row: {
+          created_at: string
+          day: number
+          id: string
+          position: number
+          program_id: string
+          updated_at: string
+          week: number
+          workout_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: number
+          id?: string
+          position?: number
+          program_id: string
+          updated_at?: string
+          week: number
+          workout_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: number
+          id?: string
+          position?: number
+          program_id?: string
+          updated_at?: string
+          week?: number
+          workout_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "program_workout_alternates_program_id_fkey"
+            columns: ["program_id"]
+            isOneToOne: false
+            referencedRelation: "programs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "program_workout_alternates_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "program_workout_alternates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       program_workouts: {
         Row: {
           created_at: string
@@ -5465,6 +5536,7 @@ export type Database = {
           id: string
           is_test: boolean
           name: string
+          new_clients_can_swap: boolean
         }
         Insert: {
           badge_style?: string
@@ -5472,6 +5544,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           name: string
+          new_clients_can_swap?: boolean
         }
         Update: {
           badge_style?: string
@@ -5479,6 +5552,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           name?: string
+          new_clients_can_swap?: boolean
         }
         Relationships: []
       }
@@ -6295,6 +6369,7 @@ export type Database = {
           type: string
         }[]
       }
+      my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_locked_workspaces: { Args: never; Returns: string[] }
@@ -6636,6 +6711,16 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_program_day_alternates: {
+        Args: {
+          p_day: number
+          p_every_week?: boolean
+          p_program_id: string
+          p_week: number
+          p_workout_ids: string[]
+        }
+        Returns: number
+      }
       set_program_slot_workout: {
         Args: { p_slot_id: string; p_workout_id: string }
         Returns: boolean
@@ -6649,6 +6734,10 @@ export type Database = {
         Returns: number
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
+      set_workout_swap_for_all: {
+        Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
+        Returns: number
+      }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
       show_custom_metric_for_all: { Args: { p_id: string }; Returns: undefined }
       signup_check_code: {
@@ -6710,6 +6799,20 @@ export type Database = {
         Returns: {
           bucket_id: string
           name: string
+        }[]
+      }
+      swap_alternate_workout: {
+        Args: { p_alternate_id: string; p_workout_id: string }
+        Returns: Json
+      }
+      swap_alternates: {
+        Args: { p_workout_ids: string[] }
+        Returns: {
+          alternate_id: string
+          exercise_count: number
+          name: string
+          position: number
+          workout_id: string
         }[]
       }
       swap_client_workout: {

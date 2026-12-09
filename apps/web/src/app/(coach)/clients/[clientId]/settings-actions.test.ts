@@ -9,7 +9,14 @@ type Answer = { data: unknown; error: { code: string; message: string } | null }
 let updateAnswers: Answer[] = [];
 let insertAnswer: Answer = { data: null, error: null };
 
+const rpcCalls: [string, unknown][] = [];
+let rpcAnswer: Answer = { data: null, error: null };
+
 const supabase = {
+  rpc: (fn: string, args: unknown) => {
+    rpcCalls.push([fn, args]);
+    return Promise.resolve(rpcAnswer);
+  },
   from: (table: string) => {
     expect(table).toBe('client_settings');
     return {
@@ -34,7 +41,7 @@ vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws-1' }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { setClientWorkoutSwap } from './settings-actions';
+import { setClientWorkoutSwap, setWorkoutSwapForAll } from './settings-actions';
 
 const CLIENT = '11111111-1111-4111-8111-111111111111';
 
@@ -77,5 +84,27 @@ describe('setClientWorkoutSwap', () => {
     expect(await setClientWorkoutSwap(CLIENT, true)).toEqual({ ok: false, code: 'records_client_removed' });
     updateAnswers = [{ data: null, error: { code: '08006', message: 'down' } }];
     expect(await setClientWorkoutSwap(CLIENT, false)).toEqual({ ok: false, code: 'client_swap_save_failed' });
+  });
+});
+
+describe('setWorkoutSwapForAll', () => {
+  beforeEach(() => {
+    rpcCalls.length = 0;
+    rpcAnswer = { data: 24, error: null };
+  });
+
+  it('switches every client of the coach’s own workspace, and new clients when asked', async () => {
+    expect(await setWorkoutSwapForAll(true, true)).toEqual({ ok: true, on: true, clients: 24 });
+    expect(rpcCalls).toEqual([['set_workout_swap_for_all', { p_workspace: 'ws-1', p_on: true, p_new_clients: true }]]);
+  });
+
+  it('says so when the database refuses', async () => {
+    rpcAnswer = { data: null, error: { code: '42501', message: 'no' } };
+    expect(await setWorkoutSwapForAll(false, false)).toEqual({ ok: false, code: 'client_swap_save_failed' });
+  });
+
+  it('refuses anything but booleans from the browser', async () => {
+    expect(await setWorkoutSwapForAll('yes' as unknown as boolean, false)).toEqual({ ok: false, code: 'request_invalid' });
+    expect(rpcCalls).toEqual([]);
   });
 });
