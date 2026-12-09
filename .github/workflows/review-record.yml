@@ -127,8 +127,10 @@ jobs:
 
           # Record lines in comment order, as "<login> Review-Record: ...". ($u is jq, not shell.)
           # shellcheck disable=SC2016
+          # Stage 1 ("bot OR writers"): a record also counts when it is by the reviewer bot, identified by its numeric user id AND
+          # type Bot (never by name). The bot is mapped to "@bot", which is not a valid login, so no user can claim it.
           lines=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq '.[] | .user.login as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
+            --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
             || unverified "PR comments"
           records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^ ]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
             <<<"$lines" || true)
@@ -136,6 +138,7 @@ jobs:
           # Only people with write, maintain or admin permission count (anyone can comment on a public repo).
           writers=" " others=" "
           can_write() {
+            [ "$1" = "@bot" ] && return 0
             case "$writers" in *" $1 "*) return 0 ;; esac
             case "$others" in *" $1 "*) return 1 ;; esac
             case "$(gh api "repos/$REPO/collaborators/$1/permission" --jq .role_name 2>/dev/null || echo none)" in
