@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# REVIEWER-RUNNER domain (future user sovareview). Has NO key, NO token, NO network need beyond Claude's own API.
+# REVIEWER-RUNNER domain (future user sovareview). Has NO GitHub key or token; its only secret is the Claude subscription token file (REVIEW_TOKEN_FILE). No network need beyond Claude's own API.
 # run_reviewer <claude-bin> <workdir> : prints the reviewer's final text (and only that) on stdout.
 # tool_rules <workdir>: sets RULE_ALLOW / RULE_DENY. Tools are limited to the workdir by path rules (Claude Code form:
 # Read(//abs/path/**), verified with the real claude: files outside the workdir are denied, the owner's own files included).

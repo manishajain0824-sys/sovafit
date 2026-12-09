@@ -1,5 +1,5 @@
 #!/bin/bash -p
-# PRODUCTION reviewer entry (REVIEWER-RUNNER domain, user sovareview). No key, no token. One arg: a workdir under WORK_ROOT.
+# PRODUCTION reviewer entry (REVIEWER-RUNNER domain, user sovareview). No GitHub key, no signer token; its only secret is the Claude subscription token file (see below). One arg: a workdir under WORK_ROOT.
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 # drop EVERY inherited variable (HOME, TMPDIR, PWD, LANG, BASH_ENV, PATH...): nothing from the caller is trusted
@@ -60,7 +60,8 @@ mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"
 TOKDIR="$HOME/.sovafit-review"; REVIEW_TOKEN_FILE="$TOKDIR/oauth-token"; me=$(/usr/bin/id -u)
 [ ! -L "$TOKDIR" ] && [ ! -L "$REVIEW_TOKEN_FILE" ] && [ "$(stat -f '%u %Lp' "$TOKDIR" 2>/dev/null)" = "$me 700" ] \
   && [ "$(stat -f '%u %Lp' "$REVIEW_TOKEN_FILE" 2>/dev/null)" = "$me 600" ] || integrity_fail "reviewer token file missing or unsafe (runbook step 6)"
-grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{20,}$' "$REVIEW_TOKEN_FILE" && [ "$(/usr/bin/wc -l <"$REVIEW_TOKEN_FILE")" -le 1 ] || integrity_fail "reviewer token file malformed"
+tok=$(/usr/bin/head -n 1 "$REVIEW_TOKEN_FILE"); sz=$(stat -f %z "$REVIEW_TOKEN_FILE")   # exactly one line, nothing after it
+printf '%s\n' "$tok" | grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{20,}$' && { [ "$sz" -eq "${#tok}" ] || [ "$sz" -eq $(( ${#tok} + 1 )) ]; } || integrity_fail "reviewer token file malformed"
 # shellcheck source=/dev/null
 . "$DIR/reviewer-lib.sh"
 run_reviewer "$CLAUDE_REAL" "$1"

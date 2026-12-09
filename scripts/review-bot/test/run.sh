@@ -432,6 +432,7 @@ check "prod token check: good file accepted" "$(tokchk "$TH")" 0
 chmod 644 "$TH/.sovafit-review/oauth-token"; check "prod token check: mode 644 refused" "$(tokchk "$TH")" 70; chmod 600 "$TH/.sovafit-review/oauth-token"
 chmod 755 "$TH/.sovafit-review"; check "prod token check: loose dir refused" "$(tokchk "$TH")" 70; chmod 700 "$TH/.sovafit-review"
 printf 'not-a-token\n' >"$TH/.sovafit-review/oauth-token"; check "prod token check: malformed refused" "$(tokchk "$TH")" 70
+printf '%s\nextra' "$DUMMYTOK" >"$TH/.sovafit-review/oauth-token"; check "prod token check: trailing second line refused" "$(tokchk "$TH")" 70
 rm "$TH/.sovafit-review/oauth-token"; ln -s "$T/oauth-token" "$TH/.sovafit-review/oauth-token"; check "prod token check: symlink refused" "$(tokchk "$TH")" 70
 rm "$TH/.sovafit-review/oauth-token"; check "prod token check: missing refused" "$(tokchk "$TH")" 70
 
