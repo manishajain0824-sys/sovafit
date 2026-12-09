@@ -72,15 +72,15 @@
       "Bash(gh workflow run *)",
       "Bash(gh api *dispatches*)",
       "Bash(gh api graphql*)",
-      "Bash(gh api * -X *)",
-      "Bash(gh api -X *)",
-      "Bash(gh api * --method *)",
-      "Bash(gh api --method *)",
-      "Bash(gh api * -f *)",
-      "Bash(gh api * -F *)",
-      "Bash(gh api * --field *)",
-      "Bash(gh api * --raw-field *)",
-      "Bash(gh api * --input *)"
+      "Bash(gh api *-X*)",
+      "Bash(gh api *--method*)",
+      "Bash(gh api *-f*)",
+      "Bash(gh api *-F*)",
+      "Bash(gh api *--field*)",
+      "Bash(gh api *--raw-field*)",
+      "Bash(gh api *--input*)",
+      "Bash(gh workflow enable*)",
+      "Bash(gh workflow disable*)"
     ]
   },
   "hooks": {
