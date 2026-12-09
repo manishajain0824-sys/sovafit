@@ -13,6 +13,7 @@ Nothing here has been run. Claude must not run any of it.
 - One command or one script per fenced block, and every script runs as `bash -euo pipefail` (any failed command or comparison aborts it with a non-zero exit).
 - A block ends with a line `OK-<name>`. If it prints anything else, exits non-zero, or prints `STOP`, **stop there**: do not run the next block, do not
   "continue anyway", do not hand-edit around it. Fix the cause and re-run the same block, or go to "Recovery" below. Nothing proceeds after a mismatch.
+- Every block is fed to `bash` on **stdin**, so any command that reads stdin would swallow the rest of the block: each such command (`claude`, the probes, `gh pr create`) has `</dev/null`. If you add a command to a block, give it `</dev/null` too.
 - No key, token or password is ever in a command line, a file name, the shell history or a chat. Passwords are typed at the prompt only.
 - `sudo` asks for your admin password; type it at the prompt. **Close all Claude sessions (and any builder terminals) before step 1 and keep them closed through step 10**: a running session could change the checkout, the Downloads key or your shell between checks.
 
@@ -59,6 +60,8 @@ sudo sysadminctl -addUser sovareview -fullName "Sovafit reviewer" -home /Users/s
 Hide both, lock the homes (yours too: the reviewer must not be able to list or read your files even if a tool rule failed), and check:
 ```
 bash -euo pipefail <<'EOF'
+[ -d ~/sovafit-ops ] || { echo "STOP: ~/sovafit-ops missing"; exit 1; }
+[ -e ~/sovafit-ops/review-bot-home-mode-before.txt ] || stat -f '%Lp' /Users/manishajain > ~/sovafit-ops/review-bot-home-mode-before.txt   # remembered so the kill switch can restore it
 sudo dscl . -create /Users/sovasign IsHidden 1
 sudo dscl . -create /Users/sovareview IsHidden 1
 sudo chmod 700 /Users/sovasign /Users/sovareview /Users/manishajain
@@ -117,7 +120,7 @@ chk /usr/local "drwxr-xr-x root:wheel"
 chk /usr/local/libexec "drwxr-xr-x root:wheel"
 chk /usr/local/libexec/sovafit-claude "drwxr-xr-x root:wheel"
 chk "$DST" "-rwxr-xr-x root:wheel"
-ver=$("$DST" --version) || ver="(failed to run)"
+ver=$("$DST" --version </dev/null) || ver="(failed to run)"
 [ "$ver" = "2.1.332 (Claude Code)" ] || { echo "STOP: unexpected version: $ver"; exit 1; }
 echo "OK-claude-binary"
 EOF
@@ -133,7 +136,7 @@ If the login cannot be completed or saved (for example `claude` reports no usabl
 Then confirm the login works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
 ```
 bash -euo pipefail <<'EOF'
-out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
+out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec </dev/null /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
 case "$out" in *[Oo]k*) ;; *) echo "STOP: reviewer login did not answer: $out"; exit 1;; esac
 extra=$(sudo ls -A /Users/sovareview/.claude 2>/dev/null | grep -E '^(settings(\.local)?\.json|CLAUDE\.md|hooks|\.mcp\.json|commands|agents)$' || true)
 [ -z "$extra" ] || { echo "STOP: unexpected reviewer config: $extra"; exit 1; }
@@ -206,6 +209,7 @@ installed `440 root:wheel`, and the whole configuration is checked again; if tha
 ```
 bash -euo pipefail <<'EOF'
 S=/private/var/sovafit-review/stage; F=$S/sovafit-review.sudoers; T=/etc/sudoers.d/sovafit-review
+trap 'sudo rm -f "$F"' EXIT   # never leave the staged sudoers file behind, pass or fail
 sudo grep -q '^#includedir /private/etc/sudoers.d' /etc/sudoers || { echo "STOP: /etc/sudoers does not include sudoers.d"; exit 1; }
 [ ! -e "$T" ] || { echo "STOP: $T already exists"; exit 1; }
 printf '%s\n' \
@@ -237,7 +241,7 @@ Then run all probes. Each prints PASS or FAIL with the actual output; any FAIL s
 bash -uo pipefail <<'EOF'
 sudo -v    # asks for your password once, for the probes that need sudo; the five probes that must NOT be passwordless run `sudo -k` first, so this cache cannot help them
 F=0
-probe() { want=$1; label=$2; shift 2; out=$("$@" 2>&1); case "$out" in *"$want"*) echo "PASS $label";; *) echo "FAIL $label: got '$out', want '$want'"; F=1;; esac; }
+probe() { want=$1; label=$2; shift 2; out=$("$@" 2>&1 </dev/null); case "$out" in *"$want"*) echo "PASS $label";; *) echo "FAIL $label: got '$out', want '$want'"; F=1;; esac; }
 W=/usr/local/libexec/sovafit-review/review-pr
 probe "Permission denied" "owner cannot read the signer key" cat /Users/sovasign/.sovafit/app.pem
 probe "Permission denied" "owner cannot list sovareview" ls /Users/sovareview
@@ -264,18 +268,20 @@ EOF
 ```
 Expected: the thirteen "Permission denied" probes print `PASS`; the two `sudo -n` probes print `sudo: a password is required` (you are an admin, so a password-less run of anything but the two wrapper commands is impossible, and a password needs a terminal a builder session does not have);
 exit codes 64, 64 and 17 (the dummy run talks to api.github.com once and is rejected; **70 would mean an integrity or config problem: STOP**); the last two probes print `root:wheel`.
-Now delete the dummy key:
+Now delete the dummy key (`rm -P` does not overwrite on APFS, so there is no "secure delete": the dummy key is worthless anyway):
 ```
-sudo rm -P /Users/sovasign/.sovafit/app.pem
+sudo rm /Users/sovasign/.sovafit/app.pem
 ```
 
 ### 10. The real key (only after step 9 printed `OK-boundaries`)
-In the GitHub App settings generate the private key; it downloads to `~/Downloads`. The key text never appears in a command, a chat or an editor. Replace the file name and run:
+In the GitHub App settings generate the private key; it downloads to `~/Downloads`. The key text never appears in a command, a chat or an editor. APFS cannot securely overwrite a file (`rm -P` is a no-op there), so the real protection is **FileVault on** (the block checks it) plus deleting the download: afterwards also empty the Trash and remove the file from Safari's downloads list. If you ever doubt the key was exposed, delete it in the GitHub App settings and generate a new one (Key rotation). Replace the file name and run:
 ```
 bash -euo pipefail <<'EOF'
 K=~/Downloads/PASTE_THE_DOWNLOADED_KEY_FILE_NAME.pem
 [ -f "$K" ] || { echo "STOP: key file not found"; exit 1; }
-sudo install -o sovasign -m 600 "$K" /Users/sovasign/.sovafit/app.pem && rm -P "$K"
+fdesetup status </dev/null | grep -q 'FileVault is On' || { echo "STOP: FileVault is not on; turn it on first"; exit 1; }
+sudo install -o sovasign -m 600 "$K" /Users/sovasign/.sovafit/app.pem || { echo "STOP: could not install the key"; exit 1; }
+rm "$K" || { echo "STOP: installed, but could not delete $K: delete it yourself and empty the Trash"; exit 1; }
 [ "$(sudo stat -f '%Su %Lp' /Users/sovasign/.sovafit/app.pem)" = "sovasign 600" ] || { echo "STOP: key owner/mode wrong"; exit 1; }
 echo "OK-real-key"
 EOF
@@ -293,7 +299,7 @@ printf 'Review-bot smoke test. Throwaway: close without merging.\n' > docs/bot-s
 git add docs/bot-smoke-throwaway.md
 git commit -q -m "chore: review-bot smoke test (throwaway, do not merge)"
 git push -q origin chore/bot-smoke-throwaway-1
-gh pr create -R manishajain0824-sys/sovafit --base main --head chore/bot-smoke-throwaway-1 --title "THROWAWAY: review-bot smoke test (do not merge)" --body "Throwaway PR for the review-bot smoke test. Close without merging."
+gh pr create -R manishajain0824-sys/sovafit --base main --head chore/bot-smoke-throwaway-1 --title "THROWAWAY: review-bot smoke test (do not merge)" --body "Throwaway PR for the review-bot smoke test. Close without merging." </dev/null
 gh pr view -R manishajain0824-sys/sovafit chore/bot-smoke-throwaway-1 --json number --jq '"OK-throwaway-pr number=" + (.number|tostring)'
 EOF
 ```
@@ -334,7 +340,7 @@ The gate PR "bot OR writers" (security review, merged normally); then the bot ru
 Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
 ### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
 (a) merge with the owner's admin bypass in the GitHub web UI; (b) if that is not enough, in the web UI temporarily untick the required check `review-record` in ruleset "Protect main" (28319153), merge the revert PR, re-tick;
-(c) kill switch: GitHub -> the App -> Suspend (or delete the key), `sudo rm /etc/sudoers.d/sovafit-review`, `sudo sysadminctl -deleteUser sovasign`, `sudo sysadminctl -deleteUser sovareview`.
+(c) kill switch: see "Recovery" below (suspend or delete the App key first, then remove the sudoers file; the full removal list is there).
 ### 15. Phase 2C decision (owner, later, not part of this install)
 Admin-credential separation. Without it the bot can stop a careless merge but not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
 ### 16. Unverified until this install
@@ -387,13 +393,19 @@ without `sudo` fails the integrity check (exit 70) by design.
   admin bypass as in `docs/runbooks/review-records.md` / the Phase 2B plan section 4.
 - Wrong record posted: delete the comment in the GitHub web UI; the state for that sha still says "posted", so push a new
   commit to get a fresh review.
-- Kill switch (owner, no Claude needed): GitHub -> the App -> Suspend (or delete the key), `sudo rm /etc/sudoers.d/sovafit-review`,
-  `sudo sysadminctl -deleteUser sovasign`, `sudo sysadminctl -deleteUser sovareview`.
+- Kill switch (owner only, no Claude needed), in this order:
+  1. GitHub -> the App -> Suspend, and delete its private key (stops all posting at once).
+  2. `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
+  3. `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` (the append-only flag blocks deleting the home).
+  4. `sudo sysadminctl -deleteUser sovasign` and `sudo sysadminctl -deleteUser sovareview`.
+  5. `sudo rm -rf /usr/local/libexec/sovafit-review /usr/local/libexec/sovafit-claude /private/var/sovafit-review`, then `sudo dseditgroup -o delete sovafit-review`.
+  6. Restore your home folder mode (step 3 changed it to 700; the old mode was saved): `sudo chmod "$(cat ~/sovafit-ops/review-bot-home-mode-before.txt)" /Users/manishajain`. Never touch `/Users/parvjain`.
+- Re-running step 8: the audit log is append-only, so first `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` and `sudo rm /Users/sovasign/.sovafit/log/audit.log`; if `/etc/sudoers.d/sovafit-review` already exists the sudoers block stops by design: `sudo rm /etc/sudoers.d/sovafit-review`, then re-run the block.
 
 ## Key rotation (template)
 1. GitHub App settings -> Generate a new private key (the old one stays valid).
 2. Install the new key exactly as in checklist step 10 (no key text in a command line or chat):
-   `sudo install -o sovasign -m 600 ~/Downloads/<new-key>.pem /Users/sovasign/.sovafit/app.pem && rm -P ~/Downloads/<new-key>.pem`.
+   the step 10 block with the new file name (it checks FileVault, installs, then deletes the download).
 3. Run one review on a throwaway PR to confirm the new key mints tokens.
 4. GitHub App settings -> delete the old key. If the old key may have leaked: do step 4 first, accept a short outage, then 1-3.
 5. No wrapper reinstall is needed (the key path is fixed; the key is not in the manifest).
