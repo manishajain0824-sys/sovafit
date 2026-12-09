@@ -5,104 +5,348 @@ key, no GitHub App credentials. Design: `~/sovafit-ops/phase2b-plan-2026-12-10.m
 needs `sudo` or the GitHub UI is a **template for the owner**; commands are not to be run by Claude.
 
 ## Owner setup checklist (the ONE list; template, owner only; start when the owner says Stage 1 is ready)
-Three people-or-roles on one Mac: **owner** (builder, your own login), **sovasign** (signer: key, state, posting), **sovareview**
-(reviewer: Claude login only). Replace `OWNER` with your short user name. Commands are copy-paste safe: no key text, no
-password and no PR text ever appears in a command line. Nothing here has been run yet. The reasons behind the steps follow the list.
+Written for this Mac: owner and admin `manishajain` (home `/Users/manishajain`, repo `~/sovafit`), arm64, macOS 27.2.1; no `sova*` users exist yet.
+Three roles: **owner** (builder, your login), **sovasign** (signer: key, state, posting), **sovareview** (reviewer: Claude login only).
+Nothing here has been run. Claude must not run any of it.
 
-1. Create the GitHub App `sovafit-reviewer` (permissions: Pull requests read, Issues write [comments], Contents read, Metadata read; **no webhook**, no events; installed on this
-   repo only; this matches the token the bot asks for). Note App id, installation id, and the numeric user id of the bot (`gh api /users/sovafit-reviewer%5Bbot%5D --jq .id`).
-2. Users (standard, no GUI login, no shared group):
-   `sudo sysadminctl -addUser sovasign -fullName "Sovafit signer" -home /Users/sovasign -password -` and the same for
-   `sovareview`; hide from the login window. Then lock every home, the OWNER's too (the reviewer must not be able to list or read
-   the owner's files even if a tool rule failed): `sudo chmod 700 /Users/sovasign /Users/sovareview /Users/OWNER` (replace `OWNER`
-   with the owner's short user name; check afterwards with `ls -ld /Users/*`: all three must show `drwx------`).
-3. The reviewer's Claude binary: a **native single-file** `claude` (the native installer's binary, not an npm/Homebrew
-   script with `node_modules`, which cannot be copied) must be copied into a root-owned directory of its own. Do not chown
-   `/usr/local/bin` (that breaks Intel Homebrew) and do not use a link; `reviewer-run` runs exactly this path and checks it and every
-   parent are root-owned and not group/other-writable (exit 70 otherwise):
-   ```
-   sudo install -d -o root -g wheel -m 755 /usr/local/libexec/sovafit-claude
-   sudo install -o root -g wheel -m 755 /path/to/the/native/claude /usr/local/libexec/sovafit-claude/claude
-   ls -ld /usr/local /usr/local/libexec /usr/local/libexec/sovafit-claude /usr/local/libexec/sovafit-claude/claude   # root owner, no w for group/other
-   ```
-   (An update of claude = repeat the second line with the new binary.)
-4. As `sovareview` (interactive, once): `sudo -u sovareview -H /usr/local/libexec/sovafit-claude/claude`, log in with the owner's
-   subscription (confirm plan terms). Keep its `~/.claude` free of hooks, settings, CLAUDE.md and MCP config.
-5. Key (after downloading the `.pem`; close other Claude sessions first):
-   `sudo -u sovasign mkdir -m 700 /Users/sovasign/.sovafit /Users/sovasign/.sovafit/log`, then
-   ```
-   sudo install -o sovasign -m 600 ~/Downloads/<the-downloaded-key>.pem /Users/sovasign/.sovafit/app.pem && rm -P ~/Downloads/<the-downloaded-key>.pem
-   ```
-   The wrapper refuses to run unless the key is a regular file (not a symlink) owned by `sovasign` with mode 600, and
-   `/Users/sovasign/tmp` is a real directory owned by `sovasign` with mode 700. The key never goes in the repo, a chat, or `sovareview`'s home.
-6. Work area, readable only by the two bot users (the PR source must not be world-readable):
-   ```
-   sudo dseditgroup -o create sovafit-review
-   sudo dseditgroup -o edit -a sovasign -t user sovafit-review
-   sudo dseditgroup -o edit -a sovareview -t user sovafit-review
-   sudo mkdir -p /var/sovafit-review/work && sudo chown sovasign:sovafit-review /var/sovafit-review/work
-   sudo chmod 750 /var/sovafit-review/work
-   # neutral cwd for claude: OUTSIDE /Users (path-less Grep/Glob search the cwd; inside a denied root they would trip a denial)
-   sudo mkdir -p /var/sovafit-review/neutral && sudo chown sovareview /var/sovafit-review/neutral && sudo chmod 700 /var/sovafit-review/neutral
-   ```
-   (`WORK_GROUP="sovafit-review"` in `config.prod.sh`: the signer gives every workdir that group with mode 550/440, so the owner and
-   other users cannot read it.)
-7. Install the wrapper. **Never run repo scripts as root, and never hash with the script being installed** (the checkout is
-   writable by the owner's own builder sessions). Use only `install`, `diff` and `/usr/bin/shasum`:
-   ```
-   cd <clean checkout>/scripts/review-bot
-   # edit config.prod.sh first: APP_ID, INSTALL_ID, BOT_ID (numbers). REPO is already set. Nothing else may differ from main.
-   git fetch origin && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" && \
-     git diff --quiet origin/main -- . ':!config.prod.sh' && echo CLEAN        # must print CLEAN
-   D=/usr/local/libexec/sovafit-review; S=/var/sovafit-review/stage
-   sudo install -d -o root -g wheel -m 755 $D $S
-   # copy the explicit file list into a ROOT-OWNED staging dir (a later change in the checkout can no longer matter)
-   sudo install -o root -g wheel -m 644 review-pr reviewer-run config.prod.sh lib.sh reviewer-lib.sh $S/
-   # verify the staged copies against main's committed content (inline, no repo script): no output = match
-   for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do
-     [ "$(/usr/bin/shasum -a 256 < $S/$f)" = "$(git show origin/main:scripts/review-bot/$f | /usr/bin/shasum -a 256)" ] || echo "MISMATCH $f"; done
-   git show origin/main:scripts/review-bot/config.prod.sh | diff - $S/config.prod.sh    # only the APP_ID / INSTALL_ID / BOT_ID lines may differ
-   sudo install -o root -g wheel -m 755 $S/review-pr $S/reviewer-run $D/
-   sudo install -o root -g wheel -m 644 $S/config.prod.sh $S/lib.sh $S/reviewer-lib.sh $D/
-   sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
-   sudo rm -r $S
-   (cd $D && /usr/bin/shasum -a 256 -c MANIFEST.sha256)       # all OK
-   cp $D/MANIFEST.sha256 ~/sovafit-ops/review-bot-manifest.txt
-   ```
-   Never install `review-pr-test`, `reviewer-run-test`, `make-manifest.sh` (test helper only), `test/`.
-8. Audit log append-only: `sudo -u sovasign touch /Users/sovasign/.sovafit/log/audit.log && sudo chflags sappnd /Users/sovasign/.sovafit/log/audit.log`.
-9. sudoers (via `sudo visudo -f /etc/sudoers.d/sovafit-review`; replace `OWNER` with the owner's short user name):
-   ```
-   Defaults!/usr/local/libexec/sovafit-review/review-pr env_reset, !env_keep, !setenv, always_set_home
-   Defaults!/usr/local/libexec/sovafit-review/reviewer-run env_reset, !env_keep, !setenv, always_set_home
-   OWNER ALL=(sovasign) NOPASSWD: /usr/local/libexec/sovafit-review/review-pr [1-9]*
-   sovasign ALL=(sovareview) NOPASSWD: /usr/local/libexec/sovafit-review/reviewer-run /var/sovafit-review/work/pr*
-   ```
-   The `Defaults!<command>` form scopes these settings to the two wrapper commands only; the owner's other `sudo` use is
-   unchanged (never put them under `Defaults:OWNER`). `env_reset` with no `env_keep` means nothing from the caller (HOME, TMPDIR, PWD, LANG, PATH...) reaches the scripts;
-   `always_set_home` sets HOME to the target user's home, and both scripts also hardcode HOME themselves
-   (`/Users/sovasign`, `/Users/sovareview`) and unset every other variable. The signer refuses to run (exit 70) if its home
-   holds `.jq`, `.curlrc`, `_curlrc` or `.netrc` (jq and curl read those); curl always runs with `-q`. Verify after install:
-   `sudo -u sovasign env -i /usr/bin/env` shows only sudo's own variables, and `ls -A /Users/sovasign` has no dotfile config.
-   sudoers wildcards are loose; the scripts re-validate their one argument (digits / a direct child of the work dir) themselves.
-10. Smoke test (this is the throwaway-PR run; Stage 1 only) with the owner's login: `sudo -u sovasign /usr/local/libexec/sovafit-review/review-pr 7` on a throwaway PR in
-   Stage 1 only. Isolation checks (must all fail): `cat /Users/sovasign/.sovafit/app.pem`, `ls /Users/sovareview`,
-   `touch /usr/local/libexec/sovafit-review/x`, `sudo -u sovasign /bin/ls`, `sudo -u sovasign .../review-pr 7 8`.
+**Rules for every block (fail closed):**
+- One command or one script per fenced block, and every script runs as `bash -euo pipefail` (any failed command or comparison aborts it with a non-zero exit).
+- A block ends with a line `OK-<name>`. If it prints anything else, exits non-zero, or prints `STOP`, **stop there**: do not run the next block, do not
+  "continue anyway", do not hand-edit around it. Fix the cause and re-run the same block, or go to "Recovery" below. Nothing proceeds after a mismatch.
+- Every block is fed to `bash` on **stdin**, so any command that reads stdin would swallow the rest of the block: each such command (`claude`, the probes, `gh pr create`) has `</dev/null`. If you add a command to a block, give it `</dev/null` too.
+- No key, token or password is ever in a command line, a file name, the shell history or a chat. Passwords are typed at the prompt only.
+- `sudo` asks for your admin password; type it at the prompt. **Close all Claude sessions (and any builder terminals) before step 1 and keep them closed through step 10**: a running session could change the checkout, the Downloads key or your shell between checks.
 
-11. **Stage 1** (after the smoke test passes): the gate PR "bot OR writers" (security review, merged normally); then the bot runs live on
-    3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
-12. **Stage 2** (bot-only gate): only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
-13. **Emergency recovery** (owner only, no Claude needed; details in "Recovery" below): (a) merge with the owner's admin bypass in the GitHub web UI;
-    (b) if that is not enough, in the web UI temporarily untick the required check `review-record` in ruleset "Protect main" (28319153),
-    merge the revert PR, re-tick; (c) kill switch: GitHub -> the App -> Suspend (or delete the key), `sudo rm /etc/sudoers.d/sovafit-review`,
-    `sudo sysadminctl -deleteUser sovasign`, `sudo sysadminctl -deleteUser sovareview`.
-14. **Phase 2C decision** (owner, later, not part of this install): admin-credential separation. Without it the bot can stop a careless merge but
-    not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
-15. **Unverified until this install** (cannot be proven by the mock tests): real `sudo` argument matching and the sudoers `Defaults` lines;
-    the `sovafit-review` group, the 550/440 workdir modes and that `sovareview` can read but not list the owner's home; root-owned
-    chain of the claude directory; `chflags sappnd`; `sovareview`'s real login surviving the scrubbed environment; the 14-minute kill across
-    the sudo boundary; and the real Claude refusing outside reads from a neutral cwd under `/var/sovafit-review/neutral`
-    (run `REVIEW_BOT_REAL_CLAUDE=1 pnpm test:review-bot` on the Mac for the last one).
+### 1. Trusted source: verify the exact `main` commit against GitHub, then check it out clean
+Start only after PR #306 is merged. First print the commit your Mac thinks `main` is:
+```
+GIT_NO_REPLACE_OBJECTS=1 /usr/bin/git -C ~/sovafit fetch origin && GIT_NO_REPLACE_OBJECTS=1 /usr/bin/git -C ~/sovafit rev-parse origin/main
+```
+In Safari open `https://github.com/manishajain0824-sys/sovafit/commits/main`, click the copy-full-SHA button of the **top** commit (the #306 merge or a later reviewed one),
+and compare it with the line above, all 40 characters. Then paste that sha into `EXPECT=` and run:
+```
+bash -euo pipefail <<'EOF'
+EXPECT=PASTE_THE_40_HEX_SHA_FROM_SAFARI_HERE
+export GIT_NO_REPLACE_OBJECTS=1; git() { /usr/bin/git "$@"; }
+[ "${#EXPECT}" -eq 40 ] || { echo "STOP: EXPECT must be 40 characters"; exit 1; }
+case "$EXPECT" in *[!0-9a-f]*) echo "STOP: EXPECT must be lowercase hex"; exit 1;; esac
+git -C ~/sovafit fetch --quiet origin
+[ "$(git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main is not the sha GitHub shows"; exit 1; }
+[ ! -e ~/sovafit-install ] || { echo "STOP: ~/sovafit-install exists; remove it with: git -C ~/sovafit worktree remove --force ~/sovafit-install"; exit 1; }
+git -C ~/sovafit worktree add --detach ~/sovafit-install "$EXPECT"
+[ "$(git -C ~/sovafit-install rev-parse HEAD)" = "$EXPECT" ] || { echo "STOP: checkout HEAD differs"; exit 1; }
+git -C ~/sovafit-install diff --quiet "$EXPECT" -- scripts/review-bot || { echo "STOP: scripts/review-bot differs from main"; exit 1; }
+[ -z "$(git -C ~/sovafit-install status --porcelain)" ] || { echo "STOP: checkout not clean"; exit 1; }
+echo "OK-trusted-source $EXPECT"
+EOF
+```
+
+### 2. GitHub App (web UI; no key yet)
+Create the App `sovafit-reviewer`: permissions Pull requests **read**, Issues **write** (comments), Contents **read**, Metadata **read**; **no webhook**, no events; installed on this repo only
+(this matches the token the bot asks for). Note the App id and installation id. Do **not** generate or download a private key yet (step 10). Then read the bot's numeric user id:
+```
+gh api '/users/sovafit-reviewer%5Bbot%5D' --jq .id
+```
+
+### 3. The two users
+Create the signer (it prompts for a new password for the account; type it, nothing goes in the command):
+```
+sudo sysadminctl -addUser sovasign -fullName "Sovafit signer" -home /Users/sovasign -password -
+```
+Create the reviewer the same way:
+```
+sudo sysadminctl -addUser sovareview -fullName "Sovafit reviewer" -home /Users/sovareview -password -
+```
+Hide both, lock the homes (yours too: the reviewer must not be able to list or read your files even if a tool rule failed), and check:
+```
+bash -euo pipefail <<'EOF'
+[ -d ~/sovafit-ops ] || { echo "STOP: ~/sovafit-ops missing"; exit 1; }
+[ -e ~/sovafit-ops/review-bot-home-mode-before.txt ] || stat -f '%Lp' /Users/manishajain > ~/sovafit-ops/review-bot-home-mode-before.txt   # remembered so the kill switch can restore it
+sudo dscl . -create /Users/sovasign IsHidden 1
+sudo dscl . -create /Users/sovareview IsHidden 1
+sudo chmod 700 /Users/sovasign /Users/sovareview /Users/manishajain
+for h in /Users/sovasign /Users/sovareview /Users/manishajain; do
+  [ "$(stat -f '%Sp' "$h")" = "drwx------" ] || { echo "STOP: $h is $(stat -f '%Sp' "$h"), want drwx------"; exit 1; }
+done
+echo "OK-users"
+EOF
+```
+(`/Users/parvjain` is another person's home and is not touched here; if it is readable by others, that is that person's decision. The reviewer's path rules deny all of `/Users/**` anyway.)
+
+### 4. Groups and directories (before anything runs as `sovareview`)
+Creates the group, the work area, the **neutral directory** the reviewer's Claude runs in, a root-only staging directory, and the signer's own directories
+(`/Users/sovasign/.sovafit` + `log`, and the signer's **`/Users/sovasign/tmp`**: the signer requires it to be a real directory owned by `sovasign`, mode 700, and refuses to run otherwise).
+`/private/var/sovafit-review` is root-owned so nobody but root can swap its children; the neutral directory lies outside `/Users` on purpose (a path-less Grep/Glob searches the cwd, and inside a denied root it would trip a denial).
+```
+bash -euo pipefail <<'EOF'
+sudo dseditgroup -o create sovafit-review
+sudo dseditgroup -o edit -a sovasign -t user sovafit-review
+sudo dseditgroup -o edit -a sovareview -t user sovafit-review
+R=/private/var/sovafit-review
+sudo install -d -o root -g wheel -m 755 "$R"
+sudo install -d -o sovasign -g sovafit-review -m 750 "$R/work"
+sudo install -d -o sovareview -g staff -m 700 "$R/neutral"
+sudo install -d -o root -g wheel -m 700 "$R/stage"
+sudo install -d -o sovasign -g staff -m 700 /Users/sovasign/.sovafit /Users/sovasign/.sovafit/log /Users/sovasign/tmp
+chk() { got=$(sudo stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk "$R" "drwxr-xr-x root:wheel"
+chk "$R/work" "drwxr-x--- sovasign:sovafit-review"
+chk "$R/neutral" "drwx------ sovareview:staff"
+chk "$R/stage" "drwx------ root:wheel"
+chk /Users/sovasign/.sovafit "drwx------ sovasign:staff"
+chk /Users/sovasign/.sovafit/log "drwx------ sovasign:staff"
+chk /Users/sovasign/tmp "drwx------ sovasign:staff"
+echo "OK-directories"
+EOF
+```
+(`dseditgroup -o create` fails if the group already exists: that is a STOP, check `dscl . -read /Groups/sovafit-review` instead of forcing it.)
+
+### 5. The reviewer's Claude binary (root-owned copy)
+`/opt/homebrew/bin/claude` is a link into `/opt/homebrew/Caskroom/claude-code/2.1.332/claude`, a single native arm64 file in a directory **you** can write, so it can never be run by the bot directly.
+`reviewer-run` runs exactly one path, `/usr/local/libexec/sovafit-claude/claude`, and exits 70 unless that file and every parent are root-owned and not group/other-writable. No link, and `/usr/local/bin` stays as it is.
+`/usr/local/libexec` does not exist yet; this creates it `root:wheel 755`.
+```
+bash -euo pipefail <<'EOF'
+SRC=/opt/homebrew/Caskroom/claude-code/2.1.332/claude
+DST=/usr/local/libexec/sovafit-claude/claude
+[ -f "$SRC" ] && [ ! -L "$SRC" ] || { echo "STOP: $SRC is not a regular file (version moved?): find it with readlink -f /opt/homebrew/bin/claude"; exit 1; }
+file "$SRC" | grep -q 'Mach-O 64-bit executable arm64' || { echo "STOP: not a single native arm64 binary"; exit 1; }
+sudo install -d -o root -g wheel -m 755 /usr/local/libexec /usr/local/libexec/sovafit-claude
+sudo install -o root -g wheel -m 755 "$SRC" "$DST"
+[ "$(/usr/bin/shasum -a 256 < "$SRC")" = "$(/usr/bin/shasum -a 256 < "$DST")" ] || { echo "STOP: copy differs from source"; exit 1; }
+codesign --verify --strict "$DST" || { echo "STOP: code signature broken by the copy"; exit 1; }
+chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk /usr/local "drwxr-xr-x root:wheel"
+chk /usr/local/libexec "drwxr-xr-x root:wheel"
+chk /usr/local/libexec/sovafit-claude "drwxr-xr-x root:wheel"
+chk "$DST" "-rwxr-xr-x root:wheel"
+ver=$("$DST" --version </dev/null) || ver="(failed to run)"
+[ "$ver" = "2.1.332 (Claude Code)" ] || { echo "STOP: unexpected version: $ver"; exit 1; }
+echo "OK-claude-binary"
+EOF
+```
+(After a Claude update on the Mac, the bot keeps running the old copy until this block is re-run with the new Caskroom path.)
+
+### 6. Log `claude` in as `sovareview` (needs steps 4 and 5)
+`sovareview` cannot read your current directory, so the command changes into its own neutral directory first (the `cd` is inside the `sudo`ed shell). Run it, log in with the owner's subscription (confirm the plan terms), and exit:
+```
+sudo -u sovareview -H sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/local/libexec/sovafit-claude/claude'
+```
+If the login cannot be completed or saved (for example `claude` reports no usable keychain for a user without a GUI login session), **stop**: do not weaken any permission, do not log in as yourself or copy credentials, and report the exact message to the coordinator.
+Then confirm the login works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
+```
+bash -euo pipefail <<'EOF'
+out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec </dev/null /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
+case "$out" in *[Oo]k*) ;; *) echo "STOP: reviewer login did not answer: $out"; exit 1;; esac
+extra=$(sudo ls -A /Users/sovareview/.claude 2>/dev/null | grep -E '^(settings(\.local)?\.json|CLAUDE\.md|hooks|\.mcp\.json|commands|agents)$' || true)
+[ -z "$extra" ] || { echo "STOP: unexpected reviewer config: $extra"; exit 1; }
+echo "OK-reviewer-login"
+EOF
+```
+
+### 7. Install the wrapper (fail closed; nothing in the checkout runs as root)
+**Never run repo scripts as root and never hash with the script being installed**: the checkout is writable by your own builder sessions. This block uses only `install`, `sed`, `diff` and `/usr/bin/shasum`.
+It edits the three numbers into a private copy of `config.prod.sh` (exactly three lines may change), copies an explicit file list into the root-only staging directory, compares the staged
+copies with the commit's own content from git, and only then installs. Fill in the three numbers from step 2:
+```
+bash -euo pipefail <<'EOF'
+export GIT_NO_REPLACE_OBJECTS=1; git() { /usr/bin/git "$@"; }
+EXPECT=PASTE_THE_SAME_40_HEX_FROM_STEP_1
+APP_ID=PASTE_APP_ID_DIGITS; INSTALL_ID=PASTE_INSTALLATION_ID_DIGITS; BOT_ID=PASTE_BOT_USER_ID_DIGITS
+for v in "$APP_ID" "$INSTALL_ID" "$BOT_ID"; do case "$v" in ''|*[!0-9]*) echo "STOP: not digits: $v"; exit 1;; esac; done
+G=~/sovafit-install; SRC=$G/scripts/review-bot; H=$(git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the install checkout"; exit 1; }
+[ "$H" = "$EXPECT" ] || { echo "STOP: HEAD is not the step-1 sha"; exit 1; }
+[ "$(git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
+git -C "$G" diff --quiet "$H" -- scripts/review-bot || { echo "STOP: checkout changed since step 1"; exit 1; }
+D=/usr/local/libexec/sovafit-review; S=/private/var/sovafit-review/stage; W=$(mktemp -d) || { echo "STOP: mktemp failed"; exit 1; }; trap 'rm -rf "$W"' EXIT
+sed -e "s/^APP_ID=\"CHANGE_ME\".*/APP_ID=\"$APP_ID\"/" -e "s/^INSTALL_ID=\"CHANGE_ME\".*/INSTALL_ID=\"$INSTALL_ID\"/" -e "s/^BOT_ID=\"CHANGE_ME\".*/BOT_ID=\"$BOT_ID\"/" "$SRC/config.prod.sh" > "$W/config.prod.sh"
+! grep -qE '^(APP_ID|INSTALL_ID|BOT_ID)="CHANGE_ME"' "$W/config.prod.sh" || { echo "STOP: a CHANGE_ME is left in config.prod.sh"; exit 1; }
+cnt() { { diff "$1" "$2" || true; } | { grep -c "$3" || true; }; }   # diff exits 1 when files differ, grep -c exits 1 on 0 matches: both are expected here
+[ "$(cnt "$SRC/config.prod.sh" "$W/config.prod.sh" '^>')" = 3 ] || { echo "STOP: config.prod.sh must differ in exactly 3 lines"; exit 1; }
+[ -z "$(sudo ls -A "$S")" ] || { echo "STOP: staging dir not empty"; exit 1; }
+sudo install -d -o root -g wheel -m 755 "$D"
+for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do sudo install -o root -g wheel -m 644 "$SRC/$f" "$S/$f"; done
+sudo install -o root -g wheel -m 644 "$W/config.prod.sh" "$S/config.prod.sh"
+for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do
+  want=$(git -C "$G" show "$H:scripts/review-bot/$f" | /usr/bin/shasum -a 256 | cut -d' ' -f1) || { echo "STOP: cannot read $f from the commit"; exit 1; }
+  got=$(sudo /usr/bin/shasum -a 256 "$S/$f" | cut -d' ' -f1) || { echo "STOP: cannot hash staged $f"; exit 1; }
+  [ "$want" = "$got" ] || { echo "STOP: staged $f differs from the commit"; exit 1; }
+done
+sudo cat "$S/config.prod.sh" | diff - "$W/config.prod.sh" || { echo "STOP: staged config.prod.sh differs from the edited copy"; exit 1; }
+git -C "$G" show "$EXPECT:scripts/review-bot/config.prod.sh" > "$W/config.orig" || { echo "STOP: cannot read config.prod.sh from $EXPECT"; exit 1; }
+sudo cat "$S/config.prod.sh" > "$W/config.staged" || { echo "STOP: cannot read the staged config.prod.sh"; exit 1; }
+chg=$( { diff "$W/config.orig" "$W/config.staged" || true; } | { grep '^>' || true; } | sed 's/^> //')
+[ "$(printf '%s\n' "$chg" | wc -l | tr -d ' ')" = 3 ] || { echo "STOP: staged config differs from main in other than 3 lines"; exit 1; }
+[ -z "$(printf '%s\n' "$chg" | { grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$' || true; })" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
+[ "$(cnt "$W/config.orig" "$W/config.staged" '^<')" = 3 ] || { echo "STOP: removed-line count is not 3"; exit 1; }
+sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$D/"
+sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$D/"
+sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
+[ "$(sudo ls -A "$D" | LC_ALL=C sort | paste -sd' ' -)" = "MANIFEST.sha256 config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
+(cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
+chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk "$D" "drwxr-xr-x root:wheel"; chk "$D/review-pr" "-rwxr-xr-x root:wheel"; chk "$D/reviewer-run" "-rwxr-xr-x root:wheel"
+chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/reviewer-lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
+sudo find "$S" -mindepth 1 -delete
+cp "$D/MANIFEST.sha256" ~/sovafit-ops/review-bot-manifest.txt
+echo "OK-wrapper-installed sha=$H"
+EOF
+```
+Never install `review-pr-test`, `reviewer-run-test`, `make-manifest.sh` (test helper only) or `test/`.
+
+### 8. Audit log and sudoers (validated before it goes live)
+Append-only audit log:
+```
+bash -euo pipefail <<'EOF'
+sudo install -o sovasign -g staff -m 600 /dev/null /Users/sovasign/.sovafit/log/audit.log
+sudo chflags sappnd /Users/sovasign/.sovafit/log/audit.log
+[ "$(sudo ls -lO /Users/sovasign/.sovafit/log/audit.log | { grep -c sappnd || true; })" = 1 ] || { echo "STOP: sappnd not set"; exit 1; }
+echo "OK-audit-log"
+EOF
+```
+The sudoers file is written to the root-only staging directory, **syntax-checked there with `visudo -cf` before it is moved into `/etc/sudoers.d`** (a broken file in `sudoers.d` can lock out `sudo`),
+installed `440 root:wheel`, and the whole configuration is checked again; if that fails the file is removed again:
+```
+bash -euo pipefail <<'EOF'
+S=/private/var/sovafit-review/stage; F=$S/sovafit-review.sudoers; T=/etc/sudoers.d/sovafit-review
+trap 'sudo rm -f "$F"' EXIT   # never leave the staged sudoers file behind, pass or fail
+sudo grep -q '^#includedir /private/etc/sudoers.d' /etc/sudoers || { echo "STOP: /etc/sudoers does not include sudoers.d"; exit 1; }
+[ ! -e "$T" ] || { echo "STOP: $T already exists"; exit 1; }
+printf '%s\n' \
+  'Defaults!/usr/local/libexec/sovafit-review/review-pr env_reset, !env_keep, !setenv, always_set_home' \
+  'Defaults!/usr/local/libexec/sovafit-review/reviewer-run env_reset, !env_keep, !setenv, always_set_home' \
+  'manishajain ALL=(sovasign) NOPASSWD: /usr/local/libexec/sovafit-review/review-pr [1-9]*' \
+  'sovasign ALL=(sovareview) NOPASSWD: /usr/local/libexec/sovafit-review/reviewer-run /var/sovafit-review/work/pr*' \
+  | sudo tee "$F" >/dev/null
+sudo chown root:wheel "$F"; sudo chmod 440 "$F"
+sudo visudo -cf "$F" || { echo "STOP: sudoers syntax error, nothing installed"; exit 1; }
+sudo install -o root -g wheel -m 440 "$F" "$T"
+sudo visudo -c || { sudo rm -f "$T"; echo "STOP: sudoers invalid after install; the file was removed again"; exit 1; }
+[ "$(sudo stat -f '%Sp %Su:%Sg' "$T")" = "-r--r----- root:wheel" ] || { sudo rm -f "$T"; echo "STOP: wrong mode/owner, file removed"; exit 1; }
+sudo rm -f "$F"
+echo "OK-sudoers"
+EOF
+```
+The `Defaults!<command>` form scopes the settings to the two wrapper commands only; your other `sudo` use is unchanged (never put them under `Defaults:manishajain`).
+`env_reset` with no `env_keep` means nothing from the caller (HOME, TMPDIR, PWD, LANG, PATH...) reaches the scripts; both scripts also hardcode HOME and unset every other variable.
+The signer refuses to run (exit 70) if its home holds `.jq`, `.curlrc`, `_curlrc` or `.netrc`. sudoers wildcards are loose (`*` also matches spaces); the scripts re-validate their one argument themselves.
+
+### 9. Prove the permission boundaries with a DUMMY key (before the real key exists)
+A throwaway key proves every boundary and the sudo path; it is worthless to GitHub. Create it as `sovasign` (it never appears on screen):
+```
+sudo -u sovasign -H sh -c 'cd / && umask 077 && /usr/bin/openssl genrsa -out /Users/sovasign/.sovafit/app.pem 2048'
+```
+Then run all probes. Each prints PASS or FAIL with the actual output; any FAIL stops the checklist. Expected results are listed after the block. `exit=` lines show the script's own exit codes.
+```
+bash -uo pipefail <<'EOF'
+sudo -v    # asks for your password once, for the probes that need sudo; the five probes that must NOT be passwordless run `sudo -k` first, so this cache cannot help them
+F=0
+probe() { want=$1; label=$2; shift 2; out=$("$@" 2>&1 </dev/null); case "$out" in *"$want"*) echo "PASS $label";; *) echo "FAIL $label: got '$out', want '$want'"; F=1;; esac; }
+W=/usr/local/libexec/sovafit-review/review-pr
+probe "Permission denied" "owner cannot read the signer key" cat /Users/sovasign/.sovafit/app.pem
+probe "Permission denied" "owner cannot list sovareview" ls /Users/sovareview
+probe "Permission denied" "owner cannot list the work area" ls /private/var/sovafit-review/work
+probe "Permission denied" "owner cannot list the neutral dir" ls /private/var/sovafit-review/neutral
+probe "Permission denied" "owner cannot write the wrapper dir" touch /usr/local/libexec/sovafit-review/x
+probe "Permission denied" "owner cannot write the claude dir" touch /usr/local/libexec/sovafit-claude/x
+probe "Permission denied" "reviewer cannot read the signer key" sudo -u sovareview sh -c 'cd / && cat /Users/sovasign/.sovafit/app.pem'
+probe "Permission denied" "reviewer cannot list the owner home" sudo -u sovareview sh -c 'cd / && ls /Users/manishajain'
+probe "Permission denied" "reviewer cannot write the wrapper dir" sudo -u sovareview sh -c 'cd / && touch /usr/local/libexec/sovafit-review/x'
+probe "Permission denied" "reviewer cannot write the claude dir" sudo -u sovareview sh -c 'cd / && touch /usr/local/libexec/sovafit-claude/x'
+probe "Permission denied" "reviewer cannot add to the work area" sudo -u sovareview sh -c 'cd / && touch /private/var/sovafit-review/work/x'
+probe "Permission denied" "signer cannot read the reviewer home" sudo -u sovasign sh -c 'cd / && ls /Users/sovareview'
+probe "Permission denied" "signer cannot list the owner home" sudo -u sovasign sh -c 'cd / && ls /Users/manishajain'
+probe "a password is required" "owner has no passwordless sudo to the signer, other commands" sudo -k -n -u sovasign /bin/ls
+probe "a password is required" "owner has no passwordless sudo to the reviewer" sudo -k -n -u sovareview /bin/ls
+probe "exit=64" "wrapper refuses two arguments" sh -c "sudo -k -n -u sovasign $W 7 8 >/dev/null 2>&1; echo exit=\$?"
+probe "exit=64" "wrapper refuses a non-number" sh -c "sudo -k -n -u sovasign $W 7x >/dev/null 2>&1; echo exit=\$?"
+probe "exit=17" "dummy key: integrity and sudo path pass, GitHub rejects the key (not exit 70)" sh -c "sudo -k -n -u sovasign $W 999999 >/dev/null 2>&1; echo exit=\$?"
+probe "root:wheel" "wrapper dir is root-owned" stat -f '%Su:%Sg' /usr/local/libexec/sovafit-review/review-pr
+probe "root:wheel" "claude binary is root-owned" stat -f '%Su:%Sg' /usr/local/libexec/sovafit-claude/claude
+[ "$F" = 0 ] && echo "OK-boundaries" || { echo "STOP: a boundary check failed; do NOT install the real key"; exit 1; }
+EOF
+```
+Expected: the thirteen "Permission denied" probes print `PASS`; the two `sudo -n` probes print `sudo: a password is required` (you are an admin, so a password-less run of anything but the two wrapper commands is impossible, and a password needs a terminal a builder session does not have);
+exit codes 64, 64 and 17 (the dummy run talks to api.github.com once and is rejected; **70 would mean an integrity or config problem: STOP**); the last two probes print `root:wheel`.
+Now delete the dummy key (`rm -P` does not overwrite on APFS, so there is no "secure delete": the dummy key is worthless anyway):
+```
+sudo rm /Users/sovasign/.sovafit/app.pem
+```
+
+### 10. The real key (only after step 9 printed `OK-boundaries`)
+In the GitHub App settings generate the private key; it downloads to `~/Downloads`. The key text never appears in a command, a chat or an editor. APFS cannot securely overwrite a file (`rm -P` is a no-op there), so the real protection is **FileVault on** (the block checks it) plus deleting the download: afterwards also empty the Trash and remove the file from Safari's downloads list. If you ever doubt the key was exposed, delete it in the GitHub App settings and generate a new one (Key rotation). Replace the file name and run:
+```
+bash -euo pipefail <<'EOF'
+K=~/Downloads/PASTE_THE_DOWNLOADED_KEY_FILE_NAME.pem
+[ -f "$K" ] || { echo "STOP: key file not found"; exit 1; }
+fdesetup status </dev/null | grep -q 'FileVault is On' || { echo "STOP: FileVault is not on; turn it on first"; exit 1; }
+sudo install -o sovasign -m 600 "$K" /Users/sovasign/.sovafit/app.pem || { echo "STOP: could not install the key"; exit 1; }
+rm "$K" || { echo "STOP: installed, but could not delete $K: delete it yourself and empty the Trash"; exit 1; }
+[ "$(sudo stat -f '%Su %Lp' /Users/sovasign/.sovafit/app.pem)" = "sovasign 600" ] || { echo "STOP: key owner/mode wrong"; exit 1; }
+echo "OK-real-key"
+EOF
+```
+The wrapper refuses to run unless the key is a regular file (not a symlink) owned by `sovasign` with mode 600. The key never goes in the repo, a chat, or `sovareview`'s home.
+
+### 11. Smoke test on a DEDICATED throwaway PR (never a real PR)
+The throwaway PR is only for this test and is **closed, never merged**. Its branch is `chore/bot-smoke-throwaway-1`; its only content is one harmless line in `docs/bot-smoke-throwaway.md`.
+Create it (from the clean install checkout; `chore/` follows the branch naming rule):
+```
+bash -euo pipefail <<'EOF'
+cd ~/sovafit-install
+git switch -c chore/bot-smoke-throwaway-1
+printf 'Review-bot smoke test. Throwaway: close without merging.\n' > docs/bot-smoke-throwaway.md
+git add docs/bot-smoke-throwaway.md
+git commit -q -m "chore: review-bot smoke test (throwaway, do not merge)"
+git push -q origin chore/bot-smoke-throwaway-1
+gh pr create -R manishajain0824-sys/sovafit --base main --head chore/bot-smoke-throwaway-1 --title "THROWAWAY: review-bot smoke test (do not merge)" --body "Throwaway PR for the review-bot smoke test. Close without merging." </dev/null
+gh pr view -R manishajain0824-sys/sovafit chore/bot-smoke-throwaway-1 --json number --jq '"OK-throwaway-pr number=" + (.number|tostring)'
+EOF
+```
+Run the bot on it (replace `N` with the printed number). It must exit 0 and post one record:
+```
+sudo -n -u sovasign /usr/local/libexec/sovafit-review/review-pr N; echo "exit=$?"
+```
+Check what was posted: the first line of the bot's comment must be a Review-Record for exactly the PR's head sha (verdict `approve` or `fix-first` are both fine for this test):
+```
+bash -euo pipefail <<'EOF'
+N=PASTE_N_HERE
+case "$N" in ''|*[!0-9]*) echo "STOP: N must be digits"; exit 1;; esac
+head=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json headRefOid --jq .headRefOid) || { echo "STOP: cannot read the PR head"; exit 1; }
+line=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json comments --jq '[.comments[] | select(.author.login | test("^(app/)?sovafit-reviewer(\\[bot\\])?$")) | .body | split("\n")[0] | select(startswith("Review-Record: "))] | first') || { echo "STOP: cannot read the PR comments"; exit 1; }
+echo "$line"
+case "$line" in "Review-Record: sha=$head reviewer=claude-"*" scope="*" verdict="*) echo "OK-record-posted";; *) echo "STOP: no valid record for $head"; exit 1;; esac
+EOF
+```
+Run it again: it must refuse a replay with `exit=10` and post nothing new:
+```
+sudo -n -u sovasign /usr/local/libexec/sovafit-review/review-pr N; echo "exit=$?"
+```
+Then close the throwaway PR and remove the branches and the install checkout:
+```
+bash -euo pipefail <<'EOF'
+N=PASTE_N_HERE
+gh pr close -R manishajain0824-sys/sovafit "$N" --comment "Smoke test done; closing without merging."
+git -C ~/sovafit worktree remove --force ~/sovafit-install
+git -C ~/sovafit push -q origin --delete chore/bot-smoke-throwaway-1
+git -C ~/sovafit branch -D chore/bot-smoke-throwaway-1 2>/dev/null || true
+echo "OK-throwaway-closed"
+EOF
+```
+
+### 12. Stage 1 (after the smoke test passed)
+The gate PR "bot OR writers" (security review, merged normally); then the bot runs live on 3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
+### 13. Stage 2 (bot-only gate)
+Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
+### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
+(a) merge with the owner's admin bypass in the GitHub web UI; (b) if that is not enough, in the web UI temporarily untick the required check `review-record` in ruleset "Protect main" (28319153), merge the revert PR, re-tick;
+(c) kill switch: see "Recovery" below (suspend or delete the App key first, then remove the sudoers file; the full removal list is there).
+### 15. Phase 2C decision (owner, later, not part of this install)
+Admin-credential separation. Without it the bot can stop a careless merge but not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
+### 16. Unverified until this install
+Real `sudo` argument matching and the sudoers `Defaults` lines (step 9 probes them); the `sovafit-review` group modes (work dir 750 `sovasign:sovafit-review`, per-PR workdirs 550/440 made by the signer) and that `sovareview` can neither list nor read your home (700 since step 3); the root-owned
+chain of the claude directory; `chflags sappnd`; `sovareview`'s real login surviving the scrubbed environment (step 6); the 14-minute kill across the sudo boundary; and the real Claude refusing outside reads from the neutral
+cwd (run `REVIEW_BOT_REAL_CLAUDE=1 pnpm test:review-bot` on the Mac).
 
 ## What it is
 `scripts/review-bot/` (bash + jq + openssl + curl, $0). Two privilege domains on one Mac:
@@ -115,7 +359,7 @@ password and no PR text ever appears in a command line. Nothing here has been ru
 Flow for `review-pr <n>` (run as `sovasign`): validate digits, scrub env, integrity self-check, take global slot + per-PR
 lock, mint token, read PR (open, base `main`, head in this repo), per-sha checks (replay, max 3), fetch the exact head
 tarball itself, strip `.claude/`, `CLAUDE.md`, `.git*`, hooks, symlinks, hand `sovareview` a read-only workdir
-(`src/`, `pr.diff`, `pr-meta.json`, rubric from **main**), run Claude there with cwd in an empty neutral dir outside `/Users` (`/var/sovafit-review/neutral`) and only
+(`src/`, `pr.diff`, `pr-meta.json`, rubric from **main**), run Claude there with cwd in an empty neutral dir outside `/Users` (`/private/var/sovafit-review/neutral`) and only
 Read/Grep/Glob limited by path rules to that one workdir (`Read(//<workdir>/**)`; the owner's home, `/etc` etc. are also
 denied), run in their own process group with a 14-minute limit enforced by the runner itself and the signer's 15-minute limit, parse exactly `{"verdict":"approve|fix-first","scope":"full|scoped|security"}`, re-read the PR head
 (stale: refuse), then the signer builds `Review-Record: sha=<40hex> reviewer=<id> scope=<s> verdict=<v>` itself and posts.
@@ -136,31 +380,39 @@ symlink/TOCTOU, malicious `.claude`/hooks/CLAUDE.md/scripts (canary proves nothi
 token/key/JWT leak scan of logs, state and sampled `ps`.
 
 ## Updating the wrapper
-Change in a PR, review (security scope), merge, repeat checklist step 7 from main (it re-verifies against main). Any edit on the Mac
+Change in a PR, review (security scope), merge, repeat checklist steps 1 and 7 from the new `main` (they re-verify against GitHub and main). Any edit on the Mac
 without `sudo` fails the integrity check (exit 70) by design.
 
 ## Recovery
-- Integrity check fails (exit 70): do not "fix" in place. Re-run checklist step 7 from a clean checkout of `main`.
-- Stuck lock or slot: `ls /Users/sovasign/.sovafit/state/locks /state/slots`; dead-pid locks are taken over automatically. If a live pid
+- Re-running step 7 says "staging dir not empty": empty it, then re-run the whole block from its top:
+  `sudo find /private/var/sovafit-review/stage -mindepth 1 -delete`
+- Integrity check fails (exit 70): do not "fix" in place. Re-run checklist steps 1 and 7 (they fail closed) from a clean checkout of `main`.
+- Stuck lock or slot: `sudo -u sovasign ls /Users/sovasign/.sovafit/state/locks /Users/sovasign/.sovafit/state/slots`; dead-pid locks are taken over automatically. If a live pid
   looks wrong, check `ps`, then `sudo -u sovasign rm -rf` that one directory.
 - A sha is stuck (3 reviews used or a record posted): intended. Push a new commit (new sha). The owner can merge with the
   admin bypass as in `docs/runbooks/review-records.md` / the Phase 2B plan section 4.
 - Wrong record posted: delete the comment in the GitHub web UI; the state for that sha still says "posted", so push a new
   commit to get a fresh review.
-- Kill switch (owner, no Claude needed): GitHub -> the App -> Suspend (or delete the key), `sudo rm /etc/sudoers.d/sovafit-review`,
-  `sudo sysadminctl -deleteUser sovasign`, `sudo sysadminctl -deleteUser sovareview`.
+- Kill switch (owner only, no Claude needed), in this order:
+  1. GitHub -> the App -> Suspend, and delete its private key (stops all posting at once).
+  2. `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
+  3. `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` (the append-only flag blocks deleting the home).
+  4. `sudo sysadminctl -deleteUser sovasign` and `sudo sysadminctl -deleteUser sovareview`.
+  5. `sudo rm -rf /usr/local/libexec/sovafit-review /usr/local/libexec/sovafit-claude /private/var/sovafit-review`, then `sudo dseditgroup -o delete sovafit-review`.
+  6. Restore your home folder mode (step 3 changed it to 700; the old mode was saved): `sudo chmod "$(cat ~/sovafit-ops/review-bot-home-mode-before.txt)" /Users/manishajain`. Never touch `/Users/parvjain`.
+- Re-running step 8: the audit log is append-only, so first `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` and `sudo rm /Users/sovasign/.sovafit/log/audit.log`; if `/etc/sudoers.d/sovafit-review` already exists the sudoers block stops by design: `sudo rm /etc/sudoers.d/sovafit-review`, then re-run the block.
 
 ## Key rotation (template)
 1. GitHub App settings -> Generate a new private key (the old one stays valid).
-2. Install the new key exactly as in checklist step 5 (no key text in a command line or chat):
-   `sudo install -o sovasign -m 600 ~/Downloads/<new-key>.pem /Users/sovasign/.sovafit/app.pem && rm -P ~/Downloads/<new-key>.pem`.
+2. Install the new key exactly as in checklist step 10 (no key text in a command line or chat):
+   the step 10 block with the new file name (it checks FileVault, installs, then deletes the download).
 3. Run one review on a throwaway PR to confirm the new key mints tokens.
 4. GitHub App settings -> delete the old key. If the old key may have leaked: do step 4 first, accept a short outage, then 1-3.
 5. No wrapper reinstall is needed (the key path is fixed; the key is not in the manifest).
 
 ## Not verified in Stage 0 (needs the owner's Mac and a real login)
 - The reviewer's real login: with `env -i HOME=...` the real `claude -p` answered "Not logged in" (run under the owner's
-  account with the scrubbed env). `sovareview` needs its own interactive `claude` login (checklist step 4); confirm that login
+  account with the scrubbed env). `sovareview` needs its own interactive `claude` login (checklist step 6); confirm that login
   survives `env -i PATH HOME LANG` as run by `reviewer-run`. Not tested (no second user, by design).
 - `sudo` argument matching, `chflags sappnd`, root-owned integrity checks and the sudoers `Defaults` lines only run for real after install.
 - Across the real `sudo` boundary the signer cannot signal the runner's user, so the 14-minute kill is done by `reviewer-run`
