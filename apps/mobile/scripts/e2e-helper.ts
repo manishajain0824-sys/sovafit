@@ -598,10 +598,10 @@ export async function assignTodayCompact(email: string): Promise<void> {
       kind: 'superset',
       section: 'Warm-Up',
       exercises: [
-        { name: 'Arm Circles', eachSide: true, sets: reps(1, 8, 0) },
-        { name: 'Toe Touchers', eachSide: true, sets: reps(1, 8, 0) },
-        { name: 'Hanging Leg Raise', eachSide: true, sets: reps(2, 12, 0) },
-        { name: 'Pushups', sets: reps(2, 12, 60) },
+        { name: 'Open Book', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Wall Slide', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Single-Leg Balance with Reach', eachSide: true, sets: reps(2, 12, 0) },
+        { name: 'Jumping Jack', sets: reps(2, 12, 60) },
       ],
     },
     {
@@ -612,21 +612,21 @@ export async function assignTodayCompact(email: string): Promise<void> {
         { name: 'Pullups', sets: reps(3, 8, 90) },
       ],
     },
-    { kind: 'straight', section: 'Main', exercises: [{ name: 'Dumbbell Bench Press', sets: [w(10, 45, 90), w(10, 45, 90), w(10, 45, 90), w(10, 45, 90)] }] },
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Barbell Deadlift', sets: [w(10, 45, 90), w(10, 45, 90), w(10, 45, 90), w(10, 45, 90)] }] },
     {
       kind: 'superset',
       section: 'Main',
       exercises: [
-        { name: 'Seated Dumbbell Press', sets: [w(10, 30, 0), w(10, 30, 0)] },
-        { name: 'Hammer Curls', eachSide: true, sets: [w(12, 25, 60), w(12, 25, 60)] },
+        { name: 'Half-Kneeling Landmine Press', eachSide: true, sets: [w(10, 30, 0), w(10, 30, 0)] },
+        { name: 'Dumbbell Bicep Curl', sets: [w(12, 25, 60), w(12, 25, 60)] },
       ],
     },
-    { kind: 'straight', section: 'Main', exercises: [{ name: 'Side Lateral Raise', sets: [w(12, 15, 60), w(12, 15, 60), w(12, 15, 60), w(12, 15, 60)] }] },
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Dumbbell Walking Lunge', sets: [w(12, 15, 60), w(12, 15, 60), w(12, 15, 60), w(12, 15, 60)] }] },
   ]);
   await finishedLogYesterday(email, [
     { name: 'Barbell Squat', sets: [[8, 60]] },
     { name: 'Pullups', sets: [[10, 0]] },
-    { name: 'Dumbbell Bench Press', sets: [[10, lb(40)]] },
+    { name: 'Barbell Deadlift', sets: [[10, lb(40)]] },
   ]);
   // A sticker, so Today's Newest sticker tile shows its art (cleanupLogs clears it again).
   const clientId = (await findUserId(email))!;

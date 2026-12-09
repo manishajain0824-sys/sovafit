@@ -27,19 +27,19 @@ env:
 - assertVisible:
     id: plan-section-0
     text: 'Warm-Up'
-- assertVisible: 'SUPERSET · 2 ROUNDS'
-# "each side" is part of the plan line now, not a chip; screen readers still hear "Each side" in the row's label.
-- assertVisible: '1 × 8 reps · each side'
+- assertVisible: 'Superset · 2 rounds|SUPERSET · 2 ROUNDS'
+# "each side" is part of the plan line now, not a chip (no "Each side" text of its own); the row's label (what
+# Maestro sees on iOS) still says it.
 - assertNotVisible: 'Each side'
-- assertVisible: 'Exercise 1, Arm Circles, Each side, .*'
+- assertVisible: 'Exercise 1, Open Book, Each side, .*'
 - takeScreenshot: preview-compact-top
 - scrollUntilVisible:
-    element: 'Last: .*'
+    element: '.*Last time: .*'
     direction: DOWN
     timeout: 10000
 - takeScreenshot: preview-compact-main
 # A row still opens how to do it.
-- tapOn: 'Barbell Squat, .*'
+- tapOn: '.*Barbell Squat, .*'
 - extendedWaitUntil:
     visible:
       id: exercise-sheet-name
