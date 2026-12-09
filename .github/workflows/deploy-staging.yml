@@ -74,8 +74,10 @@ jobs:
       deploy: ${{ steps.classify.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # Trusted code only: the default branch (github.sha), never the commit under test. The target sha is just data
+        # for the script, which reads its history (it is an ancestor of main, so fetch-depth covers it).
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 60
       - name: Does this commit change anything staging deploys?

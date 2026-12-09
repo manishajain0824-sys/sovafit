@@ -7,6 +7,7 @@
 set -u
 sha="${1:?sha}"
 here="$(cd "$(dirname "$0")" && pwd)"
+git cat-file -e "$sha^{commit}" 2>/dev/null || { echo "deploy=true"; exit 0; }   # sha not fetched: fail closed
 base=""
 for c in $(git rev-list --first-parent -n 50 "$sha^" 2>/dev/null); do
   n="$(gh api "repos/$GITHUB_REPOSITORY/commits/$c/statuses?per_page=100" \

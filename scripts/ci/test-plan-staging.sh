@@ -25,5 +25,6 @@ t "second docs commit, A still undeployed"           "$C" "$base"   "deploy=true
 t "second docs commit, A staged"                     "$C" "$A"      "deploy=false"
 t "code commit always deploys"                       "$D" "$A $C"   "deploy=true"
 t "no staged commit in history: deploy"              "$B" ""        "deploy=true"
+t "unknown sha (not in checkout): deploy" "0000000000000000000000000000000000000001" "$A" "deploy=true"
 t "API error: deploy"                                "$B" "$A"      "deploy=true" 1
 exit $fail
