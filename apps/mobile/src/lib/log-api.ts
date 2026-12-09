@@ -76,6 +76,34 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/** How many earlier workouts the summary's progress recap reads (each exercise's last time is usually among them). */
+const RECAP_LOGS = 30;
+
+/**
+ * The summary's progress recap (head coach #46): the client's finished logs before `log`, newest first — the last
+ * RECAP_LOGS, plus the last one with the same name (the previous time this workout was done) if it is older. Read
+ * through RLS (only the client's own logs). Throws when the server can't be reached.
+ */
+export async function fetchEarlierLogs(log: WorkoutLogDoc): Promise<WorkoutLogDoc[]> {
+  const before = log.finishedAt ?? log.lastActivityAt;
+  const me = await myId();
+  const base = () =>
+    supabase
+      .from('workout_logs')
+      .select(LOG_TREE_SELECT)
+      .eq('client_id', me)
+      .eq('status', 'completed')
+      .neq('id', log.id)
+      .lt('finished_at', before)
+      .order('finished_at', { ascending: false });
+  const [recent, same] = await Promise.all([base().limit(RECAP_LOGS), base().eq('name', log.name).limit(1)]);
+  if (recent.error) throw failed('earlier logs', recent.error);
+  if (same.error) throw failed('earlier logs', same.error);
+  const rows = [...(recent.data as unknown as LogTreeRow[]), ...(same.data as unknown as LogTreeRow[])];
+  const seen = new Set<string>();
+  return rows.map(logRowToDoc).filter((l) => !seen.has(l.id) && Boolean(seen.add(l.id)));
+}
+
 /**
  * Who logs one of the client's logs now, and its status (workout_logs.logged_by, status), or null when it is missing or
  * not readable. Throws when the server can't be reached.

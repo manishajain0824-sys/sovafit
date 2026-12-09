@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { canReopen, describePlanChanges, logVolumeKg, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
+import { canReopen, describePlanChanges, logVolumeKg, progressRecap, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
@@ -19,17 +19,16 @@ import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
-import { Badge } from '@/components/ui/badge';
+import { RecapCards, RecapGlow, RecapHeader } from '@/components/log/progress-recap';
 import { LoggedByCoachPill } from '@/components/log/coach-logging-banner';
 import { useCoachLogging } from '@/lib/coach-logging';
-import { fetchComments, fetchLog, type LogComment } from '@/lib/log-api';
+import { fetchComments, fetchEarlierLogs, fetchLog, type LogComment } from '@/lib/log-api';
 import { planChanges } from '@/lib/log-flow-model';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity, stickerTheme, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { Divider } from '@/components/ui/divider';
 import { ChevronIcon } from '@/components/ui/icons';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
@@ -42,10 +41,13 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 type Remote = { kind: 'loading' } | { kind: 'ok'; log: WorkoutLogDoc | null } | { kind: 'failed' };
 type Comments = { kind: 'loading' } | { kind: 'ok'; comments: LogComment[] } | { kind: 'offline' };
+/** The client's earlier finished logs for the progress recap: null while loading or with no signal (nothing compared). */
+type Earlier = { forId: string; logs: WorkoutLogDoc[] | null };
 
 /**
- * A finished workout (approved Summary board): sets, skipped, time and weight; what the client told the coach; changes
- * from the plan; each exercise's best set against last time ("Heaviest yet" by the Strength rule); the sticker with its
+ * A finished workout (approved Summary board): the progress recap (head coach #46: header, Total Load against the last
+ * time this workout was done, each exercise against its last time, one overall %; components/log/progress-recap.tsx);
+ * sets, skipped, time and weight; what the client told the coach; changes from the plan; the sticker with its
  * maths; a milestone (shown here once, never later as a surprise); the coach's comment; Share and Done. Done goes back
  * to where the workout was opened from. Right after Finish it shows the log the phone remembers, so it works with no
  * signal; opened later (Today's done row, History) it reads the log from the server.
@@ -86,6 +88,7 @@ export default function SummaryScreen() {
   // The award normally arrives within a few seconds; after ~10 s without it, say so and offer Try again.
   const [slowAward, setSlowAward] = useState(false);
   const [shareMenu, setShareMenu] = useState(false);
+  const [earlier, setEarlier] = useState<Earlier | null>(null);
 
   useEffect(() => {
     if (hasLocal) return;
@@ -162,6 +165,20 @@ export default function SummaryScreen() {
   const done = useCallback(() => leave(() => (router.canGoBack() ? router.back() : router.replace('/today'))), [leave, router]);
 
   const log = local ?? (remote.kind === 'ok' ? remote.log : null);
+  const finished = log?.status === 'completed' ? log : null;
+  // Earlier workouts for the recap (once per log and per Try again). Without them the recap still shows this workout.
+  useEffect(() => {
+    if (!finished) return;
+    let alive = true;
+    fetchEarlierLogs(finished)
+      .then((logs) => alive && setEarlier({ forId: finished.id, logs }))
+      .catch(() => alive && setEarlier({ forId: finished.id, logs: null }));
+    return () => {
+      alive = false;
+    };
+  }, [finished?.id, finished?.finishedAt, attempt]);
+  const earlierLogs = finished && earlier?.forId === finished.id ? earlier.logs : null;
+  const recap = useMemo(() => (finished && units ? progressRecap(finished, earlierLogs, units) : null), [finished, earlierLogs, units]);
   // The names of exercises swapped out: the log keeps only their ids.
   const swappedFrom = useMemo(
     () => (log ? log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.swappedFromExerciseId ? [e.swappedFromExerciseId] : []))) : []),
@@ -203,7 +220,8 @@ export default function SummaryScreen() {
 
   const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
   const changes = describePlanChanges([...planned, ...unfinishedLines(log)]);
-  const best = sessionBestRows(log, history, units, timeZone());
+  // "Heaviest yet" from the client's whole history (the Strength rule); the recap's numbers from earlier logs.
+  const heaviestYet = new Set(sessionBestRows(log, history, units, timeZone()).filter((r) => r.heaviestYet).map((r) => r.exerciseId));
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
   // builds the card from the log and its award), so until it arrives Share says so.
@@ -244,54 +262,26 @@ export default function SummaryScreen() {
   );
 
   return (
-    <Screen footer={footer} maxWidth={maxWidth}>
-      <View style={{ gap: space[1] }}>
-        <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
-        <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="summary-name">
-          {log.name}
-        </Text>
-        {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
-        {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
-        <Text testID="summary-sets" style={[text('body'), styles.bold]}>
-          {summaryHeadline(log, units)}
-        </Text>
-        {said ? (
-          <Text testID="summary-effort" style={[text('body'), styles.soft]}>
-            {said}
+    <Screen footer={footer} maxWidth={maxWidth} backdrop={<RecapGlow />}>
+      <RecapHeader name={log.name}>
+        <View style={{ gap: space[1], marginTop: space[1] }}>
+          <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
+          {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
+          {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
+          <Text testID="summary-sets" style={[text('body'), styles.bold]}>
+            {summaryHeadline(log, units)}
           </Text>
-        ) : null}
-      </View>
+          {said ? (
+            <Text testID="summary-effort" style={[text('body'), styles.soft]}>
+              {said}
+            </Text>
+          ) : null}
+        </View>
+      </RecapHeader>
+
+      {recap ? <RecapCards recap={recap} heaviestYet={heaviestYet} /> : null}
 
       {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
-
-      {best.length > 0 ? (
-        <View testID="summary-progress" style={{ gap: space[1] }}>
-          <Text style={[text('sectionHeading'), styles.h2]} accessibilityRole="header">
-            Your progress
-          </Text>
-          {best.map((r) => (
-            <View
-              key={r.exerciseId}
-              testID={`summary-best-${r.exerciseId}`}
-              accessible
-              accessibilityLabel={[r.name, `best set ${r.best}`, r.compare?.text, r.heaviestYet ? 'heaviest yet' : null].filter(Boolean).join(', ')}
-              style={[styles.row, styles.bestRow, { paddingVertical: space[2], gap: space[3] }]}
-            >
-              <Divider edge="bottom" />
-              <View style={styles.flex}>
-                <Text style={text('sectionHeading')}>{r.name}</Text>
-                <Text style={[text('body'), styles.soft]}>{`Best set ${r.best}`}</Text>
-              </View>
-              <View style={[styles.end, { gap: space[1] }]}>
-                {r.compare ? <Text style={[text('caption'), styles.bold, r.compare.tone === 'up' ? styles.up : styles.ink]}>{r.compare.text}</Text> : null}
-                {r.heaviestYet ? (
-                  <Badge label="Heaviest yet" tone="blue" style={styles.endBadge} />
-                ) : null}
-              </View>
-            </View>
-          ))}
-        </View>
-      ) : null}
 
       {hero ? (
         <View testID="summary-sticker" style={{ gap: space[3] }}>
@@ -403,21 +393,15 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },
-  end: { alignItems: 'flex-end' },
   centre: { alignItems: 'center' },
-  title: { fontSize: 30 },
-  h2: { fontSize: 18, marginTop: 4 },
   doneLabel: { color: palette.ink, fontSize: 14 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },
   soft: { color: palette.text2 },
-  up: { color: palette.magentaDeep },
   grey: { backgroundColor: palette.surface },
   // The standard card (head coach review, 8 Dec: the grey box nearly vanished on cream in Light).
   changesCard: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
   outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
-  bestRow: { minHeight: 48 },
-  endBadge: { alignSelf: 'flex-end' },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
 });
