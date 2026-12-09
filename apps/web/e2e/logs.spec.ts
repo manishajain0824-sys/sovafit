@@ -378,13 +378,15 @@ const logUrl = (client: string, id: string) => `/clients/${client}/logs/${id}`;
 test.describe('logged workout page', () => {
   test('shows planned against actual, with Not done, Swapped from and Added labels', async ({ page }) => {
     const name = `Planned ${unique()}`;
-    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1));
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1), own);
     const id = await log({
-      workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
+      workspaceId, clientId: own, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
       notDone: 1, swappedFrom: 'Barbell Deadlift', addedExercise: 'Cable Crossover',
     });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     const squat = page.getByRole('table', { name: 'Barbell Squat' });
     await expect(squat.getByRole('columnheader', { name: 'Planned' })).toBeVisible();
@@ -497,9 +499,11 @@ test.describe('logged workout page', () => {
   });
 
   test('comments can be posted, survive a reload and be deleted', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await page.getByRole('button', { name: 'Post comment' }).click();
     await expect(page.getByText('Write a comment first.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
@@ -515,9 +519,11 @@ test.describe('logged workout page', () => {
   });
 
   test('a correction changes the actual reps and marks the log edited', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByText('Edited by coach')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Correct' }).click();
