@@ -273,7 +273,7 @@ new_case utf3; DIFFPATH=src/supabase/x.ts pr 7 "$(sha 1)"; CLAUDE_MODE=approve_s
 
 echo "== token scope, revocation, redirect, pagination"
 new_case tok; pr 7 "$(sha 1)"; bot 7; check "posted" "$RC" 0
-check "token request: this repo only, minimal permissions" "$(jq -cS . "$C/fix/token-bodies.log")" '{"permissions":{"contents":"read","issues":"write","pull_requests":"read"},"repositories":["app"]}'
+check "token request: this repo only, minimal permissions" "$(jq -cS . "$C/fix/token-bodies.log")" '{"permissions":{"contents":"read","issues":"read","pull_requests":"write"},"repositories":["app"]}'
 check "DELETE /installation/token sent at exit" "$(grep -c '^DELETE /installation/token$' "$C/fix/requests.log")" 1
 TK=$(head -1 "$C/fix/tokens.txt"); CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TK" | curl -q -sS -K - -o /dev/null -w '%{http_code}' "$API/repos/acme/app/pulls/7")
 check "revoked token no longer works" "$CODE" 401
