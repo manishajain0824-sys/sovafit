@@ -12,7 +12,6 @@ LOG_FILE="/Users/sovasign/.sovafit/log/audit.log"     # root sets `chflags sappn
 WORK_ROOT="/var/sovafit-review/work"                  # sovasign:staff 755; sovareview can read, not write
 MAX_CONCURRENT=2
 REVIEW_TIMEOUT=900
-REVIEWER_MODEL_ID="claude-opus"
 RUNNER_BIN="/usr/local/libexec/sovafit-review/reviewer-run"
 for v in APP_ID INSTALL_ID BOT_ID; do
   case "${!v}" in ''|*[!0-9]*) echo "review-bot: $v not configured (still CHANGE_ME)" >&2; exit 70;; esac

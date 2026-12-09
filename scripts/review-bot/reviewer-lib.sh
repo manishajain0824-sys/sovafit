@@ -1,6 +1,18 @@
 # shellcheck shell=bash
 # REVIEWER-RUNNER domain (future user sovareview). Has NO key, NO token, NO network need beyond Claude's own API.
 # run_reviewer <claude-bin> <workdir> : prints the reviewer's final text (and only that) on stdout.
+# tool_rules <workdir>: sets RULE_ALLOW / RULE_DENY. Tools are limited to the workdir by path rules (Claude Code form:
+# Read(//abs/path/**), verified with the real claude: files outside the workdir are denied, the owner's own files included).
+# Deny rules for the usual home roots are a second layer, skipped for a root that contains the workdir (deny beats allow).
+tool_rules() {
+  local wdr root t; wdr=$(cd "$1" && pwd -P) || return 1
+  RULE_ALLOW=(); RULE_DENY=()
+  for t in Read Grep Glob; do RULE_ALLOW+=("$t(/$wdr/**)"); done
+  for root in /Users /home /Library /etc /private/etc /root /Volumes /opt; do
+    case "$wdr/" in "$root/"*) continue;; esac
+    for t in Read Grep Glob; do RULE_DENY+=("$t(/$root/**)"); done
+  done
+}
 run_reviewer() {
   local claude=$1 wd=$2 neutral instr
   [ -d "$wd/src" ] && [ -f "$wd/pr.diff" ] && [ -f "$wd/main-reviewer.md" ] || { echo "bad workdir" >&2; return 2; }
@@ -16,16 +28,32 @@ verdict is approve or fix-first. scope is full, scoped, or security (use securit
 
 --- trusted rubric from main ---
 $(cat "$wd/main-reviewer.md")"
+  tool_rules "$wd" || return 2; local allow=("${RULE_ALLOW[@]}") deny=("${RULE_DENY[@]}")
   # NOTE (verified with the real claude 2.1.332): --add-dir is variadic and swallows a positional prompt that directly follows it;
   # keep another flag (--append-system-prompt) between --add-dir and the prompt.
-  local rc=0 env_out
-  env_out=$(cd "$neutral" && /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" LANG=en_US.UTF-8 \
+  # The reviewer runs in its OWN process group (set -m) so a timeout kills claude and every child, and gets an explicit private TMPDIR.
+  local rc=0 outf="$neutral.out" secs=${RUNNER_TIMEOUT:-840} pid wpid
+  local tmpd=${TMPDIR:?}
+  set -m
+  ( cd "$neutral" && exec /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" TMPDIR="$tmpd" LANG=en_US.UTF-8 \
     "$claude" -p --model "${REVIEW_MODEL:-opus}" --output-format json --no-session-persistence \
-      --tools "Read,Grep,Glob" --allowedTools "Read" "Grep" "Glob" --permission-mode dontAsk \
+      --tools "Read,Grep,Glob" --allowedTools "${allow[@]}" --disallowedTools "${deny[@]}" --permission-mode dontAsk \
       --setting-sources "" --strict-mcp-config --disable-slash-commands \
       --add-dir "$wd" --append-system-prompt "$instr" \
-      "Review the pull request in $wd now and answer with the single JSON line described in your instructions." </dev/null) || rc=$?
-  rmdir "$neutral" 2>/dev/null || true
+      "Review the pull request in $wd now and answer with the single JSON line described in your instructions." ) >"$outf" 2>/dev/null </dev/null &
+  pid=$!
+  set +m
+  # if the runner itself is signalled (e.g. the signer's timeout), take claude's group down with it
+  trap 'kill -KILL -- "-$pid" 2>/dev/null; exit 143' TERM INT HUP
+  ( sleep "$secs"; kill -TERM -- "-$pid" 2>/dev/null; sleep 2; kill -KILL -- "-$pid" 2>/dev/null ) >/dev/null 2>&1 &
+  wpid=$!
+  wait "$pid" || rc=$?
+  kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null || true
+  kill -KILL -- "-$pid" 2>/dev/null || true      # strays of the reviewer's group
+  trap - TERM INT HUP
+  [ "$rc" -lt 128 ] || rc=124
+  local env_out; env_out=$(cat "$outf" 2>/dev/null || true)
+  rm -f "$outf"; rmdir "$neutral" 2>/dev/null || true
   [ "$rc" -eq 0 ] || return "$rc"
-  printf '%s' "$env_out" | jq -er 'select(.is_error != true) | .result' || return 3
+  printf '%s' "$env_out" | jq -er 'select(.is_error != true) | (.modelUsage|keys) as $k | select(($k|length)==1) | "model: " + $k[0] + "\n" + .result' || return 3
 }

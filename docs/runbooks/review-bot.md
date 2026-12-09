@@ -16,10 +16,13 @@ Flow for `review-pr <n>` (run as `sovasign`): validate digits, scrub env, integr
 lock, mint token, read PR (open, base `main`, head in this repo), per-sha checks (replay, max 3), fetch the exact head
 tarball itself, strip `.claude/`, `CLAUDE.md`, `.git*`, hooks, symlinks, hand `sovareview` a read-only workdir
 (`src/`, `pr.diff`, `pr-meta.json`, rubric from **main**), run Claude there with cwd in an empty neutral dir and only
-Read/Grep/Glob, parse exactly `{"verdict":"approve|fix-first","scope":"full|scoped|security"}`, re-read the PR head
+Read/Grep/Glob limited by path rules to that one workdir (`Read(//<workdir>/**)`; the owner's home, `/etc` etc. are also
+denied), run in their own process group with a 14-minute limit enforced by the runner itself and the signer's 15-minute limit, parse exactly `{"verdict":"approve|fix-first","scope":"full|scoped|security"}`, re-read the PR head
 (stale: refuse), then the signer builds `Review-Record: sha=<40hex> reviewer=<id> scope=<s> verdict=<v>` itself and posts.
 Reviewer text is never pasted anywhere. Diffs touching `supabase/`, `.github/`, `.claude/`, `CLAUDE.md`, `SECURITY.md`,
-`scripts/review-bot/` can only be approved with `scope=security`.
+`scripts/`, and anything matching the merge gate's risky list (`supabase/migrations/`, `.github/`, `supabase/functions/`,
+`apps/web/src/app/security`, any path containing `auth` or `billing`, `review-record`) can only be approved with `scope=security`.
+The gate's regex is copied into `lib.sh` as `RISKY_GATE_RE`; a test fails if it drifts from `scripts/review-record-eval.sh`.
 
 Exit codes: 0 posted, 10 replay, 11 verdict flip, 12 stale head, 13 max 3 reviews, 14 bad reviewer output, 15 base/PR
 not eligible, 16 scope too low, 17 API or state error, 64 usage, 70 integrity/not configured, 75 busy.
@@ -36,12 +39,20 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
    repo only). Note App id, installation id, and the numeric user id of the bot (`gh api /users/sovafit-reviewer%5Bbot%5D --jq .id`).
 2. Users (standard, no GUI login, no shared group):
    `sudo sysadminctl -addUser sovasign -fullName "Sovafit signer" -home /Users/sovasign -password -` and the same for
-   `sovareview`; `sudo chmod 700 /Users/sovasign /Users/sovareview`; hide from the login window.
+   `sovareview`; hide from the login window. Then lock every home, the OWNER's too (the reviewer must not be able to list or read
+   the owner's files even if a tool rule failed): `sudo chmod 700 /Users/sovasign /Users/sovareview /Users/OWNER` (replace `OWNER`
+   with the owner's short user name; check afterwards with `ls -ld /Users/*`: all three must show `drwx------`).
 3. As `sovareview` (interactive, once): `claude` login with the owner's subscription (confirm plan terms). Keep its
    `~/.claude` free of hooks, settings, CLAUDE.md and MCP config.
-4. Key: `sudo -u sovasign mkdir -m 700 /Users/sovasign/.sovafit /Users/sovasign/.sovafit/log`; save the App `.pem` as
-   `/Users/sovasign/.sovafit/app.pem`, `chmod 600`, owner `sovasign`. Delete the downloaded copy. The key never goes in
-   the repo, a chat, or `sovareview`'s home.
+4. Key: `sudo -u sovasign mkdir -m 700 /Users/sovasign/.sovafit /Users/sovasign/.sovafit/log`; then install the downloaded
+   `.pem` straight into place (the key text never appears in a command line or a chat, only the file paths do):
+   ```
+   sudo install -o sovasign -m 600 ~/Downloads/<the-downloaded-key>.pem /Users/sovasign/.sovafit/app.pem
+   rm -P ~/Downloads/<the-downloaded-key>.pem
+   ```
+   The wrapper refuses to run unless the key is a regular file (not a symlink) owned by `sovasign` with mode 600, and
+   `/Users/sovasign/tmp` is a real directory owned by `sovasign` with mode 700. The key never goes in the repo, a chat, or
+   `sovareview`'s home.
 5. Work area: `sudo mkdir -p /var/sovafit-review/work && sudo chown sovasign:staff /var/sovafit-review/work && sudo chmod 755 /var/sovafit-review/work`.
 6. Install the wrapper from a clean checkout of a **reviewed, merged** `main`:
    ```
@@ -55,18 +66,22 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
    # and not group/other-writable (reviewer-run checks this and exits 70 otherwise). A Homebrew/npm copy owned by the owner
    # fails on purpose: install a root-owned copy and point /usr/local/bin/claude at it.
    sudo sh -c "cd $D && bash $PWD/make-manifest.sh $D > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
-   cat $D/MANIFEST.sha256        # compare with `shasum -a 256` of the repo files; keep a copy in ~/sovafit-ops
+   # compare: the manifest of the SAME (config-edited) source directory must equal the installed one. No output = match.
+   # (Do not compare config.prod.sh with the unedited repo copy: you edited it, so that one differs by design.)
+   bash make-manifest.sh "$PWD" | diff - $D/MANIFEST.sha256 && echo "manifest matches the source"
+   sudo cp $D/MANIFEST.sha256 ~/sovafit-ops/review-bot-manifest.txt
    ```
    Never install `review-pr-test`, `reviewer-run-test`, `test/`.
 7. Audit log append-only: `sudo -u sovasign touch /Users/sovasign/.sovafit/log/audit.log && sudo chflags sappnd /Users/sovasign/.sovafit/log/audit.log`.
 8. sudoers (via `sudo visudo -f /etc/sudoers.d/sovafit-review`; replace `OWNER` with the owner's short user name):
    ```
-   Defaults:OWNER env_reset, !env_keep, !setenv, always_set_home
-   Defaults:sovasign env_reset, !env_keep, !setenv, always_set_home
+   Defaults!/usr/local/libexec/sovafit-review/review-pr env_reset, !env_keep, !setenv, always_set_home
+   Defaults!/usr/local/libexec/sovafit-review/reviewer-run env_reset, !env_keep, !setenv, always_set_home
    OWNER ALL=(sovasign) NOPASSWD: /usr/local/libexec/sovafit-review/review-pr [1-9]*
    sovasign ALL=(sovareview) NOPASSWD: /usr/local/libexec/sovafit-review/reviewer-run /var/sovafit-review/work/pr*
    ```
-   `env_reset` with no `env_keep` means nothing from the caller (HOME, TMPDIR, PWD, LANG, PATH...) reaches the scripts;
+   The `Defaults!<command>` form scopes these settings to the two wrapper commands only; the owner's other `sudo` use is
+   unchanged (never put them under `Defaults:OWNER`). `env_reset` with no `env_keep` means nothing from the caller (HOME, TMPDIR, PWD, LANG, PATH...) reaches the scripts;
    `always_set_home` sets HOME to the target user's home, and both scripts also hardcode HOME themselves
    (`/Users/sovasign`, `/Users/sovareview`) and unset every other variable. The signer refuses to run (exit 70) if its home
    holds `.jq`, `.curlrc`, `_curlrc` or `.netrc` (jq and curl read those); curl always runs with `-q`. Verify after install:
@@ -103,17 +118,25 @@ without `sudo` fails the integrity check (exit 70) by design.
   account with the scrubbed env). `sovareview` needs its own interactive `claude` login (install step 3); confirm that login
   survives `env -i PATH HOME LANG` as run by `reviewer-run`. Not tested (no second user, by design).
 - `sudo` argument matching, `chflags sappnd`, root-owned integrity checks and the sudoers `Defaults` lines only run for real after install.
+- Across the real `sudo` boundary the signer cannot signal the runner's user, so the 14-minute kill is done by `reviewer-run`
+  itself (its own process group); the signer's 15-minute limit only frees the signer. Confirm after install with a throwaway sleep.
 - The bot tests are macOS-only (BSD `stat`); on Linux CI they print a loud NOT RUN banner and are not a pass.
 
 ## Verified against the real tools (Stage 0, 9 Dec 2026, no credentials involved)
 Real `claude` 2.1.332, run once from an empty directory with the exact reviewer flags (`-p --output-format json
---tools "Read,Grep,Glob" --allowedTools Read Grep Glob --permission-mode dontAsk --setting-sources "" --strict-mcp-config
+--tools "Read,Grep,Glob" --allowedTools "Read(//<wd>/**)" ... --disallowedTools "Read(//Users/**)" ... --permission-mode dontAsk --setting-sources "" --strict-mcp-config
 --disable-slash-commands --no-session-persistence --add-dir <dir> --append-system-prompt ...`), under the owner's own login:
 - Empty `--setting-sources` skipped the owner's global `~/.claude/CLAUDE.md` (the model reported no "Owner rule" instructions)
   and user settings/hooks (none showed up). Project hooks were not tested separately; the workdir has no `.claude` and the cwd is empty.
 - The JSON envelope is `{"type":"result","is_error":false,"result":"<text>",...}`; `.result` is the text, as `reviewer-lib.sh` expects.
 - `Read` under `--add-dir` with `dontAsk` + `--allowedTools` worked with no prompt and no permission denial.
 - The model reported it has no Bash tool and no web tool.
+- Round 2, path scope (real claude, owner login, haiku/sonnet, a few cents): with only `--allowedTools "Read"` etc. the
+  tools could read any file the owner can. With path rules `Read(//<wd>/**)`, `Grep(...)`, `Glob(...)` a read of a file
+  outside the workdir, a grep of a directory outside it, and a read of `~/.claude/CLAUDE.md` were all denied
+  (`permission_denials` lists them); reads and globs inside the workdir worked. `test/run.sh` repeats this check automatically
+  when a logged-in `claude` exists (it skips otherwise). Note `--model opus` reports the exact id (e.g. `claude-opus-5-5`)
+  in `modelUsage`; that id, not a config constant, goes into `reviewer=`.
 - Found and fixed: `--add-dir` is variadic and swallows a positional prompt placed directly after it. The script keeps
   `--append-system-prompt` between them; do not reorder.
 
@@ -127,5 +150,7 @@ mock 302s to a different host name so the test checks no token arrives); `POST /
 ## Findings channel
 `fix-first` verdicts may add a second line `---FINDINGS---` plus plain text. The signer posts it as a **separate** comment
 headed "Automated review findings (untrusted text)", sanitized: printable ASCII only; links, `@`, `#`, backticks, markup
-characters and any line mentioning Review-Record, `sha=` or `verdict=` removed; 1500 characters max. The merge gate parses only
+characters are removed FIRST, then any line mentioning Review-Record (any spacing/case), `sha=`, `verdict=`, `scope=` or
+`reviewer=` and any line holding a 24+ character token-like run (`[A-Za-z0-9._-]`) is dropped; non-ASCII (zero-width, fullwidth)
+is stripped; 1500 characters max. The merge gate parses only
 the Review-Record comment. Findings are never part of it and never posted for `approve`.

@@ -2,7 +2,7 @@
 # Review-bot signer library (bash 3.2 compatible). Sourced by review-pr (prod) and review-pr-test (tests).
 # SIGNER domain: the only code that touches the App key, mints tokens and posts. Needs a config that defines:
 #   REPO BOT_ID APP_ID INSTALL_ID API_URL KEY_FILE STATE_DIR LOG_FILE WORK_ROOT MAX_CONCURRENT
-#   REVIEWER_MODEL_ID REVIEW_TIMEOUT and the function run_runner <workdir> (runs the reviewer in the other domain).
+#   REVIEW_TIMEOUT and the function run_runner <workdir> (runs the reviewer in the other domain).
 # Exit codes: 0 posted | 10 replay | 11 flip | 12 stale | 13 max reviews | 14 bad reviewer output | 15 bad base/PR
 #             16 scope too low | 17 API/other failure | 64 usage | 70 integrity | 75 busy
 MAX_REVIEWS_PER_SHA=3
@@ -58,12 +58,20 @@ read_state() { # $1 file -> sets RS (empty if absent); refuses symlinks. Call di
 
 # ---------- locks: mkdir is atomic; stale locks (dead pid) are taken over by rename ----------
 LOCKS_HELD=""
-try_lock() { # $1 dir ; returns 1 if busy
-  local d=$1 p
+try_lock() { # $1 dir ; returns 1 if busy. A lock whose owner pid is dead is taken over under a guard dir
+  local d=$1 p g="$1.tk" p2   # (only one taker at a time, and the pid is re-checked INSIDE the guard, so a live lock is never removed)
   if mkdir "$d" 2>/dev/null; then echo $$ >"$d/pid"; LOCKS_HELD="$LOCKS_HELD $d"; return 0; fi
   p=$(cat "$d/pid" 2>/dev/null || true)
   if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
-    if mv "$d" "$d.stale.$$" 2>/dev/null; then rm -rf "$d.stale.$$"; try_lock "$d"; return $?; fi
+    if mkdir "$g" 2>/dev/null; then
+      p2=$(cat "$d/pid" 2>/dev/null || true)
+      if [ -n "$p2" ] && ! kill -0 "$p2" 2>/dev/null; then rm -rf "$d"; fi
+      rm -rf "$g"
+      mkdir "$d" 2>/dev/null && { echo $$ >"$d/pid"; LOCKS_HELD="$LOCKS_HELD $d"; return 0; }
+    else
+      # a taker that died inside the guard must not wedge the lock forever
+      [ -z "$(find "$g" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rm -rf "$g"
+    fi
   fi
   return 1
 }
@@ -174,10 +182,13 @@ parse_verdict() { # $1 raw ; sets VERDICT SCOPE FINDINGS_RAW ; returns 1 if inva
 # Findings are untrusted model output derived from untrusted PR text. Plain ASCII text only: no links, mentions, #refs, code fences,
 # markdown/HTML punctuation, record-looking lines, control or unicode-format characters. Capped. Printed indented (markdown code block).
 sanitize_findings() { # $1 raw -> stdout (may be empty)
+  # Order matters: strip markup punctuation FIRST (so Review*-Record: sha*= becomes a plain record line), then drop record-looking
+  # lines and lines holding a long token-like run. Non-ASCII (zero-width, fullwidth, ...) is removed by the first tr.
   printf '%s' "$1" | LC_ALL=C tr -cd '\n\040-\176' \
-    | LC_ALL=C sed -E -e '/[Rr][Ee][Vv][Ii][Ee][Ww]-?[Rr][Ee][Cc][Oo][Rr][Dd]/d' -e '/(sha|verdict|scope|reviewer)[[:space:]]*=/d' \
+    | LC_ALL=C sed -E -e 's/[]@#`<>[()|*_~\\&]//g' \
         -e 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#[link removed]#g' -e 's#(www\.|[A-Za-z0-9-]+\.(com|org|net|io|dev|app|ai|sh|co|me|ly|gg|xyz))[^[:space:]]*#[link removed]#g' \
-        -e 's/[]@#`<>[()|*_~\\&]//g' -e 's/^[[:space:]]+//' -e '/^$/d' \
+        -e '/[Rr][Ee][Vv][Ii][Ee][Ww][^A-Za-z]{0,4}[Rr][Ee][Cc][Oo][Rr][Dd]/d' -e '/(sha|verdict|scope|reviewer)[^A-Za-z]{0,3}=/d' \
+        -e '/[A-Za-z0-9._-]{24,}/d' -e 's/^[[:space:]]+//' -e '/^$/d' \
     | head -c 1500 | sed -e 's/^/    /'
 }
 post_findings() { # best effort, separate comment; never part of the record
@@ -188,17 +199,28 @@ post_findings() { # best effort, separate comment; never part of the record
   api POST "/repos/$REPO/issues/$PR/comments" application/vnd.github+json "$bf" >/dev/null && log_event "findings-posted" || log_event "findings-post-failed"
   rm -f "$bf"
 }
-needs_security_scope() { # diff must be at least scope=security when it touches these paths
-  # git quotes non-ASCII/odd paths as "a/..." so accept a space or a quote before a/ or b/
-  grep -E '^diff --git ' "$WORKDIR/pr.diff" | grep -Eq '[ "](a|b)/(supabase/|\.github/|\.claude/|CLAUDE\.md|SECURITY\.md|scripts/review-bot/)'
+# RISKY_GATE_RE must stay byte-identical to RISKY_RE in scripts/review-record-eval.sh (a test enforces it). The extras below are
+# additionally treated as security scope: tooling, scripts and the review machinery itself.
+RISKY_GATE_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security)|auth|billing'
+RISKY_EXTRA_RE='^(scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|review-record|review-bot'
+needs_security_scope() { # diff must be at least scope=security when any touched path (either side of a rename) matches
+  # git quotes odd paths as "a/..." and may print " b/" inside names: test both sides, and the whole header line for the unanchored words
+  local hdr; hdr=$(grep -E '^diff --git ' "$WORKDIR/pr.diff") || return 1
+  printf '%s\n' "$hdr" | sed -E 's#^diff --git "?a/(.*)"? "?b/(.*)"?$#\1\n\2#' | grep -iEq "$RISKY_GATE_RE|$RISKY_EXTRA_RE" && return 0
+  printf '%s\n' "$hdr" | grep -iEq 'auth|billing|review-record|review-bot' && return 0
+  return 1
 }
 
-run_with_timeout() { # $1 secs $2 outfile ; rest: command. exit 124 on timeout
+run_with_timeout() { # $1 secs $2 outfile ; rest: command. exit 124 on timeout. Runs in its OWN process group; timeout kills the group.
+  # (Across the sudo boundary the signer cannot signal the runner's user, so reviewer-run enforces its own timeout too.)
   local secs=$1 out=$2; shift 2
+  set -m
   "$@" >"$out" 2>/dev/null & local pid=$!
-  ( sleep "$secs"; kill -TERM "$pid" 2>/dev/null; sleep 2; kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 & local wd=$!
+  set +m
+  ( sleep "$secs"; kill -TERM -- "-$pid" 2>/dev/null; sleep 2; kill -KILL -- "-$pid" 2>/dev/null ) >/dev/null 2>&1 & local wd=$!
   local rc=0; wait "$pid" || rc=$?
   kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null || true
+  kill -KILL -- "-$pid" 2>/dev/null || true     # strays left in the group
   [ "$rc" -lt 128 ] || rc=124
   return "$rc"
 }
@@ -209,8 +231,9 @@ review_main() { # $1 = PR number (already validated)
   [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ] || die 17 "HOME not set by the entry"
   # tools read config from HOME: refuse to run if the signer account has any (jq: ~/.jq ; curl: ~/.curlrc, ~/.netrc)
   local f; for f in .jq .curlrc .netrc _curlrc; do [ ! -e "$HOME/$f" ] || die 70 "unexpected $HOME/$f"; done
-  export TMPDIR="$HOME/tmp"; mkdir -p -m 700 "$TMPDIR" || die 17 "cannot create tmp"
-  [ -r "$KEY_FILE" ] || die 17 "signing key unreadable"
+  export TMPDIR="$HOME/tmp"; secure_dir "$TMPDIR"     # not a symlink, owned by the signer, mode 700
+  [ -f "$KEY_FILE" ] && [ ! -L "$KEY_FILE" ] && [ -r "$KEY_FILE" ] || die 17 "signing key missing, a symlink or unreadable"
+  [ "$(stat -f '%u' "$KEY_FILE")" = "$(id -u)" ] && [ "$(stat -f '%Lp' "$KEY_FILE")" = "600" ] || die 17 "signing key must be owned by the signer, mode 600"
   init_state
   take_slot || die 75 "busy (global concurrency cap)"
   try_lock "$STATE_DIR/locks/pr-$PR" || die 75 "busy (this PR is already being reviewed)"
@@ -234,6 +257,10 @@ review_main() { # $1 = PR number (already validated)
   run_with_timeout "$REVIEW_TIMEOUT" "$out" run_runner "$WORKDIR" || rc=$?
   [ "$rc" -eq 0 ] || { rm -f "$out"; die 14 "reviewer failed (rc=$rc)"; }
   local raw; raw=$(head -c 4096 "$out"); rm -f "$out"
+  # first line is "model: <exact model id the reviewer ran on>" (from the run's own usage record); it goes into reviewer=
+  local mline; mline=$(printf '%s\n' "$raw" | sed -n 1p)
+  [[ $mline =~ ^model:\ ([A-Za-z0-9._-]{1,64})$ ]] || die 14 "reviewer did not report a model id"
+  MODEL_ID=${BASH_REMATCH[1]}; raw=$(printf '%s\n' "$raw" | sed '1d')
   parse_verdict "$raw" || die 14 "reviewer output is not exactly one verdict object"
   if [ "$VERDICT" = approve ] && needs_security_scope && [ "$SCOPE" != security ]; then
     die 16 "approve needs scope=security for this diff"
@@ -248,7 +275,7 @@ review_main() { # $1 = PR number (already validated)
   if [ -n "$prev" ] && [ "$prev" != "$VERDICT" ]; then die 11 "verdict on this sha cannot be changed ($prev -> $VERDICT)"; fi
   if remote_record_exists "$SHA"; then die 10 "bot record for this sha already on the PR (replay refused)"; fi
   write_atomic "$sd/verdict" "$VERDICT"
-  local line="Review-Record: sha=$SHA reviewer=$REVIEWER_MODEL_ID scope=$SCOPE verdict=$VERDICT" bf
+  local line="Review-Record: sha=$SHA reviewer=$MODEL_ID scope=$SCOPE verdict=$VERDICT" bf
   bf=$(mktemp "$TMPDIR/rb.XXXXXX")
   jq -n --arg b "$line" '{body:$b}' >"$bf"
   if api POST "/repos/$REPO/issues/$PR/comments" application/vnd.github+json "$bf" >/dev/null; then

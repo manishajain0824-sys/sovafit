@@ -3,7 +3,7 @@
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-HOME=${TEST_HOME:?}; export HOME; mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"
+HOME=${TEST_HOME:?}; export HOME; mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"; RUNNER_TIMEOUT=${TEST_RUNNER_TIMEOUT:-60}
 # shellcheck source=reviewer-lib.sh
 . "$HERE/reviewer-lib.sh"
 run_reviewer "${TEST_CLAUDE:?}" "$1"

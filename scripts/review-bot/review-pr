@@ -5,7 +5,7 @@ set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 # drop EVERY inherited variable (HOME, TMPDIR, PWD, LANG, BASH_ENV, PATH...): nothing from the caller is trusted
 for v in $(compgen -e); do unset "$v" 2>/dev/null || true; done
-export PATH LC_ALL=C
+PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH LC_ALL=C   # PATH was unset by the loop above: set it again
 HOME=/Users/sovasign; export HOME     # hardcoded: never from the caller (jq reads ~/.jq, curl reads ~/.curlrc)
 INSTALL_DIR=/usr/local/libexec/sovafit-review
 

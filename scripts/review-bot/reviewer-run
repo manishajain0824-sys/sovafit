@@ -4,7 +4,7 @@ set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 # drop EVERY inherited variable (HOME, TMPDIR, PWD, LANG, BASH_ENV, PATH...): nothing from the caller is trusted
 for v in $(compgen -e); do unset "$v" 2>/dev/null || true; done
-export PATH LC_ALL=C
+PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH LC_ALL=C   # PATH was unset by the loop above: set it again
 HOME=/Users/sovareview; export HOME   # hardcoded: never from the caller
 DIR=/usr/local/libexec/sovafit-review; WORK_ROOT=/var/sovafit-review/work; CLAUDE_BIN=/usr/local/bin/claude
 [ "$#" -eq 1 ] || { echo "usage: reviewer-run <workdir>" >&2; exit 64; }
