@@ -355,7 +355,7 @@ cwd (run `REVIEW_BOT_REAL_CLAUDE=1 pnpm test:review-bot` on the Mac).
 | Domain | macOS user | Holds | Can do |
 |---|---|---|---|
 | signer | `sovasign` | App private key, state, audit log | mint 1 h tokens, read PRs, fetch the head, post the Review-Record. Never runs reviewer text or PR code |
-| reviewer-runner | `sovareview` | Claude login only. **No key, no token** | read a read-only copy of the PR and answer one JSON line |
+| reviewer-runner | `sovareview` | Claude setup-token file only; **no GitHub key or token** | read a read-only copy of the PR and answer one JSON line |
 
 Flow for `review-pr <n>` (run as `sovasign`): validate digits, scrub env, integrity self-check, take global slot + per-PR
 lock, mint token, read PR (open, base `main`, head in this repo), per-sha checks (replay, max 3), fetch the exact head
