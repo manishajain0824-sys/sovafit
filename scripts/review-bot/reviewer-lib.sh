@@ -43,8 +43,15 @@ $(cat "$wd/main-reviewer.md")"
   local rc=0 outf="$neutral.out" secs=${RUNNER_TIMEOUT:-840} pid wpid
   local tmpd=${TMPDIR:?}
   set -m
+  # Auth (prod): REVIEW_TOKEN_FILE (a plain shell variable set only by reviewer-run, never inherited) holds a `claude setup-token`
+  # subscription token. A tiny bash inside `env -i` reads it into CLAUDE_CODE_OAUTH_TOKEN, so the secret is never in any argv, and
+  # reaches only claude. Tests leave it unset and run the mock claude exactly as before.
+  local launch=("$claude")
+  if [ -n "${REVIEW_TOKEN_FILE:-}" ]; then
+    launch=(/bin/bash -c 'CLAUDE_CODE_OAUTH_TOKEN=$(<"$1") || exit 71; export CLAUDE_CODE_OAUTH_TOKEN; shift; exec "$@"' _ "$REVIEW_TOKEN_FILE" "$claude")
+  fi
   ( cd "$neutral" && exec /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" TMPDIR="$tmpd" LANG=en_US.UTF-8 \
-    "$claude" -p --model "${REVIEW_MODEL:-opus}" --output-format json --no-session-persistence \
+    "${launch[@]}" -p --model "${REVIEW_MODEL:-opus}" --output-format json --no-session-persistence \
       --tools "Read,Grep,Glob" --allowedTools "${allow[@]}" --disallowedTools "${deny[@]}" --permission-mode dontAsk \
       --setting-sources "" --strict-mcp-config --disable-slash-commands \
       --add-dir "$wd" --append-system-prompt "$instr" \

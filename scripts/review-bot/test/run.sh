@@ -417,6 +417,24 @@ check "deny rules for the owner's home root present" "$(printf '%s\n' "$AV" | gr
 new_case mid; pr 7 "$(sha 1)"; CLAUDE_MODE=bad_model; bot 7; check "model id with injected text refused" "$RC" 14; check "nothing posted" "$(posts)" 0
 new_case mid2; pr 7 "$(sha 1)"; CLAUDE_MODE=no_model; bot 7; check "missing model id refused" "$RC" 14
 
+echo "== subscription token (setup-token): only CLAUDE_CODE_OAUTH_TOKEN reaches claude, never argv, no API-key fallback"
+DUMMYTOK="sk-ant-oat01-testdummytestdummytestdummy"; printf '%s\n' "$DUMMYTOK" >"$T/oauth-token"; chmod 600 "$T/oauth-token"
+new_case tok1; pr 7 "$(sha 1)"; bot 7 TEST_TOKEN_FILE="$T/oauth-token" ANTHROPIC_API_KEY=sk-ant-api03-callerkey ANTHROPIC_AUTH_TOKEN=x; check "run with token file ok" "$RC" 0
+check "claude env has the token" "$(grep -c "^CLAUDE_CODE_OAUTH_TOKEN=$DUMMYTOK\$" "$C"/claude-env.*)" 1
+check "no API key / auth-token variable reaches claude" "$(grep -cE '^ANTHROPIC_' "$C"/claude-env.*)" 0
+check "token is not in claude's argv" "$(grep -c 'sk-ant-oat01' "$C"/claude-argv.* | tr -d ' ')" 0
+check "claude env is only PATH/HOME/TMPDIR/LANG/token (+bash PWD/SHLVL/_)" "$(cut -d= -f1 "$C"/claude-env.* | grep -vxE 'PATH|HOME|TMPDIR|LANG|PWD|SHLVL|_|CLAUDE_CODE_OAUTH_TOKEN' | wc -l | tr -d ' ')" 0
+new_case tok2; pr 7 "$(sha 1)"; bot 7 TEST_TOKEN_FILE="$T/nonexistent"; check "unreadable token file: reviewer fails, nothing posted" "$([ "$RC" != 0 ] && echo y)" y; check "nothing posted" "$(posts)" 0
+# the production entry's own file checks (extracted from reviewer-run, run against a throwaway HOME)
+tokchk() { ( HOME="$1"; integrity_fail() { exit 70; }; eval "$(sed -n '/^TOKDIR=/,/token file malformed/p' "$BOT/reviewer-run")" ) >/dev/null 2>&1; echo $?; }
+TH="$T/tokhome"; rm -rf "$TH"; mkdir -p -m 700 "$TH/.sovafit-review"; printf '%s\n' "$DUMMYTOK" >"$TH/.sovafit-review/oauth-token"; chmod 600 "$TH/.sovafit-review/oauth-token"
+check "prod token check: good file accepted" "$(tokchk "$TH")" 0
+chmod 644 "$TH/.sovafit-review/oauth-token"; check "prod token check: mode 644 refused" "$(tokchk "$TH")" 70; chmod 600 "$TH/.sovafit-review/oauth-token"
+chmod 755 "$TH/.sovafit-review"; check "prod token check: loose dir refused" "$(tokchk "$TH")" 70; chmod 700 "$TH/.sovafit-review"
+printf 'not-a-token\n' >"$TH/.sovafit-review/oauth-token"; check "prod token check: malformed refused" "$(tokchk "$TH")" 70
+rm "$TH/.sovafit-review/oauth-token"; ln -s "$T/oauth-token" "$TH/.sovafit-review/oauth-token"; check "prod token check: symlink refused" "$(tokchk "$TH")" 70
+rm "$TH/.sovafit-review/oauth-token"; check "prod token check: missing refused" "$(tokchk "$TH")" 70
+
 echo "== round 2: key file and tmp dir checks"
 new_case key1; pr 7 "$(sha 1)"; cp "$T/keys/test.pem" "$T/keys/loose.pem"; chmod 644 "$T/keys/loose.pem"; KEYF="$T/keys/loose.pem"; bot 7; KEYF=; check "key with mode 644 refused" "$RC" 17
 new_case key2; pr 7 "$(sha 1)"; ln -s "$T/keys/test.pem" "$T/keys/link.pem"; KEYF="$T/keys/link.pem"; bot 7; KEYF=; check "symlinked key refused" "$RC" 17

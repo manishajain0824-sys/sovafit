@@ -55,6 +55,12 @@ integrity_check "$DIR" 0 /
 exe_ok "$CLAUDE_BIN" 0 /      # the real claude binary, all its parents AND the link's directory: root-owned, not writable by group/other
 CLAUDE_REAL=$EXE_RESOLVED     # run the resolved path only: a swap of the /usr/local/bin link after the check changes nothing
 mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"
+# Subscription token from `claude setup-token` (runbook step 6): a file under sovareview's own home only; the keychain login does not
+# survive a headless sudo. Checked before use: owned by this user, mode 600 in a 700 dir, no symlinks, one well-formed line.
+TOKDIR="$HOME/.sovafit-review"; REVIEW_TOKEN_FILE="$TOKDIR/oauth-token"; me=$(/usr/bin/id -u)
+[ ! -L "$TOKDIR" ] && [ ! -L "$REVIEW_TOKEN_FILE" ] && [ "$(stat -f '%u %Lp' "$TOKDIR" 2>/dev/null)" = "$me 700" ] \
+  && [ "$(stat -f '%u %Lp' "$REVIEW_TOKEN_FILE" 2>/dev/null)" = "$me 600" ] || integrity_fail "reviewer token file missing or unsafe (runbook step 6)"
+grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{20,}$' "$REVIEW_TOKEN_FILE" && [ "$(/usr/bin/wc -l <"$REVIEW_TOKEN_FILE")" -le 1 ] || integrity_fail "reviewer token file malformed"
 # shellcheck source=/dev/null
 . "$DIR/reviewer-lib.sh"
 run_reviewer "$CLAUDE_REAL" "$1"
