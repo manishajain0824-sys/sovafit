@@ -29,6 +29,7 @@ const column = (page: Page, name: string) => page.getByRole('region', { name: /P
 const dayColumn = (page: Page, workout: string, nth = 0) =>
   page.getByRole('region', { name: /Week \d+/ }).getByRole('region', { name: workout }).nth(nth);
 const squat = (scope: Locator) => scope.getByRole('button', { name: /^Barbell Squat,/ });
+const saveBar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
 
 /** Sets × reps of one exercise, edited in place. */
 async function editSetsReps(scope: Locator, sets: string, reps: string) {
@@ -82,13 +83,19 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   await editor.getByLabel('Sets').fill('4');
   await editor.getByRole('button', { name: 'Done' }).click();
   await expect(squat(column(page, a))).toHaveAccessibleName(/4 × 10/);
-  await expect(column(page, a).getByText('Not saved yet')).toBeVisible();
+  await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
   // The other column is a different workout: unchanged.
   await expect(squat(column(page, b))).toHaveAccessibleName(/2 × 8/);
 
-  await column(page, a).getByRole('button', { name: 'Save' }).click();
+  // The load is edited in the same row (kg or lb, the coach's unit).
+  const loadEditor = await editSetsReps(column(page, a), '4', '10');
+  await loadEditor.getByLabel(/^Load/).fill('30');
+  await loadEditor.getByRole('button', { name: 'Done' }).click();
+  await expect(squat(column(page, a))).toHaveAccessibleName(/4 × 10, 30 (kg|lb)/);
+
+  await saveBar(page).getByRole('button', { name: `Save ${a}` }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved “${a}” in the Library.` })).toBeVisible();
-  await expect(column(page, a).getByText('Not saved yet')).toHaveCount(0);
+  await expect(saveBar(page)).toHaveCount(0);
   await expect.poll(async () => (await setsOf(aId)).map((s) => s.target_reps_min)).toEqual([10, 10, 10, 10]);
 
   await column(page, b).getByRole('button', { name: `Remove ${b}` }).click();
@@ -121,10 +128,11 @@ test('program week: the save asks every time, "Only this program" copies for the
   const editor = await editSetsReps(dayColumn(page, w, 0), '3', '12');
   await editor.getByRole('button', { name: 'Done' }).click();
   await expect(squat(dayColumn(page, w, 1))).toHaveAccessibleName(/3 × 12/);
-  await dayColumn(page, w, 0).getByRole('button', { name: 'Save' }).click();
+  await saveBar(page).getByRole('button', { name: `Save ${w}` }).click();
   const ask = page.getByRole('dialog', { name: `Save changes to “${w}”?` });
-  await expect(ask.getByRole('button', { name: /Only this program/ })).toBeVisible();
-  await expect(ask.getByRole('button', { name: /Also update the Library workout/ })).toBeVisible();
+  await expect(ask.getByRole('button', { name: /Only this program/ })).toBeFocused();
+  // The other program that uses it is named in the Library choice.
+  await expect(ask.getByRole('button', { name: /Also update the Library workout/ })).toContainText('Also changes 1 other program.');
   await ask.getByRole('button', { name: /Only this program/ }).click();
   const copyName = `${w} (${p})`;
   await expect(page.getByRole('status').filter({ hasText: `Saved for this program as “${copyName}”` })).toBeVisible();
@@ -140,8 +148,10 @@ test('program week: the save asks every time, "Only this program" copies for the
   await expect(dayColumn(page, copyName, 0)).toBeVisible();
   const again = await editSetsReps(dayColumn(page, copyName, 0), '5', '12');
   await again.getByRole('button', { name: 'Done' }).click();
-  await dayColumn(page, copyName, 0).getByRole('button', { name: 'Save' }).click();
-  await page.getByRole('dialog', { name: `Save changes to “${copyName}”?` }).getByRole('button', { name: /Also update the Library workout/ }).click();
+  await saveBar(page).getByRole('button', { name: `Save ${copyName}` }).click();
+  const askAgain = page.getByRole('dialog', { name: `Save changes to “${copyName}”?` });
+  await expect(askAgain.getByRole('button', { name: /Also update the Library workout/ })).toContainText('No other program uses it.');
+  await askAgain.getByRole('button', { name: /Also update the Library workout/ }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved “${copyName}” in the Library.` })).toBeVisible();
   await expect.poll(async () => (await setsOf(copy!.id)).length).toBe(5);
   const { count } = await admin.from('workouts').select('id', { count: 'exact', head: true }).like('name', `${w}%`).is('client_id', null);
@@ -156,8 +166,15 @@ test('program week: the save asks every time, "Only this program" copies for the
   await picker.getByRole('button', { name: 'Add to workout', exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(dayColumn(page, copyName, 0).getByRole('button', { name: /^Pushups,/ })).toBeVisible();
-  await dayColumn(page, copyName, 0).getByRole('button', { name: 'Discard' }).click();
+  await saveBar(page).getByRole('button', { name: `Discard changes to ${copyName}` }).click();
   await expect(squat(dayColumn(page, copyName, 0))).toBeVisible();
+
+  // A rest day: "+ Add workout" puts a Library workout on it.
+  await page.getByRole('button', { name: 'Add a workout to Day 2' }).click();
+  await page.getByLabel('Add a workout to Day 2').fill(w);
+  await page.getByRole('list', { name: 'Workouts to add' }).getByRole('button', { name: w, exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(4);
+  await expect.poll(async () => (await admin.from('program_workouts').select('workout_id').eq('program_id', pId).eq('day', 2)).data).toEqual([{ workout_id: wId }]);
 
   await page.getByRole('button', { name: 'Next week' }).click();
   await expect(page.getByText('Week 2 of 2')).toBeVisible();
@@ -177,13 +194,22 @@ test('phone: the program calendar is one compact row per day, and the Planner sh
   await page.goto(`/programs/${pId}`);
   for (const d of [1, 2, 3, 4, 5, 6, 7]) {
     const box = (await programCell(page, 1, d).boundingBox())!;
-    expect(box.height, `Day ${d} row`).toBeLessThan(64);
+    expect(box.height, `Day ${d} row`).toBeLessThanOrEqual(46);
   }
-  // The whole week fits on one phone screen.
+  // The whole week fits on one phone screen, Day 7 above the tab bar.
   const last = (await programCell(page, 1, 7).boundingBox())!;
-  const first = (await programCell(page, 1, 1).boundingBox())!;
-  expect(last.y + last.height - first.y).toBeLessThan(450);
+  const tabs = (await page.getByRole('navigation', { name: 'Tabs' }).boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(tabs.y);
   await noSidewaysScroll(page);
+
+  // The Library tabs are one row that scrolls by itself, with Planner (the current page) in view.
+  await page.goto('/planner');
+  const libraryTabs = page.getByRole('navigation', { name: 'Library sections' }).getByRole('link');
+  const ys = await Promise.all((await libraryTabs.all()).map(async (l) => (await l.boundingBox())!.y));
+  expect(new Set(ys).size).toBe(1);
+  await expect(libraryTabs.filter({ hasText: 'Planner' })).toBeInViewport({ ratio: 1 });
+  await noSidewaysScroll(page);
+  await page.goto(`/programs/${pId}`);
 
   await page.getByRole('link', { name: 'Open week 1 in Planner' }).click();
   await expect(page.getByRole('region', { name: 'Week 1' })).toBeVisible();
@@ -291,55 +317,68 @@ async function shot(page: Page, file: string, fullPage = false) {
   await page.screenshot({ path: `${SHOTS}/${file}`, fullPage, caret: 'initial' });
 }
 
+/** The screenshot data, made once and shared by every size and theme, so Light and Dark show the same thing. */
+let shotData: Promise<{ ids: string[]; pId: string }> | null = null;
+function seedShots() {
+  shotData ??= (async () => {
+    const ws = await demoWorkspace(admin);
+    const ids: string[] = [];
+    for (const n of Object.keys(DEMO)) ids.push(await seedDemoWorkout(ws, n));
+    const pId = await seedProgram(admin, ws, 'Hypertrophy + Conditioning', 8, [
+      { week: 2, day: 1, workoutId: ids[3]! },
+      { week: 2, day: 3, workoutId: ids[0]! },
+      { week: 2, day: 5, workoutId: ids[2]! },
+      { week: 2, day: 6, workoutId: ids[1]! },
+      { week: 1, day: 1, workoutId: ids[0]! },
+      { week: 1, day: 3, workoutId: ids[1]! },
+      { week: 1, day: 5, workoutId: ids[2]! },
+    ]);
+    // A second program with Upper A, so the save question says what "Also update" changes.
+    const other = await seedProgram(admin, ws, 'Strength Base', 4, [{ week: 1, day: 1, workoutId: ids[0]! }]);
+    shotIds.programs.push(pId, other);
+    return { ids, pId };
+  })();
+  return shotData;
+}
+
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [1440, 390]) {
     test(`screenshots ${width} ${theme}`, async ({ browser }) => {
       test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
       test.setTimeout(120_000);
-      const ws = await demoWorkspace(admin);
+      const { ids, pId } = await seedShots();
       const names = Object.keys(DEMO);
-      const ids: string[] = [];
-      for (const n of names) ids.push(await seedDemoWorkout(ws, n));
-      const prog = 'Hypertrophy + Conditioning';
-      const pId = await seedProgram(admin, ws, prog, 8, [
-        { week: 2, day: 1, workoutId: ids[3]! },
-        { week: 2, day: 3, workoutId: ids[0]! },
-        { week: 2, day: 5, workoutId: ids[2]! },
-        { week: 2, day: 6, workoutId: ids[1]! },
-        { week: 1, day: 1, workoutId: ids[0]! },
-        { week: 1, day: 3, workoutId: ids[1]! },
-        { week: 1, day: 5, workoutId: ids[2]! },
-      ]);
-      shotIds.programs.push(pId);
       const page = await themedPage(browser, width, width > 600 ? 900 : 844, theme);
       const tagName = `${width}-${theme}`;
       await page.goto(`/planner?w=${ids.join(',')}`);
       await expect(page.getByRole('heading', { level: 1, name: 'Planner' })).toBeVisible();
       await shot(page, `01-picked-${tagName}.png`);
       const first = column(page, names[0]!);
-      await first.getByRole('button', { name: /^Bench Press,/ }).first().click();
-      const editor = first.getByRole('group', { name: /^Edit / });
+      await first.getByRole('button', { name: /^Bench Press,/ }).click();
+      const editor = first.getByRole('group', { name: 'Edit Bench Press' });
       await editor.getByLabel('Sets').fill('5');
       await editor.getByLabel('Reps').fill('5');
+      await editor.getByLabel(/^Load/).fill('90');
       await shot(page, `02-edit-in-place-${tagName}.png`);
 
       await page.goto(`/planner?program=${pId}&week=2`);
       await expect(page.getByText('Week 2 of 8')).toBeVisible();
       const day = dayColumn(page, names[0]!);
-      await day.getByRole('button', { name: /^Bench Press,/ }).first().click();
-      const ed = day.getByRole('group', { name: /^Edit / });
+      await day.getByRole('button', { name: /^Bench Press,/ }).click();
+      const ed = day.getByRole('group', { name: 'Edit Bench Press' });
       await ed.getByLabel('Sets').fill('5');
       await ed.getByLabel('Reps').fill('5');
       await ed.getByRole('button', { name: 'Done' }).click();
+      await expect(saveBar(page)).toBeVisible();
       await shot(page, `03-week-${tagName}.png`);
-      await day.getByRole('button', { name: 'Save' }).click();
+      await saveBar(page).getByRole('button', { name: `Save ${names[0]}` }).click();
       await expect(page.getByRole('dialog', { name: /Save changes to/ })).toBeVisible();
       await shot(page, `04-save-prompt-${tagName}.png`);
       await page.getByRole('dialog', { name: /Save changes to/ }).getByRole('button', { name: 'Keep editing' }).click();
 
       await page.goto(`/programs/${pId}?week=2`);
-      await expect(page.getByRole('heading', { level: 1, name: prog })).toBeVisible();
-      await shot(page, `05-program-${tagName}.png`, width < 600);
+      await expect(page.getByRole('heading', { level: 1, name: 'Hypertrophy + Conditioning' })).toBeVisible();
+      await shot(page, `05-program-${tagName}.png`);
       await page.context().close();
     });
   }

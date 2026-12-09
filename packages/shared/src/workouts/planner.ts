@@ -1,5 +1,5 @@
 import type { UnitsLike } from '../units/units';
-import { formatWeight } from '../units/units';
+import { formatWeight, kgToInput, toKg, weightUnitOf } from '../units/units';
 import type { WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 import { sectionRuns } from './sections';
 import { planSetRange, setRangeNumber } from './set-count';
@@ -97,13 +97,22 @@ export function repeatedExerciseIds(docs: ReadonlyArray<Pick<WorkoutDoc, 'blocks
   return new Set([...seenIn].filter(([, n]) => n > 1).map(([id]) => id));
 }
 
-/** What the in-place editor starts with: the set count and the top set's reps ("8" or "8-10"; empty without). */
-export function setsAndRepsOf(e: Pick<WorkoutExerciseDoc, 'sets'>): { sets: number; reps: string } {
+/**
+ * What the in-place editor starts with: the set count, the top set's reps ("8" or "8-10") and load in the coach's
+ * unit ("85"); empty strings when it has none. `hasLoad` is false for a type without a weight.
+ */
+export function setsAndRepsOf(
+  e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>,
+  units: UnitsLike,
+): { sets: number; reps: string; load: string; hasLoad: boolean } {
   const top = topSet(e.sets);
   const min = top?.targetRepsMin ?? top?.targetRepsMax ?? null;
   const max = top?.targetRepsMax ?? top?.targetRepsMin ?? null;
   const reps = min === null || max === null ? '' : min === max ? String(min) : `${min}-${max}`;
-  return { sets: nonDrop(e.sets).length, reps };
+  const hasLoad = targetFieldsFor(e.trackingType).includes('weight');
+  const kg = top?.targetWeightKg ?? null;
+  const load = hasLoad && kg !== null ? String(kgToInput(kg, weightUnitOf(units))) : '';
+  return { sets: nonDrop(e.sets).length, reps, load, hasLoad };
 }
 
 export type RepsInput = { min: number; max: number };
@@ -118,10 +127,20 @@ export function parseReps(text: string): RepsInput | null {
   return { min, max };
 }
 
-/** Why the sets × reps can't be saved, or null when they can. */
-export function setsAndRepsError(sets: number, reps: string): string | null {
+/** A typed load in the coach's unit as kg: null for an empty box (no load), undefined when it isn't a weight. */
+export function parseLoadKg(text: string, units: UnitsLike): number | null | undefined {
+  const t = text.trim().replace(',', '.');
+  if (t === '') return null;
+  if (!/^\d{1,4}(\.\d{1,3})?$/.test(t)) return undefined;
+  const kg = toKg(Number(t), weightUnitOf(units));
+  return kg <= 1000 ? kg : undefined;
+}
+
+/** Why the in-place edit can't be applied, or null when it can. `load` is only checked when given. */
+export function setsAndRepsError(sets: number, reps: string, load?: { text: string; units: UnitsLike }): string | null {
   if (!Number.isInteger(sets) || sets < 1 || sets > MAX_SETS) return `Sets must be 1 to ${MAX_SETS}.`;
   if (parseReps(reps) === null) return 'Reps must be a number like 8 or a range like 8-10.';
+  if (load && parseLoadKg(load.text, load.units) === undefined) return 'Load must be a weight like 60 or 62.5.';
   return null;
 }
 
@@ -143,22 +162,26 @@ function firstRounds(sets: readonly WorkoutSetDoc[], n: number): WorkoutSetDoc[]
 }
 
 /**
- * The Planner's in-place "sets × reps": the exercise gets `sets` sets (new ones copy its last set, as "+ Set" does;
- * extra ones go from the end, drops with their set) and every working set the reps. Warm-ups keep their reps. In a
+ * The Planner's in-place "sets × reps · load": the exercise gets `sets` sets (new ones copy its last set, as "+ Set"
+ * does; extra ones go from the end, drops with their set) and every working set the reps and, when `load` is given
+ * and the type has a weight, that load in the coach's unit (an empty box clears it). Warm-ups keep theirs. In a
  * superset the set count is the block's rounds, so every exercise in it follows (the counts match, #42), and only the
- * edited exercise gets the reps. Returns the same doc when the input isn't valid.
+ * edited exercise gets the reps and load. Returns the same doc when the input isn't valid.
  */
 export function setSetsAndReps(
   doc: WorkoutDoc,
   blockId: string,
   workoutExerciseId: string,
-  input: { sets: number; reps: string },
+  input: { sets: number; reps: string; load?: string },
   makeId: () => string,
+  units: UnitsLike = 'kg',
 ): WorkoutDoc {
   const reps = parseReps(input.reps);
-  if (setsAndRepsError(input.sets, input.reps) !== null || reps === null) return doc;
+  const loadCheck = input.load === undefined ? undefined : { text: input.load, units };
+  if (setsAndRepsError(input.sets, input.reps, loadCheck) !== null || reps === null) return doc;
   const { block, exercise } = findExercise(doc, blockId, workoutExerciseId);
   if (!block || !exercise || !targetFieldsFor(exercise.trackingType).includes('reps')) return doc;
+  const kg = input.load !== undefined && targetFieldsFor(exercise.trackingType).includes('weight') ? parseLoadKg(input.load, units) : undefined;
 
   let next = doc;
   if (block.kind === 'superset') {
@@ -191,19 +214,40 @@ export function setSetsAndReps(
   const edited = findExercise(next, blockId, workoutExerciseId).exercise!;
   for (const s of edited.sets) {
     if (s.setType !== 'normal' || s.toFailure) continue;
-    next = updateSet(next, blockId, workoutExerciseId, s.id, { targetRepsMin: reps.min, targetRepsMax: reps.max });
+    next = updateSet(next, blockId, workoutExerciseId, s.id, {
+      targetRepsMin: reps.min,
+      targetRepsMax: reps.max,
+      ...(kg !== undefined ? { targetWeightKg: kg } : {}),
+    });
   }
   return next;
 }
 
-/** "Upper A (Strength block)": the name of the copy "Only this program" saves, within the 100-character limit. */
-export function programCopyName(name: string, programName: string): string {
-  return copyName(name, 100, ` (${programName.trim().slice(0, 60)})`);
+const programTag = (programName: string) => programName.trim().slice(0, 60);
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** " (Block 1)" or " (Block 1 2)" at the end of a name. */
+const copySuffixRe = (programName: string) => new RegExp(` \\(${escapeRe(programTag(programName))}(?: \\d+)?\\)$`);
+
+/** The workout's name without this program's copy suffixes, so a copy of a copy never reads "A (P) (P)". */
+export function baseWorkoutName(name: string, programName: string): string {
+  const re = copySuffixRe(programName);
+  let base = name.trim();
+  for (let i = 0; i < 5 && re.test(base); i += 1) base = base.replace(re, '').trimEnd();
+  return base;
 }
 
-/** True when the workout is already this program's own copy, so "Only this program" can save it in place. */
+/**
+ * "Upper A (Strength block)": the name of the copy "Only this program" saves, within the 100-character limit. `n` > 1
+ * makes it unique when that name is taken by a workout that isn't this program's copy: "Upper A (Strength block 2)".
+ */
+export function programCopyName(name: string, programName: string, n = 1): string {
+  const tag = programTag(programName);
+  return copyName(baseWorkoutName(name, programName), 100, n > 1 ? ` (${tag} ${n})` : ` (${tag})`);
+}
+
+/** True when the name ends with this program's copy suffix (numbered or not). */
 export function isProgramCopy(name: string, programName: string): boolean {
-  return name.trim().endsWith(` (${programName.trim().slice(0, 60)})`);
+  return copySuffixRe(programName).test(name.trim());
 }
 
 /** A program week's seven days (1-7), each with its slots in order. */

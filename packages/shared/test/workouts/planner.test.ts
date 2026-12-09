@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baseWorkoutName,
   isProgramCopy,
+  parseLoadKg,
   parseReps,
   plannerColumn,
   programCopyName,
@@ -130,7 +132,30 @@ describe('setSetsAndReps', () => {
     expect(sets.slice(1).every((s) => s.targetRepsMin === 8 && s.targetRepsMax === 8 && s.targetWeightKg === 80)).toBe(true);
     expect(new Set(sets.map((s) => s.id)).size).toBe(5);
     expect(WorkoutDoc.safeParse(out).success).toBe(true);
-    expect(setsAndRepsOf(out.blocks[0]!.exercises[0]!)).toEqual({ sets: 5, reps: '8' });
+    expect(setsAndRepsOf(out.blocks[0]!.exercises[0]!, 'kg')).toEqual({ sets: 5, reps: '8', load: '80', hasLoad: true });
+  });
+
+  it('sets the load in the coach’s unit on working sets, and an empty box clears it', () => {
+    const ex = exercise('Bench Press', [set({ setType: 'warmup', targetWeightKg: 40 }), set({ targetWeightKg: 80 })]);
+    const b = block('straight', [ex]);
+    const out = setSetsAndReps(doc([b]), b.id, ex.id, { sets: 3, reps: '6', load: '185' }, id, 'lb');
+    const sets = out.blocks[0]!.exercises[0]!.sets;
+    expect(sets[0]!.targetWeightKg).toBe(40);
+    expect(sets.slice(1).every((s) => s.targetWeightKg === 83.915)).toBe(true);
+    expect(setsAndRepsOf(out.blocks[0]!.exercises[0]!, 'lb').load).toBe('185');
+    const cleared = setSetsAndReps(out, b.id, ex.id, { sets: 3, reps: '6', load: '' }, id, 'lb');
+    expect(cleared.blocks[0]!.exercises[0]!.sets.slice(1).every((s) => s.targetWeightKg === null)).toBe(true);
+    expect(setSetsAndReps(out, b.id, ex.id, { sets: 3, reps: '6', load: 'heavy' }, id, 'lb')).toBe(out);
+  });
+
+  it('reads and parses loads', () => {
+    expect(parseLoadKg('', 'kg')).toBeNull();
+    expect(parseLoadKg('62,5', 'kg')).toBe(62.5);
+    expect(parseLoadKg('x', 'kg')).toBeUndefined();
+    expect(parseLoadKg('5000', 'kg')).toBeUndefined();
+    expect(setsAndRepsError(3, '8', { text: 'x', units: 'kg' })).toMatch(/Load/);
+    const pushups = exercise('Pushups', [set()], id(), 'reps');
+    expect(setsAndRepsOf(pushups, 'kg')).toEqual({ sets: 1, reps: '6', load: '', hasLoad: false });
   });
 
   it('removes sets from the end, with their drops', () => {
@@ -173,6 +198,18 @@ describe('program copies', () => {
     expect(isProgramCopy('Upper A (Strength block)', 'Strength block')).toBe(true);
     expect(isProgramCopy('Upper A', 'Strength block')).toBe(false);
     expect(programCopyName('x'.repeat(100), 'P').length).toBeLessThanOrEqual(100);
+  });
+
+  it('never stacks suffixes, and numbers a copy when the plain name is taken', () => {
+    expect(programCopyName('Upper A (Strength block)', 'Strength block')).toBe('Upper A (Strength block)');
+    expect(programCopyName('Upper A (Strength block 2)', 'Strength block')).toBe('Upper A (Strength block)');
+    expect(programCopyName('Upper A', 'Strength block', 2)).toBe('Upper A (Strength block 2)');
+    expect(isProgramCopy('Upper A (Strength block 2)', 'Strength block')).toBe(true);
+    expect(baseWorkoutName('Upper A (Strength block) (Strength block)', 'Strength block')).toBe('Upper A');
+    // Another program's suffix is part of the name.
+    expect(baseWorkoutName('Upper A (Other)', 'Strength block')).toBe('Upper A (Other)');
+    // Regex characters in a program name are plain text.
+    expect(programCopyName('Upper A (Hypertrophy + Conditioning)', 'Hypertrophy + Conditioning')).toBe('Upper A (Hypertrophy + Conditioning)');
   });
 });
 

@@ -50,6 +50,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
   let picked: string[] = [];
   let slots: PlannerSlot[] = [];
   let week = 1;
+  const otherPrograms: Record<string, number> = {};
   if (program) {
     week = Math.min(Math.max(1, Number.parseInt(one(params.week), 10) || 1), program.weeks);
     const res = await supabase
@@ -62,7 +63,16 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
       .order('position');
     if (res.error) throw new Error(`Could not load the program's workouts: ${res.error.message}`);
     slots = res.data.map((s) => ({ id: s.id, week: s.week, day: s.day, position: s.position, workoutId: s.workout_id, workoutName: s.workouts?.name ?? '' }));
-    await loadDocs([...new Set(slots.map((s) => s.workoutId))]);
+    const ids = [...new Set(slots.map((s) => s.workoutId))];
+    await loadDocs(ids);
+    // For the save question: how many other programs "Also update the Library workout" would change.
+    if (ids.length > 0) {
+      const uses = await supabase.from('program_workouts').select('workout_id, program_id').in('workout_id', ids).eq('workspace_id', workspaceId);
+      if (uses.error) throw new Error(`Could not load the workouts' uses: ${uses.error.message}`);
+      for (const id of ids) {
+        otherPrograms[id] = new Set(uses.data.filter((u) => u.workout_id === id && u.program_id !== program.id).map((u) => u.program_id)).size;
+      }
+    }
   } else {
     const wanted = [...new Set(one(params.w).split(',').filter((id) => UUID.test(id)))].slice(0, PICKED_MAX);
     if (wanted.length > 0) {
@@ -93,6 +103,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
         slots={slots}
         picked={picked}
         docs={docs}
+        otherPrograms={otherPrograms}
         units={units}
         workspaceId={workspaceId}
         pickedMax={PICKED_MAX}

@@ -346,7 +346,9 @@ export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
 export {
+  baseWorkoutName,
   isProgramCopy,
+  parseLoadKg,
   parseReps,
   plannerColumn,
   plannerRow,

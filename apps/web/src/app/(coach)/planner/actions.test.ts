@@ -14,10 +14,11 @@ function query(table: string): unknown {
     update: (payload: unknown) => ((call.op = 'update'), (call.payload = payload), builder),
     delete: () => ((call.op = 'delete'), builder),
     eq: (col: string, v: unknown) => ((call.filters[col] = v), builder),
+    in: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     is: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     order: () => builder,
     limit: () => builder,
-    maybeSingle: () => builder,
+    maybeSingle: () => ((call.op = call.op === 'select' ? 'one' : call.op), builder),
     single: () => builder,
     then: (ok: (r: Result) => unknown, fail: (e: unknown) => unknown) => {
       calls.push(call);
@@ -40,7 +41,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
 import { addStraightBlock, emptyWorkout } from '@caltracker/shared';
-import { saveOnlyThisProgram } from './actions';
+import { saveOnlyThisProgram, saveToLibrary } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -48,7 +49,7 @@ const OTHER_PROGRAM = '00000000-0000-4000-8000-000000000005';
 const SLOT_A = '00000000-0000-4000-8000-000000000003';
 const SLOT_B = '00000000-0000-4000-8000-000000000006';
 const SLOT_OTHER = '00000000-0000-4000-8000-000000000007';
-const COPY = '00000000-0000-4000-8000-000000000009';
+const OLD_COPY = '00000000-0000-4000-8000-000000000008';
 
 let n = 100;
 const makeId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -59,77 +60,193 @@ beforeEach(() => {
   respond = () => ({ data: null, error: null });
 });
 
-/** The program "Block 1", the workout called `name`, and the days that use it. */
-function world(name: string, slots: { id: string; program_id: string }[], invites = 0, failMove?: string) {
+type World = {
+  /** Library workouts of the workspace: id → name. */
+  workouts: Record<string, string>;
+  /** Program days: which workout each uses. */
+  slots: { id: string; program_id: string; workout_id: string }[];
+  invites?: Record<string, number>;
+  /** A slot whose move to a new workout fails. */
+  failMove?: string;
+  doneLogs?: boolean;
+  saveError?: { code?: string; message: string };
+};
+
+/** Answers every query from `w`; the program is "Block 1". */
+function world(w: World) {
   return (call: Call): Result => {
-    if (call.table === 'programs') return { data: { name: 'Block 1' } };
-    if (call.table === 'program_workouts') return { data: slots };
-    if (call.table === 'workouts' && call.op === 'select') return { data: { name } };
-    if (call.table === 'client_invite_plan_items') return { data: null, count: invites };
-    if (call.table === 'workout_logs') return { data: [] };
-    if (call.rpc === 'save_workout') return { data: COPY };
+    const f = call.filters;
+    if (call.table === 'programs') return { data: f.id === PROGRAM ? { name: 'Block 1' } : null };
+    if (call.table === 'program_workouts') return { data: w.slots.filter((s) => s.workout_id === f.workout_id) };
+    if (call.table === 'client_invite_plan_items') return { data: null, count: w.invites?.[f.workout_id as string] ?? 0 };
+    if (call.table === 'workout_logs') return { data: w.doneLogs ? [{ id: 'log' }] : [] };
+    if (call.table === 'workouts' && call.op === 'one') {
+      const name = w.workouts[f.id as string];
+      return { data: name === undefined || f.workspace_id !== WS ? null : { id: f.id, name } };
+    }
+    if (call.table === 'workouts' && call.op === 'select') {
+      const names = f.name as string[];
+      return { data: Object.entries(w.workouts).filter(([, name]) => names.includes(name)).map(([id, name]) => ({ id, name })) };
+    }
+    if (call.rpc === 'save_workout') return w.saveError ? { error: w.saveError } : { data: (call.payload as { p_doc: { id: string } }).p_doc.id };
     if (call.rpc === 'set_program_slot_workout') {
-      const p = call.payload as { p_slot_id: string; p_workout_id: string };
-      return { data: !(p.p_slot_id === failMove && p.p_workout_id === COPY) };
+      const p = call.payload as { p_slot_id: string };
+      return { data: p.p_slot_id !== w.failMove };
     }
     return { data: null };
   };
 }
 
+const saves = () => calls.filter((c) => c.rpc === 'save_workout').map((c) => c.payload as { p_workspace_id: string; p_doc: { id: string; name: string } });
+const moves = () => calls.filter((c) => c.rpc === 'set_program_slot_workout').map((c) => c.payload as { p_slot_id: string; p_workout_id: string });
+
 describe('saveOnlyThisProgram ("Only this program")', () => {
-  it('saves a copy named after the program and moves only this program’s days to it', async () => {
+  it('a workout shared by two programs: only this program’s days move to a new copy', async () => {
     const d = doc();
-    respond = world('Upper A', [
-      { id: SLOT_A, program_id: PROGRAM },
-      { id: SLOT_B, program_id: PROGRAM },
-      { id: SLOT_OTHER, program_id: OTHER_PROGRAM },
-    ]);
+    respond = world({
+      workouts: { [d.id]: 'Upper A' },
+      slots: [
+        { id: SLOT_A, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_B, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_OTHER, program_id: OTHER_PROGRAM, workout_id: d.id },
+      ],
+    });
     const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
-    expect(out).toEqual({ ok: true, id: COPY, name: 'Upper A (Block 1)', days: 2 });
-    const saved = calls.find((c) => c.rpc === 'save_workout')!.payload as { p_workspace_id: string; p_doc: { id: string; name: string } };
-    expect(saved.p_workspace_id).toBe(WS);
-    expect(saved.p_doc.id).not.toBe(d.id);
-    expect(saved.p_doc.name).toBe('Upper A (Block 1)');
-    const moves = calls.filter((c) => c.rpc === 'set_program_slot_workout').map((c) => (c.payload as { p_slot_id: string }).p_slot_id);
-    expect(moves).toEqual([SLOT_A, SLOT_B]);
+    expect(out).toMatchObject({ ok: true, name: 'Upper A (Block 1)', days: 2 });
+    const [saved] = saves();
+    expect(saved!.p_workspace_id).toBe(WS);
+    expect(saved!.p_doc.id).not.toBe(d.id);
+    expect(saved!.p_doc.name).toBe('Upper A (Block 1)');
+    expect(moves().map((m) => m.p_slot_id)).toEqual([SLOT_A, SLOT_B]);
+    expect(moves().some((m) => m.p_slot_id === SLOT_OTHER)).toBe(false);
     // Every table read is held to the coach's workspace.
     for (const c of calls.filter((x) => x.table !== '')) expect(c.filters.workspace_id).toBe(WS);
   });
 
   it('saves this program’s own copy in place the second time', async () => {
     const d = doc();
-    respond = world('Upper A (Block 1)', [{ id: SLOT_A, program_id: PROGRAM }]);
+    respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });
     const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
-    expect(out).toEqual({ ok: true, id: COPY, name: 'Upper A (Block 1)', days: 1 });
-    const saved = calls.find((c) => c.rpc === 'save_workout')!.payload as { p_doc: { id: string } };
-    expect(saved.p_doc.id).toBe(d.id);
-    expect(calls.some((c) => c.rpc === 'set_program_slot_workout')).toBe(false);
+    expect(out).toEqual({ ok: true, id: d.id, name: 'Upper A (Block 1)', days: 1 });
+    expect(saves()[0]!.p_doc.id).toBe(d.id);
+    expect(moves()).toEqual([]);
   });
 
-  it('copies again when its own copy is also in an invite plan', async () => {
-    respond = world('Upper A (Block 1)', [{ id: SLOT_A, program_id: PROGRAM }], 1);
-    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: doc() });
-    expect(out.ok).toBe(true);
-    expect(calls.some((c) => c.rpc === 'set_program_slot_workout')).toBe(true);
-  });
-
-  it('puts the days back and deletes the copy when a move fails', async () => {
+  it('reuses the program’s existing copy instead of making a second one', async () => {
     const d = doc();
-    respond = world('Upper A', [{ id: SLOT_A, program_id: PROGRAM }, { id: SLOT_B, program_id: PROGRAM }], 0, SLOT_B);
+    respond = world({
+      workouts: { [d.id]: 'Upper A', [OLD_COPY]: 'Upper A (Block 1)' },
+      // The original came back onto a day of this program; the old copy is still on another of its days.
+      slots: [
+        { id: SLOT_A, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_B, program_id: PROGRAM, workout_id: OLD_COPY },
+      ],
+    });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toEqual({ ok: true, id: OLD_COPY, name: 'Upper A (Block 1)', days: 1 });
+    const [saved] = saves();
+    expect(saved!.p_doc.id).toBe(OLD_COPY);
+    // New row ids: the original's rows are never written into the copy.
+    expect((saved!.p_doc as unknown as { blocks: { id: string }[] }).blocks[0]!.id).not.toBe(d.blocks[0]!.id);
+    expect(moves()).toEqual([{ p_slot_id: SLOT_A, p_workout_id: OLD_COPY }]);
+  });
+
+  it('names a new copy uniquely when the name is taken by a workout another program uses', async () => {
+    const d = doc();
+    respond = world({
+      workouts: { [d.id]: 'Upper A', [OLD_COPY]: 'Upper A (Block 1)' },
+      slots: [
+        { id: SLOT_A, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_OTHER, program_id: OTHER_PROGRAM, workout_id: OLD_COPY },
+      ],
+    });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Upper A (Block 1 2)' });
+    expect(saves()[0]!.p_doc.id).not.toBe(OLD_COPY);
+  });
+
+  it('never stacks suffixes: a copy used elsewhere too is copied from its base name', async () => {
+    const d = doc();
+    respond = world({
+      workouts: { [d.id]: 'Upper A (Block 1)' },
+      slots: [
+        { id: SLOT_A, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_OTHER, program_id: OTHER_PROGRAM, workout_id: d.id },
+      ],
+    });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Upper A (Block 1 2)' });
+  });
+
+  it('copies when its own copy is also in an invite plan', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }], invites: { [d.id]: 1 } });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out.ok).toBe(true);
+    expect(moves().map((m) => m.p_slot_id)).toEqual([SLOT_A]);
+  });
+
+  it('puts the days back and deletes a new copy when a move fails', async () => {
+    const d = doc();
+    respond = world({
+      workouts: { [d.id]: 'Upper A' },
+      slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }, { id: SLOT_B, program_id: PROGRAM, workout_id: d.id }],
+      failMove: SLOT_B,
+    });
     const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
     expect(out).toEqual({ ok: false, code: 'workout_save_failed' });
-    const back = calls.filter((c) => c.rpc === 'set_program_slot_workout').at(-1)!.payload;
-    expect(back).toEqual({ p_slot_id: SLOT_A, p_workout_id: d.id });
+    expect(moves().at(-1)).toEqual({ p_slot_id: SLOT_A, p_workout_id: d.id });
     const del = calls.find((c) => c.op === 'delete' && c.table === 'workouts')!;
-    expect(del.filters).toMatchObject({ id: COPY, workspace_id: WS, client_id: null });
+    expect(del.filters).toMatchObject({ id: saves()[0]!.p_doc.id, workspace_id: WS, client_id: null });
   });
 
-  it('refuses a program with none of its days on the workout, and bad input', async () => {
-    respond = world('Upper A', [{ id: SLOT_OTHER, program_id: OTHER_PROGRAM }]);
-    expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: doc() })).toEqual({ ok: false, code: 'program_day_gone' });
-    expect(await saveOnlyThisProgram({ programId: 'nope', doc: doc() })).toEqual({ ok: false, code: 'program_not_found' });
-    const bad = await saveOnlyThisProgram({ programId: PROGRAM, doc: { id: 'x' } });
-    expect(bad.ok).toBe(false);
-    expect(calls.some((c) => c.rpc === 'save_workout')).toBe(false);
+  it('refuses a program with none of its days on the workout, a workout outside the Library, and bad input', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [{ id: SLOT_OTHER, program_id: OTHER_PROGRAM, workout_id: d.id }] });
+    expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: d })).toEqual({ ok: false, code: 'program_day_gone' });
+    respond = world({ workouts: {}, slots: [] });
+    expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: d })).toEqual({ ok: false, code: 'workout_not_in_library' });
+    expect(await saveOnlyThisProgram({ programId: 'nope', doc: d })).toEqual({ ok: false, code: 'program_not_found' });
+    expect((await saveOnlyThisProgram({ programId: PROGRAM, doc: { id: 'x' } })).ok).toBe(false);
+    expect(saves()).toEqual([]);
+  });
+
+  it('turns a database failure into a failure code (never a throw)', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }], saveError: { code: 'XX000', message: 'boom' } });
+    expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: d })).toEqual({ ok: false, code: 'workout_save_failed' });
+  });
+});
+
+describe('saveToLibrary ("Also update the Library workout")', () => {
+  it('saves a Library workout of the coach’s own workspace through save_workout', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [] });
+    expect(await saveToLibrary(d)).toEqual({ ok: true, id: d.id });
+    const own = calls.find((c) => c.table === 'workouts')!;
+    expect(own.filters).toMatchObject({ id: d.id, workspace_id: WS, client_id: null });
+    expect(saves()[0]).toMatchObject({ p_workspace_id: WS });
+  });
+
+  it('refuses a workout that is not in this workspace’s Library', async () => {
+    respond = world({ workouts: {}, slots: [] });
+    expect(await saveToLibrary(doc())).toEqual({ ok: false, code: 'workout_not_in_library' });
+    expect(saves()).toEqual([]);
+  });
+
+  it('passes on a save failure, and the already-done refusal', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [], saveError: { code: 'XX000', message: 'boom' } });
+    expect(await saveToLibrary(d)).toEqual({ ok: false, code: 'workout_save_failed' });
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [], doneLogs: true });
+    expect(await saveToLibrary(d)).toEqual({ ok: false, code: 'workout_already_done' });
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [], saveError: { code: '23514', message: 'Workout already done' } });
+    expect(await saveToLibrary(d)).toEqual({ ok: false, code: 'workout_already_done' });
+  });
+
+  it('Only this program also passes on the already-done refusal when saving its own copy in place', async () => {
+    const d = doc();
+    respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }], doneLogs: true });
+    expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: d })).toEqual({ ok: false, code: 'workout_already_done' });
   });
 });

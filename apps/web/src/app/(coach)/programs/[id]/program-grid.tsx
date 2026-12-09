@@ -436,7 +436,7 @@ export function ProgramGrid({
 
   const addWeekLabel = phone ? '+ Week' : '+ Add week';
   const addWeekButton = (
-    <Button variant="secondary" onClick={() => void addWeek()} pending={addingWeek} disabled={weeks >= PROGRAM_WEEKS_MAX} data-ph-capture-attribute-label="program_add_week">
+    <Button variant="secondary" size={phone ? 'compact' : 'regular'} onClick={() => void addWeek()} pending={addingWeek} disabled={weeks >= PROGRAM_WEEKS_MAX} data-ph-capture-attribute-label="program_add_week">
       {addWeekLabel}
     </Button>
   );
@@ -524,6 +524,7 @@ export function ProgramGrid({
                     {addWeekButton}
                     <Button
                       variant="secondary"
+                      size="compact"
                       id={copyWeekButtonDomId(shownWeek)}
                       aria-label={`Copy week ${shownWeek}`}
                       data-ph-capture-attribute-label="program_copy_week"
@@ -533,6 +534,7 @@ export function ProgramGrid({
                     </Button>
                     <ButtonLink
                       variant="secondary"
+                      size="compact"
                       href={`/planner?program=${program.id}&week=${shownWeek}`}
                       aria-label={`Open week ${shownWeek} in Planner`}
                       data-ph-capture-attribute-label="program_open_planner"

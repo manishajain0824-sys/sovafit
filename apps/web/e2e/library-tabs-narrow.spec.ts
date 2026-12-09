@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signInAsCoach } from './helpers';
 
-// The Library row (Workouts | Exercises | Programs | Calculators | Planner, a 2-column grid on phones) on narrow phones: no label is cut off and the page never scrolls
+// The Library row (Workouts | Exercises | Programs | Calculators | Planner, one row that scrolls by itself on phones) on narrow phones: no label is cut off and the page never scrolls
 // sideways. The Assessments row (Clients | In person | InBody scans | Corrective | Forms, AS2) never makes the page scroll sideways
 // either (it scrolls by itself when it has to).
 for (const width of [375, 320]) {
