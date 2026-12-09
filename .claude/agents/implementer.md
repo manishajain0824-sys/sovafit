@@ -2,6 +2,7 @@
 name: implementer
 description: Implements one well-defined CalTracker task in its own git worktree, test-first, and leaves a branch ready for review. Give it one task with acceptance criteria and the branch name to use. It never merges, never force-pushes and never commits to main.
 isolation: worktree
+model: sonnet
 color: green
 ---
 
