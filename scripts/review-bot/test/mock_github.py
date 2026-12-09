@@ -5,6 +5,7 @@ Writes its port to <fixture_dir>/port. Fixtures (JSON/files in fixture_dir):
   diff-<n>.txt, tar-<sha>.tgz, reviewer.md, comments-<n>.json (pre-existing comments)
   cmp-<sha>.txt compare diff for head <sha> (compare/<base>...<sha>); pulls/N diff Accept serves a WRONG diff on purpose
   redirect_tar  if present: tarball answers 302 to http://localhost:<port>/dl/<sha> (different host name); /dl logs seen auth to dl-auth.log
+  check-<sha>.json {"status","conclusion"} for the `check` run (absent = none); checks_forbidden -> 403 on check-runs
   fail_post     if present: first POST fails with 500 and the file is removed
 Records: posts.jsonl (accepted comments), requests.log (method path, never auth), tokens.txt (issued tokens)."""
 import base64, json, os, subprocess, sys, tempfile, threading, secrets
@@ -84,6 +85,23 @@ class H(BaseHTTPRequestHandler):
         self.record()
         if self.auth() not in TOKENS: return self.send(401, {"message": "bad token"})
         path = self.path.split("?")[0]; parts = path.split("/")
+        if len(parts) == 5 and parts[4] == "pulls":  # list open PRs (autotrigger); draft/head from pr-<n>.json
+            out = []
+            for fn in sorted(os.listdir(FIX)):
+                if fn.startswith("pr-") and fn.endswith(".json"):
+                    pr = load(fn)
+                    if pr.get("state", "open") != "open": continue
+                    out.append({"number": int(fn[3:-5]), "state": "open", "draft": bool(pr.get("draft", False)),
+                        "base": {"ref": pr.get("base", "main")},
+                        "head": {"sha": pr["heads"][0], "repo": {"full_name": pr.get("head_repo", "acme/app")}}})
+            return self.send(200, out)
+        if len(parts) == 7 and parts[4] == "commits" and parts[6] == "check-runs":  # fixtures: check-<sha>.json = conclusion string; checks_forbidden = 403
+            if os.path.exists(os.path.join(FIX, "checks_forbidden")): return self.send(403, {"message": "Resource not accessible by integration"})
+            c = load(f"check-{parts[5]}.json")
+            if c is None: return self.send(200, {"total_count": 0, "check_runs": []})
+            runs = c if isinstance(c, list) else [c]   # a list = several runs (ids ascending unless given); "app" defaults to github-actions, "name" to check
+            return self.send(200, {"total_count": len(runs), "check_runs": [{"id": r.get("id", i + 1), "name": r.get("name", "check"), "app": {"slug": r.get("app", "github-actions")},
+                "status": r.get("status", "completed"), "conclusion": r.get("conclusion")} for i, r in enumerate(runs)]})
         if len(parts) == 6 and parts[3] == "pulls" or (len(parts) == 6 and parts[4] == "pulls"):
             n = parts[5]; pr = load(f"pr-{n}.json")
             if not pr: return self.send(404, {"message": "nf"})

@@ -166,9 +166,9 @@ cnt() { { diff "$1" "$2" || true; } | { grep -c "$3" || true; }; }   # diff exit
 [ "$(cnt "$SRC/config.prod.sh" "$W/config.prod.sh" '^>')" = 3 ] || { echo "STOP: config.prod.sh must differ in exactly 3 lines"; exit 1; }
 [ -z "$(sudo ls -A "$S")" ] || { echo "STOP: staging dir not empty"; exit 1; }
 sudo install -d -o root -g wheel -m 755 "$D"
-for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do sudo install -o root -g wheel -m 644 "$SRC/$f" "$S/$f"; done
+for f in review-pr reviewer-run lib.sh reviewer-lib.sh autotrigger.sh autotrigger-lib.sh; do sudo install -o root -g wheel -m 644 "$SRC/$f" "$S/$f"; done
 sudo install -o root -g wheel -m 644 "$W/config.prod.sh" "$S/config.prod.sh"
-for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do
+for f in review-pr reviewer-run lib.sh reviewer-lib.sh autotrigger.sh autotrigger-lib.sh; do
   want=$(git -C "$G" show "$H:scripts/review-bot/$f" | /usr/bin/shasum -a 256 | cut -d' ' -f1) || { echo "STOP: cannot read $f from the commit"; exit 1; }
   got=$(sudo /usr/bin/shasum -a 256 "$S/$f" | cut -d' ' -f1) || { echo "STOP: cannot hash staged $f"; exit 1; }
   [ "$want" = "$got" ] || { echo "STOP: staged $f differs from the commit"; exit 1; }
@@ -180,20 +180,20 @@ chg=$( { diff "$W/config.orig" "$W/config.staged" || true; } | { grep '^>' || tr
 [ "$(printf '%s\n' "$chg" | wc -l | tr -d ' ')" = 3 ] || { echo "STOP: staged config differs from main in other than 3 lines"; exit 1; }
 [ -z "$(printf '%s\n' "$chg" | { grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$' || true; })" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
 [ "$(cnt "$W/config.orig" "$W/config.staged" '^<')" = 3 ] || { echo "STOP: removed-line count is not 3"; exit 1; }
-sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$D/"
-sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$D/"
-sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
-[ "$(sudo ls -A "$D" | LC_ALL=C sort | paste -sd' ' -)" = "MANIFEST.sha256 config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
+sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$S/autotrigger.sh" "$D/"
+sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$S/autotrigger-lib.sh" "$D/"
+sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run autotrigger.sh autotrigger-lib.sh > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
+[ "$(sudo ls -A "$D" | LC_ALL=C sort | paste -sd' ' -)" = "MANIFEST.sha256 autotrigger-lib.sh autotrigger.sh config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
 (cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
 chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$D" "drwxr-xr-x root:wheel"; chk "$D/review-pr" "-rwxr-xr-x root:wheel"; chk "$D/reviewer-run" "-rwxr-xr-x root:wheel"
-chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/reviewer-lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
+chk "$D/autotrigger.sh" "-rwxr-xr-x root:wheel"; chk "$D/autotrigger-lib.sh" "-rw-r--r-- root:wheel"; chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/reviewer-lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
 sudo find "$S" -mindepth 1 -delete
 cp "$D/MANIFEST.sha256" ~/sovafit-ops/review-bot-manifest.txt
 echo "OK-wrapper-installed sha=$H"
 EOF
 ```
-Never install `review-pr-test`, `reviewer-run-test`, `make-manifest.sh` (test helper only) or `test/`.
+Never install `review-pr-test`, `reviewer-run-test`, `autotrigger-test`, `make-manifest.sh` (test helper only) or `test/`.
 
 ### 8. Audit log and sudoers (validated before it goes live)
 Append-only audit log:
@@ -341,7 +341,7 @@ The gate PR "bot OR writers" (security review, merged normally; done in PR "Stag
 Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
 ### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
 (a) merge with the owner's admin bypass in the GitHub web UI; (b) if that is not enough, in the web UI temporarily untick the required check `review-record` in ruleset "Protect main" (28319153), merge the revert PR, re-tick;
-(c) kill switch: see "Recovery" below (suspend or delete the App key first, then remove the sudoers file; the full removal list is there).
+(c) kill switch: see "Recovery" below (suspend or delete the App key first, stop the autotrigger daemon, then remove the sudoers file; the full removal list is there).
 ### 15. Phase 2C decision (owner, later, not part of this install)
 Admin-credential separation. Without it the bot can stop a careless merge but not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
 ### 16. Unverified until this install
@@ -373,6 +373,66 @@ A run whose result reports any permission denial, or no tool use at all (nothing
 Exit codes: 0 posted, 10 replay, 11 verdict flip, 12 stale head, 13 max 3 reviews, 14 bad reviewer output, 15 base/PR
 not eligible, 16 scope too low, 17 API or state error, 64 usage, 70 integrity/not configured, 75 busy.
 
+## Autotrigger (no more `review-pr <n>` by hand; optional, owner only, after the smoke test passed)
+**What it does.** Every ~2 min a LaunchDaemon runs `autotrigger.sh` as `sovasign`. It lists open PRs into `main` (read only, token minted exactly like `lib.sh`; no new
+credentials, no new App permissions), and for the lowest-numbered PR that is not a draft, has a head in this repo, has **no bot Review-Record for its head sha** and whose
+NEWEST `check` run on that exact sha (from the GitHub Actions app only; a failed rerun after an earlier success is not green) is **success**, it runs the unchanged `/usr/local/libexec/sovafit-review/review-pr <n>` (same integrity check, same global slot and locks, same
+3-reviews-per-sha cap, plus a daily cap of 20 poller-started reviews across all PRs (UTC day; root can lower or raise it, max 1000, with `echo 10 | sudo tee /private/var/sovafit-review/MAX_PER_DAY`; a file that is not root-owned or is group/other-writable makes the cap 0, i.e. no reviews). One PR per poll, a random 0-45 s jitter before it runs, at most 3 tries per sha (counted before the run). Exit 75 (busy) and 17 (API/state) back off
+5, 10, 20 ... up to 30 min; 10/11/12/13/15/16 (and 64/70/unknown) are final for that sha and never retried; 14 counts as a try. A red, pending or missing `check` is never reviewed.
+It never merges, approves for anyone else, edits settings, pushes or updates branches, re-runs or skips CI, or touches the wrapper or the App key. It only reads the PR list,
+comments and check runs, then calls the wrapper. Audit lines (`event=autotrigger-*`) go to the same audit log (repeating states such as idle/paused/check-unreadable are logged on change or at most hourly). **Pausing only stops new reviews; it never approves anything.**
+**Known gap to decide before relying on it:** reading check runs needs the App permission `Checks: read`, and `lib.sh` mints tokens with only issues/contents/pull_requests.
+Until you decide to add it (App settings plus one line in `mint_token`, a security-scope change), the check read answers 403, the poller **fails closed** (logs `reason=check-unreadable`) and reviews nothing.
+
+**Why the owner's normal user (and so every builder session) cannot change it:** the script and its library are root-owned in the manifest-checked wrapper directory (same
+integrity self-check, exit 70 on any change); the plist is a root-owned LaunchDaemon; the kill-switch directory is owned by `sovasign` (only `sudo` creates or deletes `PAUSE`).
+The script also refuses to run (exit 70) if its own path, the install dir, the plist or the kill-switch dir are writable by anyone but root (or `sovasign` for the kill-switch dir), or are symlinks.
+
+**Install** (after steps 1 to 11; step 7 installs `autotrigger.sh` and `autotrigger-lib.sh` into the manifest, so re-run step 7 from the new `main` first):
+```
+bash -euo pipefail <<'EOF'
+PATH=/usr/bin:/bin:/usr/sbin:/sbin   # every tool below is the system one; /usr/bin/sudo is called by its absolute path too
+EXPECT=PASTE_THE_SAME_40_HEX_FROM_STEP_1
+G=~/sovafit-install; D=/usr/local/libexec/sovafit-review; L=app.caltracker.review-autotrigger; P=/Library/LaunchDaemons/$L.plist
+[ -f "$D/autotrigger.sh" ] || { echo "STOP: run step 7 first"; exit 1; }
+(cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
+/usr/bin/sudo /usr/bin/install -d -o sovasign -g wheel -m 755 /private/var/sovafit-review/ctl
+# the template is read ONLY from the verified commit (git show), never from the checkout's working files, which builder sessions can edit
+H=$(/usr/bin/git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the install checkout"; exit 1; }
+[ "$H" = "$EXPECT" ] || { echo "STOP: install checkout HEAD is not the step-1 sha (the one read from GitHub)"; exit 1; }
+[ "$(/usr/bin/git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
+rm_plist() { /usr/bin/sudo /bin/launchctl bootout "system/$L" 2>/dev/null || true; /usr/bin/sudo /bin/rm -f "$P"; }
+/usr/bin/git -C "$G" show "$H:scripts/review-bot/launchd/$L.plist.template" \
+  | /usr/bin/sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" | /usr/bin/sudo /usr/bin/tee "$P" >/dev/null
+/usr/bin/sudo /usr/sbin/chown root:wheel "$P"; /usr/bin/sudo /bin/chmod 644 "$P"
+if /usr/bin/sudo /usr/bin/grep -q '__' "$P"; then rm_plist; echo "STOP: placeholder left in plist"; exit 1; fi
+/usr/bin/sudo /usr/bin/plutil -lint "$P" || { rm_plist; echo "STOP: plist invalid, removed"; exit 1; }
+# the installed plist must be EXACTLY the expected content: UserName sovasign, one program argument, and no other keys
+want=$(/usr/bin/jq -nSc --arg l "$L" --arg p "$D/autotrigger.sh" '{Label:$l,UserName:"sovasign",ProgramArguments:[$p],StartInterval:120,RunAtLoad:false,ProcessType:"Background",StandardOutPath:"/dev/null",StandardErrorPath:"/dev/null"}')
+got=$(/usr/bin/sudo /usr/bin/plutil -convert json -o - "$P" | /usr/bin/jq -Sc .) || got=UNREADABLE
+[ "$got" = "$want" ] || { rm_plist; echo "STOP: plist content differs from the expected one, removed"; exit 1; }
+[ "$(/usr/bin/sudo /usr/bin/plutil -extract UserName raw -o - "$P")" = sovasign ] || { rm_plist; echo "STOP: UserName is not sovasign, removed"; exit 1; }
+chk() { got=$(/usr/bin/sudo /usr/bin/stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk "$P" "-rw-r--r-- root:wheel"; chk /private/var/sovafit-review/ctl "drwxr-xr-x sovasign:wheel"; chk "$D/autotrigger.sh" "-rwxr-xr-x root:wheel"
+echo "OK-autotrigger-files (not started yet; run the probes, then the start command)"
+EOF
+```
+**Probes (run as your normal user, NOT sudo; every line must start with `OK`, any `FAIL` means stop and fix owner/mode before starting):**
+```
+D=/usr/local/libexec/sovafit-review; P=/Library/LaunchDaemons/app.caltracker.review-autotrigger.plist; C=/private/var/sovafit-review/ctl
+no() { if "$@" 2>/dev/null; then echo "FAIL: succeeded: $*"; else echo "OK  denied: $*"; fi; }
+no sh -c ": >> $D/autotrigger.sh"; no sh -c ": >> $D/autotrigger-lib.sh"; no sh -c ": >> $D/MANIFEST.sha256"; no touch "$D/new"
+no sh -c ": >> $P"; no rm -f "$P"; no touch "$C/PAUSE"; no rm -f "$C/PAUSE"; no touch "$C/x"; no mv "$D/autotrigger.sh" "$D/x"
+```
+
+**Start:** `sudo launchctl bootstrap system /Library/LaunchDaemons/app.caltracker.review-autotrigger.plist` (the first poll is also the first live review; pause first if you want to watch).
+**Status:** `sudo launchctl print system/app.caltracker.review-autotrigger | head -20` and `sudo grep autotrigger /Users/sovasign/.sovafit/log/audit.log | tail -20`
+**Kill switch (pause; stops new reviews only, never approves):** `sudo -u sovasign touch /private/var/sovafit-review/ctl/PAUSE`
+**Resume:** `sudo -u sovasign rm /private/var/sovafit-review/ctl/PAUSE`
+**Stop and uninstall:** `sudo launchctl bootout system/app.caltracker.review-autotrigger; sudo rm /Library/LaunchDaemons/app.caltracker.review-autotrigger.plist` (to also remove the scripts, reinstall step 7 from a `main` without them).
+**Update:** change the scripts in a PR (security scope), then repeat step 7 from the new `main`; the plist normally never changes.
+**Tests:** `pnpm test:review-bot` covers the poller (fake wrapper, mock GitHub): check gating, draft/fork/record skips, one PR per poll, 3 tries per sha, every exit-code rule, the kill switch (no network at all), no write verbs, env overrides ignored and every permission refusal above.
+
 ## Tests (no credentials, no network)
 `pnpm test:review-bot` (also part of `pnpm check`). Off macOS it prints a NOT RUN banner and exits 0 (set `REVIEW_BOT_REQUIRE=1` to make that a failure). The checks that call the real `claude` (a few Haiku calls) only run with `REVIEW_BOT_REAL_CLAUDE=1`. Uses a local mock GitHub API, a throwaway RSA key and a
 mock `claude`. Covers forged/injected reviewer output, look-alike authors, stale sha, replay, flip, max reviews, 10x
@@ -397,7 +457,7 @@ Permission change (Pull requests read -> write, Issues write -> read; owner only
   commit to get a fresh review.
 - Kill switch (owner only, no Claude needed), in this order:
   1. GitHub -> the App -> Suspend, and delete its private key (stops all posting at once).
-  2. `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
+  2. Stop the autotrigger daemon first (removing sudoers alone does NOT stop it, it runs as `sovasign` from launchd): `sudo launchctl bootout system/app.caltracker.review-autotrigger; sudo rm -f /Library/LaunchDaemons/app.caltracker.review-autotrigger.plist; sudo -u sovasign touch /private/var/sovafit-review/ctl/PAUSE`. Then `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
   3. `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` (the append-only flag blocks deleting the home).
   4. `sudo sysadminctl -deleteUser sovasign` and `sudo sysadminctl -deleteUser sovareview`.
   5. `sudo rm -rf /usr/local/libexec/sovafit-review /usr/local/libexec/sovafit-claude /private/var/sovafit-review`, then `sudo dseditgroup -o delete sovafit-review`.
