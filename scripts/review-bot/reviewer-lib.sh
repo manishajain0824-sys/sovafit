@@ -14,7 +14,8 @@ tool_rules() {
   done
 }
 run_reviewer() {
-  local claude=$1 wd=$2 neutral instr
+  local claude=$1 wd neutral instr
+  wd=$(cd "$2" 2>/dev/null && pwd -P) || { echo "bad workdir" >&2; return 2; }   # ONE canonical path (no .., no /var vs /private/var) for the prompt, --add-dir and the rules
   [ -d "$wd/src" ] && [ -f "$wd/pr.diff" ] && [ -f "$wd/main-reviewer.md" ] || { echo "bad workdir" >&2; return 2; }
   neutral=$(mktemp -d "${TMPDIR:-/tmp}/neutral.XXXXXX") || return 2   # empty cwd: nothing project-specific can load
   instr="You are a read-only code reviewer running inside a sandbox with ONLY the Read, Grep and Glob tools.
@@ -55,5 +56,8 @@ $(cat "$wd/main-reviewer.md")"
   local env_out; env_out=$(cat "$outf" 2>/dev/null || true)
   rm -f "$outf"; rmdir "$neutral" 2>/dev/null || true
   [ "$rc" -eq 0 ] || return "$rc"
-  printf '%s' "$env_out" | jq -er 'select(.is_error != true) | (.modelUsage|keys) as $k | select(($k|length)==1) | "model: " + $k[0] + "\n" + .result' || return 3
+  printf '%s' "$env_out" | jq -er 'select(.is_error != true)
+    | select((.permission_denials|type) == "array" and (.permission_denials|length) == 0)   # a denied tool call = the reviewer may not have read everything
+    | select((.num_turns // 0) >= 2)                                                          # no tool use at all = nothing was read: never approve unread code
+    | (.modelUsage|keys) as $k | select(($k|length)==1) | "model: " + $k[0] + "\n" + .result' || return 3
 }

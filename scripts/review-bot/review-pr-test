@@ -11,7 +11,7 @@ validate_args "$@"
 REDIR_PROTO==http; HOME=${TEST_HOME:?}; export HOME     # never the caller's HOME
 REPO=${TEST_REPO:?}; APP_ID=${TEST_APP_ID:-1}; INSTALL_ID=${TEST_INSTALL_ID:-2}; BOT_ID=${TEST_BOT_ID:?}
 API_URL=${TEST_API_URL:?}; KEY_FILE=${TEST_KEY:?}; STATE_DIR=${TEST_STATE:?}; LOG_FILE=${TEST_LOG:?}
-WORK_ROOT=${TEST_WORK:?}; MAX_CONCURRENT=${TEST_MAX_CONCURRENT:-2}; REVIEW_TIMEOUT=${TEST_TIMEOUT:-60}
+WORK_GROUP=${TEST_WORK_GROUP:-}; WORK_ROOT=${TEST_WORK:?}; MAX_CONCURRENT=${TEST_MAX_CONCURRENT:-2}; REVIEW_TIMEOUT=${TEST_TIMEOUT:-60}
 run_runner() { "$HERE/reviewer-run-test" "$1"; }
 mkdir -p "$(dirname "$LOG_FILE")"
 [ -z "${TEST_DUMP_ENV:-}" ] || env >"$TEST_DUMP_ENV"   # test probe: proves what survived the scrub

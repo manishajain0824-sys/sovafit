@@ -23,6 +23,7 @@ Reviewer text is never pasted anywhere. Diffs touching `supabase/`, `.github/`, 
 `scripts/`, and anything matching the merge gate's risky list (`supabase/migrations/`, `.github/`, `supabase/functions/`,
 `apps/web/src/app/security`, any path containing `auth` or `billing`, `review-record`) can only be approved with `scope=security`.
 The gate's regex is copied into `lib.sh` as `RISKY_GATE_RE`; a test fails if it drifts from `scripts/review-record-eval.sh`.
+A run whose result reports any permission denial, or no tool use at all (nothing was read), is refused (exit 14): the bot never approves unread code.
 
 Exit codes: 0 posted, 10 replay, 11 verdict flip, 12 stale head, 13 max 3 reviews, 14 bad reviewer output, 15 base/PR
 not eligible, 16 scope too low, 17 API or state error, 64 usage, 70 integrity/not configured, 75 busy.
@@ -53,7 +54,16 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
    The wrapper refuses to run unless the key is a regular file (not a symlink) owned by `sovasign` with mode 600, and
    `/Users/sovasign/tmp` is a real directory owned by `sovasign` with mode 700. The key never goes in the repo, a chat, or
    `sovareview`'s home.
-5. Work area: `sudo mkdir -p /var/sovafit-review/work && sudo chown sovasign:staff /var/sovafit-review/work && sudo chmod 755 /var/sovafit-review/work`.
+5. Work area, readable only by the two bot users (the PR source must not be world-readable):
+   ```
+   sudo dseditgroup -o create sovafit-review
+   sudo dseditgroup -o edit -a sovasign -t user sovafit-review
+   sudo dseditgroup -o edit -a sovareview -t user sovafit-review
+   sudo mkdir -p /var/sovafit-review/work && sudo chown sovasign:sovafit-review /var/sovafit-review/work
+   sudo chmod 750 /var/sovafit-review/work
+   ```
+   (`WORK_GROUP="sovafit-review"` in `config.prod.sh`: the signer gives every workdir that group with mode 550/440, so the owner and
+   other users cannot read it.)
 6. Install the wrapper from a clean checkout of a **reviewed, merged** `main`:
    ```
    D=/usr/local/libexec/sovafit-review
@@ -63,8 +73,12 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
    sudo install -o root -g wheel -m 755 review-pr reviewer-run $D/
    sudo install -o root -g wheel -m 644 config.prod.sh lib.sh reviewer-lib.sh $D/
    # the claude binary: /usr/local/bin/claude must resolve (readlink -f) to a root-owned file whose parents are all root-owned
-   # and not group/other-writable (reviewer-run checks this and exits 70 otherwise). A Homebrew/npm copy owned by the owner
-   # fails on purpose: install a root-owned copy and point /usr/local/bin/claude at it.
+   # and not group/other-writable, AND the directory holding the link (/usr/local/bin, /usr/local) must be root-owned and not
+   # group/other-writable too (reviewer-run checks all of it, exits 70 otherwise, and then runs the RESOLVED path, never the link).
+   # A Homebrew/npm copy owned by the owner (Homebrew often makes /usr/local/bin owner-writable) fails on purpose: install a
+   # root-owned copy and point /usr/local/bin/claude at it. Check by hand (expect `root` and no `w` for group/other on every line):
+   ls -ld /usr/local /usr/local/bin "$(readlink -f /usr/local/bin/claude)" /usr/local/bin/claude
+   sudo chown root:wheel /usr/local/bin && sudo chmod 755 /usr/local/bin   # if the listing shows otherwise
    sudo sh -c "cd $D && bash $PWD/make-manifest.sh $D > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
    # compare: the manifest of the SAME (config-edited) source directory must equal the installed one. No output = match.
    # (Do not compare config.prod.sh with the unedited repo copy: you edited it, so that one differs by design.)
@@ -108,7 +122,8 @@ without `sudo` fails the integrity check (exit 70) by design.
 
 ## Key rotation (template)
 1. GitHub App settings -> Generate a new private key (the old one stays valid).
-2. `sudo -u sovasign` replace `/Users/sovasign/.sovafit/app.pem` with the new file (`chmod 600`), securely delete the download.
+2. Install the new key exactly as in install step 4 (no key text in a command line or chat):
+   `sudo install -o sovasign -m 600 ~/Downloads/<new-key>.pem /Users/sovasign/.sovafit/app.pem && rm -P ~/Downloads/<new-key>.pem`.
 3. Run one review on a throwaway PR to confirm the new key mints tokens.
 4. GitHub App settings -> delete the old key. If the old key may have leaked: do step 4 first, accept a short outage, then 1-3.
 5. No wrapper reinstall is needed (the key path is fixed; the key is not in the manifest).

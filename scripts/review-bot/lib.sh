@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Review-bot signer library (bash 3.2 compatible). Sourced by review-pr (prod) and review-pr-test (tests).
 # SIGNER domain: the only code that touches the App key, mints tokens and posts. Needs a config that defines:
-#   REPO BOT_ID APP_ID INSTALL_ID API_URL KEY_FILE STATE_DIR LOG_FILE WORK_ROOT MAX_CONCURRENT
+#   REPO BOT_ID APP_ID INSTALL_ID API_URL KEY_FILE STATE_DIR LOG_FILE WORK_ROOT [WORK_GROUP] MAX_CONCURRENT
 #   REVIEW_TIMEOUT and the function run_runner <workdir> (runs the reviewer in the other domain).
 # Exit codes: 0 posted | 10 replay | 11 flip | 12 stale | 13 max reviews | 14 bad reviewer output | 15 bad base/PR
 #             16 scope too low | 17 API/other failure | 64 usage | 70 integrity | 75 busy
@@ -58,14 +58,18 @@ read_state() { # $1 file -> sets RS (empty if absent); refuses symlinks. Call di
 
 # ---------- locks: mkdir is atomic; stale locks (dead pid) are taken over by rename ----------
 LOCKS_HELD=""
-try_lock() { # $1 dir ; returns 1 if busy. A lock whose owner pid is dead is taken over under a guard dir
-  local d=$1 p g="$1.tk" p2   # (only one taker at a time, and the pid is re-checked INSIDE the guard, so a live lock is never removed)
+lock_stale() { # $1 dir: owner pid is dead, or there is no pid for >= 5 s (a crash between mkdir and the pid write)
+  local p m; p=$(cat "$1/pid" 2>/dev/null || true)
+  if [ -n "$p" ]; then ! kill -0 "$p" 2>/dev/null; return; fi
+  m=$(stat -f %m "$1" 2>/dev/null) || return 1
+  [ $(( $(date +%s) - m )) -ge 5 ]
+}
+try_lock() { # $1 dir ; returns 1 if busy. A stale lock is taken over under a guard dir
+  local d=$1 g="$1.tk"   # (only one taker at a time, and staleness is re-checked INSIDE the guard, so a live lock is never removed)
   if mkdir "$d" 2>/dev/null; then echo $$ >"$d/pid"; LOCKS_HELD="$LOCKS_HELD $d"; return 0; fi
-  p=$(cat "$d/pid" 2>/dev/null || true)
-  if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then
+  if lock_stale "$d"; then
     if mkdir "$g" 2>/dev/null; then
-      p2=$(cat "$d/pid" 2>/dev/null || true)
-      if [ -n "$p2" ] && ! kill -0 "$p2" 2>/dev/null; then rm -rf "$d"; fi
+      if lock_stale "$d"; then rm -rf "$d"; fi
       rm -rf "$g"
       mkdir "$d" 2>/dev/null && { echo $$ >"$d/pid"; LOCKS_HELD="$LOCKS_HELD $d"; return 0; }
     else
@@ -150,14 +154,18 @@ build_workdir() { # $1 sha ; sets WORKDIR
   # remove anything that could steer Claude Code or a shell, and every symlink
   find "$WORKDIR/src" \( -type l -o -name .claude -o -name .git -o -name .husky -o -name .github -o -name CLAUDE.md -o -name CLAUDE.local.md \
     -o -name .gitattributes -o -name .gitmodules -o -name .mcp.json -o -name .worktreeinclude -o -name .envrc \) -prune -exec rm -rf {} + 2>/dev/null || true
-  find "$WORKDIR/src" -type f -exec chmod 444 {} + ; find "$WORKDIR/src" -type d -exec chmod 555 {} +
+  # readable only by the reviewer user: prod sets WORK_GROUP (a group holding just the signer and the reviewer); no world access
+  local fm=400 dm=500
+  if [ -n "${WORK_GROUP:-}" ]; then fm=440 dm=550; chgrp -R "$WORK_GROUP" "$WORKDIR" || die 17 "cannot set the workdir group"; fi
+  find "$WORKDIR/src" -type f -exec chmod $fm {} + ; find "$WORKDIR/src" -type d -exec chmod $dm {} +
   # the diff of EXACTLY the reviewed sha (pulls/N would follow a moving head); also used for the scope check
   api GET "/repos/$REPO/compare/$BASE_SHA...$1" application/vnd.github.diff "" "$WORKDIR/pr.diff" || die 17 "diff fetch failed"
   [ "$(wc -c <"$WORKDIR/pr.diff")" -le 5242880 ] || die 17 "diff too large"
   printf '%s' "$PR_JSON" | jq '{number, title, body, author: .user.login, changed_files}' >"$WORKDIR/pr-meta.json"
   # trusted instructions come from main, never from the PR
   api GET "/repos/$REPO/contents/.claude/agents/reviewer.md?ref=main" application/vnd.github.raw "" "$WORKDIR/main-reviewer.md" || die 17 "cannot read trusted instructions from main"
-  chmod 444 "$WORKDIR/pr.diff" "$WORKDIR/pr-meta.json" "$WORKDIR/main-reviewer.md"; chmod 555 "$WORKDIR" "$WORKDIR/src"
+  [ -z "${WORK_GROUP:-}" ] || chgrp "$WORK_GROUP" "$WORKDIR/pr.diff" "$WORKDIR/pr-meta.json" "$WORKDIR/main-reviewer.md" || die 17 "cannot set the workdir group"
+  chmod $fm "$WORKDIR/pr.diff" "$WORKDIR/pr-meta.json" "$WORKDIR/main-reviewer.md"; chmod $dm "$WORKDIR" "$WORKDIR/src"
 }
 revoke_token() { # best effort: the installation token dies with the run
   [ -n "${TOKEN:-}" ] || return 0
@@ -202,7 +210,7 @@ post_findings() { # best effort, separate comment; never part of the record
 # RISKY_GATE_RE must stay byte-identical to RISKY_RE in scripts/review-record-eval.sh (a test enforces it). The extras below are
 # additionally treated as security scope: tooling, scripts and the review machinery itself.
 RISKY_GATE_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security)|auth|billing'
-RISKY_EXTRA_RE='^(scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|review-record|review-bot'
+RISKY_EXTRA_RE='^(scripts/|supabase/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|review-record|review-bot'
 needs_security_scope() { # diff must be at least scope=security when any touched path (either side of a rename) matches
   # git quotes odd paths as "a/..." and may print " b/" inside names: test both sides, and the whole header line for the unanchored words
   local hdr; hdr=$(grep -E '^diff --git ' "$WORKDIR/pr.diff") || return 1

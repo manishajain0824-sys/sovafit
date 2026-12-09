@@ -29,12 +29,17 @@ chain_ok() {
     d=$(dirname "$d")
   done
 }
-# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok
+# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok, and so must the
+# directory that holds the link itself (else the link could be swapped after the check). Sets EXE_RESOLVED: the caller must
+# run THAT path, never the link.
+EXE_RESOLVED=""
 exe_ok() {
   local p
   p=$(readlink -f "$1" 2>/dev/null) || integrity_fail "cannot resolve $1"
   [ -f "$p" ] && [ -x "$p" ] || integrity_fail "$1 is not an executable file"
   chain_ok "$p" "$2" "$3"
+  chain_ok "$(dirname "$1")" "$2" "$3"
+  EXE_RESOLVED=$p
 }
 integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (prod: /)
   local dir=$1 uid=$2 top=$3 f st

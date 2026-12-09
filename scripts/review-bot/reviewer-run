@@ -25,12 +25,17 @@ chain_ok() {
     d=$(dirname "$d")
   done
 }
-# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok
+# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok, and so must the
+# directory that holds the link itself (else the link could be swapped after the check). Sets EXE_RESOLVED: the caller must
+# run THAT path, never the link.
+EXE_RESOLVED=""
 exe_ok() {
   local p
   p=$(readlink -f "$1" 2>/dev/null) || integrity_fail "cannot resolve $1"
   [ -f "$p" ] && [ -x "$p" ] || integrity_fail "$1 is not an executable file"
   chain_ok "$p" "$2" "$3"
+  chain_ok "$(dirname "$1")" "$2" "$3"
+  EXE_RESOLVED=$p
 }
 integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (prod: /)
   local dir=$1 uid=$2 top=$3 f st
@@ -47,8 +52,9 @@ integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (pr
 }
 # END integrity
 integrity_check "$DIR" 0 /
-exe_ok "$CLAUDE_BIN" 0 /      # the real claude binary and all its parents: root-owned, not writable by owner/group/other
+exe_ok "$CLAUDE_BIN" 0 /      # the real claude binary, all its parents AND the link's directory: root-owned, not writable by group/other
+CLAUDE_REAL=$EXE_RESOLVED     # run the resolved path only: a swap of the /usr/local/bin link after the check changes nothing
 mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"
 # shellcheck source=/dev/null
 . "$DIR/reviewer-lib.sh"
-run_reviewer "$CLAUDE_BIN" "$1"
+run_reviewer "$CLAUDE_REAL" "$1"
