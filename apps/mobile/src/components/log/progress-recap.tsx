@@ -184,15 +184,12 @@ export function ExerciseProgressCard({ exercises, heaviestYet }: { exercises: Re
       </View>
       {exercises.map((e, i) => {
         const pr = heaviestYet.has(e.exerciseId);
-        const detail = e.lastBest ? `${e.best} · last ${e.lastBest}` : e.best;
         const a11y = [e.name, e.best, e.lastBest ? `last time ${e.lastBest}` : null, e.badge?.text, pr ? 'heaviest yet' : null].filter(Boolean).join(', ');
         const name = (
           <View style={narrow ? styles.flex : styles.nameCol}>
             <Text style={[styles.exName, { color: c.text }]}>{e.name}</Text>
-            <Text style={[text('caption'), { color: c.text2 }]}>
-              {detail}
-              {pr ? <Text style={[styles.bold, { color: c.firstText }]}>{'  ·  Heaviest yet'}</Text> : null}
-            </Text>
+            <Text style={[text('caption'), { color: c.text2 }]}>{e.best}</Text>
+            {pr ? <Text style={[text('caption'), styles.bold, { color: c.firstText }]}>Heaviest yet</Text> : null}
           </View>
         );
         return (
@@ -284,7 +281,7 @@ const styles = StyleSheet.create({
   bar: { width: '100%', borderTopLeftRadius: 8, borderTopRightRadius: 8 },
   baseline: { height: 1, alignSelf: 'stretch', opacity: 0.6 },
   cardTitle: { fontFamily: sans(800), fontSize: 20 },
-  nameCol: { width: '36%' },
+  nameCol: { width: '40%' },
   exName: { fontFamily: sans(700), fontSize: 15, lineHeight: 19 },
   hbar: { height: 10, borderRadius: 5 },
   hbarPrev: { height: 7, borderRadius: 4 },
