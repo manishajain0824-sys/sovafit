@@ -61,13 +61,26 @@
       "Bash(gh secret set*)",
       "Bash(gh secret delete*)",
       "Bash(gh variable set*)",
-      "Bash(gh variable delete*)"
+      "Bash(gh variable delete*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh repo edit*)"
     ],
     "ask": [
       "Bash(gh workflow run *deploy-production*)",
       "Bash(gh workflow run *Deploy production*)",
       "Bash(gh workflow run deploy-production*)",
-      "Bash(gh api *deploy-production*)"
+      "Bash(gh workflow run *)",
+      "Bash(gh api *dispatches*)",
+      "Bash(gh api graphql*)",
+      "Bash(gh api * -X *)",
+      "Bash(gh api -X *)",
+      "Bash(gh api * --method *)",
+      "Bash(gh api --method *)",
+      "Bash(gh api * -f *)",
+      "Bash(gh api * -F *)",
+      "Bash(gh api * --field *)",
+      "Bash(gh api * --raw-field *)",
+      "Bash(gh api * --input *)"
     ]
   },
   "hooks": {

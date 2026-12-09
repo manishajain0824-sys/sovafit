@@ -42,6 +42,7 @@ Coaching platform: coaches build and assign workout programs, log in-person sess
 - Keep tool output small: no whole logs, diffs or files in the main session (use `ci-fail.sh`, `--jq`, line ranges; agents read the big files). Read a file once.
 - Agent models: implementer Sonnet, reviewer Opus, discovery Haiku, architecture/security/high-risk release approval Opus. Fable only after an escalation and the owner's yes. Prefer the dedicated agents to ad-hoc general-purpose ones.
 - Soft budgets (exceed them when the task justifies it, and say why in the report): briefs ≤1,500 characters (rules live in agent files and this file, not in briefs); builder ≈25 files read / 40 turns before stopping to report; checker ≈60 turns, screenshots to files.
+- Permission rules in `.claude/settings.json` (deploy/workflow/gh-api writes ask; admin merges, API merges, `gh repo edit`, ruleset/environment/secret changes denied) are a speed bump, not a security boundary: they match command text, so other spellings or shell variables can slip past. The real controls are the GitHub ruleset, required checks and review-record; never try to work around a denied or asked command.
 - Reviewers are not limited to changed files: read the callers, dependencies and security boundaries (RLS, auth, security-definer functions, API routes) the change can affect.
 
 ## Cloud sessions (Claude Code on the web)
