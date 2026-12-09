@@ -581,6 +581,61 @@ export async function assignTodayTrio(email: string): Promise<void> {
   ]);
 }
 
+/** The compact Preview's sample workout (workouts-preview-compact.yaml): a sample client name only. */
+export const COMPACT_PREVIEW_WORKOUT = 'Client A - Full Body - Day 1';
+
+/**
+ * "Client A - Full Body - Day 1" today, for the compact Preview (head coach, 9 Dec): 10 exercises, 24 sets. Warm-Up
+ * is a superset of four, three of them "each side"; Main has two supersets and two straight exercises. A finished log
+ * yesterday gives "Last: …" on three rows.
+ */
+export async function assignTodayCompact(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
+  const reps = (n: number, r: number, rest: number) => Array.from({ length: n }, () => plan('normal', r, null, rest));
+  await assignWorkout(email, COMPACT_PREVIEW_WORKOUT, [
+    {
+      kind: 'superset',
+      section: 'Warm-Up',
+      exercises: [
+        { name: 'Arm Circles', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Toe Touchers', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Hanging Leg Raise', eachSide: true, sets: reps(2, 12, 0) },
+        { name: 'Pushups', sets: reps(2, 12, 60) },
+      ],
+    },
+    {
+      kind: 'superset',
+      section: 'Main',
+      exercises: [
+        { name: 'Barbell Squat', sets: [squatSet(0), squatSet(0), squatSet(0)] },
+        { name: 'Pullups', sets: reps(3, 8, 90) },
+      ],
+    },
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Dumbbell Bench Press', sets: [w(10, 45, 90), w(10, 45, 90), w(10, 45, 90), w(10, 45, 90)] }] },
+    {
+      kind: 'superset',
+      section: 'Main',
+      exercises: [
+        { name: 'Seated Dumbbell Press', sets: [w(10, 30, 0), w(10, 30, 0)] },
+        { name: 'Hammer Curls', eachSide: true, sets: [w(12, 25, 60), w(12, 25, 60)] },
+      ],
+    },
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Side Lateral Raise', sets: [w(12, 15, 60), w(12, 15, 60), w(12, 15, 60), w(12, 15, 60)] }] },
+  ]);
+  await finishedLogYesterday(email, [
+    { name: 'Barbell Squat', sets: [[8, 60]] },
+    { name: 'Pullups', sets: [[10, 0]] },
+    { name: 'Dumbbell Bench Press', sets: [[10, lb(40)]] },
+  ]);
+  // A sticker, so Today's Newest sticker tile shows its art (cleanupLogs clears it again).
+  const clientId = (await findUserId(email))!;
+  const { data: m, error: mErr } = await admin.from('workspace_members').select('workspace_id').eq('user_id', clientId).eq('role', 'client').single();
+  if (mErr) throw mErr;
+  const { error: stErr } = await admin.from('sticker_awards').insert({ client_id: clientId, workspace_id: m.workspace_id, sticker_key: 'minotaur' });
+  if (stErr) throw stErr;
+}
+
 export async function assignTodaySupersets(email: string): Promise<void> {
   await cleanupLogs(email);
   const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
@@ -1008,6 +1063,8 @@ export async function cleanupWorkouts(): Promise<void> {
     () => admin.from('workouts').delete().like('name', 'E2E %').not('client_id', 'is', null),
     // assign-today-lock-card's "Upper body A" (lock-card.yaml): without this it stays on the demo client's Today all day.
     ...(demoId ? [() => admin.from('workouts').delete().eq('name', 'Upper body A').eq('client_id', demoId)] : []),
+    // assign-today-compact's sample workout (workouts-preview-compact.yaml), named without the E2E prefix.
+    () => admin.from('workouts').delete().eq('name', COMPACT_PREVIEW_WORKOUT),
     () => admin.from('program_assignments').delete().like('program_name', 'E2E %'),
     () => admin.from('programs').delete().like('name', 'E2E %'),
     () => admin.from('workouts').delete().like('name', 'E2E %'),
@@ -1344,6 +1401,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'assign-today-sections') await assignTodaySections(email);
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);
   else if (action === 'assign-today-supersets') await assignTodaySupersets(email);
+  else if (action === 'assign-today-compact') await assignTodayCompact(email);
   else if (action === 'assign-today-trio') await assignTodayTrio(email);
   else if (action === 'assign-today-progression') await assignTodayProgression(email);
   else if (action === 'assign-today-lock-card') await assignTodayLockCard(email);

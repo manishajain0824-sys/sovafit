@@ -1,0 +1,55 @@
+# The compact Preview (head coach, 9 Dec): the title, then the date and "10 exercises · 24 sets" on one line; each
+# exercise one row with its plan and "each side" on one line and "Last: …" on the right (no "Each side" chip).
+# Tapping a row still opens the exercise's info sheet, and Start is still there.
+# Run via `pnpm --filter mobile e2e .maestro/workouts-preview-compact.yaml` (needs pnpm import:exercises).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-compact, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: 'view-workout-.*'
+- extendedWaitUntil:
+    visible: 'Client A - Full Body - Day 1'
+    timeout: 20000
+- assertVisible:
+    id: plan-meta
+    text: '.* · 10 exercises · 24 sets'
+- assertVisible:
+    id: plan-section-0
+    text: 'Warm-Up'
+- assertVisible: 'SUPERSET · 2 ROUNDS'
+# "each side" is part of the plan line now, not a chip; screen readers still hear "Each side" in the row's label.
+- assertVisible: '1 × 8 reps · each side'
+- assertNotVisible: 'Each side'
+- assertVisible: 'Exercise 1, Arm Circles, Each side, .*'
+- takeScreenshot: preview-compact-top
+- scrollUntilVisible:
+    element: 'Last: .*'
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: preview-compact-main
+# A row still opens how to do it.
+- tapOn: 'Barbell Squat, .*'
+- extendedWaitUntil:
+    visible:
+      id: exercise-sheet-name
+      text: 'Barbell Squat'
+    timeout: 5000
+- tapOn:
+    id: exercise-sheet-close
+- assertVisible:
+    id: plan-start
+    text: 'Start workout'
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

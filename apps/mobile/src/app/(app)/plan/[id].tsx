@@ -11,7 +11,6 @@ import {
   type WorkoutExerciseDoc,
   type UnitsLike,
 } from '@caltracker/shared';
-import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -42,15 +41,16 @@ import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
   coachFirstName,
+  compactPlanExtras,
   exerciseRest,
   lastTimeLine,
   planLineParts,
   weightUnitNote,
   planLineSpoken,
-  planMeta,
   planRowLabel,
   planTotals,
-  previewSubtitle,
+  previewMetaLine,
+  shortLastLine,
   supersetPlanInfo,
   usualRest,
   type PlannedWorkout,
@@ -255,19 +255,19 @@ export default function PlanPreview() {
       ) : null}
 
       {workout ? (
-        <>
-          <View style={{ gap: space[1] }}>
-            <Text style={[text('body'), styles.bold, styles.muted]}>
-              {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
-            </Text>
+        // Compact (head coach, 9 Dec: too much scrolling): tighter gaps than the Screen's own, so about twice as many
+        // exercises fit on a screen.
+        <View style={{ gap: space[2] }}>
+          <View style={{ gap: 2 }}>
             <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
-              {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
-              <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={2} accessibilityRole="header">
                 {workout.doc.name}
               </Text>
             </OfflineTitle>
-            <Text testID="plan-meta" style={[text('body'), styles.bold]}>
-              {planMeta(planTotals(workout.doc), true)}
+            {/* The date and the totals on one line under the title. */}
+            <Text testID="plan-meta" style={[text('caption'), styles.bold, styles.muted]}>
+              {previewMetaLine(workout.scheduledOn, workout.programName, workout.programDay, planTotals(workout.doc))}
             </Text>
             {/* The usual rest, once: rows name only a rest that differs. */}
             {usualRest(workout.doc.blocks) ? (
@@ -276,7 +276,7 @@ export default function PlanPreview() {
           </View>
 
           {workout.doc.notes ? (
-            <View testID="plan-note" style={[styles.note, { borderRadius: radius.button, padding: space[3], gap: space[1] }]}>
+            <View testID="plan-note" style={[styles.note, { borderRadius: radius.input, padding: space[2.5], gap: 2 }]}>
               <Text style={[text('caption'), styles.noteLabel]}>
                 {`Note from ${coachFirstName(coach?.name) ?? 'your coach'}`}
               </Text>
@@ -307,7 +307,7 @@ export default function PlanPreview() {
               })}
             </Fragment>
           ))}
-        </>
+        </View>
       ) : null}
 
       <ExerciseInfoSheet
@@ -347,7 +347,10 @@ function BlockRows({
   if (block.kind === 'superset') {
     const info = supersetPlanInfo(block.exercises);
     return (
-      <View testID={`plan-superset-${block.id}`} style={[styles.superset, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift('card')]}>
+      <View
+        testID={`plan-superset-${block.id}`}
+        style={[styles.superset, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }, lift('card')]}
+      >
         {/* Wraps: at large text the rest goes under the heading instead of squeezing it. */}
         <View style={[styles.rowTop, styles.wrap, { columnGap: space[2] }]}>
           <Text style={[text('caption'), styles.overline, styles.grow]}>{info.heading}</Text>
@@ -370,12 +373,12 @@ function BlockRows({
     );
   }
   return (
-    <View testID={`plan-pick-one-${block.id}`} style={[styles.pickOne, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+    <View testID={`plan-pick-one-${block.id}`} style={[styles.pickOne, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }]}>
       <Text style={[text('caption'), styles.overline]}>Pick one · you’ll choose when you get there</Text>
       {block.exercises.map((e, i) => (
         <Fragment key={e.id}>
           {i > 0 ? (
-            <View style={[styles.rowTop, styles.orRow, { gap: space[2.5] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.rowTop, styles.orRow, { gap: space[2.5], marginVertical: 2 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={styles.orLine} />
               <Text style={[text('caption'), styles.bold, styles.muted]}>OR</Text>
               <View style={styles.orLine} />
@@ -420,6 +423,7 @@ function ExerciseRow({
   const rest = own !== usual ? own : null;
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
   const badges = exerciseBadges(exercise);
+  const lastShort = shortLastLine(lastLine);
   return (
     <Pressable
       testID={`plan-exercise-${exercise.id}`}
@@ -435,42 +439,61 @@ function ExerciseRow({
       })}
       accessibilityHint="Opens how to do it and the demo"
       style={({ pressed }) => [
-        styles.rowTop,
-        grouped ? undefined : [styles.exercise, { borderRadius: radius.button, paddingHorizontal: space[3] }],
-        { paddingVertical: space[2], gap: space[3] },
+        styles.rowCentre,
+        grouped ? undefined : [styles.exercise, { borderRadius: radius.input, paddingHorizontal: space[2.5] }],
+        { paddingVertical: ROW_PAD, gap: space[3] },
         pressed && styles.pressed,
       ]}
     >
-      {divider ? <Divider edge="top" /> : null}
+      {divider ? <Divider edge="top" thickness={StyleSheet.hairlineWidth} /> : null}
       {/* Every row has the photo; a superset's number dot sits on its corner. It is outside the thumb because the
           thumb clips what overflows it. */}
       <View style={styles.thumbWrap}>
-        <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} />
+        <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} size={PLAN_THUMB} rounded={10} />
         {dotIndex !== null ? (
           <View style={styles.tag} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} sized={PLAN_DOT} />
           </View>
         ) : null}
       </View>
-      <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={text('sectionHeading')}>
+      <View style={styles.flex}>
+        <Text style={[text('body'), styles.name]} numberOfLines={2}>
           {exercise.exerciseName}
           {/* A dumbbell's "each", said once: every set below keeps its "lb". Non-breaking, so it never wraps alone. */}
-          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{`\u00A0·\u00A0${unitNote}`}</Text> : null}
+          {unitNote ? <Text style={[text('caption'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{`\u00A0·\u00A0${unitNote}`}</Text> : null}
         </Text>
-        <PlanLine parts={parts} />
-        <ExerciseBadges badges={badges.badges} help={badges.help} showHelp={false} testID={`plan-badges-${exercise.id}`} />
-        {sub ? <Text style={[text('caption'), styles.muted]}>{sub}</Text> : null}
+        {/* One secondary line: the plan with "each side" / tempo / own rest after it (no chips), and Last time on the
+            right, muted. Wraps under it only when the line is too long. */}
+        <View style={styles.detailRow}>
+          <PlanLine
+            parts={parts}
+            extras={compactPlanExtras(badges.badges, rest)}
+            style={[text('caption'), styles.ink, styles.shrink]}
+            testID={`plan-line-${exercise.id}`}
+          />
+          {lastShort ? (
+            <Text testID={`plan-last-${exercise.id}`} style={[text('caption'), styles.muted, styles.last]}>
+              {lastShort}
+            </Text>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
 }
 
 /** The superset number on the photo's corner: small, so it marks the photo without covering it (head coach, 8 Dec). */
-const PLAN_DOT = { dot: 18, numeral: 11 };
+const PLAN_DOT = { dot: 20, numeral: 11 };
+/** The compact row's photo (head coach, 9 Dec: 36–40 pt) and its padding: 38 + 2 × 6 keeps a 50 pt tap target. */
+const PLAN_THUMB = 38;
+const ROW_PAD = 6;
 
 const styles = StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  rowCentre: { flexDirection: 'row', alignItems: 'center' },
+  detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  name: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
+  last: { marginLeft: 'auto' },
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
   wrap: { flexWrap: 'wrap' },
@@ -482,9 +505,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: palette.surface,
   },
-  title: { fontSize: 30 },
+  title: { fontSize: 25, lineHeight: 30 },
   shrink: { flexShrink: 1 },
-  sectionTitle: { fontSize: 18, marginTop: 4 },
+  sectionTitle: { fontSize: 16, lineHeight: 20, marginTop: 6 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },
   muted: { color: palette.text2 },
@@ -502,5 +525,5 @@ const styles = StyleSheet.create({
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },
   // The number dot off the photo's corner (clear of the dumbbell icon), ringed in the card colour so it stands off it.
-  tag: { position: 'absolute', top: -9, left: -9, borderRadius: 999, borderWidth: 1.5, borderColor: palette.card },
+  tag: { position: 'absolute', top: -7, left: -7, borderRadius: 999, borderWidth: 1.5, borderColor: palette.card },
 });

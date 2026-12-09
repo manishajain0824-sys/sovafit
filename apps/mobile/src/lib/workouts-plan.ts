@@ -166,6 +166,27 @@ export function previewSubtitle(date: IsoDate, programName: string | null, progr
     .join(' · ');
 }
 
+/**
+ * The compact preview's one line under the title (head coach, 9 Dec): the date (and program) with the totals,
+ * "Tue 8 Dec · 10 exercises · 24 sets".
+ */
+export function previewMetaLine(date: IsoDate, programName: string | null, programDay: ProgramDay | null, totals: PlanTotals): string {
+  return `${previewSubtitle(date, programName, programDay)} · ${planMeta(totals, true)}`;
+}
+
+/**
+ * What the compact preview row adds after its plan line, in place of the badge chips: "each side", "tempo 3-1-1-0",
+ * then the row's own rest ("Rest 1:30") when it differs from the usual one.
+ */
+export function compactPlanExtras(badges: readonly string[], rest: string | null): string[] {
+  return [...badges.map((b) => b.charAt(0).toLowerCase() + b.slice(1)), ...(rest ? [rest] : [])];
+}
+
+/** "Last time: 10 reps" shortened to "Last: 10 reps" for the compact preview row (screen readers keep the long one). */
+export function shortLastLine(line: string | null): string | null {
+  return line ? line.replace(/^Last time: /, 'Last: ') : null;
+}
+
 /** A planned set's targets in the shape openPick reads. */
 const targetOf = (s: WorkoutExerciseDoc['sets'][number]) => ({
   repsMin: s.targetRepsMin,

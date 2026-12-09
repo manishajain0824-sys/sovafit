@@ -62,7 +62,8 @@ export { HERO_RADIUS } from '@/components/ui/hero';
 const HERO_RADIUS_LOCAL = 24;
 /** The done row's green ✓ circle (pt). */
 const DONE_TICK = 40;
-const STICKER = 44;
+/** The Newest sticker tile's sticker: the hero of the tile (head coach #48, 9 Dec), the name small under it. */
+const STICKER_HERO = 104;
 
 /** The coach chat (the root of the coach stack: Back returns to Today; the Coach screen opens from its header). */
 export const COACH_CHAT_HREF = '/coach/chat';
@@ -656,7 +657,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={newest && !updating ? <Sticker stickerKey={newest.key} size={STICKER - 12} shiny={newest.shiny} variant="sm" /> : <PawIcon color={colors.copperText} />}
+        icon={<PawIcon color={colors.copperText} />}
         title="Newest sticker"
         label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
         hint="Opens your zoo book"
@@ -666,13 +667,17 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
           <Text style={big} testID="today-sticker-updating">
             Updating…
           </Text>
-        ) : sticker?.name ? (
-          <>
-            <Text style={big} numberOfLines={2} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
+        ) : sticker?.name && newest ? (
+          // The sticker is the hero: large, with its name small and secondary under it.
+          <View style={[styles.stickerHero, { gap: space[1] }]}>
+            <View testID="today-sticker-art">
+              <Sticker stickerKey={newest.key} size={STICKER_HERO} shiny={newest.shiny} />
+            </View>
+            <Text style={[text('body'), styles.bold, styles.ink]} numberOfLines={1} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
               {sticker.name}
+              {sticker.caption ? <Text style={[text('caption'), styles.muted]}>{` · ${sticker.caption}`}</Text> : null}
             </Text>
-            {sticker.caption ? <Text style={quiet}>{sticker.caption}</Text> : null}
-          </>
+          </View>
         ) : sticker ? (
           <Text style={[text('body'), styles.ink, { marginTop: space[1] }]} testID="today-sticker-none">
             {sticker.caption}
@@ -848,6 +853,7 @@ const styles = StyleSheet.create({
   tileWell: { width: 32, height: 32, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileTitle: { fontSize: 14, flexShrink: 1 },
   tileBig: { fontSize: 24, marginTop: 6 },
+  stickerHero: { alignItems: 'center', marginTop: 4 },
   marks: { marginTop: 'auto', paddingTop: 8 },
   mark: { flex: 1, height: 6, borderRadius: 3, backgroundColor: trackFill },
   markOn: { backgroundColor: palette.meter },
