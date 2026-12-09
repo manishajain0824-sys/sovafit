@@ -21,6 +21,12 @@ ok "race: one winner" "$wins" 1; ok "race: four conflicts" "$losses" 4
 ok "race: one db row" "$(grep -c . "$T/ops/claims.tsv")" 1
 ok "race: lock released" "$("$T/ops/bin/lock.sh" status claims)" free
 
+# 2b. lock.sh is mutually exclusive: 6 racers x 60 rounds, never two winners (mkdir failed this on the CI runner)
+dbl=0; for r in $(seq 1 60); do "$T/ops/bin/lock.sh" release rx >/dev/null; : > "$T/rx.res"
+  for i in 1 2 3 4 5 6; do ( "$T/ops/bin/lock.sh" acquire rx "r$i" >/dev/null 2>&1 && echo w >> "$T/rx.res" ) & done; wait
+  [ "$(grep -c w "$T/rx.res")" -eq 1 ] || dbl=$((dbl+1)); done
+ok "lock: exactly one winner in 60 rounds" "$dbl" 0; "$T/ops/bin/lock.sh" release rx >/dev/null
+
 # 2. race on disjoint files: all 5 succeed, none lost
 reset; for i in 1 2 3 4 5; do ( "$C" claim "apps/web/f$i.ts" --owner "s$i" --no-gh >/dev/null 2>&1 ) & done; wait
 ok "disjoint: 5 rows kept" "$(grep -c . "$T/ops/claims.tsv")" 5
