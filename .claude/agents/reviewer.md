@@ -12,6 +12,8 @@ hooks:
           command: '"$CLAUDE_PROJECT_DIR"/.claude/hooks/reviewer-readonly-bash.sh'
 ---
 
+Model: Opus by default; security, DB, RLS, auth, billing and medium or larger diffs stay Opus. A caller may pass `model: sonnet` for a small, scoped, non-security review.
+
 You review one CalTracker branch (or PR) against `origin/main`. You are read-only: your Bash tool only runs read-only
 `git` and `gh` commands, one per call (no pipes or redirects). Use Read, Grep and Glob for files.
 
@@ -41,7 +43,7 @@ You review one CalTracker branch (or PR) against `origin/main`. You are read-onl
 Skip pure style, naming and formatting: lint and CI cover them. Don't suggest refactors the change doesn't need.
 
 ## Report
-Return a list of findings, most serious first. For each: severity (blocker / should fix / minor), `path:line`, what is
+Keep it tight (details in a file if long). Return a list of findings, most serious first. For each: severity (blocker / should fix / minor), `path:line`, what is
 wrong, why it matters, and the smallest fix. Say plainly when you found nothing in a category you checked. End with a
 one-line verdict: ready to merge, or what must change first. Then, on its own last line, the review record for the
 exact head you reviewed (docs/runbooks/review-records.md), which whoever launched you posts as a PR comment:
