@@ -119,10 +119,13 @@ export type RepsInput = { min: number; max: number };
 
 /** "8", "8-10" or "8–10" as a reps target (1-1000, min ≤ max); null when it isn't one. */
 export function parseReps(text: string): RepsInput | null {
-  const m = /^\s*(\d{1,4})\s*(?:[-–]\s*(\d{1,4}))?\s*$/.exec(text);
-  if (!m) return null;
-  const min = Number(m[1]);
-  const max = m[2] === undefined ? min : Number(m[2]);
+  // Split on the dash and trim each side: no backtracking regex over runs of spaces (CodeQL polynomial-redos).
+  const parts = text.split(/[-–]/);
+  if (parts.length > 2) return null;
+  const nums = parts.map((p) => p.trim());
+  if (!nums.every((n) => /^\d{1,4}$/.test(n))) return null;
+  const min = Number(nums[0]);
+  const max = nums.length === 1 ? min : Number(nums[1]);
   if (min < 1 || max > 1000 || min > max) return null;
   return { min, max };
 }

@@ -111,6 +111,16 @@ describe('parseReps / setsAndRepsError', () => {
     expect(parseReps('10-8')).toBeNull();
     expect(parseReps('0')).toBeNull();
     expect(parseReps('abc')).toBeNull();
+    expect(parseReps('8-10-12')).toBeNull();
+    expect(parseReps('-')).toBeNull();
+  });
+  it('stays fast on a long run of spaces (no regex backtracking)', () => {
+    const spaces = ' '.repeat(100_000);
+    const t0 = performance.now();
+    expect(parseReps(`8${spaces}x`)).toBeNull();
+    expect(parseReps(`8${spaces}-${spaces}10`)).toEqual({ min: 8, max: 10 });
+    expect(parseReps(`1${spaces}1${spaces}`)).toBeNull();
+    expect(performance.now() - t0).toBeLessThan(200);
   });
   it('checks sets 1-20 and the reps', () => {
     expect(setsAndRepsError(4, '6')).toBeNull();
