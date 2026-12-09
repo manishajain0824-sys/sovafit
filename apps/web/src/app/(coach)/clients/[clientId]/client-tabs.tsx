@@ -15,8 +15,6 @@ export const CLIENT_TABS = [
   { segment: 'documents', path: '/documents', label: 'Documents', short: 'Docs' },
   // Questionnaires sent to the client and their answers (QN5, QN8).
   { segment: 'forms', path: '/forms', label: 'Forms' },
-  // The client's settings (workout swap mockup, 8 Dec 2026: Settings is a tab, current on its page; still also in "⋯").
-  { segment: 'settings', path: '/settings', label: 'Settings' },
 ] as const;
 
 type More = { before: boolean; after: boolean };
@@ -59,7 +57,7 @@ function useScrollHints<T extends HTMLElement>() {
 /**
  * The client page's tabs. Each is a link to its own address, so reload and shared links work. A tab opens in place
  * of the one before (no new history entry), so one Back leaves the client, whichever tabs were looked at. Settings is
- * the last tab (and still in the bar's "⋯").
+ * not a tab: it opens from the bar's "⋯" (its page, /settings, has no current tab).
  */
 export function ClientTabs({
   clientId,
@@ -67,7 +65,7 @@ export function ClientTabs({
   swiped,
 }: {
   clientId: string;
-  /** The open tab (null: Overview). */
+  /** The open tab (null: Overview, 'settings': none). */
   segment: string | null;
   /** How far the coach swiped the placeholder strip while the page was loading (the shell's skeleton), if at all. */
   swiped?: () => number;

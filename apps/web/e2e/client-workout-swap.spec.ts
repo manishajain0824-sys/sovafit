@@ -79,8 +79,8 @@ for (const { size, use } of SIZES) {
       await shot(page, `settings-${size}-on`);
 
       await page.reload();
-      await expect(page.getByRole('switch', { name: /swap today’s workout/ })).toHaveAttribute('aria-checked', 'true');
-      await page.getByRole('switch', { name: /swap today’s workout/ }).click();
+      await expect(sw).toHaveAttribute('aria-checked', 'true');
+      await sw.click();
       await expect(page.getByTestId('workout-swap-status')).toHaveText('Saved');
       const off = await admin.from('client_settings').select('allow_workout_swap').eq('user_id', client.id).single();
       expect(off.data?.allow_workout_swap).toBe(false);
