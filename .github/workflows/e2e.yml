@@ -112,7 +112,7 @@ jobs:
           # is shorter. Needs exactly 8 weights = the 8 shards above (change both together). An estimate, not yet
           # confirmed: compare per-shard times over ~10 runs (~/sovafit-ops/bin/shard-spread.py) and revert by deleting
           # this line. Every test still runs exactly once.
-          PWTEST_SHARD_WEIGHTS: '136:132:114:175:148:189:169:100'
+          PWTEST_SHARD_WEIGHTS: '132:133:114:183:159:183:161:101'
       # Known-flaky tests (apps/web/e2e/quarantine.ts) run here, once (shard 1), and cannot fail the job. Own blob dir, so
       # the merged report is unchanged.
       - name: Quarantined tests (non-blocking)
