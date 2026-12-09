@@ -66,7 +66,8 @@ jobs:
             push) if [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then files="$(git diff --name-only --no-renames "$BEFORE" HEAD)" || files=""; fi ;;
           esac
           # Empty (manual run, new branch, git error) makes the script run everything.
-          printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh | tee -a "$GITHUB_OUTPUT"
+          flag=""; [ "$EVENT" = push ] && flag=--main
+          printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh $flag | tee -a "$GITHUB_OUTPUT"
 
   check:
     if: github.event.pull_request.draft != true
@@ -98,7 +99,9 @@ jobs:
       - name: Claude Code configuration is valid and keeps its safeguards
         run: bash scripts/validate-claude-config.sh
       - name: Change classifier (decides which CI jobs run) keeps failing closed
-        run: bash scripts/ci/test-classify-changes.sh
+        run: |
+          bash scripts/ci/test-classify-changes.sh
+          bash scripts/ci/test-plan-staging.sh
       - run: pnpm install --frozen-lockfile
       # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
       # config counts as changing everything. Pushes to main check everything.

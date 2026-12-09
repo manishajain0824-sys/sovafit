@@ -8,6 +8,9 @@
 # and the iOS/Android app (apps/mobile/**). `check` always runs. Web and admin code run e2e but not db. Anything else
 # (packages/**, supabase/**, scripts/**, workflows, lockfile, root config, unknown paths) runs everything.
 # Tests: bash scripts/ci/test-classify-changes.sh. Policy: docs/runbooks/ci.md.
+# --main (pushes to main, which Deploy staging trusts): only docs and Claude Code config are skipped; mobile still runs
+# e2e and db, and web/admin code also runs db, exactly as before this script existed. `deploy` is unaffected.
+main=false; [ "${1:-}" = "--main" ] && main=true
 set -u
 full=false; db=false; deploy=false; seen=0
 while IFS= read -r f || [ -n "$f" ]; do
@@ -17,8 +20,9 @@ while IFS= read -r f || [ -n "$f" ]; do
     /* | *..* | *\\* ) full=true; db=true; deploy=true; continue ;;
   esac
   case "$f" in
-    docs/* | *.md | .claude/* | .worktreeinclude | apps/mobile/*) ;;
-    apps/web/* | apps/admin/* | packages/design-tokens/*) full=true; deploy=true ;;
+    docs/* | *.md | .claude/* | .worktreeinclude) ;;
+    apps/mobile/*) if [ "$main" = true ]; then full=true; db=true; fi ;;
+    apps/web/* | apps/admin/* | packages/design-tokens/*) full=true; deploy=true; [ "$main" = true ] && db=true ;;
     *) full=true; db=true; deploy=true ;;
   esac
 done

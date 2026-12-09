@@ -60,8 +60,8 @@ jobs:
 
   # Automatic runs only: does the merged commit change anything staging deploys (web, admin, Edge Functions, migrations,
   # shared code, workflows, config)? A commit that changes only docs, Claude Code config or the mobile app deploys
-  # nothing new, so staging stays on the previous commit's identical code and the deploy is skipped. Fails closed: a
-  # git error, a root commit or any path scripts/ci/classify-changes.sh does not know deploys. A skipped commit gets
+  # nothing new since the newest commit that passed staging, so the deploy is skipped. Fails closed: a git or API
+  # error, no staged commit within 50 commits, or any path scripts/ci/classify-changes.sh does not know deploys. A skipped commit gets
   # no `deploy/staging` status, so Deploy production never promotes it by default (it picks the newest commit that
   # passed staging, or you pass a sha that did).
   plan:
@@ -69,6 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      statuses: read
     outputs:
       deploy: ${{ steps.classify.outputs.deploy }}
     steps:
@@ -76,12 +77,15 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 60
       - name: Does this commit change anything staging deploys?
         id: classify
-        run: |
-          files="$(git diff --name-only --no-renames HEAD^1 HEAD)" || files=""
-          printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        # Diffs against the newest commit that already passed staging, not just the parent, so an earlier code commit
+        # whose deploy stood down (not the tip) is never hidden by a docs commit on top of it.
+        run: bash scripts/ci/plan-staging.sh "$SHA" | tee -a "$GITHUB_OUTPUT"
 
   deploy:
     # Manual run from main, or an automatic run after CI passed for a push to main that changed something deployable.

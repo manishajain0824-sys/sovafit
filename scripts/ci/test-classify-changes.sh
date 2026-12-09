@@ -32,4 +32,10 @@ expect "mobile *.md"                  $'apps/mobile/README.md'             "full
 expect "path with .. is not trusted"  $'docs/../supabase/a.sql'            "full=true db=true deploy=true"
 expect "claude lookalike"             $'.claudex/a.ts'                     "full=true db=true deploy=true"
 expect "docs lookalike"               $'docsx/a.ts'                        "full=true db=true deploy=true"
+# main pushes keep the old behavior: mobile and web still run e2e + db; only docs/.claude skip.
+m() { local out; out="$(printf '%s' "$2" | bash "$here/classify-changes.sh" --main | tr '\n' ' ')"
+  if [ "$out" = "$3 " ]; then echo "ok   $1"; else echo "FAIL $1: got [$out] want [$3]"; fail=1; fi; }
+m "main: mobile runs everything but no deploy" $'apps/mobile/a.ts' "full=true db=true deploy=false"
+m "main: web also runs db"  $'apps/web/a.ts'  "full=true db=true deploy=true"
+m "main: docs still skip"   $'docs/a.md'      "full=false db=false deploy=false"
 exit $fail
