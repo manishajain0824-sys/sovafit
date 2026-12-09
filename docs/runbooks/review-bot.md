@@ -381,7 +381,7 @@ NEWEST `check` run on that exact sha (from the GitHub Actions app only; a failed
 5, 10, 20 ... up to 30 min; 10/11/12/13/15/16 (and 64/70/unknown) are final for that sha and never retried; 14 counts as a try. A red, pending or missing `check` is never reviewed.
 It never merges, approves for anyone else, edits settings, pushes or updates branches, re-runs or skips CI, or touches the wrapper or the App key. It only reads the PR list,
 comments and check runs, then calls the wrapper. Audit lines (`event=autotrigger-*`) go to the same audit log (repeating states such as idle/paused/check-unreadable are logged on change or at most hourly). **Pausing only stops new reviews; it never approves anything.**
-Reading check runs needs the App permission `Checks: read`, which `lib.sh` requests (the owner must accept it on the installation, see "Permission change"). Until it is accepted the token request answers 422 and the poller **fails closed** (`reason=check-unreadable`): `check-unreadable` means the permission is not yet accepted.
+Reading check runs needs the App permission `Checks: read`, which `lib.sh` requests (the owner must accept it on the installation, see "Permission change"). While it is not accepted the token request answers 422, and the poller and `review-pr` stop with `event=refused code=17 no token returned` every ~2 min until it is accepted (bounded: nothing is posted and no attempts are used). `reason=check-unreadable` now only means a 403/5xx on the check-runs read. Safe order: accept the permission on the installation FIRST, then reinstall (steps 1 and 7).
 
 **Why the owner's normal user (and so every builder session) cannot change it:** the script and its library are root-owned in the manifest-checked wrapper directory (same
 integrity self-check, exit 70 on any change); the plist is a root-owned LaunchDaemon; the kill-switch directory is owned by `sovasign` (only `sudo` creates or deletes `PAUSE`).
@@ -401,6 +401,7 @@ H=$(/usr/bin/git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the instal
 [ "$H" = "$EXPECT" ] || { echo "STOP: install checkout HEAD is not the step-1 sha (the one read from GitHub)"; exit 1; }
 [ "$(/usr/bin/git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
 rm_plist() { /usr/bin/sudo /bin/launchctl bootout "system/$L" 2>/dev/null || true; /usr/bin/sudo /bin/rm -f "$P"; }
+trap 'rm_plist' ERR   # any unguarded failure below (git show|sed|tee, chown, chmod) also removes the plist
 /usr/bin/git -C "$G" show "$H:scripts/review-bot/launchd/$L.plist.template" \
   | /usr/bin/sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" | /usr/bin/sudo /usr/bin/tee "$P" >/dev/null
 /usr/bin/sudo /usr/sbin/chown root:wheel "$P"; /usr/bin/sudo /bin/chmod 644 "$P"
@@ -413,6 +414,7 @@ got=$(/usr/bin/sudo /usr/bin/plutil -convert json -o - "$P" | /usr/bin/jq -Sc .)
 [ "$(/usr/bin/sudo /usr/bin/plutil -extract UserName raw -o - "$P")" = sovasign ] || { rm_plist; echo "STOP: UserName is not sovasign, removed"; exit 1; }
 chk() { got=$(/usr/bin/sudo /usr/bin/stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { rm_plist; echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$P" "-rw-r--r-- root:wheel"; chk /private/var/sovafit-review/ctl "drwxr-xr-x sovasign:wheel"; chk "$D/autotrigger.sh" "-rwxr-xr-x root:wheel"
+trap - ERR
 echo "OK-autotrigger-files (not started yet; run the probes, then the start command)"
 EOF
 ```
