@@ -85,7 +85,7 @@ sudo install -d -o sovasign -g sovafit-review -m 750 "$R/work"
 sudo install -d -o sovareview -g staff -m 700 "$R/neutral"
 sudo install -d -o root -g wheel -m 700 "$R/stage"
 sudo install -d -o sovasign -g staff -m 700 /Users/sovasign/.sovafit /Users/sovasign/.sovafit/log /Users/sovasign/tmp
-chk() { got=$(sudo stat -f '%Sp %Su:%Sg' "$1"); [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk() { got=$(sudo stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$R" "drwxr-xr-x root:wheel"
 chk "$R/work" "drwxr-x--- sovasign:sovafit-review"
 chk "$R/neutral" "drwx------ sovareview:staff"
@@ -112,12 +112,13 @@ sudo install -d -o root -g wheel -m 755 /usr/local/libexec /usr/local/libexec/so
 sudo install -o root -g wheel -m 755 "$SRC" "$DST"
 [ "$(/usr/bin/shasum -a 256 < "$SRC")" = "$(/usr/bin/shasum -a 256 < "$DST")" ] || { echo "STOP: copy differs from source"; exit 1; }
 codesign --verify --strict "$DST" || { echo "STOP: code signature broken by the copy"; exit 1; }
-chk() { got=$(stat -f '%Sp %Su:%Sg' "$1"); [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk /usr/local "drwxr-xr-x root:wheel"
 chk /usr/local/libexec "drwxr-xr-x root:wheel"
 chk /usr/local/libexec/sovafit-claude "drwxr-xr-x root:wheel"
 chk "$DST" "-rwxr-xr-x root:wheel"
-[ "$("$DST" --version)" = "2.1.332 (Claude Code)" ] || { echo "STOP: unexpected version: $("$DST" --version)"; exit 1; }
+ver=$("$DST" --version) || ver="(failed to run)"
+[ "$ver" = "2.1.332 (Claude Code)" ] || { echo "STOP: unexpected version: $ver"; exit 1; }
 echo "OK-claude-binary"
 EOF
 ```
@@ -132,7 +133,7 @@ If the login cannot be completed or saved (for example `claude` reports no usabl
 Then confirm the login works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
 ```
 bash -euo pipefail <<'EOF'
-out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"')
+out=$(sudo -u sovareview sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/bin/env -i PATH=/usr/bin:/bin HOME=/Users/sovareview LANG=en_US.UTF-8 /usr/local/libexec/sovafit-claude/claude -p --model haiku --setting-sources "" --no-session-persistence --tools "" "reply with the single word ok"') || { echo "STOP: the reviewer login command failed (not logged in?)"; exit 1; }
 case "$out" in *[Oo]k*) ;; *) echo "STOP: reviewer login did not answer: $out"; exit 1;; esac
 extra=$(sudo ls -A /Users/sovareview/.claude 2>/dev/null | grep -E '^(settings(\.local)?\.json|CLAUDE\.md|hooks|\.mcp\.json|commands|agents)$' || true)
 [ -z "$extra" ] || { echo "STOP: unexpected reviewer config: $extra"; exit 1; }
@@ -150,14 +151,15 @@ export GIT_NO_REPLACE_OBJECTS=1; git() { /usr/bin/git "$@"; }
 EXPECT=PASTE_THE_SAME_40_HEX_FROM_STEP_1
 APP_ID=PASTE_APP_ID_DIGITS; INSTALL_ID=PASTE_INSTALLATION_ID_DIGITS; BOT_ID=PASTE_BOT_USER_ID_DIGITS
 for v in "$APP_ID" "$INSTALL_ID" "$BOT_ID"; do case "$v" in ''|*[!0-9]*) echo "STOP: not digits: $v"; exit 1;; esac; done
-G=~/sovafit-install; SRC=$G/scripts/review-bot; H=$(git -C "$G" rev-parse HEAD)
+G=~/sovafit-install; SRC=$G/scripts/review-bot; H=$(git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the install checkout"; exit 1; }
 [ "$H" = "$EXPECT" ] || { echo "STOP: HEAD is not the step-1 sha"; exit 1; }
 [ "$(git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
 git -C "$G" diff --quiet "$H" -- scripts/review-bot || { echo "STOP: checkout changed since step 1"; exit 1; }
-D=/usr/local/libexec/sovafit-review; S=/private/var/sovafit-review/stage; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+D=/usr/local/libexec/sovafit-review; S=/private/var/sovafit-review/stage; W=$(mktemp -d) || { echo "STOP: mktemp failed"; exit 1; }; trap 'rm -rf "$W"' EXIT
 sed -e "s/^APP_ID=\"CHANGE_ME\"/APP_ID=\"$APP_ID\"/" -e "s/^INSTALL_ID=\"CHANGE_ME\"/INSTALL_ID=\"$INSTALL_ID\"/" -e "s/^BOT_ID=\"CHANGE_ME\"/BOT_ID=\"$BOT_ID\"/" "$SRC/config.prod.sh" > "$W/config.prod.sh"
 ! grep -q CHANGE_ME "$W/config.prod.sh" || { echo "STOP: a CHANGE_ME is left in config.prod.sh"; exit 1; }
-[ "$(diff "$SRC/config.prod.sh" "$W/config.prod.sh" | grep -c '^>')" = 3 ] || { echo "STOP: config.prod.sh must differ in exactly 3 lines"; exit 1; }
+cnt() { { diff "$1" "$2" || true; } | { grep -c "$3" || true; }; }   # diff exits 1 when files differ, grep -c exits 1 on 0 matches: both are expected here
+[ "$(cnt "$SRC/config.prod.sh" "$W/config.prod.sh" '^>')" = 3 ] || { echo "STOP: config.prod.sh must differ in exactly 3 lines"; exit 1; }
 [ -z "$(sudo ls -A "$S")" ] || { echo "STOP: staging dir not empty"; exit 1; }
 sudo install -d -o root -g wheel -m 755 "$D"
 for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do sudo install -o root -g wheel -m 644 "$SRC/$f" "$S/$f"; done
@@ -170,16 +172,16 @@ done
 sudo cat "$S/config.prod.sh" | diff - "$W/config.prod.sh" || { echo "STOP: staged config.prod.sh differs from the edited copy"; exit 1; }
 git -C "$G" show "$EXPECT:scripts/review-bot/config.prod.sh" > "$W/config.orig"
 sudo cat "$S/config.prod.sh" > "$W/config.staged"
-chg=$(diff "$W/config.orig" "$W/config.staged" | grep '^>' | sed 's/^> //')
+chg=$( { diff "$W/config.orig" "$W/config.staged" || true; } | { grep '^>' || true; } | sed 's/^> //')
 [ "$(printf '%s\n' "$chg" | wc -l | tr -d ' ')" = 3 ] || { echo "STOP: staged config differs from main in other than 3 lines"; exit 1; }
-[ -z "$(printf '%s\n' "$chg" | grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$')" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
-[ "$(diff "$W/config.orig" "$W/config.staged" | grep -c '^<')" = 3 ] || { echo "STOP: removed-line count is not 3"; exit 1; }
+[ -z "$(printf '%s\n' "$chg" | { grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$' || true; })" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
+[ "$(cnt "$W/config.orig" "$W/config.staged" '^<')" = 3 ] || { echo "STOP: removed-line count is not 3"; exit 1; }
 sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$D/"
 sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$D/"
 sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
 [ "$(sudo ls -A "$D" | paste -sd' ' -)" = "MANIFEST.sha256 config.prod.sh lib.sh review-pr reviewer-lib.sh reviewer-run" ] || { echo "STOP: unexpected files in $D"; exit 1; }
 (cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
-chk() { got=$(stat -f '%Sp %Su:%Sg' "$1"); [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
+chk() { got=$(stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$D" "drwxr-xr-x root:wheel"; chk "$D/review-pr" "-rwxr-xr-x root:wheel"; chk "$D/reviewer-run" "-rwxr-xr-x root:wheel"
 chk "$D/lib.sh" "-rw-r--r-- root:wheel"; chk "$D/config.prod.sh" "-rw-r--r-- root:wheel"; chk "$D/MANIFEST.sha256" "-rw-r--r-- root:wheel"
 sudo find "$S" -mindepth 1 -delete
@@ -195,7 +197,7 @@ Append-only audit log:
 bash -euo pipefail <<'EOF'
 sudo install -o sovasign -g staff -m 600 /dev/null /Users/sovasign/.sovafit/log/audit.log
 sudo chflags sappnd /Users/sovasign/.sovafit/log/audit.log
-[ "$(sudo ls -lO /Users/sovasign/.sovafit/log/audit.log | grep -c sappnd)" = 1 ] || { echo "STOP: sappnd not set"; exit 1; }
+[ "$(sudo ls -lO /Users/sovasign/.sovafit/log/audit.log | { grep -c sappnd || true; })" = 1 ] || { echo "STOP: sappnd not set"; exit 1; }
 echo "OK-audit-log"
 EOF
 ```
@@ -233,7 +235,7 @@ sudo -u sovasign -H sh -c 'cd / && umask 077 && /usr/bin/openssl genrsa -out /Us
 Then run all probes. Each prints PASS or FAIL with the actual output; any FAIL stops the checklist. Expected results are listed after the block. `exit=` lines show the script's own exit codes.
 ```
 bash -uo pipefail <<'EOF'
-sudo -v    # caches the password for the other probes; the five wrapper/password probes below run `sudo -k` first so the cache never helps them
+sudo -v    # asks for your password once, for the probes that need sudo; the five probes that must NOT be passwordless run `sudo -k` first, so this cache cannot help them
 F=0
 probe() { want=$1; label=$2; shift 2; out=$("$@" 2>&1); case "$out" in *"$want"*) echo "PASS $label";; *) echo "FAIL $label: got '$out', want '$want'"; F=1;; esac; }
 W=/usr/local/libexec/sovafit-review/review-pr
@@ -260,7 +262,7 @@ probe "root:wheel" "claude binary is root-owned" stat -f '%Su:%Sg' /usr/local/li
 [ "$F" = 0 ] && echo "OK-boundaries" || { echo "STOP: a boundary check failed; do NOT install the real key"; exit 1; }
 EOF
 ```
-Expected: the twelve "Permission denied" probes print `PASS`; the two `sudo -n` probes print `sudo: a password is required` (you are an admin, so a password-less run of anything but the two wrapper commands is impossible, and a password needs a terminal a builder session does not have);
+Expected: the thirteen "Permission denied" probes print `PASS`; the two `sudo -n` probes print `sudo: a password is required` (you are an admin, so a password-less run of anything but the two wrapper commands is impossible, and a password needs a terminal a builder session does not have);
 exit codes 64, 64 and 17 (the dummy run talks to api.github.com once and is rejected; **70 would mean an integrity or config problem: STOP**); the last two probes print `root:wheel`.
 Now delete the dummy key:
 ```
@@ -304,8 +306,8 @@ Check what was posted: the first line of the bot's comment must be a Review-Reco
 bash -euo pipefail <<'EOF'
 N=PASTE_N_HERE
 case "$N" in ''|*[!0-9]*) echo "STOP: N must be digits"; exit 1;; esac
-head=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json headRefOid --jq .headRefOid)
-line=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json comments --jq '[.comments[] | select(.author.login | test("^(app/)?sovafit-reviewer(\\[bot\\])?$")) | .body | split("\n")[0] | select(startswith("Review-Record: "))] | first')
+head=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json headRefOid --jq .headRefOid) || { echo "STOP: cannot read the PR head"; exit 1; }
+line=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json comments --jq '[.comments[] | select(.author.login | test("^(app/)?sovafit-reviewer(\\[bot\\])?$")) | .body | split("\n")[0] | select(startswith("Review-Record: "))] | first') || { echo "STOP: cannot read the PR comments"; exit 1; }
 echo "$line"
 case "$line" in "Review-Record: sha=$head reviewer=claude-"*" scope="*" verdict="*) echo "OK-record-posted";; *) echo "STOP: no valid record for $head"; exit 1;; esac
 EOF
@@ -336,7 +338,7 @@ Only after 5 clean PRs **and the owner's written go**; a second small PR flips t
 ### 15. Phase 2C decision (owner, later, not part of this install)
 Admin-credential separation. Without it the bot can stop a careless merge but not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
 ### 16. Unverified until this install
-Real `sudo` argument matching and the sudoers `Defaults` lines (step 9 probes them); the `sovafit-review` group modes (550/440 workdirs) and that `sovareview` can read but not list the owner's home; the root-owned
+Real `sudo` argument matching and the sudoers `Defaults` lines (step 9 probes them); the `sovafit-review` group modes (work dir 750 `sovasign:sovafit-review`, per-PR workdirs 550/440 made by the signer) and that `sovareview` can neither list nor read your home (700 since step 3); the root-owned
 chain of the claude directory; `chflags sappnd`; `sovareview`'s real login surviving the scrubbed environment (step 6); the 14-minute kill across the sudo boundary; and the real Claude refusing outside reads from the neutral
 cwd (run `REVIEW_BOT_REAL_CLAUDE=1 pnpm test:review-bot` on the Mac).
 
@@ -376,6 +378,8 @@ Change in a PR, review (security scope), merge, repeat checklist steps 1 and 7 f
 without `sudo` fails the integrity check (exit 70) by design.
 
 ## Recovery
+- Re-running step 7 says "staging dir not empty": empty it, then re-run the whole block from its top:
+  `sudo find /private/var/sovafit-review/stage -mindepth 1 -delete`
 - Integrity check fails (exit 70): do not "fix" in place. Re-run checklist steps 1 and 7 (they fail closed) from a clean checkout of `main`.
 - Stuck lock or slot: `ls /Users/sovasign/.sovafit/state/locks /state/slots`; dead-pid locks are taken over automatically. If a live pid
   looks wrong, check `ps`, then `sudo -u sovasign rm -rf` that one directory.
