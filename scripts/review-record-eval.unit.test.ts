@@ -260,6 +260,21 @@ describe('review-record-eval.sh', () => {
       expect(run(h, [r5(h, 'fix-first', 'bot'), r5(h, 'approve', 'bot')])).toMatch(/^success/);
     });
 
+    it('keeps a human fix-first on an earlier PR-only commit blocking bot approves on a newer commit', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      const b = onPr({ 'd.txt': 'd\n' });
+      expect(run(b, [r5(a, 'fix-first', 'human'), r5(b, 'approve', 'bot')])).toMatch(/^failure/);
+      expect(run(b, [r5(a, 'fix-first', 'human'), r5(b, 'approve', 'bot'), r5(b, 'approve', 'human')])).toMatch(/^success/);
+      expect(run(b, [r5(b, 'approve', 'bot')])).toMatch(/^success/);
+    });
+
+    it('does not let an old full approve count for rule 2 after a later fix-first on that sha', () => {
+      const a = onPr({ 'supabase/migrations/1_x.sql': 'select 1;\n' });
+      const b = onPr({ 'c.txt': 'c\n' });
+      expect(run(b, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^success/);
+      expect(run(b, [rec(a), rec(a, 'fix-first'), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+    });
+
     it('keeps an outstanding human fix-first through a carried update', () => {
       const a = onPr({ 'c.txt': 'c\n' });
       onMain({ 'd.txt': 'd\n' });

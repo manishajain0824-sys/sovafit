@@ -132,7 +132,7 @@ jobs:
           lines=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
             --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
             || unverified "PR comments"
-          records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^ ]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
+          records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^[:space:]]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
             <<<"$lines" || true)
 
           # Only people with write, maintain or admin permission count (anyone can comment on a public repo).

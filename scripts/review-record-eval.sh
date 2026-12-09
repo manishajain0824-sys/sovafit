@@ -41,11 +41,14 @@ g cat-file -e "$head^{commit}" 2> /dev/null || { echo "failure Could not verify:
 g rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "failure Could not verify: main not fetched"; exit 0; }
 
 # Newest record for a sha, as "<verdict> by <reviewer> (<scope>) on <sha7>", or empty.
+pronly=$(g rev-list "$head" "^$base" 2> /dev/null | tr '\n' ' ' || true)
 newest() {
-  awk -v s="$1" '$1 == s {
+  awk -v s="$1" -v set="$pronly" 'BEGIN { n = split(set, a, " "); for (i = 1; i <= n; i++) pr[a[i]] = 1 }
+  {
     src = ($5 == "bot") ? "bot" : "human"
+    if (src == "human" && ($1 in pr)) hf = ($3 == "fix-first")
+    if ($1 != s) next
     if (src == "bot" && $3 == "approve" && hf) next
-    if (src == "human") hf = ($3 == "fix-first")
     v = $3 " by " $4 " (" $2 ") on " substr(s, 1, 7)
   } END { print v }' "$records"
 }
@@ -101,6 +104,7 @@ if [ -n "$risky" ]; then
   while read -r sha scope verdict _; do
     [ "$verdict" = approve ] && { [ "$scope" = full ] || [ "$scope" = security ]; } || continue
     [[ $sha =~ ^[0-9a-f]{40}$ ]] || continue
+    case "$(newest "$sha")" in approve*) ;; *) continue ;; esac
     g merge-base --is-ancestor "$sha" "$head" 2> /dev/null || continue
     ! g merge-base --is-ancestor "$sha" "$base" 2> /dev/null || continue
     at=$(risky_of "$sha") || continue
