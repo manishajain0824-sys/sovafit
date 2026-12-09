@@ -6,7 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "check": "turbo typecheck lint test && pnpm test:review-bot && pnpm test:batch",
+    "check": "turbo typecheck lint test && pnpm test:review-bot && pnpm test:batch && pnpm test:sessions",
     "test:review-bot": "bash scripts/review-bot/test/run.sh",
     "test:batch": "bash scripts/batch/test/run.sh",
     "test": "turbo test",
@@ -29,7 +29,8 @@
     "functions:check": "pnpm functions:sync && bash scripts/functions.sh check",
     "functions:deploy": "pnpm functions:sync && bash scripts/functions.sh deploy",
     "import:exercises": "pnpm --filter @caltracker/scripts exec tsx import-exercises.ts",
-    "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts"
+    "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts",
+    "test:sessions": "bash scripts/sessions/test/run.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
