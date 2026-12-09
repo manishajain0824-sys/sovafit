@@ -14,6 +14,10 @@ pass=0; failn=0
 ok() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else failn=$((failn+1)); echo "FAIL $1 (got '$2' want '$3')"; fi; }
 reset() { : > "$T/ops/claims.tsv"; : > "$T/ops/TASKS.md"; echo '[]' > "$FAKE_PRS"; }
 
+# DIAGNOSTIC: is mkdir exclusive on this filesystem?
+dbl=0; for r in $(seq 1 60); do rm -rf "$T/mk"; : > "$T/mk.res"; for i in 1 2 3 4 5 6; do ( mkdir "$T/mk" 2>/dev/null && echo w >> "$T/mk.res" ) & done; wait
+  [ "$(grep -c w "$T/mk.res")" -gt 1 ] && dbl=$((dbl+1)); done; echo "DIAG mkdir double-wins: $dbl of 60 ($(uname -sr) $(stat -f -c %T "$T" 2>/dev/null) bash $BASH_VERSION)"
+
 # 1. race: 5 sessions claim the same file -> exactly one wins
 reset; for i in 1 2 3 4 5; do ( "$C" claim apps/web/race.ts --owner "s$i" --no-gh >/dev/null 2>&1; echo $? > "$T/rc$i" ) & done; wait
 wins=$(cat "$T"/rc? | grep -c '^0$'); losses=$(cat "$T"/rc? | grep -c '^1$')
