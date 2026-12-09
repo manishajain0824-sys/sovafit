@@ -215,7 +215,8 @@
 }
 .altOr { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-copper-text); }
 /* The summary's alternates panel. */
-.altPanel { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-top: var(--ct-space-4); padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-border); }
+.altPanel { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-top: var(--ct-space-4); padding: var(--ct-space-3) 0 var(--ct-space-4); border-top: 1px solid var(--ct-border); }
+.altPanel > p { overflow-wrap: anywhere; }
 .altPanel h3 { margin: 0; }
 .altList { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
 .altRow {

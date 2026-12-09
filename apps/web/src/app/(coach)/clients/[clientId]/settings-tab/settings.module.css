@@ -42,8 +42,9 @@
   background: var(--ct-card);
   transition: transform 120ms;
 }
-.switch[aria-checked='true']::before { background: var(--ctx-switch-on, var(--ct-selected)); }
-.switch[aria-checked='true']::after { transform: translateX(24px); background: var(--ct-on-selected); }
+/* On: the copper track (workout swap mockup). */
+.switch[aria-checked='true']::before { background: var(--ctx-switch-on, var(--ct-primary)); }
+.switch[aria-checked='true']::after { transform: translateX(24px); background: var(--ct-on-primary); }
 .switch[aria-busy='true'] { cursor: progress; }
 .switch:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-pill); }
 @media (prefers-reduced-motion: reduce) {

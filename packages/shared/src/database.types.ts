@@ -6126,6 +6126,7 @@ export type Database = {
           type: string
         }[]
       }
+      my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_locked_workspaces: { Args: never; Returns: string[] }

@@ -4,9 +4,13 @@
 --   * set_planned_swap: an alternate of that day works with the switch off; anything else still needs it on; another
 --     client's workout, a workout that isn't an alternate, or another workspace's workout is refused.
 --   * The coach's bell gets one line per swapped workout; Undo removes it.
---   * set_workout_swap_for_all: only a coach of the workspace; new clients follow the default.
+--   * set_workout_swap_for_all: only a coach of the workspace with a vouched two-step session; new clients follow the
+--     default.
+--   * An alternate the coach removes takes its planned swaps (and their unread bell lines) with it.
+--   * "Today" is client_today, a day either way, in every swap function.
+--   * A log counts as the alternate swap only when its exercises come from that alternate.
 begin;
-select plan(52);
+select plan(75);
 
 -- Fixtures (as postgres): workspace A (coach A, Client A, Client B), workspace B (coach B, Client C).
 select tests.create_user('wsa-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -40,6 +44,19 @@ values (:'ws_a', :'client_a', :'today_a', :'today_a', :'asg', :'lib_main', 'Uppe
 select set_config('caltracker.system_write', '', true);
 select tests.create_workout(:'ws_a', 'Client A own', :'client_a', (:'today_a')::date + 3, :'ex') as w_own \gset
 select tests.create_workout(:'ws_a', 'Client B today', :'client_b', current_date, :'ex') as w_b \gset
+-- The today window's edges: program day 1 copies tomorrow (inside: a day either way) and the day after (outside).
+insert into public.program_assignments (workspace_id, client_id, program_id, program_name, weeks, start_date)
+values (:'ws_a', :'client_a', :'prog', 'WSA Program', 2, (:'today_a')::date + 1) returning id as asg_edge \gset
+insert into public.program_assignments (workspace_id, client_id, program_id, program_name, weeks, start_date)
+values (:'ws_a', :'client_a', :'prog', 'WSA Program', 2, (:'today_a')::date + 2) returning id as asg_far \gset
+select set_config('caltracker.system_write', 'on', true);
+insert into public.workouts (workspace_id, client_id, scheduled_on, planned_on, assignment_id, source_workout_id, name)
+values (:'ws_a', :'client_a', (:'today_a')::date + 1, (:'today_a')::date + 1, :'asg_edge', :'lib_main', 'Upper B - Pull')
+returning id as w_edge \gset
+insert into public.workouts (workspace_id, client_id, scheduled_on, planned_on, assignment_id, source_workout_id, name)
+values (:'ws_a', :'client_a', (:'today_a')::date + 2, (:'today_a')::date + 2, :'asg_far', :'lib_main', 'Upper B - Pull')
+returning id as w_far \gset
+select set_config('caltracker.system_write', '', true);
 
 create function pg_temp.as_owner() returns void language plpgsql as $$
 begin
@@ -97,6 +114,18 @@ select is((public.swap_alternate_workout(:'w_today', :'lib_alt1')) ->> 'name', '
 select is(jsonb_array_length(public.swap_alternate_workout(:'w_today', :'lib_alt1') -> 'workout_blocks' -> 0 -> 'workout_exercises' -> 0 -> 'workout_sets'), 2,
   'the tree has its sets');
 select is(public.swap_alternate_workout(:'w_today', :'lib_other'), null, 'a library workout that isn''t an alternate stays hidden');
+-- The today window: tomorrow is in, the day after isn't.
+select results_eq(format($$select distinct workout_id from public.swap_alternates(array[%L, %L]::uuid[])$$, :'w_edge', :'w_far'),
+  format($$values (%L::uuid)$$, :'w_edge'), 'alternates are listed for tomorrow''s workout but not the day after''s');
+select isnt(public.swap_alternate_workout(:'w_edge', :'lib_alt1'), null, 'tomorrow''s alternate tree is readable');
+select is(public.swap_alternate_workout(:'w_far', :'lib_alt1'), null, 'the day after''s is not');
+select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_edge', :'lib_alt1'),
+  'tomorrow''s workout can be swapped for its alternate');
+select throws_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_far', :'lib_alt1'),
+  '22023', null, 'an alternate swap two days out is refused');
+select lives_ok(format($$select public.clear_planned_swap(%L)$$, :'w_edge'), 'undo tomorrow''s');
+select is(public.my_client_today(:'ws_a'), (:'today_a')::date, 'the phone reads the same today as the server');
+select is(public.my_client_today(:'ws_b'), null, 'and nothing for a workspace she isn''t a client of');
 
 select tests.act_as(:'client_b');
 select is((select count(*)::int from public.swap_alternates(array[:'w_today']::uuid[])), 0,
@@ -132,6 +161,13 @@ select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, 
 select pg_temp.as_owner();
 select results_eq(format($$select swap_name from public.coach_notifications where kind = 'workout_swapped' and workout_id = %L$$, :'w_today'),
   $$values ('Pull - Dumbbells only'::text)$$, 'updates the same unread line');
+-- Read, then swapped again: a new unread line (the read one stays read).
+update public.coach_notifications set read_at = now() where kind = 'workout_swapped' and workout_id = :'w_today';
+select tests.act_as(:'client_a');
+select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_today', :'lib_alt1'), 'swapping again after the coach read it');
+select pg_temp.as_owner();
+select results_eq(format($$select swap_name, read_at is null from public.coach_notifications where kind = 'workout_swapped' and workout_id = %L order by created_at, read_at nulls last$$, :'w_today'),
+  $$values ('Pull - Dumbbells only'::text, false), ('Zone 2 Cardio'::text, true)$$, 'adds a new unread line');
 select tests.act_as(:'coach_b');
 select is((select count(*)::int from public.coach_notifications where kind = 'workout_swapped'), 0,
   'another workspace''s coach gets no line (cross-workspace)');
@@ -139,8 +175,38 @@ select tests.act_as(:'client_a');
 select is((select count(*)::int from public.coach_notifications), 0, 'the client can''t read the coach''s bell');
 select lives_ok(format($$select public.clear_planned_swap(%L)$$, :'w_today'), 'Undo');
 select pg_temp.as_owner();
-select is((select count(*)::int from public.coach_notifications where kind = 'workout_swapped' and workout_id = :'w_today'), 0,
+select is((select count(*)::int from public.coach_notifications where kind = 'workout_swapped' and workout_id = :'w_today' and read_at is null), 0,
   'Undo removes the unread line');
+
+-- ---------- The coach removes an alternate ----------
+select tests.act_as(:'client_a');
+select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_today', :'lib_alt2'), 'swapped for the second alternate');
+select tests.act_as(:'coach_a');
+select lives_ok(format($$select public.set_program_day_alternates(%L, 1::smallint, 1::smallint, array[%L, %L]::uuid[])$$, :'prog', :'lib_alt1', :'lib_alt2'),
+  'the coach saves the same alternates again');
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.as_owner();
+select is((select source_id from public.planned_swaps where workout_id = :'w_today'), :'lib_alt2'::uuid, 'an alternate that stays keeps its swap');
+select tests.act_as(:'coach_a');
+select lives_ok(format($$select public.set_program_day_alternates(%L, 1::smallint, 1::smallint, array[%L]::uuid[])$$, :'prog', :'lib_alt1'),
+  'the coach removes the second alternate');
+set constraints all immediate;
+set constraints all deferred;
+select pg_temp.as_owner();
+select is((select count(*)::int from public.planned_swaps where workout_id = :'w_today'), 0,
+  'the swap to the removed alternate goes (today falls back to the planned workout)');
+select is((select count(*)::int from public.coach_notifications where kind = 'workout_swapped' and workout_id = :'w_today' and read_at is null), 0,
+  'and so does its unread bell line');
+select tests.act_as(:'client_a');
+select is(public.swap_alternate_workout(:'w_today', :'lib_alt2'), null, 'the removed alternate is no longer readable');
+select throws_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_today', :'lib_alt2'),
+  '42501', null, 'nor can it be picked');
+select tests.act_as(:'coach_a');
+select lives_ok(format($$select public.set_program_day_alternates(%L, 1::smallint, 1::smallint, array[%L, %L]::uuid[])$$, :'prog', :'lib_alt1', :'lib_alt2'),
+  'the coach puts it back');
+select tests.act_as(:'client_a');
+select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_today', :'lib_alt1'), 'swapped for the first alternate');
 
 -- ---------- The switch for all clients ----------
 select tests.act_as(:'coach_b');
@@ -149,6 +215,9 @@ select throws_ok(format($$select public.set_workout_swap_for_all(%L, true, true)
 select tests.act_as(:'client_a');
 select throws_ok(format($$select public.set_workout_swap_for_all(%L, true, true)$$, :'ws_a'),
   '42501', null, 'a client can''t switch it');
+select tests.act_as_session(:'coach_a', gen_random_uuid(), 'aal1');
+select throws_ok(format($$select public.set_workout_swap_for_all(%L, true, true)$$, :'ws_a'),
+  '42501', null, 'nor can her coach before two-step (a session the coach site didn''t vouch for)');
 select tests.act_as(:'coach_a');
 select is(public.set_workout_swap_for_all(:'ws_a', true, true), 2, 'coach A turns it on for her 2 clients');
 select pg_temp.as_owner();
@@ -166,6 +235,8 @@ select tests.act_as(:'coach_a');
 select is(public.set_workout_swap_for_all(:'ws_a', false), 3, 'coach A turns it off for all 3 clients');
 select pg_temp.as_owner();
 select is((select count(*)::int from public.planned_swaps where workout_id = :'w_today'), 0, 'a swap that needed the switch goes');
+select is((select count(*)::int from public.coach_notifications where kind = 'workout_swapped' and workout_id = :'w_today' and read_at is null), 0,
+  'with its unread bell line');
 select tests.act_as(:'client_a');
 select lives_ok(format($$select public.set_planned_swap(%L, 'alternate', %L)$$, :'w_today', :'lib_alt1'), 'an alternate again');
 select tests.act_as(:'coach_a');
@@ -174,10 +245,16 @@ select pg_temp.as_owner();
 select is((select source_kind from public.planned_swaps where workout_id = :'w_today'), 'alternate', 'keeps the alternate swap');
 
 -- The log done instead keeps the swap with the switch off (it was the coach's alternate).
+select tests.create_log(:'ws_a', :'client_a', null) as log_other \gset
+select private.apply_log_swap(:'log_other', :'client_a', jsonb_build_object('replacesWorkoutId', :'w_today', 'kind', 'past'));
+select is((select replaces_workout_id from public.workout_logs where id = :'log_other'), null,
+  'a past log that isn''t the alternate isn''t taken as the swap');
 select tests.create_log(:'ws_a', :'client_a', null) as log_alt \gset
+update public.log_exercises set planned_workout_exercise_id = (select id from public.workout_exercises where workout_id = :'lib_alt1' limit 1)
+where log_id = :'log_alt';
 select private.apply_log_swap(:'log_alt', :'client_a', jsonb_build_object('replacesWorkoutId', :'w_today', 'kind', 'past'));
 select is((select replaces_workout_id from public.workout_logs where id = :'log_alt'), :'w_today'::uuid,
-  'the log done instead is marked as the swap');
+  'the alternate done instead is marked as the swap');
 select tests.create_log(:'ws_a', :'client_a', null) as log_own \gset
 select private.apply_log_swap(:'log_own', :'client_a', jsonb_build_object('replacesWorkoutId', :'w_today', 'kind', 'own'));
 select is((select replaces_workout_id from public.workout_logs where id = :'log_own'), null,

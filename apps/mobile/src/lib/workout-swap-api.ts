@@ -429,11 +429,11 @@ export async function fetchAlternateWorkout(plannedId: string, alternateId: stri
 export async function fetchProgramChoices(plannedId: string): Promise<ProgramChoice[]> {
   const me = await myId();
   if (!me || !UUID.test(plannedId)) return [];
-  const planned = await supabase.from('workouts').select('id, assignment_id, source_workout_id').eq('id', plannedId).maybeSingle();
+  const planned = await supabase.from('workouts').select('id, workspace_id, assignment_id, source_workout_id').eq('id', plannedId).maybeSingle();
   if (planned.error) throw new Error(`planned workout: ${planned.error.message}`);
   const assignmentId = planned.data?.assignment_id;
   if (!assignmentId) return [];
-  const [assignment, copies] = await Promise.all([
+  const [assignment, copies, serverToday] = await Promise.all([
     supabase.from('program_assignments').select('start_date').eq('id', assignmentId).maybeSingle(),
     supabase
       .from('workouts')
@@ -441,6 +441,8 @@ export async function fetchProgramChoices(plannedId: string): Promise<ProgramCho
       .select('id, name, source_workout_id, planned_on, scheduled_on, workout_blocks(workout_exercises(id))')
       .eq('client_id', me)
       .eq('assignment_id', assignmentId),
+    // The day the server's swap checks use (client_today, from the client's time zone), not the phone's clock.
+    supabase.rpc('my_client_today', { p_workspace: planned.data?.workspace_id ?? '' }),
   ]);
   if (assignment.error) throw new Error(`program: ${assignment.error.message}`);
   if (copies.error) throw new Error(`program workouts: ${copies.error.message}`);
@@ -453,5 +455,5 @@ export async function fetchProgramChoices(plannedId: string): Promise<ProgramCho
     scheduled_on: r.scheduled_on,
     exercise_count: r.workout_blocks.reduce((n, b) => n + b.workout_exercises.length, 0),
   }));
-  return programSwapChoices(rows, { id: plannedId, sourceWorkoutId: planned.data?.source_workout_id ?? null }, assignment.data.start_date, localToday());
+  return programSwapChoices(rows, { id: plannedId, sourceWorkoutId: planned.data?.source_workout_id ?? null }, assignment.data.start_date, serverToday.data ?? localToday());
 }

@@ -622,11 +622,9 @@ export default function Today() {
                       onView={openSummary}
                       upNext={null}
                       chosen={views[w.id] ?? null}
+                      swappedFrom={{ name: w.name, onUndo: () => void swapState.clear(w.id) }}
                       onPreview={() => previewChosen(w.id)}
                       photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
-                      onSwap={
-                        swapButtonVisible({ allowSwap: hasSwapChoice(allowSwap, alternates[w.id]), scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
-                      }
                     />
                   </View>
                 );

@@ -59,7 +59,7 @@ export function alternatesByWorkout(rows: readonly unknown[] | null): Record<str
 }
 
 /** One workout of the client's program for "From your program" (one per program workout, its copy nearest today). */
-export type ProgramChoice = { id: string; name: string; day: number; exerciseCount: number };
+export type ProgramChoice = { id: string; name: string; day: number; exerciseCount: number; sourceWorkoutId: string | null };
 
 /** A client copy of a program workout, as read for "From your program". */
 export type ProgramCopyRow = {
@@ -100,8 +100,17 @@ export function programSwapChoices(
     return (((diff % 7) + 7) % 7) + 1;
   };
   return [...best.values()]
-    .map((r) => ({ id: r.id, name: r.name, day: dayOf(dateOf(r)), exerciseCount: r.exercise_count }))
+    .map((r) => ({ id: r.id, name: r.name, day: dayOf(dateOf(r)), exerciseCount: r.exercise_count, sourceWorkoutId: r.source_workout_id }))
     .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
+}
+
+/**
+ * "From your program" without the workouts already under "Your coach's picks for today" (an alternate is a library
+ * workout; a program copy of it has it as its source), so no workout shows twice.
+ */
+export function withoutAlternates(program: readonly ProgramChoice[], alternates: readonly { id: string }[]): ProgramChoice[] {
+  const picked = new Set(alternates.map((a) => a.id));
+  return program.filter((p) => p.sourceWorkoutId === null || !picked.has(p.sourceWorkoutId));
 }
 
 /** "1 exercise", "6 exercises". */
@@ -155,7 +164,7 @@ export function swappedLine(swap: SwapLog): string {
  */
 export function swapSheetIntro(plannedName: string, withoutStart = true): string {
   return withoutStart
-    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start workout, and your coach can see the swap.`
+    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start workout.`
     : `${plannedName} stays on today as “Swapped”, and your coach can see what you did instead.`;
 }
 

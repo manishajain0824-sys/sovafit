@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   alternatesByWorkout,
+  cardSwapState,
+  withoutAlternates,
   exerciseCountLabel,
   hasSwapChoice,
   plannedSwapFromRow,
@@ -70,6 +72,29 @@ describe('the coach’s alternates', () => {
   });
 });
 
+describe('the switch turned off after a swap', () => {
+  const planned = { workoutId: 'w1', sourceKind: 'alternate' as const, sourceId: 'z2', name: 'Zone 2 Cardio' };
+  it('an alternate swap still shows on today’s card (the server keeps it), and Swap stays for the coach’s picks', () => {
+    expect(cardSwapState({ status: null, swapLog: null, planned, scheduledOn: TODAY, today: TODAY })).toBe('planned');
+    expect(hasSwapChoice(false, [{}])).toBe(true);
+  });
+  it('a swap that needed the switch is gone on the next read, so the card is the planned workout again', () => {
+    expect(cardSwapState({ status: null, swapLog: null, planned: null, scheduledOn: TODAY, today: TODAY })).toBe('own');
+    expect(hasSwapChoice(false, [])).toBe(false);
+  });
+});
+
+describe('From your program, without the coach’s picks', () => {
+  it('drops the program workouts already listed as picks, so none shows twice', () => {
+    const program = [
+      { id: 'c1', name: 'Zone 2 Cardio', day: 4, exerciseCount: 1, sourceWorkoutId: 'z2' },
+      { id: 'c2', name: 'VO2 Max Boost', day: 1, exerciseCount: 3, sourceWorkoutId: 'vo2' },
+      { id: 'c3', name: 'Own', day: 2, exerciseCount: 1, sourceWorkoutId: null },
+    ];
+    expect(withoutAlternates(program, [{ id: 'z2' }]).map((p) => p.id)).toEqual(['c2', 'c3']);
+  });
+});
+
 describe('From your program', () => {
   const row = (id: string, source: string | null, on: string, name = id, count = 5): ProgramCopyRow => ({
     id,
@@ -92,9 +117,9 @@ describe('From your program', () => {
 
   it('lists each other program workout once, by program day, nearest copy first', () => {
     expect(programSwapChoices(rows, { id: 'pull-w1', sourceWorkoutId: 'pull' }, '2026-12-07', TODAY)).toEqual([
-      { id: 'vo2-w2', name: 'VO2 Max Boost', day: 1, exerciseCount: 3 },
-      { id: 'push-w2', name: 'Upper A – Push', day: 3, exerciseCount: 8 },
-      { id: 'lower-w1', name: 'Lower – Squat', day: 5, exerciseCount: 8 },
+      { id: 'vo2-w2', name: 'VO2 Max Boost', day: 1, exerciseCount: 3, sourceWorkoutId: 'vo2' },
+      { id: 'push-w2', name: 'Upper A – Push', day: 3, exerciseCount: 8, sourceWorkoutId: 'push' },
+      { id: 'lower-w1', name: 'Lower – Squat', day: 5, exerciseCount: 8, sourceWorkoutId: 'lower' },
     ]);
   });
 

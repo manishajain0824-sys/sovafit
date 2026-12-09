@@ -219,7 +219,8 @@ revoke execute on function public.swap_alternates(uuid[]) from public, anon, ser
 grant execute on function public.swap_alternates(uuid[]) to authenticated;
 
 -- One alternate as a workout tree (the shape of WORKOUT_TREE_SELECT in packages/shared), for its card and to start it.
--- Only when p_alternate_id is an alternate of the caller's own planned workout p_workout_id; null otherwise.
+-- Only when p_alternate_id is an alternate of the caller's own planned workout p_workout_id, planned for their today (a
+-- day either way, as set_planned_swap); null otherwise.
 create function public.swap_alternate_workout(p_workout_id uuid, p_alternate_id uuid)
 returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -230,6 +231,7 @@ begin
   if v_uid is null or not exists (
     select 1 from public.workouts w
     where w.id = p_workout_id and w.client_id = v_uid and public.is_client_in(w.workspace_id, v_uid)
+      and w.scheduled_on between public.client_today(v_uid, w.workspace_id) - 1 and public.client_today(v_uid, w.workspace_id) + 1
   ) or not exists (select 1 from private.workout_alternate_ids(p_workout_id) a where a.workout_id = p_alternate_id) then
     return null;
   end if;
@@ -258,6 +260,16 @@ end;
 $$;
 revoke execute on function public.swap_alternate_workout(uuid, uuid) from public, anon, service_role;
 grant execute on function public.swap_alternate_workout(uuid, uuid) to authenticated;
+
+-- The caller's today as the server counts it (client_today: their time zone), for the phone's "From your program", so
+-- the phone and the swap checks agree on the day. Null unless the caller is a client of p_workspace.
+create function public.my_client_today(p_workspace uuid) returns date
+language sql stable security definer set search_path = '' as $$
+  select case when public.is_client_in(p_workspace, (select auth.uid()))
+    then public.client_today((select auth.uid()), p_workspace) end;
+$$;
+revoke execute on function public.my_client_today(uuid) from public, anon, service_role;
+grant execute on function public.my_client_today(uuid) to authenticated;
 
 -- 5. The coach's bell ---------------------------------------------------------------------------------------------------
 
@@ -394,15 +406,44 @@ $$;
 revoke execute on function public.clear_planned_swap(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.clear_planned_swap(uuid) to authenticated;
 
--- Swapping switched off: the client's planned swaps that needed it go; alternate swaps stay.
+-- Swapping switched off: the client's planned swaps that needed it go, with their unread bell lines; alternate swaps
+-- stay.
 create or replace function private.drop_planned_swaps_when_off() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from public.planned_swaps s
-  where s.workspace_id = new.workspace_id and s.client_id = new.user_id and s.source_kind <> 'alternate';
+  with dropped as (
+    delete from public.planned_swaps s
+    where s.workspace_id = new.workspace_id and s.client_id = new.user_id and s.source_kind <> 'alternate'
+    returning s.workout_id
+  )
+  delete from public.coach_notifications n
+  where n.kind = 'workout_swapped' and n.read_at is null and n.workout_id in (select d.workout_id from dropped d);
   return null;
 end;
 $$;
+
+-- 1. An alternate removed (by the coach, or its library workout deleted): a planned swap to it that is no longer an
+-- alternate of its day goes, with its unread bell line, so today's card falls back to the planned workout. Deferred to
+-- the end of the transaction, so set_program_day_alternates' delete-then-insert of the same alternates keeps them.
+create function private.drop_swaps_of_removed_alternate() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  with dropped as (
+    delete from public.planned_swaps s
+    where s.source_kind = 'alternate' and s.source_id = old.workout_id and s.workspace_id = old.workspace_id
+      and not exists (select 1 from private.workout_alternate_ids(s.workout_id) a where a.workout_id = s.source_id)
+    returning s.workout_id
+  )
+  delete from public.coach_notifications n
+  where n.kind = 'workout_swapped' and n.read_at is null and n.workout_id in (select d.workout_id from dropped d);
+  return null;
+end;
+$$;
+revoke execute on function private.drop_swaps_of_removed_alternate() from public, anon, authenticated, service_role;
+
+create constraint trigger program_workout_alternates_drop_swaps after delete on public.program_workout_alternates
+  deferrable initially deferred
+  for each row execute function private.drop_swaps_of_removed_alternate();
 
 -- 6. apply_log_swap (from 20261129100000): an alternate swap is kept with the switch off. -----------------------------------
 
@@ -438,10 +479,15 @@ begin
         select 1 from public.client_settings s
         where s.workspace_id = v_log.workspace_id and s.user_id = p_client and s.allow_workout_swap
       )
-      -- The coach's alternate for that day, chosen through set_planned_swap (which checked it), done as written.
+      -- The coach's alternate for that day, chosen through set_planned_swap (which checked it), done as written: the
+      -- log's exercises come from that alternate (planned_workout_exercise_id points into it), not any other workout.
       or v_kind = 'past' and exists (
         select 1 from public.planned_swaps ps
+        join public.log_blocks lb on lb.log_id = p_log_id
+        join public.log_exercises le on le.block_id = lb.id
+        join public.workout_exercises we on we.id = le.planned_workout_exercise_id
         where ps.workout_id = v_target and ps.client_id = p_client and ps.source_kind = 'alternate'
+          and we.workout_id = ps.source_id
       )
     );
   end if;
