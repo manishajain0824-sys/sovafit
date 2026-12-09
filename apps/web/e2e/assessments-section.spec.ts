@@ -106,7 +106,7 @@ for (const { size, use } of SIZES) {
       await expect(page.getByRole('heading', { level: 1, name: 'Assessments' })).toBeVisible();
       await expect(page.getByTestId('run-hero')).toBeVisible();
       const tabs = page.getByRole('navigation', { name: 'Assessments sections' });
-      await expect(tabs.getByRole('link')).toHaveText([/^Clients/, /^In person/, 'Corrective', 'Forms']);
+      await expect(tabs.getByRole('link')).toHaveText([/^Clients/, /^In person/, 'InBody scans', 'Corrective', 'Forms']);
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS2-clients`);
 

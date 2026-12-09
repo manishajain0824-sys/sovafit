@@ -178,15 +178,20 @@ for (const { size, use } of SIZES) {
         await page.getByRole('button', { name: 'Reorder', exact: true }).click();
       }
       const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
-      await expect(dialog.getByText('Drag exercises or whole sections.')).toBeVisible();
+      // Two or more sections: it opens on "Whole sections", a heading carrying its exercises.
+      await expect(dialog.getByText('Drag a section: its exercises move with it.')).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: 'Whole sections', exact: true })).toHaveAttribute('aria-checked', 'true');
       const rows = dialog.locator('li');
       await expect(rows).toHaveText([new RegExp(SQUAT), /Warm-Up/, new RegExp(`Superset.*${DEADLIFT}.*${RDL}`), new RegExp(LUNGE), /Main/, new RegExp(ROW)]);
       await shot(page, `reorder-${size}`);
 
       // Main (heading and Upright Row) goes above Warm-Up.
-      await dialog.getByRole('button', { name: 'Move section Main up', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Move section Main and its 1 exercise up', exact: true }).click();
       await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), /Warm-Up/, /Superset/, new RegExp(LUNGE)]);
-      await expect(dialog.getByRole('button', { name: 'Move section Main up', exact: true })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Move section Main and its 1 exercise up', exact: true })).toBeDisabled();
+      // Single exercises from here on: past a heading an exercise joins that section.
+      await dialog.getByRole('radio', { name: 'Single exercises', exact: true }).click();
+      await expect(dialog.getByText('Drag an exercise: past a heading it joins that section.')).toBeVisible();
       // Upright Row steps down past the Warm-Up heading: it joins Warm-Up, and Main is left empty.
       await dialog.getByRole('button', { name: `Move ${ROW} down`, exact: true }).click();
       await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, /Warm-Up/, new RegExp(ROW), /Superset/, new RegExp(LUNGE)]);
@@ -259,8 +264,10 @@ test.describe('drag', () => {
     // Main's heading dragged above Warm-Up's: the section and its exercise move together.
     await drag(handle(/^⠿Main/), rows.filter({ hasText: /^⠿Warm-Up/ }), false);
     await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), /Warm-Up/, /Superset/, new RegExp(LUNGE)]);
-    // Lunge dragged up past the Warm-Up heading joins Main.
-    await drag(handle(new RegExp(LUNGE)), rows.filter({ hasText: /^⠿Warm-Up/ }), false);
+    // Lunge dragged up past the Warm-Up heading joins Main (single exercises move in "Single exercises").
+    await dialog.getByRole('radio', { name: 'Single exercises', exact: true }).click();
+    // A heading has no handle in this mode.
+    await drag(handle(new RegExp(LUNGE)), rows.filter({ hasText: /^Warm-Up/ }), false);
     await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), new RegExp(LUNGE), /Warm-Up/, /Superset/]);
 
     // Cancel asks before throwing the moves away; the workout stays as it was.

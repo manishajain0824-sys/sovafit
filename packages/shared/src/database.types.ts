@@ -6327,6 +6327,13 @@ export type Database = {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
       }
+      profile_sexes: {
+        Args: { p_people: string[] }
+        Returns: {
+          person_id: string
+          sex: string
+        }[]
+      }
       progression_history: {
         Args: { p_exercise_ids: string[]; p_workout_id: string }
         Returns: {
@@ -6337,13 +6344,6 @@ export type Database = {
           primary_muscles: string[]
           session: number
           set_type: Database["public"]["Enums"]["set_type"]
-        }[]
-      }
-      profile_sexes: {
-        Args: { p_people: string[] }
-        Returns: {
-          person_id: string
-          sex: string
         }[]
       }
       push_badge_count: { Args: { p_user: string }; Returns: number }
