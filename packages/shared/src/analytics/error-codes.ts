@@ -349,6 +349,7 @@ export const ERROR_CODES = {
   dob_under_18: 'Sovafit is for adults 18 and over.',
   adult_confirm_required: 'Tick the box to confirm you’re 18 or older.',
   dob_save_failed: 'Couldn’t save your date of birth. Please try again.',
+  sex_save_failed: 'Couldn’t save that. Please try again.',
   sign_up_failed: "Couldn't create your account. Please try again.",
   reset_email_invalid: 'Enter the email you sign in with.',
   reset_rate_limited: 'Too many tries. Wait a minute, then try again.',

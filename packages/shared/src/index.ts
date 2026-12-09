@@ -1311,3 +1311,7 @@ export {
   workoutsCaption,
 } from './community/profile-card';
 export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';
+export { METRIC_MEANING, SLEEP_NIGHT_OVER_HOUR, TYPICAL_NEEDS_DOB, TYPICAL_RANGE_KEYS, hasTypicalRange, metricMeaning, metricTrendLine, typicalRange, typicalRangeLines } from './metrics/meaning';
+export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meaning';
+export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
+export type { ProfileSex } from './profile/sex';
