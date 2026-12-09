@@ -2,7 +2,7 @@
 
 Owner rules, short. Nothing here relaxes a safety rule, deny rule, Review-Record or production approval.
 
-## Startup context (chars, as loaded each session) - total 13,333 to 13,298 (-35)
+## Startup context (bytes, as loaded each session) - total 13,333 to 13,298 (-35)
 | Item | Before | After |
 |---|---|---|
 | CLAUDE.md | 7,718 | 7,340 |
