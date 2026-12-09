@@ -177,10 +177,11 @@ describe('previewSubtitle', () => {
 });
 
 describe('previewMetaLine', () => {
-  it('puts the date and the totals on one line', () => {
-    expect(previewMetaLine('2026-12-08', null, null, { exercises: 10, sets: { min: 24, max: 24 } })).toBe('Tue 8 Dec · 10 exercises · 24 sets');
+  it('puts the date and the totals on one line, the totals unbreakable', () => {
+    const nb = (s: string) => s.replace(/ /g, '\u00A0');
+    expect(previewMetaLine('2026-12-08', null, null, { exercises: 10, sets: { min: 24, max: 24 } })).toBe(`Tue 8 Dec · ${nb('10 exercises · 24 sets')}`);
     expect(previewMetaLine('2026-11-11', 'Strength Block', { week: 2, day: 2 }, { exercises: 1, sets: { min: 3, max: 3 } })).toBe(
-      'Wed 11 Nov · Strength Block · Week 2 · Day 2 · 1 exercise · 3 sets',
+      `Wed 11 Nov · Strength Block · Week 2 · Day 2 · ${nb('1 exercise · 3 sets')}`,
     );
   });
 });
@@ -188,7 +189,7 @@ describe('previewMetaLine', () => {
 describe('compactPlanExtras', () => {
   it('turns the badges into lower-case words after the plan line, then the own rest', () => {
     expect(compactPlanExtras(['Each side'], null)).toEqual(['each side']);
-    expect(compactPlanExtras(['Each side', 'Tempo 3-1-1-0'], 'Rest 1:30')).toEqual(['each side', 'tempo 3-1-1-0', 'Rest 1:30']);
+    expect(compactPlanExtras(['Each side', 'Tempo 3-1-1-0'], 'Rest 1:30')).toEqual(['each side', 'tempo 3-1-1-0', 'rest 1:30']);
     expect(compactPlanExtras([], null)).toEqual([]);
   });
 });

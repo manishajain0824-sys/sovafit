@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
   exerciseBadges,
@@ -119,6 +119,7 @@ export default function PlanPreview() {
   const withoutStart = useSwapWithoutStart();
   const swapFor = withoutStart ? swapForParam : undefined;
   const { text, space, radius } = useTheme();
+  const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
@@ -259,9 +260,11 @@ export default function PlanPreview() {
         // exercises fit on a screen.
         <View style={{ gap: space[2] }}>
           <View style={{ gap: 2 }}>
-            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
-              {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most. */}
-              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={2} accessibilityRole="header">
+            {/* "Updating…" only while it shows: kept in place when hidden it took a line of its own under the title. */}
+            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
+                  except at large accessibility text sizes. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} accessibilityRole="header">
                 {workout.doc.name}
               </Text>
             </OfflineTitle>
@@ -424,6 +427,7 @@ function ExerciseRow({
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
   const badges = exerciseBadges(exercise);
   const lastShort = shortLastLine(lastLine);
+  const maxLines = useMaxLines();
   return (
     <Pressable
       testID={`plan-exercise-${exercise.id}`}
@@ -457,7 +461,7 @@ function ExerciseRow({
         ) : null}
       </View>
       <View style={styles.flex}>
-        <Text style={[text('body'), styles.name]} numberOfLines={2}>
+        <Text style={[text('body'), styles.name]} numberOfLines={maxLines}>
           {exercise.exerciseName}
           {/* A dumbbell's "each", said once: every set below keeps its "lb". Non-breaking, so it never wraps alone. */}
           {unitNote ? <Text style={[text('caption'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{`\u00A0·\u00A0${unitNote}`}</Text> : null}
@@ -472,7 +476,7 @@ function ExerciseRow({
             testID={`plan-line-${exercise.id}`}
           />
           {lastShort ? (
-            <Text testID={`plan-last-${exercise.id}`} style={[text('caption'), styles.muted, styles.last]}>
+            <Text testID={`plan-last-${exercise.id}`} style={[text('caption'), styles.muted, styles.last]} numberOfLines={1}>
               {lastShort}
             </Text>
           ) : null}
@@ -480,6 +484,11 @@ function ExerciseRow({
       </View>
     </Pressable>
   );
+}
+
+/** Two lines for titles and names, or no cap at large accessibility text sizes (where two lines cut words off). */
+function useMaxLines(): number | undefined {
+  return useWindowDimensions().fontScale > 1.35 ? undefined : 2;
 }
 
 /** The superset number on the photo's corner: small, so it marks the photo without covering it (head coach, 8 Dec). */
@@ -493,7 +502,7 @@ const styles = StyleSheet.create({
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   name: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
-  last: { marginLeft: 'auto' },
+  last: { marginLeft: 'auto', flexShrink: 1 },
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
   wrap: { flexWrap: 'wrap' },

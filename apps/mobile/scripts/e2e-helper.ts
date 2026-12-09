@@ -612,7 +612,8 @@ export async function assignTodayCompact(email: string): Promise<void> {
         { name: 'Pullups', sets: reps(3, 8, 90) },
       ],
     },
-    { kind: 'straight', section: 'Main', exercises: [{ name: 'Barbell Deadlift', sets: [w(10, 45, 90), w(10, 45, 90), w(10, 45, 90), w(10, 45, 90)] }] },
+    // A long prescription (four different weights) beside its "Last: …".
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Barbell Deadlift', sets: [w(10, 95, 90), w(8, 135, 90), w(6, 155, 90), w(4, 185, 90)] }] },
     {
       kind: 'superset',
       section: 'Main',

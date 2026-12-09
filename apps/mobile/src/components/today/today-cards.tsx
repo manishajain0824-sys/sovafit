@@ -63,7 +63,7 @@ const HERO_RADIUS_LOCAL = 24;
 /** The done row's green ✓ circle (pt). */
 const DONE_TICK = 40;
 /** The Newest sticker tile's sticker: the hero of the tile (head coach #48, 9 Dec), the name small under it. */
-const STICKER_HERO = 104;
+const STICKER_HERO = 76;
 
 /** The coach chat (the root of the coach stack: Back returns to Today; the Coach screen opens from its header). */
 export const COACH_CHAT_HREF = '/coach/chat';
@@ -586,7 +586,7 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
 // ---- Streak and Newest sticker: two tiles side by side (TD1) ------------------------------------------------
 
 /** One of the two tiles under the workout: an icon well and a label, then its content. */
-function Tile({ testID, icon, title, label, hint, onPress, children }: { testID: string; icon: ReactNode; title: string; label: string; hint: string; onPress: () => void; children: ReactNode }) {
+function Tile({ testID, icon, title, label, hint, onPress, children }: { testID: string; icon: ReactNode | null; title: string; label: string; hint: string; onPress: () => void; children: ReactNode }) {
   const { text, space, lift } = useTheme();
   const stacked = useStacked();
   return (
@@ -598,9 +598,12 @@ function Tile({ testID, icon, title, label, hint, onPress, children }: { testID:
       accessibilityHint={hint}
       style={({ pressed }) => [styles.tile, !stacked && styles.flex, { padding: space[3.5], paddingBottom: space[4], gap: space[1] }, lift(), pressed && styles.pressed]}
     >
-      <View style={[styles.row, { gap: space[2] }]}>
-        <View style={styles.tileWell}>{icon}</View>
-        <Text style={[text('sectionHeading'), styles.tileTitle]}>{title}</Text>
+      {/* No icon (the Newest sticker tile, whose sticker is its picture): the label alone, on one line. */}
+      <View style={[styles.row, { gap: space[2] }, !icon && styles.titleOnly]}>
+        {icon ? <View style={styles.tileWell}>{icon}</View> : null}
+        <Text style={[text('sectionHeading'), styles.tileTitle]} numberOfLines={icon ? undefined : 1}>
+          {title}
+        </Text>
       </View>
       {children}
     </Pressable>
@@ -657,7 +660,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={<PawIcon color={colors.copperText} />}
+        icon={newest && !updating ? null : <PawIcon color={colors.copperText} />}
         title="Newest sticker"
         label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
         hint="Opens your zoo book"
@@ -669,14 +672,14 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
           </Text>
         ) : sticker?.name && newest ? (
           // The sticker is the hero: large, with its name small and secondary under it.
-          <View style={[styles.stickerHero, { gap: space[1] }]}>
+          <View style={[styles.stickerHero, { gap: 2 }]}>
             <View testID="today-sticker-art">
               <Sticker stickerKey={newest.key} size={STICKER_HERO} shiny={newest.shiny} />
             </View>
-            <Text style={[text('body'), styles.bold, styles.ink]} numberOfLines={1} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
+            <Text style={[text('body'), styles.bold, styles.ink, styles.centreText]} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
               {sticker.name}
-              {sticker.caption ? <Text style={[text('caption'), styles.muted]}>{` · ${sticker.caption}`}</Text> : null}
             </Text>
+            {sticker.caption ? <Text style={[quiet, styles.centreText]}>{sticker.caption}</Text> : null}
           </View>
         ) : sticker ? (
           <Text style={[text('body'), styles.ink, { marginTop: space[1] }]} testID="today-sticker-none">
@@ -853,7 +856,10 @@ const styles = StyleSheet.create({
   tileWell: { width: 32, height: 32, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileTitle: { fontSize: 14, flexShrink: 1 },
   tileBig: { fontSize: 24, marginTop: 6 },
-  stickerHero: { alignItems: 'center', marginTop: 4 },
+  stickerHero: { alignItems: 'center' },
+  centreText: { textAlign: 'center' },
+  // The label alone keeps the icon well's 32 pt row, so the two tiles' first lines line up.
+  titleOnly: { minHeight: 32 },
   marks: { marginTop: 'auto', paddingTop: 8 },
   mark: { flex: 1, height: 6, borderRadius: 3, backgroundColor: trackFill },
   markOn: { backgroundColor: palette.meter },

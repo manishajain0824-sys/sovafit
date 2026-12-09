@@ -171,15 +171,17 @@ export function previewSubtitle(date: IsoDate, programName: string | null, progr
  * "Tue 8 Dec · 10 exercises · 24 sets".
  */
 export function previewMetaLine(date: IsoDate, programName: string | null, programDay: ProgramDay | null, totals: PlanTotals): string {
-  return `${previewSubtitle(date, programName, programDay)} · ${planMeta(totals, true)}`;
+  // Non-breaking spaces in the totals: on a narrow phone the line breaks before "10 exercises", never before "sets".
+  return `${previewSubtitle(date, programName, programDay)} · ${planMeta(totals, true).replace(/ /g, '\u00A0')}`;
 }
 
 /**
  * What the compact preview row adds after its plan line, in place of the badge chips: "each side", "tempo 3-1-1-0",
- * then the row's own rest ("Rest 1:30") when it differs from the usual one.
+ * then the row's own rest ("rest 1:30") when it differs from the usual one, all lower case.
  */
 export function compactPlanExtras(badges: readonly string[], rest: string | null): string[] {
-  return [...badges.map((b) => b.charAt(0).toLowerCase() + b.slice(1)), ...(rest ? [rest] : [])];
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  return [...badges, ...(rest ? [rest] : [])].map(lower);
 }
 
 /** "Last time: 10 reps" shortened to "Last: 10 reps" for the compact preview row (screen readers keep the long one). */

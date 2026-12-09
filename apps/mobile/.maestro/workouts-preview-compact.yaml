@@ -16,6 +16,18 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# Today's Newest sticker tile: the sticker large, its name under it (the fixture awards the Minotaur).
+- scrollUntilVisible:
+    element:
+      id: today-sticker
+    direction: DOWN
+- extendedWaitUntil:
+    visible: 'Newest sticker: Minotaur'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'view-workout-.*'
+    direction: UP
 - tapOn:
     id: 'view-workout-.*'
 - extendedWaitUntil:
@@ -23,7 +35,7 @@ env:
     timeout: 20000
 - assertVisible:
     id: plan-meta
-    text: '.* · 10 exercises · 24 sets'
+    text: '.* · 10.exercises.·.24.sets'
 - assertVisible:
     id: plan-section-0
     text: 'Warm-Up'
