@@ -63,7 +63,7 @@ checks out or runs PR code: the PR's commits are fetched as git objects and only
 `contents: read`, `pull-requests: read` and `statuses: write`, with no secrets beyond `GITHUB_TOKEN`, which is
 not stored in the checkout.
 
-Fix rounds: reviewer says `fix-first` on `aaa...`; implementer pushes `bbb...`; reviewer checks the fix and posts
+Fix rounds: reviewer says `fix-first` on `aaa...`; builder pushes `bbb...`; reviewer checks the fix and posts
 `sha=bbb... scope=scoped verdict=approve`. The check turns green.
 
 ### Making it required (owner decision, not done yet)
