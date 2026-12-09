@@ -36,7 +36,7 @@ Coaching platform: coaches build and assign workout programs, log in-person sess
 
 ## Sessions, context and models (owner, Phase 1, 8 Dec 2026)
 - Start Sovafit sessions in `~/sovafit` or a worktree, never in the home folder (project agents, hooks and permissions only load in the repo).
-- Main session: Sonnet by default (`model` in `.claude/settings.json`); switch to `/model opusplan` for complex planning. Auto-compact window 150k (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
+- Main session: Sonnet by default (`model` in `.claude/settings.json`); switch to `/model opusplan` for complex planning. Auto-compact window 200k (150k thrashed: startup ~105k; planning sessions may launch with `CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000`) (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
 - Start a fresh session per independent task, after every production release, and when `/context` is over ~120k with no task in flight.
 - Status lives in `~/sovafit-ops/STATUS.md`; change it only with `~/sovafit-ops/bin/status-update.sh` (locked, atomic).
 - Keep tool output small: no whole logs, diffs or files in the main session (use `ci-fail.sh`, `--jq`, line ranges; agents read the big files). Read a file once.
