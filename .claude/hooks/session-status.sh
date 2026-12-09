@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SessionStart hook (main sessions only; startup, /clear and after compaction): prints the owner's single status file
+# SessionStart hook (main sessions only; startup and /clear; not after compaction, re-read the file then): prints the owner's single status file
 # so a fresh session starts informed. Local file read only: no network, no git, never blocks. Absent file (cloud
 # sessions, other machines) = no output. Capped at 4 KB so a bloated file cannot flood the context.
 f="$HOME/sovafit-ops/STATUS.md"
