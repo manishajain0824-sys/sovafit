@@ -2,7 +2,7 @@ name: CI
 
 # Policy (docs/runbooks/ci.md): `check` always runs. The db job and the e2e suite (8 web shards, admin e2e, visual) run
 # unless the changed files are all docs, Claude Code config, isolated dev tooling or the mobile app (scripts/ci/classify-changes.sh decides,
-# failing closed). Draft PRs run nothing until marked ready. Deploy staging waits for this workflow on main.
+# failing closed). A web-UI-only PR skips the admin e2e, an admin-UI-only PR skips the web shards (feature-level selection). Draft PRs run nothing until marked ready. Deploy staging waits for this workflow on main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -46,8 +46,11 @@ jobs:
       contents: read
     outputs:
       db: ${{ steps.classify.outputs.db }}
-      # The full e2e suite (web shards + admin + visual).
+      # The e2e suite: any of it (full), and which parts (web shards, admin e2e, visual regression).
       full: ${{ steps.classify.outputs.full }}
+      web: ${{ steps.classify.outputs.web }}
+      admin: ${{ steps.classify.outputs.admin }}
+      visual: ${{ steps.classify.outputs.visual }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -267,3 +270,6 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       full: ${{ needs.changes.outputs.full == 'true' }}
+      web: ${{ needs.changes.outputs.web == 'true' }}
+      admin: ${{ needs.changes.outputs.admin == 'true' }}
+      visual: ${{ needs.changes.outputs.visual == 'true' }}
