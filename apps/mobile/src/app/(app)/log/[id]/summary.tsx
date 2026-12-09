@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { canReopen, describePlanChanges, logVolumeKg, progressRecap, sessionBestRows, type AwardResult, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
+import { canReopen, describePlanChanges, logVolumeKg, progressRecap, weightRecords, type AwardResult, type RecapHistory, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
@@ -42,7 +42,7 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 type Remote = { kind: 'loading' } | { kind: 'ok'; log: WorkoutLogDoc | null } | { kind: 'failed' };
 type Comments = { kind: 'loading' } | { kind: 'ok'; comments: LogComment[] } | { kind: 'offline' };
 /** The client's earlier finished logs for the progress recap: null while loading or with no signal (nothing compared). */
-type Earlier = { forId: string; logs: WorkoutLogDoc[] | null };
+type Earlier = { forId: string; history: RecapHistory | null };
 
 /**
  * A finished workout (approved Summary board): the progress recap (head coach #46: header, Total Load against the last
@@ -79,7 +79,7 @@ export default function SummaryScreen() {
   const hasLocal = local !== null;
   const coach = useCoachLogging(id, false);
   const coachFirst = coachFirstName(useCoachProfile()?.name);
-  // Earlier workouts' best sets (the Progress tab's saved series), for "+2.5 kg vs last time" and "Heaviest yet".
+  // Earlier workouts' best sets (the Progress tab's saved series), for "Heaviest yet" (a true all-time weight max).
   const hub = useHub(attempt);
   const history = useMemo(
     () => (hub.data ? new Map(hub.data.exercises.map((e) => [e.exerciseId, e.points])) : null),
@@ -171,13 +171,13 @@ export default function SummaryScreen() {
     if (!finished) return;
     let alive = true;
     fetchEarlierLogs(finished)
-      .then((logs) => alive && setEarlier({ forId: finished.id, logs }))
-      .catch(() => alive && setEarlier({ forId: finished.id, logs: null }));
+      .then((history) => alive && setEarlier({ forId: finished.id, history }))
+      .catch(() => alive && setEarlier({ forId: finished.id, history: null }));
     return () => {
       alive = false;
     };
   }, [finished?.id, finished?.finishedAt, attempt]);
-  const earlierLogs = finished && earlier?.forId === finished.id ? earlier.logs : null;
+  const earlierLogs = finished && earlier?.forId === finished.id ? earlier.history : null;
   const recap = useMemo(() => (finished && units ? progressRecap(finished, earlierLogs, units) : null), [finished, earlierLogs, units]);
   // The names of exercises swapped out: the log keeps only their ids.
   const swappedFrom = useMemo(
@@ -220,8 +220,8 @@ export default function SummaryScreen() {
 
   const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
   const changes = describePlanChanges([...planned, ...unfinishedLines(log)]);
-  // "Heaviest yet" from the client's whole history (the Strength rule); the recap's numbers from earlier logs.
-  const heaviestYet = new Set(sessionBestRows(log, history, units, timeZone()).filter((r) => r.heaviestYet).map((r) => r.exerciseId));
+  // "Heaviest yet": a weight above every earlier workout's (the Progress tab's series); the recap's numbers from earlier logs.
+  const heaviestYet = weightRecords(log, history, timeZone());
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
   // builds the card from the log and its award), so until it arrives Share says so.
@@ -256,7 +256,7 @@ export default function SummaryScreen() {
     <View style={[styles.row, { gap: space[2.5] }]}>
       <Button variant="secondary" title="Share" testID="summary-share" onPress={share} />
       <View style={styles.flex}>
-        <Button title="Done" testID="summary-done" onPress={done} />
+        <Button title="Done" testID="summary-done" onPress={done} copper />
       </View>
     </View>
   );
@@ -269,7 +269,7 @@ export default function SummaryScreen() {
           {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
           {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
           <Text testID="summary-sets" style={[text('body'), styles.bold]}>
-            {summaryHeadline(log, units)}
+            {summaryHeadline(log)}
           </Text>
           {said ? (
             <Text testID="summary-effort" style={[text('body'), styles.soft]}>

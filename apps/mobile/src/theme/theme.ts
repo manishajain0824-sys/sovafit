@@ -403,8 +403,9 @@ const RECAP_DARK: RecapColors = {
   text: '#F3E9DE',
   text2: '#A99D91',
   prevBar: '#4A4038',
-  dark: '#292522',
-  darkEdge: 'rgba(184, 115, 79, 0.55)',
+  // One step above the Exercise card (#201E1C) with a stronger copper edge, so the two charcoal cards stand apart.
+  dark: '#302A26',
+  darkEdge: 'rgba(184, 115, 79, 0.7)',
   darkShadow: '0px 1px 2px rgba(0, 0, 0, 0.27), 0px 12px 28px -16px rgba(0, 0, 0, 0.55)',
   onDark: '#F3E9DE',
   onDark2: '#A99D91',
@@ -421,6 +422,9 @@ const RECAP_DARK: RecapColors = {
   firstBg: '#3A2A20',
   firstText: '#D49A73',
 };
+
+/** The summary's Done: button copper in both themes (light label 5.0 : 1; deep copper while pressed, 5.3 : 1). */
+export const copperButton = { fill: '#9A5835', pressed: '#8E5030', label: '#F8F1EA' } as const;
 
 /** The recap's colours for the theme on screen. */
 export function recapColors(scheme: 'light' | 'dark'): RecapColors {

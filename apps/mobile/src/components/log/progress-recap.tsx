@@ -160,19 +160,24 @@ function Badge({ badge, c }: { badge: RecapBadge; c: RecapColors }) {
   );
 }
 
+/** This time (copper) over last time (beige); nothing at all without a last time to compare with. */
 function Bars({ e, c }: { e: RecapExercise; c: RecapColors }) {
+  if (e.previous === null) return <View style={styles.flex} />;
   const max = Math.max(e.current, e.previous ?? 0) || 1;
   const pct = (v: number) => `${Math.max(4, Math.round((v / max) * 100))}%` as const;
   return (
     <View style={[styles.flex, { gap: 5 }]}>
       <View style={[styles.hbar, { width: pct(e.current), backgroundColor: c.copper }]} />
-      {e.previous !== null ? <View style={[styles.hbarPrev, { width: pct(e.previous), backgroundColor: c.prevBar }]} /> : null}
+      <View style={[styles.hbarPrev, { width: pct(e.previous), backgroundColor: c.prevBar }]} />
     </View>
   );
 }
 
-/** Every exercise: this time and last time as two bars, and a short badge. */
-export function ExerciseProgressCard({ exercises, heaviestYet }: { exercises: RecapExercise[]; heaviestYet: ReadonlySet<string> }) {
+/**
+ * Every exercise: this time and last time as two bars, and a short badge. With nothing to compare (a first time)
+ * there is no "vs. Last Time" and no bars, only the best sets and their badges.
+ */
+export function ExerciseProgressCard({ exercises, heaviestYet, compared }: { exercises: RecapExercise[]; heaviestYet: ReadonlySet<string>; compared: boolean }) {
   const { c, space, radius, text, narrow } = useRecap();
   return (
     <View testID="summary-progress" style={[cardStyle(c, false, radius.card), { paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[2] }]}>
@@ -180,15 +185,18 @@ export function ExerciseProgressCard({ exercises, heaviestYet }: { exercises: Re
         <Text style={[styles.cardTitle, { color: c.text }]} accessibilityRole="header">
           Exercise Progress
         </Text>
-        <Text style={[text('caption'), { color: c.text2 }]}>vs. Last Time</Text>
+        {compared ? <Text style={[text('caption'), { color: c.text2 }]}>vs. Last Time</Text> : null}
       </View>
       {exercises.map((e, i) => {
         const pr = heaviestYet.has(e.exerciseId);
         const a11y = [e.name, e.best, e.lastBest ? `last time ${e.lastBest}` : null, e.badge?.text, pr ? 'heaviest yet' : null].filter(Boolean).join(', ');
         const name = (
-          <View style={narrow ? styles.flex : styles.nameCol}>
+          <View style={narrow || !compared ? styles.flex : styles.nameCol}>
             <Text style={[styles.exName, { color: c.text }]}>{e.name}</Text>
             <Text style={[text('caption'), { color: c.text2 }]}>{e.best}</Text>
+            {e.lastBest && e.previous !== null && e.lastBest !== e.best ? (
+              <Text style={[text('caption'), { color: c.text2 }]}>{`last ${e.lastBest}`}</Text>
+            ) : null}
             {pr ? <Text style={[text('caption'), styles.bold, { color: c.firstText }]}>Heaviest yet</Text> : null}
           </View>
         );
@@ -206,12 +214,12 @@ export function ExerciseProgressCard({ exercises, heaviestYet }: { exercises: Re
                   {name}
                   {e.badge ? <Badge badge={e.badge} c={c} /> : null}
                 </View>
-                <Bars e={e} c={c} />
+                {e.previous !== null ? <Bars e={e} c={c} /> : null}
               </>
             ) : (
               <View style={[styles.row, { gap: space[3] }]}>
                 {name}
-                <Bars e={e} c={c} />
+                {compared ? <Bars e={e} c={c} /> : null}
                 <View style={styles.badgeCol}>{e.badge ? <Badge badge={e.badge} c={c} /> : null}</View>
               </View>
             )}
@@ -254,7 +262,7 @@ export function RecapCards({ recap, heaviestYet }: { recap: ProgressRecap; heavi
   return (
     <View style={{ gap: space[4] }}>
       {recap.total ? <TotalLoadCard total={recap.total} /> : null}
-      {recap.exercises.length > 0 ? <ExerciseProgressCard exercises={recap.exercises} heaviestYet={heaviestYet} /> : null}
+      {recap.exercises.length > 0 ? <ExerciseProgressCard exercises={recap.exercises} heaviestYet={heaviestYet} compared={recap.compared} /> : null}
       {recap.overall ? <OverallCard overall={recap.overall} /> : null}
     </View>
   );
