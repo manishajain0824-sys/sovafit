@@ -1,0 +1,23 @@
+# PR batching (dry-run helper)
+
+Releases are expensive, so approved PRs ship together. `batch-plan.sh` tells the coordinator what can go together. **It only reads.** It never merges, admin-merges, posts Review-Records, comments, labels or updates branches.
+
+```bash
+~/sovafit-ops/bin/batch-plan.sh 310 311 312      # live, from GitHub (gh GET calls only)
+bash scripts/batch/batch-plan.sh --input saved.json   # offline, same report
+```
+
+## What it reports
+1. **Ready**: open, base `main`, every required check green (all except `review-record`), a `Review-Record ... verdict=approve` for the *current* head with a passing `review-record` check, no `hold` label. A security-path PR also needs `scope=full|security`.
+2. **File overlap** between the PRs, and migrations that clash (same file or same timestamp).
+3. **Merge order**: non-risky first (by migration timestamp, then fewest files), risky last.
+4. **Batch groups**: one batch for non-risky ready PRs; each risky PR alone. Risky = migrations, auth, billing, security (`.github`, `supabase/functions`, `scope=security`), or owner-waiting (draft, `hold`/`owner-decision` labels).
+5. **Impact**: which merges force other PRs to update-branch and re-run CI (shared files; plus the general "behind main" effect).
+
+## How to use
+- Run it, then build the batch PR from group A, review once, release once.
+- Re-run after any push: a new head makes its record stale and the PR not ready.
+- It decides nothing. Merging stays with the coordinator through the normal flow (owner decision C: no auto-merge). Waiting for CI: `ci-watch-pr.sh <pr>`; one PR's status: `ship.sh <pr>`.
+- Limits: `gh` lists at most 100 files per PR; the helper trusts the `review-record` check for author validity.
+
+Tests: `pnpm test:batch` (part of `pnpm check`).

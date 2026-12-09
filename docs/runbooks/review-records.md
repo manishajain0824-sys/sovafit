@@ -25,9 +25,11 @@ start the comment line exactly as above; anything else in the comment is ignored
    `scope=scoped` review of what changed is enough), with one exception: a **clean update from `main` carries the
    approval forward** (see below);
 2. if the PR touches a risky path (`supabase/migrations/`, `.github/`, `supabase/functions/`,
-   `apps/web/src/app/security`, or any path containing `auth` or `billing`), some record with `scope=full` or
-   `scope=security` and `verdict=approve` names the head or one of its ancestors. A fix round after that can be
-   approved with `scope=scoped` on the new head.
+   `apps/web/src/app/security`, `scripts/`, `.claude/`, `CLAUDE.md`, `SECURITY.md`, any `middleware.ts`, a package lockfile,
+   or any path containing `auth` or `billing`), some record with `scope=full` or
+   `scope=security` and `verdict=approve` names the head or one of its ancestors that is a PR-only commit (not on `main`) and already touched every risky
+   path the head touches. A fix round after that can be approved with `scope=scoped` on the new head. A bot approve
+   never overrides an unresolved human `fix-first`: only a later human approve does.
 
 ### Carry-forward after an update from `main`
 
