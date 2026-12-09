@@ -87,15 +87,15 @@ test('the Next workout card ⋯: the calendar options, Move to… moves it (save
   expect(await scheduledOn(s.lastId)).toBe(addDays(s.today, -1));
 });
 
-test('the Last workout card ⋯ (done): View log, Edit results, Copy, Save to Library (saved), Delete', async ({ page }) => {
+test('the Last workout card ⋯ (done): View log, Edit results, Copy, Save plan or as done to Library (plan saved), Delete', async ({ page }) => {
   test.slow();
   const s = await setUp(page);
   await page.goto(`/clients/${s.clientId}/training`);
   await cards(page).getByRole('button', { name: `Options for ${s.lastName}` }).click();
   const menu = page.getByRole('menu', { name: `Options for ${s.lastName}` });
-  await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   libraryNames.push(s.lastName);
-  await menu.getByRole('menuitem', { name: 'Save to Library' }).click();
+  await menu.getByRole('menuitem', { name: 'Save plan to Library' }).click();
   await expect(page.getByText('Saved to Library')).toBeVisible();
   await expect
     .poll(async () => (await admin.from('workouts').select('id').eq('workspace_id', workspaceId).is('client_id', null).eq('name', s.lastName)).data?.length)

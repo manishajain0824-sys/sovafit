@@ -1,3 +1,4 @@
+import { HEALTH_APP } from './platform-copy';
 import { supabase } from './supabase';
 
 export type ClaimedWorkspace = { workspaceId: string; workspaceName: string };
@@ -48,11 +49,14 @@ export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
   return row ? { workspaceId: row.workspace_id, workspaceName: row.workspaces?.name ?? '' } : null;
 }
 
-/** "Join Luca Fitness?" screen copy: who will see what, so joining is an informed choice. */
-export function joinQuestion(workspaceName: string): { title: string; body: string; button: string } {
+/**
+ * "Join Luca Fitness?" screen copy: who will see what, so joining is an informed choice. The health app is the phone's
+ * own ("Apple Health" on iPhone, "Health Connect" on Android).
+ */
+export function joinQuestion(workspaceName: string, healthApp: string = HEALTH_APP): { title: string; body: string; button: string } {
   return {
     title: `Join ${workspaceName}?`,
-    body: `${workspaceName} invited this email to train with them on Sovafit. If you join, they will see your workouts, meals, body scans, Apple Health numbers and form answers.`,
+    body: `${workspaceName} invited this email to train with them on Sovafit. If you join, they will see your workouts, meals, body scans, ${healthApp} numbers and form answers.`,
     button: `Join ${workspaceName}`,
   };
 }

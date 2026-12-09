@@ -1,5 +1,5 @@
 begin;
-select plan(85);
+select plan(86);
 
 -- Admin "Add coach" and "Delete coach" (migration 20261110004000_admin_coach.sql). The admin-coach Edge Function
 -- checks owner + aal2 with admin_require_owner (the caller's JWT), then calls the service-role functions with the
@@ -25,9 +25,9 @@ select is(
     'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
-    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_targets',
+    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_goal_changes', 'nutrition_targets',
     'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
-    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
+    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
@@ -242,6 +242,7 @@ insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'AC Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.custom_metrics (workspace_id, name, min, max) values (:'ws', 'Waist', 15, 80);
 insert into public.metric_layouts (workspace_id, tile_order) values (:'ws', array['weight_kg']);
+insert into public.workout_section_types (workspace_id, names) values (:'ws', array['Mobility']);
 insert into public.corrective_exercises (workspace_id, exercise_id, direction, created_by) values (:'ws', :'coach_ex', 'under', :'coach')
   returning id as corrective \gset
 insert into public.corrective_exercise_muscles (corrective_id, workspace_id, muscle_id, side) values (:'corrective', :'ws', 'glute_medius', 'L');
@@ -474,6 +475,7 @@ select is((select count(*)::int from public.exercise_favorites where exercise_id
   'favourites of the deleted custom exercise are gone');
 select is((select count(*)::int from public.form_pins where workspace_id = :'ws'), 0, 'the coach''s pinned forms are gone');
 select is((select count(*)::int from public.metric_layouts where workspace_id = :'ws'), 0, 'the Metrics layouts are gone');
+select is((select count(*)::int from public.workout_section_types where workspace_id = :'ws'), 0, 'the section types are gone');
 select is((select count(*)::int from public.client_invites where id in (:'inv', :'inv_pending')), 0,
   'the workspace''s invites are gone');
 

@@ -41,7 +41,7 @@ for (const size of [
     await expect(page.getByRole('heading', { level: 1, name: 'Calculators' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Library sections' }).getByRole('link', { name: 'Calculators' })).toHaveAttribute('aria-current', 'page');
     const rows = page.getByRole('list', { name: 'Calculators' }).getByRole('link');
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3);
     await noSidewaysScroll(page);
     await rows.filter({ hasText: 'Body fat' }).click();
     await expect(page).toHaveURL(/\/calculators\/body-fat$/);

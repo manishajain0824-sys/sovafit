@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
 import { onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
@@ -109,6 +109,10 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
             <View style={[styles.base, { backgroundColor: face.base, borderRadius: radius.pill }]} />
           ) : null}
           <View
+            // Android: the face is always its own native view, so the pressed style (sink or fade) never flattens or
+            // unflattens it and so never moves the label between native parents mid-press. Such a move on a screen
+            // being popped (Done on the workout summary) is what threw "View already has a parent" (8 Dec 2026).
+            collapsable={Platform.OS === 'android' ? false : undefined}
             style={[
               styles.face,
               {

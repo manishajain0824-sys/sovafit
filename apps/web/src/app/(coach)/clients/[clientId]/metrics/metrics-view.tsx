@@ -239,7 +239,7 @@ function MetricCard({
       <>
         {label}
         <span className={styles.notYet}>
-          {isAppleHealthOnlyKey(key) ? 'Nothing from Apple Health yet' : 'Not logged yet'}
+          {isAppleHealthOnlyKey(key) ? 'Nothing from Apple Health or Health Connect yet' : 'Not logged yet'}
           {readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
         </span>
       </>

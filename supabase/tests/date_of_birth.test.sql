@@ -21,10 +21,10 @@ select ok(has_column_privilege('authenticated', 'public.profiles', 'date_of_birt
   'authenticated may update date_of_birth (own row, profiles_update_own)');
 select is(
   (select array_agg(column_name::text order by column_name) from information_schema.columns c
-   where c.table_schema = 'public' and c.table_name = 'profiles' and c.column_name <> 'date_of_birth'
+   where c.table_schema = 'public' and c.table_name = 'profiles' and c.column_name not in ('date_of_birth', 'sex')
      and not has_column_privilege('authenticated', 'public.profiles', c.column_name, 'select')),
   null,
-  'every other profiles column stays readable (a new column needs its own grant select)');
+  'every other profiles column stays readable (a new column needs its own grant select; sex is private too)');
 select ok(not has_function_privilege('anon', 'public.birth_dates(uuid[])', 'execute'), 'anon cannot call birth_dates');
 
 -- The person writes and reads their own --------------------------------------------------------------------------
