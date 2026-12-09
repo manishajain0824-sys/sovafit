@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import { quarantinePattern } from './e2e/quarantine';
 
 const isCI = Boolean(process.env.CI);
@@ -21,7 +21,9 @@ export default defineConfig({
   ...(process.env.E2E_QUARANTINE === 'only' && { grep: quarantinePattern }),
   retries: isCI ? 1 : 0,
   // CI writes a blob report per shard; the e2e-report job merges them into one HTML report.
-  reporter: isCI ? [['list'], ['blob']] : 'list',
+  reporter: isCI
+    ? ([['list'], ['blob'], ...(process.env.E2E_QUARANTINE === 'only' ? [['json']] : [])] as ReporterDescription[])
+    : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).

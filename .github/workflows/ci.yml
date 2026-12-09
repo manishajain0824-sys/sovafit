@@ -82,6 +82,10 @@ jobs:
               - '!docs/**'
               - '!**/*.md'
               - '!apps/mobile/**'
+              # Claude Code configuration (agents, hooks, settings) is read by no app, test or deploy. `check` still
+              # runs, and validates it (scripts/validate-claude-config.sh).
+              - '!.claude/**'
+              - '!.worktreeinclude'
       # On main: skip the heavy jobs only when the push changed nothing but docs. Any doubt (a new branch, a filter
       # error) runs everything, because Deploy staging trusts this workflow.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +105,8 @@ jobs:
               - '**'
               - '!docs/**'
               - '!**/*.md'
+              - '!.claude/**'
+              - '!.worktreeinclude'
 
   check:
     runs-on: ubuntu-latest
@@ -128,6 +134,8 @@ jobs:
       # would apply in the wrong order. Seconds to run, so it goes first.
       - name: Migration versions are unique and newer than main
         run: bash scripts/check-migrations.sh
+      - name: Claude Code configuration is valid and keeps its safeguards
+        run: bash scripts/validate-claude-config.sh
       - run: pnpm install --frozen-lockfile
       # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
       # config counts as changing everything. Pushes to main check everything.
