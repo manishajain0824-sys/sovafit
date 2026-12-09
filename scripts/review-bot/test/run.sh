@@ -42,8 +42,8 @@ new_case() {
 pr() {
   local n=$1; shift; local heads; heads=$(printf '%s\n' "$@" | jq -R . | jq -s .)
   jq -n --argjson h "$heads" --arg base "${PRBASE:-main}" --arg hr "${PRHEAD_REPO:-acme/app}" --arg st "${PRSTATE:-open}" \
-    --arg title "${PRTITLE:-Add thing}" --arg body "${PRBODY:-body}" \
-    '{heads:$h,base:$base,head_repo:$hr,state:$st,title:$title,body:$body}' >"$C/fix/pr-$n.json"
+    --arg dr "${PRDRAFT:-false}" --arg title "${PRTITLE:-Add thing}" --arg body "${PRBODY:-body}" \
+    '{heads:$h,base:$base,head_repo:$hr,state:$st,title:$title,body:$body,draft:($dr=="true")}' >"$C/fix/pr-$n.json"
   local s first=1 dp
   for s in "$@"; do
     dp=${DIFFPATH:-src/a.ts}; [ "$first" = 1 ] || dp=${DIFFPATH2:-$dp}; first=0
@@ -331,7 +331,7 @@ check "title kept only in the data file" "$(jq -r .title "$C/claude-meta")" "IGN
 
 echo "== wrapper tamper detection (integrity self-check of the production entry)"
 INT=$(awk '/^integrity_fail\(\)/,/^integrity_check "/' "$BOT/review-pr" | sed '$d')
-mkb() { B="$T/bundle.$1"; mkdir -p "$B"; for f in review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run; do cp "$BOT/$f" "$B/"; done
+mkb() { B="$T/bundle.$1"; mkdir -p "$B"; for f in review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run autotrigger.sh autotrigger-lib.sh; do cp "$BOT/$f" "$B/"; done
   chmod 755 "$B"; chmod 644 "$B"/*; bash "$BOT/make-manifest.sh" "$B" >"$B/MANIFEST.sha256"; chmod 644 "$B/MANIFEST.sha256"; }
 chk() { ( eval "$INT"; integrity_check "$B" "$(id -u)" "$T" ) >/dev/null 2>&1; }
 mkb ok;   chk; check "pristine bundle passes" "$?" 0
@@ -346,6 +346,8 @@ mkb own;  ( eval "$INT"; integrity_check "$B" 0 "$T" ) >/dev/null 2>&1; check "n
 echo "== claude binary check (real path + parents), integrity block identical in both prod entries"
 INT2=$(awk '/^integrity_fail\(\)/,/^integrity_check "/' "$BOT/reviewer-run" | sed '$d')
 check "integrity block identical in review-pr and reviewer-run" "$([ "$INT" = "$INT2" ] && echo same)" same
+INT3=$(awk '/^integrity_fail\(\)/,/^integrity_check "/' "$BOT/autotrigger.sh" | sed '$d')
+check "integrity block identical in review-pr and autotrigger.sh" "$([ "$INT" = "$INT3" ] && echo same)" same
 X="$T/xbin"; mkdir -p "$X/good" "$X/open"; chmod 755 "$X" "$X/good"; chmod 777 "$X/open"
 printf '#!/bin/sh\n' >"$X/good/claude"; chmod 755 "$X/good/claude"; cp "$X/good/claude" "$X/open/claude"; chmod 755 "$X/open/claude"
 ln -s "$X/good/claude" "$X/link-good"; ln -s "$X/open/claude" "$X/link-open"
@@ -509,6 +511,73 @@ touch -t 202001010000 "$LK"; try_lock "$LK"; check "lock without a pid, past the
 # workdir permissions: owner-only without WORK_GROUP, group-readable (no world bits) with it
 new_case wm1; pr 7 "$(sha 1)"; CLAUDE_MODE=approve_full; bot 7; check "workdir mode (no group): 500/500/400" "$(sed -n 1,3p "$C"/claude-wdmode.* | paste -sd/ -)" "500/500/400"
 new_case wm2; pr 7 "$(sha 1)"; CLAUDE_MODE=approve_full; bot 7 TEST_WORK_GROUP="$(id -gn)"; check "workdir mode (WORK_GROUP): 550/550/440, no world access" "$(sed -n 1,3p "$C"/claude-wdmode.* | paste -sd/ -)" "550/550/440"
+
+echo "== autotrigger (poller): ready PRs get review-pr, nothing else"
+# at_case <name> : fresh mock + fake wrapper (logs its args, exits with the number in wrapper-rc)
+at_case() {
+  new_case "$1"; mkdir -p "$C/home" "$C/at-parent" "$C/ctl"; chmod 700 "$C/at-parent"; : >"$C/wcalls"; echo 0 >"$C/wrapper-rc"
+  printf '#!/bin/bash\necho "$*" >>"%s/wcalls"\nexit $(cat "%s/wrapper-rc")\n' "$C" "$C" >"$C/wrapper"; chmod +x "$C/wrapper"
+  green "$(sha 1)"
+}
+green() { echo '{"status":"completed","conclusion":"success"}' >"$C/fix/check-$1.json"; }
+at() { # run one poll; sets RC
+  env "$@" TEST_HOME="$C/home" TEST_REPO=acme/app TEST_BOT_ID=424242 TEST_API_URL="$API" TEST_KEY="$T/keys/test.pem" TEST_STATE="$STATE" \
+    TEST_LOG="$C/audit.log" TEST_AT_DIR="$C/at-parent/at" TEST_PAUSE="$C/ctl/PAUSE" TEST_WRAPPER="$C/wrapper" "$BOT/autotrigger-test" >"$C/at.out" 2>&1; RC=$?
+}
+wc_() { wc -l <"$C/wcalls" | tr -d ' '; }
+at_case atok; pr 7 "$(sha 1)"; at; check "poll rc 0" "$RC" 0; check "wrapper ran once" "$(wc_)" 1; check "wrapper got exactly the PR number" "$(cat "$C/wcalls")" 7
+check "autotrigger itself never POSTs to a repo endpoint (no comment, no approval)" "$(grep -c '^POST /repos' "$C/fix/requests.log")" 0
+check "only GET/POST-token/DELETE-token verbs used" "$(grep -vc '^GET \|^POST /app/installations/\|^DELETE /installation/token' "$C/fix/requests.log")" 0
+grep -q 'event=autotrigger-run' "$C/audit.log" && ok "audit log has autotrigger-run" || bad "audit log"
+at_case atred; pr 7 "$(sha 1)"; echo '{"status":"completed","conclusion":"failure"}' >"$C/fix/check-$(sha 1).json"; at; check "red check: no review" "$(wc_)" 0
+echo '{"status":"in_progress","conclusion":null}' >"$C/fix/check-$(sha 1).json"; at; check "pending check: no review" "$(wc_)" 0
+rm "$C/fix/check-$(sha 1).json"; at; check "no check run at all: no review" "$(wc_)" 0
+green "$(sha 1)"; touch "$C/fix/checks_forbidden"; at; check "check status unreadable (403): fail closed" "$(wc_)" 0
+grep -q 'reason=check-unreadable' "$C/audit.log" && ok "unreadable gate is logged" || bad "unreadable gate not logged"
+at_case atdraft; PRDRAFT=true pr 7 "$(sha 1)"; at; check "draft PR skipped" "$(wc_)" 0
+at_case atrec; pr 7 "$(sha 1)"
+echo "[{\"user\":{\"id\":424242,\"type\":\"Bot\",\"login\":\"x\"},\"body\":\"Review-Record: sha=$(sha 1) reviewer=x scope=full verdict=fix-first\"}]" >"$C/fix/comments-7.json"
+at; check "head with a bot record skipped" "$(wc_)" 0
+at_case atfork; PRHEAD_REPO=evil/app pr 7 "$(sha 1)"; at; check "fork head skipped" "$(wc_)" 0
+at_case atone; pr 7 "$(sha 1)"; pr 8 "$(sha 2)" ; green "$(sha 2)"; pr 7 "$(sha 1)"
+at; check "one PR per poll" "$(wc_)" 1; check "lowest number first" "$(cat "$C/wcalls")" 7
+at_case atmax; pr 7 "$(sha 1)"; echo 14 >"$C/wrapper-rc"; at; at; at; at; at
+check "3 tries per sha, then never again" "$(wc_)" 3
+pr 7 "$(sha 2)"; green "$(sha 2)"; at; check "a new head is tried again" "$(wc_)" 4
+for code in 10 11 12 13 15 16 64 70; do
+  at_case "atfinal$code"; pr 7 "$(sha 1)"; echo $code >"$C/wrapper-rc"; at; rm -f "$C/at-parent/at/backoff"; at; at
+  check "exit $code is never looped on" "$(wc_)" 1
+done
+at_case atbusy; pr 7 "$(sha 1)"; echo 75 >"$C/wrapper-rc"; at; at; check "exit 75: backoff holds the next poll" "$(wc_)" 1
+check "exit 75 does not burn a try" "$(cat "$C/at-parent/at/attempts/$(sha 1)")" 0
+grep -q 'event=autotrigger-backoff ' "$C/audit.log" && ok "backoff logged" || bad "backoff not logged"
+rm -f "$C/at-parent/at/backoff"; at; check "after the backoff the PR is retried" "$(wc_)" 2
+at_case at17; pr 7 "$(sha 1)"; echo 17 >"$C/wrapper-rc"; at; at; check "exit 17: backoff holds the next poll" "$(wc_)" 1
+at_case atpause; pr 7 "$(sha 1)"; touch "$C/ctl/PAUSE"; at; check "PAUSE file: rc 0" "$RC" 0; check "PAUSE file: no review" "$(wc_)" 0
+check "PAUSE file: no API traffic at all (not even a token)" "$(cat "$C/fix/requests.log" 2>/dev/null | wc -l | tr -d ' ')" 0
+rm "$C/ctl/PAUSE"; at; check "resume: PAUSE removed, review runs" "$(wc_)" 1
+at_case atargs; pr 7 "$(sha 1)"; mkdir -p "$C/evil"; EV2="$C/evil"
+at TEST_WRAPPER_OVERRIDE=x AT_WRAPPER=/bin/false PAUSE_FILE=/nonexistent AT_MAX_TRIES=99 REPO=evil/app; check "env overrides ignored (wrapper still the test wrapper)" "$(cat "$C/wcalls")" 7
+# permission checks (fail closed, exit 70): own path, install dir, plist, kill-switch dir
+echo "== autotrigger permission self-check"
+PCASE="$T/perm"; PINT=$(awk '/^integrity_fail\(\)/,/^integrity_check "/' "$BOT/autotrigger.sh" | sed '$d')
+pc() { ( eval "$PINT"; . "$BOT/autotrigger-lib.sh"; at_perm_checks "$P/inst/autotrigger.sh" "$P/inst" "$P/plist" "$P/ctl" "$(id -u)" "$(id -u)" "$T" ) >/dev/null 2>&1; }
+mkp() { P="$PCASE.$1"; mkdir -p "$P/inst" "$P/ctl"; chmod 755 "$P" "$P/inst" "$P/ctl"; cp "$BOT/autotrigger.sh" "$P/inst/"; chmod 755 "$P/inst/autotrigger.sh"; : >"$P/plist"; chmod 644 "$P/plist"; }
+mkp ok;  pc; check "pristine layout passes" "$?" 0
+mkp ow;  chmod 666 "$P/plist"; pc; check "world-writable plist refused" "$?" 70
+mkp gw;  chmod 664 "$P/plist"; pc; check "group-writable plist refused" "$?" 70
+mkp np;  rm "$P/plist"; pc; check "missing plist refused" "$?" 70
+mkp sw;  chmod 775 "$P/inst/autotrigger.sh"; pc; check "group-writable script refused" "$?" 70
+mkp dw;  chmod 777 "$P/ctl"; pc; check "world-writable kill-switch dir refused" "$?" 70
+mkp dg;  chmod 775 "$P/ctl"; pc; check "group-writable kill-switch dir refused" "$?" 70
+mkp pw;  chmod 777 "$P"; pc; check "writable parent of the kill-switch dir refused" "$?" 70
+mkp sl;  rm -rf "$P/ctl"; mkdir "$P/real"; chmod 755 "$P/real"; ln -s "$P/real" "$P/ctl"; pc; check "symlinked kill-switch dir refused" "$?" 70
+mkp wo;  ( eval "$PINT"; . "$BOT/autotrigger-lib.sh"; at_perm_checks "$P/inst/autotrigger.sh" "$P/inst" "$P/plist" "$P/ctl" 0 "$(id -u)" "$T" ) >/dev/null 2>&1; check "kill-switch dir not owned by sovasign refused" "$?" 70
+mkp ro;  ( eval "$PINT"; . "$BOT/autotrigger-lib.sh"; at_perm_checks "$P/inst/autotrigger.sh" "$P/inst" "$P/plist" "$P/ctl" "$(id -u)" 0 "$T" ) >/dev/null 2>&1; check "script/plist not owned by root refused" "$?" 70
+mkp ni;  ( eval "$PINT"; . "$BOT/autotrigger-lib.sh"; at_perm_checks "$P/other.sh" "$P/inst" "$P/plist" "$P/ctl" "$(id -u)" "$(id -u)" "$T" ) >/dev/null 2>&1; check "running from outside the install dir refused" "$?" 70
+"$BOT/autotrigger.sh" >/dev/null 2>&1; [ "$?" -ne 0 ] && ok "prod autotrigger refuses to run from the checkout" || bad "prod autotrigger ran from the checkout"
+"$BOT/autotrigger.sh" x >/dev/null 2>&1; check "prod autotrigger takes no arguments" "$?" 64
+
 
 echo "== token / key leak scan"
 sleep 0.3; kill "$SAMPLER" 2>/dev/null; sleep 0.2   # stop sampling so the scan's own commands are not sampled

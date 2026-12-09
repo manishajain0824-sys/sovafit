@@ -1,0 +1,17 @@
+#!/bin/bash -p
+# TEST entry for the autotrigger: configuration from TEST_* variables (mock API, throwaway key, fake wrapper). NEVER installed.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
+# shellcheck source=autotrigger-lib.sh
+. "$HERE/autotrigger-lib.sh"
+scrub_env
+REDIR_PROTO==http; HOME=${TEST_HOME:?}; export HOME
+REPO=${TEST_REPO:?}; APP_ID=1; INSTALL_ID=2; BOT_ID=${TEST_BOT_ID:?}
+API_URL=${TEST_API_URL:?}; KEY_FILE=${TEST_KEY:?}; STATE_DIR=${TEST_STATE:?}; LOG_FILE=${TEST_LOG:?}
+AT_DIR=${TEST_AT_DIR:?}; PAUSE_FILE=${TEST_PAUSE:?}; AT_WRAPPER=${TEST_WRAPPER:?}
+AT_JITTER_MAX=${TEST_JITTER:-0}; AT_BACKOFF_BASE=${TEST_BACKOFF:-300}; AT_MAX_TRIES=3
+mkdir -p "$(dirname "$LOG_FILE")"
+autotrigger_main
