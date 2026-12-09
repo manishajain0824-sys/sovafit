@@ -336,7 +336,7 @@ EOF
 ```
 
 ### 12. Stage 1 (after the smoke test passed)
-The gate PR "bot OR writers" (security review, merged normally); then the bot runs live on 3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
+The gate PR "bot OR writers" (security review, merged normally; done in PR "Stage 1 gate": `review-record.yml` also counts a record whose comment author has user id 367076882 AND type Bot, mapped to `@bot`; bot-only is the Stage 2 flip); then the bot runs live on 3-5 PRs next to the owner's records and the verdicts are compared. The owner's records still count: no lockout.
 ### 13. Stage 2 (bot-only gate)
 Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
 ### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
