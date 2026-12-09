@@ -119,6 +119,8 @@
 .columns > .column { flex: 0 0 258px; scroll-snap-align: start; }
 /* A program week: the seven days share the width on a wide screen. */
 .weekColumns > .column { flex: 1 1 0; min-width: 140px; }
+/* The day being edited takes more of the width, so its sets × reps, load and ✓ fit on one row. */
+.weekColumns > .column:has(.editRow) { flex-grow: 1.8; }
 
 .column {
   display: flex;
@@ -180,6 +182,7 @@
 /* The name wraps as text, so the repeat dot stays right after its last word. */
 .rowName { display: block; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
 .rowName .repeatDot { margin-left: var(--ct-space-1); vertical-align: 1px; }
+.noWrap { white-space: nowrap; }
 .rowPrescription { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .rowPrescription strong { color: var(--ct-text); }
 /* In more than one column: a copper tint and a dot (and words for screen readers), never the colour alone. */
@@ -196,7 +199,8 @@
   scroll-margin-bottom: calc(var(--coach-menu-room, 0px) + var(--ct-space-12) * 2);
   scroll-margin-top: var(--ct-space-4);
 }
-.editorHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-1); }
+.editorHead { display: flex; align-items: center; gap: var(--ct-space-1); }
+.editorHead .rowName { flex: 1 1 auto; min-width: 0; }
 .textButton {
   flex: none;
   min-height: var(--ct-tap-min);
@@ -227,12 +231,12 @@
   font-weight: var(--ct-weight-button);
   text-align: center;
 }
-.fieldSets { width: 2.75rem; }
-.fieldReps { width: 3.25rem; }
-.fieldLoad { width: 3.75rem; }
+.fieldSets { width: 2.5rem; }
+.fieldReps { width: 3rem; }
+.fieldLoad { width: 3.25rem; }
 .field:focus { border-color: var(--ct-text); }
 .field[aria-invalid='true'] { border-color: var(--ct-error); }
-.editorButtons { display: flex; gap: var(--ct-space-1); margin-left: auto; }
+.okButton { margin-left: auto; }
 .iconButton {
   width: var(--ct-tap-min);
   height: var(--ct-tap-min);
@@ -253,6 +257,7 @@
 .restColumn { background: transparent; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-divider); }
 .restColumn { overflow: visible; }
 .restBody { padding: 0 var(--ct-space-3) var(--ct-space-3); }
+.addDay { width: 100%; padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); font-size: var(--ct-size-caption); white-space: nowrap; }
 .restBody .add { max-width: none; }
 
 /* ---------- Unsaved changes: a bar that stays in view at the bottom ---------- */
@@ -306,8 +311,6 @@
   .rowButton { padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); }
   .editor { padding-left: var(--ct-space-2); padding-right: var(--ct-space-1); }
   .sectionLabel { padding-left: var(--ct-space-2); }
-  .editorHead { flex-wrap: wrap; }
-  .fieldSets { width: 2.5rem; }
-  .fieldReps { width: 3rem; }
-  .fieldLoad { width: 3.25rem; }
+  /* The column being edited widens, so sets × reps, load and ✓ stay on one row and Swap is in reach. */
+  .columns > .column:has(.editRow) { flex-basis: calc(100% - var(--ct-space-12)); }
 }

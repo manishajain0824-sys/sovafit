@@ -639,6 +639,8 @@
     background: transparent;
   }
   .dayRow .chips { gap: 2px; }
+  /* One line per workout so the row stays compact; the full name is the chip's title and accessible name. */
+  .dayRow .chipName { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
   .dayRow .chipHandle, .dayRow .chipMenuButton { min-height: calc(var(--ct-space-10) - 4px); }
   .dayRow .addButton { min-height: calc(var(--ct-space-10) - 4px); }
   .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }

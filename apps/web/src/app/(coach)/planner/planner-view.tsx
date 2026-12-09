@@ -463,7 +463,7 @@ function RestColumn({ day, adding, library, onStart, onCancel, onAdd }: { day: n
         {adding ? (
           <AddWorkout library={library} label={`Add a workout to Day ${day}`} autoFocus onAdd={onAdd} onCancel={onCancel} />
         ) : (
-          <Button variant="secondary" size="compact" aria-label={`Add a workout to Day ${day}`} onClick={onStart} data-ph-capture-attribute-label="planner_add_to_day">
+          <Button variant="secondary" size="compact" className={styles.addDay} aria-label={`Add a workout to Day ${day}`} onClick={onStart} data-ph-capture-attribute-label="planner_add_to_day">
             + Add workout
           </Button>
         )}
@@ -553,10 +553,7 @@ function WorkoutColumn({
                     onClick={() => onEdit(r)}
                     aria-label={`${r.name}, ${r.prescription}${showLoad && r.load ? `, ${r.load}` : ''}${repeated ? ', also in another column' : ''}. Edit`}
                   >
-                    <span className={styles.rowName}>
-                      {r.name}
-                      {repeated ? <span className={styles.repeatDot} aria-hidden="true" /> : null}
-                    </span>
+                    <RowName name={r.name} repeated={repeated} />
                     <span className={styles.rowPrescription}>
                       <strong>{r.prescription}</strong>
                       {showLoad && r.load ? ` · ${r.load}` : ''}
@@ -572,7 +569,22 @@ function WorkoutColumn({
   );
 }
 
-/** The in-place edit of one exercise (mockup): one compact row, sets × reps and load ✓, with Swap and ×. */
+/** An exercise's name; a repeat's dot is glued to the last word, so it never wraps onto a line of its own. */
+function RowName({ name, repeated }: { name: string; repeated: boolean }) {
+  if (!repeated) return <span className={styles.rowName}>{name}</span>;
+  const cut = name.lastIndexOf(' ');
+  return (
+    <span className={styles.rowName}>
+      {cut > 0 ? `${name.slice(0, cut)} ` : ''}
+      <span className={styles.noWrap}>
+        {cut > 0 ? name.slice(cut + 1) : name}
+        <span className={styles.repeatDot} aria-hidden="true" />
+      </span>
+    </span>
+  );
+}
+
+/** The in-place edit of one exercise (mockup): the name with Swap and ×, then one row of sets × reps, load and ✓. */
 function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: PlannerRow; doc: WorkoutDoc; units: UnitsLike; onApply: (next: WorkoutDoc) => void; onCancel: () => void; onSwap: () => void }) {
   const exercise = doc.blocks.find((b) => b.id === row.blockId)?.exercises.find((e) => e.id === row.key);
   const start = exercise ? setsAndRepsOf(exercise, units) : { sets: 1, reps: '', load: '', hasLoad: false };
@@ -620,6 +632,9 @@ function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: Planne
         <button type="button" className={styles.textButton} onClick={onSwap} data-ph-capture-attribute-label="planner_swap">
           Swap exercise
         </button>
+        <button type="button" className={styles.iconButton} aria-label="Cancel" onClick={onCancel}>
+          <span aria-hidden="true">×</span>
+        </button>
       </div>
       <div className={styles.fields}>
         {row.repsEditable ? (
@@ -637,24 +652,19 @@ function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: Planne
             </label>
             {start.hasLoad ? (
               <label className={styles.fieldBox}>
-                <span className={styles.fieldLabel}>Load ({unit})</span>
-                <input className={cx(styles.field, styles.fieldLoad)} inputMode="decimal" value={load} placeholder="—" onChange={(e) => setLoad(e.target.value)} aria-invalid={invalid('Load')} aria-describedby={described} />
+                <span className={styles.fieldLabel}>{unit}</span>
+                <input className={cx(styles.field, styles.fieldLoad)} aria-label={`Load (${unit})`} inputMode="decimal" value={load} placeholder="—" onChange={(e) => setLoad(e.target.value)} aria-invalid={invalid('Load')} aria-describedby={described} />
               </label>
             ) : null}
           </>
         ) : (
           <span className={styles.rowPrescription}>{row.prescription}</span>
         )}
-        <div className={styles.editorButtons}>
-          {row.repsEditable ? (
-            <button type="button" className={cx(styles.iconButton, styles.okButton)} aria-label="Done" onClick={done}>
-              <span aria-hidden="true">✓</span>
-            </button>
-          ) : null}
-          <button type="button" className={styles.iconButton} aria-label="Cancel" onClick={onCancel}>
-            <span aria-hidden="true">×</span>
+        {row.repsEditable ? (
+          <button type="button" className={cx(styles.iconButton, styles.okButton)} aria-label="Done" onClick={done}>
+            <span aria-hidden="true">✓</span>
           </button>
-        </div>
+        ) : null}
       </div>
       {tried && error ? (
         <p id={errorId} className={styles.error}>
