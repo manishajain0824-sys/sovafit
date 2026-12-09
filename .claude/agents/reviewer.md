@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only code reviewer for a CalTracker branch or PR. Use before a PR is merged, or after an implementer finishes, to find correctness, data-safety and cross-PR problems. Give it the branch or PR number. It cannot edit files or push.
+description: Read-only code reviewer for a CalTracker branch or PR. Use before a PR is merged, or after a builder finishes, to find correctness, data-safety and cross-PR problems. Give it the branch or PR number. It cannot edit files or push.
 tools: Read, Grep, Glob, Bash
 model: opus
 color: purple
