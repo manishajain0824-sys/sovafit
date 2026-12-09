@@ -30,7 +30,7 @@ for (const [device, size] of [
     await expect(choices.nth(0)).toHaveAccessibleName('Workouts Single sessions');
     await expect(choices.nth(1)).toHaveAccessibleName(/^Exercise library/);
     await expect(choices.nth(2)).toHaveAccessibleName(/^Programs/);
-    await expect(choices.nth(3)).toHaveAccessibleName('Calculators Body fat, VO2 max');
+    await expect(choices.nth(3)).toHaveAccessibleName('Calculators Macros, body fat, VO2 max');
     // Each choice shows a line icon, not a letter badge.
     for (const choice of await choices.all()) await expect(choice.locator('svg').first()).toBeVisible();
     await expect(choices.nth(0)).toBeFocused();

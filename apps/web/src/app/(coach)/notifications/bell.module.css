@@ -162,3 +162,8 @@
 @media (prefers-reduced-motion: reduce) {
   .skeletonAvatar, .skeletonLines > span { animation: none; }
 }
+
+/* A client's nutrition goal change (N1): old -> new, their note, Keep / Restore, under the line's link. */
+.goal { display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-3) var(--ct-space-3) calc(var(--ct-space-3) + 46px); font-size: var(--ct-size-caption); }
+.goalNote { margin-top: var(--ct-space-1); padding-top: var(--ct-space-1); border-top: 1px solid var(--ct-divider); font-style: italic; color: var(--ct-text2); }
+.goalActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); margin-top: var(--ct-space-2); }

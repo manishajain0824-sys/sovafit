@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { KcalCard as KcalCardData } from '@caltracker/shared';
+import { groupNumber, type KcalCard as KcalCardData } from '@caltracker/shared';
+import type { GoalSource } from '@/lib/food-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -16,9 +17,11 @@ const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
  * set the targets. Light-theme refresh: the tab's charcoal feature card (dark refresh: the elevated charcoal with a copper hairline), the total in the bold sans (onFeature, onFeature2
  * and trackOnFeature are today's ink, secondary and sand when the refresh is off).
  */
-export function KcalCard({ card, coachName }: { card: KcalCardData; coachName: string | null }) {
+export function KcalCard({ card, coachName, source = null }: { card: KcalCardData; coachName: string | null; source?: GoalSource | null }) {
   const { restyled, lift } = useTheme();
-  const footer = card.hasTargets ? (coachName ? `Targets set by ${coachName}` : 'Targets set by your coach') : "Your coach hasn't set targets yet";
+  // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
+  const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
+  const footer = card.hasTargets ? (byYou ?? (coachName ? `Targets set by ${coachName}` : 'Targets set by your coach')) : "Your coach hasn't set targets yet";
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')]]} testID="food-kcal-card">
       <View accessible accessibilityLabel={`${card.headline} ${card.caption}`} style={styles.head}>

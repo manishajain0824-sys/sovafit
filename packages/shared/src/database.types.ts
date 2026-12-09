@@ -1939,6 +1939,7 @@ export type Database = {
           body_metric_id: string | null
           client_id: string
           created_at: string
+          goal_change_id: string | null
           id: string
           kind: string
           log_id: string | null
@@ -1953,6 +1954,7 @@ export type Database = {
           body_metric_id?: string | null
           client_id: string
           created_at?: string
+          goal_change_id?: string | null
           id?: string
           kind: string
           log_id?: string | null
@@ -1967,6 +1969,7 @@ export type Database = {
           body_metric_id?: string | null
           client_id?: string
           created_at?: string
+          goal_change_id?: string | null
           id?: string
           kind?: string
           log_id?: string | null
@@ -1983,6 +1986,13 @@ export type Database = {
             columns: ["body_metric_id"]
             isOneToOne: false
             referencedRelation: "body_metrics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_goal_change_id_fkey"
+            columns: ["goal_change_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_goal_changes"
             referencedColumns: ["id"]
           },
           {
@@ -3760,12 +3770,211 @@ export type Database = {
         }
         Relationships: []
       }
+      nutrition_calculations: {
+        Row: {
+          activity: string
+          activity_factor: number
+          age: number | null
+          bmr: number
+          body_fat_pct: number | null
+          calories: number
+          carbs_g: number
+          client_id: string
+          created_at: string
+          created_by: string | null
+          direction: string
+          fat_g: number
+          final_calories: number
+          final_carbs_g: number
+          final_fat_g: number
+          final_protein_g: number
+          height_cm: number | null
+          id: string
+          lean_mass_kg: number | null
+          measurement_id: string | null
+          method: string
+          minimum_calories: number
+          preset: string
+          protein_g: number
+          rate_lb_week: number
+          sent: boolean
+          sex: string
+          tdee: number
+          weight_kg: number
+          workspace_id: string
+        }
+        Insert: {
+          activity: string
+          activity_factor: number
+          age?: number | null
+          bmr: number
+          body_fat_pct?: number | null
+          calories: number
+          carbs_g: number
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          direction: string
+          fat_g: number
+          final_calories: number
+          final_carbs_g: number
+          final_fat_g: number
+          final_protein_g: number
+          height_cm?: number | null
+          id?: string
+          lean_mass_kg?: number | null
+          measurement_id?: string | null
+          method: string
+          minimum_calories: number
+          preset: string
+          protein_g: number
+          rate_lb_week: number
+          sent?: boolean
+          sex: string
+          tdee: number
+          weight_kg: number
+          workspace_id: string
+        }
+        Update: {
+          activity?: string
+          activity_factor?: number
+          age?: number | null
+          bmr?: number
+          body_fat_pct?: number | null
+          calories?: number
+          carbs_g?: number
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          direction?: string
+          fat_g?: number
+          final_calories?: number
+          final_carbs_g?: number
+          final_fat_g?: number
+          final_protein_g?: number
+          height_cm?: number | null
+          id?: string
+          lean_mass_kg?: number | null
+          measurement_id?: string | null
+          method?: string
+          minimum_calories?: number
+          preset?: string
+          protein_g?: number
+          rate_lb_week?: number
+          sent?: boolean
+          sex?: string
+          tdee?: number
+          weight_kg?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_calculations_measurement_id_fkey"
+            columns: ["measurement_id"]
+            isOneToOne: false
+            referencedRelation: "body_measurements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nutrition_calculations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nutrition_goal_changes: {
+        Row: {
+          calculation_id: string | null
+          changed_by: string | null
+          changed_by_role: string
+          client_id: string
+          created_at: string
+          id: string
+          kind: string
+          new_calories: number | null
+          new_carbs_g: number | null
+          new_fat_g: number | null
+          new_protein_g: number | null
+          note: string
+          old_calories: number | null
+          old_carbs_g: number | null
+          old_fat_g: number | null
+          old_protein_g: number | null
+          review: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          calculation_id?: string | null
+          changed_by?: string | null
+          changed_by_role: string
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          new_calories?: number | null
+          new_carbs_g?: number | null
+          new_fat_g?: number | null
+          new_protein_g?: number | null
+          note?: string
+          old_calories?: number | null
+          old_carbs_g?: number | null
+          old_fat_g?: number | null
+          old_protein_g?: number | null
+          review?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          calculation_id?: string | null
+          changed_by?: string | null
+          changed_by_role?: string
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          new_calories?: number | null
+          new_carbs_g?: number | null
+          new_fat_g?: number | null
+          new_protein_g?: number | null
+          note?: string
+          old_calories?: number | null
+          old_carbs_g?: number | null
+          old_fat_g?: number | null
+          old_protein_g?: number | null
+          review?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_goal_changes_calculation_id_fkey"
+            columns: ["calculation_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_calculations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nutrition_goal_changes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nutrition_targets: {
         Row: {
           calories: number | null
           carbs_g: number | null
           client_id: string
           fat_g: number | null
+          min_calories: number | null
           protein_g: number | null
           updated_at: string
           updated_by: string | null
@@ -3776,6 +3985,7 @@ export type Database = {
           carbs_g?: number | null
           client_id: string
           fat_g?: number | null
+          min_calories?: number | null
           protein_g?: number | null
           updated_at?: string
           updated_by?: string | null
@@ -3786,6 +3996,7 @@ export type Database = {
           carbs_g?: number | null
           client_id?: string
           fat_g?: number | null
+          min_calories?: number | null
           protein_g?: number | null
           updated_at?: string
           updated_by?: string | null
@@ -6229,6 +6440,10 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: undefined
       }
+      review_nutrition_goal_change: {
+        Args: { p_action: string; p_change_id: string }
+        Returns: undefined
+      }
       save_assessment_picks: {
         Args: { p_assessment_id: string; p_picks: Json }
         Returns: undefined
@@ -6305,6 +6520,17 @@ export type Database = {
         Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
         Returns: Json
       }
+      save_nutrition_calculation: {
+        Args: {
+          p_calc: Json
+          p_client_id: string
+          p_goal: Json
+          p_note?: string
+          p_send: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -6353,6 +6579,17 @@ export type Database = {
       }
       set_my_client_flag_healed: {
         Args: { p_flag_id: string; p_healed: boolean; p_on: string }
+        Returns: undefined
+      }
+      set_my_nutrition_goal: {
+        Args: {
+          p_calories: number
+          p_carbs_g: number
+          p_fat_g: number
+          p_note?: string
+          p_protein_g: number
+          p_workspace_id: string
+        }
         Returns: undefined
       }
       set_nutrition_targets: {

@@ -1,5 +1,5 @@
 // Server calls for the Food tab. RLS limits reads to the signed-in client's own meals and targets while they are a
-// client of the workspace; writes are their own meals only (the coach sets targets on the web).
+// client of the workspace; writes are their own meals, and their own goal through set_my_nutrition_goal (the coach is told).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type Database, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
@@ -172,3 +172,66 @@ const backend: FoodBackend = {
 
 /** Sends one queued operation (see food-send.ts). Safe to repeat. Throws OutboxSendError. */
 export const sendFoodOp = (op: FoodOp): Promise<void> => sendFoodOpWith(backend, op);
+
+/** The client's active goal, the floor the coach set, and the coach's own last numbers (for "Coach: 202 g"). */
+export type MyGoal = {
+  active: { calories: number; protein: number; carbs: number; fat: number } | null;
+  floor: number | null;
+  coach: { calories: number | null; protein: number | null; carbs: number | null; fat: number | null } | null;
+};
+
+export async function fetchMyGoal(userId: string, workspaceId: string): Promise<MyGoal> {
+  const [targets, coach] = await Promise.all([
+    supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('client_id', userId).eq('workspace_id', workspaceId).maybeSingle(),
+    supabase
+      .from('nutrition_goal_changes')
+      .select('new_calories, new_protein_g, new_carbs_g, new_fat_g')
+      .eq('client_id', userId)
+      .eq('workspace_id', workspaceId)
+      .eq('changed_by_role', 'coach')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (targets.error || coach.error) throw new Error("Couldn't load your goals. Pull down to try again.");
+  const t = targets.data;
+  return {
+    active:
+      t && t.calories !== null
+        ? { calories: Number(t.calories), protein: Math.round(num(t.protein_g) ?? 0), carbs: Math.round(num(t.carbs_g) ?? 0), fat: Math.round(num(t.fat_g) ?? 0) }
+        : null,
+    floor: t ? num(t.min_calories) : null,
+    coach: coach.data
+      ? { calories: num(coach.data.new_calories), protein: num(coach.data.new_protein_g), carbs: num(coach.data.new_carbs_g), fat: num(coach.data.new_fat_g) }
+      : null,
+  };
+}
+
+/** Saves the client's own goal (their coach is told). Throws a message to show: below the floor, offline, or failed. */
+export async function saveMyGoal(workspaceId: string, goal: { calories: number; protein: number; carbs: number; fat: number }, note: string): Promise<void> {
+  const { error } = await supabase.rpc('set_my_nutrition_goal', {
+    p_workspace_id: workspaceId,
+    p_calories: goal.calories,
+    p_protein_g: goal.protein,
+    p_carbs_g: goal.carbs,
+    p_fat_g: goal.fat,
+    p_note: note.trim(),
+  });
+  if (!error) return;
+  if (error.hint === 'below_floor') throw new Error(error.message);
+  if (isNetworkFailure(error)) throw new Error('No connection. Try again when you have signal.');
+  throw new Error("Couldn't save your goals. Please try again.");
+}
+
+/** Who set the active goal: the client (with the coach's own last calories, for "coach set 1,850") or the coach. */
+export type GoalSource = { byClient: boolean; coachCalories: number | null };
+
+export async function fetchGoalSource(userId: string, workspaceId: string): Promise<GoalSource> {
+  const base = () => supabase.from('nutrition_goal_changes').select('changed_by_role, new_calories').eq('client_id', userId).eq('workspace_id', workspaceId);
+  const [last, coach] = await Promise.all([
+    base().order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    base().eq('changed_by_role', 'coach').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (last.error || coach.error) throw new Error(FOOD_LOAD_FAILED);
+  return { byClient: last.data?.changed_by_role === 'client', coachCalories: coach.data ? num(coach.data.new_calories) : null };
+}
