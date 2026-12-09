@@ -8,6 +8,9 @@ import {
   isCustomMetricKey,
   isMetricKey,
   notificationWhen,
+  WORKOUT_SWAPPED,
+  workoutSwappedHref,
+  workoutSwappedLine,
   type CoachNotificationKind,
   type CustomMetricRecord,
   type Database,
@@ -65,7 +68,7 @@ export async function loadNotifications(
   const [rows, me] = await Promise.all([
     supabase
       .from('coach_notifications')
-      .select('id, client_id, kind, metric_key, value, log_id, created_at, read_at')
+      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, created_at, read_at')
       .eq('recipient_id', userId)
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
@@ -79,16 +82,20 @@ export async function loadNotifications(
   const clientIds = [...new Set(rows.data.map((r) => r.client_id))];
   const customIds = [...new Set(rows.data.flatMap((r) => (r.metric_key && isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
   const logIds = [...new Set(rows.data.flatMap((r) => (r.kind === HAND_BACK_REQUEST && r.log_id ? [r.log_id] : [])))];
-  const [profiles, customs, logs] = await Promise.all([
+  const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
+  const [profiles, customs, logs, swapped] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
       : Promise.resolve({ data: [], error: null }),
     logIds.length > 0 ? supabase.from('workout_logs').select('id, workout_id').in('id', logIds) : Promise.resolve({ data: [], error: null }),
+    swappedIds.length > 0 ? supabase.from('workouts').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
   ]);
   if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
   if (customs.error) throw new Error(`Could not load metric names: ${customs.error.message}`);
   if (logs.error) throw new Error(`Could not load sessions: ${logs.error.message}`);
+  if (swapped.error) throw new Error(`Could not load swapped workouts: ${swapped.error.message}`);
+  const plannedName = new Map(swapped.data.map((w) => [w.id, w.name]));
   const workoutOf = new Map(logs.data.map((l) => [l.id, l.workout_id]));
   const nameOf = new Map(profiles.data.map((p) => [p.id, { first: p.first_name?.trim() ?? '', last: p.last_name?.trim() ?? '' }]));
   const customOf = new Map((customs.data as CustomMetricRecord[]).map((c) => [`custom:${c.id}`, customMetricDefinition(c)]));
@@ -105,6 +112,21 @@ export async function loadNotifications(
           initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
           line: handBackRequestLine(name.first),
           href: handBackRequestHref(r.client_id, r.log_id, workoutOf.get(r.log_id) ?? null),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === WORKOUT_SWAPPED) {
+      if (!r.workout_id || !r.swap_name) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: workoutSwappedLine(name.first, plannedName.get(r.workout_id) ?? null, r.swap_name),
+          href: workoutSwappedHref(r.client_id),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
         },

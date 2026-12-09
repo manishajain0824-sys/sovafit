@@ -50,3 +50,20 @@
   .switch::before, .switch::after { transition: none; }
 }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Workout swap: "Apply to all clients…" and its dialog (mockup luis-dec8/swap.html, section 2). */
+.allRow { margin-top: var(--ct-space-2); }
+.dialogActions { display: flex; justify-content: flex-end; gap: var(--ct-space-2); flex-wrap: wrap; }
+.options { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ct-space-2-5);
+  padding: var(--ct-space-2-5) var(--ct-space-3);
+  border: 1px solid var(--ct-border);
+  border-radius: var(--ct-radius-input);
+  cursor: pointer;
+}
+.option[data-on='true'] { border-color: var(--ct-primary); background: var(--ct-fill); }
+.radio { flex: none; margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--ct-primary); }
+.check { display: flex; align-items: center; gap: var(--ct-space-2); margin-top: var(--ct-space-3); font-size: var(--ct-size-body); }
+.check input { width: 16px; height: 16px; accent-color: var(--ct-primary); }

@@ -10,7 +10,8 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
+import { cardSwapState, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
 import { DobCard } from '@/components/today/dob-card';
@@ -43,7 +44,7 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
-import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
+import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { takeReopenSettings } from '@/theme/android-start';
@@ -300,7 +301,7 @@ export default function Today() {
   // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
   const withoutStart = useSwapWithoutStart();
   const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
-  const { allowSwap, swaps, planned, views, sources } = swapState;
+  const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
@@ -339,12 +340,28 @@ export default function Today() {
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
     if (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null)) setSheet(null);
   }
+  // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
+  // swap-without-start off, read and started at once as the coach's workout.
+  async function doAlternate(id: string) {
+    const plannedId = sheet?.planned?.id;
+    if (!plannedId) return;
+    if (withoutStart) return choose({ kind: 'alternate', id });
+    const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
+    if (doc) await doCoachPlan(doc);
+  }
+  async function doProgram(id: string) {
+    if (!sheet?.planned) return;
+    if (withoutStart) return choose({ kind: 'coach', id });
+    const detail = await fetchWorkoutDetail(id).catch(() => null);
+    if (detail) await doCoachPlan(detail.doc);
+  }
   // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // An alternate (a library workout) has no preview the client can open: Start is on the card.
   function previewChosen(plannedId: string) {
     const s = planned[plannedId];
     if (!s) return;
     if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else openSummary(s.sourceId);
+    else if (s.sourceKind === 'past') openSummary(s.sourceId);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -600,7 +617,7 @@ export default function Today() {
                       doc={null}
                       status={null}
                       progress={null}
-                      starting={swapStart.starting === `${chosen.sourceKind}:${chosen.sourceId}`}
+                      starting={swapStart.starting === swapSourceKey(chosen)}
                       onStart={() => void swapStart.startSwapped(w.id, chosen, sources[w.id])}
                       onView={openSummary}
                       upNext={null}
@@ -608,7 +625,7 @@ export default function Today() {
                       onPreview={() => previewChosen(w.id)}
                       photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
                       onSwap={
-                        swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
+                        swapButtonVisible({ allowSwap: hasSwapChoice(allowSwap, alternates[w.id]), scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
                       }
                     />
                   </View>
@@ -627,7 +644,7 @@ export default function Today() {
                   onView={openSummary}
                   upNext={i === data.workouts.length - 1 ? upNext : null}
                   onSwap={
-                    swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
+                    swapButtonVisible({ allowSwap: hasSwapChoice(allowSwap, alternates[w.id]), scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
                       ? () => openSwap(w)
                       : undefined
                   }
@@ -662,6 +679,11 @@ export default function Today() {
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+        swappingId={sheet?.planned?.id ?? null}
+        alternates={sheet?.planned ? (alternates[sheet.planned.id] ?? []) : []}
+        allowAll={!sheet?.planned || allowSwap}
+        onAlternate={(id) => void doAlternate(id)}
+        onProgram={(id) => void doProgram(id)}
       />
 
       <InBodyScanSheet

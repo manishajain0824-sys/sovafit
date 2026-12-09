@@ -27,7 +27,12 @@ import { supabase } from './supabase';
 import { fetchLog } from './log-api';
 import { fetchMyCoachName, fetchWorkoutDetail } from './workouts-api';
 import {
+  alternatesByWorkout,
   allowSwapFrom,
+  programSwapChoices,
+  type ProgramChoice,
+  type ProgramCopyRow,
+  type SwapAlternate,
   fromStoredSwapSource,
   nextStoredSwapSources,
   parseCachedAllowSwap,
@@ -196,6 +201,10 @@ export async function fetchSwapSource(swap: PlannedSwap): Promise<SwapSource | n
 }
 
 async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+  if (swap.sourceKind === 'alternate') {
+    const doc = await fetchAlternateWorkout(swap.workoutId, swap.sourceId);
+    return doc ? { kind: 'coach', doc } : null;
+  }
   if (swap.sourceKind === 'coach') {
     const detail = await fetchWorkoutDetail(swap.sourceId);
     return detail ? { kind: 'coach', doc: detail.doc } : null;
@@ -390,4 +399,59 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
     coach: groups.coach,
     repeat: groups.repeat.map((r) => ({ ...r, exerciseNames: namesByLog.get(r.logId) ?? [] })),
   };
+}
+
+/**
+ * The coach's alternates for any of these planned workouts (swap_alternates: only the client's own, planned for today, a
+ * day either way), by planned workout id. A failure throws (the caller shows no alternates).
+ */
+export async function fetchSwapAlternates(workoutIds: readonly string[]): Promise<Record<string, SwapAlternate[]>> {
+  const ids = [...new Set(workoutIds)].filter((id) => UUID.test(id)).slice(0, 60);
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase.rpc('swap_alternates', { p_workout_ids: ids });
+  if (error) throw new Error(`swap alternates: ${error.message}`);
+  return alternatesByWorkout(data);
+}
+
+/** One alternate as a whole workout (swap_alternate_workout), or null when it is no longer an alternate of that day. */
+export async function fetchAlternateWorkout(plannedId: string, alternateId: string): Promise<WorkoutDoc | null> {
+  if (!UUID.test(plannedId) || !UUID.test(alternateId)) return null;
+  const { data, error } = await supabase.rpc('swap_alternate_workout', { p_workout_id: plannedId, p_alternate_id: alternateId });
+  if (error) throw new Error(`alternate workout: ${error.message}`);
+  // The function builds the same shape as WORKOUT_TREE_SELECT (see the migration), as json.
+  return data ? workoutRowToDoc(data as unknown as WorkoutTreeRow) : null;
+}
+
+/**
+ * "From your program" (switch on): one choice per workout of the program the planned workout belongs to, other than
+ * that one (programSwapChoices). Empty when it isn't from a program.
+ */
+export async function fetchProgramChoices(plannedId: string): Promise<ProgramChoice[]> {
+  const me = await myId();
+  if (!me || !UUID.test(plannedId)) return [];
+  const planned = await supabase.from('workouts').select('id, assignment_id, source_workout_id').eq('id', plannedId).maybeSingle();
+  if (planned.error) throw new Error(`planned workout: ${planned.error.message}`);
+  const assignmentId = planned.data?.assignment_id;
+  if (!assignmentId) return [];
+  const [assignment, copies] = await Promise.all([
+    supabase.from('program_assignments').select('start_date').eq('id', assignmentId).maybeSingle(),
+    supabase
+      .from('workouts')
+      // Exercises hang off blocks (no direct link from workouts), so they are counted here.
+      .select('id, name, source_workout_id, planned_on, scheduled_on, workout_blocks(workout_exercises(id))')
+      .eq('client_id', me)
+      .eq('assignment_id', assignmentId),
+  ]);
+  if (assignment.error) throw new Error(`program: ${assignment.error.message}`);
+  if (copies.error) throw new Error(`program workouts: ${copies.error.message}`);
+  if (!assignment.data) return [];
+  const rows: ProgramCopyRow[] = copies.data.map((r) => ({
+    id: r.id,
+    name: r.name,
+    source_workout_id: r.source_workout_id,
+    planned_on: r.planned_on,
+    scheduled_on: r.scheduled_on,
+    exercise_count: r.workout_blocks.reduce((n, b) => n + b.workout_exercises.length, 0),
+  }));
+  return programSwapChoices(rows, { id: plannedId, sourceWorkoutId: planned.data?.source_workout_id ?? null }, assignment.data.start_date, localToday());
 }

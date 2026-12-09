@@ -209,6 +209,45 @@ export async function moveProgramWorkout(input: { id: string; week: number; day:
   if (data.length === 0) throw new Error('Slot not found');
 }
 
+/** Most alternates one day can have (set_program_day_alternates refuses more; ALTERNATES_MAX in [id]/alternates.ts). */
+const ALTERNATES_MAX = 10;
+
+/**
+ * Workout swap: replaces the alternates of a program day (the library workouts a client may do instead), or of that day
+ * in every week (`everyWeek`), in one call. Throws on failure: the panel has already shown the change and rolls it back.
+ */
+export async function setProgramDayAlternates(input: {
+  programId: string;
+  week: number;
+  day: number;
+  workoutIds: string[];
+  everyWeek: boolean;
+}): Promise<void> {
+  await requireCoach();
+  const { programId, week, day, workoutIds, everyWeek } = input;
+  if (
+    !isUuid(programId) ||
+    !isInt(week, 1, PROGRAM_WEEKS_MAX) ||
+    !isInt(day, 1, 7) ||
+    !Array.isArray(workoutIds) ||
+    workoutIds.length > ALTERNATES_MAX ||
+    !workoutIds.every(isUuid) ||
+    typeof everyWeek !== 'boolean'
+  ) {
+    throw new Error('Invalid alternates');
+  }
+  const supabase = await createServerSupabase();
+  // RLS keeps it to this workspace's programs and library workouts (42501 otherwise).
+  const { error } = await supabase.rpc('set_program_day_alternates', {
+    p_program_id: programId,
+    p_week: week,
+    p_day: day,
+    p_workout_ids: workoutIds,
+    p_every_week: everyWeek,
+  });
+  if (error) throw new Error(`Could not save the alternates: ${error.message}`);
+}
+
 export async function removeProgramWorkout(id: string): Promise<void> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(id)) throw new Error('Invalid slot');

@@ -165,7 +165,7 @@ export function FormsTab({ client, data }: { client: Client; data: FormsData }) 
 }
 
 /**
- * Settings for one client: Training (let them swap today's workout or build their own), then Remove client (their
+ * Settings for one client: Training (whether they can swap workouts), then Remove client (their
  * history stays under Past clients). A past client's page shows only how they were removed.
  */
 export function SettingsTab({ client, allowSwap }: { client: Client; allowSwap: boolean }) {
