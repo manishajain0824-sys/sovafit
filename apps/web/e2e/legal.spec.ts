@@ -4,16 +4,17 @@ import { signInAsCoach } from './helpers';
 // The privacy policy and terms are public (linked from the App Store and the sign-in screens), and every surface links
 // them. Help on the coach website is a page (help.spec.ts).
 
-for (const [path, heading, other] of [
-  ['/privacy', 'Privacy policy', 'Terms'],
-  ['/terms', 'Terms of use', 'Privacy'],
+for (const [path, heading, other, draft] of [
+  ['/privacy', 'Privacy policy', 'Terms', false],
+  ['/terms', 'Terms of use', 'Privacy', true],
 ] as const) {
   test(`${path} loads signed out`, async ({ page }) => {
     const res = await page.goto(path);
     expect(res?.status()).toBe(200);
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-    await expect(page.getByText(/Last updated .+ · Draft: under review/)).toBeVisible();
+    await expect(page.getByText(/Last updated /)).toBeVisible();
+    await expect(page.getByText(/· Draft: under review/)).toHaveCount(draft ? 1 : 0);
     await expect(page.getByRole('link', { name: 'support@sovafit.app' }).first()).toHaveAttribute('href', 'mailto:support@sovafit.app');
     const nav = page.getByRole('navigation', { name: 'Legal' });
     await expect(nav.getByRole('link', { name: other, exact: true })).toBeVisible();
