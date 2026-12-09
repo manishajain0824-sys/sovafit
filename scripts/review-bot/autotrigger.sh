@@ -65,5 +65,6 @@ at_perm_checks "${BASH_SOURCE[0]}" "$INSTALL_DIR" "$PLIST" "$CTL_DIR" "$SIGNER_U
 AT_DIR=/Users/sovasign/.sovafit/autotrigger
 PAUSE_FILE="$CTL_DIR/PAUSE"
 AT_WRAPPER="$INSTALL_DIR/review-pr"
+AT_DAILY_MAX=20; AT_DAILY_FILE=/private/var/sovafit-review/MAX_PER_DAY; AT_ROOT_UID=0   # file optional, must be root-owned
 AT_JITTER_MAX=45; AT_BACKOFF_BASE=300; AT_MAX_TRIES=3
 autotrigger_main

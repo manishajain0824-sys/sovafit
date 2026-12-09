@@ -533,7 +533,7 @@ at_case atred; pr 7 "$(sha 1)"; echo '{"status":"completed","conclusion":"failur
 echo '{"status":"in_progress","conclusion":null}' >"$C/fix/check-$(sha 1).json"; at; check "pending check: no review" "$(wc_)" 0
 rm "$C/fix/check-$(sha 1).json"; at; check "no check run at all: no review" "$(wc_)" 0
 green "$(sha 1)"; touch "$C/fix/checks_forbidden"; at; check "check status unreadable (403): fail closed" "$(wc_)" 0
-grep -q 'reason=check-unreadable' "$C/audit.log" && ok "unreadable gate is logged" || bad "unreadable gate not logged"
+grep -q 'event=autotrigger-check-unreadable' "$C/audit.log" && ok "unreadable gate is logged" || bad "unreadable gate not logged"
 at_case atdraft; PRDRAFT=true pr 7 "$(sha 1)"; at; check "draft PR skipped" "$(wc_)" 0
 at_case atrec; pr 7 "$(sha 1)"
 echo "[{\"user\":{\"id\":424242,\"type\":\"Bot\",\"login\":\"x\"},\"body\":\"Review-Record: sha=$(sha 1) reviewer=x scope=full verdict=fix-first\"}]" >"$C/fix/comments-7.json"
@@ -556,6 +556,34 @@ at_case at17; pr 7 "$(sha 1)"; echo 17 >"$C/wrapper-rc"; at; at; check "exit 17:
 at_case atpause; pr 7 "$(sha 1)"; touch "$C/ctl/PAUSE"; at; check "PAUSE file: rc 0" "$RC" 0; check "PAUSE file: no review" "$(wc_)" 0
 check "PAUSE file: no API traffic at all (not even a token)" "$(cat "$C/fix/requests.log" 2>/dev/null | wc -l | tr -d ' ')" 0
 rm "$C/ctl/PAUSE"; at; check "resume: PAUSE removed, review runs" "$(wc_)" 1
+# newest `check` run from GitHub Actions only
+at_case atnew; pr 7 "$(sha 1)"; echo '[{"id":1,"conclusion":"success"},{"id":2,"conclusion":"failure"}]' >"$C/fix/check-$(sha 1).json"; at
+check "failed rerun after an earlier success is not green" "$(wc_)" 0
+echo '[{"id":1,"conclusion":"failure"},{"id":2,"conclusion":"success"}]' >"$C/fix/check-$(sha 1).json"; at
+check "newest run success (earlier failure) is green" "$(wc_)" 1
+at_case atapp; pr 7 "$(sha 1)"; echo '[{"id":1,"conclusion":"failure"},{"id":2,"conclusion":"success","app":"evil-app"}]' >"$C/fix/check-$(sha 1).json"; at
+check "a newer success from another app is ignored (earlier Actions failure still counts)" "$(wc_)" 0
+echo '[{"id":3,"conclusion":"success","app":"evil-app"}]' >"$C/fix/check-$(sha 1).json"; at
+check "only a non-Actions check run: not green" "$(wc_)" 0
+echo '[{"id":1,"name":"other","conclusion":"success"}]' >"$C/fix/check-$(sha 1).json"; at
+check "a run with another name is not the check" "$(wc_)" 0
+# daily cap across all PRs
+at_case atday; pr 7 "$(sha 1)"; pr 8 "$(sha 2)"; green "$(sha 2)"; pr 7 "$(sha 1)"; echo 14 >"$C/wrapper-rc"
+at TEST_DAILY_MAX=2; at TEST_DAILY_MAX=2; at TEST_DAILY_MAX=2; at TEST_DAILY_MAX=2
+check "daily cap 2: only 2 reviews started" "$(wc_)" 2
+grep -q 'event=autotrigger-daily-cap' "$C/audit.log" && ok "cap hit is logged" || bad "cap not logged"
+check "cap hit logged once, not on every poll" "$(grep -c 'event=autotrigger-daily-cap' "$C/audit.log")" 1
+printf '2000-01-01 99\n' >"$C/at-parent/at/daily"; at TEST_DAILY_MAX=2; check "a new day resets the counter" "$(wc_)" 3
+at_case atdf; pr 7 "$(sha 1)"; echo 14 >"$C/wrapper-rc"; echo 1 >"$C/capfile"; chmod 644 "$C/capfile"
+at TEST_DAILY_FILE="$C/capfile" TEST_ROOT_UID=0; check "cap file not owned by root: refuse everything" "$(wc_)" 0
+at TEST_DAILY_FILE="$C/capfile" TEST_ROOT_UID="$(id -u)"; at TEST_DAILY_FILE="$C/capfile" TEST_ROOT_UID="$(id -u)"; check "root-owned cap file (1) is honoured" "$(wc_)" 1
+chmod 664 "$C/capfile"; echo 0 >"$C/at-parent/at/daily" 2>/dev/null; rm -f "$C/at-parent/at/daily"; at TEST_DAILY_FILE="$C/capfile" TEST_ROOT_UID="$(id -u)"; check "group-writable cap file: refuse" "$(wc_)" 1
+# repeating audit lines are rate limited
+at_case atlog; pr 7 "$(sha 1)"; rm "$C/fix/check-$(sha 1).json"; at; at; at; check "idle logged once for 3 polls" "$(grep -c 'event=autotrigger-idle' "$C/audit.log")" 1
+touch "$C/ctl/PAUSE"; at; at; at; check "paused logged once for 3 polls" "$(grep -c 'event=autotrigger-paused' "$C/audit.log")" 1
+rm "$C/ctl/PAUSE"; at; check "back to idle logs again (state change)" "$(grep -c 'event=autotrigger-idle' "$C/audit.log")" 2
+touch "$C/fix/checks_forbidden"; green "$(sha 1)"; at; at; at; check "check-unreadable logged once for 3 polls" "$(grep -c 'event=autotrigger-check-unreadable' "$C/audit.log")" 1
+printf 'idle 1\n' >"$C/at-parent/at/laststate"; rm "$C/fix/checks_forbidden"; rm "$C/fix/check-$(sha 1).json"; at; check "hourly repeat: an old entry logs again" "$(grep -c 'event=autotrigger-idle' "$C/audit.log")" 3
 at_case atargs; pr 7 "$(sha 1)"; mkdir -p "$C/evil"; EV2="$C/evil"
 at TEST_WRAPPER_OVERRIDE=x AT_WRAPPER=/bin/false PAUSE_FILE=/nonexistent AT_MAX_TRIES=99 REPO=evil/app; check "env overrides ignored (wrapper still the test wrapper)" "$(cat "$C/wcalls")" 7
 # permission checks (fail closed, exit 70): own path, install dir, plist, kill-switch dir

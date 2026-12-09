@@ -99,7 +99,9 @@ class H(BaseHTTPRequestHandler):
             if os.path.exists(os.path.join(FIX, "checks_forbidden")): return self.send(403, {"message": "Resource not accessible by integration"})
             c = load(f"check-{parts[5]}.json")
             if c is None: return self.send(200, {"total_count": 0, "check_runs": []})
-            return self.send(200, {"total_count": 1, "check_runs": [{"name": "check", "status": c.get("status", "completed"), "conclusion": c.get("conclusion")}]})
+            runs = c if isinstance(c, list) else [c]   # a list = several runs (ids ascending unless given); "app" defaults to github-actions, "name" to check
+            return self.send(200, {"total_count": len(runs), "check_runs": [{"id": r.get("id", i + 1), "name": r.get("name", "check"), "app": {"slug": r.get("app", "github-actions")},
+                "status": r.get("status", "completed"), "conclusion": r.get("conclusion")} for i, r in enumerate(runs)]})
         if len(parts) == 6 and parts[3] == "pulls" or (len(parts) == 6 and parts[4] == "pulls"):
             n = parts[5]; pr = load(f"pr-{n}.json")
             if not pr: return self.send(404, {"message": "nf"})

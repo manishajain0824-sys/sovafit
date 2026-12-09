@@ -48,11 +48,31 @@ at_has_record() { # $1 pr $2 sha
   done
   return 2
 }
-# 0 = the `check` run of this exact sha completed with success | 1 = not green (pending, red, absent) | 2 = unreadable
+# 0 = the NEWEST `check` run of this exact sha, created by the GitHub Actions app, completed with success | 1 = not green | 2 = unreadable
+# (a failed rerun after an earlier success is not green; a same-named check from any other app is ignored)
 at_check_green() { # $1 sha
   local c
-  c=$(api GET "/repos/$REPO/commits/$1/check-runs?check_name=check&per_page=100") || return 2
-  printf '%s' "$c" | jq -e 'any(.check_runs[]?; .name=="check" and .status=="completed" and .conclusion=="success")' >/dev/null
+  c=$(api GET "/repos/$REPO/commits/$1/check-runs?check_name=check&filter=all&per_page=100") || return 2
+  printf '%s' "$c" | jq -e '[.check_runs[]? | select(.name=="check" and .app.slug=="github-actions")] | sort_by(.id) | last
+    | (. != null) and .status=="completed" and .conclusion=="success"' >/dev/null
+}
+# Audit lines for the repeating states (idle, paused, unreadable, capped, backoff, busy) are logged on a state change or at most hourly.
+at_log_state() { # $1 key $2 detail
+  local now k t; now=$(date +%s); read_state "$AT_DIR/laststate"
+  k=${RS%% *}; t=${RS#* }; at_num "$t" || t=0
+  if [ "$k" != "$1" ] || [ $((now-t)) -ge 3600 ]; then log_event "autotrigger-$1" "${2:-}"; write_atomic "$AT_DIR/laststate" "$1 $now"; fi
+}
+# Daily cap on reviews STARTED by the poller across all PRs. The limit comes from the root-installed script, or from a root-owned file.
+at_daily_limit() { # $1 file $2 default $3 root uid -> prints the limit
+  local f=$1 v st
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    [ -f "$f" ] && [ ! -L "$f" ] || { echo 0; return; }
+    st=$(stat -f '%u %Lp' "$f") || { echo 0; return; }
+    [ "${st% *}" = "$3" ] && [ $(( 8#${st#* } & 8#022 )) -eq 0 ] || { echo 0; return; }   # not root-owned / writable by others: refuse everything (cap 0)
+    v=$(head -c 8 "$f" | tr -d ' \n'); at_num "$v" && [ "$v" -le 1000 ] && { echo "$v"; return; }
+    echo 0; return
+  fi
+  echo "$2"
 }
 
 autotrigger_main() {
@@ -61,10 +81,14 @@ autotrigger_main() {
   [ -n "${HOME:-}" ] && [ "${HOME#/}" != "$HOME" ] || die 17 "HOME not set by the entry"
   export TMPDIR="$HOME/tmp"; secure_dir "$TMPDIR"
   # kill switch first: nothing else happens (no token, no network) while the file exists
-  if [ -e "$PAUSE_FILE" ] || [ -L "$PAUSE_FILE" ]; then log_event "autotrigger-paused"; exit 0; fi
   secure_dir "$AT_DIR"; secure_dir "$AT_DIR/attempts"
-  try_lock "$AT_DIR/lock" || { log_event "autotrigger-busy"; exit 0; }
-  if at_backoff_active; then log_event "autotrigger-backoff-wait"; exit 0; fi
+  if [ -e "$PAUSE_FILE" ] || [ -L "$PAUSE_FILE" ]; then at_log_state paused; exit 0; fi
+  try_lock "$AT_DIR/lock" || { at_log_state busy; exit 0; }
+  if at_backoff_active; then at_log_state backoff-wait; exit 0; fi
+  local today day cnt limit; today=$(date -u +%F)
+  read_state "$AT_DIR/daily"; day=${RS%% *}; cnt=${RS#* }; at_num "$cnt" && [ "$day" = "$today" ] || cnt=0
+  limit=$(at_daily_limit "$AT_DAILY_FILE" "$AT_DAILY_MAX" "$AT_ROOT_UID")
+  if [ "$cnt" -ge "$limit" ]; then at_log_state daily-cap "limit=$limit"; exit 0; fi
   [ -f "$KEY_FILE" ] && [ ! -L "$KEY_FILE" ] && [ -r "$KEY_FILE" ] || die 17 "signing key missing, a symlink or unreadable"
   mint_token
   local list
@@ -80,14 +104,14 @@ autotrigger_main() {
     PR=$num; SHA=$sha
     at_get "$AT_DIR/attempts/$sha"; [ "$RS" -lt "$AT_MAX_TRIES" ] || continue
     rc=0; at_has_record "$num" "$sha" || rc=$?
-    [ "$rc" -eq 1 ] || { [ "$rc" -eq 0 ] || log_event "autotrigger-skip" "reason=comments-unreadable"; continue; }
+    [ "$rc" -eq 1 ] || { [ "$rc" -eq 0 ] || at_log_state skip-comments; continue; }
     rc=0; at_check_green "$sha" || rc=$?
-    if [ "$rc" -eq 2 ]; then gate=2; log_event "autotrigger-skip" "reason=check-unreadable http=${API_CODE:-?}"; continue; fi
+    if [ "$rc" -eq 2 ]; then gate=2; at_log_state check-unreadable "http=${API_CODE:-?}"; continue; fi
     [ "$rc" -eq 0 ] || continue
     pick="$num $sha"; break
   done <<<"$rows"
   PR=-; SHA=-
-  [ -n "$pick" ] || { [ "$gate" -eq 2 ] || log_event "autotrigger-idle"; exit 0; }
+  [ -n "$pick" ] || { [ "$gate" -eq 2 ] || at_log_state idle; exit 0; }
   num=${pick% *}; sha=${pick#* }; PR=$num; SHA=$sha
   # hand the token back before the long run: the wrapper mints its own
   revoke_token
@@ -96,7 +120,9 @@ autotrigger_main() {
   if [ -e "$PAUSE_FILE" ] || [ -L "$PAUSE_FILE" ]; then log_event "autotrigger-paused"; exit 0; fi
   at_get "$AT_DIR/attempts/$sha"; n=$RS
   write_atomic "$AT_DIR/attempts/$sha" "$((n+1))"      # counted before the run: a crash cannot cause an endless loop
-  log_event "autotrigger-run" "try=$((n+1))"
+  write_atomic "$AT_DIR/daily" "$today $((cnt+1))"
+  write_atomic "$AT_DIR/laststate" "run 0"
+  log_event "autotrigger-run" "try=$((n+1)) today=$((cnt+1))/$limit"
   rc=0; "$AT_WRAPPER" "$num" >/dev/null 2>&1 || rc=$?
   log_event "autotrigger-result" "rc=$rc"
   case "$rc" in

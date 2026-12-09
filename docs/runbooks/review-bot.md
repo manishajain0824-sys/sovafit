@@ -341,7 +341,7 @@ The gate PR "bot OR writers" (security review, merged normally; done in PR "Stag
 Only after 5 clean PRs **and the owner's written go**; a second small PR flips the one-line mode.
 ### 14. Emergency recovery (owner only, no Claude needed; details in "Recovery" below)
 (a) merge with the owner's admin bypass in the GitHub web UI; (b) if that is not enough, in the web UI temporarily untick the required check `review-record` in ruleset "Protect main" (28319153), merge the revert PR, re-tick;
-(c) kill switch: see "Recovery" below (suspend or delete the App key first, then remove the sudoers file; the full removal list is there).
+(c) kill switch: see "Recovery" below (suspend or delete the App key first, stop the autotrigger daemon, then remove the sudoers file; the full removal list is there).
 ### 15. Phase 2C decision (owner, later, not part of this install)
 Admin-credential separation. Without it the bot can stop a careless merge but not a builder session that uses the owner's admin bypass. Needed before any UNATTENDED merge; see the Phase 2B plan section 9.
 ### 16. Unverified until this install
@@ -376,11 +376,11 @@ not eligible, 16 scope too low, 17 API or state error, 64 usage, 70 integrity/no
 ## Autotrigger (no more `review-pr <n>` by hand; optional, owner only, after the smoke test passed)
 **What it does.** Every ~2 min a LaunchDaemon runs `autotrigger.sh` as `sovasign`. It lists open PRs into `main` (read only, token minted exactly like `lib.sh`; no new
 credentials, no new App permissions), and for the lowest-numbered PR that is not a draft, has a head in this repo, has **no bot Review-Record for its head sha** and whose
-`check` run on that exact sha is **success**, it runs the unchanged `/usr/local/libexec/sovafit-review/review-pr <n>` (same integrity check, same global slot and locks, same
-3-reviews-per-sha cap). One PR per poll, a random 0-45 s jitter before it runs, at most 3 tries per sha (counted before the run). Exit 75 (busy) and 17 (API/state) back off
+NEWEST `check` run on that exact sha (from the GitHub Actions app only; a failed rerun after an earlier success is not green) is **success**, it runs the unchanged `/usr/local/libexec/sovafit-review/review-pr <n>` (same integrity check, same global slot and locks, same
+3-reviews-per-sha cap, plus a daily cap of 20 poller-started reviews across all PRs (UTC day; root can lower or raise it, max 1000, with `echo 10 | sudo tee /private/var/sovafit-review/MAX_PER_DAY`; a file that is not root-owned or is group/other-writable makes the cap 0, i.e. no reviews). One PR per poll, a random 0-45 s jitter before it runs, at most 3 tries per sha (counted before the run). Exit 75 (busy) and 17 (API/state) back off
 5, 10, 20 ... up to 30 min; 10/11/12/13/15/16 (and 64/70/unknown) are final for that sha and never retried; 14 counts as a try. A red, pending or missing `check` is never reviewed.
 It never merges, approves for anyone else, edits settings, pushes or updates branches, re-runs or skips CI, or touches the wrapper or the App key. It only reads the PR list,
-comments and check runs, then calls the wrapper. Audit lines (`event=autotrigger-*`) go to the same audit log. **Pausing only stops new reviews; it never approves anything.**
+comments and check runs, then calls the wrapper. Audit lines (`event=autotrigger-*`) go to the same audit log (repeating states such as idle/paused/check-unreadable are logged on change or at most hourly). **Pausing only stops new reviews; it never approves anything.**
 **Known gap to decide before relying on it:** reading check runs needs the App permission `Checks: read`, and `lib.sh` mints tokens with only issues/contents/pull_requests.
 Until you decide to add it (App settings plus one line in `mint_token`, a security-scope change), the check read answers 403, the poller **fails closed** (logs `reason=check-unreadable`) and reviews nothing.
 
@@ -395,10 +395,20 @@ G=~/sovafit-install; D=/usr/local/libexec/sovafit-review; L=app.caltracker.revie
 [ -f "$D/autotrigger.sh" ] || { echo "STOP: run step 7 first"; exit 1; }
 (cd "$D" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null) || { echo "STOP: manifest check failed"; exit 1; }
 sudo install -d -o sovasign -g wheel -m 755 /private/var/sovafit-review/ctl
-sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" "$G/scripts/review-bot/launchd/$L.plist.template" | sudo tee "$P" >/dev/null
+# the template is read ONLY from the verified commit (git show), never from the checkout's working files, which builder sessions can edit
+H=$(/usr/bin/git -C "$G" rev-parse HEAD) || { echo "STOP: cannot read the install checkout"; exit 1; }
+[ "$(/usr/bin/git -C ~/sovafit rev-parse origin/main)" = "$H" ] || { echo "STOP: install checkout is not origin/main (redo step 1)"; exit 1; }
+rm_plist() { sudo launchctl bootout "system/$L" 2>/dev/null || true; sudo rm -f "$P"; }
+/usr/bin/git -C "$G" show "$H:scripts/review-bot/launchd/$L.plist.template" \
+  | sed -e 's#__SIGNER_USER__#sovasign#' -e "s#__INSTALL_DIR__#$D#" | sudo tee "$P" >/dev/null
 sudo chown root:wheel "$P"; sudo chmod 644 "$P"
-if grep -q '__' "$P"; then sudo rm -f "$P"; echo "STOP: placeholder left in plist"; exit 1; fi
-sudo plutil -lint "$P"
+if sudo grep -q '__' "$P"; then rm_plist; echo "STOP: placeholder left in plist"; exit 1; fi
+sudo plutil -lint "$P" || { rm_plist; echo "STOP: plist invalid, removed"; exit 1; }
+# the installed plist must be EXACTLY the expected content: UserName sovasign, one program argument, and no other keys
+want=$(jq -nSc --arg l "$L" --arg p "$D/autotrigger.sh" '{Label:$l,UserName:"sovasign",ProgramArguments:[$p],StartInterval:120,RunAtLoad:false,ProcessType:"Background",StandardOutPath:"/dev/null",StandardErrorPath:"/dev/null"}')
+got=$(sudo plutil -convert json -o - "$P" | jq -Sc .) || got=UNREADABLE
+[ "$got" = "$want" ] || { rm_plist; echo "STOP: plist content differs from the expected one, removed"; exit 1; }
+[ "$(sudo plutil -extract UserName raw -o - "$P")" = sovasign ] || { rm_plist; echo "STOP: UserName is not sovasign, removed"; exit 1; }
 chk() { got=$(sudo stat -f '%Sp %Su:%Sg' "$1") || got=MISSING; [ "$got" = "$2" ] || { echo "STOP: $1 is '$got', want '$2'"; exit 1; }; }
 chk "$P" "-rw-r--r-- root:wheel"; chk /private/var/sovafit-review/ctl "drwxr-xr-x sovasign:wheel"; chk "$D/autotrigger.sh" "-rwxr-xr-x root:wheel"
 echo "OK-autotrigger-files (not started yet; run the probes, then the start command)"
@@ -444,7 +454,7 @@ Permission change (Pull requests read -> write, Issues write -> read; owner only
   commit to get a fresh review.
 - Kill switch (owner only, no Claude needed), in this order:
   1. GitHub -> the App -> Suspend, and delete its private key (stops all posting at once).
-  2. `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
+  2. Stop the autotrigger daemon first (removing sudoers alone does NOT stop it, it runs as `sovasign` from launchd): `sudo launchctl bootout system/app.caltracker.review-autotrigger; sudo rm -f /Library/LaunchDaemons/app.caltracker.review-autotrigger.plist; sudo -u sovasign touch /private/var/sovafit-review/ctl/PAUSE`. Then `sudo rm -f /etc/sudoers.d/sovafit-review` (the wrappers can no longer be run as another user).
   3. `sudo chflags nosappnd /Users/sovasign/.sovafit/log/audit.log` (the append-only flag blocks deleting the home).
   4. `sudo sysadminctl -deleteUser sovasign` and `sudo sysadminctl -deleteUser sovareview`.
   5. `sudo rm -rf /usr/local/libexec/sovafit-review /usr/local/libexec/sovafit-claude /private/var/sovafit-review`, then `sudo dseditgroup -o delete sovafit-review`.
