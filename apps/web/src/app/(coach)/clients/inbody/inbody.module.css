@@ -1,0 +1,109 @@
+/* InBody scans, all clients (Clients › InBody scans, Assessments › InBody scans). Colours, radii and sizes only via var(--ct-*). */
+
+/* Desktop: the list and the open client's history side by side. Below 1200: the list, or the history on its own page. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
+@media (min-width: 1200px) {
+  .split { grid-template-columns: minmax(0, 1fr) 440px; }
+}
+@media (max-width: 1199.98px) {
+  .split[data-open] .listPane { display: none; }
+  .split:not([data-open]) .panelPane { display: none; }
+}
+.listPane { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; container-type: inline-size; }
+.panelPane { min-width: 0; }
+.backOnly { display: none; }
+@media (max-width: 1199.98px) { .backOnly { display: inline-flex; } }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); }
+.toolbar > :first-child { flex: 1 1 260px; }
+
+.card { background: var(--ctx-session, var(--ct-card)); border-radius: var(--ct-radius-card); box-shadow: var(--ctx-session-lift, var(--ctx-lift, none)); overflow: hidden; }
+.note { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+
+/* Changes: green the right way, red the wrong way, weight in neither (the sign is always written, never colour alone). */
+.good { color: var(--ct-success-text); }
+.bad { color: var(--ct-error); }
+.neutral { color: var(--ct-text2); }
+.delta { margin-left: var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.stale { color: var(--ct-error); font-weight: var(--ct-weight-button); }
+.muted { color: var(--ct-text2); }
+
+.avatar { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ct-fill); color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.who { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); }
+
+/* The table (wide list) and the rows (narrow list): only one shows, by the list's own width. */
+.table { display: none; width: 100%; border-collapse: collapse; font-size: 13.5px; }
+/* A list narrower than its columns scrolls in its own box (never the page). */
+.listCard { overflow-x: auto; }
+.rows { margin: 0; padding: 0; list-style: none; }
+@container (min-width: 600px) {
+  .table { display: table; }
+  .rows { display: none; }
+}
+.table th { padding: var(--ct-space-2); border-bottom: 1px solid var(--ct-divider); text-align: left; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.table td { padding: var(--ct-space-2); border-bottom: 1px solid var(--ct-divider); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table tbody tr { position: relative; }
+.table tbody tr:hover td { background: var(--ct-fill); }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tr[aria-current] td { background: var(--ctx-selected-bg, var(--ct-fill)); }
+.table tr[aria-current] td:first-child { box-shadow: inset 3px 0 0 var(--ctx-on-page-mark, var(--ct-brand)); }
+.value { font-weight: var(--ct-weight-button); }
+/* The name is the row's link; it stretches over the whole row. */
+.rowLink { color: inherit; text-decoration: none; }
+.rowLink::after { content: ''; position: absolute; inset: 0; }
+.rowLink:focus-visible { outline: none; }
+.rowLink:focus-visible::after { outline: 2px solid var(--ct-text); outline-offset: -2px; }
+
+.row { border-bottom: 1px solid var(--ct-divider); }
+.row:last-child { border-bottom: 0; }
+.rowInner { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 56px; padding: var(--ct-space-2-5) var(--ct-space-4); color: inherit; text-decoration: none; }
+.rowInner[aria-current] { background: var(--ctx-selected-bg, var(--ct-fill)); }
+.rowName { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rowName b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowName small { font-size: 13px; color: var(--ct-text2); }
+.rowVals { text-align: right; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.chevron { color: var(--ct-text2); }
+/* "+ Add scan" on a row without scans: above the row's stretched link. */
+.rowAdd { position: relative; z-index: 1; }
+.table td.addCell { padding-top: var(--ct-space-1); padding-bottom: var(--ct-space-1); text-align: right; }
+.row:has(.rowAdd) { display: flex; align-items: center; padding-right: var(--ct-space-4); }
+.row:has(.rowAdd) .rowInner { flex: 1; min-width: 0; }
+
+/* The open client's history: wide (desktop panel) or narrow (phone page), by the panel's own width. */
+.panel { padding: var(--ct-space-4); container-type: inline-size; }
+.avatarBig { width: 40px; height: 40px; }
+.panelName { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.panelName h2 { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panelName span { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-2); margin: 0; }
+.tile { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); min-width: 0; }
+.tile dt { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile dd { margin: 0; }
+.tileValue { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ct-space-1); font-size: 17px; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.tileValue .delta { margin: 0; }
+.tileSpark { color: var(--ct-brand); }
+.spark { display: block; width: 100%; height: 24px; }
+.wideOnly { display: none; }
+.narrowOnly { display: block; }
+dl.narrowOnly { display: grid; }
+/* Phone: name on its own line beside the avatar, Profile and + Add scan under it; smaller tile numbers stay on one line. */
+@container (max-width: 399.98px) {
+  .panelName { flex-basis: calc(100% - 40px - var(--ct-space-3)); }
+  .tileValue { font-size: 15px; }
+}
+@container (min-width: 400px) {
+  .wideOnly { display: inline; }
+  .narrowOnly, dl.narrowOnly { display: none; }
+}
+.placeholder { padding: var(--ct-space-6) var(--ct-space-4); text-align: center; color: var(--ct-text2); }
+
+/* Phone: the chip and Sort share one row under the search box; "Sort:" stays for screen readers. */
+.controls { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; }
+.controls > label { margin-left: auto; }
+@media (max-width: 599.98px) {
+  .toolbar > :first-child { flex-basis: 100%; }
+  .controls { flex: 1 1 100%; }
+  .controls button { padding: 0 var(--ct-space-3); font-size: 14px; }
+  .controls label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
