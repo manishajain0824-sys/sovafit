@@ -42,7 +42,7 @@ EOF
 ```
 
 ### 2. GitHub App (web UI; no key yet)
-Create the App `sovafit-reviewer`: permissions Pull requests **read**, Issues **write** (comments), Contents **read**, Metadata **read**; **no webhook**, no events; installed on this repo only
+Create the App `sovafit-reviewer`: permissions Pull requests **write** (needed to post the PR comment: GitHub answers 403 to Issues write + Pull requests read, rest-api-description#6994), Issues **read**, Contents **read**, Metadata **read**; **no webhook**, no events; installed on this repo only
 (this matches the token the bot asks for). Note the App id and installation id. Do **not** generate or download a private key yet (step 10). Then read the bot's numeric user id:
 ```
 gh api '/users/sovafit-reviewer%5Bbot%5D' --jq .id
@@ -383,6 +383,7 @@ token/key/JWT leak scan of logs, state and sampled `ps`.
 ## Updating the wrapper
 Change in a PR, review (security scope), merge, repeat checklist steps 1 and 7 from the new `main` (they re-verify against GitHub and main). Any edit on the Mac
 without `sudo` fails the integrity check (exit 70) by design.
+Permission change (Pull requests read -> write, Issues write -> read; owner only): GitHub App settings -> Permissions -> set both, save; then Install App -> accept the new permissions on the installation (until accepted, the bot's token request answers 422). Then reinstall (steps 1 and 7; `lib.sh` is hashed). Posting a PR comment with Issues write + Pull requests read is a 403 (github/rest-api-description#6994); Contents stays read.
 
 ## Recovery
 - Re-running step 7 says "staging dir not empty": empty it, then re-run the whole block from its top:
