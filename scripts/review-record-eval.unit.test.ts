@@ -184,6 +184,144 @@ describe('review-record-eval.sh', () => {
     expect(run(merged, [rec(risky, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
   });
 
+  describe('rule 2 scope of a full record', () => {
+    const risky = { 'supabase/migrations/1_x.sql': 'select 1;\n' };
+
+    it('rejects a full record on an older head that had no risky path (e1)', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      const b = onPr(risky);
+      expect(run(b, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+    });
+
+    it('rejects it across a carried update too (e2)', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      const b = onPr(risky);
+      onMain({ 'd.txt': 'd\n' });
+      const merged = updateFromMain();
+      expect(run(merged, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+    });
+
+    it('rejects a full record naming a commit already on main (e6)', () => {
+      const m = onMain({ 'd.txt': 'd\n' });
+      git('checkout', '-q', 'pr');
+      git('merge', '-q', '--no-edit', 'main');
+      const b = onPr(risky);
+      expect(run(b, [rec(m), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+    });
+
+    it('accepts a full record on the head, and on an ancestor that already had all risky paths', () => {
+      const a = onPr(risky);
+      const b = onPr({ 'c.txt': 'c\n' });
+      expect(run(b, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^success/);
+      expect(run(a, [rec(a)])).toMatch(/^success/);
+    });
+
+    it('accepts a full record on an ancestor that has more risky paths than the head', () => {
+      const a = onPr({ ...risky, 'supabase/migrations/2_y.sql': 'select 2;\n' });
+      const b = onPr({ 'supabase/migrations/2_y.sql': 'select 2;\n' });
+      expect(run(b, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^success/);
+    });
+
+    it('still carries a full record through a MAX_CARRY chain of pure updates', () => {
+      const a = onPr(risky);
+      let head = a;
+      for (let i = 0; i < 5; i++) {
+        onMain({ [`m${i}.txt`]: `${i}\n` });
+        head = updateFromMain();
+      }
+      expect(run(head, [rec(a)])).toMatch(/^success Carried over 5/);
+    });
+  });
+
+  describe('bot vs human records', () => {
+    const r5 = (sha: string, verdict: string, src?: string, scope = 'full') =>
+      `${sha} ${scope} ${verdict} x${src ? ` ${src}` : ''}`;
+
+    it('lets a bot approve satisfy the gate when no human fix-first is outstanding', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'approve', 'bot')])).toMatch(/^success/);
+    });
+
+    it('does not let a bot approve override a human fix-first, and a missing 5th field is human', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'fix-first', 'human'), r5(h, 'approve', 'bot')])).toMatch(/^failure Newest record: fix-first/);
+      expect(run(h, [r5(h, 'fix-first'), r5(h, 'approve', 'bot')])).toMatch(/^failure Newest record: fix-first/);
+    });
+
+    it('lets a later human approve resolve a human fix-first', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'fix-first', 'human'), r5(h, 'approve', 'human')])).toMatch(/^success/);
+      expect(run(h, [r5(h, 'fix-first'), r5(h, 'approve', 'bot'), r5(h, 'approve')])).toMatch(/^success/);
+    });
+
+    it('counts a bot fix-first, and a bot approve after a bot fix-first', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'approve', 'human'), r5(h, 'fix-first', 'bot')])).toMatch(/^failure Newest record: fix-first/);
+      expect(run(h, [r5(h, 'fix-first', 'bot'), r5(h, 'approve', 'bot')])).toMatch(/^success/);
+    });
+
+    it('keeps a human fix-first on an earlier PR-only commit blocking bot approves on a newer commit', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      const b = onPr({ 'd.txt': 'd\n' });
+      expect(run(b, [r5(a, 'fix-first', 'human'), r5(b, 'approve', 'bot')])).toMatch(/^failure/);
+      expect(run(b, [r5(a, 'fix-first', 'human'), r5(b, 'approve', 'bot'), r5(b, 'approve', 'human')])).toMatch(/^success/);
+      expect(run(b, [r5(b, 'approve', 'bot')])).toMatch(/^success/);
+    });
+
+    it('does not let an old full approve count for rule 2 after a later fix-first on that sha', () => {
+      const a = onPr({ 'supabase/migrations/1_x.sql': 'select 1;\n' });
+      const b = onPr({ 'c.txt': 'c\n' });
+      expect(run(b, [rec(a), rec(b, 'approve', 'scoped')])).toMatch(/^success/);
+      expect(run(b, [rec(a), rec(a, 'fix-first'), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+    });
+
+    it('keeps a human fix-first blocking bot approves after the flagged commit is amended (new sha)', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      git('reset', '-q', '--hard', 'HEAD~1');
+      const a2 = onPr({ 'c.txt': 'c\n', 'e.txt': 'amended\n' });
+      expect(run(a2, [r5(a, 'fix-first', 'human'), r5(a2, 'approve', 'bot')])).toMatch(/^failure/);
+      expect(run(a2, [r5(a, 'fix-first', 'human'), r5(a2, 'approve', 'bot'), r5(a2, 'approve', 'human')])).toMatch(/^success/);
+    });
+
+    it('blocks a bot approve when a human fix-first comes after it', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'approve', 'bot'), r5(h, 'fix-first', 'human')])).toMatch(/^failure/);
+      expect(run(h, [r5(h, 'approve', 'bot'), r5(h, 'fix-first', 'human'), r5(h, 'approve', 'human')])).toMatch(/^success/);
+    });
+
+    it('keeps an outstanding human fix-first through a carried update', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      onMain({ 'd.txt': 'd\n' });
+      const merged = updateFromMain();
+      expect(run(merged, [r5(a, 'fix-first', 'human'), r5(a, 'approve', 'bot')])).toMatch(/^failure Newest record: fix-first/);
+    });
+  });
+
+  describe('risky path list', () => {
+    it.each([
+      'scripts/x.sh',
+      '.claude/settings.json',
+      'CLAUDE.md',
+      'SECURITY.md',
+      'apps/web/src/middleware.ts',
+      'apps/admin/src/lib/supabase/middleware.ts',
+      'pnpm-lock.yaml',
+      'package-lock.json',
+      'yarn.lock',
+      'apps/web/.github/x.yml'.replace('apps/web/', ''),
+    ])('needs a full or security record for %s', (path) => {
+      const h = onPr({ [path]: 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+      expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
+      expect(run(h, [rec(h, 'approve', 'security')])).toMatch(/^success/);
+    });
+
+    it('does not flag ordinary paths', () => {
+      const h = onPr({ 'apps/web/src/page.tsx': 'x\n', 'docs/notes.md': 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^success/);
+    });
+  });
+
   it('ignores .gitattributes from the PR when re-merging (a union driver cannot hide a conflict)', () => {
     const approved = onPr({ '.gitattributes': 'b.txt merge=union\n', 'b.txt': 'pr\n' });
     onMain({ 'b.txt': 'main\n' });
