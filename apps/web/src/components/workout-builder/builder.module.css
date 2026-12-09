@@ -1337,3 +1337,69 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .reorderName { font-size: 16px; }
   .reorderItem[data-member] { margin-left: var(--ct-space-4); }
 }
+
+/* "+ Section" → Edit list… and the Section types window (coach feedback #9). */
+.sectionTypesEdit {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.typesBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.typesList { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
+.typesRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--ct-space-2);
+  padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+}
+.typesName { min-width: 0; }
+.typesRow[data-hidden] .typesName { color: var(--ct-text2); }
+.typesShown {
+  min-width: 84px;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+/* Shown = the selected toggle look (UI rules §2.4), Hidden = an outline; the word says which, never colour alone. */
+.typesShown[aria-pressed='true'] { border-color: var(--ct-selected); background: var(--ct-selected); color: var(--ct-on-selected); }
+.typesTools { display: flex; gap: var(--ct-space-1); }
+.typesAdd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ct-space-2); align-items: center; }
+.typesReset {
+  flex: none;
+  min-height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* One row per type at every width: on a phone the switch and tools tighten (each still a 44 px target). */
+.typesHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+@media (max-width: 599.98px) {
+  .typesRow { gap: var(--ct-space-1); padding: var(--ct-space-1); }
+  .typesShown { min-width: 0; padding: 0 var(--ct-space-2-5); }
+  .typesTools { gap: 0; }
+}

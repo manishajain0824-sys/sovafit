@@ -191,6 +191,15 @@ export {
   substituteSetProblems,
 } from './workouts/schema';
 export { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, SECTION_PRESETS, countExercises, sectionPlace, sectionRuns } from './workouts/sections';
+export {
+  MAX_SECTION_TYPES,
+  MAX_SECTION_TYPE_NAME,
+  sectionMenuNames,
+  sectionTypesFromRow,
+  sectionTypesProblem,
+  sectionTypesToRow,
+} from './workouts/section-types';
+export type { SectionType } from './workouts/section-types';
 export { blockSetRange, logBlockSetRange, logSetCount, planSetRange, setProgressText, setRangeNumber, setRangeText, skippedSetCount } from './workouts/set-count';
 export type { SetRange } from './workouts/set-count';
 export type { SectionRun } from './workouts/sections';
@@ -382,6 +391,8 @@ export {
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export { emptyLog, startLogFromWorkout } from './logs/start';
+export { loggedWorkoutDoc } from './logs/to-library';
+export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
   PAST_WORKOUT_CHOICES,
   canSwapFromPast,
@@ -1093,7 +1104,7 @@ export {
 export type { MetricEntry, MetricEntryRow, MetricOrigin, MetricRange, MetricSummary } from './metrics/summary';
 export { readAllPages } from './metrics/pages';
 export { metricDayText, metricEntryMeta, metricEntryWho, metricValueParts } from './metrics/card';
-export { clientCopyName, libraryNameKey, libraryNameTaken } from './workouts/library-name';
+export { clientCopyName, libraryNameKey, libraryNameTaken, loggedCopyName } from './workouts/library-name';
 export { compactExerciseName, exerciseNameKey, findNearDuplicate, sameExerciseName } from './exercises/near-duplicate';
 
 // Movement assessments (Limitations & injuries tab).
