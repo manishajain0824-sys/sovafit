@@ -1,0 +1,1 @@
+[{"name":"check","conclusion":"success","startedAt":"2026-12-01T10:00:00Z","completedAt":"2026-12-01T10:10:00Z"},{"name":"db","conclusion":"skipped","startedAt":"2026-12-01T10:00:00Z","completedAt":"2026-12-01T10:05:00Z"},{"name":"e2e","conclusion":"skipped","startedAt":"2026-12-01T10:00:00Z","completedAt":"2026-12-01T10:05:00Z"}]
