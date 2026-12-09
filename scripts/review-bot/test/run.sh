@@ -273,7 +273,7 @@ new_case utf3; DIFFPATH=src/supabase/x.ts pr 7 "$(sha 1)"; CLAUDE_MODE=approve_s
 
 echo "== token scope, revocation, redirect, pagination"
 new_case tok; pr 7 "$(sha 1)"; bot 7; check "posted" "$RC" 0
-check "token request: this repo only, minimal permissions" "$(jq -cS . "$C/fix/token-bodies.log")" '{"permissions":{"contents":"read","issues":"write","pull_requests":"read"},"repositories":["app"]}'
+check "token request: this repo only, minimal permissions" "$(jq -cS . "$C/fix/token-bodies.log")" '{"permissions":{"contents":"read","issues":"read","pull_requests":"write"},"repositories":["app"]}'
 check "DELETE /installation/token sent at exit" "$(grep -c '^DELETE /installation/token$' "$C/fix/requests.log")" 1
 TK=$(head -1 "$C/fix/tokens.txt"); CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TK" | curl -q -sS -K - -o /dev/null -w '%{http_code}' "$API/repos/acme/app/pulls/7")
 check "revoked token no longer works" "$CODE" 401
@@ -416,6 +416,25 @@ check "no bare unrestricted Read/Grep/Glob allow rule" "$(printf '%s\n' "$AV" | 
 check "deny rules for the owner's home root present" "$(printf '%s\n' "$AV" | grep -c '^Read(//Users/\*\*)$')" 1
 new_case mid; pr 7 "$(sha 1)"; CLAUDE_MODE=bad_model; bot 7; check "model id with injected text refused" "$RC" 14; check "nothing posted" "$(posts)" 0
 new_case mid2; pr 7 "$(sha 1)"; CLAUDE_MODE=no_model; bot 7; check "missing model id refused" "$RC" 14
+
+echo "== subscription token (setup-token): only CLAUDE_CODE_OAUTH_TOKEN reaches claude, never argv, no API-key fallback"
+DUMMYTOK="sk-ant-oat01-testdummytestdummytestdummy"; printf '%s\n' "$DUMMYTOK" >"$T/oauth-token"; chmod 600 "$T/oauth-token"
+new_case tok1; pr 7 "$(sha 1)"; bot 7 TEST_TOKEN_FILE="$T/oauth-token" ANTHROPIC_API_KEY=sk-ant-api03-callerkey ANTHROPIC_AUTH_TOKEN=x; check "run with token file ok" "$RC" 0
+check "claude env has the token" "$(grep -c "^CLAUDE_CODE_OAUTH_TOKEN=$DUMMYTOK\$" "$C"/claude-env.*)" 1
+check "no API key / auth-token variable reaches claude" "$(grep -cE '^ANTHROPIC_' "$C"/claude-env.*)" 0
+check "token is not in claude's argv" "$(grep -c 'sk-ant-oat01' "$C"/claude-argv.* | tr -d ' ')" 0
+check "claude env is only PATH/HOME/TMPDIR/LANG/token (+bash PWD/SHLVL/_)" "$(cut -d= -f1 "$C"/claude-env.* | grep -vxE 'PATH|HOME|TMPDIR|LANG|PWD|SHLVL|_|CLAUDE_CODE_OAUTH_TOKEN' | wc -l | tr -d ' ')" 0
+new_case tok2; pr 7 "$(sha 1)"; bot 7 TEST_TOKEN_FILE="$T/nonexistent"; check "unreadable token file: reviewer fails, nothing posted" "$([ "$RC" != 0 ] && echo y)" y; check "nothing posted" "$(posts)" 0
+# the production entry's own file checks (extracted from reviewer-run, run against a throwaway HOME)
+tokchk() { ( HOME="$1"; integrity_fail() { exit 70; }; eval "$(sed -n '/^TOKDIR=/,/token file malformed/p' "$BOT/reviewer-run")" ) >/dev/null 2>&1; echo $?; }
+TH="$T/tokhome"; rm -rf "$TH"; mkdir -p -m 700 "$TH/.sovafit-review"; printf '%s\n' "$DUMMYTOK" >"$TH/.sovafit-review/oauth-token"; chmod 600 "$TH/.sovafit-review/oauth-token"
+check "prod token check: good file accepted" "$(tokchk "$TH")" 0
+chmod 644 "$TH/.sovafit-review/oauth-token"; check "prod token check: mode 644 refused" "$(tokchk "$TH")" 70; chmod 600 "$TH/.sovafit-review/oauth-token"
+chmod 755 "$TH/.sovafit-review"; check "prod token check: loose dir refused" "$(tokchk "$TH")" 70; chmod 700 "$TH/.sovafit-review"
+printf 'not-a-token\n' >"$TH/.sovafit-review/oauth-token"; check "prod token check: malformed refused" "$(tokchk "$TH")" 70
+printf '%s\nextra' "$DUMMYTOK" >"$TH/.sovafit-review/oauth-token"; check "prod token check: trailing second line refused" "$(tokchk "$TH")" 70
+rm "$TH/.sovafit-review/oauth-token"; ln -s "$T/oauth-token" "$TH/.sovafit-review/oauth-token"; check "prod token check: symlink refused" "$(tokchk "$TH")" 70
+rm "$TH/.sovafit-review/oauth-token"; check "prod token check: missing refused" "$(tokchk "$TH")" 70
 
 echo "== round 2: key file and tmp dir checks"
 new_case key1; pr 7 "$(sha 1)"; cp "$T/keys/test.pem" "$T/keys/loose.pem"; chmod 644 "$T/keys/loose.pem"; KEYF="$T/keys/loose.pem"; bot 7; KEYF=; check "key with mode 644 refused" "$RC" 17
