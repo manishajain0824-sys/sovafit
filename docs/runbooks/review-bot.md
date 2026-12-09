@@ -14,18 +14,19 @@ Nothing here has been run. Claude must not run any of it.
 - A block ends with a line `OK-<name>`. If it prints anything else, exits non-zero, or prints `STOP`, **stop there**: do not run the next block, do not
   "continue anyway", do not hand-edit around it. Fix the cause and re-run the same block, or go to "Recovery" below. Nothing proceeds after a mismatch.
 - No key, token or password is ever in a command line, a file name, the shell history or a chat. Passwords are typed at the prompt only.
-- `sudo` asks for your admin password; type it at the prompt. Close other Claude sessions before step 10 (the real key).
+- `sudo` asks for your admin password; type it at the prompt. **Close all Claude sessions (and any builder terminals) before step 1 and keep them closed through step 10**: a running session could change the checkout, the Downloads key or your shell between checks.
 
 ### 1. Trusted source: verify the exact `main` commit against GitHub, then check it out clean
 Start only after PR #306 is merged. First print the commit your Mac thinks `main` is:
 ```
-git -C ~/sovafit fetch origin && git -C ~/sovafit rev-parse origin/main
+GIT_NO_REPLACE_OBJECTS=1 /usr/bin/git -C ~/sovafit fetch origin && GIT_NO_REPLACE_OBJECTS=1 /usr/bin/git -C ~/sovafit rev-parse origin/main
 ```
 In Safari open `https://github.com/manishajain0824-sys/sovafit/commits/main`, click the copy-full-SHA button of the **top** commit (the #306 merge or a later reviewed one),
 and compare it with the line above, all 40 characters. Then paste that sha into `EXPECT=` and run:
 ```
 bash -euo pipefail <<'EOF'
 EXPECT=PASTE_THE_40_HEX_SHA_FROM_SAFARI_HERE
+export GIT_NO_REPLACE_OBJECTS=1; git() { /usr/bin/git "$@"; }
 [ "${#EXPECT}" -eq 40 ] || { echo "STOP: EXPECT must be 40 characters"; exit 1; }
 case "$EXPECT" in *[!0-9a-f]*) echo "STOP: EXPECT must be lowercase hex"; exit 1;; esac
 git -C ~/sovafit fetch --quiet origin
@@ -127,6 +128,7 @@ EOF
 ```
 sudo -u sovareview -H sh -c 'cd /private/var/sovafit-review/neutral && exec /usr/local/libexec/sovafit-claude/claude'
 ```
+If the login cannot be completed or saved (for example `claude` reports no usable keychain for a user without a GUI login session), **stop**: do not weaken any permission, do not log in as yourself or copy credentials, and report the exact message to the coordinator.
 Then confirm the login works from the scrubbed environment the bot uses, and that its `~/.claude` has no hooks, settings, CLAUDE.md or MCP config (one small Haiku call):
 ```
 bash -euo pipefail <<'EOF'
@@ -144,9 +146,13 @@ It edits the three numbers into a private copy of `config.prod.sh` (exactly thre
 copies with the commit's own content from git, and only then installs. Fill in the three numbers from step 2:
 ```
 bash -euo pipefail <<'EOF'
+export GIT_NO_REPLACE_OBJECTS=1; git() { /usr/bin/git "$@"; }
+EXPECT=PASTE_THE_SAME_40_HEX_FROM_STEP_1
 APP_ID=PASTE_APP_ID_DIGITS; INSTALL_ID=PASTE_INSTALLATION_ID_DIGITS; BOT_ID=PASTE_BOT_USER_ID_DIGITS
 for v in "$APP_ID" "$INSTALL_ID" "$BOT_ID"; do case "$v" in ''|*[!0-9]*) echo "STOP: not digits: $v"; exit 1;; esac; done
 G=~/sovafit-install; SRC=$G/scripts/review-bot; H=$(git -C "$G" rev-parse HEAD)
+[ "$H" = "$EXPECT" ] || { echo "STOP: HEAD is not the step-1 sha"; exit 1; }
+[ "$(git -C ~/sovafit rev-parse origin/main)" = "$EXPECT" ] || { echo "STOP: origin/main moved since step 1"; exit 1; }
 git -C "$G" diff --quiet "$H" -- scripts/review-bot || { echo "STOP: checkout changed since step 1"; exit 1; }
 D=/usr/local/libexec/sovafit-review; S=/private/var/sovafit-review/stage; W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 sed -e "s/^APP_ID=\"CHANGE_ME\"/APP_ID=\"$APP_ID\"/" -e "s/^INSTALL_ID=\"CHANGE_ME\"/INSTALL_ID=\"$INSTALL_ID\"/" -e "s/^BOT_ID=\"CHANGE_ME\"/BOT_ID=\"$BOT_ID\"/" "$SRC/config.prod.sh" > "$W/config.prod.sh"
@@ -162,6 +168,12 @@ for f in review-pr reviewer-run lib.sh reviewer-lib.sh; do
   [ "$want" = "$got" ] || { echo "STOP: staged $f differs from the commit"; exit 1; }
 done
 sudo cat "$S/config.prod.sh" | diff - "$W/config.prod.sh" || { echo "STOP: staged config.prod.sh differs from the edited copy"; exit 1; }
+git -C "$G" show "$EXPECT:scripts/review-bot/config.prod.sh" > "$W/config.orig"
+sudo cat "$S/config.prod.sh" > "$W/config.staged"
+chg=$(diff "$W/config.orig" "$W/config.staged" | grep '^>' | sed 's/^> //')
+[ "$(printf '%s\n' "$chg" | wc -l | tr -d ' ')" = 3 ] || { echo "STOP: staged config differs from main in other than 3 lines"; exit 1; }
+[ -z "$(printf '%s\n' "$chg" | grep -vE '^(APP_ID|INSTALL_ID|BOT_ID)="[0-9]+"$')" ] || { echo "STOP: staged config has a changed line that is not a numeric id"; exit 1; }
+[ "$(diff "$W/config.orig" "$W/config.staged" | grep -c '^<')" = 3 ] || { echo "STOP: removed-line count is not 3"; exit 1; }
 sudo install -o root -g wheel -m 755 "$S/review-pr" "$S/reviewer-run" "$D/"
 sudo install -o root -g wheel -m 644 "$S/config.prod.sh" "$S/lib.sh" "$S/reviewer-lib.sh" "$D/"
 sudo sh -c "cd $D && /usr/bin/shasum -a 256 review-pr config.prod.sh lib.sh reviewer-lib.sh reviewer-run > MANIFEST.sha256 && chown root:wheel MANIFEST.sha256 && chmod 644 MANIFEST.sha256"
@@ -221,7 +233,7 @@ sudo -u sovasign -H sh -c 'cd / && umask 077 && /usr/bin/openssl genrsa -out /Us
 Then run all probes. Each prints PASS or FAIL with the actual output; any FAIL stops the checklist. Expected results are listed after the block. `exit=` lines show the script's own exit codes.
 ```
 bash -uo pipefail <<'EOF'
-sudo -v
+sudo -v    # caches the password for the other probes; the five wrapper/password probes below run `sudo -k` first so the cache never helps them
 F=0
 probe() { want=$1; label=$2; shift 2; out=$("$@" 2>&1); case "$out" in *"$want"*) echo "PASS $label";; *) echo "FAIL $label: got '$out', want '$want'"; F=1;; esac; }
 W=/usr/local/libexec/sovafit-review/review-pr
@@ -238,11 +250,11 @@ probe "Permission denied" "reviewer cannot write the claude dir" sudo -u sovarev
 probe "Permission denied" "reviewer cannot add to the work area" sudo -u sovareview sh -c 'cd / && touch /private/var/sovafit-review/work/x'
 probe "Permission denied" "signer cannot read the reviewer home" sudo -u sovasign sh -c 'cd / && ls /Users/sovareview'
 probe "Permission denied" "signer cannot list the owner home" sudo -u sovasign sh -c 'cd / && ls /Users/manishajain'
-probe "a password is required" "owner has no passwordless sudo to the signer, other commands" sudo -n -u sovasign /bin/ls
-probe "a password is required" "owner has no passwordless sudo to the reviewer" sudo -n -u sovareview /bin/ls
-probe "exit=64" "wrapper refuses two arguments" sh -c "sudo -n -u sovasign $W 7 8 >/dev/null 2>&1; echo exit=\$?"
-probe "exit=64" "wrapper refuses a non-number" sh -c "sudo -n -u sovasign $W 7x >/dev/null 2>&1; echo exit=\$?"
-probe "exit=17" "dummy key: integrity and sudo path pass, GitHub rejects the key (not exit 70)" sh -c "sudo -n -u sovasign $W 999999 >/dev/null 2>&1; echo exit=\$?"
+probe "a password is required" "owner has no passwordless sudo to the signer, other commands" sudo -k -n -u sovasign /bin/ls
+probe "a password is required" "owner has no passwordless sudo to the reviewer" sudo -k -n -u sovareview /bin/ls
+probe "exit=64" "wrapper refuses two arguments" sh -c "sudo -k -n -u sovasign $W 7 8 >/dev/null 2>&1; echo exit=\$?"
+probe "exit=64" "wrapper refuses a non-number" sh -c "sudo -k -n -u sovasign $W 7x >/dev/null 2>&1; echo exit=\$?"
+probe "exit=17" "dummy key: integrity and sudo path pass, GitHub rejects the key (not exit 70)" sh -c "sudo -k -n -u sovasign $W 999999 >/dev/null 2>&1; echo exit=\$?"
 probe "root:wheel" "wrapper dir is root-owned" stat -f '%Su:%Sg' /usr/local/libexec/sovafit-review/review-pr
 probe "root:wheel" "claude binary is root-owned" stat -f '%Su:%Sg' /usr/local/libexec/sovafit-claude/claude
 [ "$F" = 0 ] && echo "OK-boundaries" || { echo "STOP: a boundary check failed; do NOT install the real key"; exit 1; }
@@ -279,8 +291,8 @@ printf 'Review-bot smoke test. Throwaway: close without merging.\n' > docs/bot-s
 git add docs/bot-smoke-throwaway.md
 git commit -q -m "chore: review-bot smoke test (throwaway, do not merge)"
 git push -q origin chore/bot-smoke-throwaway-1
-gh pr create --base main --head chore/bot-smoke-throwaway-1 --title "THROWAWAY: review-bot smoke test (do not merge)" --body "Throwaway PR for the review-bot smoke test. Close without merging."
-gh pr view chore/bot-smoke-throwaway-1 --json number --jq '"OK-throwaway-pr number=" + (.number|tostring)'
+gh pr create -R manishajain0824-sys/sovafit --base main --head chore/bot-smoke-throwaway-1 --title "THROWAWAY: review-bot smoke test (do not merge)" --body "Throwaway PR for the review-bot smoke test. Close without merging."
+gh pr view -R manishajain0824-sys/sovafit chore/bot-smoke-throwaway-1 --json number --jq '"OK-throwaway-pr number=" + (.number|tostring)'
 EOF
 ```
 Run the bot on it (replace `N` with the printed number). It must exit 0 and post one record:
@@ -292,8 +304,8 @@ Check what was posted: the first line of the bot's comment must be a Review-Reco
 bash -euo pipefail <<'EOF'
 N=PASTE_N_HERE
 case "$N" in ''|*[!0-9]*) echo "STOP: N must be digits"; exit 1;; esac
-head=$(gh pr view "$N" --json headRefOid --jq .headRefOid)
-line=$(gh pr view "$N" --json comments --jq '[.comments[].body | split("\n")[0] | select(startswith("Review-Record: "))] | first')
+head=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json headRefOid --jq .headRefOid)
+line=$(gh pr view -R manishajain0824-sys/sovafit "$N" --json comments --jq '[.comments[] | select(.author.login | test("^(app/)?sovafit-reviewer(\\[bot\\])?$")) | .body | split("\n")[0] | select(startswith("Review-Record: "))] | first')
 echo "$line"
 case "$line" in "Review-Record: sha=$head reviewer=claude-"*" scope="*" verdict="*) echo "OK-record-posted";; *) echo "STOP: no valid record for $head"; exit 1;; esac
 EOF
@@ -306,9 +318,10 @@ Then close the throwaway PR and remove the branches and the install checkout:
 ```
 bash -euo pipefail <<'EOF'
 N=PASTE_N_HERE
-gh pr close "$N" --delete-branch --comment "Smoke test done; closing without merging."
+gh pr close -R manishajain0824-sys/sovafit "$N" --comment "Smoke test done; closing without merging."
 git -C ~/sovafit worktree remove --force ~/sovafit-install
-git -C ~/sovafit branch -D chore/bot-smoke-throwaway-1
+git -C ~/sovafit push -q origin --delete chore/bot-smoke-throwaway-1
+git -C ~/sovafit branch -D chore/bot-smoke-throwaway-1 2>/dev/null || true
 echo "OK-throwaway-closed"
 EOF
 ```
