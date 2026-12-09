@@ -41,14 +41,12 @@ g cat-file -e "$head^{commit}" 2> /dev/null || { echo "failure Could not verify:
 g rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "failure Could not verify: main not fetched"; exit 0; }
 
 # Newest record for a sha, as "<verdict> by <reviewer> (<scope>) on <sha7>", or empty.
-pronly=$(g rev-list "$head" "^$base" 2> /dev/null | tr '\n' ' ' || true)
+# The latest human record anywhere on the PR decides: if it is a fix-first, bot approves count for nothing (a rebase
+# or amend gives the flagged commit a new sha, so this is not tied to the head or its ancestors). A human approve clears it.
+hf=$(awk '($5 != "bot") { v = $3 } END { print (v == "fix-first") ? 1 : 0 }' "$records")
 newest() {
-  awk -v s="$1" -v set="$pronly" 'BEGIN { n = split(set, a, " "); for (i = 1; i <= n; i++) pr[a[i]] = 1 }
-  {
-    src = ($5 == "bot") ? "bot" : "human"
-    if (src == "human" && ($1 in pr)) hf = ($3 == "fix-first")
-    if ($1 != s) next
-    if (src == "bot" && $3 == "approve" && hf) next
+  awk -v s="$1" -v hf="$hf" '$1 == s {
+    if ($5 == "bot" && $3 == "approve" && hf == 1) next
     v = $3 " by " $4 " (" $2 ") on " substr(s, 1, 7)
   } END { print v }' "$records"
 }

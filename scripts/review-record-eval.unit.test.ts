@@ -275,6 +275,20 @@ describe('review-record-eval.sh', () => {
       expect(run(b, [rec(a), rec(a, 'fix-first'), rec(b, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
     });
 
+    it('keeps a human fix-first blocking bot approves after the flagged commit is amended (new sha)', () => {
+      const a = onPr({ 'c.txt': 'c\n' });
+      git('reset', '-q', '--hard', 'HEAD~1');
+      const a2 = onPr({ 'c.txt': 'c\n', 'e.txt': 'amended\n' });
+      expect(run(a2, [r5(a, 'fix-first', 'human'), r5(a2, 'approve', 'bot')])).toMatch(/^failure/);
+      expect(run(a2, [r5(a, 'fix-first', 'human'), r5(a2, 'approve', 'bot'), r5(a2, 'approve', 'human')])).toMatch(/^success/);
+    });
+
+    it('blocks a bot approve when a human fix-first comes after it', () => {
+      const h = onPr({ 'c.txt': 'c\n' });
+      expect(run(h, [r5(h, 'approve', 'bot'), r5(h, 'fix-first', 'human')])).toMatch(/^failure/);
+      expect(run(h, [r5(h, 'approve', 'bot'), r5(h, 'fix-first', 'human'), r5(h, 'approve', 'human')])).toMatch(/^success/);
+    });
+
     it('keeps an outstanding human fix-first through a carried update', () => {
       const a = onPr({ 'c.txt': 'c\n' });
       onMain({ 'd.txt': 'd\n' });
