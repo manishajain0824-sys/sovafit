@@ -14,6 +14,9 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 | Mobile-only PR (`apps/mobile/**`) | check + fingerprint | no (on `main` a mobile merge still runs db and e2e) |
 | Web UI or pages only (`apps/web/src/components/**`, non-sensitive `apps/web/src/app/**`, `public/**`, `e2e/**`) | check + web shards + visual (db: no, admin e2e: no) | web shards and visual only; the admin e2e skips (apps never import each other) |
 | Admin UI or pages only (same for `apps/admin`) | check + admin e2e + visual (db: no) | admin e2e and visual only; the web shards skip |
+| Web e2e spec file only (`apps/web/e2e/<name>.spec.ts`) | check + web shards (db: no, admin: no, **visual: no**) | that spec plus the smoke set on 1 shard (see "Web spec selection") |
+| Visual files only (`apps/web/e2e/visual/**`) | check + visual | visual only |
+| Leaf web feature (meals pages, public legal/marketing pages: `scripts/ci/web-feature-map.tsv`) | as web UI only | that feature's specs plus the smoke set on 1 shard |
 | Web/admin sensitive paths (`proxy`/`middleware`, `src/lib/**`, `app/api/**`, `app/auth`, `(auth)`, `invite`, `security`, `layout`, `worker`, config, `package.json`, anything else in the app) | yes, incl. db | yes (everything) |
 | Draft PR | nothing | nothing; marking it ready for review starts the run |
 | Manual run (Actions -> CI -> Run workflow) | yes | yes |
@@ -23,6 +26,13 @@ config, lockfile, packages, supabase, `scripts/ci/**` and any other scripts = ev
 `.claude` skip; web/admin/mobile merges run db and the whole e2e suite as before (no feature selection). Deploy staging (`plan` job, `plan-staging.sh`) skips
 only when nothing deployable changed since the newest commit that passed staging; a skipped commit gets no
 `deploy/staging` status, so pass its sha with `allow_unstaged` to promote it. Tests: `scripts/ci/test-*.sh` (run in `check`).
+
+## Web spec selection (inside the web shards)
+
+`scripts/ci/select-web-specs.sh` runs after the classifier on PRs and only ever narrows the 8 web shards; it never widens anything the classifier skipped. It picks specs for exactly three kinds of change: a top-level spec file that exists (that spec), a path under a **leaf feature** in `scripts/ci/web-feature-map.tsv`, and paths that no web spec can see (docs, mobile, admin UI/e2e, visual files). The smoke set (`sign-in`, `clients`, `titles`, `ui-audit`, `style-order`, `security-headers`) always runs with them. Everything else is the full suite on 8 shards: unknown paths, `e2e/helpers.ts`, fixtures, config, shared components (`components/ui`, `site`, ...), the client page, auth, billing, security, `lib/**`, `packages/**`, `supabase/**`, workflows, a db-affecting change, a selection that is half the suite or more, pushes to `main`, manual runs and any error. Production deploys follow `main`, whose run is always the whole suite.
+- A leaf feature must pass `scripts/ci/check-web-feature-map.mjs` (part of `test-select-web-specs.sh`, run in `check`): nothing outside the feature imports its files, and every web spec that visits one of its routes is listed. A new importer or a new spec visiting the route fails `check` until the map is updated. Add a feature only if it passes; do not add shared components or hubs.
+- Shard count follows the selected test count (~140 tests per shard, 1 to 8). The required checks (`check`, `db`, `e2e / e2e`, `review-record`) are unchanged; the aggregate `e2e` job still fails unless every started shard passed.
+- Tests: `bash scripts/ci/test-select-web-specs.sh` (fail-closed paths, every spec selects itself, guard failure cases). Replay over 120 merged PRs: `docs/metrics/web-spec-selection-replay.md` (`scripts/ci/replay-web-specs.sh`). Honest read: it saves most on spec-fix and leaf-page PRs; most PRs touch sensitive or shared paths and still run everything.
 
 Workflows: `.github/workflows/ci.yml` (jobs, calls the suite) and `.github/workflows/e2e.yml` (the full e2e suite,
 reusable). The visual regression job compares screenshots with committed baselines: docs/runbooks/visual-tests.md.

@@ -22,6 +22,15 @@ on:
       visual:
         type: boolean
         default: true
+      # Which web specs and shards (scripts/ci/select-web-specs.sh): "all" runs the whole suite over 8 shards (the default,
+      # and what main, a manual run and any doubt get). Otherwise a space separated list of e2e/<name>.spec.ts and the
+      # shard numbers as a JSON array (the selected specs are the smoke set plus the changed spec or leaf feature).
+      web_specs:
+        type: string
+        default: all
+      web_shards:
+        type: string
+        default: '[1,2,3,4,5,6,7,8]'
 
 permissions:
   contents: read
@@ -49,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: ${{ fromJSON(inputs.web_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,23 +123,37 @@ jobs:
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter web build
       - name: End-to-end tests
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          set -eo pipefail
+          specs=""
+          if [ "$WEB_SPECS" = all ]; then
+            # The 8 weights are for the whole suite split over 8 shards.
+            export PWTEST_SHARD_WEIGHTS='132:133:114:183:159:183:161:101'
+          else
+            for s in $WEB_SPECS; do
+              case "$s" in e2e/*.spec.ts) ;; *) echo "::error::unexpected spec $s"; exit 1 ;; esac
+              case "$s" in *[!A-Za-z0-9._/-]*) echo "::error::unexpected spec $s"; exit 1 ;; esac
+            done
+            specs="$WEB_SPECS"
+          fi
+          set -f
+          # shellcheck disable=SC2086  # intentional splitting: validated spec paths, no globbing
+          pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }} $specs
         env:
           CI: 'true'
           E2E_WORKERS: '4'
           E2E_QUARANTINE: skip
-          # Weighted shard sizes (Playwright 1.64) from median per-shard durations of recent runs, so the slowest shard
-          # is shorter. Needs exactly 8 weights = the 8 shards above (change both together). An estimate, not yet
-          # confirmed: compare per-shard times over ~10 runs (~/sovafit-ops/bin/shard-spread.py) and revert by deleting
-          # this line. Every test still runs exactly once.
-          PWTEST_SHARD_WEIGHTS: '132:133:114:183:159:183:161:101'
-      # Known-flaky tests (apps/web/e2e/quarantine.ts) run here, once (shard 1), and cannot fail the job. Own blob dir, so
-      # the merged report is unchanged.
+          WEB_SPECS: ${{ inputs.web_specs }}
       - name: Quarantined tests (non-blocking)
         if: ${{ matrix.shard == 1 && !cancelled() }}
         continue-on-error: true
-        run: pnpm test:e2e --pass-with-no-tests
+        run: |
+          set -f
+          specs=""; [ "$WEB_SPECS" = all ] || specs="$WEB_SPECS"
+          # shellcheck disable=SC2086  # intentional splitting: spec paths validated by select-web-specs.sh, no globbing
+          pnpm test:e2e --pass-with-no-tests $specs
         env:
+          WEB_SPECS: ${{ inputs.web_specs }}
           CI: 'true'
           E2E_WORKERS: '4'
           E2E_QUARANTINE: only
@@ -323,8 +346,11 @@ jobs:
         if: ${{ !inputs.full }}
         run: echo "The change cannot affect the e2e suite (docs, tooling or mobile only), so it was skipped on purpose."
       - name: Part of the suite skipped on purpose
-        if: ${{ inputs.full && !(inputs.web && inputs.admin && inputs.visual) }}
-        run: echo "Selected by scripts/ci/classify-changes.sh - web shards ${{ inputs.web }}, admin e2e ${{ inputs.admin }}, visual ${{ inputs.visual }}. The rest skipped on purpose (docs/runbooks/ci.md)."
+        if: ${{ inputs.full && !(inputs.web && inputs.admin && inputs.visual && inputs.web_specs == 'all') }}
+        env:
+          WEB_SPECS: ${{ inputs.web_specs }}
+          WEB_SHARDS: ${{ inputs.web_shards }}
+        run: echo "Selected by scripts/ci/classify-changes.sh and select-web-specs.sh - web shards ${{ inputs.web }} ($WEB_SHARDS, specs - $WEB_SPECS), admin e2e ${{ inputs.admin }}, visual ${{ inputs.visual }}. The rest skipped on purpose (docs/runbooks/ci.md)."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.full && inputs.web
         with:
