@@ -56,6 +56,7 @@ import {
   finishLog,
   localToday,
   logRowToDoc,
+  startOfWeek,
   splitFullName,
   startLogFromWorkout,
   updateActual,
@@ -228,7 +229,13 @@ type PlanBlock = {
  * up by name), put it on Day 1 of a 1-week program "E2E Program", and assign that to the client starting today in
  * this Mac's time zone (the simulator's). Clears earlier E2E rows first, so it can be rerun.
  */
-async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): Promise<void> {
+async function assignWorkout(
+  email: string,
+  name: string,
+  blocks: PlanBlock[],
+  /** More program days (1 = Monday of this week): each gets its own copy of the workout, and the program starts on Monday. */
+  days?: ReadonlyArray<{ name: string; day: number }>,
+): Promise<void> {
   await cleanupWorkouts();
   const clientId = await findUserId(email);
   if (!clientId) throw new Error(`No user with email ${email}`);
@@ -249,9 +256,9 @@ async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): 
 
     const sectionIds = new Map<string, string>();
     for (const b of blocks) if (b.section && !sectionIds.has(b.section)) sectionIds.set(b.section, randomUUID());
-    const doc: WorkoutDoc = {
+    const makeDoc = (docName: string): WorkoutDoc => ({
       id: randomUUID(),
-      name,
+      name: docName,
       notes: null,
       sections: [...sectionIds].map(([sectionName, id]) => ({ id, name: sectionName })),
       blocks: blocks.map((b) => ({
@@ -283,27 +290,33 @@ async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): 
           };
         }),
       })),
-    };
-    const { data: workoutId, error: saveErr } = await coach.rpc('save_workout', { p_workspace_id: ws.id, p_doc: doc });
-    if (saveErr) throw saveErr;
+    });
+    const slots: Array<{ workoutId: string; day: number }> = [];
+    for (const d of days ?? [{ name, day: 1 }]) {
+      const { data: id, error: saveErr } = await coach.rpc('save_workout', { p_workspace_id: ws.id, p_doc: makeDoc(d.name) });
+      if (saveErr) throw saveErr;
+      slots.push({ workoutId: id, day: d.day });
+    }
 
     const programId = randomUUID();
     const { error: progErr } = await coach.from('programs').insert({ id: programId, workspace_id: ws.id, name: 'E2E Program', weeks: 1 });
     if (progErr) throw progErr;
     // workspace_id is copied from the program by a trigger (and isn't insertable); the generated type still lists it.
     type SlotInsert = Database['public']['Tables']['program_workouts']['Insert'];
-    const slot = { program_id: programId, week: 1, day: 1, position: 0, workout_id: workoutId } as Omit<
-      SlotInsert,
-      'workspace_id'
-    > as SlotInsert;
-    const { error: slotErr } = await coach.from('program_workouts').insert(slot);
-    if (slotErr) throw slotErr;
+    for (const sl of slots) {
+      const slot = { program_id: programId, week: 1, day: sl.day, position: 0, workout_id: sl.workoutId } as Omit<
+        SlotInsert,
+        'workspace_id'
+      > as SlotInsert;
+      const { error: slotErr } = await coach.from('program_workouts').insert(slot);
+      if (slotErr) throw slotErr;
+    }
 
     const { error: assignErr } = await coach.rpc('assign_program', {
       p_assignment_id: randomUUID(),
       p_program_id: programId,
       p_client_id: clientId,
-      p_start_date: localToday(),
+      p_start_date: days ? startOfWeek(localToday()) : localToday(),
     });
     if (assignErr) throw assignErr;
   } finally {
@@ -324,6 +337,26 @@ const plan = (setType: PlanSet['setType'], reps: number | null, kg: number | nul
   toFailure,
   restSeconds,
 });
+
+/**
+ * The week for the day-drag swap check (Luis #50): "E2E Mon" ... "E2E Sun" on Monday, Wednesday, Thursday, Friday and
+ * Sunday of this week (Saturday is a rest day), no logs. `swap` sets the coach's switch (client_settings) on or off.
+ * Local only; the seed client is client@demo.local.
+ */
+export async function seedDaySwap(email: string, swap: 'on' | 'off'): Promise<void> {
+  await cleanupLogs(email);
+  await assignWorkout(email, 'E2E Day', squat([squatSet(90)]), [
+    { name: 'E2E Mon', day: 1 },
+    { name: 'E2E Wed', day: 3 },
+    { name: 'E2E Thu', day: 4 },
+    { name: 'E2E Fri', day: 5 },
+    { name: 'E2E Sun', day: 7 },
+  ]);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`No user with email ${email}`);
+  const { error } = await admin.from('client_settings').update({ allow_workout_swap: swap === 'on' }).eq('user_id', clientId);
+  if (error) throw error;
+}
 
 /** "E2E Upper": Barbell Squat, 8 reps @ 60 kg, then a drop to failure. */
 export function assign(email: string): Promise<void> {
@@ -1398,6 +1431,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'assign') await assign(email);
   else if (action === 'cleanup-workouts') await cleanupWorkouts();
   else if (action === 'assign-today') await assignToday(email);
+  else if (action === 'seed-day-swap') await seedDaySwap(email, name === 'off' ? 'off' : 'on');
   else if (action === 'assign-today-mixed') await assignTodayMixed(email);
   else if (action === 'assign-today-sections') await assignTodaySections(email);
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);

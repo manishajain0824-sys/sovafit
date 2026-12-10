@@ -457,3 +457,10 @@ export async function fetchProgramChoices(plannedId: string): Promise<ProgramCho
   }));
   return programSwapChoices(rows, { id: plannedId, sourceWorkoutId: planned.data?.source_workout_id ?? null }, assignment.data.start_date, serverToday.data ?? localToday());
 }
+
+/** Trades the client's workouts of two days (swap_workout_days: it checks the coach's switch, past and done days). */
+export async function swapWorkoutDays(dayA: string, dayB: string): Promise<void> {
+  const { error } = await supabase.rpc('swap_workout_days', { p_day_a: dayA, p_day_b: dayB });
+  // Keep the server's code so the screen can say why (coach's switch off, past or started day, paused account).
+  if (error) throw Object.assign(new Error(`swap workout days: ${error.message}`), { code: error.code });
+}

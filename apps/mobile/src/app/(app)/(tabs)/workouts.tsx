@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
@@ -21,7 +21,21 @@ import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
 import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
-import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
+import { fetchAlternateWorkout, swapWorkoutDays } from '@/lib/workout-swap-api';
+import {
+  dayAt,
+  dayMoveOptions,
+  daySwapFailure,
+  daySwapMessage,
+  moveOptionDate,
+  dragBlock,
+  dayUndoWindowMs,
+  dropBlock,
+  lockedWorkoutIds,
+  swapDays,
+  type DayBox,
+  type DayDragContext,
+} from '@/lib/day-swap-logic';
 import {
   firstSelectedDay,
   muscleTags,
@@ -216,6 +230,56 @@ export default function Workouts() {
     [weekStart, today, picked, week, statuses, extras, swaps],
   );
   const selected = strip.find((d) => d.selected)?.date ?? weekStart;
+  // Drag a day onto another to trade their workouts (#50, day-swap-logic.ts); the coach's switch gates it like the Swap sheet.
+  const dragCtx: DayDragContext = useMemo(
+    () => ({
+      today,
+      allowSwap,
+      week: week.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn })),
+      locked: lockedWorkoutIds(
+        week.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn })),
+        statuses,
+        swaps,
+      ),
+    }),
+    [today, allowSwap, week, statuses, swaps],
+  );
+  const [dayUndo, setDayUndo] = useState<{ a: IsoDate; b: IsoDate; message: string } | null>(null);
+  const dayUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dayBusy = useRef(false);
+  // The same trade without dragging (#50): a "Move to…" button for the selected day, and screen-reader actions on the chips.
+  const [moveOpen, setMoveOpen] = useState(false);
+  const moveOptions = useMemo(() => dayMoveOptions(selected, weekStart, dragCtx, weekdayShort), [selected, weekStart, dragCtx]);
+  useEffect(() => setMoveOpen(false), [selected, weekStart]);
+  async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
+    const before = data;
+    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
+    if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
+    dayBusy.current = true;
+    setMoveOpen(false);
+    const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
+    if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
+    setDayUndo(null);
+    // Shown at once; the server's answer (or the reload below) is the truth.
+    setData({ ...before, week: swapDays(before.week, a, b) });
+    try {
+      await swapWorkoutDays(a, b);
+      if (!undoing) {
+        setDayUndo({ a, b, message });
+        const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
+        dayUndoTimer.current = setTimeout(() => setDayUndo(null), dayUndoWindowMs(screenReader));
+        if (screenReader) AccessibilityInfo.announceForAccessibility(`${message}. Undo is available.`);
+      }
+    } catch (e) {
+      setData(before);
+      Alert.alert(daySwapFailure(e, undoing));
+    } finally {
+      dayBusy.current = false;
+      // A stored swap on a moved workout is gone on the server: read them again with the week.
+      setRefreshKey((k) => k + 1);
+      void load(weekStart);
+    }
+  }
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
   const dayExtras = extras.filter((x) => extraLogDay(x) === selected);
   // Each workout's photo (workout-photos.ts) depends on its place among the day's workouts.
@@ -305,7 +369,15 @@ export default function Workouts() {
       refreshing={refreshing}
       onRefresh={() => void refresh()}
       footer={
-        swapState.undoVisible ? (
+        dayUndo ? (
+          <UndoBar
+            message={dayUndo.message}
+            onUndo={() => void tradeDays(dayUndo.a, dayUndo.b, true)}
+            testID="day-swap-undo-bar"
+            undoTestID="day-swap-undo"
+            undoLabel="Undo day swap"
+          />
+        ) : swapState.undoVisible ? (
           <UndoBar
             message={`Swapped to ${swapState.undoName ?? ''}`}
             onUndo={() => void swapState.undo()}
@@ -339,11 +411,25 @@ export default function Workouts() {
           </Text>
           <WeekArrow label="Next week" direction="right" onPress={() => changeWeek(1)} />
         </View>
-        <View style={[styles.row, { gap: space[1] }]}>
-          {strip.map((d) => (
-            <DayButton key={d.date} day={d} onPress={() => setPicked(d.date)} />
-          ))}
-        </View>
+        <DayStrip days={strip} ctx={dragCtx} onPick={setPicked} onDrop={(a, b) => void tradeDays(a, b, false)} />
+        {moveOptions.length > 0 ? (
+          <View style={{ gap: space[2] }}>
+            <Button
+              variant="secondary"
+             
+              title={moveOpen ? 'Cancel' : `Move ${weekdayShort(selected)}’s workout…`}
+              testID="day-move-toggle"
+              onPress={() => setMoveOpen((o) => !o)}
+            />
+            {moveOpen ? (
+              <View style={[styles.row, { flexWrap: 'wrap', gap: space[2] }]}>
+                {moveOptions.map((o) => (
+                  <Button key={o.date} variant="secondary" title={o.label} testID={`day-move-${o.date}`} onPress={() => void tradeDays(selected, o.date, false)} />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {error ? (
@@ -504,15 +590,163 @@ const DAY_MAX_SCALE = 1.4;
  * on the card colour; a small copper dot marks days with a workout (✓ once done) and today's date is bold copper-free
  * ink with a dot on top. Text stops growing at 1.4× so the seven fit.
  */
-function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
+/** What a chip's ref gives: its place in the window (View.measureInWindow). */
+type Measurable = { measureInWindow: (cb: (x: number, y: number, width: number, height: number) => void) => void };
+
+/** Touch and hold this long on a day with a workout to pick it up. */
+const DRAG_HOLD_MS = 350;
+
+/**
+ * The seven day chips. Touch and hold a day with a workout to pick it up (day-swap-logic.ts: only when the coach allows
+ * swapping, and never a past or done day), drag it onto another day (outlined while it can take it) and let go: the two
+ * days trade places (Undo shows). Plain taps still pick the day. Built-in PanResponder only: no native module.
+ */
+function DayStrip({
+  days,
+  ctx,
+  onPick,
+  onDrop,
+}: {
+  days: StripDay[];
+  ctx: DayDragContext;
+  onPick: (d: IsoDate) => void;
+  onDrop: (a: IsoDate, b: IsoDate) => void;
+}) {
+  const { space } = useTheme();
+  const [from, setFrom] = useState<IsoDate | null>(null);
+  const [over, setOver] = useState<IsoDate | null>(null);
+  const fromRef = useRef<IsoDate | null>(null);
+  const overRef = useRef<IsoDate | null>(null);
+  const panning = useRef(false);
+  const boxes = useRef<DayBox[]>([]);
+  const chips = useRef<Record<string, Measurable | null>>({});
+  const live = useRef({ ctx, onDrop });
+  live.current = { ctx, onDrop };
+
+  const end = useCallback(() => {
+    fromRef.current = null;
+    overRef.current = null;
+    panning.current = false;
+    setFrom(null);
+    setOver(null);
+  }, []);
+
+  const pan = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      // Once a day is picked up, the finger moves the drag (the chip's own press responder lets go).
+      onMoveShouldSetPanResponderCapture: () => fromRef.current !== null,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        panning.current = true;
+      },
+      onPanResponderMove: (_, g) => {
+        const f = fromRef.current;
+        const d = f ? dayAt(g.moveX, g.moveY, boxes.current) : null;
+        const next = f && d && dropBlock(f, d, live.current.ctx) === null ? d : null;
+        if (next !== overRef.current) {
+          overRef.current = next;
+          setOver(next);
+        }
+      },
+      onPanResponderRelease: () => {
+        const f = fromRef.current;
+        const t = overRef.current;
+        end();
+        if (f && t) live.current.onDrop(f, t);
+      },
+      onPanResponderTerminate: end,
+    }),
+  ).current;
+
+  function pickUp(date: IsoDate) {
+    if (dragBlock(date, live.current.ctx) !== null) return;
+    const measured: DayBox[] = [];
+    let pending = 0;
+    for (const d of days) {
+      const ref = chips.current[d.date];
+      if (!ref) continue;
+      pending++;
+      ref.measureInWindow((x, y, width, height) => {
+        measured.push({ date: d.date, x, y, width, height });
+        if (--pending === 0) boxes.current = measured;
+      });
+    }
+    fromRef.current = date;
+    setFrom(date);
+  }
+
+  // A hold released without moving never starts the pan: the chip's press end ends the drag (after a pan has begun it is
+  // the pan's release that does).
+  const letGo = () => {
+    setTimeout(() => {
+      if (fromRef.current !== null && !panning.current) end();
+    }, 60);
+  };
+
+  return (
+    <View style={[styles.row, { gap: space[1] }]} {...pan.panHandlers}>
+      {days.map((d) => (
+        <DayButton
+          key={d.date}
+          day={d}
+          onPress={() => onPick(d.date)}
+          onLongPress={ctx.allowSwap && d.hasWorkout ? () => pickUp(d.date) : undefined}
+          onPressOut={letGo}
+          moveActions={ctx.allowSwap && d.hasWorkout ? dayMoveOptions(d.date, days[0].date, ctx, weekdayShort) : undefined}
+          onMoveAction={(name) => {
+            const to = moveOptionDate(name);
+            if (to) onDrop(d.date, to);
+          }}
+          chipRef={(v) => {
+            chips.current[d.date] = v;
+          }}
+          dragging={from === d.date}
+          target={over === d.date}
+        />
+      ))}
+    </View>
+  );
+}
+
+function DayButton({
+  day,
+  onPress,
+  onLongPress,
+  onPressOut,
+  moveActions,
+  onMoveAction,
+  chipRef,
+  dragging = false,
+  target = false,
+}: {
+  day: StripDay;
+  onPress: () => void;
+  onLongPress?: () => void;
+  onPressOut?: () => void;
+  /** Screen-reader actions ("Swap with Fri") that do what dragging does. */
+  moveActions?: { name: string; label: string }[];
+  onMoveAction?: (name: string) => void;
+  chipRef?: (v: Measurable | null) => void;
+  /** This day is the one being dragged (lifted) / the day it would trade with (outlined). */
+  dragging?: boolean;
+  target?: boolean;
+}) {
   const { text, lift, darkRefresh } = useTheme();
   const mark = day.done ? '✓' : day.hasWorkout ? '●' : '';
   return (
     <Pressable
+      ref={chipRef}
       testID={day.isToday ? 'today-chip' : `day-${day.date}`}
       onPress={onPress}
+      onLongPress={onLongPress}
+      onPressOut={onPressOut}
+      delayLongPress={DRAG_HOLD_MS}
+      accessibilityHint={onLongPress ? 'Touch and hold, then drag onto another day to swap workouts' : undefined}
       accessibilityRole="button"
       accessibilityLabel={day.label}
+      accessibilityActions={moveActions && moveActions.length > 0 ? moveActions : undefined}
+      onAccessibilityAction={onMoveAction ? (e) => onMoveAction(e.nativeEvent.actionName) : undefined}
       accessibilityState={{ selected: day.selected }}
       style={({ pressed }) => [
         styles.day,
@@ -521,6 +755,8 @@ function DayButton({ day, onPress }: { day: StripDay; onPress: () => void }) {
         // Dark-theme refresh: the selected day is the copper tint with a copper hairline (no shadow).
         lift(day.selected ? (darkRefresh ? 'segment' : 'feature') : 'card'),
         pressed && styles.pressed,
+        dragging && styles.dayDragging,
+        target && styles.dayTarget,
       ]}
     >
       <View testID={day.isToday ? 'today-dot' : undefined} style={[styles.todayDot, day.isToday && !day.selected && styles.todayDotOn]} />
@@ -818,6 +1054,9 @@ const styles = StyleSheet.create({
   // Selected: the solid ink (dark: ivory) tile, the same as a selected chip (UI rules §2.4).
   daySelected: { backgroundColor: chipOnFill },
   onSelected: { color: chipOnText },
+  // Drag to swap days (#50): the picked-up day is lifted and faded; the day it would trade with gets an ink outline.
+  dayDragging: { opacity: 0.55, transform: [{ scale: 1.06 }] },
+  dayTarget: { borderWidth: 2, borderColor: palette.text, transform: [{ scale: 1.06 }] },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
   todayDotOn: { backgroundColor: palette.text },
   dayDow: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
