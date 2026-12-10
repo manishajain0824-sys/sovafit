@@ -53,6 +53,21 @@ describe('focusMeasurementChips highlight', () => {
     vi.unstubAllGlobals();
   });
 
+  it('a second tap within the window restarts the highlight instead of letting the first timer clear it', () => {
+    const g = setup(false);
+    focusMeasurementChips('m1');
+    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(1000);
+    focusMeasurementChips('m1');
+    vi.advanceTimersByTime(1);
+    g.removeAttribute.mockClear();
+    vi.advanceTimersByTime(CHIPS_HIGHLIGHT_MS - 500);
+    expect(g.removeAttribute).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    expect(g.removeAttribute).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('scrolls without smooth motion when the person prefers reduced motion', () => {
     const g = setup(true);
     focusMeasurementChips('m1');

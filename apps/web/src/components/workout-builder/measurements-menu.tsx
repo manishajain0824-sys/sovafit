@@ -16,6 +16,7 @@ type Props = {
 };
 
 export const CHIPS_HIGHLIGHT_MS = 1600;
+const highlightTimers = new WeakMap<object, ReturnType<typeof setTimeout>>();
 
 /**
  * Brings the chips group `id` into view (after the card has unfolded), moves focus to its first chip and flashes the
@@ -29,10 +30,11 @@ export function focusMeasurementChips(id: string) {
       const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       group.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       group.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      clearTimeout(highlightTimers.get(group));
       group.removeAttribute('data-highlight');
       void group.offsetWidth; // restart the animation when used twice in a row
       group.setAttribute('data-highlight', '');
-      setTimeout(() => group.removeAttribute('data-highlight'), CHIPS_HIGHLIGHT_MS);
+      highlightTimers.set(group, setTimeout(() => group.removeAttribute('data-highlight'), CHIPS_HIGHLIGHT_MS));
     }, 0),
   );
 }
