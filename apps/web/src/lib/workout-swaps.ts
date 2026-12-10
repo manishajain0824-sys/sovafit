@@ -63,3 +63,44 @@ export function applyPlannedSwaps<T extends { id: string } & SwapEntryState>(
 export function pendingSwapNote(w: SwapEntryState, date: IsoDate, today: IsoDate | null): PlannedSwapNote | null {
   return !settled(w) && w.swappedFor ? plannedSwapNote(w.swappedFor, date, today ?? date) : null;
 }
+
+/** A planned workout's done fields on the calendar (CalendarEntry's), as detachRedoneLogs reads and clears them. */
+type DoneEntry = {
+  id: string;
+  name: string;
+  logId?: string | null;
+  finishedAt?: string;
+  durationS?: number;
+  loggedExercises?: number;
+  loggedByCoach?: boolean;
+  changes?: unknown;
+  swapped?: boolean;
+};
+
+/** A log moved off its planned workout, shown on the day it finished like one the client added (ClientLogEntry). */
+export type MovedLog = { id: string; name: string; finishedAt: string; durationS?: number };
+
+/**
+ * #68 (head coach, 10 Dec): a planned workout the client swapped (a completed log replaces it) has had its day. Its own
+ * completed log, done later (on another day), is not "done on its day": the workout stays Swapped and that log moves to
+ * the day it finished, as one the client added. Every other planned workout keeps its own log (a late catch-up still
+ * ticks its day). `logNames`: each done log's own name, by log id.
+ */
+export function detachRedoneLogs<T extends DoneEntry>(
+  entries: readonly T[],
+  swappedIds: ReadonlySet<string>,
+  logNames: ReadonlyMap<string, string>,
+): { entries: T[]; moved: MovedLog[] } {
+  const moved: MovedLog[] = [];
+  const out = entries.map((e) => {
+    if (!e.logId || !e.finishedAt || !swappedIds.has(e.id)) return e;
+    moved.push({ id: e.logId, name: logNames.get(e.logId) ?? e.name, finishedAt: e.finishedAt, ...(e.durationS !== undefined ? { durationS: e.durationS } : {}) });
+    const rest: T = { ...e, logId: null, loggedByCoach: false, swapped: true };
+    delete rest.finishedAt;
+    delete rest.durationS;
+    delete rest.loggedExercises;
+    delete rest.changes;
+    return rest;
+  });
+  return { entries: out, moved };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlannedSwaps, pendingSwapNote, swapText } from './workout-swaps';
+import { applyPlannedSwaps, detachRedoneLogs, pendingSwapNote, swapText } from './workout-swaps';
 
 const PLANNED = '11111111-1111-4111-8111-111111111111';
 const names = new Map([[PLANNED, 'Corrective – Cora']]);
@@ -89,5 +89,25 @@ describe('pendingSwapNote', () => {
   });
   it('none while the planned workout itself is in progress', () => {
     expect(pendingSwapNote({ logId: null, inProgress: true, swappedFor: 'Upper B' }, today, today)).toBeNull();
+  });
+});
+
+describe('detachRedoneLogs (#68)', () => {
+  const base = { name: 'Leg Day', loggedByCoach: false };
+  const mon = { ...base, id: 'mon', logId: 'log-leg', finishedAt: '2026-12-08T11:10:00Z', durationS: 4200, loggedExercises: 6, changes: { x: 1 } };
+  const late = { ...base, id: 'late', logId: 'log-late', finishedAt: '2026-12-09T11:00:00Z', durationS: 3000 };
+  const plain = { ...base, id: 'plain', logId: null };
+
+  it('keeps a swapped workout Swapped and moves its own later log to the day it finished', () => {
+    const out = detachRedoneLogs([mon, late, plain], new Set(['mon']), new Map([['log-leg', 'Client A - Leg Day']]));
+    expect(out.entries[0]).toEqual({ ...base, id: 'mon', logId: null, loggedByCoach: false, swapped: true });
+    expect(out.moved).toEqual([{ id: 'log-leg', name: 'Client A - Leg Day', finishedAt: '2026-12-08T11:10:00Z', durationS: 4200 }]);
+    // An unswapped late catch-up keeps its day; a workout with no log is untouched.
+    expect(out.entries[1]).toBe(late);
+    expect(out.entries[2]).toBe(plain);
+  });
+
+  it('falls back to the planned name', () => {
+    expect(detachRedoneLogs([mon], new Set(['mon']), new Map()).moved[0]?.name).toBe('Leg Day');
   });
 });

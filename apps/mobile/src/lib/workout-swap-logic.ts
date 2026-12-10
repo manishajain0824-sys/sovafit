@@ -411,3 +411,20 @@ export function swapPreviewAction(p: {
   if (p.swapLog) return p.swapLog.status === 'completed' ? { kind: 'summary', logId: p.swapLog.logId } : { kind: 'continue', logId: p.swapLog.logId };
   return p.planned?.sourceKind === 'coach' && p.planned.sourceId === p.sourceId ? { kind: 'start' } : { kind: 'none' };
 }
+
+/**
+ * A planned workout's own preview (not opened from a swapped card): what its footer offers. Its own log wins; then the
+ * log done instead of it (Swap), so a workout whose day was already done as a swap is never started again as itself
+ * (#68: that log landed on the swapped day while the day it was done still offered Start); else Start when its day
+ * has come.
+ */
+export function plannedPreviewAction(p: {
+  status: WorkoutStatus | null;
+  swapLog: SwapLog | null;
+  canStart: boolean;
+}): { kind: 'summary' | 'continue'; logId: string } | { kind: 'start' } | { kind: 'later' } {
+  if (p.status?.kind === 'done') return { kind: 'summary', logId: p.status.logId };
+  if (p.status?.kind === 'in_progress') return { kind: 'continue', logId: p.status.logId };
+  if (p.swapLog) return { kind: p.swapLog.status === 'in_progress' ? 'continue' : 'summary', logId: p.swapLog.logId };
+  return p.canStart ? { kind: 'start' } : { kind: 'later' };
+}

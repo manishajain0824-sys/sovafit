@@ -36,7 +36,7 @@ import { useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { swapPreviewAction } from '@/lib/workout-swap-logic';
+import { plannedPreviewAction, swapPreviewAction } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
@@ -124,7 +124,8 @@ export default function PlanPreview() {
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
-  const swapIds = useMemo(() => (swapFor ? [swapFor] : []), [swapFor]);
+  // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
+  const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
@@ -206,6 +207,15 @@ export default function PlanPreview() {
         })
       : null;
 
+  const own =
+    workout && !swapFor
+      ? plannedPreviewAction({
+          status,
+          swapLog: swapState.swaps[workout.doc.id] ?? null,
+          canStart: canStartSessionOn(workout.scheduledOn, localToday()),
+        })
+      : null;
+
   const footer = workout ? (
     swapAction?.kind === 'start' && swapFor ? (
       <Button
@@ -221,11 +231,16 @@ export default function PlanPreview() {
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
     // workout is never started as itself (no swap recorded).
-    swapFor ? null : status?.kind === 'done' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
-    ) : status?.kind === 'in_progress' ? (
-      <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => openLog(status.logId)} />
-    ) : canStartSessionOn(workout.scheduledOn, localToday()) ? (
+    swapFor || !own ? null : own.kind === 'summary' ? (
+      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(own.logId)} />
+    ) : own.kind === 'continue' ? (
+      <Button
+        title="Continue"
+        testID="plan-start"
+        ph-label="log_start_workout"
+        onPress={() => void (status?.kind === 'in_progress' ? openLog(own.logId) : resumeLog(own.logId))}
+      />
+    ) : own.kind === 'start' ? (
       <Button
         title="Start workout"
         testID="plan-start"
