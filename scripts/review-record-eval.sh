@@ -29,7 +29,7 @@
 #      integration branch of `git merge --no-ff` commits made on main's tip. Walking first parents from the head
 #      reaches main's tip only through 2-parent merges (at most MAX_BATCH=8); every second parent is a listed member
 #      head that is still its PR's current head, whose PR targets main, and whose exact sha has an approve record (no
-#      unresolved human fix-first); re-merging each parent pair gives exactly that commit's tree (no hand edits, no
+#      unresolved human fix-first on ANY sha in the records, member or older batch head); re-merging each parent pair gives exactly that commit's tree (no hand edits, no
 #      conflict resolution); and no file of the integrated diff, nor of any member's own diff, is on the risky list.
 #      Anything else fails closed. Risky or hand-edited batches need a record on the integration head itself.
 set -euo pipefail
@@ -66,7 +66,7 @@ newest() {
 risky_of() {
   local mb
   mb=$(g merge-base "$base" "$1") || return 1
-  g diff --no-renames --name-only "$mb" "$1" | { grep -iE "$RISKY_RE" || true; } | sort -u
+  g -c core.quotePath=false diff --no-renames --name-only "$mb" "$1" | { grep -iE "$RISKY_RE" || true; } | sort -u
 }
 
 # Succeeds (printing nothing) when $1 is a pure update of its first parent from main; otherwise prints why.
@@ -89,6 +89,10 @@ batch_carry() {
   local c=$1 m parents p1 p2 tree n=0 seen=" " cur want line mbase mcur r
   m=$(g rev-parse --verify --quiet "$base^{commit}") || { echo "main not fetched"; return 1; }
   [ -s "$members" ] || { echo "no members listed"; return 1; }
+  # Human fix-first is per sha here: a later human approve on ANOTHER sha (a member, or a newer batch head) clears nothing.
+  [ "$hf" = 0 ] || { echo "a human fix-first is the latest human record"; return 1; }
+  r=$(awk '($5 != "bot") { v[$1] = $3 } END { for (k in v) if (v[k] == "fix-first") { print substr(k, 1, 7); exit } }' "$records")
+  [ -z "$r" ] || { echo "unresolved human fix-first on ${r}"; return 1; }
   cur=$c
   while [ "$cur" != "$m" ]; do
     n=$((n + 1))

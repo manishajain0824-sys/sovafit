@@ -347,10 +347,26 @@ describe('review-record-eval.sh', () => {
       expect(runBatch(h, [...approvals(ms), `${ms[1]} scoped fix-first fable human`], listed(ms))).toMatch(/^failure Batch carry refused/);
     });
 
+    it('does not let a human approve on member B clear a human fix-first on member A', () => {
+      const ms = two();
+      const h = batch(ms);
+      const recs = [`${ms[0]} scoped fix-first fable human`, `${ms[0]} scoped approve fable bot`, `${ms[1]} scoped approve fable human`];
+      expect(runBatch(h, recs, listed(ms))).toMatch(/^failure Batch carry refused: unresolved human fix-first on/);
+      expect(runBatch(h, [...recs, `${ms[0]} scoped approve fable human`], listed(ms))).toMatch(/^success Batch carry/);
+    });
+
+    it('refuses on a human fix-first recorded on an older batch head', () => {
+      const ms = two();
+      const old = batch([ms[0]]);
+      const h = batch(ms);
+      const recs = [`${old} scoped fix-first fable human`, ...approvals(ms)];
+      expect(runBatch(h, recs, listed(ms))).toMatch(/^failure Batch carry refused: .*human fix-first/);
+    });
+
     it('refuses a record that belongs to a different sha (only exact heads count)', () => {
       const ms = two();
       const h = batch(ms);
-      expect(runBatch(h, [rec(ms[0], 'approve', 'scoped'), rec(h.replace(/./, 'f'), 'approve', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
+      expect(runBatch(h, [rec(ms[0], 'approve', 'scoped'), rec(ms[1].replace(/./, 'f'), 'approve', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
     });
 
     it('refuses a hand-edited merge commit', () => {
@@ -434,6 +450,12 @@ describe('review-record-eval.sh', () => {
       expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
       expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
       expect(run(h, [rec(h, 'approve', 'security')])).toMatch(/^success/);
+    });
+
+    it('flags a non-ASCII path under a risky prefix (git must not quote it)', () => {
+      const h = onPr({ 'scripts/\u00e9.sh': 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+      expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
     });
 
     it('does not flag ordinary paths', () => {
