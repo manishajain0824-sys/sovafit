@@ -605,10 +605,10 @@ function DayCard({
       style={[styles.dayCard, !done && styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated'), p && styles.photoEdge]}
     >
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
-      <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.onPhotoHeading]}>{heading}</Text>
+      <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
+        <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
         {pd ? (
-          <View style={[styles.weekChip, p && styles.photoChip, styles.noShrink, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+          <View style={[styles.weekChip, p && styles.photoChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
             <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
           </View>
         ) : null}
@@ -703,9 +703,9 @@ function ExtraDayCard({
   return (
     <View testID={`extra-card-${extra.id}`} style={[styles.dayCard, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(), p && styles.photoEdge]}>
       {shown ? <CardPhoto photo={shown} testID={`extra-photo-${extra.id}`} /> : null}
-      <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('caption'), styles.overline, styles.flex, p && styles.onPhotoHeading]}>{heading}</Text>
-        <View style={[styles.weekChip, p && styles.photoChip, styles.noShrink, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+      <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
+        <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
+        <View style={[styles.weekChip, p && styles.photoChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
           <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>Not on the plan</Text>
         </View>
       </View>
@@ -836,7 +836,10 @@ const styles = StyleSheet.create({
   onPhotoMuted: { maxWidth: '60%', color: onPhoto.text2, ...photoTextShadow },
   // The heading beside the Week · Day chip: no width cap (onPhotoMuted's 60% left the chip inset from the card's right edge, #74).
   onPhotoHeading: { color: onPhoto.text2, ...photoTextShadow },
-  noShrink: { flexShrink: 0 },
+  // Large text: the row wraps, so the heading keeps its words whole and the chip drops to its own line, still at the right edge.
+  headRow: { flexWrap: 'wrap' },
+  headText: { flexGrow: 1, flexShrink: 1 },
+  pushRight: { marginLeft: 'auto', flexShrink: 0 },
   onPhotoDone: { maxWidth: '60%', color: onPhoto.done, ...photoTextShadow },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
   photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
