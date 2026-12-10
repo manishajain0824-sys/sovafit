@@ -12,6 +12,7 @@ import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { fetchExtraLogs, fetchLogsForDays, type LogForDay } from '@/lib/log-api';
 import { extrasForWeek, logsForWeek } from '@/lib/plan-cache';
+import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
@@ -172,11 +173,34 @@ export default function Workouts() {
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
   const savedStatus = useSavedCopyStatus({ fromSaved: !!shown?.saved, loading, offline: !!shown?.offline });
   const week = useMemo(() => shown?.week ?? [], [shown]);
-  const statuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
+  const ownStatuses = useMemo(() => workoutStatuses(shown?.logs ?? [], active, finished, pending), [shown, active, finished, pending]);
+  const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
+  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
+  const withoutStart = useSwapWithoutStart();
+  const swapState = useWorkoutSwap(weekIds, refreshKey, withoutStart);
+  const { allowSwap, alternates, planned, views, sources } = swapState;
+  // A swapped workout's own log, done later on another day, shows on the day it was done (#68, swap-placement.ts).
+  const placed = useMemo(
+    () =>
+      placeRedoneLogs({
+        week: week.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn })),
+        statuses: ownStatuses,
+        swaps: swapState.swaps,
+        logs: plannedLogs(shown?.logs ?? [], [finishedLog ?? null, ...pending, active]),
+        from: weekStart,
+        to: addDays(weekStart, 6),
+      }),
+    [week, ownStatuses, swapState.swaps, shown, finishedLog, pending, active, weekStart],
+  );
+  const statuses = placed.statuses;
+  const swaps = placed.swaps;
   // The week's extra workouts, with this phone's own copies over the server's (one just finished shows at once).
   const extras = useMemo(
-    () => extrasForDays(shown?.extras ?? [], { log: active, pending, finishedLog }, weekStart, addDays(weekStart, 6)),
-    [shown, active, pending, finishedLog, weekStart],
+    () =>
+      [...extrasForDays(shown?.extras ?? [], { log: active, pending, finishedLog }, weekStart, addDays(weekStart, 6)), ...placed.extras].sort(
+        (a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id),
+      ),
+    [shown, active, pending, finishedLog, weekStart, placed.extras],
   );
   const strip = useMemo(
     () =>
@@ -187,8 +211,9 @@ export default function Workouts() {
         week.map((w) => ({ id: w.doc.id, scheduledOn: w.scheduledOn })),
         statuses,
         extras.map((x) => ({ day: extraLogDay(x), status: x.status })),
+        swaps,
       ),
-    [weekStart, today, picked, week, statuses, extras],
+    [weekStart, today, picked, week, statuses, extras, swaps],
   );
   const selected = strip.find((d) => d.selected)?.date ?? weekStart;
   const dayWorkouts = week.filter((w) => w.scheduledOn === selected);
@@ -200,11 +225,6 @@ export default function Workouts() {
     inProgress !== null &&
     shown !== null &&
     (dayWorkouts.some((w) => w.doc.id === inProgress.workoutId) || dayExtras.some((x) => x.id === inProgress.id));
-  const weekIds = useMemo(() => week.map((w) => w.doc.id), [week]);
-  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
-  const withoutStart = useSwapWithoutStart();
-  const swapState = useWorkoutSwap(weekIds, refreshKey, withoutStart);
-  const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   // What each of the day's cards shows: its own workout, or (swapped, not started yet) the one chosen instead.
   const chosenFor = (w: PlannedWorkout): PlannedSwap | null =>
     cardSwapState({

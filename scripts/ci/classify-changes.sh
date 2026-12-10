@@ -37,7 +37,7 @@ while IFS= read -r f || [ -n "$f" ]; do
   case "$f" in
     docs/* | *.md | .claude/* | .worktreeinclude) ;;
     # Isolated dev tooling: `check` runs its own tests (test:review-bot, test:batch, test:sessions). Exact allowlist.
-    scripts/review-bot/* | scripts/batch/* | scripts/sessions/* | scripts/review-record-eval.sh | scripts/review-record-eval.unit.test.ts) ;;
+    scripts/batch/* | scripts/sessions/* | scripts/review-record-eval.sh | scripts/review-record-eval.unit.test.ts) ;;
     apps/mobile/*) if [ "$main" = true ]; then all; deploy=false; fi ;;
     # Sensitive paths of the web/admin apps: the full suite incl. db (checked before the allowlists below).
     apps/web/src/proxy* | apps/web/src/middleware* | apps/web/src/lib/* | apps/web/src/worker/* | apps/web/src/app/api/* \

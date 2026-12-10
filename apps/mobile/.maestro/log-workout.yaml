@@ -137,13 +137,17 @@ env:
 - extendedWaitUntil:
     visible:
       id: summary-sets
-      text: '3 of 3 sets · .* · 3,168 lb lifted'
+      text: '3 of 3 sets · .*'
     timeout: 10000
+# The weight lifted shows once, in the recap's Total Load card.
+- assertVisible:
+    id: summary-total
+    text: '.*3,168 lb.*'
 - assertVisible: 'E2E Log'
 - assertVisible:
     id: summary-effort
     text: 'You told .*: Good · “Felt strong today”'
-- assertVisible: 'Your progress'
+- assertVisible: 'Exercise Progress'
 - takeScreenshot: summary
 - assertNotVisible:
     id: summary-changes

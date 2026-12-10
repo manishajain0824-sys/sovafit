@@ -2,17 +2,29 @@
 // "[W] 20 kg × 10 · then 3 × 8 at 60 kg [↓ Drop] 25 kg to failure". Every set shows, so the line agrees with the set
 // count on Today, the preview and the logger.
 import { Fragment } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
 import type { PlanPart } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-export function PlanLine({ parts, testID }: { parts: readonly PlanPart[]; testID?: string }) {
+export function PlanLine({
+  parts,
+  testID,
+  extras = [],
+  style,
+}: {
+  parts: readonly PlanPart[];
+  testID?: string;
+  /** Words after the plan on the same line (the compact preview's "each side", "Rest 1:30"). */
+  extras?: readonly string[];
+  /** Overrides the body text (the compact preview's secondary text). */
+  style?: StyleProp<TextStyle>;
+}) {
   const { text } = useTheme();
   if (parts.length === 0) return null;
   return (
-    <Text testID={testID} style={text('body')}>
+    <Text testID={testID} style={[text('body'), style]}>
       {parts.map((p, i) => (
         <Fragment key={i}>
           {i > 0 ? (p.kind === 'drop' ? ' ' : ' · ') : null}
@@ -21,6 +33,7 @@ export function PlanLine({ parts, testID }: { parts: readonly PlanPart[]; testID
           {p.kind === 'work' ? p.text : ` ${p.text}`}
         </Fragment>
       ))}
+      {extras.map((x) => ` · ${x}`).join('')}
     </Text>
   );
 }

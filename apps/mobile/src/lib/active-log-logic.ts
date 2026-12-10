@@ -223,19 +223,18 @@ export function summaryLines(log: WorkoutLogDoc, units: UnitsLike): SummaryLines
 }
 
 /**
- * The summary's line under the name (approved Summary board): "17 of 19 sets · 2 skipped · 46 min · 5,320 kg lifted",
- * sets by the shared rule (a pick-one group nobody chose counts as its smallest option). An exercise added for this
- * session and never started is left out (shared withoutUntouchedAdded): it was never in the plan.
+ * The summary's line under the name: "17 of 19 sets · 2 skipped · 46 min", sets by the shared rule (a pick-one group
+ * nobody chose counts as its smallest option). An exercise added for this session and never started is left out
+ * (shared withoutUntouchedAdded): it was never in the plan. The weight lifted shows once, in the progress recap's
+ * Total Load card (head coach #46), not here.
  */
-export function summaryHeadline(log: WorkoutLogDoc, units: UnitsLike): string {
+export function summaryHeadline(log: WorkoutLogDoc): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
-  const kg = logVolumeKg(log);
   return [
     `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
     skipped > 0 ? `${skipped} skipped` : null,
     formatLogDuration(logDurationS(log)),
-    kg > 0 ? formatLogVolume(kg, units) : null,
   ]
     .filter(Boolean)
     .join(' · ');

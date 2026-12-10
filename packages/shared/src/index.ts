@@ -345,6 +345,21 @@ export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, tidyTempo,
 export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
+export {
+  baseWorkoutName,
+  isProgramCopy,
+  parseLoadKg,
+  parseReps,
+  plannerColumn,
+  plannerRow,
+  programCopyName,
+  repeatedExerciseIds,
+  setSetsAndReps,
+  setsAndRepsError,
+  setsAndRepsOf,
+  programWeekDays,
+} from './workouts/planner';
+export type { PlannerColumn, PlannerRow, PlannerSection, RepsInput } from './workouts/planner';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
 export { AssignProgramInput, PROGRAM_WEEKS_MAX, ProgramInput, ScheduleWorkoutInput } from './programs/schema';
@@ -1000,6 +1015,8 @@ export type {
 } from './progress/heaviest';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
+export { bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, weightRecords } from './progress/recap';
+export type { ExerciseTally, ProgressRecap, RecapBadge, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';
