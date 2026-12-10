@@ -37,6 +37,9 @@ export function placeRedoneLogs(p: {
   statuses: Readonly<Record<string, WorkoutStatus>>;
   swaps: Readonly<Record<string, SwapLog>>;
   logs: readonly PlannedLog[];
+  /** The days on screen: a log done outside them stays on its own card (no other week reads it). */
+  from: IsoDate;
+  to: IsoDate;
   timeZone?: string;
 }): Placed {
   const statuses = { ...p.statuses };
@@ -45,10 +48,14 @@ export function placeRedoneLogs(p: {
   const moved: (PlannedLog & { status: 'in_progress' | 'completed' })[] = [];
   for (const w of p.week) {
     const own = statuses[w.id];
-    if (!own || !swaps[w.id]) continue;
+    // Only a finished swap has had the day (as the coach web counts it); one still in progress doesn't.
+    if (!own || swaps[w.id]?.status !== 'completed') continue;
     const log = byId.get(own.logId);
     // Without its times it can't be placed: it stays where it was rather than vanish.
     if (!log || (log.status !== 'in_progress' && log.status !== 'completed')) continue;
+    // Done on a day outside the week on screen: no week would show it there, so it stays on its card.
+    const day = extraLogDay(log, p.timeZone);
+    if (day < p.from || day > p.to) continue;
     delete statuses[w.id];
     moved.push({ ...log, status: log.status });
   }

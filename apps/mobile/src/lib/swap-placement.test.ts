@@ -22,11 +22,12 @@ const legLog: PlannedLog = {
   finishedAt: '2026-12-08T11:10:00Z',
   lastActivityAt: '2026-12-08T11:10:00Z',
 };
+const WEEK = { from: '2026-12-07', to: '2026-12-13' };
 const legDone: WorkoutStatus = { kind: 'done', logId: 'log-leg', durationS: 4200 };
 
 describe('placeRedoneLogs (#68)', () => {
   it('moves a swapped workout’s own log to the day it was done, as that day’s swap', () => {
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [legLog], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [legLog], timeZone: 'UTC', ...WEEK });
     // Mon: Swapped for LPHC only, no Done of the other day's log.
     expect(out.statuses[MON]).toBeUndefined();
     expect(out.swaps[MON]).toEqual(lphc);
@@ -37,7 +38,7 @@ describe('placeRedoneLogs (#68)', () => {
 
   it('shows it as an extra workout when that day has no free planned workout', () => {
     const tueDone: WorkoutStatus = { kind: 'done', logId: 'log-push', durationS: 3000 };
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone, [TUE]: tueDone }, swaps: { [MON]: lphc }, logs: [legLog], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone, [TUE]: tueDone }, swaps: { [MON]: lphc }, logs: [legLog], timeZone: 'UTC', ...WEEK });
     expect(out.statuses[TUE]).toEqual(tueDone);
     expect(out.swaps[TUE]).toBeUndefined();
     expect(out.extras.map((x) => x.id)).toEqual(['log-leg']);
@@ -45,34 +46,49 @@ describe('placeRedoneLogs (#68)', () => {
 
   it('places it on a rest day as an extra', () => {
     const late = { ...legLog, startedAt: '2026-12-09T10:00:00Z', finishedAt: '2026-12-09T11:00:00Z' };
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [late], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [late], timeZone: 'UTC', ...WEEK });
     expect(out.swaps[TUE]).toBeUndefined();
     expect(out.extras.map((x) => x.id)).toEqual(['log-leg']);
   });
 
   it('keeps a late catch-up of an unswapped workout on its own day', () => {
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: {}, logs: [legLog], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: {}, logs: [legLog], timeZone: 'UTC', ...WEEK });
     expect(out.statuses[MON]).toEqual(legDone);
     expect(out.swaps).toEqual({});
     expect(out.extras).toEqual([]);
   });
 
   it('leaves a log it cannot place where it was', () => {
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [], timeZone: 'UTC', ...WEEK });
     expect(out.statuses[MON]).toEqual(legDone);
   });
 
   it('uses the phone’s zone for the day it was done', () => {
     // 01:00 UTC on Tue is still Mon evening in New York: the Mon swap already holds Mon, so it shows as an extra there.
     const early = { ...legLog, startedAt: '2026-12-08T00:00:00Z', finishedAt: '2026-12-08T01:00:00Z' };
-    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [early], timeZone: 'America/New_York' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [early], timeZone: 'America/New_York', ...WEEK });
     expect(out.swaps[TUE]).toBeUndefined();
     expect(out.extras.map((x) => x.id)).toEqual(['log-leg']);
   });
 
+  it('moves nothing off a workout whose swap is still in progress (as the coach web counts it)', () => {
+    const going: SwapLog = { ...lphc, status: 'in_progress' };
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: going }, logs: [legLog], timeZone: 'UTC', ...WEEK });
+    expect(out.statuses[MON]).toEqual(legDone);
+    expect(out.swaps[TUE]).toBeUndefined();
+    expect(out.extras).toEqual([]);
+  });
+
+  it('keeps a log done in another week on its own card (no week would show it)', () => {
+    const nextWeek = { ...legLog, startedAt: '2026-12-14T10:00:00Z', finishedAt: '2026-12-14T11:00:00Z' };
+    const out = placeRedoneLogs({ week, statuses: { [MON]: legDone }, swaps: { [MON]: lphc }, logs: [nextWeek], timeZone: 'UTC', ...WEEK });
+    expect(out.statuses[MON]).toEqual(legDone);
+    expect(out.extras).toEqual([]);
+  });
+
   it('carries an in-progress log as Continue on its day', () => {
     const going = { ...legLog, status: 'in_progress', finishedAt: null };
-    const out = placeRedoneLogs({ week, statuses: { [MON]: { kind: 'in_progress', logId: 'log-leg' } }, swaps: { [MON]: lphc }, logs: [going], timeZone: 'UTC' });
+    const out = placeRedoneLogs({ week, statuses: { [MON]: { kind: 'in_progress', logId: 'log-leg' } }, swaps: { [MON]: lphc }, logs: [going], timeZone: 'UTC', ...WEEK });
     expect(out.swaps[TUE]?.status).toBe('in_progress');
   });
 });
@@ -95,13 +111,18 @@ describe('weekStrip with swaps', () => {
 
 describe('plannedPreviewAction (#68)', () => {
   it('never offers Start on a workout already done as a swap', () => {
-    expect(plannedPreviewAction({ status: null, swapLog: lphc, canStart: true })).toEqual({ kind: 'summary', logId: 'log-lphc' });
-    expect(plannedPreviewAction({ status: null, swapLog: { ...lphc, status: 'in_progress' }, canStart: true })).toEqual({ kind: 'continue', logId: 'log-lphc' });
+    expect(plannedPreviewAction({ status: null, swapLog: lphc, canStart: true, swapLogsRead: true })).toEqual({ kind: 'summary', logId: 'log-lphc' });
+    expect(plannedPreviewAction({ status: null, swapLog: { ...lphc, status: 'in_progress' }, canStart: true, swapLogsRead: true })).toEqual({ kind: 'continue', logId: 'log-lphc' });
+  });
+  it('holds Start while its swap logs are still being read (or offline)', () => {
+    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: true, swapLogsRead: false })).toEqual({ kind: 'checking' });
+    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: false, swapLogsRead: false })).toEqual({ kind: 'later' });
+    expect(plannedPreviewAction({ status: legDone, swapLog: null, canStart: true, swapLogsRead: false })).toEqual({ kind: 'summary', logId: 'log-leg' });
   });
   it('keeps its own log first, then Start or later', () => {
-    expect(plannedPreviewAction({ status: legDone, swapLog: lphc, canStart: true })).toEqual({ kind: 'summary', logId: 'log-leg' });
-    expect(plannedPreviewAction({ status: { kind: 'in_progress', logId: 'x' }, swapLog: null, canStart: true })).toEqual({ kind: 'continue', logId: 'x' });
-    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: true })).toEqual({ kind: 'start' });
-    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: false })).toEqual({ kind: 'later' });
+    expect(plannedPreviewAction({ status: legDone, swapLog: lphc, canStart: true, swapLogsRead: true })).toEqual({ kind: 'summary', logId: 'log-leg' });
+    expect(plannedPreviewAction({ status: { kind: 'in_progress', logId: 'x' }, swapLog: null, canStart: true, swapLogsRead: true })).toEqual({ kind: 'continue', logId: 'x' });
+    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: true, swapLogsRead: true })).toEqual({ kind: 'start' });
+    expect(plannedPreviewAction({ status: null, swapLog: null, canStart: false, swapLogsRead: true })).toEqual({ kind: 'later' });
   });
 });

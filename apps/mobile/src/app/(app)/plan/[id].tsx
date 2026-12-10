@@ -213,6 +213,7 @@ export default function PlanPreview() {
           status,
           swapLog: swapState.swaps[workout.doc.id] ?? null,
           canStart: canStartSessionOn(workout.scheduledOn, localToday()),
+          swapLogsRead: swapState.swapLogsRead,
         })
       : null;
 
@@ -240,13 +241,14 @@ export default function PlanPreview() {
         ph-label="log_start_workout"
         onPress={() => void (status?.kind === 'in_progress' ? openLog(own.logId) : resumeLog(own.logId))}
       />
-    ) : own.kind === 'start' ? (
+    ) : own.kind === 'start' || own.kind === 'checking' ? (
+      // 'checking': its swap logs aren't read yet (or offline), so Start stays disabled (#68).
       <Button
         title="Start workout"
         testID="plan-start"
         ph-label="log_start_workout"
         onPress={() => void startPlanned(workout.doc)}
-        busy={starting === workout.doc.id}
+        busy={own.kind === 'checking' || starting === workout.doc.id}
       />
     ) : (
       <Text style={[text('body'), styles.centre]}>{`You can start this on ${formatDayLabel(workout.scheduledOn)}.`}</Text>

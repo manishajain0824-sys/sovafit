@@ -187,8 +187,10 @@ export default function Workouts() {
         statuses: ownStatuses,
         swaps: swapState.swaps,
         logs: plannedLogs(shown?.logs ?? [], [finishedLog ?? null, ...pending, active]),
+        from: weekStart,
+        to: addDays(weekStart, 6),
       }),
-    [week, ownStatuses, swapState.swaps, shown, finishedLog, pending, active],
+    [week, ownStatuses, swapState.swaps, shown, finishedLog, pending, active, weekStart],
   );
   const statuses = placed.statuses;
   const swaps = placed.swaps;

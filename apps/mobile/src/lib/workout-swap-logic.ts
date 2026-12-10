@@ -422,9 +422,12 @@ export function plannedPreviewAction(p: {
   status: WorkoutStatus | null;
   swapLog: SwapLog | null;
   canStart: boolean;
-}): { kind: 'summary' | 'continue'; logId: string } | { kind: 'start' } | { kind: 'later' } {
+  /** Whether its swap logs have been read: until then (or offline) Start waits ('checking'), so it can't be tapped. */
+  swapLogsRead: boolean;
+}): { kind: 'summary' | 'continue'; logId: string } | { kind: 'start' } | { kind: 'checking' } | { kind: 'later' } {
   if (p.status?.kind === 'done') return { kind: 'summary', logId: p.status.logId };
   if (p.status?.kind === 'in_progress') return { kind: 'continue', logId: p.status.logId };
   if (p.swapLog) return { kind: p.swapLog.status === 'in_progress' ? 'continue' : 'summary', logId: p.swapLog.logId };
-  return p.canStart ? { kind: 'start' } : { kind: 'later' };
+  if (!p.canStart) return { kind: 'later' };
+  return p.swapLogsRead ? { kind: 'start' } : { kind: 'checking' };
 }

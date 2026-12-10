@@ -121,6 +121,9 @@ export async function loadTraining(
     query.from ? [query.from] : [addDays(utcToday, -1), addDays(utcToday, 1)],
   );
 
+  // Client-added logs read for the grid: a day either side covers every browser zone (detachRedoneLogs uses it too).
+  const clientLogWindow = { from: `${addDays(rangeStart, -1)}T00:00:00Z`, to: `${addDays(rangeEnd, 2)}T00:00:00Z` };
+
   const nearbyRows = (before: boolean) => {
     const q = supabase
       .from('workouts')
@@ -181,8 +184,8 @@ export async function loadTraining(
       .eq('client_id', clientId)
       .eq('status', 'completed')
       .is('workout_id', null)
-      .gte('finished_at', `${addDays(rangeStart, -1)}T00:00:00Z`)
-      .lt('finished_at', `${addDays(rangeEnd, 2)}T00:00:00Z`)
+      .gte('finished_at', clientLogWindow.from)
+      .lt('finished_at', clientLogWindow.to)
       .order('finished_at'),
     // The last and next workout cards, which may lie outside the days on screen.
     nearbyRows(true),
@@ -296,8 +299,10 @@ export async function loadTraining(
     plannedSwaps = pending ?? [];
   }
   // A swapped workout's own log, done later, shows on the day it finished (#68, detachRedoneLogs).
-  const detached = detachRedoneLogs(entries, swappedIds, doneLogNames);
-  const detachedNearby = detachRedoneLogs(nearbyEntries, swappedIds, doneLogNames);
+  // Only a log finished within the days read moves (else it would show on no day); the last/next cards follow the grid
+  // so one workout never reads both ways.
+  const detached = detachRedoneLogs(entries, swappedIds, doneLogNames, clientLogWindow);
+  const detachedNearby = detachRedoneLogs(nearbyEntries, swappedIds, doneLogNames, clientLogWindow);
   entries = detached.entries;
   nearbyEntries = detachedNearby.entries;
   for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;

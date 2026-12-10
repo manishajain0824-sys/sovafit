@@ -107,6 +107,14 @@ describe('detachRedoneLogs (#68)', () => {
     expect(out.entries[2]).toBe(plain);
   });
 
+  it('keeps a log finished outside the days read on its card', () => {
+    const win = { from: '2026-12-06T00:00:00Z', to: '2026-12-08T00:00:00Z' };
+    const out = detachRedoneLogs([mon], new Set(['mon']), new Map(), win);
+    expect(out.entries[0]).toBe(mon);
+    expect(out.moved).toEqual([]);
+    expect(detachRedoneLogs([mon], new Set(['mon']), new Map(), { ...win, to: '2026-12-10T00:00:00Z' }).moved).toHaveLength(1);
+  });
+
   it('falls back to the planned name', () => {
     expect(detachRedoneLogs([mon], new Set(['mon']), new Map()).moved[0]?.name).toBe('Leg Day');
   });

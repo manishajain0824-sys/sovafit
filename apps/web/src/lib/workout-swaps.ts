@@ -90,10 +90,13 @@ export function detachRedoneLogs<T extends DoneEntry>(
   entries: readonly T[],
   swappedIds: ReadonlySet<string>,
   logNames: ReadonlyMap<string, string>,
+  /** The finish times read for the days on screen ([from, to), ISO): a log outside them stays on its card. */
+  window?: { from: string; to: string },
 ): { entries: T[]; moved: MovedLog[] } {
   const moved: MovedLog[] = [];
   const out = entries.map((e) => {
     if (!e.logId || !e.finishedAt || !swappedIds.has(e.id)) return e;
+    if (window && (Date.parse(e.finishedAt) < Date.parse(window.from) || Date.parse(e.finishedAt) >= Date.parse(window.to))) return e;
     moved.push({ id: e.logId, name: logNames.get(e.logId) ?? e.name, finishedAt: e.finishedAt, ...(e.durationS !== undefined ? { durationS: e.durationS } : {}) });
     const rest: T = { ...e, logId: null, loggedByCoach: false, swapped: true };
     delete rest.finishedAt;
