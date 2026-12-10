@@ -105,6 +105,8 @@ export function weekStrip(
   statuses: Readonly<Record<string, WorkoutStatus>>,
   /** Extra workouts (not on the plan) by the day they belong to (extraLogDay): they mark their day too. */
   extras: ReadonlyArray<{ day: IsoDate; status: 'in_progress' | 'completed' }> = [],
+  /** The log done instead of a planned workout (Swap), by planned workout id: a finished one counts as that day done. */
+  swapped: Readonly<Record<string, { status: string }>> = {},
 ): StripDay[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
@@ -115,7 +117,7 @@ export function weekStrip(
     // (Fable review of #99). A day with only extras is done once every extra is finished.
     const done =
       hasWorkout &&
-      mine.every((w) => statuses[w.id]?.kind === 'done') &&
+      mine.every((w) => statuses[w.id]?.kind === 'done' || (!statuses[w.id] && swapped[w.id]?.status === 'completed')) &&
       (mine.length > 0 || extra.every((x) => x.status === 'completed'));
     const isToday = date === today;
     const label = [formatDayLabel(date), hasWorkout ? 'workout' : 'rest day', done ? 'done' : null, isToday ? 'today' : null]
