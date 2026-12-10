@@ -1,4 +1,4 @@
-import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, copper, edge, elevation, glow, radius, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 import { DARK_PAGE_RGB, REFRESH_DARK, REFRESH_EXTRA_DARK as XD } from './dark-refresh';
@@ -362,19 +362,19 @@ export const revealGhostBorder = '#85796F';
 // dark refresh's charcoals (#201E1C cards, #292522 elevated) whatever its gate.
 
 const RECAP_LIGHT = {
-  copper: '#B8734F',
-  glow: '#D98A5A',
-  glowOpacity: 0.3,
-  card: '#FFFCF7',
+  copper,
+  glow: glow.light.color,
+  glowOpacity: glow.light.opacity,
+  card: surface.light.card,
   cardEdge: 'rgba(184, 115, 79, 0.32)',
-  cardShadow: '0px 1px 2px rgba(74, 48, 24, 0.04), 0px 8px 18px -12px rgba(74, 48, 24, 0.12)',
+  cardShadow: elevation.light.card,
   text: '#171717',
   text2: '#71665D',
   /** Last time's bar on the light card. */
   prevBar: '#E6D5C4',
-  dark: '#1F1C1A',
-  darkEdge: 'rgba(184, 115, 79, 0.6)',
-  darkShadow: '0px 2px 4px rgba(25, 26, 25, 0.08), 0px 12px 24px -16px rgba(25, 26, 25, 0.26)',
+  dark: surface.light.feature,
+  darkEdge: edge.light.copper,
+  darkShadow: elevation.light.feature,
   onDark: '#F6EEE6',
   onDark2: '#B5ABA1',
   /** "Total Load", the big %: light copper words on charcoal. */
@@ -383,46 +383,46 @@ const RECAP_LIGHT = {
   prevBarOnDark: '#E3CDB8',
   divider: 'rgba(184, 115, 79, 0.18)',
   dividerOnDark: 'rgba(243, 233, 222, 0.16)',
-  upBg: '#DCE6F2',
-  upText: '#1E3A5C',
-  downBg: '#F5D9CF',
-  downText: '#7C2F1E',
-  sameBg: '#EFE5DA',
-  sameText: '#4F463F',
-  firstBg: '#F3E3D6',
-  firstText: '#8E4423',
+  upBg: status.light.up.bg,
+  upText: status.light.up.fg,
+  downBg: status.light.down.bg,
+  downText: status.light.down.fg,
+  sameBg: status.light.same.bg,
+  sameText: status.light.same.fg,
+  firstBg: status.light.first.bg,
+  firstText: status.light.first.fg,
 };
 
-export type RecapColors = typeof RECAP_LIGHT;
+export type RecapColors = { [K in keyof typeof RECAP_LIGHT]: K extends 'glowOpacity' ? number : string };
 
 const RECAP_DARK: RecapColors = {
-  copper: '#B8734F',
-  glow: '#B8734F',
-  glowOpacity: 0.22,
-  card: '#201E1C',
+  copper,
+  glow: glow.dark.color,
+  glowOpacity: glow.dark.opacity,
+  card: surface.dark.card,
   cardEdge: 'rgba(184, 115, 79, 0.4)',
-  cardShadow: '0px 1px 2px rgba(0, 0, 0, 0.24), 0px 8px 20px -14px rgba(0, 0, 0, 0.47)',
+  cardShadow: elevation.dark.card,
   text: '#F3E9DE',
   text2: '#A99D91',
   prevBar: '#4A4038',
   // One step above the Exercise card (#201E1C) with a stronger copper edge, so the two charcoal cards stand apart.
-  dark: '#302A26',
-  darkEdge: 'rgba(184, 115, 79, 0.7)',
-  darkShadow: '0px 1px 2px rgba(0, 0, 0, 0.27), 0px 12px 28px -16px rgba(0, 0, 0, 0.55)',
+  dark: surface.dark.feature,
+  darkEdge: edge.dark.copper,
+  darkShadow: elevation.dark.feature,
   onDark: '#F3E9DE',
   onDark2: '#A99D91',
   copperOnDark: '#D49A73',
   prevBarOnDark: '#BFA893',
   divider: '#39332E',
   dividerOnDark: 'rgba(243, 233, 222, 0.12)',
-  upBg: '#253444',
-  upText: '#BCD3EE',
-  downBg: '#43271F',
-  downText: '#F1B8A6',
-  sameBg: '#332E2A',
-  sameText: '#D9CEC3',
-  firstBg: '#3A2A20',
-  firstText: '#D49A73',
+  upBg: status.dark.up.bg,
+  upText: status.dark.up.fg,
+  downBg: status.dark.down.bg,
+  downText: status.dark.down.fg,
+  sameBg: status.dark.same.bg,
+  sameText: status.dark.same.fg,
+  firstBg: status.dark.first.bg,
+  firstText: status.dark.first.fg,
 };
 
 /** The summary's Done: button copper in both themes (light label 5.0 : 1; deep copper while pressed, 5.3 : 1). */
