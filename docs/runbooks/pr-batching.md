@@ -20,4 +20,10 @@ bash scripts/batch/batch-plan.sh --input saved.json   # offline, same report
 - It decides nothing. Merging stays with the coordinator through the normal flow (owner decision C: no auto-merge). Waiting for CI: `ci-watch-pr.sh <pr>`; one PR's status: `ship.sh <pr>`.
 - Limits: `gh` lists at most 100 files per PR; the helper trusts the `review-record` check for author validity.
 
+## Build the integration branch (attended)
+`scripts/batch/build-batch.sh [--push] [--open-pr] <pr>...` takes the `main-merge` lock, runs the planner, and merges each ready, non-risky PR's exact head sha (`--no-ff`, planner order, max 8) onto a fresh `batch/<yyyymmdd>-<n>` from the `origin/main` tip. A conflicting member is dropped, never resolved. Risky PRs (the `RISKY_RE` list in `review-record-eval.sh`, so `scripts/`, `.github/`, migrations, auth, billing...) are refused.
+- **Default is a dry run**: local only, prints the `Batch-Members: #a@<sha> ...` line, removes its branch.
+- `--push` re-checks every member head and the `main` tip first, aborts if any moved, then pushes (no force). `--open-pr` (needs `--push`) opens the PR with that line in the body.
+- Merge the integration PR with a **merge commit**, not squash, so members close by themselves. It never merges, approves or posts records. Until the "batch carry" rule ships, the integration head needs its own Review-Record.
+
 Tests: `pnpm test:batch` (part of `pnpm check`).
