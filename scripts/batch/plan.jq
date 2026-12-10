@@ -15,6 +15,7 @@ def prep:
       paths: [.files[]?.path],
       migs: [.files[]?.path|select(test("^supabase/migrations/"))|split("/")|last],
       failing: [$req[]|select(.bucket=="fail")|.name], pending: ([$req[]|select(.bucket=="pending")]|length),
+      cancelled: [$req[]|select(.bucket=="cancel")|.name],
       nchecks: ($req|length),
       rec: $rec,
       verdict: ($rec|capture(" verdict=(?<v>[a-z-]+)$").v? // ""),
@@ -24,6 +25,7 @@ def prep:
   | .why = ( [ (if .state!="OPEN" then "not open" else empty end),
                (if .base!="main" then "base is \(.base), not main" else empty end),
                (if (.failing|length)>0 then "CI failing: \(.failing|join(","))" else empty end),
+               (if (.cancelled|length)>0 then "CI cancelled: \(.cancelled|join(","))" else empty end),
                (if .pending>0 or .nchecks==0 then "CI not finished" else empty end),
                (if .rec=="" then "no Review-Record on current head"
                 elif .verdict!="approve" then "record verdict is \(.verdict)" else empty end),
@@ -51,7 +53,8 @@ def lbl: "#\(.number)";
       | overlap($all[$i];$all[$j]) as $o | select(($o|length)>0)
       | {a:$all[$i].number, b:$all[$j].number, files:$o} ] ) as $ov
 | ( [ $all[].migs[] ] | map(.[0:14]) | group_by(.) | map(select(length>1)) ) as $dupts
-| (
+| if ($ARGS.named.mode // "") == "batch" then ($safe_o[] | "\(.number) \(.head)")   # machine output for build-batch.sh: ready, non-risky PRs in planner order
+  else (
   "DRY RUN. Nothing was merged, posted or changed.",
   "",
   "READY (\($ready|length)): " + ($ready|map("\(lbl)\(if .risky then " [RISKY: "+(.risks|join(","))+"]" else "" end)")|join(", ")|if .=="" then "none" else . end),
@@ -78,4 +81,4 @@ def lbl: "#\(.number)";
   "  Also: if the ruleset requires up-to-date branches, every merge to main makes all other open PRs behind and re-runs their CI. Batching into one PR avoids that.",
   "",
   "A stale record (head moved) or a new push to a ready PR makes it not ready: re-run this after any push."
-)
+) end

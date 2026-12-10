@@ -21,6 +21,16 @@ ok "race: one winner" "$wins" 1; ok "race: four conflicts" "$losses" 4
 ok "race: one db row" "$(grep -c . "$T/ops/claims.tsv")" 1
 ok "race: lock released" "$("$T/ops/bin/lock.sh" status claims)" free
 
+# 2b. lock.sh is mutually exclusive: 6 racers x 60 rounds, never two winners (mkdir failed this on the CI runner)
+dbl=0; for r in $(seq 1 60); do "$T/ops/bin/lock.sh" release rx >/dev/null; : > "$T/rx.res"
+  for i in 1 2 3 4 5 6; do ( "$T/ops/bin/lock.sh" acquire rx "r$i" >/dev/null 2>&1 && echo w >> "$T/rx.res" ) & done; wait
+  [ "$(grep -c w "$T/rx.res")" -eq 1 ] || dbl=$((dbl+1)); done
+ok "lock: exactly one winner in 60 rounds" "$dbl" 0; "$T/ops/bin/lock.sh" release rx >/dev/null
+
+# 2c. legacy lock folder counts as HELD (ln would otherwise link inside it and succeed)
+mkdir -p "$T/ops/locks/old.lock"; "$T/ops/bin/lock.sh" acquire old me >/dev/null 2>&1; ok "legacy lock dir -> HELD" "$?" 1; rm -rf "$T/ops/locks/old.lock"
+ok "legacy dir: nothing linked inside" "$(ls -A "$T/ops/locks" | grep -c '^old')" 0
+
 # 2. race on disjoint files: all 5 succeed, none lost
 reset; for i in 1 2 3 4 5; do ( "$C" claim "apps/web/f$i.ts" --owner "s$i" --no-gh >/dev/null 2>&1 ) & done; wait
 ok "disjoint: 5 rows kept" "$(grep -c . "$T/ops/claims.tsv")" 5
@@ -75,7 +85,7 @@ reset; "$C" claim 'a+b.ts' --owner 'o.w' --no-gh >/dev/null; "$C" claim 'aab.ts'
 # no temp files left behind
 ok "no temp files left" "$(ls -a "$T/ops" | grep -c '^\.claim\.')" 0
 # missing jq warns on stderr
-reset; echo '[{"number":1,"files":[{"path":"q.ts"}]}]' > "$FAKE_PRS"; mkdir -p "$T/nojq"; for b in bash env date mktemp awk grep sed cut tr mv rm mkdir cat sleep dirname head touch stat; do p=$(command -v $b) && ln -sf "$p" "$T/nojq/$b"; done; ln -sf "$T/bin/gh" "$T/nojq/gh"
+reset; echo '[{"number":1,"files":[{"path":"q.ts"}]}]' > "$FAKE_PRS"; mkdir -p "$T/nojq"; for b in bash env date mktemp awk grep sed cut tr mv rm mkdir cat sleep dirname head touch stat ln; do p=$(command -v $b) && ln -sf "$p" "$T/nojq/$b"; done; ln -sf "$T/bin/gh" "$T/nojq/gh"
 err=$(PATH="$T/nojq" "$C" claim q.ts --owner a 2>&1 >/dev/null); grep -q "jq missing" <<<"$err"; ok "missing jq warns" "$?" 0
 "$C" claim ../etc --owner a --no-gh >/dev/null 2>&1; ok "path traversal rejected" "$?" 2
 "$C" claim /abs --owner a --no-gh >/dev/null 2>&1; ok "absolute path rejected" "$?" 2
