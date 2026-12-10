@@ -82,6 +82,7 @@ mkpr 3 .github/workflows/x.yml "on: push" apps/web/innocent.ts
 run 1 3; has "real-diff risky #3 dropped" "#3: risky path .github/workflows/x.yml"; hasnt "members omit #3" "#3@"
 mkpr 4 scripts/foo.sh "echo" docs/ok.md; run 4; has "scripts/ is risky too" "risky path scripts/foo.sh"; [ $RC = 1 ] && ok "only-risky: rc 1, no batch" || bad "rc $RC"
 
+mkpr 5 "scripts/é.sh" "echo" docs/ok2.md; run 5; has "non-ASCII risky path caught" "risky path scripts/é.sh"
 echo "not ready (cancelled, no record) refused"
 new_repo; mkpr 1 apps/web/one.ts one; mkpr 2 apps/web/two.ts two; mkpr 3 apps/web/three.ts three
 jq '.checks+=[{"name":"e2e","bucket":"cancel"}]' "$FAKE/pr-2.json" > "$T/x" && mv "$T/x" "$FAKE/pr-2.json"

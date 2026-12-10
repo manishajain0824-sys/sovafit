@@ -46,7 +46,7 @@ while read -r pr sha; do
   if ! git fetch -q "$REMOTE" "refs/pull/$pr/head" 2>/dev/null || [ "$(git rev-parse FETCH_HEAD)" != "$sha" ]; then
     dropped+=("#$pr: head is not $sha (moved or unfetchable)"); continue; fi
   mb=$(git merge-base "$M" "$sha") || { dropped+=("#$pr: no merge base"); continue; }
-  rk=$(git diff --no-renames --name-only "$mb" "$sha" | { grep -iE "$RISKY_RE" || true; } | head -1)
+  rk=$(git -c core.quotePath=false diff --no-renames --name-only "$mb" "$sha" | { grep -iE "$RISKY_RE" || true; } | head -1)
   if [ -n "$rk" ]; then dropped+=("#$pr: risky path $rk (ships alone)"); continue; fi
   members+=("$pr@$sha"); n=$((n+1))
 done <<<"$plan"
