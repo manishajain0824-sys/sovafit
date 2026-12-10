@@ -60,7 +60,7 @@ import type { LastResults } from '@/lib/log-api';
 import { buildPage, elapsedLabel, type ExerciseModel, type FlowPlace, type FlowSection } from '@/lib/log-flow-model';
 import { LogLayoutOverride, useLogLayout } from '@/lib/log-layout';
 import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
-import { startFinish, supersetSkip } from '@/lib/logger-v2-finish';
+import { firstUntickedStop, startFinish, supersetSkip } from '@/lib/logger-v2-finish';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
@@ -581,8 +581,11 @@ export function LoggerV2Pages({
       finish: onFinish,
       ask: (ask) => {
         Keyboard.dismiss();
+        // Three buttons: the system stacks them vertically (iOS) so they fit small phones in Light and Dark.
+        const open = firstUntickedStop(log, blockOrder);
         Alert.alert(ask.title, ask.body, [
-          { text: ask.cancel, style: 'cancel' },
+          ...(open ? [{ text: ask.goTo, onPress: () => go(open, blockOrder.indexOf(open.blockIndex) < blockOrder.indexOf(blockIndex) ? -1 : 1) }] : []),
+          { text: ask.cancel, style: 'cancel' as const },
           { text: ask.confirm, onPress: onFinish },
         ]);
       },
