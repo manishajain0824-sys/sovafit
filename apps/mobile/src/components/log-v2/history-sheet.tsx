@@ -2,7 +2,8 @@
 // small title ("Last session", "2 sessions ago") with the date and workout; a chart (weight bars on the left scale,
 // reps as a line on the right, the top set highlighted); the sets in the Sets card style (drops as ↓, BW / "BW +25"),
 // the top set marked, the total and the top set's trend; both notes from that day; a sideways swipe through the last
-// few sessions, with dots; and "Use these numbers". The sheet is only as tall as its content.
+// few sessions, with dots; and "Use these numbers". The sheet is only as tall as its content, and scrolls
+// up and down (header, dots and button pinned) when the content is taller than the screen under the status bar.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
@@ -24,6 +25,11 @@ const BEST_COLUMN = 64;
 /** The backdrop never shrinks below the status bar / Dynamic Island, so a tall sheet stops under it, not behind it. */
 export function backdropClearance(topInset: number): number {
   return Math.max(0, topInset);
+}
+
+/** The tallest the sheet may be: the window under the status bar / Dynamic Island. Taller content scrolls inside it. */
+export function sheetMaxHeight(windowHeight: number, topInset: number): number {
+  return Math.max(0, windowHeight - backdropClearance(topInset));
 }
 
 /** One session's chart: weight bars (left scale), reps line (right scale), the top set's bar in the accent. */
@@ -189,7 +195,7 @@ export function HistorySheet({
   onClose: () => void;
 }) {
   const { logText: text, space, radius, bigLabel } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const width = Math.min(windowWidth, contentMaxWidth) - 2 * space[4];
@@ -199,7 +205,7 @@ export function HistorySheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setIndex(0)}>
       <Pressable style={[styles.backdrop, { minHeight: backdropClearance(insets.top) }]} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
+      <SafeAreaView edges={['bottom']} style={[styles.sheet, { maxHeight: sheetMaxHeight(windowHeight, insets.top), borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
         <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
           <View style={styles.handle} />
           <View style={[styles.head, { gap: space[2] }]}>
@@ -217,6 +223,7 @@ export function HistorySheet({
             <Text style={[text('body'), styles.soft]}>{loading ? 'Loading…' : 'First time. Your numbers will show here next time.'}</Text>
           ) : (
             <>
+              <ScrollView testID="history-scroll" style={styles.tall} showsVerticalScrollIndicator={false}>
               <ScrollView
                 horizontal
                 pagingEnabled
@@ -228,6 +235,7 @@ export function HistorySheet({
                 {pages.map((p, i) => (
                   <SessionCard key={i} page={p} exerciseName={exerciseName} bodyweight={bodyweight} units={units} width={width} />
                 ))}
+              </ScrollView>
               </ScrollView>
               {pages.length > 1 ? (
                 <View testID="history-dots" accessibilityLabel={`Session ${at + 1} of ${pages.length}`} style={[styles.dots, { gap: 6 }]}>
@@ -266,7 +274,9 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.scrim },
   // A hairline edge: in Dark the sheet is the same colour as the dimmed page and its top edge vanished (Fable review).
   sheet: { backgroundColor: sheetFill, borderWidth: StyleSheet.hairlineWidth, borderColor: palette.divider },
-  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
+  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', flexShrink: 1 },
+  // Short sheets stay as tall as their content; tall ones shrink this and scroll, with the header, dots and button pinned.
+  tall: { flexGrow: 0, flexShrink: 1 },
   handle: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: palette.divider },
   head: { flexDirection: 'row', alignItems: 'flex-start' },
   title: { color: palette.text },
