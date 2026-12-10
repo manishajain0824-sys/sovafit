@@ -41,6 +41,7 @@ reusable). The visual regression job compares screenshots with committed baselin
 
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
 - Keep PRs small and focused; merge to staging when reviewed and green.
+- Fewer pushes beat faster tests: PRs average ~3 CI runs each (Dec 9 baseline) and every extra run overlaps other runs and queues (avg 121 s, max 316 s on Dec 10). Keep the PR a draft (drafts run nothing) until `pnpm check` and the relevant e2e specs pass locally, then mark it ready; batch review fixes into one push.
 - A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
 - A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
   each merge commit is tested on its own.
@@ -71,3 +72,9 @@ CodeQL (`codeql.yml`) scans the TypeScript/JavaScript and the workflows on PRs, 
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR a week for npm minor/patch updates (majors one each) and
 one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when reviewing.
+
+## Shard weights (web e2e)
+
+Playwright cuts the ordered test list into 8 contiguous slices whose sizes follow `PWTEST_SHARD_WEIGHTS` in `e2e.yml` (only for the full suite on 8 shards). Dec 10 measurement (2 full runs, 972 tests): a shard job is about 209 s fixed (Supabase start ~100 s, install and build ~90 s, test startup ~19 s) plus the tests' summed time divided by 4 workers; shard 1 also runs the quarantined tests (+114 s). The old weights left shard 8 at ~2000 worker-seconds against ~1430 on average (modelled 703 s; observed 685-725 s). The new weights equalise the modelled job time at ~570 s (-130 s on the slowest shard). Re-fit after a large change in the suite: take per-test durations from the `End-to-end tests` logs of a full run and cut the ordered list so each slice has equal modelled time.
+
+Evaluated and not done: **12 shards** would model at ~450 s (-120 s more) but adds 4 jobs per run; queueing already averaged 121 s (max 316 s) when two runs overlapped on Dec 10 (15 jobs against the 20 concurrent-job free limit), so it can lose more than it gains. Revisit if runs rarely overlap (batching PRs). **Supabase image caching**: the image pull is ~53 s of the 100 s start; restoring and loading a ~1.3 GB cache costs about the same.
