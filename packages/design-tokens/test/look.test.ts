@@ -20,6 +20,13 @@ describe('shared look tokens', () => {
       for (const t of Object.values<{ bg: string; fg: string }>(status[theme])) expect(t.bg.toLowerCase()).not.toBe(surface[theme].card.toLowerCase());
     }
   });
+  it('pills sit on cards: every fill is at least 1.15 : 1 off the card colour, so it reads as a pill', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const [name, t] of Object.entries<{ bg: string; fg: string }>(status[theme])) {
+        expect(contrastRatio(t.bg, surface[theme].card), `${theme} ${name}`).toBeGreaterThanOrEqual(1.15);
+      }
+    }
+  });
   it('Dark shadows are black only (no glow); Light shadows are warm brown or charcoal', () => {
     expect(JSON.stringify(elevation.dark)).not.toMatch(/rgba\((?!0, 0, 0)/);
     expect(elevation.light.card).toContain('74, 48, 24');

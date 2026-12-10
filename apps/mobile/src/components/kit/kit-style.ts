@@ -27,7 +27,8 @@ const defaultEdge = (variant: CardVariant): CardEdge => (variant === 'feature' ?
 export function cardStyle(scheme: KitScheme, variant: CardVariant = 'card', cardEdge?: CardEdge): ViewStyle {
   const e = cardEdge ?? defaultEdge(variant);
   const s = surface[scheme];
-  const fill = e === 'selected' ? s.selected : variant === 'feature' ? s.feature : variant === 'inset' ? s.inset : s.card;
+  // A selected feature card keeps its charcoal (the tint is for light cards; cream text would lose contrast on it).
+  const fill = variant === 'feature' ? s.feature : e === 'selected' ? s.selected : variant === 'inset' ? s.inset : s.card;
   const border: ViewStyle = e === 'none' ? {} : { borderWidth: e === 'selected' ? edge.selectedWidth : edge.width, borderColor: edge[scheme][e] };
   const shadow: ViewStyle = variant === 'inset' ? {} : { boxShadow: elevation[scheme][variant] };
   return { backgroundColor: fill, borderRadius: variant === 'inset' ? radius.tile : radius.card, ...border, ...shadow };

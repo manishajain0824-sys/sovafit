@@ -29,6 +29,9 @@ describe('cardStyle', () => {
     expect(cardStyle('dark', 'card', 'selected')).toMatchObject({ borderWidth: 1.5, borderColor: copper, backgroundColor: surface.dark.selected });
     expect(cardStyle('light', 'card', 'none').borderWidth).toBeUndefined();
   });
+  it('a selected feature card keeps its charcoal fill with the 1.5 px copper edge', () => {
+    expect(cardStyle('light', 'feature', 'selected')).toMatchObject({ backgroundColor: surface.light.feature, borderWidth: 1.5, borderColor: copper });
+  });
   it('never a glow shadow in Dark', () => {
     for (const v of ['card', 'feature'] as const) expect(JSON.stringify(cardStyle('dark', v).boxShadow)).not.toMatch(/rgba\((?!0, 0, 0)/);
   });

@@ -44,6 +44,7 @@ export const iconBadge = { size: 40, radius: 12, icon: 22, stroke: 1.75, inline:
 type Tone = { bg: string; fg: string };
 /**
  * Muted status colours. `up`/`down`/`same`/`first`: the recap's progress pills (a step back is coral, never alarm red).
+ * Pills are for cards (>= 1.15 : 1 off the card colour); on the bare Light page they are faint, so put them in a card.
  * `done`/`partial`/`none`: adherence (all done / some / none). Every fg is >= 4.5 : 1 on its bg (test/look.test.ts).
  */
 export const status = {
