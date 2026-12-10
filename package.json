@@ -6,7 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "check": "turbo typecheck lint test && pnpm test:review-bot && pnpm test:batch && pnpm test:sessions && pnpm test:metrics",
+    "check": "turbo typecheck lint test && pnpm test:review-bot && pnpm test:batch && pnpm test:sessions && pnpm test:merge && pnpm test:metrics",
     "test:review-bot": "bash scripts/review-bot/test/run.sh",
     "test:batch": "bash scripts/batch/test/run.sh",
     "test": "turbo test",
@@ -31,6 +31,7 @@
     "import:exercises": "pnpm --filter @caltracker/scripts exec tsx import-exercises.ts",
     "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts",
     "test:sessions": "bash scripts/sessions/test/run.sh",
+    "test:merge": "bash scripts/merge/test/run.sh",
     "test:metrics": "bash scripts/metrics/test/run.sh"
   },
   "devDependencies": {
