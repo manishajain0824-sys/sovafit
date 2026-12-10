@@ -16,8 +16,8 @@ cat > "$FAKE/bin/gh" <<'G'
 echo "$*" >> "$FAKE/calls"
 case "$1 $2" in
   "api repos/x/y/pulls/"*) n=$(sed -E 's|.*/pulls/([0-9]+)/files.*|\1|' <<<"$2"); jq '[.files[]|{filename:.path}+(if .previous then {previous_filename:.previous,status:"renamed"} else {} end)]' "$FAKE/pr-$n.json";;
-  "pr list") for f in "$FAKE"/pr-*.json; do [ -f "$f" ] && jq -r .number "$f"; done;;
-  "pr view") n=$3; echo x >> "$FAKE/seen-$n"; jq 'del(.checks)' "$FAKE/pr-$n.json" | if [ -f "$FAKE/head-$n" ] && [ "$(wc -l < "$FAKE/seen-$n")" -gt 2 ]; then jq --arg h "$(cat "$FAKE/head-$n")" '.headRefOid=$h'; else cat; fi;;
+  "pr list") [ -f "$FAKE/list-fails" ] && exit 1; for f in "$FAKE"/pr-*.json; do [ -f "$f" ] && jq -r .number "$f"; done;;
+  "pr view") n=$3; [ -f "$FAKE/view-fails-$n" ] && exit 1; echo x >> "$FAKE/seen-$n"; jq 'del(.checks)' "$FAKE/pr-$n.json" | if [ -f "$FAKE/head-$n" ] && [ "$(wc -l < "$FAKE/seen-$n")" -gt 2 ]; then jq --arg h "$(cat "$FAKE/head-$n")" '.headRefOid=$h'; else cat; fi;;
   "pr checks") jq '.checks' "$FAKE/pr-$3.json";;
   "pr merge") echo "$*" >> "$FAKE/merged"; [ -f "$FAKE/merge-fails" ] && exit 1; exit 0;;
   *) echo "fake gh: refused: $*" >&2; exit 9;;
@@ -37,7 +37,7 @@ mkpr() { # mkpr <n> [jq-filter-to-tweak]: a fully green, approved, clean PR touc
     checks:[{name:"check",bucket:"pass"},{name:"db",bucket:"pass"},{name:"e2e / e2e",bucket:"pass"},{name:"review-record",bucket:"pass"}]}' \
     | jq "${2:-.}" > "$FAKE/pr-$n.json"
 }
-reset() { rm -rf "$FAKE"/pr-* "$FAKE"/head-* "$FAKE"/seen-* "$FAKE/calls" "$FAKE/merged" "$FAKE/merge-fails" "$T/ops"; mkdir -p "$D"; touch "$D/ENABLED"; }
+reset() { rm -rf "$FAKE"/pr-* "$FAKE"/head-* "$FAKE"/seen-* "$FAKE/calls" "$FAKE/merged" "$FAKE/merge-fails" "$FAKE/list-fails" "$FAKE"/view-fails-* "$T/ops"; mkdir -p "$D"; touch "$D/ENABLED"; }
 run() { OUT=$(bash "$M/coordinator.sh" "$@" 2>&1); RC=$?; }
 nomerge() { if [ -f "$FAKE/merged" ]; then bad "$1 (gh pr merge was called)"; else ok "$1"; fi; }
 
@@ -140,6 +140,28 @@ has "moved head refused" "#1 refuse: changed before merge: head moved"; nomerge 
 echo "merge-failure is logged, not retried"
 reset; mkpr 1; touch "$FAKE/merge-fails"; run --execute
 has "failure logged" "#1 failed"
+
+echo "auto-pause on unexpected failures"
+reset; mkpr 1; mkpr 2; touch "$FAKE/merge-fails"; run --execute --max 3
+[ "$RC" = 2 ] && ok "merge failure: exit 2" || bad "merge failure: exit $RC"
+[ -s "$D/PAUSE" ] && ok "merge failure: PAUSE created" || bad "merge failure: no PAUSE"
+grep -q "gh pr merge failed" "$D/PAUSE" 2>/dev/null && ok "PAUSE holds reason" || bad "PAUSE reason"
+grep -q "decision=paused" "$D/audit.log" && ok "merge failure: paused audit line" || bad "merge failure: no paused line"
+[ "$(wc -l < "$FAKE/merged" | tr -d " ")" = 1 ] && ok "merge failure: second PR not merged" || bad "merge failure: more merges"
+run --execute; has "next run stays paused" "paused (kill switch"
+reset; mkpr 1; touch "$FAKE/list-fails"; run --execute
+[ "$RC" = 2 ] && [ -f "$D/PAUSE" ] && grep -q "decision=paused" "$D/audit.log" && ok "pr list failure: PAUSE + paused line, exit 2" || bad "pr list failure"
+reset; mkpr 1; touch "$FAKE/view-fails-1"; run --execute
+[ "$RC" = 2 ] && [ -f "$D/PAUSE" ] && grep -q "decision=paused" "$D/audit.log" && ok "unreadable PR: PAUSE + paused line, exit 2" || bad "unreadable PR"
+nomerge "unreadable PR: no merge"
+reset; mkpr 1 '.isDraft=true'; mkpr 2 '.comments=[]'; run --execute
+[ ! -e "$D/PAUSE" ] && [ "$RC" = 0 ] && ok "normal refusals: no PAUSE" || bad "normal refusals paused (rc $RC)"
+reset; mkpr 1; touch "$FAKE/list-fails"; run
+[ ! -e "$D/PAUSE" ] && [ "$RC" = 2 ] && ok "dry run, pr list fails: no PAUSE" || bad "dry run list: PAUSE or rc $RC"
+reset; mkpr 1; touch "$FAKE/view-fails-1"; run
+[ ! -e "$D/PAUSE" ] && [ "$RC" = 2 ] && ok "dry run, pr view fails: no PAUSE" || bad "dry run view: PAUSE or rc $RC"
+reset; mkpr 1; touch "$FAKE/merge-fails"; run
+[ ! -e "$D/PAUSE" ] && ok "dry run, merge-fails flag: no PAUSE" || bad "dry run: PAUSE"
 
 echo "main-merge lock"
 reset; mkpr 1; bash "$M/../sessions/lock.sh" acquire main-merge "human train" >/dev/null; run --execute
