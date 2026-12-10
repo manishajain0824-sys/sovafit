@@ -187,8 +187,13 @@
 /* The week labels stay in view when the grid scrolls sideways. */
 .grid .weekHead { position: sticky; left: 0; z-index: 1; background: var(--ct-bg); }
 .addWeekRow { display: flex; }
-/* "Copy week" wraps onto two lines in the narrow week column, so the seven days keep their width. */
+/* "Copy week" wraps onto two lines in the narrow week column, so the seven days keep their width (iPad portrait). */
 .grid .weekHead .smallButton { white-space: normal; line-height: 1.15; padding: var(--ct-space-1) var(--ct-space-2); }
+/* On a wide screen the week column is about 120 px, so "Copy week" and "Planner ›" each stay on one line. */
+@media (min-width: 1366px) {
+  .grid .weekHead { width: 7.5rem; }
+  .grid .weekHead .smallButton { white-space: nowrap; }
+}
 
 .cell {
   display: flex;
@@ -672,4 +677,34 @@
   .gridScroll, .addWeekRow { display: none; }
   /* The drag-from-Library panel is a mouse aid: on a phone each day's "+" picks a workout instead. */
   .workspace > .library { display: none; }
+}
+
+/* "Planner ›" under "Copy week": that week's days side by side in Library > Planner (board luis-dec8). */
+.plannerLink { display: flex; width: fit-content; align-items: center; margin-top: var(--ct-space-1); text-decoration: none; }
+
+/* Compact phone calendar (request #24, board luis-dec8 §3): each day is one row, "DAY 1 · workout · +", instead of a
+   tall card, so a whole week fits on one screen: rows 44 px (the minimum tap height), the workout chip and "+" each a
+   full-row target. A day with two workouts grows. */
+@media (max-width: 599.98px) {
+  .dayList { gap: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); overflow: hidden; }
+  .dayRow {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ct-space-2);
+    min-height: var(--ct-tap-min);
+    padding: 0 var(--ct-space-1) 0 var(--ct-space-3);
+    border-radius: 0;
+    background: transparent;
+  }
+  .dayRow .chips { gap: 2px; }
+  /* One line per workout so the row stays compact; the full name is the chip's title and accessible name. */
+  .dayRow .chipName { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+  .dayRow .chipHandle, .dayRow .chipMenuButton, .dayRow .addButton { min-height: var(--ct-tap-min); }
+  .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+  /* The head's two parts become the row's ends: the day first, "+" last; the workouts (or Rest) fill the middle. */
+  .dayRowHead { display: contents; }
+  .dayRowName { order: 0; flex: none; width: 3.25rem; }
+  .dayRow .chips { order: 1; flex: 1 1 auto; min-width: 0; margin-right: 0; }
+  .dayRow .rest { order: 1; flex: 1 1 auto; padding: 0; font-size: var(--ct-size-body); }
+  .dayRow .addButton { order: 2; flex: none; width: var(--ct-tap-min); }
 }

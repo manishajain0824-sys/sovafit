@@ -76,6 +76,44 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/** How many earlier workouts the summary's progress recap reads (each exercise's last time is usually among them). */
+const RECAP_LOGS = 40;
+
+/**
+ * The summary's progress recap (head coach #46): the client's finished logs before `log` — the last RECAP_LOGS, plus
+ * the last one of the same planned workout and the last one with the same name (the previous time this workout was
+ * done) when they are older. `complete`: the first read was not cut short, so an exercise missing from the logs was
+ * never done before (otherwise the recap shows no badge for it, never a false "First time"). Read through RLS (only
+ * the client's own logs). Throws when the server can't be reached.
+ */
+export async function fetchEarlierLogs(log: WorkoutLogDoc): Promise<{ logs: WorkoutLogDoc[]; complete: boolean }> {
+  const before = log.finishedAt ?? log.lastActivityAt;
+  const me = await myId();
+  const base = () =>
+    supabase
+      .from('workout_logs')
+      .select(LOG_TREE_SELECT)
+      .eq('client_id', me)
+      .eq('status', 'completed')
+      .neq('id', log.id)
+      .lt('finished_at', before)
+      .order('finished_at', { ascending: false });
+  const [recent, same, plan] = await Promise.all([
+    base().limit(RECAP_LOGS),
+    base().eq('name', log.name).limit(1),
+    log.workoutId ? base().eq('workout_id', log.workoutId).limit(1) : null,
+  ]);
+  if (recent.error) throw failed('earlier logs', recent.error);
+  if (same.error) throw failed('earlier logs', same.error);
+  if (plan?.error) throw failed('earlier logs', plan.error);
+  // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
+  const recentRows = recent.data as unknown as LogTreeRow[];
+  const rows = [...recentRows, ...(same.data as unknown as LogTreeRow[]), ...((plan?.data ?? []) as unknown as LogTreeRow[])];
+  const seen = new Set<string>();
+  const logs = rows.map(logRowToDoc).filter((l) => !seen.has(l.id) && Boolean(seen.add(l.id)));
+  return { logs, complete: recentRows.length < RECAP_LOGS };
+}
+
 /**
  * Who logs one of the client's logs now, and its status (workout_logs.logged_by, status), or null when it is missing or
  * not readable. Throws when the server can't be reached.
