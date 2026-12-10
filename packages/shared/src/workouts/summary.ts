@@ -14,7 +14,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * The set that speaks for the exercise: the heaviest working set that isn't to failure (the last of equals), so a
  * warm-up and a ramp read as the top set ("5 reps · 75 lb"). Falls back to any working set, then any set.
  */
-function topSet(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc | undefined {
+export function topSet(sets: readonly WorkoutSetDoc[]): WorkoutSetDoc | undefined {
   const working = sets.filter((s) => s.setType === 'normal');
   const pool = [working.filter((s) => !s.toFailure), working, sets.filter((s) => s.setType !== 'drop'), [...sets]].find(
     (p) => p.length > 0,

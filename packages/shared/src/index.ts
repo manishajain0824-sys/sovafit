@@ -345,6 +345,21 @@ export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, tidyTempo,
 export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
+export {
+  baseWorkoutName,
+  isProgramCopy,
+  parseLoadKg,
+  parseReps,
+  plannerColumn,
+  plannerRow,
+  programCopyName,
+  repeatedExerciseIds,
+  setSetsAndReps,
+  setsAndRepsError,
+  setsAndRepsOf,
+  programWeekDays,
+} from './workouts/planner';
+export type { PlannerColumn, PlannerRow, PlannerSection, RepsInput } from './workouts/planner';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
 export { AssignProgramInput, PROGRAM_WEEKS_MAX, ProgramInput, ScheduleWorkoutInput } from './programs/schema';
@@ -1088,7 +1103,16 @@ export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetri
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
-export { coachNotificationLine, handBackRequestHref, handBackRequestLine, HAND_BACK_REQUEST, notificationWhen } from './metrics/notifications';
+export {
+  coachNotificationLine,
+  handBackRequestHref,
+  handBackRequestLine,
+  HAND_BACK_REQUEST,
+  notificationWhen,
+  WORKOUT_SWAPPED,
+  workoutSwappedHref,
+  workoutSwappedLine,
+} from './metrics/notifications';
 export type { CoachNotificationKind } from './metrics/notifications';
 export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {

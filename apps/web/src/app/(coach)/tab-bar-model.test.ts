@@ -9,8 +9,8 @@ describe('currentTab', () => {
     expect(currentTab('/messages')).toBe('messages');
     expect(currentTab('/messages/abc')).toBe('messages');
   });
-  it('marks Library for workouts, exercises, programs and calculators, detail pages included', () => {
-    for (const path of ['/workouts', '/workouts/new', '/exercises', '/exercises/1', '/programs', '/programs/p1', '/calculators', '/calculators/body-fat']) {
+  it('marks Library for workouts, exercises, programs, calculators and the planner, detail pages included', () => {
+    for (const path of ['/workouts', '/workouts/new', '/exercises', '/exercises/1', '/programs', '/programs/p1', '/calculators', '/calculators/body-fat', '/planner']) {
       expect(currentTab(path)).toBe('library');
       expect(isLibraryPath(path)).toBe(true);
     }
