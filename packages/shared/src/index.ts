@@ -1103,7 +1103,16 @@ export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetri
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
-export { coachNotificationLine, handBackRequestHref, handBackRequestLine, HAND_BACK_REQUEST, notificationWhen } from './metrics/notifications';
+export {
+  coachNotificationLine,
+  handBackRequestHref,
+  handBackRequestLine,
+  HAND_BACK_REQUEST,
+  notificationWhen,
+  WORKOUT_SWAPPED,
+  workoutSwappedHref,
+  workoutSwappedLine,
+} from './metrics/notifications';
 export type { CoachNotificationKind } from './metrics/notifications';
 export type { MetricLayout, MetricLayoutSource, MetricTile } from './metrics/layout';
 export {

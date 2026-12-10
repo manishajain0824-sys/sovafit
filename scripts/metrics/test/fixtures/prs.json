@@ -1,0 +1,6 @@
+[
+ {"number":1,"createdAt":"2026-12-01T10:00:00Z","mergedAt":"2026-12-01T12:00:00Z","headRefName":"feat-a","reviews":[{"submittedAt":"2026-12-01T11:00:00Z"}],"commits":[{"messageHeadline":"feat: a"},{"messageHeadline":"Merge branch 'main' into feat-a"}]},
+ {"number":2,"createdAt":"2026-12-02T08:00:00Z","mergedAt":"2026-12-02T09:00:00Z","headRefName":"feat-b","reviews":[],"commits":[{"messageHeadline":"feat: b"}]},
+ {"number":3,"createdAt":"2026-12-03T00:00:00Z","mergedAt":"2026-12-03T04:00:00Z","headRefName":"feat-c","commits":[]},
+ {"number":4,"createdAt":"2026-12-19T00:00:00Z","mergedAt":"2026-12-20T00:00:00Z","headRefName":"feat-d","reviews":[],"commits":[]}
+]

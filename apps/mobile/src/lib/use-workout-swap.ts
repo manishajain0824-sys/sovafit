@@ -10,6 +10,7 @@ import {
   clearPlannedSwap,
   fetchAllowWorkoutSwap,
   fetchPlannedSwaps,
+  fetchSwapAlternates,
   fetchSwapLogs,
   fetchSwapSource,
   readCachedAllowSwap,
@@ -28,14 +29,20 @@ import {
   type ServerSwapLog,
   type SwapCardView,
   type SwapLog,
+  type SwapAlternate,
   type SwapSource,
 } from './workout-swap-logic';
 
-/** A pick in the Swap sheet: a coach workout (the planned one itself goes back to it) or a past log. */
-export type SwapPick = { kind: 'coach'; id: string } | { kind: 'past'; id: string };
+/**
+ * A pick in the Swap sheet: a coach workout (the planned one itself goes back to it), a past log, or an alternate the
+ * coach added for that day (a library workout).
+ */
+export type SwapPick = { kind: 'coach'; id: string } | { kind: 'past'; id: string } | { kind: 'alternate'; id: string };
 
 export type WorkoutSwapState = {
   allowSwap: boolean;
+  /** Per planned workout id: the alternates the coach added for its program day (swap_alternates); absent: none. */
+  alternates: Record<string, SwapAlternate[]>;
   swaps: Record<string, SwapLog>;
   /** Per planned workout id: the workout chosen instead of it, not started yet. */
   planned: Record<string, PlannedSwap>;
@@ -84,6 +91,7 @@ export function useWorkoutSwap(
 ): WorkoutSwapState {
   const { log, pending } = useActiveLog();
   const [allowSwap, setAllowSwap] = useState(false);
+  const [alternates, setAlternates] = useState<Record<string, SwapAlternate[]>>({});
   const [server, setServer] = useState<ServerSwapLog[]>([]);
   const [planned, setPlanned] = useState<Record<string, PlannedSwap>>({});
   const [sourceByKey, setSourceByKey] = useState<Record<string, SwapSource | null>>({});
@@ -147,6 +155,11 @@ export function useWorkoutSwap(
       // Without signal the saved copy stays (off when it was never read).
       void fetchAllowWorkoutSwap().then(
         (on) => ticket === latest.current && setAllowSwap(on),
+        () => undefined,
+      );
+      // Without signal none show (the switch's choices still do).
+      void fetchSwapAlternates(ids).then(
+        (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
       void fetchSwapLogs(ids).then(
@@ -297,6 +310,7 @@ export function useWorkoutSwap(
 
   return {
     allowSwap,
+    alternates,
     swaps,
     planned,
     views,

@@ -207,6 +207,59 @@
 }
 .cellOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-info-bg); }
 .chips { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
+/* Workout swap: a day's alternate, a dashed "OR" pill under its workouts (mockup luis-dec8/swap.html). */
+.altPill {
+  padding: 3px var(--ct-space-2);
+  border: 1.5px dashed var(--ct-primary);
+  border-radius: var(--ct-radius-input);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  line-height: 1.25;
+  color: var(--ct-ink);
+  overflow-wrap: anywhere;
+}
+.altOr { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-copper-text); }
+/* The summary's alternates panel. */
+.altPanel { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-top: var(--ct-space-4); padding: var(--ct-space-3) 0 var(--ct-space-4); border-top: 1px solid var(--ct-border); }
+.altPanel > p { overflow-wrap: anywhere; }
+.altPanel h3 { margin: 0; }
+.altList { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
+.altRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 0 0 var(--ct-space-3);
+  border: 1.5px dashed var(--ct-primary);
+  border-radius: var(--ct-radius-input);
+}
+.altName { flex: 1; min-width: 0; font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.altRemove {
+  flex: none;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  background: none;
+  color: var(--ct-ink-muted);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.altAdd {
+  min-height: var(--ct-tap-min);
+  border: 1.5px dashed var(--ct-border);
+  border-radius: var(--ct-radius-input);
+  background: none;
+  color: var(--ct-copper-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.altAdd:disabled { opacity: 0.5; cursor: default; }
+.altPick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.altSelect { flex: 1 1 200px; min-height: var(--ct-tap-min); border: 1px solid var(--ct-border); border-radius: var(--ct-radius-input); background: var(--ct-card); color: var(--ct-ink); font: inherit; padding: 0 var(--ct-space-2); }
+.altEvery { display: flex; align-items: center; gap: var(--ct-space-2); font-size: var(--ct-size-body); }
+.altEvery input { width: 16px; height: 16px; accent-color: var(--ct-primary); }
 
 /* Text on a pastel fill is always ink. The name (drag handle, tap = summary) and ⋯ sit side by side, never on top of
    each other. */

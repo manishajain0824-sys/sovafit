@@ -19,7 +19,8 @@ import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
-import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, readCachedPlan } from '@/lib/workouts-api';
+import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import {
   firstSelectedDay,
   muscleTags,
@@ -43,6 +44,8 @@ import {
   logUnplannedVisible,
   pickerExcludeId,
   swapButtonVisible,
+  hasSwapChoice,
+  swapSourceKey,
   swappedLine,
   type PlannedSwap,
   type SwapCardView,
@@ -201,7 +204,7 @@ export default function Workouts() {
   // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
   const withoutStart = useSwapWithoutStart();
   const swapState = useWorkoutSwap(weekIds, refreshKey, withoutStart);
-  const { allowSwap, swaps, planned, views, sources } = swapState;
+  const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   // What each of the day's cards shows: its own workout, or (swapped, not started yet) the one chosen instead.
   const chosenFor = (w: PlannedWorkout): PlannedSwap | null =>
     cardSwapState({
@@ -254,10 +257,26 @@ export default function Workouts() {
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
     if (await startCoachPlan(plan, sheet.planned?.doc.id ?? null)) setSheet(null);
   }
+  // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
+  // swap-without-start off, read and started at once as the coach's workout.
+  async function doAlternate(id: string) {
+    const plannedId = sheet?.planned?.doc.id;
+    if (!plannedId) return;
+    if (withoutStart) return choose({ kind: 'alternate', id });
+    const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
+    if (doc) await doCoachPlan(doc);
+  }
+  async function doProgram(id: string) {
+    if (!sheet?.planned) return;
+    if (withoutStart) return choose({ kind: 'coach', id });
+    const detail = await fetchWorkoutDetail(id).catch(() => null);
+    if (detail) await doCoachPlan(detail.doc);
+  }
   // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // An alternate (a library workout) has no preview the client can open: Start is on the card.
   function previewChosen(plannedId: string, s: PlannedSwap) {
     if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else openSummary(s.sourceId);
+    else if (s.sourceKind === 'past') openSummary(s.sourceId);
   }
 
   return (
@@ -341,7 +360,7 @@ export default function Workouts() {
             status={statuses[w.doc.id] ?? null}
             swap={swaps[w.doc.id] ?? null}
             showSwap={swapButtonVisible({
-              allowSwap,
+              allowSwap: hasSwapChoice(allowSwap, alternates[w.doc.id]),
               scheduledOn: w.scheduledOn,
               today,
               status: statuses[w.doc.id] ?? null,
@@ -349,7 +368,7 @@ export default function Workouts() {
             })}
             onSwap={() => openSwap(w)}
             canStart={canStartSessionOn(w.scheduledOn, today)}
-            starting={chosen ? starting === `${chosen.sourceKind}:${chosen.sourceId}` : starting === w.doc.id}
+            starting={chosen ? starting === swapSourceKey(chosen) : starting === w.doc.id}
             onStart={() => void (chosen ? startSwapped(w.doc.id, chosen, sources[w.doc.id]) : startPlanned(w.doc))}
             onResume={(id) => void resumeLog(id)}
             onView={openSummary}
@@ -409,6 +428,11 @@ export default function Workouts() {
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+        swappingId={sheet?.planned?.doc.id ?? null}
+        alternates={sheet?.planned ? (alternates[sheet.planned.doc.id] ?? []) : []}
+        allowAll={!sheet?.planned || allowSwap}
+        onAlternate={(id) => void doAlternate(id)}
+        onProgram={(id) => void doProgram(id)}
       />
     </Screen>
   );
