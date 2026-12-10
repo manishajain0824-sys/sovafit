@@ -4,7 +4,7 @@
 # round ✓) and the count for the whole workout; a half swipe for a red Delete that needs a tap (Undo brings it back);
 # the row's ••• still there; the Notes sheet (today's note, then a dot on Notes); and a full-width "Finish workout"
 # on the last exercise, shown even before any tick, that asks in a confirm box while sets are open ("Finish with N sets
-# not ticked?": Finish workout / Keep going).
+# not ticked?": Go to sets not done / Keep going / Finish workout).
 # The header is "E2E Log / Exercise 1 of 1 ▾" with no minutes. Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
 appId: app.caltracker.client
@@ -75,6 +75,18 @@ env:
     visible: 'Finish with 3 sets not ticked?'
     timeout: 3000
 - assertVisible: 'Unticked sets won’t be saved as done.'
+- assertVisible: 'Go to sets not done'
+- takeScreenshot: unticked-dialog
+# Go to sets not done closes the box and stays on the (only) exercise that still has sets open.
+- tapOn: 'Go to sets not done'
+- assertNotVisible: 'Finish with 3 sets not ticked?'
+- assertVisible:
+    id: sets-card-0-0
+- tapOn:
+    id: page-done
+- extendedWaitUntil:
+    visible: 'Finish with 3 sets not ticked?'
+    timeout: 3000
 - tapOn: 'Keep going'
 - assertNotVisible: 'Finish with 3 sets not ticked?'
 - assertNotVisible:

@@ -29,6 +29,7 @@ rename counts as risky if its old or new path is risky.
 
 ## Roll back / stop
 - Stop everything now: `touch ~/sovafit-ops/merge-coordinator/PAUSE` (resume: delete it).
+- It also pauses itself: if `gh pr merge`, `gh pr list` or reading a PR fails unexpectedly (not a normal refusal), an `--execute` run writes `PAUSE` (time and reason), logs a `paused` line in `audit.log` and exits 2. Dry runs never pause. Resume: read `audit.log`, fix the cause, then delete `PAUSE`.
 - Turn off: `rm ~/sovafit-ops/merge-coordinator/ENABLED`.
 - A PR it merged wrongly: revert it with a normal PR; the merge is a single squash commit.
 - Put the `owner-hold` label on any PR to keep it out.
