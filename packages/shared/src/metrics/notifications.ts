@@ -20,6 +20,22 @@ export function handBackRequestHref(clientId: string, logId: string, workoutId: 
   return workoutId ? `/clients/${clientId}/log/${workoutId}` : `/clients/${clientId}/logs/${logId}`;
 }
 
+/** The bell's fourth kind: the client swapped a planned workout (20261208950000_workout_swap_alternates.sql). */
+export const WORKOUT_SWAPPED = 'workout_swapped';
+
+/**
+ * "Client A swapped Upper B – Pull for Zone 2 Cardio", or without the planned workout's name (gone),
+ * "Client A swapped today's workout for Zone 2 Cardio".
+ */
+export function workoutSwappedLine(clientFirstName: string, plannedName: string | null, swapName: string): string {
+  const who = clientFirstName.trim() || 'A client';
+  const from = plannedName?.trim() ? plannedName.trim() : 'today’s workout';
+  return `${who} swapped ${from} for ${swapName.trim() || 'another workout'}`;
+}
+
+/** Where a swap line leads: the client's Training tab (its calendar shows the "Swapped" tag). */
+export const workoutSwappedHref = (clientId: string): string => `/clients/${clientId}/training`;
+
 /**
  * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,
  * own label) and shows in the viewer's units.

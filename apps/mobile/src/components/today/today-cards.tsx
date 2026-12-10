@@ -62,7 +62,8 @@ export { HERO_RADIUS } from '@/components/ui/hero';
 const HERO_RADIUS_LOCAL = 24;
 /** The done row's green ✓ circle (pt). */
 const DONE_TICK = 40;
-const STICKER = 44;
+/** The Newest sticker tile's sticker: the hero of the tile (head coach #48, 9 Dec), the name small under it. */
+const STICKER_HERO = 76;
 
 /** The coach chat (the root of the coach stack: Back returns to Today; the Coach screen opens from its header). */
 export const COACH_CHAT_HREF = '/coach/chat';
@@ -110,6 +111,7 @@ export function WorkoutCard({
   upNext = null,
   onSwap,
   chosen = null,
+  swappedFrom = null,
   onPreview,
   photo: photoIn = null,
 }: {
@@ -135,6 +137,11 @@ export function WorkoutCard({
    * name and counts (none until read), with no program chip and no "Swapped" line (head coach).
    */
   chosen?: SwapCardView | null;
+  /**
+   * With `chosen`: "Swapped from <planned workout> · Undo" under the name (workout swap mockup, 8 Dec 2026). Undo goes
+   * back to the planned workout until the swapped-in one is started.
+   */
+  swappedFrom?: { name: string; onUndo: () => void } | null;
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
@@ -148,7 +155,8 @@ export function WorkoutCard({
       ? []
       : workoutFacts(chosen.exercises, chosen.sets)
     : workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
-  const chip = chosen ? null : programChip(workout.programDay ?? null);
+  // The program day stays after a swap: today is still that day of the plan.
+  const chip = programChip(workout.programDay ?? null);
 
   // Done: the card shrinks (TD4) and the next planned workout sits inside it.
   if (status?.kind === 'done') {
@@ -196,7 +204,7 @@ export function WorkoutCard({
             </Pressable>
           ) : null}
         </View>
-        <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
+        <View pointerEvents={swappedFrom && !going ? "box-none" : "none"} style={[styles.photoText, { gap: space[2] }]}>
           <Text
             style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh, photo && photoTextShadow]}
             maxFontSizeMultiplier={TITLE_MAX_SCALE}
@@ -204,6 +212,24 @@ export function WorkoutCard({
           >
             {name}
           </Text>
+          {swappedFrom && !going ? (
+            <View pointerEvents="box-none" style={[styles.row, styles.swappedTag, { borderRadius: radius.pill, gap: 6 }]} testID={`today-swapped-from-${workout.id}`}>
+              <Text style={[text('caption'), styles.onPhoto, styles.bold]} numberOfLines={1}>
+                {`Swapped from ${swappedFrom.name}`}
+              </Text>
+              <Text style={[text('caption'), styles.onPhoto2]}>·</Text>
+              <Pressable
+                testID={`today-swap-undo-${workout.id}`}
+                onPress={swappedFrom.onUndo}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={`Undo swap, back to ${swappedFrom.name}`}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Text style={[text('caption'), styles.bold, styles.swappedUndo]}>Undo</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {going && progress ? (
             <>
               <Text style={[text('body'), styles.onPhoto, styles.bold, photo && [styles.photoMeta, photoTextShadow]]} testID={`today-progress-${workout.id}`}>
@@ -585,7 +611,7 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
 // ---- Streak and Newest sticker: two tiles side by side (TD1) ------------------------------------------------
 
 /** One of the two tiles under the workout: an icon well and a label, then its content. */
-function Tile({ testID, icon, title, label, hint, onPress, children }: { testID: string; icon: ReactNode; title: string; label: string; hint: string; onPress: () => void; children: ReactNode }) {
+function Tile({ testID, icon, title, label, hint, onPress, children }: { testID: string; icon: ReactNode | null; title: string; label: string; hint: string; onPress: () => void; children: ReactNode }) {
   const { text, space, lift } = useTheme();
   const stacked = useStacked();
   return (
@@ -597,9 +623,12 @@ function Tile({ testID, icon, title, label, hint, onPress, children }: { testID:
       accessibilityHint={hint}
       style={({ pressed }) => [styles.tile, !stacked && styles.flex, { padding: space[3.5], paddingBottom: space[4], gap: space[1] }, lift(), pressed && styles.pressed]}
     >
-      <View style={[styles.row, { gap: space[2] }]}>
-        <View style={styles.tileWell}>{icon}</View>
-        <Text style={[text('sectionHeading'), styles.tileTitle]}>{title}</Text>
+      {/* No icon (the Newest sticker tile, whose sticker is its picture): the label alone, on one line. */}
+      <View style={[styles.row, { gap: space[2] }, !icon && styles.titleOnly]}>
+        {icon ? <View style={styles.tileWell}>{icon}</View> : null}
+        <Text style={[text('sectionHeading'), styles.tileTitle]} numberOfLines={icon ? undefined : 1}>
+          {title}
+        </Text>
       </View>
       {children}
     </Pressable>
@@ -656,7 +685,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={newest && !updating ? <Sticker stickerKey={newest.key} size={STICKER - 12} shiny={newest.shiny} variant="sm" /> : <PawIcon color={colors.copperText} />}
+        icon={newest && !updating ? null : <PawIcon color={colors.copperText} />}
         title="Newest sticker"
         label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
         hint="Opens your zoo book"
@@ -666,13 +695,17 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
           <Text style={big} testID="today-sticker-updating">
             Updating…
           </Text>
-        ) : sticker?.name ? (
-          <>
-            <Text style={big} numberOfLines={2} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
+        ) : sticker?.name && newest ? (
+          // The sticker is the hero: large, with its name small and secondary under it.
+          <View style={[styles.stickerHero, { gap: 2 }]}>
+            <View testID="today-sticker-art">
+              <Sticker stickerKey={newest.key} size={STICKER_HERO} shiny={newest.shiny} />
+            </View>
+            <Text style={[text('body'), styles.bold, styles.ink, styles.centreText]} maxFontSizeMultiplier={1.6} testID="today-sticker-name">
               {sticker.name}
             </Text>
-            {sticker.caption ? <Text style={quiet}>{sticker.caption}</Text> : null}
-          </>
+            {sticker.caption ? <Text style={[quiet, styles.centreText]}>{sticker.caption}</Text> : null}
+          </View>
         ) : sticker ? (
           <Text style={[text('body'), styles.ink, { marginTop: space[1] }]} testID="today-sticker-none">
             {sticker.caption}
@@ -751,6 +784,9 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
 }
 
 const styles = StyleSheet.create({
+  // "Swapped from X · Undo" on a swapped card: a small frosted pill, the Undo in copper.
+  swappedTag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: photoCard.tagFill },
+  swappedUndo: { color: onPhoto.copper },
   row: { flexDirection: 'row', alignItems: 'center' },
   column: { flexDirection: 'column' },
   top: { alignItems: 'flex-start' },
@@ -848,6 +884,10 @@ const styles = StyleSheet.create({
   tileWell: { width: 32, height: 32, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileTitle: { fontSize: 14, flexShrink: 1 },
   tileBig: { fontSize: 24, marginTop: 6 },
+  stickerHero: { alignItems: 'center' },
+  centreText: { textAlign: 'center' },
+  // The label alone keeps the icon well's 32 pt row, so the two tiles' first lines line up.
+  titleOnly: { minHeight: 32 },
   marks: { marginTop: 'auto', paddingTop: 8 },
   mark: { flex: 1, height: 6, borderRadius: 3, backgroundColor: trackFill },
   markOn: { backgroundColor: palette.meter },

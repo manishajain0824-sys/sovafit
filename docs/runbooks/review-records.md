@@ -25,9 +25,11 @@ start the comment line exactly as above; anything else in the comment is ignored
    `scope=scoped` review of what changed is enough), with one exception: a **clean update from `main` carries the
    approval forward** (see below);
 2. if the PR touches a risky path (`supabase/migrations/`, `.github/`, `supabase/functions/`,
-   `apps/web/src/app/security`, or any path containing `auth` or `billing`), some record with `scope=full` or
-   `scope=security` and `verdict=approve` names the head or one of its ancestors. A fix round after that can be
-   approved with `scope=scoped` on the new head.
+   `apps/web/src/app/security`, `scripts/`, `.claude/`, `CLAUDE.md`, `SECURITY.md`, any `middleware.ts`, a package lockfile,
+   or any path containing `auth` or `billing`), some record with `scope=full` or
+   `scope=security` and `verdict=approve` names the head or one of its ancestors that is a PR-only commit (not on `main`) and already touched every risky
+   path the head touches. A fix round after that can be approved with `scope=scoped` on the new head. A bot approve
+   never overrides an unresolved human `fix-first`: only a later human approve does.
 
 ### Carry-forward after an update from `main`
 
@@ -63,7 +65,7 @@ checks out or runs PR code: the PR's commits are fetched as git objects and only
 `contents: read`, `pull-requests: read` and `statuses: write`, with no secrets beyond `GITHUB_TOKEN`, which is
 not stored in the checkout.
 
-Fix rounds: reviewer says `fix-first` on `aaa...`; implementer pushes `bbb...`; reviewer checks the fix and posts
+Fix rounds: reviewer says `fix-first` on `aaa...`; builder pushes `bbb...`; reviewer checks the fix and posts
 `sha=bbb... scope=scoped verdict=approve`. The check turns green.
 
 ### Making it required (owner decision, not done yet)
@@ -104,3 +106,6 @@ to be up to date before merging**. By API: the same two commands as above with
 
 GitHub's merge queue would do this automatically but is only for organisation-owned repos; this repo is on a
 personal account.
+
+## Batch carry (rule 3, script only)
+`review-record-eval.sh` takes an optional 4th argument, a members file (`<member-sha> <member-pr-base> <member-pr-current-head>` per line). When the head has no record of its own, it is green only if it is an unedited `--no-ff` batch on main's tip (max 8 members), every second parent is a listed, current, main-targeting member with an approve record on its exact sha and no unresolved human fix-first on any sha (a human approve on another sha clears nothing), each merge re-merges to the same tree, and no risky path is touched. Anything else fails closed. The workflow does not pass a members file yet, so nothing changes until a separate PR wires it (needs owner approval).

@@ -26,7 +26,7 @@ select is(
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
     'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_goal_changes', 'nutrition_targets',
-    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
+    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workout_alternates', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
     'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",

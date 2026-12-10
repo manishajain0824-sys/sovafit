@@ -1,0 +1,67 @@
+#!/bin/bash -p
+# PRODUCTION reviewer entry (REVIEWER-RUNNER domain, user sovareview). No GitHub key, no signer token; its only secret is the Claude subscription token file (see below). One arg: a workdir under WORK_ROOT.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# drop EVERY inherited variable (HOME, TMPDIR, PWD, LANG, BASH_ENV, PATH...): nothing from the caller is trusted
+for v in $(compgen -e); do unset "$v" 2>/dev/null || true; done
+PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH LC_ALL=C   # PATH was unset by the loop above: set it again
+HOME=/Users/sovareview; export HOME   # hardcoded: never from the caller
+DIR=/usr/local/libexec/sovafit-review; WORK_ROOT=/var/sovafit-review/work; CLAUDE_BIN=/usr/local/libexec/sovafit-claude/claude   # root-owned single-file native binary copied there at install: no link, no shared /usr/local/bin (a subdir of $DIR would fail its integrity scan)
+[ "$#" -eq 1 ] || { echo "usage: reviewer-run <workdir>" >&2; exit 64; }
+case "$1" in "$WORK_ROOT"/pr[0-9]*.??????) ;; *) echo "bad workdir" >&2; exit 64;; esac
+case "${1#"$WORK_ROOT"/}" in */*|*..*) echo "bad workdir" >&2; exit 64;; esac
+[ -d "$1" ] && [ ! -L "$1" ] || { echo "bad workdir" >&2; exit 64; }
+# BEGIN integrity (identical copy lives in reviewer-run; a test diffs them)
+integrity_fail() { echo "review-bot: integrity check failed: $1" >&2; exit 70; }
+# chain_ok <path> <uid> <top>: path and every parent up to <top> owned by uid, no symlinks, not group/other writable
+chain_ok() {
+  local d=$1 uid=$2 top=$3 st
+  while :; do
+    [ ! -L "$d" ] || integrity_fail "symlink in path: $d"
+    st=$(stat -f '%u %Lp' "$d") || integrity_fail "stat $d"
+    [ "${st% *}" = "$uid" ] || integrity_fail "$d not owned by expected owner"
+    [ $(( 8#${st#* } & 8#022 )) -eq 0 ] || integrity_fail "$d writable by group/other"
+    [ "$d" = "$top" ] && break
+    d=$(dirname "$d")
+  done
+}
+# exe_ok <path> <uid> <top>: resolve symlinks, then the real file and all its parents must pass chain_ok, and so must the
+# directory that holds the link itself (else the link could be swapped after the check). Sets EXE_RESOLVED: the caller must
+# run THAT path, never the link.
+EXE_RESOLVED=""
+exe_ok() {
+  local p
+  p=$(readlink -f "$1" 2>/dev/null) || integrity_fail "cannot resolve $1"
+  [ -f "$p" ] && [ -x "$p" ] || integrity_fail "$1 is not an executable file"
+  chain_ok "$p" "$2" "$3"
+  chain_ok "$(dirname "$1")" "$2" "$3"
+  EXE_RESOLVED=$p
+}
+integrity_check() { # $1 dir $2 expected owner uid $3 top of the parent walk (prod: /)
+  local dir=$1 uid=$2 top=$3 f st
+  [ -d "$dir" ] && [ ! -L "$dir" ] || integrity_fail "install dir missing or symlink"
+  chain_ok "$dir" "$uid" "$top"
+  [ -f "$dir/MANIFEST.sha256" ] || integrity_fail "manifest missing"
+  for f in "$dir"/* "$dir"/.[!.]*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    [ -f "$f" ] && [ ! -L "$f" ] || integrity_fail "unexpected non-file $f"
+    chain_ok "$f" "$uid" "$dir"
+    [ "$f" = "$dir/MANIFEST.sha256" ] || grep -q -- "  $(basename "$f")\$" "$dir/MANIFEST.sha256" || integrity_fail "unlisted file $(basename "$f")"
+  done
+  ( cd "$dir" && /usr/bin/shasum -a 256 -c MANIFEST.sha256 >/dev/null 2>&1 ) || integrity_fail "sha256 mismatch"
+}
+# END integrity
+integrity_check "$DIR" 0 /
+exe_ok "$CLAUDE_BIN" 0 /      # the real claude binary, all its parents AND the link's directory: root-owned, not writable by group/other
+CLAUDE_REAL=$EXE_RESOLVED     # run the resolved path only: a swap of the /usr/local/bin link after the check changes nothing
+mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"
+# Subscription token from `claude setup-token` (runbook step 6): a file under sovareview's own home only; the keychain login does not
+# survive a headless sudo. Checked before use: owned by this user, mode 600 in a 700 dir, no symlinks, one well-formed line.
+TOKDIR="$HOME/.sovafit-review"; REVIEW_TOKEN_FILE="$TOKDIR/oauth-token"; me=$(/usr/bin/id -u)
+[ ! -L "$TOKDIR" ] && [ ! -L "$REVIEW_TOKEN_FILE" ] && [ "$(stat -f '%u %Lp' "$TOKDIR" 2>/dev/null)" = "$me 700" ] \
+  && [ "$(stat -f '%u %Lp' "$REVIEW_TOKEN_FILE" 2>/dev/null)" = "$me 600" ] || integrity_fail "reviewer token file missing or unsafe (runbook step 6)"
+tok=$(/usr/bin/head -n 1 "$REVIEW_TOKEN_FILE"); sz=$(stat -f %z "$REVIEW_TOKEN_FILE")   # exactly one line, nothing after it
+printf '%s\n' "$tok" | grep -Eq '^sk-ant-oat01-[A-Za-z0-9_-]{20,}$' && { [ "$sz" -eq "${#tok}" ] || [ "$sz" -eq $(( ${#tok} + 1 )) ]; } || integrity_fail "reviewer token file malformed"
+# shellcheck source=/dev/null
+. "$DIR/reviewer-lib.sh"
+run_reviewer "$CLAUDE_REAL" "$1"

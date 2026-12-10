@@ -378,13 +378,15 @@ const logUrl = (client: string, id: string) => `/clients/${client}/logs/${id}`;
 test.describe('logged workout page', () => {
   test('shows planned against actual, with Not done, Swapped from and Added labels', async ({ page }) => {
     const name = `Planned ${unique()}`;
-    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1));
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1), own);
     const id = await log({
-      workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
+      workspaceId, clientId: own, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
       notDone: 1, swappedFrom: 'Barbell Deadlift', addedExercise: 'Cable Crossover',
     });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     const squat = page.getByRole('table', { name: 'Barbell Squat' });
     await expect(squat.getByRole('columnheader', { name: 'Planned' })).toBeVisible();
@@ -407,7 +409,8 @@ test.describe('logged workout page', () => {
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
     await page.getByRole('button', { name: 'Post comment' }).click();
-    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today');
+    // Posting is a plain insert, but the page refresh queues behind the shared client's parallel award recompute, so it needs the long timeout too.
+    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today', { timeout: 30_000 });
     await page.screenshot({ path: process.env.SHOT_LOG ?? 'test-results/log-page.png', fullPage: true });
   });
 
@@ -496,9 +499,11 @@ test.describe('logged workout page', () => {
   });
 
   test('comments can be posted, survive a reload and be deleted', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await page.getByRole('button', { name: 'Post comment' }).click();
     await expect(page.getByText('Write a comment first.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
@@ -514,9 +519,11 @@ test.describe('logged workout page', () => {
   });
 
   test('a correction changes the actual reps and marks the log edited', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByText('Edited by coach')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Correct' }).click();
@@ -530,7 +537,7 @@ test.describe('logged workout page', () => {
     await page.getByRole('button', { name: 'Save corrections' }).click();
     // Saving waits for the award-workout recompute (see the planned-against-actual test).
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('table', { name: 'Barbell Squat' }).getByRole('row').nth(1)).toContainText('60 kg × 6');
     const rows = await admin.from('log_sets').select('actual_reps, position').eq('log_id', id).order('position');
     expect(rows.data?.map((r) => r.actual_reps)).toEqual([6, 8, 8]);

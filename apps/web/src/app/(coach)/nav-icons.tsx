@@ -46,6 +46,14 @@ export const NAV_ICONS = {
       <path d="M8.5 6h7v3.5h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />
     </Icon>
   ),
+  // Columns side by side: Library > Planner (workouts compared while planning).
+  planner: (
+    <Icon>
+      <rect x="3" y="4" width="5" height="16" rx="1.5" />
+      <rect x="9.5" y="4" width="5" height="16" rx="1.5" />
+      <rect x="16" y="4" width="5" height="16" rx="1.5" />
+    </Icon>
+  ),
   meals: (
     <Icon>
       <path d="M3.5 12h17a8.5 8.5 0 0 1-17 0Z" />

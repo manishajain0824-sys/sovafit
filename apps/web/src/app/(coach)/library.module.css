@@ -160,8 +160,20 @@
 .tabOn:hover { border-color: var(--ctx-selected-edge, var(--ct-text)); background: var(--ctx-selected-bg, var(--ct-card)); }
 
 @media (max-width: 599.98px) {
-  /* Four tabs (Workouts, Exercises, Programs, Calculators): a 2 × 2 grid. */
-  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }
-  .tabs li { display: contents; }
-  .tab { padding: 0 var(--ct-space-1); border-radius: 10px; font-size: 14px; }
+  /* Five tabs (Workouts, Exercises, Programs, Calculators, Planner): one row that scrolls sideways by itself (the page
+     never does), the current tab scrolled into view (LibraryTabs). */
+  .tabs {
+    gap: var(--ct-space-1);
+    width: auto;
+    align-self: stretch;
+    padding: var(--ct-space-1);
+    border-radius: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    position: relative;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs li { flex: none; }
+  .tab { padding: 0 var(--ct-space-3); border-radius: 10px; font-size: 14px; white-space: nowrap; }
 }

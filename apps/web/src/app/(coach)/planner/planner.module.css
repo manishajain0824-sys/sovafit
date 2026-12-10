@@ -1,0 +1,316 @@
+/* Library > Planner (board luis-dec8). Colours, radii and sizes only via var(--ct-*); every control at least 44 px
+   tall. The columns scroll sideways in their own box, never the page (ui-rules §1.4). */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; }
+.intro { display: block; }
+.view { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+.view[aria-busy] .columns { opacity: 0.6; }
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Toolbar ---------- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
+/* A segmented control (rulebook §2.3): the selected one a card pill with a text outline. */
+.seg { display: inline-flex; gap: var(--ct-space-1); padding: var(--ct-space-1); border-radius: var(--ct-radius-button); background: var(--ct-fill); }
+.segItem {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3-5);
+  border: var(--ct-border-width-secondary-button) solid transparent;
+  border-radius: var(--ct-radius-input);
+  color: var(--ct-text2);
+  font-weight: var(--ct-weight-section-heading);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.segItem[aria-current='page'] { border-color: var(--ct-text); background: var(--ct-card); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+
+.add { position: relative; flex: 1 1 240px; max-width: 360px; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.search, .select {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  font: inherit;
+}
+.search[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.hint { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.matches {
+  position: absolute;
+  z-index: 5;
+  top: calc(var(--ct-tap-min) + var(--ct-space-1));
+  left: 0;
+  right: 0;
+  min-width: 220px;
+  margin: 0;
+  padding: var(--ct-space-1);
+  list-style: none;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  box-shadow: 0 0 0 1px var(--ct-divider), 0 12px 28px -12px var(--ct-scrim);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.match {
+  display: block;
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.match:hover { background: var(--ct-fill); }
+.noMatch { padding: var(--ct-space-3); color: var(--ct-text2); }
+
+.programControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.select { max-width: 280px; }
+.weekStep { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
+.weekLabel { white-space: nowrap; }
+
+.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3-5);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-divider);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+/* On: a light copper tint and border (mockup), with aria-pressed for screen readers. */
+.toggle[aria-pressed='true'] { border-color: var(--ct-brand); background: color-mix(in srgb, var(--ct-brand) 16%, transparent); color: var(--ct-text); }
+.toggleDot, .repeatDot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
+
+.status { margin: 0; min-height: 1.2em; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.status:empty { display: none; }
+.empty { margin: 0; color: var(--ct-text2); }
+.legend { margin: 0; display: flex; align-items: center; gap: var(--ct-space-2); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+
+/* ---------- Columns ---------- */
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ct-space-2-5);
+  overflow-x: auto;
+  padding-bottom: var(--ct-space-2);
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.columns > .column { flex: 0 0 258px; scroll-snap-align: start; }
+/* A program week: the seven days share the width on a wide screen. */
+.weekColumns > .column { flex: 1 1 0; min-width: 140px; }
+/* The day being edited takes more of the width, so its sets × reps, load and ✓ fit on one row. */
+.weekColumns > .column:has(.editRow) { flex-grow: 1.8; }
+
+.column {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 1px var(--ct-divider);
+  overflow: hidden;
+}
+.columnDirty { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); }
+.column[aria-busy] .rowButton { cursor: progress; }
+.columnHead { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2-5) var(--ct-space-3) var(--ct-space-2); }
+.dayLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ct-text2); }
+.columnTitle { margin: 0; padding-right: var(--ct-space-8); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); line-height: 1.25; overflow-wrap: anywhere; }
+.meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-section-heading);
+  cursor: pointer;
+}
+.remove:hover { color: var(--ct-text); }
+
+.sectionLabel {
+  padding: var(--ct-space-1) var(--ct-space-3) 2px;
+  border-top: 1px solid var(--ct-divider);
+  background: var(--ct-fill);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ct-text2);
+}
+.rows { margin: 0; padding: 0; list-style: none; }
+.row, .editRow { border-top: 1px solid var(--ct-divider); }
+.rowButton {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-1) var(--ct-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rowButton:hover { background: var(--ct-fill); }
+/* The name wraps as text, so the repeat dot stays right after its last word. */
+.rowName { display: block; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.rowName .repeatDot { margin-left: var(--ct-space-1); vertical-align: 1px; }
+.noWrap { white-space: nowrap; }
+.rowPrescription { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.rowPrescription strong { color: var(--ct-text); }
+/* In more than one column: a copper tint and a dot (and words for screen readers), never the colour alone. */
+.repeat { background: color-mix(in srgb, var(--ct-brand) 14%, transparent); }
+
+/* ---------- The exercise being edited in place (mockup: one compact row) ---------- */
+.editRow { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  padding: var(--ct-space-1) var(--ct-space-2) var(--ct-space-2) var(--ct-space-3);
+  /* Kept clear of the phone's tab bar and the save bar when it scrolls into view. */
+  scroll-margin-bottom: calc(var(--coach-menu-room, 0px) + var(--ct-space-12) * 2);
+  scroll-margin-top: var(--ct-space-4);
+}
+.editorHead { display: flex; align-items: center; gap: var(--ct-space-1); }
+.editorHead .rowName { flex: 1 1 auto; min-width: 0; }
+.textButton {
+  flex: none;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1);
+  border: 0;
+  background: transparent;
+  color: var(--ct-copper-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ct-space-1); }
+.fieldBox { display: flex; flex-direction: column; gap: 2px; }
+.fieldLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.times { align-self: flex-end; padding-bottom: var(--ct-space-3); color: var(--ct-text2); }
+.field {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-1);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-body);
+  font-weight: var(--ct-weight-button);
+  text-align: center;
+}
+.fieldSets { width: 2.5rem; }
+.fieldReps { width: 3rem; }
+.fieldLoad { width: 3.25rem; }
+.field:focus { border-color: var(--ct-text); }
+.field[aria-invalid='true'] { border-color: var(--ct-error); }
+.okButton { margin-left: auto; }
+.iconButton {
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-section-heading);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.okButton { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); }
+.error { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-error); }
+.unsaved { font-weight: var(--ct-weight-button); color: var(--ct-copper-text); }
+
+/* ---------- Rest days ---------- */
+.restColumn { background: transparent; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-divider); }
+.restColumn { overflow: visible; }
+.restBody { padding: 0 var(--ct-space-3) var(--ct-space-3); }
+.addDay { width: 100%; padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); font-size: var(--ct-size-caption); white-space: nowrap; }
+.restBody .add { max-width: none; }
+
+/* ---------- Unsaved changes: a bar that stays in view at the bottom ---------- */
+.saveBar {
+  position: sticky;
+  z-index: 6;
+  bottom: calc(var(--coach-menu-room, 0px) + var(--ct-space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand), 0 12px 28px -12px var(--ct-scrim);
+}
+.saveRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+.saveText { font-size: var(--ct-size-caption); min-width: 0; overflow-wrap: anywhere; }
+.saveActions { display: flex; gap: var(--ct-space-2); margin-left: auto; }
+
+/* ---------- The save question: two equal cards, the first the default ---------- */
+.choices { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-3-5) var(--ct-space-4);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.choice:hover { border-color: var(--ct-text); }
+.choiceDefault { border-color: var(--ct-primary); box-shadow: inset 0 0 0 1px var(--ct-primary); }
+.choice[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.choiceTitle { font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); }
+.choiceSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.choiceSub strong { color: var(--ct-text); }
+
+/* Phone: two columns in view, swipe for more (board luis-dec8 §3). */
+@media (max-width: 599.98px) {
+  .columns > .column, .weekColumns > .column { flex: 0 0 calc((100% - var(--ct-space-2)) / 2 - var(--ct-space-4)); min-width: 0; }
+  .columns { gap: var(--ct-space-2); }
+  .add { max-width: none; flex-basis: 100%; }
+  .select { max-width: none; flex: 1 1 100%; }
+  .toolbar { gap: var(--ct-space-2); }
+  .columnHead { padding: var(--ct-space-2); }
+  .rowButton { padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); }
+  .editor { padding-left: var(--ct-space-2); padding-right: var(--ct-space-1); }
+  .sectionLabel { padding-left: var(--ct-space-2); }
+  /* The column being edited widens, so sets × reps, load and ✓ stay on one row and Swap is in reach. */
+  .columns > .column:has(.editRow) { flex-basis: calc(100% - var(--ct-space-12)); }
+}
