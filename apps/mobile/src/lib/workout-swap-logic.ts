@@ -16,7 +16,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import type { LogSource, WorkoutStatus } from './active-log-logic';
+import { within, type LogSource, type WorkoutStatus } from './active-log-logic';
 import { planTotals } from './workouts-plan';
 
 /**
@@ -430,4 +430,15 @@ export function plannedPreviewAction(p: {
   if (p.swapLog) return { kind: p.swapLog.status === 'in_progress' ? 'continue' : 'summary', logId: p.swapLog.logId };
   if (!p.canStart) return { kind: 'later' };
   return p.swapLogsRead ? { kind: 'start' } : { kind: 'checking' };
+}
+
+/** How long the preview waits for its swap logs before Start comes back anyway (offline at the gym). */
+export const SWAP_READ_WAIT_MS = 4500;
+
+/**
+ * Resolves when the swap-log read has settled for the preview's Start: answered, failed (offline), or still going after
+ * `ms`. Never rejects. A late answer still updates the swaps; only the wait ends.
+ */
+export function swapReadSettled(read: Promise<unknown>, ms: number = SWAP_READ_WAIT_MS): Promise<void> {
+  return within(read, ms).then(() => undefined);
 }

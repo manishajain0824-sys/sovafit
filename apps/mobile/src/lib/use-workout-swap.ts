@@ -22,6 +22,7 @@ import {
   swapCardView,
   swapPickAction,
   swapSourceKey as sourceKey,
+  swapReadSettled,
   swapsByWorkout,
   undoTarget,
   undoWindowMs,
@@ -166,14 +167,13 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
-      void fetchSwapLogs(ids).then(
-        (rows) => {
-          if (ticket !== latest.current) return;
-          setServer(rows);
-          setReadFor(key);
-        },
+      const logsRead = fetchSwapLogs(ids);
+      void logsRead.then(
+        (rows) => ticket === latest.current && setServer(rows),
         () => undefined,
       );
+      // Answered, failed or slow (offline): the preview's Start comes back (swapReadSettled).
+      void swapReadSettled(logsRead).then(() => ticket === latest.current && setReadFor(key));
       if (withoutStart) readPlanned(ids);
       else {
         // Switched off (or not known to be on yet): no stored swap shows, and any read still on its way is dropped.

@@ -121,7 +121,7 @@ export async function loadTraining(
     query.from ? [query.from] : [addDays(utcToday, -1), addDays(utcToday, 1)],
   );
 
-  // Client-added logs read for the grid: a day either side covers every browser zone (detachRedoneLogs uses it too).
+  // Client-added logs read for the grid: a day either side covers every browser zone.
   const clientLogWindow = { from: `${addDays(rangeStart, -1)}T00:00:00Z`, to: `${addDays(rangeEnd, 2)}T00:00:00Z` };
 
   const nearbyRows = (before: boolean) => {
@@ -299,10 +299,12 @@ export async function loadTraining(
     plannedSwaps = pending ?? [];
   }
   // A swapped workout's own log, done later, shows on the day it finished (#68, detachRedoneLogs).
-  // Only a log finished within the days read moves (else it would show on no day); the last/next cards follow the grid
-  // so one workout never reads both ways.
-  const detached = detachRedoneLogs(entries, swappedIds, doneLogNames, clientLogWindow);
-  const detachedNearby = detachRedoneLogs(nearbyEntries, swappedIds, doneLogNames, clientLogWindow);
+  // Only a log whose day is on the grid in every browser zone moves (UTC+14 to UTC-12: from the first day's 12:00 UTC to
+  // the last day's 10:00 UTC); one near or past the edges (a Sunday swap redone on Monday) stays on its own card rather
+  // than land on a day not shown. The last/next cards follow the grid so one workout never reads both ways.
+  const gridWindow = { from: `${rangeStart}T12:00:00Z`, to: `${rangeEnd}T10:00:00Z` };
+  const detached = detachRedoneLogs(entries, swappedIds, doneLogNames, gridWindow);
+  const detachedNearby = detachRedoneLogs(nearbyEntries, swappedIds, doneLogNames, gridWindow);
   entries = detached.entries;
   nearbyEntries = detachedNearby.entries;
   for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;

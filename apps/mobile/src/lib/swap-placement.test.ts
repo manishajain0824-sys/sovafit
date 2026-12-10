@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WorkoutStatus } from './active-log-logic';
 import { placeRedoneLogs, plannedLogs, type PlannedLog } from './swap-placement';
-import { plannedPreviewAction, type SwapLog } from './workout-swap-logic';
+import { plannedPreviewAction, SWAP_READ_WAIT_MS, swapReadSettled, type SwapLog } from './workout-swap-logic';
 import { weekStrip } from './workouts-plan';
 
 // #68 as the head coach saw it: Mon 7 planned Leg Day, done as LPHC (a swap); Tue 8 planned Push Day; on Tue the client
@@ -124,5 +124,27 @@ describe('plannedPreviewAction (#68)', () => {
     expect(plannedPreviewAction({ status: { kind: 'in_progress', logId: 'x' }, swapLog: null, canStart: true, swapLogsRead: true })).toEqual({ kind: 'continue', logId: 'x' });
     expect(plannedPreviewAction({ status: null, swapLog: null, canStart: true, swapLogsRead: true })).toEqual({ kind: 'start' });
     expect(plannedPreviewAction({ status: null, swapLog: null, canStart: false, swapLogsRead: true })).toEqual({ kind: 'later' });
+  });
+});
+
+describe('swapReadSettled (#68 preview Start)', () => {
+  it('settles when the read answers', async () => {
+    await expect(swapReadSettled(Promise.resolve([]))).resolves.toBeUndefined();
+  });
+  it('settles when the read fails (offline): Start comes back', async () => {
+    await expect(swapReadSettled(Promise.reject(new Error('offline')))).resolves.toBeUndefined();
+  });
+  it('settles after the wait when the read hangs', async () => {
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      void swapReadSettled(new Promise(() => undefined)).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(SWAP_READ_WAIT_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

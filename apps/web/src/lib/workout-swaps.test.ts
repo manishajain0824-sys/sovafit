@@ -115,6 +115,14 @@ describe('detachRedoneLogs (#68)', () => {
     expect(detachRedoneLogs([mon], new Set(['mon']), new Map(), { ...win, to: '2026-12-10T00:00:00Z' }).moved).toHaveLength(1);
   });
 
+  it('keeps a Sunday swap redone on the next Monday on its card in a Mon–Sun grid', () => {
+    // load-training's grid window for 7–13 Dec: every zone sees the day inside the grid.
+    const grid = { from: '2026-12-07T12:00:00Z', to: '2026-12-13T10:00:00Z' };
+    const sun = { ...base, id: 'sun', logId: 'log-sun', finishedAt: '2026-12-14T11:00:00Z', durationS: 3600 };
+    expect(detachRedoneLogs([sun], new Set(['sun']), new Map(), grid).entries[0]).toBe(sun);
+    expect(detachRedoneLogs([mon], new Set(['mon']), new Map(), grid).moved).toHaveLength(1);
+  });
+
   it('falls back to the planned name', () => {
     expect(detachRedoneLogs([mon], new Set(['mon']), new Map()).moved[0]?.name).toBe('Leg Day');
   });
