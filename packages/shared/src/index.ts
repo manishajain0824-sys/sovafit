@@ -1015,6 +1015,8 @@ export type {
 } from './progress/heaviest';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
+export { bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, weightRecords } from './progress/recap';
+export type { ExerciseTally, ProgressRecap, RecapBadge, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';

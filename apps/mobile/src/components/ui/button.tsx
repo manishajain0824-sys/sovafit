@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
-import { onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
+import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -55,6 +55,8 @@ const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; l
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
+const COPPER_FACE = { fill: copperButton.fill, base: null, label: copperButton.label };
+
 type ButtonProps = {
   title: string;
   onPress: () => void;
@@ -72,20 +74,25 @@ type ButtonProps = {
    * themes, so it reads over the photo; primary buttons are solid and stay as they are.
    */
   onPhoto?: boolean;
+  /**
+   * The button copper in both themes (#9A5835, deep copper while pressed; light label 4.6 : 1 or better at any size):
+   * the workout summary's Done, to sit with the progress recap (head coach #46).
+   */
+  copper?: boolean;
 };
 
 /**
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, darkRefresh, colors } = useTheme();
   const reduceMotion = useReduceMotion();
-  const face = FACE[variant];
+  const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
-  const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
+  const fontSize = (variant !== 'secondary' && !copper && bigLabel()?.fontSize) || label.fontSize;
   const photoPill = onPhoto && variant === 'secondary';
   // Disabled (every variant, every theme): the muted fill, the secondary-text label and a 1 px strong-border outline,
   // no shadow, no press (disabledButtonColors; ratios in disabled-button.test.ts). A pill on a photo keeps its own
@@ -125,6 +132,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               photoPill && styles.photoPill,
               // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is muted (above).
               darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
+              face === COPPER_FACE && pressed && !off && styles.copperPressed,
               muted && { backgroundColor: offColors.fill, borderWidth: DISABLED_OUTLINE_WIDTH, borderColor: offColors.outline },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
@@ -184,6 +192,7 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   photoPill: { backgroundColor: photoColors.pillFill, borderWidth: 1, borderColor: photoColors.pillEdge },
   pressedFill: { backgroundColor: primaryPressed },
+  copperPressed: { backgroundColor: copperButton.pressed },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

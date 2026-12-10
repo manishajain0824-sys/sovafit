@@ -353,3 +353,82 @@ export const stickerCardColors = {
 
 /** The reveal's outlined "Save image" button on its always-dark screen: the Dark theme's strong line (3.9 : 1). */
 export const revealGhostBorder = '#85796F';
+
+// ---- Workout summary: the progress recap (head coach #46, 9 Dec 2026: sovafit-ops/feedback/media/2026-12-09-progress-*) --
+// Warm ivory page, two charcoal cards (Total Load, Overall Progress) and a light Exercise Progress card, each with a 1 px
+// copper edge and a soft shadow; brand copper #B8734F for bars, the underline and the icons (marks only, never words);
+// copper WORDS use a light copper on charcoal. Pale blue for progress, muted coral for a step back. The one gradient is
+// the soft copper glow in the page's top-right corner. Plain strings (SVG, shadows), picked by scheme: Dark uses the
+// dark refresh's charcoals (#201E1C cards, #292522 elevated) whatever its gate.
+
+const RECAP_LIGHT = {
+  copper: '#B8734F',
+  glow: '#D98A5A',
+  glowOpacity: 0.3,
+  card: '#FFFCF7',
+  cardEdge: 'rgba(184, 115, 79, 0.32)',
+  cardShadow: '0px 1px 2px rgba(74, 48, 24, 0.04), 0px 8px 18px -12px rgba(74, 48, 24, 0.12)',
+  text: '#171717',
+  text2: '#71665D',
+  /** Last time's bar on the light card. */
+  prevBar: '#E6D5C4',
+  dark: '#1F1C1A',
+  darkEdge: 'rgba(184, 115, 79, 0.6)',
+  darkShadow: '0px 2px 4px rgba(25, 26, 25, 0.08), 0px 12px 24px -16px rgba(25, 26, 25, 0.26)',
+  onDark: '#F6EEE6',
+  onDark2: '#B5ABA1',
+  /** "Total Load", the big %: light copper words on charcoal. */
+  copperOnDark: '#E3A57D',
+  /** Last time's bar on the charcoal card: beige. */
+  prevBarOnDark: '#E3CDB8',
+  divider: 'rgba(184, 115, 79, 0.18)',
+  dividerOnDark: 'rgba(243, 233, 222, 0.16)',
+  upBg: '#DCE6F2',
+  upText: '#1E3A5C',
+  downBg: '#F5D9CF',
+  downText: '#7C2F1E',
+  sameBg: '#EFE5DA',
+  sameText: '#4F463F',
+  firstBg: '#F3E3D6',
+  firstText: '#8E4423',
+};
+
+export type RecapColors = typeof RECAP_LIGHT;
+
+const RECAP_DARK: RecapColors = {
+  copper: '#B8734F',
+  glow: '#B8734F',
+  glowOpacity: 0.22,
+  card: '#201E1C',
+  cardEdge: 'rgba(184, 115, 79, 0.4)',
+  cardShadow: '0px 1px 2px rgba(0, 0, 0, 0.24), 0px 8px 20px -14px rgba(0, 0, 0, 0.47)',
+  text: '#F3E9DE',
+  text2: '#A99D91',
+  prevBar: '#4A4038',
+  // One step above the Exercise card (#201E1C) with a stronger copper edge, so the two charcoal cards stand apart.
+  dark: '#302A26',
+  darkEdge: 'rgba(184, 115, 79, 0.7)',
+  darkShadow: '0px 1px 2px rgba(0, 0, 0, 0.27), 0px 12px 28px -16px rgba(0, 0, 0, 0.55)',
+  onDark: '#F3E9DE',
+  onDark2: '#A99D91',
+  copperOnDark: '#D49A73',
+  prevBarOnDark: '#BFA893',
+  divider: '#39332E',
+  dividerOnDark: 'rgba(243, 233, 222, 0.12)',
+  upBg: '#253444',
+  upText: '#BCD3EE',
+  downBg: '#43271F',
+  downText: '#F1B8A6',
+  sameBg: '#332E2A',
+  sameText: '#D9CEC3',
+  firstBg: '#3A2A20',
+  firstText: '#D49A73',
+};
+
+/** The summary's Done: button copper in both themes (light label 5.0 : 1; deep copper while pressed, 5.3 : 1). */
+export const copperButton = { fill: '#9A5835', pressed: '#8E5030', label: '#F8F1EA' } as const;
+
+/** The recap's colours for the theme on screen. */
+export function recapColors(scheme: 'light' | 'dark'): RecapColors {
+  return scheme === 'dark' ? RECAP_DARK : RECAP_LIGHT;
+}
