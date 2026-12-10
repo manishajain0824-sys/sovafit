@@ -1,0 +1,82 @@
+// Trade two days' workouts by dragging (Luis #50, owner approved 10 Dec 2026): in the Workouts week strip, long-press a
+// day that has a workout and drag it onto another day; the two days' workouts trade places (the server's
+// swap_workout_days does the write, and refuses what is checked here too). Pure rules, no React.
+//
+// Who may drag, and where it may land (#71: past days and done days never change):
+//   * the coach's swap switch (the same allowSwap the Swap sheet uses) must be on;
+//   * the day dragged needs a workout, none of them started, done or swapped, and not before today;
+//   * the target is any other day from today on, a rest day too (the workout just moves there), none of its workouts
+//     started, done or swapped.
+import { addDays, type IsoDate } from '@caltracker/shared';
+
+export type DragWorkout = { id: string; scheduledOn: IsoDate };
+
+export type DayDragContext = {
+  today: IsoDate;
+  /** The coach's swap switch (use-workout-swap's allowSwap). */
+  allowSwap: boolean;
+  week: readonly DragWorkout[];
+  /** Planned workout ids that were started or finished (own log), or swapped for a log: they keep their day. */
+  locked: ReadonlySet<string>;
+};
+
+export type DragBlock = 'switch-off' | 'past' | 'empty' | 'done' | 'same-day';
+
+/** Ids of the workouts that must not move: have a status (started or done) or a swap log. */
+export function lockedWorkoutIds(week: readonly DragWorkout[], statuses: Readonly<Record<string, unknown>>, swaps: Readonly<Record<string, unknown>>): Set<string> {
+  return new Set(week.filter((w) => statuses[w.id] || swaps[w.id]).map((w) => w.id));
+}
+
+/** Why `day` can't be picked up, or null when it can be dragged. */
+export function dragBlock(day: IsoDate, c: DayDragContext): DragBlock | null {
+  if (!c.allowSwap) return 'switch-off';
+  if (day < c.today) return 'past';
+  const mine = c.week.filter((w) => w.scheduledOn === day);
+  if (mine.length === 0) return 'empty';
+  if (mine.some((w) => c.locked.has(w.id))) return 'done';
+  return null;
+}
+
+/** Why `from` can't be dropped on `to`, or null when the two days may trade. */
+export function dropBlock(from: IsoDate, to: IsoDate, c: DayDragContext): DragBlock | null {
+  const pick = dragBlock(from, c);
+  if (pick) return pick;
+  if (from === to) return 'same-day';
+  if (to < c.today) return 'past';
+  if (c.week.some((w) => w.scheduledOn === to && c.locked.has(w.id))) return 'done';
+  return null;
+}
+
+/** The week with the two days' workouts traded (a rest day on one side: the other's workouts just move there). */
+export function swapDays<T extends { scheduledOn: IsoDate }>(week: readonly T[], a: IsoDate, b: IsoDate): T[] {
+  return week.map((w) => (w.scheduledOn === a ? { ...w, scheduledOn: b } : w.scheduledOn === b ? { ...w, scheduledOn: a } : w));
+}
+
+/** Undo is the same trade again: swapping A and B twice puts everything back. */
+export const undoDaySwap = (s: { a: IsoDate; b: IsoDate }): { a: IsoDate; b: IsoDate } => ({ a: s.a, b: s.b });
+
+export type DayBox = { date: IsoDate; x: number; y: number; width: number; height: number };
+
+/** How far past a chip's edge a finger still counts as on it (px), so a fast drag doesn't miss. */
+export const DROP_SLOP = 6;
+
+/** The day whose chip is under the finger (window coordinates), or null. */
+export function dayAt(px: number, py: number, boxes: readonly DayBox[]): IsoDate | null {
+  const hit = boxes.find(
+    (b) => px >= b.x - DROP_SLOP && px <= b.x + b.width + DROP_SLOP && py >= b.y - DROP_SLOP && py <= b.y + b.height + DROP_SLOP,
+  );
+  return hit?.date ?? null;
+}
+
+/** What the undo bar says: "Moved Fri to Sat" for a rest-day target, else "Swapped Tue and Fri". */
+export function daySwapMessage(a: IsoDate, b: IsoDate, week: readonly DragWorkout[], dow: (d: IsoDate) => string): string {
+  const aHad = week.some((w) => w.scheduledOn === a);
+  const bHad = week.some((w) => w.scheduledOn === b);
+  if (aHad && bHad) return `Swapped ${dow(a)} and ${dow(b)}`;
+  return aHad ? `Moved ${dow(a)} to ${dow(b)}` : `Moved ${dow(b)} to ${dow(a)}`;
+}
+
+/** The days the strip shows as drop targets while `from` is dragged: every other day that may take it. */
+export function dropTargets(from: IsoDate, weekStart: IsoDate, c: DayDragContext): IsoDate[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).filter((d) => dropBlock(from, d, c) === null);
+}
