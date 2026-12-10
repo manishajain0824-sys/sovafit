@@ -297,6 +297,142 @@ describe('review-record-eval.sh', () => {
     });
   });
 
+  describe('batch carry (rule 3)', () => {
+    const member = (name: string, files: Record<string, string>) => {
+      git('checkout', '-q', '-B', name, 'main');
+      return commit(files, name);
+    };
+    /** Integration branch from main's tip: one --no-ff merge per member sha, in order. */
+    const batch = (shas: string[]) => {
+      git('checkout', '-q', '-B', 'batch', 'main');
+      for (const sha of shas) git('merge', '-q', '--no-ff', '-m', `Merge ${sha}`, sha);
+      return git('rev-parse', 'HEAD');
+    };
+    const runBatch = (head: string, records: string[], members: string[], prBase = 'main') => {
+      writeFileSync(join(dir, '.members'), members.map((m) => `${m}\n`).join(''));
+      writeFileSync(join(dir, '.records'), records.map((r) => `${r}\n`).join(''));
+      return execFileSync('bash', [script, head, prBase, join(dir, '.records'), join(dir, '.members')], {
+        cwd: dir,
+        env: { ...env, MAIN_REF: 'refs/heads/main' },
+        encoding: 'utf8',
+      }).trim();
+    };
+    const listed = (shas: string[]) => shas.map((s) => `${s} main ${s}`);
+    const approvals = (shas: string[]) => shas.map((s) => rec(s, 'approve', 'scoped'));
+    const two = (): [string, string] => [member('m1', { 'x.txt': '1\n' }), member('m2', { 'y.txt': '2\n' })];
+
+    it('carries approval for clean unedited merges of approved, current member heads', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(runBatch(h, approvals(ms), listed(ms))).toMatch(/^success Batch carry: 2 member/);
+    });
+
+    it('does nothing without a members file (old behaviour: no record, no carry)', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(run(h, approvals(ms))).toMatch(/^failure No Review-Record for head/);
+    });
+
+    it('lets the head own record win over the carry', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(runBatch(h, [rec(h, 'fix-first')], listed(ms))).toMatch(/^failure Newest record: fix-first/);
+    });
+
+    it('refuses a member without an approve record, or with a fix-first', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(runBatch(h, approvals([ms[0]]), listed(ms))).toMatch(/^failure Batch carry refused: member .* no approve/);
+      expect(runBatch(h, [...approvals(ms), rec(ms[1], 'fix-first', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
+      expect(runBatch(h, [...approvals(ms), `${ms[1]} scoped fix-first fable human`], listed(ms))).toMatch(/^failure Batch carry refused/);
+    });
+
+    it('does not let a human approve on member B clear a human fix-first on member A', () => {
+      const ms = two();
+      const h = batch(ms);
+      const recs = [`${ms[0]} scoped fix-first fable human`, `${ms[0]} scoped approve fable bot`, `${ms[1]} scoped approve fable human`];
+      expect(runBatch(h, recs, listed(ms))).toMatch(/^failure Batch carry refused: unresolved human fix-first on/);
+      expect(runBatch(h, [...recs, `${ms[0]} scoped approve fable human`], listed(ms))).toMatch(/^success Batch carry/);
+    });
+
+    it('refuses on a human fix-first recorded on an older batch head', () => {
+      const ms = two();
+      const old = batch([ms[0]]);
+      const h = batch(ms);
+      const recs = [`${old} scoped fix-first fable human`, ...approvals(ms)];
+      expect(runBatch(h, recs, listed(ms))).toMatch(/^failure Batch carry refused: .*human fix-first/);
+    });
+
+    it('refuses a record that belongs to a different sha (only exact heads count)', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(runBatch(h, [rec(ms[0], 'approve', 'scoped'), rec((ms[1][0] === 'f' ? 'e' : 'f') + ms[1].slice(1), 'approve', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
+    });
+
+    it('refuses a hand-edited merge commit', () => {
+      const ms = two();
+      git('checkout', '-q', '-B', 'batch', 'main');
+      git('merge', '-q', '--no-ff', '-m', 'a', ms[0]);
+      git('merge', '-q', '--no-ff', '-m', 'b', ms[1]);
+      write({ 'sneaky.txt': 'hand edit\n' });
+      git('add', '-A');
+      git('commit', '-q', '--amend', '--no-edit');
+      expect(runBatch(git('rev-parse', 'HEAD'), approvals(ms), listed(ms))).toMatch(/^failure Batch carry refused: merge of .* hand edits/);
+    });
+
+    it('refuses a forged batch: one plain commit with the members content, or an unlisted second parent', () => {
+      const ms = two();
+      git('checkout', '-q', '-B', 'batch', 'main');
+      const flat = commit({ 'x.txt': '1\n', 'y.txt': '2\n' }, 'flat');
+      expect(runBatch(flat, approvals(ms), listed(ms))).toMatch(/^failure Batch carry refused: .* not a 2-parent merge/);
+      const stranger = member('m3', { 'z.txt': '3\n' });
+      const h = batch([ms[0], stranger]);
+      expect(runBatch(h, [...approvals(ms), ...approvals([stranger])], listed(ms))).toMatch(/^failure Batch carry refused: .* not a listed member/);
+    });
+
+    it('refuses a risky path in a member or in the integrated diff', () => {
+      const ok = member('m1', { 'x.txt': '1\n' });
+      const bad = member('m2', { 'scripts/evil.sh': 'x\n' });
+      const h = batch([ok, bad]);
+      expect(runBatch(h, approvals([ok, bad]), listed([ok, bad]))).toMatch(/^failure Batch carry refused: member .* risky path/);
+      // approved with the full scope does not help: batches never carry risky changes
+      expect(runBatch(h, [rec(ok, 'approve', 'full'), rec(bad, 'approve', 'full')], listed([ok, bad]))).toMatch(/^failure Batch carry refused/);
+    });
+
+    it('refuses a member whose PR head moved, or whose PR no longer targets main', () => {
+      const ms = two();
+      const h = batch(ms);
+      const moved = [`${ms[0]} main ${ms[0]}`, `${ms[1]} main ${'e'.repeat(40)}`];
+      expect(runBatch(h, approvals(ms), moved)).toMatch(/^failure Batch carry refused: member head moved/);
+      expect(runBatch(h, approvals(ms), [`${ms[0]} main ${ms[0]}`, `${ms[1]} dev ${ms[1]}`])).toMatch(/^failure Batch carry refused: .* targets dev/);
+    });
+
+    it('refuses when main moved on after the batch was built', () => {
+      const ms = two();
+      const h = batch(ms);
+      onMain({ 'later.txt': 'x\n' });
+      expect(runBatch(h, approvals(ms), listed(ms))).toMatch(/^failure Batch carry refused/);
+    });
+
+    it('refuses an empty members file', () => {
+      const ms = two();
+      const h = batch(ms);
+      expect(runBatch(h, approvals(ms), [])).toMatch(/^failure Batch carry refused: no members listed/);
+    });
+
+    it('allows exactly 8 members and refuses 9', () => {
+      const ms = Array.from({ length: 9 }, (_, i) => member(`m${i}`, { [`f${i}.txt`]: `${i}\n` }));
+      const eight = ms.slice(0, 8);
+      expect(runBatch(batch(eight), approvals(eight), listed(eight))).toMatch(/^success Batch carry: 8 member/);
+      expect(runBatch(batch(ms), approvals(ms), listed(ms))).toMatch(/^failure Batch carry refused: more than 8 members/);
+    });
+
+    it('fails when the PR base is not main', () => {
+      const ms = two();
+      expect(runBatch(batch(ms), approvals(ms), listed(ms), 'dev')).toMatch(/^failure PR base is dev/);
+    });
+  });
+
   describe('risky path list', () => {
     it.each([
       'scripts/x.sh',
@@ -314,6 +450,18 @@ describe('review-record-eval.sh', () => {
       expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
       expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
       expect(run(h, [rec(h, 'approve', 'security')])).toMatch(/^success/);
+    });
+
+    it('flags a non-ASCII path under a risky prefix (git must not quote it)', () => {
+      const h = onPr({ 'scripts/\u00e9.sh': 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+      expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
+    });
+
+    it.each(['scripts/a"b.sh', '.github/workflows/a"b.yml'])('flags a path git still quotes (%s): any quoted path is risky', (path) => {
+      const h = onPr({ [path]: 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+      expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
     });
 
     it('does not flag ordinary paths', () => {

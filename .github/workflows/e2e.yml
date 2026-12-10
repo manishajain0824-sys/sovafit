@@ -11,6 +11,17 @@ on:
       full:
         type: boolean
         default: true
+      # Feature-level selection (scripts/ci/classify-changes.sh): which parts of the suite this change can affect. Each
+      # defaults to true (fail closed); ci.yml passes all three. When `full` is false none of them run.
+      web:
+        type: boolean
+        default: true
+      admin:
+        type: boolean
+        default: true
+      visual:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -31,7 +42,7 @@ jobs:
   # (equal test counts per shard), not by file. The shard jobs are not required checks; the aggregate `e2e` job is.
   e2e-shard:
     name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
-    if: inputs.full
+    if: inputs.full && inputs.web
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -151,7 +162,7 @@ jobs:
   # The admin site's e2e: one runner with its own Supabase stack. Kept apart from the web shards because both suites
   # start `functions:serve`.
   admin-e2e:
-    if: inputs.full
+    if: inputs.full && inputs.admin
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -235,7 +246,7 @@ jobs:
   # made the committed baselines, so the pictures match pixel for pixel. Runbook: docs/runbooks/visual-tests.md.
   visual:
     name: visual regression
-    if: inputs.full
+    if: inputs.full && inputs.visual
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -308,51 +319,54 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Docs-only change, so the full suite was skipped
+      - name: Nothing to test, so the e2e suite was skipped
         if: ${{ !inputs.full }}
-        run: echo "Docs-only change, so the e2e suite was skipped on purpose."
+        run: echo "The change cannot affect the e2e suite (docs, tooling or mobile only), so it was skipped on purpose."
+      - name: Part of the suite skipped on purpose
+        if: ${{ inputs.full && !(inputs.web && inputs.admin && inputs.visual) }}
+        run: echo "Selected by scripts/ci/classify-changes.sh - web shards ${{ inputs.web }}, admin e2e ${{ inputs.admin }}, visual ${{ inputs.visual }}. The rest skipped on purpose (docs/runbooks/ci.md)."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: inputs.full
+        if: inputs.full && inputs.web
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: inputs.full
+        if: inputs.full && inputs.web
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: inputs.full
+        if: inputs.full && inputs.web
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter web
-        if: inputs.full
+        if: inputs.full && inputs.web
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.full
+        if: inputs.full && inputs.web
         with:
           pattern: blob-report-*
           path: apps/web/all-blob-reports
           merge-multiple: true
       - name: Merge the shard reports into one HTML report
-        if: inputs.full
+        if: inputs.full && inputs.web
         working-directory: apps/web
         run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.full
+        if: inputs.full && inputs.web
         with:
           name: playwright-report
           if-no-files-found: warn
           path: apps/web/playwright-report
           retention-days: 7
       - name: Fail unless every shard passed
-        if: inputs.full && needs.e2e-shard.result != 'success'
+        if: inputs.full && inputs.web && needs.e2e-shard.result != 'success'
         run: |
           echo "::error::One or more e2e shards did not pass (${{ needs.e2e-shard.result }}). See the playwright-report artifact."
           exit 1
       - name: Fail unless the admin e2e job passed
-        if: inputs.full && needs.admin-e2e.result != 'success'
+        if: inputs.full && inputs.admin && needs.admin-e2e.result != 'success'
         run: |
           echo "::error::The admin e2e job did not pass (${{ needs.admin-e2e.result }}). See the admin-blob-report artifact."
           exit 1
       - name: Fail unless the visual regression job passed
-        if: inputs.full && needs.visual.result != 'success'
+        if: inputs.full && inputs.visual && needs.visual.result != 'success'
         run: |
           echo "::error::The visual regression job did not pass (${{ needs.visual.result }}). Download the visual-diffs artifact and follow docs/runbooks/visual-tests.md."
           exit 1

@@ -106,3 +106,6 @@ to be up to date before merging**. By API: the same two commands as above with
 
 GitHub's merge queue would do this automatically but is only for organisation-owned repos; this repo is on a
 personal account.
+
+## Batch carry (rule 3, script only)
+`review-record-eval.sh` takes an optional 4th argument, a members file (`<member-sha> <member-pr-base> <member-pr-current-head>` per line). When the head has no record of its own, it is green only if it is an unedited `--no-ff` batch on main's tip (max 8 members), every second parent is a listed, current, main-targeting member with an approve record on its exact sha and no unresolved human fix-first on any sha (a human approve on another sha clears nothing), each merge re-merges to the same tree, and no risky path is touched. Anything else fails closed. The workflow does not pass a members file yet, so nothing changes until a separate PR wires it (needs owner approval).
