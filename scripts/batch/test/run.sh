@@ -38,4 +38,5 @@ OUT=$(bash "$B/batch-plan.sh" abc 2>&1); has "non-numeric PR refused" "PR must b
 OUT=$(grep -nE 'gh (pr (merge|comment|edit|review|close|ready)|api|issue|label)|--admin|-X (POST|PUT|PATCH|DELETE)|update-branch|post-review-records|lock\.sh' "$B/batch-plan.sh" "$B/plan.jq" | grep -v '^[^:]*:[0-9]*:#' )
 hasnt "no write commands in code" ":"
 OUT=$(bash "$HERE/build.sh" 2>&1); echo "$OUT" | tail -40; echo "$OUT" | grep -q "build-batch tests: .* 0 failed" || FAIL=$((FAIL+1))
+OUT=$(bash "$HERE/members.sh" 2>&1); echo "$OUT" | tail -25; echo "$OUT" | grep -q "members tests: .* 0 failed" || FAIL=$((FAIL+1))
 echo "batch-plan tests: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
