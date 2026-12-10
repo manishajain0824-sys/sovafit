@@ -7,6 +7,7 @@
 // Exit 1 with the reasons on any failure.
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 
 const root = process.cwd();
 const src = path.join(root, 'apps/web/src');
@@ -71,5 +72,5 @@ for (const f of features) {
   for (const s of files) { const m = s.match(/^apps\/web\/src\/app\/(?:\(coach\)|marketing|\(legal\))\/([^/.]+)\//); if (m) dirs.add(m[1]); }
   for (const d of dirs) if (!f.routes.includes(d)) problems.push(`${f.name}: source dir ${d}/ has no entry in the route list`);
 }
-if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
-console.log(`web feature map ok: ${features.map((f) => f.name).join(', ')}`);
+if (problems.length) { process.stderr.write(problems.join('\n') + '\n'); process.exit(1); }
+process.stdout.write(`web feature map ok: ${features.map((f) => f.name).join(', ')}\n`);
