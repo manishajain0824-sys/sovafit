@@ -84,6 +84,13 @@ mkpr 4 scripts/foo.sh "echo" docs/ok.md; run 4; has "scripts/ is risky too" "ris
 
 mkpr 5 "scripts/é.sh" "echo" docs/ok2.md; run 5; has "non-ASCII risky path caught" "risky path scripts/é.sh"
 mkpr 6 'apps/web/a"b.ts' "x" docs/ok3.md; run 6; has "quote in path treated as risky" "risky path"
+echo "regex unreadable: refuse, never treat PRs as safe"
+new_repo; mkpr 1 apps/web/one.ts one
+mkdir -p "$T/fs/scripts" && cp -R "$B" "$T/fs/scripts/batch" && cp -R "$B/../sessions" "$T/fs/scripts/sessions" && grep -v '^RISKY_RE=' "$B/../review-record-eval.sh" > "$T/fs/scripts/review-record-eval.sh"
+OUT=$(cd "$T/work" && bash "$T/fs/scripts/batch/build-batch.sh" 1 2>&1); RC=$?
+[ $RC = 2 ] && ok "rc 2 when RISKY_RE unreadable" || bad "rc $RC: $OUT"; has "says why" "cannot read RISKY_RE"
+[ -z "$(git -C "$T/work" branch --list 'batch/*')" ] && ok "no branch built" || bad "built without a risky list"
+rm -rf "$T/fs"
 echo "not ready (cancelled, no record) refused"
 new_repo; mkpr 1 apps/web/one.ts one; mkpr 2 apps/web/two.ts two; mkpr 3 apps/web/three.ts three
 jq '.checks+=[{"name":"e2e","bucket":"cancel"}]' "$FAKE/pr-2.json" > "$T/x" && mv "$T/x" "$FAKE/pr-2.json"
