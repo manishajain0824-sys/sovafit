@@ -17,6 +17,9 @@ import {
   usualRest,
   planTotals,
   previewSubtitle,
+  previewMetaLine,
+  compactPlanExtras,
+  shortLastLine,
   programDayOf,
   selectedHeading,
   weekStrip,
@@ -170,6 +173,31 @@ describe('previewSubtitle', () => {
   it('joins date, program and week/day, skipping what is missing', () => {
     expect(previewSubtitle('2026-11-11', 'Strength Block', { week: 2, day: 2 })).toBe('Wed 11 Nov · Strength Block · Week 2 · Day 2');
     expect(previewSubtitle('2026-11-11', null, null)).toBe('Wed 11 Nov');
+  });
+});
+
+describe('previewMetaLine', () => {
+  it('puts the date and the totals on one line, the totals unbreakable', () => {
+    const nb = (s: string) => s.replace(/ /g, '\u00A0');
+    expect(previewMetaLine('2026-12-08', null, null, { exercises: 10, sets: { min: 24, max: 24 } })).toBe(`Tue 8 Dec · ${nb('10 exercises · 24 sets')}`);
+    expect(previewMetaLine('2026-11-11', 'Strength Block', { week: 2, day: 2 }, { exercises: 1, sets: { min: 3, max: 3 } })).toBe(
+      `Wed 11 Nov · Strength Block · Week 2 · Day 2 · ${nb('1 exercise · 3 sets')}`,
+    );
+  });
+});
+
+describe('compactPlanExtras', () => {
+  it('turns the badges into lower-case words after the plan line, then the own rest', () => {
+    expect(compactPlanExtras(['Each side'], null)).toEqual(['each side']);
+    expect(compactPlanExtras(['Each side', 'Tempo 3-1-1-0'], 'Rest 1:30')).toEqual(['each side', 'tempo 3-1-1-0', 'rest 1:30']);
+    expect(compactPlanExtras([], null)).toEqual([]);
+  });
+});
+
+describe('shortLastLine', () => {
+  it('shortens "Last time:" to "Last:"', () => {
+    expect(shortLastLine('Last time: 10 reps')).toBe('Last: 10 reps');
+    expect(shortLastLine(null)).toBeNull();
   });
 });
 
