@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   dayUndoWindowMs,
   dayAt,
+  daySwapFailure,
   daySwapMessage,
+  dayMoveOptions,
+  moveOptionDate,
   dragBlock,
   dropBlock,
   dropTargets,
@@ -95,5 +98,25 @@ describe('day drag swap (#50)', () => {
   it('keeps the undo bar for 6 s, or 14 s with a screen reader on', () => {
     expect(dayUndoWindowMs(false)).toBe(6000);
     expect(dayUndoWindowMs(true)).toBe(14000);
+  });
+  it('offers the non-drag choices: swap with a day that has a workout, move to a rest day', () => {
+    const dow = (d: string) => ({ '2026-12-08': 'Tue', '2026-12-09': 'Wed', '2026-12-10': 'Thu', '2026-12-11': 'Fri', '2026-12-12': 'Sat', '2026-12-13': 'Sun' })[d] ?? 'Mon';
+    const opts = dayMoveOptions('2026-12-10', '2026-12-07', ctx(), dow);
+    expect(opts.map((o) => o.label)).toEqual(['Swap with Tue', 'Move to Wed', 'Swap with Fri', 'Move to Sat', 'Move to Sun']);
+    expect(opts.find((o) => o.label === 'Swap with Fri')?.date).toBe('2026-12-11');
+    expect(dayMoveOptions('2026-12-07', '2026-12-07', ctx(), dow)).toEqual([]); // past
+    expect(dayMoveOptions('2026-12-10', '2026-12-07', ctx({ allowSwap: false }), dow)).toEqual([]); // switch off
+    expect(moveOptionDate('swap:2026-12-11')).toBe('2026-12-11');
+    expect(moveOptionDate('magicTap')).toBeNull();
+  });
+
+  it('says why a trade failed, and keeps "check your connection" for network errors', () => {
+    expect(daySwapFailure({ code: '42501' }, false)).toMatch(/coach has turned off/);
+    expect(daySwapFailure({ code: '22023' }, false)).toMatch(/already started or finished/);
+    expect(daySwapFailure({ code: '22023' }, true)).toMatch(/Couldn’t undo: one of those days/);
+    expect(daySwapFailure({ code: 'PT429', message: 'swap workout days: client_paused' }, true)).toMatch(/paused/);
+    expect(daySwapFailure(new Error('Network request failed'), false)).toMatch(/Check your connection/);
+    expect(daySwapFailure(new Error('x'), true)).toBe('Couldn’t undo. Check your connection and try again.');
+    expect(daySwapFailure(null, false)).toMatch(/Check your connection/);
   });
 });

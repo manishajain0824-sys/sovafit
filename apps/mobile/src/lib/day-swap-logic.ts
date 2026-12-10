@@ -83,3 +83,36 @@ export function daySwapMessage(a: IsoDate, b: IsoDate, week: readonly DragWorkou
 export function dropTargets(from: IsoDate, weekStart: IsoDate, c: DayDragContext): IsoDate[] {
   return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).filter((d) => dropBlock(from, d, c) === null);
 }
+
+/** One way to move `from`'s workout without dragging: a screen-reader action or a "Move to…" button. */
+export type DayMoveOption = { date: IsoDate; name: string; label: string };
+
+/** The non-drag choices for `from` ("Swap with Fri" when that day has a workout, else "Move to Sat"); empty when it can't move. */
+export function dayMoveOptions(from: IsoDate, weekStart: IsoDate, c: DayDragContext, dow: (d: IsoDate) => string): DayMoveOption[] {
+  return dropTargets(from, weekStart, c).map((date) => ({
+    date,
+    name: `swap:${date}`,
+    label: c.week.some((w) => w.scheduledOn === date) ? `Swap with ${dow(date)}` : `Move to ${dow(date)}`,
+  }));
+}
+
+/** The day a screen-reader action name points at (null for any other action). */
+export const moveOptionDate = (name: string): IsoDate | null => (name.startsWith('swap:') ? name.slice(5) : null);
+
+/** What the server answered to swap_workout_days: its error code (and message), kept so the screen can say why. */
+export type SwapDaysFailure = { code?: string | null; message?: string | null };
+
+/** The words for a refused or failed trade; `undoing` says "undo" where the trade itself isn't the thing the person did. */
+export function daySwapFailure(e: unknown, undoing: boolean): string {
+  const { code, message } = (typeof e === 'object' && e !== null ? e : {}) as SwapDaysFailure;
+  if (code === 'PT429' || (typeof message === 'string' && /\bclient_paused\b/.test(message))) {
+    return 'Your account is paused, so workouts can’t be moved. Please contact your coach.';
+  }
+  if (code === '42501') return 'Your coach has turned off swapping days, so this can’t be done.';
+  if (code === '22023') {
+    return undoing
+      ? 'Couldn’t undo: one of those days has passed or was already started, so the workouts stay where they are.'
+      : 'That can’t move: a day has passed or its workout was already started or finished.';
+  }
+  return undoing ? 'Couldn’t undo. Check your connection and try again.' : 'Couldn’t swap the days. Check your connection and try again.';
+}

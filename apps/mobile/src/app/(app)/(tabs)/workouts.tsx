@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
@@ -24,7 +24,10 @@ import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkou
 import { fetchAlternateWorkout, swapWorkoutDays } from '@/lib/workout-swap-api';
 import {
   dayAt,
+  dayMoveOptions,
+  daySwapFailure,
   daySwapMessage,
+  moveOptionDate,
   dragBlock,
   dayUndoWindowMs,
   dropBlock,
@@ -244,11 +247,16 @@ export default function Workouts() {
   const [dayUndo, setDayUndo] = useState<{ a: IsoDate; b: IsoDate; message: string } | null>(null);
   const dayUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dayBusy = useRef(false);
+  // The same trade without dragging (#50): a "Move to…" button for the selected day, and screen-reader actions on the chips.
+  const [moveOpen, setMoveOpen] = useState(false);
+  const moveOptions = useMemo(() => dayMoveOptions(selected, weekStart, dragCtx, weekdayShort), [selected, weekStart, dragCtx]);
+  useEffect(() => setMoveOpen(false), [selected, weekStart]);
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     const before = data;
     // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
     if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
     dayBusy.current = true;
+    setMoveOpen(false);
     const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
     if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
     setDayUndo(null);
@@ -262,9 +270,9 @@ export default function Workouts() {
         dayUndoTimer.current = setTimeout(() => setDayUndo(null), dayUndoWindowMs(screenReader));
         if (screenReader) AccessibilityInfo.announceForAccessibility(`${message}. Undo is available.`);
       }
-    } catch {
+    } catch (e) {
       setData(before);
-      Alert.alert(undoing ? 'Couldn’t undo. Check your connection and try again.' : 'Couldn’t swap the days. Check your connection and try again.');
+      Alert.alert(daySwapFailure(e, undoing));
     } finally {
       dayBusy.current = false;
       // A stored swap on a moved workout is gone on the server: read them again with the week.
@@ -404,6 +412,24 @@ export default function Workouts() {
           <WeekArrow label="Next week" direction="right" onPress={() => changeWeek(1)} />
         </View>
         <DayStrip days={strip} ctx={dragCtx} onPick={setPicked} onDrop={(a, b) => void tradeDays(a, b, false)} />
+        {moveOptions.length > 0 ? (
+          <View style={{ gap: space[2] }}>
+            <Button
+              variant="secondary"
+             
+              title={moveOpen ? 'Cancel' : `Move ${weekdayShort(selected)}’s workout…`}
+              testID="day-move-toggle"
+              onPress={() => setMoveOpen((o) => !o)}
+            />
+            {moveOpen ? (
+              <View style={[styles.row, { flexWrap: 'wrap', gap: space[2] }]}>
+                {moveOptions.map((o) => (
+                  <Button key={o.date} variant="secondary" title={o.label} testID={`day-move-${o.date}`} onPress={() => void tradeDays(selected, o.date, false)} />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {error ? (
@@ -667,6 +693,11 @@ function DayStrip({
           onPress={() => onPick(d.date)}
           onLongPress={ctx.allowSwap && d.hasWorkout ? () => pickUp(d.date) : undefined}
           onPressOut={letGo}
+          moveActions={ctx.allowSwap && d.hasWorkout ? dayMoveOptions(d.date, days[0].date, ctx, weekdayShort) : undefined}
+          onMoveAction={(name) => {
+            const to = moveOptionDate(name);
+            if (to) onDrop(d.date, to);
+          }}
           chipRef={(v) => {
             chips.current[d.date] = v;
           }}
@@ -683,6 +714,8 @@ function DayButton({
   onPress,
   onLongPress,
   onPressOut,
+  moveActions,
+  onMoveAction,
   chipRef,
   dragging = false,
   target = false,
@@ -691,6 +724,9 @@ function DayButton({
   onPress: () => void;
   onLongPress?: () => void;
   onPressOut?: () => void;
+  /** Screen-reader actions ("Swap with Fri") that do what dragging does. */
+  moveActions?: { name: string; label: string }[];
+  onMoveAction?: (name: string) => void;
   chipRef?: (v: Measurable | null) => void;
   /** This day is the one being dragged (lifted) / the day it would trade with (outlined). */
   dragging?: boolean;
@@ -709,6 +745,8 @@ function DayButton({
       accessibilityHint={onLongPress ? 'Touch and hold, then drag onto another day to swap workouts' : undefined}
       accessibilityRole="button"
       accessibilityLabel={day.label}
+      accessibilityActions={moveActions && moveActions.length > 0 ? moveActions : undefined}
+      onAccessibilityAction={onMoveAction ? (e) => onMoveAction(e.nativeEvent.actionName) : undefined}
       accessibilityState={{ selected: day.selected }}
       style={({ pressed }) => [
         styles.day,
