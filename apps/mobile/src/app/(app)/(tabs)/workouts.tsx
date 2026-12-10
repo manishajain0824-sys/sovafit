@@ -838,7 +838,7 @@ const styles = StyleSheet.create({
   onPhotoHeading: { color: onPhoto.text2, ...photoTextShadow },
   // Large text: the row wraps, so the heading keeps its words whole and the chip drops to its own line, still at the right edge.
   headRow: { flexWrap: 'wrap' },
-  headText: { flexGrow: 1, flexShrink: 1 },
+  headText: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   pushRight: { marginLeft: 'auto', flexShrink: 0 },
   onPhotoDone: { color: onPhoto.done, ...photoTextShadow },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
