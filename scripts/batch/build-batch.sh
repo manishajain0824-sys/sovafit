@@ -23,6 +23,7 @@ while [ $# -gt 0 ]; do case "$1" in
 
 # Risky regex: single source of truth is review-record-eval.sh (rule 2).
 RISKY_RE=$(sed -n "s/^RISKY_RE='\(.*\)'\$/\1/p" "$S/review-record-eval.sh")
+RISKY_RE="$RISKY_RE|^\""   # git still quotes paths with " \\ or control chars: any quoted path counts as risky
 [ -n "$RISKY_RE" ] || { echo "build-batch: cannot read RISKY_RE from review-record-eval.sh" >&2; exit 2; }
 
 if ! out=$(bash "$S/sessions/lock.sh" acquire main-merge "build-batch $$"); then echo "build-batch: $out" >&2; exit 3; fi
