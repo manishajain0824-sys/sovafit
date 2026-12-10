@@ -33,3 +33,10 @@ Helper: `~/sovafit-ops/bin/claim.sh` (source and tests: `scripts/sessions/`; cop
 - After your PR merges or closes, and nothing is uncommitted or unpushed (`git status`, `git log @{u}..`): remove your worktree and build outputs (`.next`, DerivedData, temp app copies, exports, old Maestro runs beyond 5, `~/.npm/_npx`), and release your claims.
 - Never delete other sessions' worktrees, open-PR worktrees, `~/sovafit-ops`, Docker, Xcode, keys or simulators (ask first).
 - Tests for the helper: `pnpm test:sessions` (part of `pnpm check`).
+
+## Rehearsal and overnight test
+- **Concurrency rehearsal** (safe, throwaway ops dir, no GitHub writes): `bash scripts/sessions/rehearse.sh 6 20` runs 6 simulated sessions x 20 rounds: exactly one claim winner per contested path, disjoint paths all win, one `main-merge` holder, stale takeover works, live claims are not taken. Run it after any change to `claim.sh`/`lock.sh`.
+- **Overnight test (owner starts it; nothing merges unattended)**:
+  1. Before bed: `df -h ~` over 8 GB free; the review-bot autotrigger installed and `status` healthy (`docs/runbooks/review-bot.md`); coordinator left DISABLED (`docs/runbooks/merge-coordinator.md`, dry-run only).
+  2. Leave 2-3 PRs open with CI running; do not touch them.
+  3. Morning: autotrigger log shows each PR reviewed once at its head, no duplicate Review-Records, no stuck locks (`lock.sh status main-merge`, `claim.sh status`), coordinator dry-run log lists what it would have merged and refused. Pass = all true; anything merged by itself = FAIL and stop.
