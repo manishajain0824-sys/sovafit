@@ -64,6 +64,16 @@ jobs:
                 --jq '.[].number' | jq -cs 'unique')
             fi
           fi
+          # Integration PRs listing any of these PRs as a batch member are re-evaluated too (a member's new head or
+          # fix-first must turn their check red). The match is loose here (selection only) and strict in evaluate, so a
+          # false positive costs one extra run and never a wrong approval. This job has no checkout, hence inline.
+          # shellcheck disable=SC2016
+          deps_filter='select((.body // "") | gsub("\r"; "") | test("(^|\n)Batch-Members:[^\n]*#" + $n + "@[0-9a-f]{40}")) | .number'
+          deps=""
+          for n in $(jq -r '.[]' <<<"$prs"); do
+            deps="$deps $(gh api --paginate "repos/$REPO/pulls" -X GET -f state=open --jq '.[] | {number, body}' | jq -r --arg n "$n" "$deps_filter")"
+          done
+          prs=$(jq -cn --argjson a "$prs" --arg d "$deps" '$a + ($d | split(" ") | map(select(test("^[0-9]+$")) | tonumber)) | unique')
           # Nothing found: no status is set, which leaves the merge blocked (fails closed).
           echo "review-record: PRs $prs"
           echo "prs=$prs" >> "$GITHUB_OUTPUT"
@@ -96,7 +106,10 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-          sparse-checkout: scripts/review-record-eval.sh
+          sparse-checkout: |
+            scripts/review-record-eval.sh
+            scripts/review-record-member-info.sh
+            scripts/review-record-members.sh
           sparse-checkout-cone-mode: false
       - name: Check the review records against the head commit
         env:
@@ -125,16 +138,6 @@ jobs:
             || unverified "fetch of the PR commits"
           git cat-file -e "$head^{commit}" 2> /dev/null || unverified "head ${head:0:7} not fetched (pushed mid-run?)"
 
-          # Record lines in comment order, as "<login> Review-Record: ...". ($u is jq, not shell.)
-          # shellcheck disable=SC2016
-          # Stage 1 ("bot OR writers"): a record also counts when it is by the reviewer bot, identified by its numeric user id AND
-          # type Bot (never by name). The bot is mapped to "@bot", which is not a valid login, so no user can claim it.
-          lines=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
-            --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
-            || unverified "PR comments"
-          records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^[:space:]]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
-            <<<"$lines" || true)
-
           # Only people with write, maintain or admin permission count (anyone can comment on a public repo).
           writers=" " others=" "
           can_write() {
@@ -147,17 +150,57 @@ jobs:
             esac
           }
 
-          # "<sha> <scope> <verdict> <reviewer> <bot|human>" per writer's record, in comment order.
-          file=$RUNNER_TEMP/records
-          : > "$file"
-          if [ -n "$records" ]; then
+          # "<sha> <scope> <verdict> <reviewer> <bot|human>" per writer's record on PR $1, in comment order, appended to
+          # $file. Record lines in comment order are "<login> Review-Record: ...". ($u is jq, not shell.)
+          # shellcheck disable=SC2016
+          # Stage 1 ("bot OR writers"): a record also counts when it is by the reviewer bot, identified by its numeric user id AND
+          # type Bot (never by name). The bot is mapped to "@bot", which is not a valid login, so no user can claim it.
+          collect() {
+            local lines records login sha reviewer scope verdict src
+            lines=$(gh api --paginate "repos/$REPO/issues/$1/comments" \
+              --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
+              || unverified "PR comments"
+            records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^[:space:]]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
+              <<<"$lines" || true)
+            [ -n "$records" ] || return 0
             while read -r login _ sha reviewer scope verdict; do
               can_write "$login" || continue
               src=human
               [ "$login" = "@bot" ] && src=bot
               echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=} $src" >> "$file"
             done <<<"$records"
-          fi
+          }
 
-          result=$(bash scripts/review-record-eval.sh "$head" "$base" "$file") || unverified "evaluation error"
+          file=$RUNNER_TEMP/records
+          : > "$file"
+
+          # Batch carry (rule 3 of review-record-eval.sh): an integration PR lists its members on one body line,
+          # `Batch-Members: #<n>@<40-hex> ...`. The body is untrusted: it is written to a file and parsed by a strict
+          # script from main (1-8 distinct tokens, nothing else); it is never put in a shell command. Each member's
+          # PR is read from the API (base branch and current head); its commits are already in the integration head's
+          # ancestry, and the evaluator only accepts a member whose listed sha is that PR's current head and has an
+          # approve record from a writer. Members' records go in first so the integration PR's own records are newest.
+          # Any API error or a malformed line fails closed; no line means ordinary evaluation.
+          members=$RUNNER_TEMP/members
+          : > "$members"
+          bodyfile=$RUNNER_TEMP/body
+          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$bodyfile" || unverified "PR body"
+          parsed=$(bash scripts/review-record-members.sh "$bodyfile" 2> "$RUNNER_TEMP/members.err") \
+            || { report failure "Batch-Members line refused: $(head -c 100 "$RUNNER_TEMP/members.err")"; exit 0; }
+          while read -r n msha; do
+            [ -n "$n" ] || continue
+            info=$(gh api "repos/$REPO/pulls/$n" --jq '"\(.state) \(.base.ref) \(.head.sha)"') || unverified "member PR #$n"
+            read -r mstate mbase mcur <<<"$info"
+            line=$(bash scripts/review-record-member-info.sh "$msha" "$mstate" "$mbase" "$mcur" 2> "$RUNNER_TEMP/member.err") \
+              || { report failure "Batch member #$n refused: $(head -c 100 "$RUNNER_TEMP/member.err")"; exit 0; }
+            echo "$line" >> "$members"
+            collect "$n"
+          done <<<"$parsed"
+
+          collect "$PR"
+
+          # An empty members file is not passed: without a Batch-Members line the evaluation is exactly as before.
+          args=("$head" "$base" "$file")
+          [ -s "$members" ] && args+=("$members")
+          result=$(bash scripts/review-record-eval.sh "${args[@]}") || unverified "evaluation error"
           case "${result%% *}" in success | failure) report "${result%% *}" "${result#* }" ;; *) unverified "evaluation output" ;; esac
