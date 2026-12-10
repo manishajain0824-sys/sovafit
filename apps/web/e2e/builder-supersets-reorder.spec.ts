@@ -106,10 +106,19 @@ async function saved(id: string): Promise<Array<{ section: string | null; exerci
 /** The visible list of exercises (the iPad cards, the wide screens' rows or the phone's rows). */
 const visible = (l: Locator) => l.locator('visible=true');
 
-async function open(page: Page, id: string) {
+/**
+ * Where the list is: on desktop (two panes) the "Exercises" pane on the left. Its right pane ("Exercise details")
+ * draws the same superset box around the exercises' editors, so a page-wide count would see two boxes there.
+ */
+const listOf = (page: Page, size: string) => (size === 'desktop' ? page.getByRole('region', { name: 'Exercises', exact: true }) : page);
+
+async function open(page: Page, id: string, size: string) {
   await signInAsCoach(page);
   await page.goto(`/workouts/${id}`);
-  await expect(visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+  await expect(visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+  // Desktop: the server HTML has only the left pane; the right pane's editors (and its copy of the box) render once
+  // React has hydrated and measured the width. Wait for them, so nothing below races hydration.
+  if (size === 'desktop') await expect(page.locator('[data-pane-card]').first()).toBeVisible();
 }
 
 async function save(page: Page) {
@@ -125,9 +134,15 @@ for (const { size, use } of SIZES) {
 
     test('a superset is one box with the chip on its divider; small chips join and split', async ({ page }) => {
       const id = await seed();
-      await open(page, id);
-      const box = visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }));
+      await open(page, id, size);
+      const box = visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }));
       await expect(box).toHaveCount(1);
+      if (size === 'desktop') {
+        // The right pane reads like the list: the same one box, around both exercises' editors.
+        const paneBox = page.getByRole('region', { name: 'Exercise details', exact: true }).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true });
+        await expect(paneBox).toHaveCount(1);
+        await expect(paneBox.locator('[data-pane-card]')).toHaveCount(2);
+      }
       // Both exercises are inside the one box, with the pressed chip between them.
       await expect(box.getByRole('button', { name: new RegExp(`^${DEADLIFT}: `) })).toHaveCount(1);
       await expect(box.getByRole('button', { name: new RegExp(`^${RDL}: `) })).toHaveCount(1);
@@ -170,7 +185,7 @@ for (const { size, use } of SIZES) {
 
     test('Reorder moves whole sections and exercises across them, and drops an emptied section', async ({ page }) => {
       const id = await seed();
-      await open(page, id);
+      await open(page, id, size);
       if (size === 'phone') {
         await page.getByRole('button', { name: 'More', exact: true }).click();
         await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
@@ -222,11 +237,11 @@ for (const { size, use } of SIZES) {
     test('screenshots only: the boxes and Reorder in the light theme', async ({ page }) => {
       test.skip(!SHOTS, 'Only takes screenshots (set LUIS_SHOTS_DIR).');
       const id = await seed();
-      await open(page, id);
+      await open(page, id, size);
       await page.context().addCookies([{ name: 'ct-theme', value: 'light', url: WEB_URL }]);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-      await expect(visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+      await expect(visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
       await shot(page, `supersets-${size}-light`);
       if (size === 'phone') {
         await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -245,7 +260,7 @@ test.describe('drag', () => {
 
   test('dragging a heading moves its section; dragging an exercise past a heading moves it in; Cancel asks first', async ({ page }) => {
     const id = await seed();
-    await open(page, id);
+    await open(page, id, 'desktop');
     await page.getByRole('button', { name: 'Reorder', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
     const rows = dialog.locator('li');
