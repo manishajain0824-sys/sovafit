@@ -9,7 +9,7 @@ vi.mock('@/components/ui/nav-buttons', () => ({ CloseButton: 'CloseButton' }));
 vi.mock('@/lib/logger-v2-chart', () => ({ historyChart: () => null }));
 vi.mock('@caltracker/shared', () => ({ kgToInput: (x: number) => x, weightUnitOf: () => 'kg' }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'f' }));
-vi.mock('@/theme/theme', () => ({ contentMaxWidth: 600, palette: new Proxy({}, { get: () => '#000' }), pressedOpacity: 0.7, sheetFill: '#fff' }));
+vi.mock('@/theme/theme', () => ({ contentMaxWidth: 600, palette: new Proxy({}, { get: () => 'c' }), pressedOpacity: 0.7, sheetFill: 'c' }));
 vi.mock('@/theme/typography', () => ({ logMaxFontScale: () => 1.4 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({}) }));
 
