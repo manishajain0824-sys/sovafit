@@ -23,6 +23,9 @@ begin
   if v_uid is null then
     raise exception 'Sign in to swap days' using errcode = '42501';
   end if;
+  -- One trade per client at a time: overlapping (A,B) and (B,C) trades would each judge the days before the other
+  -- moved anything and could leave B with two days' workouts. Released at the end of the transaction.
+  perform pg_advisory_xact_lock(hashtext('swap_workout_days:' || v_uid::text));
   if p_day_a is null or p_day_b is null or p_day_a = p_day_b then
     raise exception 'Choose two different days' using errcode = '22023';
   end if;
