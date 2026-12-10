@@ -54,6 +54,11 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/app/installations/"):
             if not jwt_ok(t): return self.send(401, {"message": "bad jwt"})
             with LOCK, open(os.path.join(FIX, "token-bodies.log"), "a") as f: f.write(data.decode() + "\n")
+            try: perms = json.loads(data.decode() or "{}").get("permissions")
+            except ValueError: perms = None
+            # the installation grants exactly this set; any extra or missing permission is a 422, like GitHub
+            if perms != {"issues": "read", "contents": "read", "pull_requests": "write", "checks": "read"}:
+                return self.send(422, {"message": "permissions mismatch"})
             tok = "ghs_MOCK" + secrets.token_hex(12)
             with LOCK:
                 TOKENS.add(tok)
