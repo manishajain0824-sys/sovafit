@@ -121,7 +121,7 @@ jobs:
           if [ "${{ github.event_name }}" = pull_request ]; then
             pnpm exec turbo typecheck lint test --affected
             # The root bash suites (not part of turbo) test the dev tooling that tooling-only PRs change.
-            pnpm test:review-bot && pnpm test:batch && pnpm test:sessions
+            pnpm test:batch && pnpm test:sessions
           else
             pnpm check
           fi

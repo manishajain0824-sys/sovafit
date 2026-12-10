@@ -37,6 +37,6 @@ Helper: `~/sovafit-ops/bin/claim.sh` (source and tests: `scripts/sessions/`; cop
 ## Rehearsal and overnight test
 - **Concurrency rehearsal** (safe, throwaway ops dir, no GitHub writes): `bash scripts/sessions/rehearse.sh 6 20` runs 6 simulated sessions x 20 rounds: exactly one claim winner per contested path, disjoint paths all win, one `main-merge` holder, stale takeover works, live claims are not taken. Run it after any change to `claim.sh`/`lock.sh`.
 - **Overnight test (owner starts it; nothing merges unattended)**:
-  1. Before bed: `df -h ~` over 8 GB free; the review-bot autotrigger installed and `status` healthy (`docs/runbooks/review-bot.md`); merge coordinator, if present, left DISABLED (dry-run only).
+  1. Before bed: `df -h ~` over 8 GB free; merge coordinator, if present, left DISABLED (dry-run only).
   2. Leave 2-3 PRs open with CI running; do not touch them.
   3. Morning: autotrigger log shows each PR reviewed once at its head, no duplicate Review-Records, no stuck locks (`lock.sh status main-merge`, `claim.sh status`), coordinator dry-run log lists what it would have merged and refused. Pass = all true; anything merged by itself = FAIL and stop.

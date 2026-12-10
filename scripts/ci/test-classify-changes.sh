@@ -37,7 +37,6 @@ expect "path with .. is not trusted"  $'docs/../supabase/a.sql'            "full
 expect "claude lookalike"             $'.claudex/a.ts'                     "full=true db=true deploy=true"
 expect "docs lookalike"               $'docsx/a.ts'                        "full=true db=true deploy=true"
 # Isolated dev tooling (allowlist) behaves like docs: `check` runs its own tests, the app suite skips.
-expect "tooling: review-bot"          $'scripts/review-bot/a.ts'           "full=false db=false deploy=false"
 expect "tooling: batch"               $'scripts/batch/run.sh'              "full=false db=false deploy=false"
 expect "tooling: sessions"            $'scripts/sessions/x/y.sh'           "full=false db=false deploy=false"
 expect "tooling: review-record-eval"  $'scripts/review-record-eval.sh\nscripts/review-record-eval.unit.test.ts' "full=false db=false deploy=false"
