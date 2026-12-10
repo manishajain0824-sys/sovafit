@@ -1,0 +1,735 @@
+'use client';
+
+import { useEffect, useId, useMemo, useReducer, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  errorMessage,
+  isProgramCopy,
+  plannerColumn,
+  programCopyName,
+  programWeekDays,
+  repeatedExerciseIds,
+  replaceExercise,
+  setSetsAndReps,
+  setsAndRepsError,
+  setsAndRepsOf,
+  weightUnitOf,
+  type ExercisePick,
+  type PlannerRow,
+  type UnitsLike,
+  type WorkoutDoc,
+} from '@caltracker/shared';
+import { AdaptiveDialog, Button, ButtonLink } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
+import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
+import { addProgramWorkout } from '../programs/actions';
+import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
+import styles from './planner.module.css';
+
+export type PlannerProgram = { id: string; name: string; weeks: number };
+export type PlannerSlot = { id: string; week: number; day: number; position: number; workoutId: string; workoutName: string };
+
+type Props = {
+  mode: 'picked' | 'program';
+  library: { id: string; name: string }[];
+  programs: PlannerProgram[];
+  program: PlannerProgram | null;
+  week: number;
+  slots: PlannerSlot[];
+  picked: string[];
+  docs: Record<string, WorkoutDoc>;
+  /** Per workout on the week: how many other programs use it (what "Also update the Library workout" changes). */
+  otherPrograms: Record<string, number>;
+  units: UnitsLike;
+  workspaceId: string;
+  pickedMax: number;
+};
+
+/** One column on screen: a picked workout, a program day's workout, or a rest day. */
+type Column = { key: string; day: number | null; workoutId: string | null; removable: boolean };
+/** The row being edited in place: which column (a workout can be on two days) and which exercise. */
+type Editing = { column: string; workoutId: string; row: PlannerRow };
+type Scope = 'library' | 'program';
+
+const href = (q: Record<string, string>) => `/planner?${new URLSearchParams(q).toString()}`;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * The Planner (Library > Planner): whole workouts side by side, repeats marked. Tap an exercise to edit it in place
+ * (swap it, or its sets × reps and load); changed workouts gather in a bar at the bottom with Discard and Save. In a
+ * program week, Save asks every time whether the change is for this program only or also for the Library workout
+ * (coach, 8 Dec). A workout that is saving is locked until the save ends.
+ */
+export function PlannerView({ mode, library, programs, program, week, slots, picked, docs, otherPrograms, units, workspaceId, pickedMax }: Props) {
+  const router = useRouter();
+  const [navigating, startNav] = useTransition();
+  const [state, dispatch] = useReducer(draftsReducer, NO_DRAFTS);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [swapping, setSwapping] = useState<Editing | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [status, setStatus] = useState('');
+  const [markRepeats, setMarkRepeats] = useState(true);
+  const [showLoad, setShowLoad] = useState(true);
+  const [adding, setAdding] = useState<number | null>(null);
+
+  const docOf = (workoutId: string | null) => (workoutId ? (state.drafts[workoutId] ?? docs[workoutId] ?? null) : null);
+
+  const columns: Column[] = useMemo(() => {
+    if (mode === 'program') {
+      if (!program) return [];
+      return programWeekDays(slots, week).flatMap((day, i): Column[] =>
+        day.length === 0
+          ? [{ key: `rest-${i + 1}`, day: i + 1, workoutId: null, removable: false }]
+          : day.map((s) => ({ key: s.id, day: i + 1, workoutId: s.workoutId, removable: false })),
+      );
+    }
+    return picked.map((id) => ({ key: id, day: null, workoutId: id, removable: true }));
+  }, [mode, program, slots, week, picked]);
+
+  const shownDocs = columns.map((c) => docOf(c.workoutId)).filter((d): d is WorkoutDoc => d !== null);
+  const repeats = repeatedExerciseIds(shownDocs);
+  const dirtyIds = [...new Set(columns.map((c) => c.workoutId).filter((id): id is string => id !== null && state.drafts[id] !== undefined))];
+
+  function go(to: string) {
+    setEditing(null);
+    startNav(() => router.replace(to, { scroll: false }));
+  }
+
+  async function save(workoutId: string, scope: Scope) {
+    const doc = state.drafts[workoutId];
+    if (!doc || isSaving(state, workoutId)) return;
+    if (editing?.workoutId === workoutId) setEditing(null);
+    dispatch({ type: 'saveStart', id: workoutId });
+    setStatus('Saving…');
+    let ok = false;
+    let message: string;
+    try {
+      if (scope === 'program' && program) {
+        const out = await saveOnlyThisProgram({ programId: program.id, doc });
+        ok = out.ok;
+        message = out.ok ? `Saved for this program as “${out.name}”. The Library workout didn’t change.` : errorMessage(out.code);
+      } else {
+        const out = await saveToLibrary(doc);
+        ok = out.ok;
+        message = out.ok ? `Saved “${doc.name}” in the Library.` : errorMessage(out.code);
+      }
+    } catch {
+      message = errorMessage('workout_save_failed');
+    } finally {
+      // Always ends the save, so the workout never stays locked.
+      dispatch({ type: 'saveEnd', id: workoutId, ok });
+      setAsking(null);
+    }
+    setStatus(message);
+    if (ok) startNav(() => router.refresh());
+  }
+
+  function onSave(workoutId: string) {
+    if (isSaving(state, workoutId)) return;
+    setEditing(null);
+    // A program week asks every time; picked workouts are Library workouts, so their Save is the Library save.
+    if (mode === 'program' && program) setAsking(workoutId);
+    else void save(workoutId, 'library');
+  }
+
+  async function addToDay(day: number, workoutId: string) {
+    if (!program) return;
+    setAdding(null);
+    setStatus('Adding…');
+    try {
+      await addProgramWorkout({ id: crypto.randomUUID(), programId: program.id, week, day, workoutId });
+      setStatus(`Added to Day ${day}.`);
+      startNav(() => router.refresh());
+    } catch {
+      setStatus(errorMessage('workout_save_failed'));
+    }
+  }
+
+  const pickedSet = new Set(picked);
+
+  return (
+    <div className={styles.view} aria-busy={navigating || undefined}>
+      <div className={styles.toolbar}>
+        <div role="group" aria-label="What to compare" className={styles.seg}>
+          <Link
+            href={href(picked.length ? { w: picked.join(',') } : {})}
+            className={styles.segItem}
+            aria-current={mode === 'picked' ? 'page' : undefined}
+            data-ph-capture-attribute-label="planner_mode_picked"
+          >
+            Picked workouts
+          </Link>
+          <Link
+            href={href(program ? { program: program.id, week: String(week) } : { mode: 'program' })}
+            className={styles.segItem}
+            aria-current={mode === 'program' ? 'page' : undefined}
+            data-ph-capture-attribute-label="planner_mode_program"
+          >
+            Program week
+          </Link>
+        </div>
+        {mode === 'picked' ? (
+          <AddWorkout
+            library={library.filter((w) => !pickedSet.has(w.id))}
+            full={picked.length >= pickedMax}
+            fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
+            onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
+          />
+        ) : (
+          <ProgramControls programs={programs} program={program} week={week} onGo={go} />
+        )}
+        <div className={styles.toggles}>
+          <button type="button" className={styles.toggle} aria-pressed={markRepeats} onClick={() => setMarkRepeats((v) => !v)}>
+            <span className={styles.toggleDot} aria-hidden="true" />
+            Mark repeats
+          </button>
+          <button type="button" className={styles.toggle} aria-pressed={showLoad} onClick={() => setShowLoad((v) => !v)}>
+            Show load
+          </button>
+          {mode === 'picked' && picked.length > 0 ? (
+            <Button variant="secondary" size="compact" onClick={() => go('/planner')}>
+              Clear all
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <p role="status" className={styles.status}>
+        {status}
+      </p>
+
+      {columns.length === 0 ? (
+        <p className={styles.empty}>
+          {mode === 'picked'
+            ? 'Add workouts from the search box to see them side by side.'
+            : programs.length === 0
+              ? 'You have no programs yet.'
+              : 'Pick a program to see one of its weeks, day by day.'}
+        </p>
+      ) : (
+        <div className={cx(styles.columns, mode === 'program' && styles.weekColumns)} aria-label={mode === 'program' ? `Week ${week}` : 'Picked workouts'} role="region" tabIndex={0}>
+          {columns.map((c) =>
+            c.workoutId === null ? (
+              <RestColumn
+                key={c.key}
+                day={c.day!}
+                adding={adding === c.day}
+                library={library}
+                onStart={() => setAdding(c.day)}
+                onCancel={() => setAdding(null)}
+                onAdd={(id) => void addToDay(c.day!, id)}
+              />
+            ) : (
+              <WorkoutColumn
+                key={c.key}
+                column={c}
+                doc={docOf(c.workoutId)}
+                dirty={state.drafts[c.workoutId] !== undefined}
+                locked={isSaving(state, c.workoutId)}
+                units={units}
+                repeats={markRepeats ? repeats : null}
+                showLoad={showLoad}
+                editing={editing?.column === c.key ? editing : null}
+                onEdit={(row) => !isSaving(state, c.workoutId) && setEditing({ column: c.key, workoutId: c.workoutId!, row })}
+                onStopEdit={() => setEditing(null)}
+                onApply={(next) => dispatch({ type: 'edit', id: c.workoutId!, doc: next })}
+                onSwap={(e) => setSwapping(e)}
+                onRemove={() => go(picked.length > 1 ? href({ w: picked.filter((id) => id !== c.workoutId).join(',') }) : '/planner')}
+              />
+            ),
+          )}
+        </div>
+      )}
+      {mode === 'picked' && columns.length > 0 ? (
+        <p className={styles.legend}>
+          <span className={styles.repeatDot} aria-hidden="true" /> Marked exercises are in more than one column. Tap any exercise to edit it here.
+        </p>
+      ) : null}
+
+      {dirtyIds.length > 0 ? (
+        <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
+          {dirtyIds.map((id) => {
+            const saving = isSaving(state, id);
+            const name = docOf(id)?.name ?? '';
+            return (
+              <div key={id} className={styles.saveRow}>
+                <span className={styles.saveText}>
+                  <strong>{name}</strong> · <span className={styles.unsaved}>{saving ? 'Saving…' : 'Not saved yet'}</span>
+                </span>
+                <div className={styles.saveActions}>
+                  <Button variant="secondary" size="compact" aria-label={`Discard changes to ${name}`} aria-disabled={saving || undefined} onClick={() => !saving && dispatch({ type: 'discard', id })}>
+                    Discard
+                  </Button>
+                  <Button size="compact" aria-label={`Save ${name}`} aria-busy={saving || undefined} aria-disabled={saving || undefined} onClick={() => onSave(id)} data-ph-capture-attribute-label="planner_save">
+                    {saving ? 'Saving…' : 'Save'}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {swapping ? (
+        <ExercisePicker
+          title={`Swap ${swapping.row.name}`}
+          workspaceId={workspaceId}
+          multiple={false}
+          exclude={[swapping.row.exerciseId]}
+          onClose={() => setSwapping(null)}
+          onPick={([pick]: ExercisePick[]) => {
+            const base = docOf(swapping.workoutId);
+            if (pick && base && !isSaving(state, swapping.workoutId)) {
+              dispatch({ type: 'edit', id: swapping.workoutId, doc: replaceExercise(base, swapping.row.blockId, swapping.row.key, pick) });
+              setEditing(null);
+            }
+            setSwapping(null);
+          }}
+        />
+      ) : null}
+
+      {asking && program ? (
+        <SavePrompt
+          name={docOf(asking)?.name ?? ''}
+          programName={program.name}
+          otherPrograms={otherPrograms[asking] ?? 0}
+          saving={isSaving(state, asking)}
+          onClose={() => !isSaving(state, asking) && setAsking(null)}
+          onChoose={(scope) => void save(asking, scope)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** "Add a workout…": a search box over the Library with the matches listed under it. */
+function AddWorkout({
+  library,
+  full = false,
+  fullHint,
+  label = 'Add a workout',
+  autoFocus = false,
+  onAdd,
+  onCancel,
+}: {
+  library: { id: string; name: string }[];
+  full?: boolean;
+  fullHint?: string;
+  label?: string;
+  autoFocus?: boolean;
+  onAdd: (id: string) => void;
+  onCancel?: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(autoFocus);
+  const listId = useId();
+  const hintId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const matches = library.filter((w) => w.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8);
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, [autoFocus]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+  return (
+    <div ref={wrapRef} className={styles.add}>
+      <input
+        ref={inputRef}
+        type="search"
+        className={styles.search}
+        placeholder={`${label}…`}
+        aria-label={label}
+        aria-controls={listId}
+        aria-describedby={full ? hintId : undefined}
+        aria-disabled={full || undefined}
+        readOnly={full}
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(!full)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setOpen(false);
+            onCancel?.();
+          }
+        }}
+      />
+      {full && fullHint ? (
+        <span id={hintId} className={styles.hint}>
+          {fullHint}
+        </span>
+      ) : null}
+      {open && !full ? (
+        <ul id={listId} className={styles.matches} aria-label="Workouts to add">
+          {matches.length === 0 ? <li className={styles.noMatch}>No workouts match.</li> : null}
+          {matches.map((w) => (
+            <li key={w.id}>
+              <button
+                type="button"
+                className={styles.match}
+                onClick={() => {
+                  setQ('');
+                  setOpen(false);
+                  onAdd(w.id);
+                }}
+              >
+                {w.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** Program week: which program, ‹ Week N of M ›, and back to the program page. */
+function ProgramControls({ programs, program, week, onGo }: { programs: PlannerProgram[]; program: PlannerProgram | null; week: number; onGo: (to: string) => void }) {
+  const pickId = useId();
+  return (
+    <div className={styles.programControls}>
+      <label htmlFor={pickId} className={styles.visuallyHidden}>
+        Program
+      </label>
+      <select
+        id={pickId}
+        className={styles.select}
+        value={program?.id ?? ''}
+        onChange={(e) => onGo(e.target.value ? href({ program: e.target.value, week: '1' }) : href({ mode: 'program' }))}
+      >
+        <option value="">Pick a program…</option>
+        {programs.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      {program ? (
+        <>
+          <div className={styles.weekStep}>
+            <Button
+              variant="secondary"
+              size="compact"
+              aria-label="Previous week"
+              aria-disabled={week <= 1 || undefined}
+              onClick={() => week > 1 && onGo(href({ program: program.id, week: String(week - 1) }))}
+            >
+              ‹
+            </Button>
+            <b className={styles.weekLabel}>
+              Week {week} of {program.weeks}
+            </b>
+            <Button
+              variant="secondary"
+              size="compact"
+              aria-label="Next week"
+              aria-disabled={week >= program.weeks || undefined}
+              onClick={() => week < program.weeks && onGo(href({ program: program.id, week: String(week + 1) }))}
+            >
+              ›
+            </Button>
+          </div>
+          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact">
+            Back to program
+          </ButtonLink>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** A rest day of the week: "+ Add workout" puts a Library workout on it (the program page's own add). */
+function RestColumn({ day, adding, library, onStart, onCancel, onAdd }: { day: number; adding: boolean; library: { id: string; name: string }[]; onStart: () => void; onCancel: () => void; onAdd: (id: string) => void }) {
+  const titleId = useId();
+  return (
+    <section className={cx(styles.column, styles.restColumn)} aria-labelledby={titleId}>
+      <header className={styles.columnHead}>
+        <span className={styles.dayLabel}>Day {day}</span>
+        <h2 id={titleId} className={styles.columnTitle}>
+          Rest
+        </h2>
+      </header>
+      <div className={styles.restBody}>
+        {adding ? (
+          <AddWorkout library={library} label={`Add a workout to Day ${day}`} autoFocus onAdd={onAdd} onCancel={onCancel} />
+        ) : (
+          <Button variant="secondary" size="compact" className={styles.addDay} aria-label={`Add a workout to Day ${day}`} onClick={onStart} data-ph-capture-attribute-label="planner_add_to_day">
+            + Add workout
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function WorkoutColumn({
+  column,
+  doc,
+  dirty,
+  locked,
+  units,
+  repeats,
+  showLoad,
+  editing,
+  onEdit,
+  onStopEdit,
+  onApply,
+  onSwap,
+  onRemove,
+}: {
+  column: Column;
+  doc: WorkoutDoc | null;
+  dirty: boolean;
+  locked: boolean;
+  units: UnitsLike;
+  repeats: Set<string> | null;
+  showLoad: boolean;
+  editing: Editing | null;
+  onEdit: (row: PlannerRow) => void;
+  onStopEdit: () => void;
+  onApply: (next: WorkoutDoc) => void;
+  onSwap: (e: Editing) => void;
+  onRemove: () => void;
+}) {
+  const titleId = useId();
+  if (!doc) return null;
+  const col = plannerColumn(doc, units);
+  return (
+    <section className={cx(styles.column, dirty && styles.columnDirty)} aria-labelledby={titleId} aria-busy={locked || undefined}>
+      <header className={styles.columnHead}>
+        {column.day !== null ? <span className={styles.dayLabel}>Day {column.day}</span> : null}
+        <h2 id={titleId} className={styles.columnTitle}>
+          {doc.name}
+        </h2>
+        <span className={styles.meta}>
+          {plural(col.exercises, 'exercise')} · {col.sets} {col.sets === '1' ? 'set' : 'sets'}
+          {dirty ? <span className={styles.unsaved}> · Not saved</span> : null}
+        </span>
+        {column.removable ? (
+          <button type="button" className={styles.remove} aria-label={`Remove ${doc.name}`} onClick={onRemove}>
+            <span aria-hidden="true">×</span>
+          </button>
+        ) : null}
+      </header>
+      {col.sections.map((s) => (
+        <div key={s.key} role="group" aria-label={s.name ?? undefined}>
+          {s.name ? <div className={styles.sectionLabel}>{s.name}</div> : null}
+          <ul className={styles.rows}>
+            {s.rows.map((r) => {
+              const repeated = repeats?.has(r.exerciseId) ?? false;
+              if (editing?.row.key === r.key && !locked) {
+                return (
+                  <li key={r.key} className={styles.editRow}>
+                    <RowEditor
+                      row={r}
+                      doc={doc}
+                      units={units}
+                      onApply={(next) => {
+                        onApply(next);
+                        onStopEdit();
+                      }}
+                      onCancel={onStopEdit}
+                      onSwap={() => onSwap(editing)}
+                    />
+                  </li>
+                );
+              }
+              return (
+                <li key={r.key} className={cx(styles.row, repeated && styles.repeat)}>
+                  <button
+                    type="button"
+                    className={styles.rowButton}
+                    aria-disabled={locked || undefined}
+                    onClick={() => onEdit(r)}
+                    aria-label={`${r.name}, ${r.prescription}${showLoad && r.load ? `, ${r.load}` : ''}${repeated ? ', also in another column' : ''}. Edit`}
+                  >
+                    <RowName name={r.name} repeated={repeated} />
+                    <span className={styles.rowPrescription}>
+                      <strong>{r.prescription}</strong>
+                      {showLoad && r.load ? ` · ${r.load}` : ''}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** An exercise's name; a repeat's dot is glued to the last word, so it never wraps onto a line of its own. */
+function RowName({ name, repeated }: { name: string; repeated: boolean }) {
+  if (!repeated) return <span className={styles.rowName}>{name}</span>;
+  const cut = name.lastIndexOf(' ');
+  return (
+    <span className={styles.rowName}>
+      {cut > 0 ? `${name.slice(0, cut)} ` : ''}
+      <span className={styles.noWrap}>
+        {cut > 0 ? name.slice(cut + 1) : name}
+        <span className={styles.repeatDot} aria-hidden="true" />
+      </span>
+    </span>
+  );
+}
+
+/** The in-place edit of one exercise (mockup): the name with Swap and ×, then one row of sets × reps, load and ✓. */
+function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: PlannerRow; doc: WorkoutDoc; units: UnitsLike; onApply: (next: WorkoutDoc) => void; onCancel: () => void; onSwap: () => void }) {
+  const exercise = doc.blocks.find((b) => b.id === row.blockId)?.exercises.find((e) => e.id === row.key);
+  const start = exercise ? setsAndRepsOf(exercise, units) : { sets: 1, reps: '', load: '', hasLoad: false };
+  const [sets, setSets] = useState(String(start.sets));
+  const [reps, setReps] = useState(start.reps);
+  const [load, setLoad] = useState(start.load);
+  const [tried, setTried] = useState(false);
+  const errorId = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const firstRef = useRef<HTMLInputElement>(null);
+  const unit = weightUnitOf(units);
+  useEffect(() => {
+    // In view above the phone's tab bar and the save bar (scroll-margin in the CSS), then the first box.
+    boxRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    firstRef.current?.focus({ preventScroll: true });
+  }, []);
+  const error = row.repsEditable ? setsAndRepsError(Number(sets), reps, start.hasLoad ? { text: load, units } : undefined) : null;
+  function done() {
+    setTried(true);
+    if (!row.repsEditable) return onCancel();
+    if (error !== null) return;
+    onApply(setSetsAndReps(doc, row.blockId, row.key, { sets: Number(sets), reps, ...(start.hasLoad ? { load } : {}) }, () => crypto.randomUUID(), units));
+  }
+  const invalid = (what: string) => (tried && error?.startsWith(what) ? true : undefined);
+  const described = tried && error ? errorId : undefined;
+  return (
+    <div
+      ref={boxRef}
+      role="group"
+      aria-label={`Edit ${row.name}`}
+      className={styles.editor}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onCancel();
+        }
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+          e.preventDefault();
+          done();
+        }
+      }}
+    >
+      <div className={styles.editorHead}>
+        <span className={styles.rowName}>{row.name}</span>
+        <button type="button" className={styles.textButton} onClick={onSwap} data-ph-capture-attribute-label="planner_swap">
+          Swap exercise
+        </button>
+        <button type="button" className={styles.iconButton} aria-label="Cancel" onClick={onCancel}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div className={styles.fields}>
+        {row.repsEditable ? (
+          <>
+            <label className={styles.fieldBox}>
+              <span className={styles.fieldLabel}>Sets</span>
+              <input ref={firstRef} className={cx(styles.field, styles.fieldSets)} inputMode="numeric" value={sets} onChange={(e) => setSets(e.target.value.replace(/[^0-9]/g, ''))} aria-invalid={invalid('Sets')} aria-describedby={described} />
+            </label>
+            <span className={styles.times} aria-hidden="true">
+              ×
+            </span>
+            <label className={styles.fieldBox}>
+              <span className={styles.fieldLabel}>Reps</span>
+              <input className={cx(styles.field, styles.fieldReps)} inputMode="text" value={reps} placeholder="8-10" onChange={(e) => setReps(e.target.value)} aria-invalid={invalid('Reps')} aria-describedby={described} />
+            </label>
+            {start.hasLoad ? (
+              <label className={styles.fieldBox}>
+                <span className={styles.fieldLabel}>{unit}</span>
+                <input className={cx(styles.field, styles.fieldLoad)} aria-label={`Load (${unit})`} inputMode="decimal" value={load} placeholder="—" onChange={(e) => setLoad(e.target.value)} aria-invalid={invalid('Load')} aria-describedby={described} />
+              </label>
+            ) : null}
+          </>
+        ) : (
+          <span className={styles.rowPrescription}>{row.prescription}</span>
+        )}
+        {row.repsEditable ? (
+          <button type="button" className={cx(styles.iconButton, styles.okButton)} aria-label="Done" onClick={done}>
+            <span aria-hidden="true">✓</span>
+          </button>
+        ) : null}
+      </div>
+      {tried && error ? (
+        <p id={errorId} className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * On every Save in a program week: two equal cards, "Only this program" first (the default and focus), and "Also
+ * update the Library workout" saying how many other programs it changes. Taps while saving do nothing.
+ */
+function SavePrompt({
+  name,
+  programName,
+  otherPrograms,
+  saving,
+  onClose,
+  onChoose,
+}: {
+  name: string;
+  programName: string;
+  otherPrograms: number;
+  saving: boolean;
+  onClose: () => void;
+  onChoose: (scope: Scope) => void;
+}) {
+  const firstRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    firstRef.current?.focus();
+  }, []);
+  const copy = isProgramCopy(name, programName) ? name : programCopyName(name, programName);
+  const choose = (scope: Scope) => {
+    if (!saving) onChoose(scope);
+  };
+  return (
+    <AdaptiveDialog
+      historyId="planner-save"
+      title={`Save changes to “${name}”?`}
+      onClose={onClose}
+      busy={saving}
+      footer={
+        <Button variant="secondary" onClick={onClose} aria-disabled={saving || undefined}>
+          Keep editing
+        </Button>
+      }
+    >
+      <div className={styles.choices} aria-busy={saving || undefined}>
+        <button ref={firstRef} type="button" className={cx(styles.choice, styles.choiceDefault)} aria-disabled={saving || undefined} onClick={() => choose('program')} data-ph-capture-attribute-label="planner_save_program">
+          <span className={styles.choiceTitle}>Only this program</span>
+          <span className={styles.choiceSub}>
+            The days in {programName} that use it get these changes, as “{copy}”. The Library workout stays as it is.
+          </span>
+        </button>
+        <button type="button" className={styles.choice} aria-disabled={saving || undefined} onClick={() => choose('library')} data-ph-capture-attribute-label="planner_save_library">
+          <span className={styles.choiceTitle}>Also update the Library workout</span>
+          <span className={styles.choiceSub}>
+            Changes “{name}” in your Library.{' '}
+            {otherPrograms > 0 ? <strong>Also changes {plural(otherPrograms, 'other program')}.</strong> : 'No other program uses it.'}
+          </span>
+        </button>
+      </div>
+      {saving ? <p className={styles.hint}>Saving…</p> : null}
+    </AdaptiveDialog>
+  );
+}

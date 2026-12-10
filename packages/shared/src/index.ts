@@ -345,6 +345,21 @@ export { TEMPO_MESSAGE, TEMPO_PATTERN, TEMPO_PLACEHOLDER, parseTempo, tidyTempo,
 export type { TempoResult } from './workouts/tempo';
 export type { ExerciseOptionsPatch, ExercisePick, SubstitutePatch } from './workouts/doc-ops';
 export { COPY_SUFFIX, copyName, duplicateWorkoutDoc } from './workouts/duplicate';
+export {
+  baseWorkoutName,
+  isProgramCopy,
+  parseLoadKg,
+  parseReps,
+  plannerColumn,
+  plannerRow,
+  programCopyName,
+  repeatedExerciseIds,
+  setSetsAndReps,
+  setsAndRepsError,
+  setsAndRepsOf,
+  programWeekDays,
+} from './workouts/planner';
+export type { PlannerColumn, PlannerRow, PlannerSection, RepsInput } from './workouts/planner';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
 export { AssignProgramInput, PROGRAM_WEEKS_MAX, ProgramInput, ScheduleWorkoutInput } from './programs/schema';
