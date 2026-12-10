@@ -366,7 +366,7 @@ describe('review-record-eval.sh', () => {
     it('refuses a record that belongs to a different sha (only exact heads count)', () => {
       const ms = two();
       const h = batch(ms);
-      expect(runBatch(h, [rec(ms[0], 'approve', 'scoped'), rec(ms[1].replace(/./, 'f'), 'approve', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
+      expect(runBatch(h, [rec(ms[0], 'approve', 'scoped'), rec((ms[1][0] === 'f' ? 'e' : 'f') + ms[1].slice(1), 'approve', 'scoped')], listed(ms))).toMatch(/^failure Batch carry refused/);
     });
 
     it('refuses a hand-edited merge commit', () => {
@@ -454,6 +454,12 @@ describe('review-record-eval.sh', () => {
 
     it('flags a non-ASCII path under a risky prefix (git must not quote it)', () => {
       const h = onPr({ 'scripts/\u00e9.sh': 'x\n' });
+      expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
+      expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
+    });
+
+    it.each(['scripts/a"b.sh', '.github/workflows/a"b.yml'])('flags a path git still quotes (%s): any quoted path is risky', (path) => {
+      const h = onPr({ [path]: 'x\n' });
       expect(run(h, [rec(h, 'approve', 'scoped')])).toMatch(/^failure Risky path/);
       expect(run(h, [rec(h, 'approve', 'full')])).toMatch(/^success/);
     });
