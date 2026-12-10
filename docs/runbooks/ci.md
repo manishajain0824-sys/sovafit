@@ -41,6 +41,7 @@ reusable). The visual regression job compares screenshots with committed baselin
 
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
 - Keep PRs small and focused; merge to staging when reviewed and green.
+- Fewer pushes beat faster tests: PRs average ~3 CI runs each (Dec 9 baseline) and every extra run overlaps other runs and queues (avg 121 s, max 316 s on Dec 10). Keep the PR a draft (drafts run nothing) until `pnpm check` and the relevant e2e specs pass locally, then mark it ready; batch review fixes into one push.
 - A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
 - A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
   each merge commit is tested on its own.
