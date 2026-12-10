@@ -425,7 +425,7 @@ describe('review-record-eval.sh', () => {
       const eight = ms.slice(0, 8);
       expect(runBatch(batch(eight), approvals(eight), listed(eight))).toMatch(/^success Batch carry: 8 member/);
       expect(runBatch(batch(ms), approvals(ms), listed(ms))).toMatch(/^failure Batch carry refused: more than 8 members/);
-    });
+    }, 30_000); // builds 9 git repos; the 5s default timed out on a loaded CI runner
 
     it('fails when the PR base is not main', () => {
       const ms = two();
