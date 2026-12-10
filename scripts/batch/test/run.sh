@@ -22,9 +22,20 @@ has "rebase impact" "merging #1 forces: #2"
 SC=$(jq '.[2].comments[0].body|=sub("scope=security";"scope=scoped")' "$HERE/fixture.json" | jq '.[2].files=[{"path":".github/workflows/x.yml"}]' )
 echo "$SC" > "${TMPDIR:-/tmp}/bp-scoped.$$.json"; OUT=$(bash "$B/batch-plan.sh" --input "${TMPDIR:-/tmp}/bp-scoped.$$.json"); rm -f "${TMPDIR:-/tmp}/bp-scoped.$$.json"
 has "scoped record on security path refused" "security paths need scope=full|security"
+# a cancelled required check must NOT count as green (fail closed)
+CX=$(jq '.[0].checks+=[{"name":"e2e","bucket":"cancel"}]' "$HERE/fixture.json"); echo "$CX" > "${TMPDIR:-/tmp}/bp-cancel.$$.json"
+OUT=$(bash "$B/batch-plan.sh" --input "${TMPDIR:-/tmp}/bp-cancel.$$.json")
+has "cancelled check: not ready" "#1 small ui: CI cancelled: e2e"
+hasnt "cancelled check: not in batch A" "Batch A (ship together): #1"
+OUT=$(bash "$B/batch-plan.sh" --order --input "${TMPDIR:-/tmp}/bp-cancel.$$.json"); rm -f "${TMPDIR:-/tmp}/bp-cancel.$$.json"
+hasnt "cancelled check: not in --order" "aaaaaaaa"
+OUT=$(bash "$B/batch-plan.sh" --order --input "$HERE/fixture.json")
+has "--order lists #1 with head" "1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+hasnt "--order omits risky #3" "3 "
 OUT=$(bash "$B/batch-plan.sh" 2>&1); has "no args = usage" "Usage"
 OUT=$(bash "$B/batch-plan.sh" abc 2>&1); has "non-numeric PR refused" "PR must be a number"
 # read-only guarantee: no write verbs anywhere in the scripts
 OUT=$(grep -nE 'gh (pr (merge|comment|edit|review|close|ready)|api|issue|label)|--admin|-X (POST|PUT|PATCH|DELETE)|update-branch|post-review-records|lock\.sh' "$B/batch-plan.sh" "$B/plan.jq" | grep -v '^[^:]*:[0-9]*:#' )
 hasnt "no write commands in code" ":"
+OUT=$(bash "$HERE/build.sh" 2>&1); echo "$OUT" | tail -40; echo "$OUT" | grep -q "build-batch tests: .* 0 failed" || FAIL=$((FAIL+1))
 echo "batch-plan tests: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
