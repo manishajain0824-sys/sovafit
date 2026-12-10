@@ -36,7 +36,7 @@ for pr in $(jq -r '.[].number' "$list" | sort -rn); do
   note=""
   if [ "$(g web)" = true ] && [ "$specs" != all ]; then
     # independent check: every changed path must be one of the known-narrow kinds
-    if grep -vE '^(docs/|\.claude/|\.worktreeinclude$|scripts/(review-bot|batch|sessions)/|scripts/review-record-eval|apps/mobile/|apps/admin/(src/components|src/app|e2e)/|apps/web/e2e/visual/|apps/web/e2e/[A-Za-z0-9._-]+\.spec\.ts$|apps/web/src/app/\(coach\)/meals/|apps/web/src/app/\(legal\)/|apps/web/src/app/marketing/(contact|features|gyms|pricing|privacy|refund|terms)/|apps/web/src/app/marketing/page\.tsx$)|\.md$' "$f" >/dev/null; then note="$note narrowed-with-unexpected-path;"; fi
+    if grep -vE '^(docs/|\.claude/|\.worktreeinclude$|scripts/(review-bot|batch|sessions)/|scripts/review-record-eval|apps/mobile/|apps/admin/(src/components|src/app|e2e)/|apps/web/e2e/visual/|apps/web/e2e/[A-Za-z0-9._-]+\.spec\.ts$|apps/web/src/app/\(coach\)/meals/|apps/web/src/app/\(legal\)/|apps/web/src/app/marketing/(contact|features|gyms|pricing|privacy|refund|terms)/)|\.md$' "$f" >/dev/null; then note="$note narrowed-with-unexpected-path;"; fi
     for sp in $(grep -E '^apps/web/e2e/[A-Za-z0-9._-]+\.spec\.ts$' "$f"); do
       [ -f "$sp" ] || continue
       case " $specs " in *" e2e/${sp##*/} "*) ;; *) note="$note changed-spec-not-selected:${sp##*/};" ;; esac

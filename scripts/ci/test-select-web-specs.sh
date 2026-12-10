@@ -19,7 +19,7 @@ smoke="sign-in.spec.ts clients.spec.ts titles.spec.ts ui-audit.spec.ts style-ord
 
 # 1. Fail closed: everything outside the recognised paths runs the whole suite, alone or mixed with a recognised path.
 unrec=(apps/web/src/components/ui/a.tsx 'apps/web/src/app/(coach)/clients/page.tsx' apps/web/src/components/site/shell.tsx apps/web/src/app/marketing/signup/page.tsx
-  apps/web/src/app/marketing/actions.ts apps/web/src/app/marketing/layout.tsx apps/web/public/a.png apps/web/e2e/helpers.ts apps/web/e2e/global-setup.ts apps/web/e2e/auth.setup.ts
+  apps/web/src/app/marketing/actions.ts apps/web/src/app/marketing/layout.tsx apps/web/src/app/marketing/page.tsx apps/web/public/a.png apps/web/e2e/helpers.ts apps/web/e2e/global-setup.ts apps/web/e2e/auth.setup.ts
   apps/web/e2e/quarantine.ts apps/web/e2e/fixtures/a.json apps/web/e2e/x/a.spec.ts apps/web/playwright.config.ts apps/web/package.json apps/web/next.config.ts
   apps/web/src/proxy.ts apps/web/src/lib/a.ts apps/web/src/app/api/a/route.ts apps/web/src/app/auth/a.ts 'apps/web/src/app/(auth)/sign-in/page.tsx' apps/web/src/app/invite/a.tsx
   apps/web/src/app/security/page.tsx apps/web/src/app/layout.tsx apps/web/src/worker/a.ts 'apps/web/src/app/(coach)/subscription/page.tsx' 'apps/web/src/app/(coach)/layout.tsx'
