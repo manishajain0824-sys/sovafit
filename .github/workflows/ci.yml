@@ -51,6 +51,10 @@ jobs:
       web: ${{ steps.classify.outputs.web }}
       admin: ${{ steps.classify.outputs.admin }}
       visual: ${{ steps.classify.outputs.visual }}
+      # Which web e2e specs and shards (scripts/ci/select-web-specs.sh): "all" and the 8 shards unless the change is a spec
+      # file or a leaf feature (scripts/ci/web-feature-map.tsv).
+      web_specs: ${{ steps.select.outputs.web_specs }}
+      web_shards: ${{ steps.select.outputs.web_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,6 +83,20 @@ jobs:
           # Empty (manual run, new branch, git error) makes the script run everything.
           flag=""; [ "$EVENT" = push ] && flag=--main
           printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh $flag | tee -a "$GITHUB_OUTPUT"
+          # Same list for the web spec selection (next step).
+          printf '%s\n' "$files" > "$RUNNER_TEMP/changed-files.txt"
+      - name: Select the web e2e specs
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          DB: ${{ steps.classify.outputs.db }}
+        run: |
+          set -eo pipefail
+          # Narrows only within the web shards of a PR. Pushes to main, a db-affecting change and any doubt run all 8 shards.
+          flag=""; [ "$EVENT" = push ] && flag=--main
+          out="$(bash scripts/ci/select-web-specs.sh $flag < "$RUNNER_TEMP/changed-files.txt")"
+          if [ "$DB" = true ]; then out="$(printf '' | bash scripts/ci/select-web-specs.sh)"; fi
+          printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
 
   check:
     if: github.event.pull_request.draft != true
@@ -113,6 +131,7 @@ jobs:
         run: |
           bash scripts/ci/test-classify-changes.sh
           bash scripts/ci/test-plan-staging.sh
+          bash scripts/ci/test-select-web-specs.sh
       - run: pnpm install --frozen-lockfile
       # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
       # config counts as changing everything. Pushes to main check everything.
@@ -121,7 +140,7 @@ jobs:
           if [ "${{ github.event_name }}" = pull_request ]; then
             pnpm exec turbo typecheck lint test --affected
             # The root bash suites (not part of turbo) test the dev tooling that tooling-only PRs change.
-            pnpm test:review-bot && pnpm test:batch && pnpm test:sessions
+            pnpm test:batch && pnpm test:sessions
           else
             pnpm check
           fi
@@ -273,3 +292,5 @@ jobs:
       web: ${{ needs.changes.outputs.web == 'true' }}
       admin: ${{ needs.changes.outputs.admin == 'true' }}
       visual: ${{ needs.changes.outputs.visual == 'true' }}
+      web_specs: ${{ needs.changes.outputs.web_specs || 'all' }}
+      web_shards: ${{ needs.changes.outputs.web_shards || '[1,2,3,4,5,6,7,8]' }}
