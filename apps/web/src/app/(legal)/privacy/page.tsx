@@ -19,8 +19,8 @@ export default function PrivacyPage() {
       </div>
       <LegalSection title="Who we are">
         <p>
-          Sovafit is a coaching app for adults 18 and over, run by Sovafit Technologies, a sole proprietorship of Manisha
-          Jain, New Delhi, India. For anything about your data or this policy, email <SupportEmail />.
+          Sovafit is a coaching app for adults 18 and over, run by Sovafit Technologies, New Delhi,
+          India. For anything about your data or this policy, email <SupportEmail />.
         </p>
       </LegalSection>
       <LegalSection title="What we collect">
