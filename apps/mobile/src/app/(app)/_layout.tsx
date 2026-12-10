@@ -77,6 +77,8 @@ export default function AppLayout() {
         <Stack.Screen name="community/notifications" />
         <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
+        {/* Dev builds only (it redirects away in release): the shared kit gallery. */}
+        <Stack.Screen name="kit-gallery" />
         <Stack.Screen name="progress-detail" />
         <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/meal" options={{ presentation: 'modal' }} />

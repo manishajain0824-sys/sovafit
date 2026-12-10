@@ -1,7 +1,8 @@
 /** 4-pt grid: keys are multiples of 4 (key n -> n * 4 px). */
 export const space = { 1: 4, 2: 8, 2.5: 10, 3: 12, 3.5: 14, 4: 16, 4.5: 18, 6: 24, 8: 32, 10: 40, 12: 48 } as const;
 
-export const radius = { input: 12, button: 16, card: 20, pill: 999 } as const;
+/** `tile` (14): inner tiles and list rows. The icon badge uses 12 (`iconBadge.radius`, look.ts). */
+export const radius = { input: 12, tile: 14, button: 16, card: 20, pill: 999 } as const;
 // 2026-11-23 theme: cards have no border (they sit on the card colour), so card is 0.
 export const borderWidth = { card: 0, secondaryButton: 1.5 } as const;
 export const buttonBase = 4;
