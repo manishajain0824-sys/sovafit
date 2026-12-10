@@ -6688,6 +6688,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      swap_workout_days: {
+        Args: { p_day_a: string; p_day_b: string }
+        Returns: {
+          scheduled_on: string
+          workout_id: string
+        }[]
+      }
       set_planned_swap: {
         Args: {
           p_source_id: string
