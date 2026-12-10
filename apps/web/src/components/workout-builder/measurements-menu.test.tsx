@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { MeasurementChips } from './measurements-menu';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHIPS_HIGHLIGHT_MS, MeasurementChips, focusMeasurementChips } from './measurements-menu';
 
 const chips = (trackingType: Parameters<typeof MeasurementChips>[0]['trackingType']) =>
   renderToStaticMarkup(
@@ -28,5 +28,36 @@ describe('measurement chips', () => {
     expect(html).toContain('Time · Distance · Incline');
     expect(html).not.toContain('aria-label="Time for Suitcase Carry"');
     expect(html).toContain('aria-label="Rest for Suitcase Carry"');
+  });
+});
+
+describe('focusMeasurementChips highlight', () => {
+  afterEach(() => vi.useRealTimers());
+  const setup = (reduce: boolean) => {
+    vi.useFakeTimers();
+    const group = { scrollIntoView: vi.fn(), removeAttribute: vi.fn(), setAttribute: vi.fn(), offsetWidth: 0, querySelector: () => ({ focus: vi.fn() }) };
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: reduce }) });
+    vi.stubGlobal('document', { getElementById: () => group });
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => cb());
+    return group;
+  };
+
+  it('scrolls the row into view, flags it, then clears the flag', () => {
+    const g = setup(false);
+    focusMeasurementChips('m1');
+    vi.advanceTimersByTime(1);
+    expect(g.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+    expect(g.setAttribute).toHaveBeenCalledWith('data-highlight', '');
+    vi.advanceTimersByTime(CHIPS_HIGHLIGHT_MS);
+    expect(g.removeAttribute).toHaveBeenLastCalledWith('data-highlight');
+    vi.unstubAllGlobals();
+  });
+
+  it('scrolls without smooth motion when the person prefers reduced motion', () => {
+    const g = setup(true);
+    focusMeasurementChips('m1');
+    vi.advanceTimersByTime(1);
+    expect(g.scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+    vi.unstubAllGlobals();
   });
 });

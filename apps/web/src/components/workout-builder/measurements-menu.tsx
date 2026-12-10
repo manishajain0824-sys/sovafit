@@ -15,17 +15,27 @@ type Props = {
   id?: string;
 };
 
-/** Moves focus to the first chip of the chips group `id` (after the card has unfolded) and brings it into view. */
+export const CHIPS_HIGHLIGHT_MS = 1600;
+
+/**
+ * Brings the chips group `id` into view (after the card has unfolded), moves focus to its first chip and flashes the
+ * row so the coach sees where "Change metrics" went. Under reduced motion the flash is a still ring, not a pulse.
+ */
 export function focusMeasurementChips(id: string) {
   requestAnimationFrame(() =>
     setTimeout(() => {
-      const el = document.getElementById(id)?.querySelector<HTMLButtonElement>('button');
-      el?.scrollIntoView({ block: 'nearest' });
-      el?.focus();
+      const group = document.getElementById(id);
+      if (!group) return;
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      group.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      group.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+      group.removeAttribute('data-highlight');
+      void group.offsetWidth; // restart the animation when used twice in a row
+      group.setAttribute('data-highlight', '');
+      setTimeout(() => group.removeAttribute('data-highlight'), CHIPS_HIGHLIGHT_MS);
     }, 0),
   );
 }
-
 
 /**
  * What an exercise measures, on every size (rulebook §9.5): one toggle chip each ("✓ Weight", "+ Time", "✓ Rest").

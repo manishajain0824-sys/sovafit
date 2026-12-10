@@ -607,6 +607,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .sheetArrow:disabled { cursor: not-allowed; color: var(--ct-ink-muted); opacity: 0.5; }
 
 .measureChips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.measureChips[data-highlight] { border-radius: var(--ct-radius-input); outline: 2px solid var(--ct-selected); outline-offset: 4px; animation: chipsPulse 1.6s ease-out; }
+@keyframes chipsPulse { 0%, 55% { outline-color: var(--ct-selected); outline-offset: 4px; } 100% { outline-color: transparent; outline-offset: 8px; } }
+@media (prefers-reduced-motion: reduce) { .measureChips[data-highlight] { animation: none; } }
 .measureChip {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
