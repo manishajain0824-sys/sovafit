@@ -6819,6 +6819,13 @@ export type Database = {
         Args: { p_library_id: string; p_workout_id: string }
         Returns: string
       }
+      swap_workout_days: {
+        Args: { p_day_a: string; p_day_b: string }
+        Returns: {
+          scheduled_on: string
+          workout_id: string
+        }[]
+      }
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }
         Returns: number
