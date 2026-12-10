@@ -26,6 +26,7 @@ import {
   dayAt,
   daySwapMessage,
   dragBlock,
+  dayUndoWindowMs,
   dropBlock,
   lockedWorkoutIds,
   swapDays,
@@ -55,7 +56,6 @@ import {
   logUnplannedVisible,
   pickerExcludeId,
   swapButtonVisible,
-  undoWindowMs,
   hasSwapChoice,
   swapSourceKey,
   swappedLine,
@@ -246,7 +246,8 @@ export default function Workouts() {
   const dayBusy = useRef(false);
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     const before = data;
-    if (!before || dayBusy.current || dropBlock(a, b, dragCtx) !== null) return;
+    // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
+    if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
     dayBusy.current = true;
     const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
     if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
@@ -258,7 +259,7 @@ export default function Workouts() {
       if (!undoing) {
         setDayUndo({ a, b, message });
         const screenReader = await AccessibilityInfo.isScreenReaderEnabled().catch(() => false);
-        dayUndoTimer.current = setTimeout(() => setDayUndo(null), undoWindowMs(screenReader));
+        dayUndoTimer.current = setTimeout(() => setDayUndo(null), dayUndoWindowMs(screenReader));
         if (screenReader) AccessibilityInfo.announceForAccessibility(`${message}. Undo is available.`);
       }
     } catch {

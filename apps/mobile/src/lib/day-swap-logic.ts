@@ -52,6 +52,9 @@ export function swapDays<T extends { scheduledOn: IsoDate }>(week: readonly T[],
   return week.map((w) => (w.scheduledOn === a ? { ...w, scheduledOn: b } : w.scheduledOn === b ? { ...w, scheduledOn: a } : w));
 }
 
+/** How long the undo bar stays after a drag (ms): longer than the Swap sheet's 1.4 s, as the finger has just lifted off a strip. */
+export const dayUndoWindowMs = (screenReader: boolean): number => (screenReader ? 14000 : 6000);
+
 /** Undo is the same trade again: swapping A and B twice puts everything back. */
 export const undoDaySwap = (s: { a: IsoDate; b: IsoDate }): { a: IsoDate; b: IsoDate } => ({ a: s.a, b: s.b });
 

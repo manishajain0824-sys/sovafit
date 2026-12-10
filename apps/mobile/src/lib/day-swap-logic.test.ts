@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dayUndoWindowMs,
   dayAt,
   daySwapMessage,
   dragBlock,
@@ -90,5 +91,9 @@ describe('day drag swap (#50)', () => {
     expect(dayAt(42, 30, boxes)).toBe('2026-12-10');
     expect(dayAt(200, 30, boxes)).toBeNull();
     expect(dayAt(10, 300, boxes)).toBeNull();
+  });
+  it('keeps the undo bar for 6 s, or 14 s with a screen reader on', () => {
+    expect(dayUndoWindowMs(false)).toBe(6000);
+    expect(dayUndoWindowMs(true)).toBe(14000);
   });
 });
