@@ -619,7 +619,7 @@ function DayCard({
         </View>
       ) : null}
       <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
-        <Text style={[text('screenTitle'), styles.flex, p && styles.onPhotoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+        <Text style={[text('screenTitle'), p ? styles.onPhotoTitle : styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {name}
         </Text>
         {showSwap && onSwap ? <SwapButton name={name} onPress={onSwap} onPhoto={p} testID={`swap-${workout.doc.id}`} /> : null}
@@ -832,15 +832,15 @@ const styles = StyleSheet.create({
   // stronger half of the shade, each with a soft shadow; chips get the see-through dark fill.
   photoCard: { overflow: 'hidden', backgroundColor: onPhoto.shade },
   photoEdge: { borderWidth: 1, borderColor: onPhoto.cardEdge },
-  onPhotoTitle: { color: onPhoto.text, ...photoTextShadow },
-  onPhotoMuted: { color: onPhoto.text2, ...photoTextShadow },
+  onPhotoTitle: { maxWidth: '64%', color: onPhoto.text, ...photoTextShadow },
+  onPhotoMuted: { maxWidth: '60%', color: onPhoto.text2, ...photoTextShadow },
   // The heading beside the Week · Day chip: no width cap (onPhotoMuted's 60% left the chip inset from the card's right edge, #74).
   onPhotoHeading: { color: onPhoto.text2, ...photoTextShadow },
   // Large text: the row wraps, so the heading keeps its words whole and the chip drops to its own line, still at the right edge.
   headRow: { flexWrap: 'wrap' },
   headText: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
   pushRight: { marginLeft: 'auto', flexShrink: 0 },
-  onPhotoDone: { color: onPhoto.done, ...photoTextShadow },
+  onPhotoDone: { maxWidth: '60%', color: onPhoto.done, ...photoTextShadow },
   onPhotoInk: { color: onPhoto.text, ...photoTextShadow },
   photoChip: { backgroundColor: onPhoto.chipFill, borderWidth: 1, borderColor: onPhoto.chipEdge },
   photoPill: { backgroundColor: onPhoto.pillFill, borderWidth: 1, borderColor: onPhoto.pillEdge },
