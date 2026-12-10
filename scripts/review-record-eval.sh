@@ -39,7 +39,7 @@ head=$1 pr_base=$2 records=$3 members=${4:-}
 MAX_BATCH=8
 base=${MAIN_REF:-refs/remotes/origin/main}
 MAX_CARRY=${MAX_CARRY:-5}
-RISKY_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security|scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|auth|billing|(^|/)middleware\.ts$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$'
+RISKY_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security|scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|auth|billing|(^|/)middleware\.ts$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$|^"'
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
 # No attributes from any tree (a PR cannot steer the re-merge with .gitattributes) and no rename guessing beyond
