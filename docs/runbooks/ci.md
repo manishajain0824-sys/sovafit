@@ -10,7 +10,7 @@ before it is merged**, and every merge to `main` runs it again before Deploy sta
 | Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
 | Docs-only change (`docs/**`, `*.md`, `.claude/**`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
-| Isolated dev-tooling PR (`scripts/review-bot/**`, `scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.sh` and its `.unit.test.ts`, plus docs) | check only (on a PR `check` runs turbo `--affected` plus `test:review-bot`, `test:batch`, `test:sessions`) | no: same skip as docs; `e2e / e2e` still reports success |
+| Isolated dev-tooling PR (`scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.sh` and its `.unit.test.ts`, plus docs) | check only (on a PR `check` runs turbo `--affected` plus `test:review-bot`, `test:batch`, `test:sessions`) | no: same skip as docs; `e2e / e2e` still reports success |
 | Mobile-only PR (`apps/mobile/**`) | check + fingerprint | no (on `main` a mobile merge still runs db and e2e) |
 | Web UI or pages only (`apps/web/src/components/**`, non-sensitive `apps/web/src/app/**`, `public/**`, `e2e/**`) | check + web shards + visual (db: no, admin e2e: no) | web shards and visual only; the admin e2e skips (apps never import each other) |
 | Admin UI or pages only (same for `apps/admin`) | check + admin e2e + visual (db: no) | admin e2e and visual only; the web shards skip |
