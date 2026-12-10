@@ -15,8 +15,9 @@ cat > "$FAKE/bin/gh" <<'G'
 # fake gh: $FAKE/pr-N.json (+ .checks). `pr view N` honours $FAKE/head-N (head moved after first read). `pr merge` is logged.
 echo "$*" >> "$FAKE/calls"
 case "$1 $2" in
+  "api repos/x/y/pulls/"*) n=$(sed -E 's|.*/pulls/([0-9]+)/files.*|\1|' <<<"$2"); jq '[.files[]|{filename:.path}+(if .previous then {previous_filename:.previous,status:"renamed"} else {} end)]' "$FAKE/pr-$n.json";;
   "pr list") for f in "$FAKE"/pr-*.json; do [ -f "$f" ] && jq -r .number "$f"; done;;
-  "pr view") n=$3; jq 'del(.checks)' "$FAKE/pr-$n.json" | if [ -f "$FAKE/head-$n" ] && [ -f "$FAKE/seen-$n" ]; then jq --arg h "$(cat "$FAKE/head-$n")" '.headRefOid=$h'; else cat; fi; : > "$FAKE/seen-$n";;
+  "pr view") n=$3; echo x >> "$FAKE/seen-$n"; jq 'del(.checks)' "$FAKE/pr-$n.json" | if [ -f "$FAKE/head-$n" ] && [ "$(wc -l < "$FAKE/seen-$n")" -gt 2 ]; then jq --arg h "$(cat "$FAKE/head-$n")" '.headRefOid=$h'; else cat; fi;;
   "pr checks") jq '.checks' "$FAKE/pr-$3.json";;
   "pr merge") echo "$*" >> "$FAKE/merged"; [ -f "$FAKE/merge-fails" ] && exit 1; exit 0;;
   *) echo "fake gh: refused: $*" >&2; exit 9;;
@@ -73,7 +74,7 @@ refuse "missing check" '.checks|=map(select(.name!="e2e / e2e"))' "required chec
 refuse "review-record check red" '(.checks[]|select(.name=="review-record")|.bucket)="fail"' "required check not green: review-record"
 refuse "no record" '.comments=[]' "no approve Review-Record"
 refuse "record for old head" '.comments[0].body|=sub("sha=0+1";"sha=\("a"*40)")' "no approve Review-Record"
-refuse "fix-first latest" '.comments+=[{body:("Review-Record: sha=\("0"*39)1 reviewer=opus scope=full verdict=fix-first")}]' "unresolved fix-first"
+refuse "fix-first latest" '.comments+=[{body:("Review-Record: sha=\("0"*39)1 reviewer=opus scope=full verdict=fix-first")}]' "unresolved human fix-first"
 refuse "hold label" '.labels=[{name:"hold"}]' "hold label"
 refuse "owner-hold label" '.labels=[{name:"owner-hold"}]' "hold label"
 refuse "migration" '.files=[{path:"supabase/migrations/20261210000000_x.sql"}]' "risky path"
@@ -86,7 +87,18 @@ refuse "env file" '.files=[{path:"apps/web/.env.production"}]' "risky path"
 refuse "coordinator itself" '.files=[{path:"scripts/merge/coordinator.sh"}]' "risky path"
 refuse "quoted path (|^\" rule)" '.files=[{path:"\"weird\".ts"}]' "risky path"
 refuse "control-char path" '.files=[{path:"a\tb.ts"}]' "risky path"
-refuse "100 files unverifiable" '.files=[range(0;100)|{path:"apps/web/x\(.).ts"}]' "100+ files"
+refuse "3000 files unverifiable" '.files=[range(0;3000)|{path:"apps/web/x\(.).ts"}]' "3000+ files"
+refuse "rename out of migrations" '.files=[{path:"docs/x.sql",previous:"supabase/migrations/x.sql"}]' "risky path supabase/migrations/x.sql"
+refuse "rename into migrations" '.files=[{path:"supabase/migrations/x.sql",previous:"docs/x.sql"}]' "risky path"
+HF="Review-Record: sha=$(H 1) reviewer=me scope=full verdict=fix-first"
+AP="Review-Record: sha=$(H 1) reviewer=opus scope=full verdict=approve"
+refuse "approve, human fix-first, bot approve" ".comments=[{author:{login:\"sovafit-reviewer\"},body:\"$AP\"},{author:{login:\"owner\"},body:\"$HF\"},{author:{login:\"sovafit-reviewer\"},body:\"$AP\"}]" "unresolved human fix-first"
+refuse "bot fix-first after approve" ".comments+=[{author:{login:\"sovafit-reviewer\"},body:\"$HF\"}]" "fix-first record after the last approve"
+OTH="Review-Record: sha=$(H 9) reviewer=me scope=full verdict=fix-first"
+refuse "human fix-first on other sha, then approve head" ".comments=[{author:{login:\"owner\"},body:\"$OTH\"},{author:{login:\"sovafit-reviewer\"},body:\"$AP\"}]" "unresolved human fix-first"
+# a human approve after the human fix-first on that sha clears it (a bot approve alone cannot)
+reset; mkpr 1 ".comments=[{author:{login:\"owner\"},body:\"$HF\"},{author:{login:\"owner\"},body:\"$AP\"},{author:{login:\"sovafit-reviewer\"},body:\"$AP\"}]"; run
+has "human fix-first cleared by later human approve" "#1 would-merge"
 # records only from the allowed authors when MERGE_RECORD_AUTHORS is set
 reset; mkpr 1 '.comments[0].author.login="manishajain0824-sys"'; MERGE_RECORD_AUTHORS=sovafit-reviewer run --execute
 has "record from non-bot author refused" "#1 refuse: no approve Review-Record"; nomerge "author: no merge"
@@ -120,8 +132,10 @@ reset; mkpr 1; mkpr 2; mkpr 3; run --execute --max 2
 run --max 9; [ "$RC" = 2 ] && ok "--max 9 rejected" || bad "--max 9 accepted"
 
 echo "head moves between gate and merge"
-reset; mkpr 1; H2=$(printf 'b%.0s' $(seq 40)); echo "$H2" > "$FAKE/head-1"; run --execute
-has "moved head refused" "#1 refuse:"; nomerge "moved head: no merge"
+# 3rd read of the PR (final re-read) shows a new head that ALSO has a valid approve + checks: only the sha differs
+H2=$(printf 'b%.0s' $(seq 40))
+reset; mkpr 1 ".comments+=[{author:{login:\"sovafit-reviewer\"},body:\"Review-Record: sha=$H2 reviewer=opus scope=full verdict=approve\"}]"; echo "$H2" > "$FAKE/head-1"; run --execute
+has "moved head refused" "#1 refuse: changed before merge: head moved"; nomerge "moved head: no merge"
 
 echo "merge-failure is logged, not retried"
 reset; mkpr 1; touch "$FAKE/merge-fails"; run --execute

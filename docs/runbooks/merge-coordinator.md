@@ -11,8 +11,10 @@ date (`CLEAN`), the four required checks (`check`, `db`, `e2e / e2e`, `review-re
 and no risky path (`RISKY_RE` of `review-record-eval.sh` plus the `|^"` quoting rule, plus env/key files, deploy
 workflows, `scripts/merge/`, `scripts/review-bot/`). Risky PRs are always left for the owner. The merge is
 `gh pr merge N --squash --match-head-commit <sha>`; never `--admin`, never `--auto`. One merge at a time under the
-`main-merge` lock (exit 3 if held), at most `--max N` (default 1, up to 3) per run. Set `MERGE_RECORD_AUTHORS=login,...`
-to accept records only from the reviewer bot.
+`main-merge` lock (exit 3 if held), at most `--max N` (default 1, up to 3) per run. Only approves from the reviewer bot
+(`MERGE_RECORD_AUTHORS`, default `sovafit-reviewer`) count. A human fix-first on any sha blocks until a later human approve
+on that same sha; any fix-first after the last approve blocks. File lists come from the read-only pulls/N/files API, so a
+rename counts as risky if its old or new path is risky.
 
 ## State (default `~/sovafit-ops/merge-coordinator/`, override `MERGE_COORD_DIR`)
 - `ENABLED`: the owner's switch. Absent = the script prints "disabled" and does nothing (no gh call, no log).

@@ -9,7 +9,8 @@
 # with no later fix-first on any sha, no hold label, no risky path (RISKY_RE of review-record-eval.sh + `|^"`, plus
 # env/key/deploy files). One merge at a time under the `main-merge` lock; PAUSE file stops it at start and before each merge.
 # State dir: $MERGE_COORD_DIR (default $SOVAFIT_OPS_DIR or ~/sovafit-ops, + /merge-coordinator): ENABLED (owner-made), PAUSE, audit.log.
-# Optional MERGE_RECORD_AUTHORS="login1,login2": record comments must come from those logins (the reviewer bot).
+# MERGE_RECORD_AUTHORS="login1,login2" (default sovafit-reviewer): the reviewer bot logins. Only their approves count; any other
+# author is human: a human fix-first on any sha blocks unless a later human approve on that sha (a bot approve never clears it).
 # Exit 0 ok (incl. disabled/paused), 2 usage, 3 lock held. Needs gh + jq.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); S=$(cd "$HERE/.." && pwd)
@@ -45,16 +46,25 @@ trap 'bash "$S/sessions/lock.sh" release main-merge >/dev/null 2>&1 || true' EXI
 
 # gate <pr>: prints "<head-sha> OK" or "<head-sha> <reason>". Re-reads everything from GitHub on each call.
 gate() {
-  local pr=$1 v c sha why paths
-  v=$(gh pr view "$pr" -R "$R" --json number,state,isDraft,baseRefName,headRefOid,labels,files,comments,mergeStateStatus) || { echo "- gh pr view failed"; return; }
+  local pr=$1 v c f sha why paths
+  v=$(gh pr view "$pr" -R "$R" --json number,state,isDraft,baseRefName,headRefOid,labels,comments,mergeStateStatus) || { echo "- gh pr view failed"; return; }
   c=$(gh pr checks "$pr" -R "$R" --json name,bucket 2>/dev/null || true); [ -n "$c" ] || c='[]'
   sha=$(jq -r .headRefOid <<<"$v")
-  why=$(jq -r --argjson c "$c" --arg authors "${MERGE_RECORD_AUTHORS:-}" '
+  # Files incl. renames: read-only GET, paginated; previous_filename and filename both count (old OR new path risky = risky).
+  f=$(gh api "repos/$R/pulls/$pr/files?per_page=100" --paginate 2>/dev/null | jq -s 'add // []' 2>/dev/null) || f=""
+  [ -n "$f" ] || { echo "$sha cannot read PR files"; return; }
+  v=$(jq --argjson f "$f" '.files=[$f[]|{path:.filename},(select(.previous_filename)|{path:.previous_filename})]' <<<"$v")
+  why=$(jq -r --argjson c "$c" --arg authors "${MERGE_RECORD_AUTHORS:-sovafit-reviewer}" '
     def rec($b): (.body|split("\n")[0]) as $l | select($l|startswith("Review-Record: sha=")) | {sha:($l|capture("sha=(?<s>[0-9a-f]+)").s), verdict:($l|capture(" verdict=(?<v>[a-z-]+)$").v? // ""), author:($b.author.login? // "")};
     .headRefOid as $h
     | [ .comments[]? | . as $cm | rec($cm) ] as $recs
-    | ($authors|split(",")|map(select(.!=""))) as $au
-    | ($recs|map(select(($au|length)==0 or (.author as $a|$au|any(.==$a))))) as $recs
+    | ($authors|split(",")|map(select(.!=""))) as $bots
+    | ($recs|to_entries|map(.value+{i:.key})) as $r
+    | def isbot: .author as $a | $bots|any(.==$a);
+    # approve counts only from the reviewer bot(s) or, failing that list, nobody else: humans cannot approve unattended
+    ([$r[]|select(.sha==$h and .verdict=="approve" and isbot)|.i]|max) as $la
+    # a human fix-first on ANY sha blocks unless a later human approve on that same sha; a bot approve never clears it
+    | ([$r[]|select(.verdict=="fix-first" and (isbot|not))] | any(. as $ff | ($r|any(.sha==$ff.sha and .verdict=="approve" and (isbot|not) and .i>$ff.i))|not)) as $humanff
     | [ (if .state!="OPEN" then "not open" else empty end),
         (if .isDraft then "draft" else empty end),
         (if .baseRefName!="main" then "base is \(.baseRefName), not main" else empty end),
@@ -63,9 +73,10 @@ gate() {
           | ([$c[]|select(.name==$n)|.bucket]) as $b
           | if ($b|length)==0 then "required check missing: \($n)" elif ($b|all(.=="pass")) then empty else "required check not green: \($n)" end),
         (if ([.labels[]?|if type=="object" then .name else . end]|any(.=="hold" or .=="owner-hold" or .=="owner-decision")) then "hold label" else empty end),
-        (if ($recs|map(select(.sha==$h and .verdict=="approve"))|length)==0 then "no approve Review-Record for current head" else empty end),
-        (if ($recs|length>0 and ($recs|last|.verdict)=="fix-first") then "unresolved fix-first record" else empty end),
-        (if (.files|length)>=100 then "100+ files: cannot verify paths" else empty end),
+        (if $la==null then "no approve Review-Record for current head" else empty end),
+        (if $humanff then "unresolved human fix-first record" else empty end),
+        (if $la!=null and ($r|any(.verdict=="fix-first" and .i>$la)) then "fix-first record after the last approve" else empty end),
+        (if (.files|length)>=3000 then "3000+ files: cannot verify paths" else empty end),
         (if any(.files[]?.path; test("[[:cntrl:]\"\\\\]")) then "risky path: quoted/control-char name" else empty end) ]
     | join("; ")' <<<"$v") || { echo "$sha cannot evaluate"; return; }
   paths=$(jq -r '.files[]?.path' <<<"$v")
