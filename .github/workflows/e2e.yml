@@ -150,6 +150,7 @@ jobs:
         run: |
           set -f
           specs=""; [ "$WEB_SPECS" = all ] || specs="$WEB_SPECS"
+          for s in $specs; do case "$s" in e2e/*.spec.ts) ;; *) echo "::error::unexpected spec $s"; exit 1 ;; esac; case "$s" in *[!A-Za-z0-9._/-]*) echo "::error::unexpected spec $s"; exit 1 ;; esac; done
           # shellcheck disable=SC2086  # intentional splitting: spec paths validated by select-web-specs.sh, no globbing
           pnpm test:e2e --pass-with-no-tests $specs
         env:

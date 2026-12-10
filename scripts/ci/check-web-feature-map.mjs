@@ -2,7 +2,7 @@
 // Proves the feature map (scripts/ci/web-feature-map.tsv) is still true. Run from the repo root: node scripts/ci/check-web-feature-map.mjs
 //  1. every spec in the map exists; every source glob matches a file
 //  2. leaf rule: no file under apps/web/src outside a feature's sources imports (import/export-from/dynamic import/require/css url) a file inside them
-//  3. route rule: every web e2e spec that visits a feature route (a quoted "/route" string) is in the feature's spec list
+//  3. route rule: every web e2e spec that visits a feature route (the route as a path, or its name as a word, e.g. a nav link; over-inclusive on purpose) is in the feature's spec list
 //  4. page dirs under marketing/ and (legal)/ (and the (coach)/ route dir) are all either in the map's route list or deliberately unmapped
 // Exit 1 with the reasons on any failure.
 import fs from 'node:fs';
@@ -64,7 +64,7 @@ for (const f of features) {
   for (const spec of specFiles) {
     const text = fs.readFileSync(path.join(e2e, spec), 'utf8');
     for (const r of f.routes) {
-      if (new RegExp('[\'"`]/' + r + '([/\'"`?#-]|$)').test(text) && !f.specs.includes(spec)) problems.push(`${f.name}: ${spec} visits /${r} but is not in its spec list`);
+      if (new RegExp('/' + r + '(?![A-Za-z0-9_])|\\b' + r + '\\b', 'i').test(text) && !f.specs.includes(spec)) problems.push(`${f.name}: ${spec} visits /${r} but is not in its spec list`);
     }
   }
   // 4. every page dir next to a mapped one is accounted for

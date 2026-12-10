@@ -29,7 +29,7 @@ while IFS= read -r f || [ -n "$f" ]; do
   case "$f" in
     docs/* | *.md | .claude/* | .worktreeinclude) continue ;;
     scripts/review-bot/* | scripts/batch/* | scripts/sessions/* | scripts/review-record-eval.sh | scripts/review-record-eval.unit.test.ts) continue ;;
-    apps/mobile/* | apps/admin/src/components/* | apps/admin/src/app/* | apps/admin/e2e/*) continue ;;
+    apps/mobile/* | apps/admin/src/components/* | apps/admin/e2e/*) continue ;;
     apps/web/e2e/visual/*) continue ;;
     apps/web/e2e/*/*) every ;;
     apps/web/e2e/*.spec.ts)
