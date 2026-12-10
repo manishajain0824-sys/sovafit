@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { kgToInput, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -20,6 +20,11 @@ import { useTheme } from '@/theme/use-theme';
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const SET_COLUMN = 32;
 const BEST_COLUMN = 64;
+
+/** The backdrop never shrinks below the status bar / Dynamic Island, so a tall sheet stops under it, not behind it. */
+export function backdropClearance(topInset: number): number {
+  return Math.max(0, topInset);
+}
 
 /** One session's chart: weight bars (left scale), reps line (right scale), the top set's bar in the accent. */
 function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bodyweight: boolean; units: UnitsLike; width: number }) {
@@ -185,6 +190,7 @@ export function HistorySheet({
 }) {
   const { logText: text, space, radius, bigLabel } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const width = Math.min(windowWidth, contentMaxWidth) - 2 * space[4];
   const at = Math.min(index, Math.max(0, pages.length - 1));
@@ -192,7 +198,7 @@ export function HistorySheet({
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => setIndex(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / width)));
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setIndex(0)}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={[styles.backdrop, { minHeight: backdropClearance(insets.top) }]} onPress={onClose} accessibilityLabel="Close" />
       <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
         <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
           <View style={styles.handle} />
