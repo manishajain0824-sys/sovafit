@@ -71,3 +71,9 @@ CodeQL (`codeql.yml`) scans the TypeScript/JavaScript and the workflows on PRs, 
 
 Dependabot (`.github/dependabot.yml`) opens one grouped PR a week for npm minor/patch updates (majors one each) and
 one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when reviewing.
+
+## Shard weights (web e2e)
+
+Playwright cuts the ordered test list into 8 contiguous slices whose sizes follow `PWTEST_SHARD_WEIGHTS` in `e2e.yml` (only for the full suite on 8 shards). Dec 10 measurement (2 full runs, 972 tests): a shard job is about 420 s fixed (Supabase start ~100 s, install, build, web server and sign-in ~230 s) plus ~0.1 s per worker-second of test time; shard 1 also runs the quarantined tests (+114 s). The old weights left shard 8 at ~2000 worker-seconds against ~1400 on average (job ~700 s vs ~560 s). New weights equalise the modelled job time (~576 s each). Re-fit after a large change in the suite: take the per-test durations from the `End-to-end tests` logs of a full run and cut the ordered list so each slice has equal modelled time.
+
+Evaluated and not done: **12 shards** (model: ~525 s vs ~575 s, only -50 s because the fixed ~420 s dominates, for +4 jobs per run and more queueing on the 20-concurrent-job free limit) and **Supabase image caching** (the image pull is ~53 s of the 100 s start; restoring and loading a ~1.3 GB cache costs about the same).
