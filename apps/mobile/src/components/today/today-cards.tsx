@@ -110,6 +110,7 @@ export function WorkoutCard({
   upNext = null,
   onSwap,
   chosen = null,
+  swappedFrom = null,
   onPreview,
   photo: photoIn = null,
 }: {
@@ -135,6 +136,11 @@ export function WorkoutCard({
    * name and counts (none until read), with no program chip and no "Swapped" line (head coach).
    */
   chosen?: SwapCardView | null;
+  /**
+   * With `chosen`: "Swapped from <planned workout> · Undo" under the name (workout swap mockup, 8 Dec 2026). Undo goes
+   * back to the planned workout until the swapped-in one is started.
+   */
+  swappedFrom?: { name: string; onUndo: () => void } | null;
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
@@ -148,7 +154,8 @@ export function WorkoutCard({
       ? []
       : workoutFacts(chosen.exercises, chosen.sets)
     : workoutFacts(totals?.exercises ?? workout.exerciseCount, totals?.sets ?? null);
-  const chip = chosen ? null : programChip(workout.programDay ?? null);
+  // The program day stays after a swap: today is still that day of the plan.
+  const chip = programChip(workout.programDay ?? null);
 
   // Done: the card shrinks (TD4) and the next planned workout sits inside it.
   if (status?.kind === 'done') {
@@ -196,7 +203,7 @@ export function WorkoutCard({
             </Pressable>
           ) : null}
         </View>
-        <View pointerEvents="none" style={[styles.photoText, { gap: space[2] }]}>
+        <View pointerEvents={swappedFrom && !going ? "box-none" : "none"} style={[styles.photoText, { gap: space[2] }]}>
           <Text
             style={[text('screenTitle'), styles.photoTitle, restyled && styles.photoTitleRefresh, photo && photoTextShadow]}
             maxFontSizeMultiplier={TITLE_MAX_SCALE}
@@ -204,6 +211,24 @@ export function WorkoutCard({
           >
             {name}
           </Text>
+          {swappedFrom && !going ? (
+            <View pointerEvents="box-none" style={[styles.row, styles.swappedTag, { borderRadius: radius.pill, gap: 6 }]} testID={`today-swapped-from-${workout.id}`}>
+              <Text style={[text('caption'), styles.onPhoto, styles.bold]} numberOfLines={1}>
+                {`Swapped from ${swappedFrom.name}`}
+              </Text>
+              <Text style={[text('caption'), styles.onPhoto2]}>·</Text>
+              <Pressable
+                testID={`today-swap-undo-${workout.id}`}
+                onPress={swappedFrom.onUndo}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={`Undo swap, back to ${swappedFrom.name}`}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <Text style={[text('caption'), styles.bold, styles.swappedUndo]}>Undo</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {going && progress ? (
             <>
               <Text style={[text('body'), styles.onPhoto, styles.bold, photo && [styles.photoMeta, photoTextShadow]]} testID={`today-progress-${workout.id}`}>
@@ -751,6 +776,9 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
 }
 
 const styles = StyleSheet.create({
+  // "Swapped from X · Undo" on a swapped card: a small frosted pill, the Undo in copper.
+  swappedTag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, backgroundColor: photoCard.tagFill },
+  swappedUndo: { color: onPhoto.copper },
   row: { flexDirection: 'row', alignItems: 'center' },
   column: { flexDirection: 'column' },
   top: { alignItems: 'flex-start' },

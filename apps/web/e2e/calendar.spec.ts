@@ -409,7 +409,10 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText('Removed 2 workouts.')).toBeVisible();
-  await expect(panel.getByText(program)).toHaveCount(0);
+  // The program is gone from the programs list. Not a text search of the whole page: the past workout that stays
+  // shows its program's name on its calendar item whenever that day is on screen (which depends on today's weekday).
+  await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: `See program: ${program}`, exact: true })).toHaveCount(0);
 
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 2)], me)).toBe(0);
   // The past workout stays, and the assignment records when it was stopped.

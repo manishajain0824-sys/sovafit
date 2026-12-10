@@ -178,6 +178,8 @@ export const photoCard = {
   primary: dynamicColor(colors.dark.primary, colors.dark.primary, REFRESH_LIGHT.primary, REFRESH_DARK.primary),
   onPrimary: dynamicColor(colors.dark.onPrimary, colors.dark.onPrimary, REFRESH_LIGHT.onPrimary, REFRESH_DARK.onPrimary),
   track: '#3A3532',
+  /** The "Swapped from X · Undo" tag on the photo: a dark wash so the text reads on any photo. */
+  tagFill: 'rgba(0,0,0,0.35)',
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
   meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),

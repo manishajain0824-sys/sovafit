@@ -1,0 +1,10 @@
+#!/bin/bash -p
+# TEST reviewer entry: like reviewer-run but with a mock claude binary from TEST_CLAUDE.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HOME=${TEST_HOME:?}; export HOME; mkdir -p -m 700 "$HOME/tmp"; export TMPDIR="$HOME/tmp"; RUNNER_TIMEOUT=${TEST_RUNNER_TIMEOUT:-60}; NEUTRAL_ROOT=${TEST_NEUTRAL_ROOT:?}; mkdir -p -m 700 "$NEUTRAL_ROOT"
+REVIEW_TOKEN_FILE=${TEST_TOKEN_FILE:-}   # prod reviewer-run sets this to the setup-token file; unset = old behaviour
+# shellcheck source=reviewer-lib.sh
+. "$HERE/reviewer-lib.sh"
+run_reviewer "${TEST_CLAUDE:?}" "$1"

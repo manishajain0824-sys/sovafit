@@ -24,7 +24,8 @@ import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { STALE_DEPLOY_MESSAGE, failureMessage } from '@/lib/action-errors';
-import { addProgramWorkout, copyProgramWeek, moveProgramWorkout, removeProgramWorkout, updateProgram } from '../actions';
+import { addProgramWorkout, copyProgramWeek, moveProgramWorkout, removeProgramWorkout, setProgramDayAlternates, updateProgram } from '../actions';
+import { dayAlternates, replaceDayAlternates, sameEveryWeek, type Alternate } from './alternates';
 import { AutoProgressionPanel } from './auto-progression-panel';
 import { CopyWeekDialog } from './copy-week-dialog';
 import {
@@ -114,6 +115,7 @@ const nextPosition = (slots: Slot[], week: number, day: number, ignoreId?: strin
 export function ProgramGrid({
   program,
   initialSlots,
+  initialAlternates = [],
   library,
   justCopied = false,
   liveSync,
@@ -133,6 +135,8 @@ export function ProgramGrid({
   /** The workspace's remembered measurements and Each side per exercise, for the workout editor. */
   exercisePrefs: Record<string, ExercisePrefs>;
   initialSlots: Slot[];
+  /** Workout swap: the program's alternate workouts per day, as loaded. */
+  initialAlternates?: Alternate[];
   library: LibraryWorkout[];
   /** The program's Live Sync switch and status, as loaded. */
   liveSync: LiveSyncState;
@@ -142,6 +146,7 @@ export function ProgramGrid({
   hints?: WorkoutHints;
 }) {
   const [slots, setSlots] = useState(initialSlots);
+  const [alternates, setAlternates] = useState(initialAlternates);
   const [weeks, setWeeks] = useState(program.weeks);
   const [picker, setPicker] = useState<DropData | null>(null);
   const [moving, setMoving] = useState<Slot | null>(null);
@@ -217,6 +222,23 @@ export function ProgramGrid({
       .then(markSaved)
       .catch((e: unknown) => {
         setSlots(undo);
+        setToast(failureMessage(e, SAVE_ERROR));
+      })
+      .finally(() => setInFlight((n) => n - 1));
+  }
+
+  /**
+   * Workout swap: a day's alternates become `workouts` (or that day's in every week): shown at once, saved in one call,
+   * and undone with a message if saving fails.
+   */
+  function saveAlternates(week: number, day: number, workouts: LibraryWorkout[], everyWeek: boolean) {
+    const before = alternates;
+    setAlternates((list) => replaceDayAlternates(list, { week, day, everyWeek, weeks, workouts }));
+    setInFlight((n) => n + 1);
+    setProgramDayAlternates({ programId: program.id, week, day, workoutIds: workouts.map((w) => w.id), everyWeek })
+      .then(markSaved)
+      .catch((e: unknown) => {
+        setAlternates(before);
         setToast(failureMessage(e, SAVE_ERROR));
       })
       .finally(() => setInFlight((n) => n - 1));
@@ -408,6 +430,7 @@ export function ProgramGrid({
     week: w,
     day: d,
     slots: inCell(w, d),
+    alternates: dayAlternates(alternates, w, d),
     onAdd: () => setPicker({ week: w, day: d }),
     onOpen: setViewing,
     onMove: setMoving,
@@ -633,6 +656,11 @@ export function ProgramGrid({
       {viewing ? (
         <SlotSummary
           slot={viewing}
+          alternates={dayAlternates(alternates, viewing.week, viewing.day)}
+          everyWeek={sameEveryWeek(alternates, viewing.week, viewing.day, weeks)}
+          weeks={weeks}
+          library={library}
+          onAlternates={(workouts, everyWeek) => saveAlternates(viewing.week, viewing.day, workouts, everyWeek)}
           units={units}
           onEdit={(workout) => {
             setSheet({ kind: 'edit', slot: viewing, workout });
@@ -740,6 +768,7 @@ function DayCell({
   week,
   day,
   slots,
+  alternates = [],
   onAdd,
   onOpen,
   onMove,
@@ -751,6 +780,8 @@ function DayCell({
   week: number;
   day: number;
   slots: Slot[];
+  /** Workout swap: the day's alternates, shown as dashed "OR" pills under its workouts (tap a workout to change them). */
+  alternates?: Alternate[];
   onAdd: () => void;
   onOpen: (slot: Slot) => void;
   onMove: (slot: Slot) => void;
@@ -786,6 +817,12 @@ function DayCell({
               focusSoon(addButtonDomId(week, day));
             }}
           />
+        ))}
+        {alternates.map((a) => (
+          <li key={`alt-${a.workoutId}`} className={styles.altPill} data-testid="program-alternate">
+            <span className={styles.altOr}>OR</span>
+            {a.workoutName}
+          </li>
         ))}
       </ul>
     ) : null;
