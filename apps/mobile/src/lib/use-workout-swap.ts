@@ -22,6 +22,7 @@ import {
   swapCardView,
   swapPickAction,
   swapSourceKey as sourceKey,
+  swapReadSettled,
   swapsByWorkout,
   undoTarget,
   undoWindowMs,
@@ -68,6 +69,8 @@ export type WorkoutSwapState = {
   clear: (workoutId: string) => Promise<void>;
   /** A swap or Undo is being saved: further taps are ignored until it is done. */
   busy: boolean;
+  /** Whether the server's swap logs for these workouts have been read (false while loading, or offline). */
+  swapLogsRead: boolean;
   undoVisible: boolean;
   /** The workout today's card now shows, for the Undo line; null when Undo isn't showing. */
   undoName: string | null;
@@ -93,6 +96,8 @@ export function useWorkoutSwap(
   const [allowSwap, setAllowSwap] = useState(false);
   const [alternates, setAlternates] = useState<Record<string, SwapAlternate[]>>({});
   const [server, setServer] = useState<ServerSwapLog[]>([]);
+  // The ids whose swap logs the last server read answered for (swapLogsRead).
+  const [readFor, setReadFor] = useState<string | null>(null);
   const [planned, setPlanned] = useState<Record<string, PlannedSwap>>({});
   const [sourceByKey, setSourceByKey] = useState<Record<string, SwapSource | null>>({});
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
@@ -162,10 +167,13 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
-      void fetchSwapLogs(ids).then(
+      const logsRead = fetchSwapLogs(ids);
+      void logsRead.then(
         (rows) => ticket === latest.current && setServer(rows),
         () => undefined,
       );
+      // Answered, failed or slow (offline): the preview's Start comes back (swapReadSettled).
+      void swapReadSettled(logsRead).then(() => ticket === latest.current && setReadFor(key));
       if (withoutStart) readPlanned(ids);
       else {
         // Switched off (or not known to be on yet): no stored swap shows, and any read still on its way is dropped.
@@ -321,5 +329,6 @@ export function useWorkoutSwap(
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
     busy,
+    swapLogsRead: readFor === key,
   };
 }

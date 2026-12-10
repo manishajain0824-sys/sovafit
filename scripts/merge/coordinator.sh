@@ -59,7 +59,9 @@ gate() {
   # Files incl. renames: read-only GET, paginated; previous_filename and filename both count (old OR new path risky = risky).
   f=$(gh api "repos/$R/pulls/$pr/files?per_page=100" --paginate 2>/dev/null | jq -s 'add // []' 2>/dev/null) || f=""
   [ -n "$f" ] || { echo "$sha GHERR: cannot read PR files (gh api failed)"; return; }
-  v=$(jq --argjson f "$f" '.files=[$f[]|{path:.filename},(select(.previous_filename)|{path:.previous_filename})]' <<<"$v")
+  # $f can be huge (3000+ files): pass it on stdin, never as an argument (execve limit: "Argument list too long").
+  v=$(printf '%s\n%s\n' "$v" "$f" | jq -s '.[0] as $v | .[1] as $f | $v | .files=[$f[]|{path:.filename},(select(.previous_filename)|{path:.previous_filename})]') || v=""
+  [ -n "$v" ] || { echo "$sha GHERR: cannot read PR files (jq failed)"; return; }
   why=$(jq -r --argjson c "$c" --arg authors "${MERGE_RECORD_AUTHORS:-sovafit-reviewer}" '
     def rec($b): (.body|split("\n")[0]) as $l | select($l|startswith("Review-Record: sha=")) | {sha:($l|capture("sha=(?<s>[0-9a-f]+)").s), verdict:($l|capture(" verdict=(?<v>[a-z-]+)$").v? // ""), author:($b.author.login? // "")};
     .headRefOid as $h

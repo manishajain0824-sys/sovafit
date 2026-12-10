@@ -8,7 +8,7 @@ const TAB_PATHS: Record<'home' | 'clients' | 'messages', string> = {
 };
 
 /** The pages behind Library (the sidebar item and the phone tab), detail pages included. */
-const LIBRARY_PATHS = ['/workouts', '/exercises', '/programs', '/calculators'];
+const LIBRARY_PATHS = ['/workouts', '/exercises', '/programs', '/calculators', '/planner'];
 
 /** The pages reached through More (its sheet), so More is the current tab on them. Assessments (with Corrective and
  * Forms inside it, AS1) is the sheet's first tile. */

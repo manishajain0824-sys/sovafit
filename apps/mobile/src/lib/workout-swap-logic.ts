@@ -16,7 +16,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import type { LogSource, WorkoutStatus } from './active-log-logic';
+import { within, type LogSource, type WorkoutStatus } from './active-log-logic';
 import { planTotals } from './workouts-plan';
 
 /**
@@ -410,4 +410,35 @@ export function swapPreviewAction(p: {
   if (p.ownStatus) return p.ownStatus.kind === 'done' ? { kind: 'summary', logId: p.ownStatus.logId } : { kind: 'continue', logId: p.ownStatus.logId };
   if (p.swapLog) return p.swapLog.status === 'completed' ? { kind: 'summary', logId: p.swapLog.logId } : { kind: 'continue', logId: p.swapLog.logId };
   return p.planned?.sourceKind === 'coach' && p.planned.sourceId === p.sourceId ? { kind: 'start' } : { kind: 'none' };
+}
+
+/**
+ * A planned workout's own preview (not opened from a swapped card): what its footer offers. Its own log wins; then the
+ * log done instead of it (Swap), so a workout whose day was already done as a swap is never started again as itself
+ * (#68: that log landed on the swapped day while the day it was done still offered Start); else Start when its day
+ * has come.
+ */
+export function plannedPreviewAction(p: {
+  status: WorkoutStatus | null;
+  swapLog: SwapLog | null;
+  canStart: boolean;
+  /** Whether its swap logs have been read: until then (or offline) Start waits ('checking'), so it can't be tapped. */
+  swapLogsRead: boolean;
+}): { kind: 'summary' | 'continue'; logId: string } | { kind: 'start' } | { kind: 'checking' } | { kind: 'later' } {
+  if (p.status?.kind === 'done') return { kind: 'summary', logId: p.status.logId };
+  if (p.status?.kind === 'in_progress') return { kind: 'continue', logId: p.status.logId };
+  if (p.swapLog) return { kind: p.swapLog.status === 'in_progress' ? 'continue' : 'summary', logId: p.swapLog.logId };
+  if (!p.canStart) return { kind: 'later' };
+  return p.swapLogsRead ? { kind: 'start' } : { kind: 'checking' };
+}
+
+/** How long the preview waits for its swap logs before Start comes back anyway (offline at the gym). */
+export const SWAP_READ_WAIT_MS = 4500;
+
+/**
+ * Resolves when the swap-log read has settled for the preview's Start: answered, failed (offline), or still going after
+ * `ms`. Never rejects. A late answer still updates the swaps; only the wait ends.
+ */
+export function swapReadSettled(read: Promise<unknown>, ms: number = SWAP_READ_WAIT_MS): Promise<void> {
+  return within(read, ms).then(() => undefined);
 }

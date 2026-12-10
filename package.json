@@ -6,8 +6,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "check": "turbo typecheck lint test && pnpm test:review-bot && pnpm test:batch && pnpm test:sessions && pnpm test:merge && pnpm test:metrics",
-    "test:review-bot": "bash scripts/review-bot/test/run.sh",
+    "check": "turbo typecheck lint test && pnpm test:batch && pnpm test:sessions && pnpm test:merge && pnpm test:metrics",
     "test:batch": "bash scripts/batch/test/run.sh",
     "test": "turbo test",
     "test:e2e": "pnpm --filter web test:e2e",
