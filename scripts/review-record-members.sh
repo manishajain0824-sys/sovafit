@@ -14,7 +14,7 @@ count=$(grep -c '^[[:space:]]*Batch-Members:' <<<"$body" || true)
 [ "$count" -gt 0 ] || exit 0
 [ "$count" -eq 1 ] || { echo "more than one Batch-Members line" >&2; exit 1; }
 line=$(grep '^[[:space:]]*Batch-Members:' <<<"$body")
-re='^Batch-Members:( #[0-9]{1,7}@[0-9a-f]{40}){1,'"$MAX"'} ?$'
+re='^Batch-Members:( #[1-9][0-9]{0,6}@[0-9a-f]{40}){1,'"$MAX"'} ?$'
 [[ $line =~ $re ]] || { echo "Batch-Members line is malformed (want 1-$MAX of '#N@<40-hex>')" >&2; exit 1; }
 out=""
 seen=" "

@@ -64,6 +64,16 @@ jobs:
                 --jq '.[].number' | jq -cs 'unique')
             fi
           fi
+          # Integration PRs listing any of these PRs as a batch member are re-evaluated too (a member's new head or
+          # fix-first must turn their check red). The match is loose here (selection only) and strict in evaluate, so a
+          # false positive costs one extra run and never a wrong approval. This job has no checkout, hence inline.
+          # shellcheck disable=SC2016
+          deps_filter='select((.body // "") | gsub("\r"; "") | test("(^|\n)Batch-Members:[^\n]*#" + $n + "@[0-9a-f]{40}")) | .number'
+          deps=""
+          for n in $(jq -r '.[]' <<<"$prs"); do
+            deps="$deps $(gh api --paginate "repos/$REPO/pulls" -X GET -f state=open --jq '.[] | {number, body}' | jq -r --arg n "$n" "$deps_filter")"
+          done
+          prs=$(jq -cn --argjson a "$prs" --arg d "$deps" '$a + ($d | split(" ") | map(select(test("^[0-9]+$")) | tonumber)) | unique')
           # Nothing found: no status is set, which leaves the merge blocked (fails closed).
           echo "review-record: PRs $prs"
           echo "prs=$prs" >> "$GITHUB_OUTPUT"
@@ -98,6 +108,7 @@ jobs:
           fetch-depth: 0
           sparse-checkout: |
             scripts/review-record-eval.sh
+            scripts/review-record-member-info.sh
             scripts/review-record-members.sh
           sparse-checkout-cone-mode: false
       - name: Check the review records against the head commit
@@ -178,10 +189,11 @@ jobs:
             || { report failure "Batch-Members line refused: $(head -c 100 "$RUNNER_TEMP/members.err")"; exit 0; }
           while read -r n msha; do
             [ -n "$n" ] || continue
-            info=$(gh api "repos/$REPO/pulls/$n" --jq '"\(.base.ref) \(.head.sha)"') || unverified "member PR #$n"
-            read -r mbase mcur <<<"$info"
-            [[ $mcur =~ ^[0-9a-f]{40}$ ]] || unverified "member PR #$n head"
-            echo "$msha $mbase $mcur" >> "$members"
+            info=$(gh api "repos/$REPO/pulls/$n" --jq '"\(.state) \(.base.ref) \(.head.sha)"') || unverified "member PR #$n"
+            read -r mstate mbase mcur <<<"$info"
+            line=$(bash scripts/review-record-member-info.sh "$msha" "$mstate" "$mbase" "$mcur" 2> "$RUNNER_TEMP/member.err") \
+              || { report failure "Batch member #$n refused: $(head -c 100 "$RUNNER_TEMP/member.err")"; exit 0; }
+            echo "$line" >> "$members"
             collect "$n"
           done <<<"$parsed"
 
