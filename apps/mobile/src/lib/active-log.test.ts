@@ -341,8 +341,14 @@ describe('summaryLines', () => {
 
   it('leaves the volume out when nothing weighted was lifted', () => {
     const ex = done.blocks[0].exercises[0];
+    const timed = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'time' as const }] }] };
+    expect(summaryLines(timed, 'kg').volume).toBeNull();
+  });
+
+  it('counts the added weight of a bodyweight reps exercise', () => {
+    const ex = done.blocks[0].exercises[0];
     const bodyweight = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'reps' as const }] }] };
-    expect(summaryLines(bodyweight, 'kg').volume).toBeNull();
+    expect(summaryLines(bodyweight, 'kg').volume).toBe('480 kg lifted');
   });
 });
 

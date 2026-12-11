@@ -161,17 +161,29 @@ describe('counting only the exercise actually done', () => {
     return finishLog(log, T1);
   };
 
-  it('volume, set counts, PRs and strength see the substitute, not the planned exercise', () => {
+  it('set counts, PRs and strength see the substitute, not the planned exercise', () => {
     const log = doneLog();
     ok(log);
     expect(log.status).toBe('completed');
     expect(completedSetCount(log)).toBe(3);
-    expect(logVolumeKg(log)).toBe(3 * 10 * 30);
+    expect(logVolumeKg(log)).toBe(0); // the substitute is an assisted exercise: its weight is help, not lifted
     expect(openSetCount(log)).toBe(6); // the superset's 6 sets; options not chosen add nothing
     const bests = logBests(log).map((r) => r.exerciseId);
     expect(bests).toContain(ASSIST.id);
     expect(bests).not.toContain(LAT.id);
     expect(strengthExercises([log]).map((e) => e.exerciseId)).toContain(ASSIST.id);
+  });
+});
+
+describe('a weighted substitute counts for volume', () => {
+  it('Face Pull in place of the Row adds weight x reps', () => {
+    const first = start();
+    const row = first.blocks[1]!.exercises[0]!;
+    let log = chooseSubstitute(first, row.id, row.substituteOptions[1]!.substituteId, uuid, T1);
+    const face = log.blocks[1]!.exercises[0]!;
+    expect(face.exerciseName).toBe('Face Pull');
+    for (const st of face.sets) log = completeSetWith(log, st.id, { reps: 10, weightKg: 20, durationS: null, distanceM: null }, T1)!;
+    expect(logVolumeKg(log)).toBe(face.sets.length * 10 * 20);
   });
 });
 
