@@ -38,6 +38,7 @@ import {
   canAddToSuperset,
   canSplitFromSuperset,
   canSupersetWithNew,
+  supersetPartners,
   exerciseStop,
   SUPERSET_FULL,
   skipSupersetStop,
@@ -65,6 +66,7 @@ import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
 import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
+import { useSetTimer } from '@/lib/use-set-timer';
 import { STOPWATCH_IDLE, stopwatchReset, stopwatchToggle, type Stopwatch } from '@/lib/stopwatch';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -158,6 +160,7 @@ export function LoggerV2Pages({
   addExerciseReason,
   onSupersetWithNext = null,
   onSupersetWithNew = null,
+  onSupersetWith = null,
   onAddAfter = null,
   onAddInto = null,
   onSplitFromSuperset = null,
@@ -202,6 +205,8 @@ export function LoggerV2Pages({
   onSupersetWithNext?: ((blockId: string) => void) | null;
   /** "Superset with a new exercise" on a single exercise's ••• menu: the picker, then shared supersetWithNewExercise. */
   onSupersetWithNew?: ((blockId: string) => void) | null;
+  /** "Superset with…" (Luis #53): pick any exercise of the workout's section to pair this one with (shared supersetWith). */
+  onSupersetWith?: ((blockId: string, logExerciseId: string) => void) | null;
   /** A superset's ••• "Add exercise after this superset": the picker for its own page after the whole group. */
   onAddAfter?: ((blockId: string) => void) | null;
   /** A superset's ••• "Add exercise to Superset A": the picker, then it joins the superset. */
@@ -235,8 +240,10 @@ export function LoggerV2Pages({
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
   // The stopwatch between History and Notes: one for the screen, so it runs on while moving between steps.
   const [stopwatch, setStopwatch] = useState<Stopwatch>(STOPWATCH_IDLE);
+  const { timer: setTimer, startTimer: onTimerStart, stopTimer: onTimerStop } = useSetTimer();
   const onStopwatch = useCallback((action: 'toggle' | 'reset') => setStopwatch((w) => (action === 'reset' ? stopwatchReset() : stopwatchToggle(w, Date.now()))), []);
 
   const blockOrder = useMemo(() => sections.flatMap((s) => s.pages.map((p) => p.blockIndex)), [sections]);
@@ -597,6 +604,21 @@ export function LoggerV2Pages({
   const onSkip = !skip ? null : skip.to === 'step' ? () => go(skip.stop, 1) : finishFlow;
   const addReason = addExerciseReason(block.id);
   const supersetNextName = superset ? null : supersetWithNextName(log, block.id);
+  const partners = supersetPartners(log, block.id);
+  const pairItems: MenuItem[] = partners.map((p) => ({
+    title: p.name,
+    testID: `pair-${p.logExerciseId}`,
+    detail: p.inSuperset ? 'In a superset: moves it here' : undefined,
+    onPress: () => {
+      supersetMade.current = block.id;
+      if (!onSupersetWith) return;
+      if (!p.inSuperset) return onSupersetWith(block.id, p.logExerciseId);
+      Alert.alert(`Move ${p.name}?`, `${p.name} is already in a superset. Move it into this one?`, [
+        { text: 'Cancel', style: 'cancel', onPress: () => (supersetMade.current = null) },
+        { text: 'Move it', onPress: () => onSupersetWith(block.id, p.logExerciseId) },
+      ]);
+    },
+  }));
   const canSplit = superset && ex ? canSplitFromSuperset(log, block.id, ex.logExerciseId) : false;
   const menuItems: MenuItem[] = ex
     ? [
@@ -646,6 +668,11 @@ export function LoggerV2Pages({
                 },
               },
             ]
+          : []),
+        // Luis #53: any exercise of the section, not only the next one. Straight away when it is free; a short question
+        // when it sits in another superset (it moves here).
+        ...(onSupersetWith && partners.length > 0
+          ? [{ title: 'Superset with…', testID: 'menu-superset-with', onPress: () => setPairOpen(true) }]
           : []),
         ...(!superset && onSupersetWithNext && supersetNextName
           ? [
@@ -716,6 +743,9 @@ export function LoggerV2Pages({
     tickedHere,
     stopwatch,
     onStopwatch,
+    setTimer,
+    onTimerStart,
+    onTimerStop,
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
@@ -857,6 +887,7 @@ export function LoggerV2Pages({
             />
           </View>
           <ActionMenu title={menuOpen && ex ? ex.name : null} items={menuItems} onClose={() => setMenuOpen(false)} />
+          <ActionMenu title={pairOpen && ex ? 'Superset with…' : null} items={pairItems} onClose={() => setPairOpen(false)} />
         </View>
       </RowSwipeContext.Provider>
     </LogLayoutOverride>

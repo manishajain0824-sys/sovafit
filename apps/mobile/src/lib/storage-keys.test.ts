@@ -85,6 +85,7 @@ const KNOWN_NAMES = new Set([
   // Notification identifiers, not storage keys.
   'caltracker.rest-end',
   'caltracker.reminder',
+  'caltracker.set-timer',
   'caltracker.workout',
 ]);
 

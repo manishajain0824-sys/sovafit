@@ -13,16 +13,16 @@ import { useTheme } from '@/theme/use-theme';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.2);
 
-function Glyph({ d, color, fill = false }: { d: string; color: ColorValue; fill?: boolean }) {
+function Glyph({ d, color }: { d: string; color: ColorValue }) {
   return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill={fill ? color : 'none'} stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
       <Path d={d} />
     </Svg>
   );
 }
 
-const PLAY = 'M7 4.5v15l12-7.5z';
-const PAUSE = 'M8 5v14M16 5v14';
+/** Stopwatch (a dial with a hand and a top button): the clock that counts up. Copper while it runs. */
+const STOPWATCH = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M9.5 2h5';
 const RESET = 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5';
 
 export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; onToggle: () => void; onReset: () => void }) {
@@ -55,7 +55,7 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
         hitSlop={{ top: 4, bottom: 4, left: 4, right: 0 }}
         style={({ pressed }) => [styles.toggle, pressed && { opacity: pressedOpacity }]}
       >
-        <Glyph d={running ? PAUSE : PLAY} color={tint} fill={!running} />
+        <Glyph d={STOPWATCH} color={tint} />
         <Text testID="stopwatch-time" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.time, running && styles.timeRunning]}>
           {label}
         </Text>
