@@ -179,7 +179,7 @@
   cursor: pointer;
   transform-origin: center;
   transform: rotateY(calc(var(--d, 0) * -4deg)) scale(calc(0.94 + 0.06 * var(--p, 1)));
-  opacity: calc(0.62 + 0.38 * var(--p, 1));
+  opacity: calc(0.82 + 0.18 * var(--p, 1));
   will-change: transform;
 }
 .slotActive {
@@ -487,4 +487,36 @@
   position: fixed;
   inset: 0;
   background: #121211;
+}
+
+/* Phones (and any narrow window): the buttons get their own row above the brand, the headline shrinks to fit, and the
+   training options wrap instead of running off the screen. */
+@media (max-width: 600px) {
+  .brand {
+    padding-top: 52px;
+  }
+  .headline {
+    font-size: min(calc(var(--u) * 4.6), 9vw);
+  }
+  .subheading {
+    letter-spacing: 0.2em;
+    font-size: calc(var(--u) * 1.1);
+  }
+  .footer {
+    flex-wrap: wrap;
+    gap: calc(var(--u) * 0.8) calc(var(--u) * 2);
+    padding: calc(var(--u) * 1) calc(var(--u) * 1.6);
+  }
+  .footerTitle {
+    letter-spacing: 0.14em;
+  }
+  .option {
+    padding-left: calc(var(--u) * 1.6);
+  }
+  .optionCode {
+    font-size: calc(var(--u) * 2.2);
+  }
+  .optionLabel {
+    font-size: calc(var(--u) * 1.5);
+  }
 }
