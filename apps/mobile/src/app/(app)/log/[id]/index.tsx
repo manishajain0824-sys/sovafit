@@ -49,6 +49,7 @@ import {
   setEachSide,
   splitFromSuperset,
   supersetWithNewExercise,
+  supersetWith,
   supersetWithNext,
   removeLogSets,
   resolveSetValues,
@@ -1105,6 +1106,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     setDeleted(null);
     void op((l) => supersetWithNext(l, blockId, nowIso()));
   };
+  /** Logger v2 ••• "Superset with…" (Luis #53): pair this exercise with any exercise of the section; the page stays (same block id). */
+  const supersetWithNow = (blockId: string, logExerciseId: string) => {
+    Keyboard.dismiss();
+    setDeleted(null);
+    void op((l) => supersetWith(l, blockId, logExerciseId, nowIso()));
+  };
   /** Logger v2 ••• "Remove from superset": the exercise gets its own page right after; the screen follows it there. */
   const splitFromSupersetNow = (blockId: string, logExerciseId: string) => {
     Keyboard.dismiss();
@@ -1488,6 +1495,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             onAddExercise={can.addExercise ? (afterBlockId) => addExercise(afterBlockId) : null}
             addExerciseReason={(blockId) => (canAddLogExercise(log) || canAddToSuperset(log, blockId) ? null : ADD_EXERCISE_LIMIT)}
             onSupersetWithNext={can.addExercise ? supersetWithNextNow : null}
+            onSupersetWith={can.addExercise ? supersetWithNow : null}
             onSupersetWithNew={can.addExercise ? (blockId) => openPicker({ mode: 'pair', blockId }) : null}
             onAddAfter={can.addExercise ? (blockId) => openPicker({ mode: 'add', afterBlockId: blockId }) : null}
             onAddInto={can.addExercise ? (blockId) => openPicker({ mode: 'into', intoBlockId: blockId }) : null}

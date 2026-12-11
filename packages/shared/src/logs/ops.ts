@@ -605,6 +605,45 @@ export function supersetWithNext(log: WorkoutLogDoc, blockId: string, nowIso: st
   return touch(log, blocks, nowIso);
 }
 
+/** One exercise "Superset with…" can pair this block with. `inSuperset`: it sits in another superset (the client is asked first). */
+export type SupersetPartner = { logExerciseId: string; blockId: string; name: string; inSuperset: boolean };
+
+/**
+ * "Superset with…": every exercise of the same section that can join `blockId`, in workout order. The block must be a
+ * single exercise or a superset with room for one more; the partners are exercises of other single blocks or other
+ * supersets (never a pick-one group, never across sections). Empty when the block can't take one.
+ */
+export function supersetPartners(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): SupersetPartner[] {
+  const block = log.blocks.find((b) => b.id === blockId);
+  if (!block || block.kind === 'choice') return [];
+  if (block.kind === 'straight' ? block.exercises.length !== 1 : block.exercises.length >= MAX_SUPERSET_EXERCISES) return [];
+  return log.blocks
+    .filter((b) => b.id !== blockId && b.sectionId === block.sectionId && (b.kind === 'straight' || b.kind === 'superset'))
+    .flatMap((b) => b.exercises.map((e) => ({ logExerciseId: e.id, blockId: b.id, name: e.exerciseName, inSuperset: b.kind === 'superset' })));
+}
+
+/**
+ * "Superset with…": the picked exercise joins `blockId` as a superset (a single exercise becomes a 2-exercise
+ * superset; a superset takes it as its last exercise). The block keeps its id and place (the screen stays on it);
+ * the exercise keeps its id, sets, ticks, drops and note. Taken from a single block, that block goes; taken from
+ * another superset, that superset shrinks (left with one exercise it becomes a single exercise). Refused (same
+ * object back) when supersetPartners doesn't list it.
+ */
+export function supersetWith(log: WorkoutLogDoc, blockId: string, logExerciseId: string, nowIso: string): WorkoutLogDoc {
+  const partner = supersetPartners(log, blockId).find((p) => p.logExerciseId === logExerciseId);
+  if (!partner) return log;
+  const picked = log.blocks.find((b) => b.id === partner.blockId)!.exercises.find((e) => e.id === logExerciseId)!;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id === blockId) blocks.push({ ...b, kind: 'superset', pickedExerciseId: null, exercises: [...b.exercises, picked] });
+    else if (b.id === partner.blockId) {
+      const rest = b.exercises.filter((e) => e.id !== logExerciseId);
+      if (rest.length > 0) blocks.push({ ...b, kind: rest.length === 1 ? 'straight' : 'superset', exercises: rest });
+    } else blocks.push(b);
+  }
+  return touch(log, blocks, nowIso);
+}
+
 /** "Remove from superset" is possible: the exercise is in a superset and the workout has room for one more block. */
 export function canSplitFromSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string, logExerciseId: string): boolean {
   const block = log.blocks.find((b) => b.id === blockId);
