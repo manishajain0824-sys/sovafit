@@ -7,7 +7,7 @@ import type { UnitsLike } from '../units/units';
 import { formatSetsSummary, targetFieldsFor } from '../workouts/targets';
 import { blockRoundCount, cursorStep, liveExercises, needsPick } from './flow';
 import { formatResult, stepName } from './format';
-import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { logVolumeKg } from './summary';
 import { logSetCount, setRangeNumber } from '../workouts/set-count';
 
@@ -266,4 +266,17 @@ export function orderTrainingTabs<T extends { logId: string; firstName: string; 
   return [...tabs].sort(
     (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.firstName.localeCompare(b.firstName) || a.logId.localeCompare(b.logId),
   );
+}
+
+/**
+ * A block's heading on the live view and phone list. Every superset names its own rounds: "SUPERSET · ROUND 2 OF 3"
+ * (the round after its last tick), or "SUPERSET · 3 ROUNDS" once all are ticked. Not tied to where the client is now.
+ */
+export function blockHeading(block: LogBlockDoc): string | null {
+  if (block.kind === 'choice') return 'PICK ONE';
+  if (block.kind !== 'superset') return null;
+  const rounds = blockRoundCount(block);
+  if (rounds === 0) return 'SUPERSET';
+  const step = cursorStep(block);
+  return step ? `SUPERSET · ROUND ${step.round} OF ${rounds}` : `SUPERSET · ${rounds} ${rounds === 1 ? 'ROUND' : 'ROUNDS'}`;
 }
