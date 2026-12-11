@@ -6,7 +6,7 @@ import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoD
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
-import { clientToday, relativeDay } from '@/lib/client-today';
+import { canViewWorkout, clientToday, relativeDay } from '@/lib/client-today';
 import { useNowMinute } from './use-now';
 import { ActionToast, WorkoutActionsMenu, type ActionMessage } from '../workout-actions-menu';
 import styles from '../client-page.module.css';
@@ -142,8 +142,8 @@ function TodayCardBody({
           <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'}>
             {t.action.label}
           </ButtonLink>
-          {/* A finished workout opens its log instead (the Edit/View pages redirect there), so no preview then. */}
-          {t.status.kind !== 'done' && !swapNote?.done ? (
+          {/* A live or finished workout opens its log instead, so no preview then. */}
+          {canViewWorkout(t.status, swapNote?.done === true) ? (
             <ButtonLink href={`/clients/${data.clientId}/workouts/${t.workout.id}/view`} prefetch={false} variant="secondary">
               View workout
             </ButtonLink>

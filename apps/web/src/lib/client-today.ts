@@ -68,3 +68,8 @@ function nearHref(clientId: string, w: HomeWorkout): string {
 
 /** "yesterday", "today", "tomorrow", else "Sun 15 Nov". */
 export const relativeDay = formatNearDay;
+
+/** The Today card's "View workout" shows only for a workout still to do: not live, done or swapped-done (those open the log). */
+export function canViewWorkout(status: WorkoutStatus, swapDone: boolean): boolean {
+  return status.kind === 'not_started' && !swapDone;
+}

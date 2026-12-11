@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLog, HomeWorkout } from '@caltracker/shared';
-import { clientToday, relativeDay } from './client-today';
+import { canViewWorkout, clientToday, relativeDay } from './client-today';
 import type { LiveLog } from './home-live';
 
 const COACH = 'coach';
@@ -107,5 +107,14 @@ describe('clientToday: a swapped workout (Swap today\'s workout)', () => {
   it('another workout still to do today comes first', () => {
     const t = clientToday(input([swapped('w1', 'l7'), workout('w2', TODAY)]));
     expect(t).toMatchObject({ kind: 'planned', workout: { id: 'w2' }, moreToday: 1 });
+  });
+});
+
+describe('canViewWorkout', () => {
+  it('is only for a workout not started and not swapped-done', () => {
+    expect(canViewWorkout({ kind: 'not_started' }, false)).toBe(true);
+    expect(canViewWorkout({ kind: 'not_started' }, true)).toBe(false);
+    expect(canViewWorkout({ kind: 'training', logId: 'l' }, false)).toBe(false);
+    expect(canViewWorkout({ kind: 'done', logId: 'l', durationS: 1 }, false)).toBe(false);
   });
 });
