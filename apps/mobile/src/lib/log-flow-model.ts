@@ -68,6 +68,7 @@ import {
   type WorkoutLogDoc,
   exerciseSetProgress,
   weightUnitOf,
+  blockHeading,
   type UnitsLike,
   cardioSpeed,
   inclineInput,
@@ -369,7 +370,7 @@ export type StartItem = {
 
 export type StartGroup =
   | { kind: 'straight'; key: string; item: StartItem }
-  | { kind: 'superset'; key: string; items: StartItem[] }
+  | { kind: 'superset'; key: string; items: StartItem[]; /** "SUPERSET · ROUND 1 OF 3" (shared blockHeading). */ heading: string }
   | { kind: 'choice'; key: string; items: StartItem[] };
 
 /** A log set as the plan's set, so the preview's one-line summary words it exactly the same. */
@@ -454,7 +455,7 @@ export function startGroups(log: WorkoutLogDoc, section: FlowSection, units: Uni
   return section.blockIndexes.map((bi) => {
     const block = log.blocks[bi];
     const items = block.exercises.map((ex, i) => startItem(ex, units, bi, i));
-    if (block.kind === 'superset') return { kind: 'superset', key: block.id, items };
+    if (block.kind === 'superset') return { kind: 'superset', key: block.id, items, heading: blockHeading(block) ?? 'SUPERSET' };
     if (block.kind === 'choice') return { kind: 'choice', key: block.id, items };
     return { kind: 'straight', key: block.id, item: items[0] };
   });

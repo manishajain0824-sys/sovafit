@@ -140,6 +140,23 @@
 .sectionTitle { margin: 0; font-size: 24px; font-weight: var(--ct-weight-screen-title); overflow-wrap: anywhere; }
 .onNow { font-size: 14px; color: var(--ct-copper-text); vertical-align: middle; margin-left: var(--ct-space-1); }
 .blockLabel { margin: 0; font-size: 13px; font-weight: var(--ct-weight-screen-title); letter-spacing: 0.06em; color: var(--ct-text2); }
+.superset {
+  position: relative;
+  padding-left: var(--ct-space-4);
+}
+/* The bracket: a copper rail down the superset's exercises with a short tick at top and bottom. */
+.superset::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--ct-space-1);
+  bottom: var(--ct-space-1);
+  width: var(--ct-space-2-5);
+  border: 2px solid var(--ct-copper-text);
+  border-right: 0;
+  border-radius: var(--ct-radius-tile) 0 0 var(--ct-radius-tile);
+  opacity: 0.7;
+}
 .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--ct-space-3-5); }
 
 .exercise { display: flex; gap: var(--ct-space-4); align-items: center; border-radius: 18px; }
