@@ -23,6 +23,7 @@ import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type Previe
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
+import { PhotoCarousel } from './photo-carousel';
 import { CardView, LinkedText } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
@@ -281,25 +282,35 @@ export function PostItem({
       {post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
       {post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
-          {post.images.map((img, i) => (
-            // Each photo whole, at its own shape, one under the other: nothing is cropped.
-            <Pressable
-              key={img.id}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
-              testID={`post-photo-${i}`}
-              onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
-              style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
-            >
-              <SharpPhoto
-                full={photoUrls[img.path]}
-                thumb={photoUrls[img.thumbPath]}
-                size={photoDisplaySize(img, photoBox)}
-                radius={radius.input}
-                testID={`post-photo-${i}-image`}
-              />
-            </Pressable>
-          ))}
+          {post.images.length > 1 ? (
+            // Two or more: one swipeable gallery (frame = first photo's shape), every photo whole inside it.
+            <PhotoCarousel
+              images={post.images}
+              width={photoBox.maxWidth}
+              photoUrls={photoUrls}
+              onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}
+            />
+          ) : (
+            post.images.map((img, i) => (
+              // One photo whole, at its own shape: nothing is cropped.
+              <Pressable
+                key={img.id}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
+                testID={`post-photo-${i}`}
+                onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
+                style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
+              >
+                <SharpPhoto
+                  full={photoUrls[img.path]}
+                  thumb={photoUrls[img.thumbPath]}
+                  size={photoDisplaySize(img, photoBox)}
+                  radius={radius.input}
+                  testID={`post-photo-${i}-image`}
+                />
+              </Pressable>
+            ))
+          )}
         </View>
       ) : null}
 
