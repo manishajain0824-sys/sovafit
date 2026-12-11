@@ -175,6 +175,18 @@ describe('counting only the exercise actually done', () => {
   });
 });
 
+describe('a weighted substitute counts for volume', () => {
+  it('Face Pull in place of the Row adds weight x reps', () => {
+    const first = start();
+    const row = first.blocks[1]!.exercises[0]!;
+    let log = chooseSubstitute(first, row.id, row.substituteOptions[1]!.substituteId, uuid, T1);
+    const face = log.blocks[1]!.exercises[0]!;
+    expect(face.exerciseName).toBe('Face Pull');
+    for (const st of face.sets) log = completeSetWith(log, st.id, { reps: 10, weightKg: 20, durationS: null, distanceM: null }, T1)!;
+    expect(logVolumeKg(log)).toBe(face.sets.length * 10 * 20);
+  });
+});
+
 describe('schema rules for substitute options', () => {
   const messages = (l: unknown) => {
     const r = WorkoutLogDoc.safeParse(l);

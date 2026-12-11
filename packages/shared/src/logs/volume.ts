@@ -1,5 +1,6 @@
 import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
+import { showsWeightPerSide } from '../workouts/measurements';
 import { countsWeightTimesReps } from '../workouts/targets';
 import type { LogExerciseDoc, LogSetDoc } from './schema';
 
@@ -37,5 +38,5 @@ export function countsTowardVolume(ex: Lift): boolean {
  */
 export function setLiftedKg(ex: Lift, set: Pick<LogSetDoc, 'actualWeightKg' | 'actualReps'>): number {
   if (!countsTowardVolume(ex)) return 0;
-  return (set.actualWeightKg ?? 0) * (set.actualReps ?? 0) * (ex.weightPerSide === true ? 2 : 1);
+  return (set.actualWeightKg ?? 0) * (set.actualReps ?? 0) * (showsWeightPerSide({ trackingType: toTrackingType(ex.trackingType), weightPerSide: ex.weightPerSide }) ? 2 : 1);
 }

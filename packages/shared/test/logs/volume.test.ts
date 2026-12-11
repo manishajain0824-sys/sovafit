@@ -74,10 +74,10 @@ describe('total weight lifted', () => {
   it('a plain log (no per-side, no bodyweight reps): working sets still 3091.2 kg, plus its warm-up', () => {
     const log = logOf([
       { name: 'Bench press', type: 'weight_reps', sets: [set(10, 100), set(8, 100), set(6, 100)] },
-      { name: 'Row', type: 'weight_reps', sets: [set(12, 57.6), { ...set(10, 99), setType: 'warmup' }] },
+      { name: 'Row', type: 'weight_reps', sets: [set(12, 57.6), set(8, 9.072, { setType: 'warmup' }), set(10, 9.072, { setType: 'warmup' })] },
     ]);
-    // 3091.2 kg of working sets, plus the 99 kg x 10 warm-up that now counts.
-    expect(logVolumeKg(log)).toBe(4081.2);
+    // 3091.2 kg of working sets, plus the two warm-ups of log 07b2d624 (9.072 kg x 8 and x 10) that now count.
+    expect(logVolumeKg(log)).toBe(3254.5);
   });
 
   it('an assisted exercise adds nothing to the total; a weighted one still does', () => {
@@ -93,6 +93,10 @@ describe('total weight lifted', () => {
   it('the exercise sheet shows no Total for an assisted exercise', () => {
     const sets = [{ ...set(8, 20), actualDurationS: null, actualDistanceM: null }] as Parameters<typeof pastSummary>[1];
     expect(pastSummary({ trackingType: 'weight_reps', exerciseName: 'Assisted Pull-up' }, sets, 'kg').total).toBeNull();
+  });
+
+  it('a per-side flag on a move with no weight field does not double', () => {
+    expect(setLiftedKg({ trackingType: 'reps', exerciseName: 'Push-up', weightPerSide: true }, { actualWeightKg: 10, actualReps: 5 })).toBe(50);
   });
 
   it('setLiftedKg and countsTowardVolume: one predicate', () => {
