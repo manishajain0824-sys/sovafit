@@ -239,6 +239,16 @@ export function listRow(list: Locator, name: string): Locator {
   return list.getByRole('listitem').filter({ has: list.page().getByText(name, { exact: true }) });
 }
 
+/**
+ * A client page (Overview, Training) listens for changes and, the first time it joins, reads its data once more
+ * (LiveRefresh); that reload re-renders the page and closes a ⋯ menu or a pop-up opened meanwhile, and can move the
+ * scroll. Waits until the page is listening and that first reload is on screen, so what a test opens next stays open.
+ */
+export async function clientPageSettled(page: Page): Promise<void> {
+  await expect(page.locator('[data-live="live"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('[data-reloads]:not([data-reloads="0"])')).toBeAttached({ timeout: 15_000 });
+}
+
 /** The program page's settings (Auto progression, Live Sync, name, weeks) fold away below the plan: open them. */
 export async function openProgramSettings(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: /Program settings/ });
