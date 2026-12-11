@@ -6544,6 +6544,10 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      client_notifications_on: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: boolean
+      }
       is_client_in: { Args: { uid: string; ws: string }; Returns: boolean }
       is_coach_anywhere: { Args: never; Returns: boolean }
       is_coach_of: { Args: { ws: string }; Returns: boolean }

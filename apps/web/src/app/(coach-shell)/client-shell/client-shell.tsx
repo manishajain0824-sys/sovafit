@@ -301,7 +301,7 @@ export function ClientShell({ stamp }: { stamp: object }) {
       <div className={styles.sticky} data-testid="client-sticky" data-overlay-edge="top">
         <ClientHeader
           key={client.id}
-          client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null }}
+          client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null, notificationsOff: frame?.frame?.notificationsOff ?? false }}
         />
         <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
       </div>

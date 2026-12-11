@@ -41,7 +41,7 @@ function MessageIcon() {
 export function ClientHeader({
   client,
 }: {
-  client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null };
+  client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null; notificationsOff?: boolean };
 }) {
   const past = client.removedAt !== null;
   const [removing, setRemoving] = useState(false);
@@ -69,6 +69,7 @@ export function ClientHeader({
         {client.name}
       </h1>
       {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
+      {!past && client.notificationsOff ? <Chip tone="neutral" phSafe className={styles.pastChip} data-testid="notifications-off">Notifications off</Chip> : null}
       <div className={styles.barActions}>
         {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
         <span className={styles.barBell}>
