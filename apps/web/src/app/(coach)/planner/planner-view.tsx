@@ -152,7 +152,7 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   return (
     <div className={styles.view} aria-busy={navigating || undefined}>
       <div className={styles.toolbar}>
-        <div role="group" aria-label="What to compare" className={styles.seg}>
+        <div role="group" aria-label="Planner view" className={styles.seg}>
           <Link
             href={href(picked.length ? { w: picked.join(',') } : {})}
             className={styles.segItem}
@@ -208,7 +208,7 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
               : 'Pick a program to see one of its weeks, day by day.'}
         </p>
       ) : (
-        <div className={cx(styles.columns, mode === 'program' && styles.weekColumns)} aria-label={mode === 'program' ? `Week ${week}` : 'Picked workouts'} role="region" tabIndex={0}>
+        <CardStrip label={mode === 'program' ? `Week ${week}` : 'Picked workouts'}>
           {columns.map((c) =>
             c.workoutId === null ? (
               <RestColumn
@@ -239,13 +239,8 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
               />
             ),
           )}
-        </div>
+        </CardStrip>
       )}
-      {mode === 'picked' && columns.length > 0 ? (
-        <p className={styles.legend}>
-          <span className={styles.repeatDot} aria-hidden="true" /> Marked exercises are in more than one column. Tap any exercise to edit it here.
-        </p>
-      ) : null}
 
       {dirtyIds.length > 0 ? (
         <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
@@ -566,6 +561,63 @@ function WorkoutColumn({
         </div>
       ))}
     </section>
+  );
+}
+
+/**
+ * The cards in one strip that scrolls sideways by itself (never the page): touch swipe, mouse drag-free wheel/trackpad,
+ * keyboard (the region is focusable, arrow keys scroll) and prev/next buttons. Edge fades and a progress bar show there is more.
+ */
+function CardStrip({ label, children }: { label: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ start: true, end: true, progress: 0 });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      setEdge({ start: el.scrollLeft <= 1, end: el.scrollLeft >= max - 1, progress: max > 0 ? el.scrollLeft / max : 0 });
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    for (const c of Array.from(el.children)) ro.observe(c);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, [children]);
+
+  const scrollable = !(edge.start && edge.end);
+  const step = (dir: 1 | -1) => {
+    const el = ref.current;
+    if (!el) return;
+    const card = el.firstElementChild as HTMLElement | null;
+    const w = (card?.getBoundingClientRect().width ?? el.clientWidth / 2) + 10;
+    el.scrollBy({ left: dir * w, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
+  return (
+    <div className={styles.strip} data-start={edge.start || undefined} data-end={edge.end || undefined}>
+      <div ref={ref} className={styles.columns} aria-label={label} role="region" tabIndex={0}>
+        {children}
+      </div>
+      {scrollable ? (
+        <>
+          <button type="button" className={cx(styles.stripArrow, styles.stripPrev)} aria-label="Show previous workouts" disabled={edge.start} onClick={() => step(-1)}>
+            <span aria-hidden="true">‹</span>
+          </button>
+          <button type="button" className={cx(styles.stripArrow, styles.stripNext)} aria-label="Show next workouts" disabled={edge.end} onClick={() => step(1)}>
+            <span aria-hidden="true">›</span>
+          </button>
+          <div className={styles.stripBar} aria-hidden="true">
+            <span className={styles.stripThumb} style={{ left: `${edge.progress * 70}%` }} />
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
 
