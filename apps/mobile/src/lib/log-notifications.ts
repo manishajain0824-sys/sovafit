@@ -11,6 +11,7 @@ import { WORKOUT_NOTIFICATION_ID } from './workout-notification-model';
 /** The rest alarm of earlier versions (there is no rest timer any more): cancelled at start-up, never scheduled. */
 const OLD_REST_ID = 'caltracker.rest-end';
 const REMINDER_ID = 'caltracker.reminder';
+const SET_TIMER_ID = 'caltracker.set-timer';
 
 export type NotificationData = { kind: 'reminder'; logId: string };
 
@@ -78,6 +79,22 @@ export function scheduleReminder(name: string, logId: string, seconds = REMINDER
 
 export function cancelReminder(): void {
   cancel(REMINDER_ID);
+}
+
+/** The set timer's end (Luis #72): a sound + banner when it reaches zero with the app in the background. Only when allowed (never asks). */
+export function scheduleSetTimerEnd(seconds: number): void {
+  void hasPermission().then((ok) => {
+    if (ok) schedule(SET_TIMER_ID, seconds, { body: "Time's up ⏱", sound: true });
+  });
+}
+
+export function cancelSetTimerEnd(): void {
+  cancel(SET_TIMER_ID);
+}
+
+/** Two firm taps when the set timer ends with the app open. */
+export function timerEndHaptic(): void {
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(warn('haptic'));
 }
 
 /** The sticker reveal's one haptic (reveal-motion.ts picks the style). */

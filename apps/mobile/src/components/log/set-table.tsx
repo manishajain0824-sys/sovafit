@@ -18,7 +18,8 @@ import {
   type GestureResponderEvent,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { clockTyping, type ActualPatch, type StepField } from '@caltracker/shared';
+import { clockTyping, formatClock, parseClock, type ActualPatch, type StepField } from '@caltracker/shared';
+import { TimeWheelSheet } from '@/components/log-v2/time-wheel-sheet';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
 import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
@@ -460,6 +461,8 @@ export function Cell({
   const [boxWidth, setBoxWidth] = useState(0);
   const [draft, setDraft] = useState(cell.value);
   const [focused, setFocused] = useState(false);
+  // A time box opens the 3-wheel picker (Luis #54) instead of the number pad.
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [invalid, setInvalid] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
@@ -471,6 +474,11 @@ export function Cell({
     if (cell.value === atFocus.current) return;
     const back = readTyped(cell.field, atFocus.current, units, row.done);
     if (back.kind === 'ok') onType(back.patch);
+  };
+  const commitWheel = (clock: string) => {
+    const read = readTyped('duration', clock, units, row.done);
+    if (read.kind === 'ok') onType(read.patch);
+    setWheelOpen(false);
   };
   const fields = useContext(FieldNavContext);
   const editable = !disabled && !readOnly;
@@ -534,6 +542,11 @@ export function Cell({
       placeholder={cellPlaceholder(cell, row.done) || (row.done ? '' : '–')}
       placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
+        if (cell.field === 'duration') {
+          input.current?.blur();
+          setWheelOpen(true);
+          return;
+        }
         setFocused(true);
         atFocus.current = cell.value;
         fields?.focused(testID);
@@ -632,6 +645,17 @@ export function Cell({
           </Text>
         ) : null}
       </Pressable>
+      {wheelOpen ? (
+        <TimeWheelSheet
+          visible
+          title="Set time"
+          seconds={[cell.value, cell.placeholder].map((t) => parseClock(t)).find((n): n is number => typeof n === 'number' && Number.isFinite(n)) ?? null}
+          confirmLabel="Set time"
+          onClose={() => setWheelOpen(false)}
+          onClear={row.done ? undefined : () => commitWheel('')}
+          onConfirm={(sec) => commitWheel(formatClock(sec))}
+        />
+      ) : null}
       {invalid !== null ? (
         <Text testID={`invalid-${testID}`} accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.invalidText]}>
           {invalid}
