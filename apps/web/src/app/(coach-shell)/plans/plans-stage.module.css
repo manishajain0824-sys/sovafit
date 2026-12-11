@@ -519,6 +519,7 @@
   .optionLabel {
     font-size: calc(var(--u) * 1.5);
   }
+}
 
 /* The editor's live preview: the same card on the same stage look, but in the page flow (not fixed, no carousel). */
 .embedded {
