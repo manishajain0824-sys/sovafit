@@ -12,7 +12,7 @@ const LIBRARY_PATHS = ['/workouts', '/exercises', '/programs', '/calculators', '
 
 /** The pages reached through More (its sheet), so More is the current tab on them. Assessments (with Corrective and
  * Forms inside it, AS1) is the sheet's first tile. */
-const MORE_PATHS = ['/assessments', '/meals', '/activity', '/community', '/profile', '/help'];
+const MORE_PATHS = ['/assessments', '/meals', '/activity', '/community', '/plans', '/profile', '/help'];
 
 const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 

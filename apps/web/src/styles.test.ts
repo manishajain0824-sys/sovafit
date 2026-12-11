@@ -13,7 +13,10 @@ const PENDING_RESTYLE: string[] = [];
 // The signed-out pages (AuthShell: sign-in, forgot password, two-step) are always the approved espresso design, whatever
 // the coach's Appearance, so they also keep one fixed palette (the app icon's espresso, copper, cream), scoped to the
 // shell's wrapper.
-const OWN_PALETTE = ['components/site/site.module.css', 'components/ui/auth-shell.module.css'];
+// The Coaching Plans presentation (app/(coach-shell)/plans/plans-stage.module.css) is always the owner-approved matte charcoal
+// and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
+// scoped to its stage.
+const OWN_PALETTE = ['components/site/site.module.css', 'components/ui/auth-shell.module.css', 'app/(coach-shell)/plans/plans-stage.module.css'];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
 const srcDir = fileURLToPath(new URL('.', import.meta.url));

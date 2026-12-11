@@ -16,7 +16,7 @@ describe('currentTab', () => {
     }
   });
   it('marks More for the pages that live in the More sheet', () => {
-    for (const path of ['/meals', '/activity', '/community', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
+    for (const path of ['/meals', '/activity', '/community', '/plans', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
       expect(currentTab(path)).toBe('more');
     }
   });
