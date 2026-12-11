@@ -121,25 +121,23 @@
 .columns > .column:has(.editRow) { flex-basis: calc(var(--planner-card-w) * 1.2); min-width: calc(var(--planner-card-w) * 1.2); }
 
 .strip { --planner-card-w: 240px; position: relative; min-width: 0; }
+.stripNav { display: flex; align-items: center; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
 .stripArrow {
-  position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
-  width: 36px; height: 36px; display: grid; place-items: center;
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
   border: 1px solid var(--ct-border); border-radius: 50%;
   background: var(--ct-surface); color: var(--ct-text); font-size: 20px; line-height: 1; cursor: pointer;
 }
 .stripArrow:hover:not(:disabled) { border-color: var(--ct-text); }
 .stripArrow:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: 2px; }
-.stripArrow:disabled { opacity: 0; pointer-events: none; }
-.stripPrev { left: var(--ct-space-1); }
-.stripNext { right: var(--ct-space-1); }
+.stripArrow:disabled { opacity: 0.35; cursor: default; }
 /* Edge fades: there is more to see on that side. */
 .strip::before, .strip::after {
-  content: ''; position: absolute; top: 0; bottom: var(--ct-space-4); width: var(--ct-space-8); z-index: 1; pointer-events: none; transition: opacity 0.15s;
+  content: ''; position: absolute; top: 0; bottom: calc(36px + var(--ct-space-1) + var(--ct-space-2)); width: var(--ct-space-8); z-index: 1; pointer-events: none; transition: opacity 0.15s;
 }
 .strip::before { left: 0; background: linear-gradient(to right, var(--ct-bg), transparent); }
 .strip::after { right: 0; background: linear-gradient(to left, var(--ct-bg), transparent); }
 .strip[data-start]::before, .strip[data-end]::after { opacity: 0; }
-.stripBar { height: 3px; margin-top: var(--ct-space-1); border-radius: 2px; background: var(--ct-fill); overflow: hidden; }
+.stripBar { flex: 1 1 auto; height: 3px; border-radius: 2px; background: var(--ct-fill); overflow: hidden; }
 .stripThumb { position: relative; display: block; width: 30%; height: 100%; border-radius: 2px; background: var(--ct-text2); }
 
 .column {

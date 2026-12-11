@@ -605,17 +605,17 @@ function CardStrip({ label, children }: { label: string; children: React.ReactNo
         {children}
       </div>
       {scrollable ? (
-        <>
-          <button type="button" className={cx(styles.stripArrow, styles.stripPrev)} aria-label="Show previous workouts" disabled={edge.start} onClick={() => step(-1)}>
+        <div className={styles.stripNav}>
+          <button type="button" className={styles.stripArrow} aria-label="Show previous workouts" disabled={edge.start} onClick={() => step(-1)}>
             <span aria-hidden="true">‹</span>
-          </button>
-          <button type="button" className={cx(styles.stripArrow, styles.stripNext)} aria-label="Show next workouts" disabled={edge.end} onClick={() => step(1)}>
-            <span aria-hidden="true">›</span>
           </button>
           <div className={styles.stripBar} aria-hidden="true">
             <span className={styles.stripThumb} style={{ left: `${edge.progress * 70}%` }} />
           </div>
-        </>
+          <button type="button" className={styles.stripArrow} aria-label="Show next workouts" disabled={edge.end} onClick={() => step(1)}>
+            <span aria-hidden="true">›</span>
+          </button>
+        </div>
       ) : null}
     </div>
   );
