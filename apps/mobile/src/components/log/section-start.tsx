@@ -139,7 +139,7 @@ export function StartList({
         g.kind === 'straight' ? (
           <ItemRow key={g.key} item={g.item} details={details} onInfo={onInfo} jump={jump} />
         ) : (
-          <View key={g.key} style={[styles.group, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
+          <View key={g.key} style={[styles.group, g.kind === 'superset' && { borderLeftWidth: 3, borderLeftColor: palette.brand }, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
             {g.kind === 'superset' ? (
               <Text style={[text('caption'), styles.label]} accessibilityRole="header">
                 {g.heading}
