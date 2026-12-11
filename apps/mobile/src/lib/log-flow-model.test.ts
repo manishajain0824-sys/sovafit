@@ -313,6 +313,7 @@ describe('start page lists', () => {
       ['Dumbbell Bench Press', '35 lb × 12, 45 lb × 12, 35 lb × 12, 35 lb × 12', '×4'],
       ['Alternating DB Curl', '35 lb × 12, 35 lb × 12, 35 lb × 12', '×3'],
     ]);
+    expect(main[0].heading).toMatch(/^SUPERSET · ROUND 1 OF \d+$/); // each superset group names its own rounds
     expect(main[1].kind === 'straight' && main[1].item.count).toBe('×4'); // every tickable row counts, drops too;
     const fin = startGroups(log, s[2], 'lb');
     expect(fin[0].kind === 'choice' && fin[0].items.map((i) => i.name)).toEqual(['Medicine Ball Slam', 'Farmers Walk', 'Overhead Throw']);

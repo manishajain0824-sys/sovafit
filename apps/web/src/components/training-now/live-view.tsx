@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import {
   addedLabel,
+  blockHeading,
   chosenSubstituteNote,
   elapsedClock,
   exerciseProgressLabel,
@@ -20,7 +21,6 @@ import {
   tickNote,
   upNext,
   whereTheyAre,
-  type LogBlockDoc,
   type LogExerciseDoc,
   type UpNextItem,
   type WorkoutLogDoc,
@@ -194,12 +194,6 @@ function ExerciseRow({
   );
 }
 
-function blockLabel(block: LogBlockDoc, round: { round: number | null; rounds: number | null } | null): string | null {
-  if (block.kind === 'superset') return round?.round ? `SUPERSET · ROUND ${round.round} OF ${round.rounds}` : 'SUPERSET';
-  if (block.kind === 'choice') return 'PICK ONE';
-  return null;
-}
-
 /**
  * Watching a client (or another coach) log a workout, live: a dark header with the elapsed time, sets, volume and
  * PRs, then the whole workout the way the client's overview shows it, with where they are now. The page's
@@ -323,11 +317,11 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
                   ) : null}
                   {blocks.map(({ block, index }) => {
                     const hereBlock = position?.blockIndex === index;
-                    const label = blockLabel(block, hereBlock ? position : null);
+                    const label = blockHeading(block);
                     // A pick-one group not picked yet shows every option; otherwise only what is being done.
                     const shown = needsPick(block) ? block.exercises : liveExercises(block).map((e) => e.exercise);
                     return (
-                      <div key={block.id} className={styles.sectionBody}>
+                      <div key={block.id} className={cx(styles.sectionBody, block.kind === 'superset' && styles.superset)} data-superset={block.kind === 'superset' || undefined}>
                         {label ? (
                           <p className={styles.blockLabel}>
                             {label}
