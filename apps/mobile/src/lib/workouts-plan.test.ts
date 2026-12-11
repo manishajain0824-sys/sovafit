@@ -4,6 +4,9 @@ import { toKg } from '@caltracker/shared';
 import type { ExerciseDetail } from './exercise-detail';
 import {
   coachFirstName,
+  doneLast,
+  keepTailTogether,
+  swapCalendarDays,
   firstSelectedDay,
   lastTimeLine,
   planRowLabel,
@@ -368,5 +371,47 @@ describe('board WB3: "your pick"', () => {
   it('reps with no weight read "weight your pick"', () => {
     const reps = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: null };
     expect(planLineParts(ex([set(reps), set(reps)]), 'lb')[0].text).toMatch(/· weight your pick$/);
+  });
+});
+
+describe('doneLast (Luis #55)', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  it('puts finished workouts below the open ones, each group in its own order', () => {
+    expect(doneLast(items, (i) => i.id === 'a' || i.id === 'c').map((i) => i.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+  it('leaves the order alone when nothing or everything is done', () => {
+    expect(doneLast(items, () => false)).toEqual(items);
+    expect(doneLast(items, () => true)).toEqual(items);
+  });
+});
+
+describe('keepTailTogether (Luis #69)', () => {
+  it('joins the last two words so a lone number never wraps on its own line', () => {
+    expect(keepTailTogether('Ece - Leg Day 2')).toBe('Ece - Leg Day\u00a02');
+  });
+  it('leaves single words and empty names alone', () => {
+    expect(keepTailTogether('Legs')).toBe('Legs');
+    expect(keepTailTogether('')).toBe('');
+  });
+});
+
+describe('swapCalendarDays (Luis #49)', () => {
+  const dow = (d: string) => `dow-${d.slice(8)}`;
+  const week = [
+    { id: 'w1', name: 'Chest day', scheduledOn: '2026-12-11' },
+    { id: 'w2', name: 'Leg day', scheduledOn: '2026-12-14' },
+    { id: 'w3', name: 'Pull', scheduledOn: '2026-12-14' },
+    { id: 'w4', name: 'Later', scheduledOn: '2026-12-30' },
+  ];
+  it('lists the 7 days from today, marking the day being swapped and rest days', () => {
+    const days = swapCalendarDays('2026-12-11', week, 'w1', dow);
+    expect(days).toHaveLength(7);
+    expect(days[0]).toEqual({ date: '2026-12-11', label: 'Today', names: ['Chest day'], swapping: true });
+    expect(days[1]).toEqual({ date: '2026-12-12', label: 'dow-12', names: [], swapping: false });
+    expect(days[3].names).toEqual(['Leg day', 'Pull']);
+    expect(days[3].swapping).toBe(false);
+  });
+  it('marks no day when nothing is being swapped', () => {
+    expect(swapCalendarDays('2026-12-11', week, null, dow).some((d) => d.swapping)).toBe(false);
   });
 });

@@ -16,7 +16,7 @@ import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
+import { addDays, didItLabel, localToday, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
 import { Button, Divider, ErrorText } from '@/components/ui';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { SearchIcon } from '@/components/food/icons';
@@ -24,6 +24,9 @@ import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
 import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
+import { fetchPlannedBetween } from '@/lib/workouts-api';
+import { swapCalendarDays, type SwapCalendarDay } from '@/lib/workouts-plan';
+import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { exerciseCountLabel, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
@@ -85,6 +88,11 @@ export function SwapSheet({
   const [query, setQuery] = useState('');
   const [program, setProgram] = useState<ProgramChoice[]>([]);
   // Tapping a pick or a program workout selects it; "Swap to X" confirms (mockup).
+  // The next 7 days with their workouts (Luis #49); best effort, empty until read.
+  const [calendar, setCalendar] = useState<SwapCalendarDay[]>([]);
+  // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | null>(null);
   // Swapping with the switch off: only the coach's picks, nothing else is read.
   const picksOnly = plannedName !== null && !allowAll;
@@ -96,7 +104,27 @@ export function SwapSheet({
     setOpenId(null);
     setQuery('');
     setSelected(null);
+    setMoreOpen(false);
+    setHistoryOpen(false);
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible || plannedName === null) {
+      setCalendar([]);
+      return;
+    }
+    let alive = true;
+    const today = localToday();
+    void fetchPlannedBetween(today, addDays(today, 6)).then(
+      (rows) =>
+        alive &&
+        setCalendar(swapCalendarDays(today, rows.map((w) => ({ id: w.doc.id, name: w.doc.name, scheduledOn: w.scheduledOn })), swappingId, weekdayShort)),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [visible, plannedName, swappingId]);
 
   useEffect(() => {
     if (!visible) return;
@@ -154,6 +182,9 @@ export function SwapSheet({
   const picks = swapping ? alternates : [];
   // "From your program" stands in for "From your coach" when the planned workout is from a program.
   const programShown = swapping && !picksOnly ? withoutAlternates(program, picks) : [];
+  // Past workouts (the client's own) stay behind the ⋯ until asked for, when swapping a planned workout (Luis #51).
+  const historyHidden = swapping && !picksOnly && !historyOpen;
+  const repeatShown = historyHidden ? [] : shown.repeat;
   const confirm = () => {
     if (!selected) return;
     if (selected.kind === 'alternate') onAlternate?.(selected.id);
@@ -229,6 +260,28 @@ export function SwapSheet({
           >
             <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
             <Text style={[text('body'), styles.muted]}>{picksOnly ? `Your coach added these for today. Pick one to do instead of ${plannedName}.` : copy.intro}</Text>
+            {calendar.length > 0 ? (
+              <View testID="swap-calendar" style={{ gap: space[1] }}>
+                {groupHeader('swap-calendar-header', 'Your coming days')}
+                <View style={[styles.calendar, { borderRadius: radius.input, padding: space[2], gap: space[1] }]}>
+                  {calendar.map((d) => (
+                    <View
+                      key={d.date}
+                      testID={`swap-day-${d.date}`}
+                      accessible
+                      accessibilityLabel={`${d.label}, ${d.names.length > 0 ? d.names.join(', ') : 'rest'}${d.swapping ? ', the workout you are swapping' : ''}`}
+                      style={[styles.row, styles.calendarRow, d.swapping && styles.calendarNow, { borderRadius: radius.input, paddingHorizontal: space[2], gap: space[2] }]}
+                    >
+                      <Text style={[text('caption'), styles.bold, styles.calendarDay]}>{d.label}</Text>
+                      <Text style={[text('body'), styles.flex, d.names.length === 0 && styles.muted, d.swapping && styles.bold]} numberOfLines={2}>
+                        {d.names.length > 0 ? d.names.join(' · ') : 'Rest'}
+                      </Text>
+                      {d.swapping ? <Text style={[text('caption'), styles.bold, styles.calendarTag]}>Swapping</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
             {picks.length > 0 ? groupHeader('picker-picks-header', 'Your coach’s picks for today') : null}
             {picks.map((a) =>
               choiceRow(a.id, `picker-alt-${a.id}`, a.name, exerciseCountLabel(a.exerciseCount), selected?.id === a.id, () =>
@@ -241,7 +294,41 @@ export function SwapSheet({
                 setSelected({ kind: 'program', id: w.id, name: w.name }),
               ),
             )}
-            {swapping && !picksOnly ? groupHeader('picker-other-header', 'Other options') : null}
+            {swapping && !picksOnly ? (
+              <View style={[styles.row, { marginTop: space[2] }]}>
+                <View style={styles.flex}>{groupHeader('picker-other-header', 'Other options')}</View>
+                {past.state === 'ready' && past.repeat.length > 0 && historyHidden ? (
+                  <Pressable
+                    testID="swap-more"
+                    onPress={() => setMoreOpen((o) => !o)}
+                    accessibilityRole="button"
+                    accessibilityLabel="More options"
+                    accessibilityState={{ expanded: moreOpen }}
+                    hitSlop={4}
+                    style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+                  >
+                    <Text style={[text('sectionHeading'), styles.moreDots]} accessibilityElementsHidden importantForAccessibility="no">
+                      •••
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {moreOpen && historyHidden ? (
+              <Pressable
+                testID="swap-history-option"
+                onPress={() => {
+                  setHistoryOpen(true);
+                  setMoreOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Swap for a workout you did before"
+                style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
+              >
+                <Text style={[text('body'), styles.bold, styles.flex]}>Swap for a workout you did before</Text>
+                <ChevronIcon size={18} />
+              </Pressable>
+            ) : null}
             {searchable ? (
               <View style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}>
                 <SearchIcon />
@@ -297,7 +384,7 @@ export function SwapSheet({
             ) : null}
             {past.state === 'ready' && programShown.length === 0 && shown.coach.length > 0 ? (
               <Text testID="picker-coach-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
-                From your coach
+                Your program
               </Text>
             ) : null}
             {past.state === 'ready' && programShown.length === 0
@@ -339,13 +426,13 @@ export function SwapSheet({
                   );
                 })
               : null}
-            {past.state === 'ready' && shown.repeat.length > 0 ? (
+            {past.state === 'ready' && repeatShown.length > 0 ? (
               <Text testID="picker-repeat-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 Repeat what you did
               </Text>
             ) : null}
             {past.state === 'ready'
-              ? shown.repeat.map((p) => {
+              ? repeatShown.map((p) => {
                   const when = didItLabel(p.finishedAt, now);
                   const busy = starting === `past:${p.logId}`;
                   const changed = p.changes !== null && p.plan !== null;
@@ -529,6 +616,13 @@ const styles = StyleSheet.create({
   choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   choiceOff: { opacity: 0.7 },
   choiceLabel: { textAlign: 'center' },
+  more: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
+  moreDots: { color: palette.text2, letterSpacing: 2 },
+  calendar: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider },
+  calendarRow: { minHeight: 36, paddingVertical: 4 },
+  calendarNow: { backgroundColor: palette.fill },
+  calendarDay: { width: 52, color: palette.text2 },
+  calendarTag: { color: palette.copperText },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
   search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },

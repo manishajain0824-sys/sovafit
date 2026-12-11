@@ -35,6 +35,9 @@ everywhere volume shows: the phone summary, the coach's Activity page and workou
 Volume is worked out when it's shown, so older workouts that had warm-ups will show a slightly lower number from now
 on. Stickers already awarded don't change.
 
+> **Amended 11 Dec 2026 (owner):** warm-ups count towards total weight lifted again (and per-side and added bodyweight loads
+> count too, see logs/volume.ts). Personal bests, best sets and progress still ignore warm-ups.
+
 ## Scope
 
 **In:** the client's logging screen (`apps/mobile/src/app/(app)/log/[id]/index.tsx`) and its components, the pre-fill
