@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatPlainDay, formatPlainDayMonth } from '@caltracker/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
+import { clientPageSettled, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
 import { seedLibraryWorkout, seedProgram } from './assign-helpers';
 
 /** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
@@ -283,6 +283,7 @@ async function drag(page: Page, from: Locator, to: Locator) {
 }
 
 async function addFromLibrary(page: Page, date: string, workout: string) {
+  await clientPageSettled(page);
   await day(page, date).getByRole('button', { name: `Add workout to ${fmt(date, true)}`, exact: true }).click();
   const picker = page.getByRole('dialog', { name: `Add a workout to ${fmt(date, true)}` });
   await picker.getByLabel('Search workouts').fill(workout);
@@ -971,6 +972,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
 
   try {
     await page.goto(calendarUrl(monthOf(pastDate)));
+    await clientPageSettled(page);
     const cell = day(page, pastDate);
     await expect(cell.getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toBeVisible();
     await expect(cell.getByRole('listitem').filter({ hasText: done }).getByText('Missed')).toHaveCount(0);
@@ -1015,6 +1017,7 @@ test('a done workout on today or later has no Move and is not draggable; the ser
   const logId = await seedLog(admin, { workspaceId, clientId: me, name, plannedWorkoutId: w.data.id, startedAt: new Date(Date.now() - 3_600_000).toISOString(), finishedAt: new Date().toISOString() });
   try {
     await page.goto(calendarUrl(monthOf(today), me));
+    await clientPageSettled(page);
     const cell = day(page, today);
     await expect(cell.getByRole('link', { name: `Done: view the ${name} log` })).toBeVisible();
     // The name is plain text (nothing to drag), and the menu offers View log, Edit results and Delete: no Move, and
