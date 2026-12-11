@@ -1341,4 +1341,4 @@ export { METRIC_MEANING, SLEEP_NIGHT_OVER_HOUR, TYPICAL_NEEDS_DOB, TYPICAL_RANGE
 export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meaning';
 export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
 export type { ProfileSex } from './profile/sex';
-export * from './coaching-plans';
+export * from './coaching-plans/index';
