@@ -519,4 +519,33 @@
   .optionLabel {
     font-size: calc(var(--u) * 1.5);
   }
+
+/* The editor's live preview: the same card on the same stage look, but in the page flow (not fixed, no carousel). */
+.embedded {
+  position: relative;
+  inset: auto;
+  height: auto;
+  overflow: visible;
+  display: grid;
+  justify-items: center;
+  padding: 20px 16px;
+  border-radius: 16px;
+}
+.embedded .card {
+  --c: 13px;
+  width: min(100%, 400px);
+}
+.embedded .features {
+  overflow: visible;
+}
+
+/* Accent swatches in the editor: the approved palette. */
+.swCopper {
+  background: #b8734f;
+}
+.swPine {
+  background: #4f8f6b;
+}
+.swCream {
+  background: #c9bba0;
 }
