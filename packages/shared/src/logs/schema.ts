@@ -127,7 +127,7 @@ export const LogExerciseDoc = z.object({
   eachSide: z.boolean().optional(),
   /**
    * The plan's Weight per side, snapshotted like eachSide: the weights are the plates on each side ("60 lb / side").
-   * Never converted to a total; PRs and progress compare the per-side numbers. Optional like eachSide.
+   * PRs and progress compare the per-side numbers as entered; the total weight lifted doubles them (logs/volume.ts). Optional like eachSide.
    */
   weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),

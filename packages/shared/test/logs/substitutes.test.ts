@@ -161,12 +161,12 @@ describe('counting only the exercise actually done', () => {
     return finishLog(log, T1);
   };
 
-  it('volume, set counts, PRs and strength see the substitute, not the planned exercise', () => {
+  it('set counts, PRs and strength see the substitute, not the planned exercise', () => {
     const log = doneLog();
     ok(log);
     expect(log.status).toBe('completed');
     expect(completedSetCount(log)).toBe(3);
-    expect(logVolumeKg(log)).toBe(3 * 10 * 30);
+    expect(logVolumeKg(log)).toBe(0); // the substitute is an assisted exercise: its weight is help, not lifted
     expect(openSetCount(log)).toBe(6); // the superset's 6 sets; options not chosen add nothing
     const bests = logBests(log).map((r) => r.exerciseId);
     expect(bests).toContain(ASSIST.id);
