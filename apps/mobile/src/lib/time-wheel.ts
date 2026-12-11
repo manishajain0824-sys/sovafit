@@ -1,16 +1,16 @@
 // The logger's 3-wheel time picker (Luis #54 set time field, #72 set timer): wheel 1 = presets, wheel 2 = minutes,
 // wheel 3 = seconds (same idea as the coach builder's m:ss wheel, #34). Pure helpers, so the numbers are tested.
 
-/** The minutes wheel runs 0 to 99 (a longer time is still typed on the keyboard path: "1:30:00"). */
+/** The minutes wheel runs 0 to 99, or further when a stored time is longer (it is shown as it is, never cut). */
 export const WHEEL_MAX_MINUTES = 99;
 /** The preset wheel: a few common times, in seconds. */
 export const TIME_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120, 180, 300, 600];
 
-/** A time as the wheels' minutes and seconds. Blank is 0:00; past the last minute, the last minute. */
+/** A time as the wheels' minutes and seconds. Blank is 0:00. */
 export function splitWheel(seconds: number | null): { minutes: number; seconds: number } {
   const total = Math.max(0, Math.round(seconds ?? 0));
   const minutes = Math.floor(total / 60);
-  return minutes > WHEEL_MAX_MINUTES ? { minutes: WHEEL_MAX_MINUTES, seconds: 0 } : { minutes, seconds: total % 60 };
+  return { minutes, seconds: total % 60 };
 }
 
 export const joinWheel = (minutes: number, seconds: number): number => minutes * 60 + seconds;

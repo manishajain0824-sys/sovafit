@@ -18,7 +18,7 @@ const ROW = 48;
 const VISIBLE = 5;
 
 type Item = { key: string; label: string };
-const MINUTES: Item[] = Array.from({ length: WHEEL_MAX_MINUTES + 1 }, (_, i) => ({ key: String(i), label: String(i) }));
+const minutesFor = (max: number): Item[] => Array.from({ length: Math.max(WHEEL_MAX_MINUTES, max) + 1 }, (_, i) => ({ key: String(i), label: String(i) }));
 const SECONDS: Item[] = Array.from({ length: 60 }, (_, i) => ({ key: String(i), label: String(i).padStart(2, '0') }));
 // Row 0 of the preset wheel is a resting place that changes nothing.
 const PRESETS: Item[] = [{ key: 'none', label: 'Presets' }, ...TIME_PRESETS.map((s) => ({ key: String(s), label: presetLabel(s) }))];
@@ -100,6 +100,7 @@ export function TimeWheelSheet({
     setSecs(start.seconds);
     setOpened((n) => n + 1);
   }, [visible, start]);
+  const minuteItems = useMemo(() => minutesFor(start.minutes), [start.minutes]);
   const total = joinWheel(minutes, secs);
   const preset = presetIndex(total) + 1;
   const pickPreset = (i: number) => {
@@ -115,7 +116,7 @@ export function TimeWheelSheet({
           <SheetHeader title={title} closeTestID="time-wheel-close" titleTestID="time-wheel-title" onClose={onClose} sans />
           <View style={styles.wheels}>
             <Wheel testID="wheel-presets" title="Presets" items={PRESETS} index={preset} onIndex={pickPreset} nudge={opened} />
-            <Wheel testID="wheel-minutes" title="Minutes" items={MINUTES} index={minutes} onIndex={setMinutes} nudge={opened} />
+            <Wheel testID="wheel-minutes" title="Minutes" items={minuteItems} index={minutes} onIndex={setMinutes} nudge={opened} />
             <Wheel testID="wheel-seconds" title="Seconds" items={SECONDS} index={secs} onIndex={setSecs} nudge={opened} />
           </View>
           <Button testID="time-wheel-confirm" title={confirmLabel} disabled={total === 0} onPress={() => onConfirm(total)} />

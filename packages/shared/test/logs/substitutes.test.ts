@@ -311,6 +311,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
         check(ops.pickChoice(log, b.id, null, T1), 'pickChoice');
         check(ops.addLogExerciseToSuperset(log, ROW, b.id, uuid, T1), 'addLogExerciseToSuperset');
         check(ops.supersetWithNext(log, b.id, T1), 'supersetWithNext');
+        for (const o of log.blocks) for (const e of o.exercises) check(ops.supersetWith(log, b.id, e.id, T1), 'supersetWith');
         check(ops.supersetWithNewExercise(log, ROW, b.id, uuid, T1), 'supersetWithNewExercise');
         for (const e of b.exercises) check(ops.splitFromSuperset(log, b.id, e.id, uuid, T1), 'splitFromSuperset');
       }
@@ -329,6 +330,7 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
       'canSupersetWithNew',
       'supersetWithNextName',
       'supersetWithNextTarget',
+      'supersetPartners',
       'activeSwap',
       'substituteChoices',
       'otherSubstituteOptions',

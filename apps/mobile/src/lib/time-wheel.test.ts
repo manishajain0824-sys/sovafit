@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { TIME_PRESETS, WHEEL_MAX_MINUTES, joinWheel, presetIndex, presetLabel, splitWheel, wheelIndexAt } from './time-wheel';
+import { TIME_PRESETS, joinWheel, presetIndex, presetLabel, splitWheel, wheelIndexAt } from './time-wheel';
 
 describe('time wheel', () => {
   it('splits and joins seconds', () => {
     expect(splitWheel(null)).toEqual({ minutes: 0, seconds: 0 });
     expect(splitWheel(75)).toEqual({ minutes: 1, seconds: 15 });
     expect(splitWheel(-4)).toEqual({ minutes: 0, seconds: 0 });
-    expect(splitWheel(60 * 120)).toEqual({ minutes: WHEEL_MAX_MINUTES, seconds: 0 });
+    expect(splitWheel(60 * 120 + 5)).toEqual({ minutes: 120, seconds: 5 });
     expect(joinWheel(1, 15)).toBe(75);
   });
   it('labels presets', () => {
