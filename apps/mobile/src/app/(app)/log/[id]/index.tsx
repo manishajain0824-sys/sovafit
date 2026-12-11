@@ -181,7 +181,7 @@ const nowIso = () => new Date().toISOString();
 const TAG_INFO: Record<'warmup' | 'drop' | 'failure', Info> = {
   warmup: {
     title: 'W · Warm-up set',
-    lines: ['A lighter set to get ready. It doesn’t count towards your total weight lifted.'],
+    lines: ['A lighter set to get ready. It counts towards your total weight lifted.'],
     testID: 'tag-info',
   },
   drop: {

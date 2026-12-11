@@ -231,13 +231,13 @@ t('a reps-only exercise the coach set to weight and reps counts its volume and P
   assertEquals((await records(client.id)).length > 0, true, 'heaviest / e1RM records are kept');
 });
 
-t('a weight-and-reps exercise the coach set to reps only counts no weight × reps', async () => {
+t('a weight-and-reps exercise the coach set to reps only counts its added weight in the volume, but keeps no PR', async () => {
   const { ws, exerciseId } = await makeWorkspace('weight_reps');
   const client = await addClient(ws);
   const { logId } = await makeLog(ws, client.id, exerciseId, five(60), { trackingType: 'reps' });
   const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
-  assertEquals(award.volumeKg, 0);
-  assertEquals(await records(client.id), []);
+  assertEquals(award.volumeKg, 3000, 'added weight x reps counts for a bodyweight reps exercise (shared setLiftedKg)');
+  assertEquals(await records(client.id), [], 'but no lifting PR: records still need weight and reps');
 });
 
 t('a caller with no valid JWT or secret gets 401', async () => {

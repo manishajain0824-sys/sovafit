@@ -1238,6 +1238,7 @@ export {
   topSetTrend,
   workoutSetProgress,
 } from './logs/logger-v2';
+export { countsTowardVolume, setLiftedKg } from './logs/volume';
 export type { PastRow, PastSummary, SideCard, Stop } from './logs/logger-v2';
 export {
   BODY_FAT_BANDS,
