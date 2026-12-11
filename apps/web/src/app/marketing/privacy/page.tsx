@@ -240,7 +240,7 @@ const SECTIONS: LegalSection[] = [
             <b>Resend</b> (United States): sends our emails.
           </li>
           <li>
-            <b>Zoho</b> (<Ph>[country: confirm in Zoho admin, likely United States]</Ph>): our support mailbox
+            <b>Zoho</b> (United States): our support mailbox
             (support@sovafit.app), including messages from our website forms.
           </li>
           <li>
