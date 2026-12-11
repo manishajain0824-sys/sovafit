@@ -2267,6 +2267,267 @@ export type Database = {
         }
         Relationships: []
       }
+      coaching_features: {
+        Row: {
+          description: string
+          icon_key: string
+          id: string
+          package_id: string
+          position: number
+          title: string
+          workspace_id: string
+        }
+        Insert: {
+          description?: string
+          icon_key: string
+          id?: string
+          package_id: string
+          position: number
+          title: string
+          workspace_id: string
+        }
+        Update: {
+          description?: string
+          icon_key?: string
+          id?: string
+          package_id?: string
+          position?: number
+          title?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_features_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_features_workspace_id_package_id_fkey"
+            columns: ["workspace_id", "package_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_packages"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_packages: {
+        Row: {
+          emphasis: string
+          icon_key: string
+          id: string
+          includes_label: string
+          name: string
+          position: number
+          presentation_id: string
+          subtitle: string
+          workspace_id: string
+        }
+        Insert: {
+          emphasis?: string
+          icon_key: string
+          id?: string
+          includes_label?: string
+          name: string
+          position: number
+          presentation_id: string
+          subtitle?: string
+          workspace_id: string
+        }
+        Update: {
+          emphasis?: string
+          icon_key?: string
+          id?: string
+          includes_label?: string
+          name?: string
+          position?: number
+          presentation_id?: string
+          subtitle?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_packages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_packages_workspace_id_presentation_id_fkey"
+            columns: ["workspace_id", "presentation_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_presentations"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_presentations: {
+        Row: {
+          accent: string
+          brand_name: string
+          contact_text: string
+          contact_url: string | null
+          created_at: string
+          created_by: string | null
+          cta_label: string
+          currency: string
+          deleted_at: string | null
+          footer_title: string
+          headline: string
+          id: string
+          logo_path: string | null
+          revision: number
+          status: string
+          subheading: string
+          updated_at: string
+          use_coach_photo: boolean
+          workspace_id: string
+        }
+        Insert: {
+          accent?: string
+          brand_name?: string
+          contact_text?: string
+          contact_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta_label?: string
+          currency?: string
+          deleted_at?: string | null
+          footer_title?: string
+          headline?: string
+          id?: string
+          logo_path?: string | null
+          revision?: number
+          status?: string
+          subheading?: string
+          updated_at?: string
+          use_coach_photo?: boolean
+          workspace_id: string
+        }
+        Update: {
+          accent?: string
+          brand_name?: string
+          contact_text?: string
+          contact_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta_label?: string
+          currency?: string
+          deleted_at?: string | null
+          footer_title?: string
+          headline?: string
+          id?: string
+          logo_path?: string | null
+          revision?: number
+          status?: string
+          subheading?: string
+          updated_at?: string
+          use_coach_photo?: boolean
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_presentations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coaching_prices: {
+        Row: {
+          option_id: string
+          package_id: string
+          price_cents: number
+          sessions_per_week: number
+          workspace_id: string
+        }
+        Insert: {
+          option_id: string
+          package_id: string
+          price_cents: number
+          sessions_per_week: number
+          workspace_id: string
+        }
+        Update: {
+          option_id?: string
+          package_id?: string
+          price_cents?: number
+          sessions_per_week?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_prices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_prices_workspace_id_option_id_fkey"
+            columns: ["workspace_id", "option_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_training_options"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "coaching_prices_workspace_id_package_id_fkey"
+            columns: ["workspace_id", "package_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_packages"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_training_options: {
+        Row: {
+          code: string
+          id: string
+          label: string
+          people: number
+          position: number
+          presentation_id: string
+          workspace_id: string
+        }
+        Insert: {
+          code: string
+          id?: string
+          label: string
+          people?: number
+          position: number
+          presentation_id: string
+          workspace_id: string
+        }
+        Update: {
+          code?: string
+          id?: string
+          label?: string
+          people?: number
+          position?: number
+          presentation_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_training_options_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_training_options_workspace_id_presentation_id_fkey"
+            columns: ["workspace_id", "presentation_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_presentations"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       communities: {
         Row: {
           activity_at: string
@@ -5962,6 +6223,7 @@ export type Database = {
         Args: { p_name: string; p_write: boolean }
         Returns: boolean
       }
+      can_access_coaching_logo: { Args: { p_name: string }; Returns: boolean }
       can_access_exercise_override_photo: {
         Args: { p_action: string; p_name: string }
         Returns: boolean
@@ -6565,6 +6827,10 @@ export type Database = {
           p_workspace: string
         }
         Returns: undefined
+      }
+      save_coaching_presentation: {
+        Args: { p_doc: Json; p_expected_revision: number; p_workspace: string }
+        Returns: number
       }
       save_corrective_exercise: {
         Args: {
