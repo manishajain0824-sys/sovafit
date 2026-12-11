@@ -215,6 +215,9 @@ test('phone: the program calendar is one compact row per day, and the Planner ca
   for (const w of rest) expect(w).toBeLessThanOrEqual(60);
   expect(await week.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Show next workouts' })).toBeVisible();
+  const arrow = (await page.getByRole('button', { name: 'Show next workouts' }).boundingBox())!;
+  expect(arrow.width).toBeGreaterThanOrEqual(44);
+  expect(arrow.height).toBeGreaterThanOrEqual(44);
   await page.getByRole('button', { name: 'Show next workouts' }).click();
   await expect.poll(() => week.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
   await noSidewaysScroll(page);

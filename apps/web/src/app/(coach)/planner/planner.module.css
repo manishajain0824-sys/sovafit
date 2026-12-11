@@ -123,16 +123,18 @@
 .strip { --planner-card-w: 240px; position: relative; min-width: 0; }
 .stripNav { display: flex; align-items: center; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
 .stripArrow {
-  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
-  border: 1px solid var(--ct-border); border-radius: 50%;
-  background: var(--ct-surface); color: var(--ct-text); font-size: 20px; line-height: 1; cursor: pointer;
+  position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 0; background: transparent; color: var(--ct-text); font-size: 20px; line-height: 1; cursor: pointer;
 }
-.stripArrow:hover:not(:disabled) { border-color: var(--ct-text); }
-.stripArrow:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: 2px; }
+/* The 36px circle is drawn inside the 44px tap target. */
+.stripArrow::before { content: ''; position: absolute; inset: 4px; border: 1px solid var(--ct-border); border-radius: 50%; background: var(--ct-surface); }
+.stripArrow > span { position: relative; }
+.stripArrow:hover:not(:disabled)::before { border-color: var(--ct-text); }
+.stripArrow:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: -2px; border-radius: 50%; }
 .stripArrow:disabled { opacity: 0.35; cursor: default; }
 /* Edge fades: there is more to see on that side. */
 .strip::before, .strip::after {
-  content: ''; position: absolute; top: 0; bottom: calc(36px + var(--ct-space-1) + var(--ct-space-2)); width: var(--ct-space-8); z-index: 1; pointer-events: none; transition: opacity 0.15s;
+  content: ''; position: absolute; top: 0; bottom: calc(44px + var(--ct-space-1)); width: var(--ct-space-8); z-index: 1; pointer-events: none; transition: opacity 0.15s;
 }
 .strip::before { left: 0; background: linear-gradient(to right, var(--ct-bg), transparent); }
 .strip::after { right: 0; background: linear-gradient(to left, var(--ct-bg), transparent); }
