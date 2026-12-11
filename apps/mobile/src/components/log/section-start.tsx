@@ -142,7 +142,7 @@ export function StartList({
           <View key={g.key} style={[styles.group, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
             {g.kind === 'superset' ? (
               <Text style={[text('caption'), styles.label]} accessibilityRole="header">
-                SUPERSET
+                {g.heading}
               </Text>
             ) : null}
             {g.items.map((item, i) => (
