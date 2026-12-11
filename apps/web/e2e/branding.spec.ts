@@ -154,11 +154,11 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
         return { name: el.getAttribute('aria-label') ?? '', top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
       });
   });
-  expect(items.length).toBe(10);
+  expect(items.length).toBe(11);
   for (const item of items) expect(item, item.name).toMatchObject({ height: 52, inside: true, clipped: false });
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
-  expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
+  expect(gaps.filter((_, i) => i !== 8)).toEqual(Array(9).fill(4));
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -181,7 +181,7 @@ test('on a landscape iPad in Safari (1180 x 746) the whole rail fits, with a cle
   for (const link of await sidebar.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
   await expect(sidebar.getByRole('button', { name: 'Library' })).toBeInViewport({ ratio: 1 });
   // The bottom group (Help, Profile, Privacy, Terms) stays visibly apart from the main group.
-  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assessments' }).boundingBox())!;
+  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Coaching Plans' }).boundingBox())!;
   const help = (await sidebar.getByRole('link', { name: 'Help' }).boundingBox())!;
   expect(help.y - (assessments.y + assessments.height)).toBeGreaterThanOrEqual(16);
 });

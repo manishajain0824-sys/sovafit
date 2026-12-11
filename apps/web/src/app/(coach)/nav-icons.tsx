@@ -85,6 +85,11 @@ export const NAV_ICONS = {
       <path d="M9 4.5V3.8A1.3 1.3 0 0 1 10.3 2.5h3.4A1.3 1.3 0 0 1 15 3.8v.7M9 4.5h6M9 13.5l2 2 4-4.5" />
     </Icon>
   ),
+  plans: (
+    <Icon>
+      <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12.5l9 5 9-5M3 16.5l9 5 9-5" />
+    </Icon>
+  ),
   help: (
     <Icon>
       <circle cx="12" cy="12" r="9" />

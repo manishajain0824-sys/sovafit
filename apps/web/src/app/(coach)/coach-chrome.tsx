@@ -38,6 +38,8 @@ const NAV_AFTER_LIBRARY: NavItem[] = [
   { href: '/community', label: 'Community', icon: 'community' },
   // Run an assessment (also for someone not in the app yet), with Corrective and Forms (AS1).
   { href: '/assessments', label: 'Assessments', icon: 'assessments', firstInMore: true, rail: 'Assess\u00ADments' },
+  // The full-screen packages and prices presentation for consultations (Coaching Plans).
+  { href: '/plans', label: 'Coaching Plans', icon: 'plans', rail: 'Plans' },
 ];
 
 export type CoachChromeProps = {
