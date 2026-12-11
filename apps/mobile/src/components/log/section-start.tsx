@@ -139,7 +139,10 @@ export function StartList({
         g.kind === 'straight' ? (
           <ItemRow key={g.key} item={g.item} details={details} onInfo={onInfo} jump={jump} />
         ) : (
-          <View key={g.key} style={[styles.group, g.kind === 'superset' && { borderLeftWidth: 3, borderLeftColor: palette.brand }, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
+          <View key={g.key} style={[styles.group, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
+            {g.kind === 'superset' ? (
+              <View testID="superset-rail" pointerEvents="none" style={[styles.rail, { backgroundColor: palette.brand, top: space[3], bottom: space[3] }]} />
+            ) : null}
             {g.kind === 'superset' ? (
               <Text style={[text('caption'), styles.label]} accessibilityRole="header">
                 {g.heading}
@@ -398,6 +401,7 @@ const styles = StyleSheet.create({
   trackFill: { height: 4, backgroundColor: overviewBar },
   flex: { flex: 1 },
   group: { backgroundColor: palette.surface },
+  rail: { position: 'absolute', left: 0, width: 3, borderRadius: 2 },
   label: { letterSpacing: 0.8 },
   centre: { textAlign: 'center' },
   ink: { color: palette.ink },
