@@ -370,3 +370,30 @@ export function planRowLabel(row: {
 export function coachFirstName(name: string | null | undefined): string | null {
   return name?.trim().split(/\s+/)[0] || null;
 }
+
+/** Finished workouts go below the open ones, each group keeping its own order (Luis #55). */
+export function doneLast<T>(items: readonly T[], isDone: (item: T) => boolean): T[] {
+  return [...items.filter((i) => !isDone(i)), ...items.filter(isDone)];
+}
+
+/** Joins the last two words with a no-break space, so a lone "2" never wraps onto its own line (Luis #69). */
+export function keepTailTogether(name: string): string {
+  const i = name.lastIndexOf(' ');
+  return i <= 0 ? name : `${name.slice(0, i)}\u00a0${name.slice(i + 1)}`;
+}
+
+export type SwapCalendarDay = { date: IsoDate; label: string; names: string[]; swapping: boolean };
+
+/** The swap sheet's calendar (Luis #49): the 7 days from today with their workouts; the one being swapped is marked. */
+export function swapCalendarDays(
+  today: IsoDate,
+  planned: ReadonlyArray<{ id: string; name: string; scheduledOn: IsoDate }>,
+  swappingId: string | null,
+  dow: (d: IsoDate) => string,
+): SwapCalendarDay[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(today, i);
+    const own = planned.filter((w) => w.scheduledOn === date);
+    return { date, label: i === 0 ? 'Today' : dow(date), names: own.map((w) => w.name), swapping: swappingId !== null && own.some((w) => w.id === swappingId) };
+  });
+}
