@@ -275,7 +275,17 @@
 .restColumn { background: transparent; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-divider); }
 .restColumn { overflow: visible; }
 .restBody { padding: 0 var(--ct-space-3) var(--ct-space-3); }
-.addDay { width: 100%; padding-left: var(--ct-space-2); padding-right: var(--ct-space-2); font-size: var(--ct-size-caption); white-space: nowrap; }
+/* A rest day: a slim tab (about 52px) with a vertical label, so it reads as a gap between workout cards. */
+.columns > .restTab { flex: 0 0 52px; min-width: 52px; align-self: stretch; min-height: 140px; }
+.restTabButton {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: var(--ct-space-2);
+  padding: var(--ct-space-3) 0; border: 0; background: transparent; color: var(--ct-text2); cursor: pointer; border-radius: inherit;
+  font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button);
+}
+.restTabButton:hover { color: var(--ct-text); }
+.restTabButton:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: 2px; }
+.restTabLabel { writing-mode: vertical-rl; white-space: nowrap; }
+.restTabPlus { font-size: 18px; line-height: 1; color: var(--ct-primary); }
 .restBody .add { max-width: none; }
 
 /* ---------- Unsaved changes: a bar that stays in view at the bottom ---------- */

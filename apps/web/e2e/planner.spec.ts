@@ -206,9 +206,13 @@ test('phone: the program calendar is one compact row per day, and the Planner ca
   await expect(week).toBeVisible();
   await noSidewaysScroll(page);
   // Cards never shrink below the minimum width; the strip itself scrolls, with buttons for it, so the next card peeks out.
-  const widths = await week.getByRole('region').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
-  expect(widths.length).toBe(7);
+  const widths = await week.getByRole('region').filter({ hasNot: page.getByRole('button', { name: /^Add a workout to Day/ }) }).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(widths.length).toBe(1);
   for (const w of widths) expect(w).toBeGreaterThanOrEqual(240);
+  // Rest days are slim tabs between the workout cards, not full cards.
+  const rest = await week.getByRole('region', { name: 'Rest' }).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(rest.length).toBe(6);
+  for (const w of rest) expect(w).toBeLessThanOrEqual(60);
   expect(await week.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Show next workouts' })).toBeVisible();
   await page.getByRole('button', { name: 'Show next workouts' }).click();

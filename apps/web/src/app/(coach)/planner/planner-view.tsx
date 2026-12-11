@@ -445,23 +445,25 @@ function ProgramControls({ programs, program, week, onGo }: { programs: PlannerP
 
 /** A rest day of the week: "+ Add workout" puts a Library workout on it (the program page's own add). */
 function RestColumn({ day, adding, library, onStart, onCancel, onAdd }: { day: number; adding: boolean; library: { id: string; name: string }[]; onStart: () => void; onCancel: () => void; onAdd: (id: string) => void }) {
-  const titleId = useId();
+  // A rest day is a slim tab between the workout cards; adding a workout opens it to a full card.
+  if (!adding) {
+    return (
+      <section className={cx(styles.column, styles.restColumn, styles.restTab)} aria-label="Rest">
+        <button type="button" className={styles.restTabButton} aria-label={`Add a workout to Day ${day}`} onClick={onStart} data-ph-capture-attribute-label="planner_add_to_day">
+          <span className={styles.restTabLabel}>Day {day} · Rest</span>
+          <span className={styles.restTabPlus} aria-hidden="true">+</span>
+        </button>
+      </section>
+    );
+  }
   return (
-    <section className={cx(styles.column, styles.restColumn)} aria-labelledby={titleId}>
+    <section className={cx(styles.column, styles.restColumn)} aria-label="Rest">
       <header className={styles.columnHead}>
         <span className={styles.dayLabel}>Day {day}</span>
-        <h2 id={titleId} className={styles.columnTitle}>
-          Rest
-        </h2>
+        <h2 className={styles.columnTitle}>Rest</h2>
       </header>
       <div className={styles.restBody}>
-        {adding ? (
-          <AddWorkout library={library} label={`Add a workout to Day ${day}`} autoFocus onAdd={onAdd} onCancel={onCancel} />
-        ) : (
-          <Button variant="secondary" size="compact" className={styles.addDay} aria-label={`Add a workout to Day ${day}`} onClick={onStart} data-ph-capture-attribute-label="planner_add_to_day">
-            + Add workout
-          </Button>
-        )}
+        <AddWorkout library={library} label={`Add a workout to Day ${day}`} autoFocus onAdd={onAdd} onCancel={onCancel} />
       </div>
     </section>
   );
