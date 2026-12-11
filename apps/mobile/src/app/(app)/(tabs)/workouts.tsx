@@ -37,7 +37,9 @@ import {
   type DayDragContext,
 } from '@/lib/day-swap-logic';
 import {
+  doneLast,
   firstSelectedDay,
+  keepTailTogether,
   muscleTags,
   planMeta,
   planTotals,
@@ -449,7 +451,7 @@ export default function Workouts() {
         </View>
       ) : null}
 
-      {dayWorkouts.map((w) => {
+      {doneLast(dayWorkouts, (w) => statuses[w.doc.id]?.kind === 'done').map((w) => {
         const chosen = chosenFor(w);
         const ids = cardIds(w);
         const card = (
@@ -821,10 +823,11 @@ function DayCard({
   chosen?: SwapCardView | null;
 }) {
   const theme = useTheme();
-  const { text, space, radius, lift, restyled } = theme;
-  const photo = useCardPhoto(photoIn);
+  const { text, space, radius, lift } = theme;
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
+  // A finished workout is a smaller, summarised card (no photo, counts, muscles or pictures), below the open ones (Luis #55).
+  const photo = useCardPhoto(done ? null : photoIn);
   // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
   const totals = planTotals(workout.doc);
@@ -835,10 +838,38 @@ function DayCard({
       ? null
       : planMeta({ exercises: chosen.exercises, sets: chosen.sets ?? { min: 0, max: 0 } }, chosen.sets !== null)
     : planMeta(totals, true);
+  if (status?.kind === 'done') {
+    return (
+      <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[3], gap: space[2] }, lift('card')]}>
+        <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
+          <Text style={[text('caption'), styles.overline, styles.headText]}>{heading}</Text>
+          {pd ? (
+            <View style={[styles.weekChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
+              <Text style={[text('caption'), styles.ink, styles.bold]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={text('sectionHeading')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          {keepTailTogether(name)}
+        </Text>
+        <Text testID={`done-${workout.doc.id}`} style={[text('body'), styles.bold, styles.done]}>
+          {`Done ✓ · ${formatLogDuration(status.durationS)}`}
+        </Text>
+        <View style={[styles.row, { gap: space[2.5] }]}>
+          <View style={styles.flex}>
+            <Button variant="secondary" title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
+          </View>
+          <View>
+            <Button variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
+          </View>
+        </View>
+      </View>
+    );
+  }
   return (
     <View
       testID={`day-card-${workout.doc.id}`}
-      style={[styles.dayCard, !done && styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift(done ? 'card' : 'elevated'), p && styles.photoEdge]}
+      style={[styles.dayCard, styles.elevated, p && styles.photoCard, { padding: space[4], gap: space[2.5] }, lift('elevated'), p && styles.photoEdge]}
     >
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
@@ -856,7 +887,7 @@ function DayCard({
       ) : null}
       <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
         <Text style={[text('screenTitle'), styles.flex, p && styles.onPhotoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-          {name}
+          {keepTailTogether(name)}
         </Text>
       </View>
       {swap ? (
@@ -890,11 +921,6 @@ function DayCard({
           ))}
         </View>
       ) : null}
-      {status?.kind === 'done' ? (
-        <Text testID={`done-${workout.doc.id}`} style={[text('sectionHeading'), styles.done, p && styles.onPhotoDone]}>
-          {`Done ✓ · ${formatLogDuration(status.durationS)}`}
-        </Text>
-      ) : null}
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
         <View style={styles.flex}>
           {swap && !status ? (
@@ -903,8 +929,6 @@ function DayCard({
             ) : (
               <Button onPhoto={p} variant="secondary" title="View what you did" testID={`swap-view-${workout.doc.id}`} onPress={() => onView(swap.logId)} />
             )
-          ) : status?.kind === 'done' ? (
-            <Button onPhoto={p} variant={restyled || p ? 'secondary' : 'primary'} title="View summary" testID={`view-log-${workout.doc.id}`} onPress={() => onView(status.logId)} />
           ) : status?.kind === 'in_progress' ? (
             <Button onPhoto={p} title="Resume" testID={`start-${workout.doc.id}`} ph-label="log_start_workout" onPress={() => onResume(status.logId)} />
           ) : canStart ? (
@@ -913,7 +937,7 @@ function DayCard({
             <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           )}
         </View>
-        {status?.kind === 'done' || status?.kind === 'in_progress' || canStart || swap ? (
+        {status?.kind === 'in_progress' || canStart || swap ? (
           <View>
             <Button onPhoto={p} variant="secondary" title="Preview" testID={`preview-${workout.doc.id}`} onPress={onPreview} />
           </View>
