@@ -7,7 +7,7 @@ export const STRENGTH_LOG_LIMIT = 300;
 
 /**
  * `weightPerSide`: present (true) when the lift was last logged as Weight per side, so its weights are the plates on
- * each side. The numbers are compared as logged (per side), never converted to a total.
+ * each side. The numbers are compared as logged (per side), not doubled (only the total weight lifted doubles them).
  */
 export type ClientStrength = Array<{ exerciseId: string; name: string; points: StrengthPoint[]; weightPerSide?: true }>;
 
