@@ -109,8 +109,6 @@ const shown = (kg: number, units: UnitsLike) => Math.round(fromKg(kg, weightUnit
 const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
 const repsText = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'rep' : 'reps'}`;
 const weightText = (n: number, units: UnitsLike) => `${groupThousands(String(Math.abs(n)))} ${weightUnitOf(units)}`;
-/** A loaded set within this share below last time's estimate counts as holding steady (neutral). */
-const EVEN_SHARE = 0.02;
 
 /** The best set as read under the name: "100 lb × 8", "60 lb / side × 8", "12 reps", "1:30", "400 m". */
 export function bestText(t: ExerciseTally, units: UnitsLike): string {
@@ -139,7 +137,7 @@ export function recapBadge(cur: ExerciseTally, prev: ExerciseTally | null, units
     if (diff === 0 && reps === 0) return { text: 'Same', tone: 'same' };
     const now = metricValue(cur, metric);
     const then = metricValue(prev, metric);
-    const tone: RecapTone = now > then ? 'up' : now >= then * (1 - EVEN_SHARE) ? 'same' : 'down';
+    const tone: RecapTone = now > then ? 'up' : now < then ? 'down' : 'same';
     return { text: diff !== 0 ? signed(diff, weightText(diff, units)) : signed(reps, repsText(reps)), tone };
   }
   if (metric === 'reps') {
