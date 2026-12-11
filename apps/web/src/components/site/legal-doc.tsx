@@ -81,7 +81,7 @@ export function LegalDoc({
         <div className={cx('wrap lgrid')}>
           <div className={cx('doc')}>
             <p className={cx('meta')}>
-              Last updated: <Ph>[DATE]</Ph> · Version 1.0
+              Last updated: 11 December 2026 · Version 1.0
             </p>
             <div className={cx('short')}>
               <h2 id="short-version">The short version</h2>
