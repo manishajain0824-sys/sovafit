@@ -106,6 +106,9 @@ function titleOf(key: string, def: StickerDef | undefined): string {
   return NO_THE.has(key) ? name : `The ${name}`;
 }
 
+/** The pill starts with a capital on the card ("By luck"); the spoken label keeps the sentence as it reads aloud. */
+export const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const plain = (text: string): CardTextPart => ({ text });
 const bold = (text: string): CardTextPart => ({ text, bold: true });
 const count = (n: number, one: string, many: string) => `${groupThousands(String(n))} ${n === 1 ? one : many}`;

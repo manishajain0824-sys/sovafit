@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB } from '@caltracker/shared';
-import { cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { capFirst, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -160,6 +160,13 @@ describe('every other sticker type', () => {
     // 1,000,000 kg is 2,204,622.6 lb: rounded down, never up.
     expect(n).toMatchObject({ head: 'You have lifted in total', pill: '2,204,622+ lb' });
     expect(info(n)).toBe('For passing 2,204,622 lb lifted with Sovafit.');
+  });
+
+  it('capFirst: the pill starts with a capital, the rest is untouched', () => {
+    expect(capFirst('by luck')).toBe('By luck');
+    expect(capFirst('a surprise visitor')).toBe('A surprise visitor');
+    expect(capFirst('25,160 lb')).toBe('25,160 lb');
+    expect(capFirst('')).toBe('');
   });
 
   it('surprise drop: what happened, no weight and no odds', () => {
