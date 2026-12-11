@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import { LOG_TREE_SELECT, addDays, completeSet, logRowToDoc, setLogNotes, type Database, type LogTreeRow } from '@caltracker/shared';
-import { COACH_EMAIL, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
+import { COACH_EMAIL, clientPageSettled, seedLog, seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Coach session logging (docs/superpowers/specs/2026-11-06-coach-session-logging-design.md): the coach logs a client's
 // workout from the website, and only one person logs a workout at a time. Each test uses its own client, because a
@@ -122,6 +122,7 @@ test('the coach logs today\'s workout from the calendar, and it counts as the cl
   // The coach logged it in person, so it counts as reviewed: no "To review" chip.
   await expect(feedRow.getByText('To review', { exact: true })).toHaveCount(0);
   await page.goto(`/clients/${client}/training?view=month&from=${today}`);
+  await clientPageSettled(page);
   const card = page.locator(`[data-date="${today}"]`).getByRole('listitem').filter({ hasText: name });
   await expect(card.getByRole('link', { name: `Done: view the ${name} log` })).toBeVisible();
   await expect(card.getByText('Logged by coach', { exact: true })).toBeVisible();
