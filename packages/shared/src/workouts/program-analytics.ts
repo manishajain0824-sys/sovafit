@@ -78,7 +78,7 @@ export function programAnalytics(input: {
   docs: readonly AnalyticsDoc[];
   exerciseMuscles: ReadonlyMap<string, ExerciseMuscles> | Readonly<Record<string, ExerciseMuscles>>;
   /** Full program only: the number of weeks the volume is averaged over (at least 1). */
-  weeks?: number;
+  weeks?: number | undefined;
 }): ProgramAnalytics {
   const { scope, docs } = input;
   const weeks = scope === 'full' ? Math.max(1, Math.floor(input.weeks ?? 1)) : 1;
