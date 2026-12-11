@@ -53,6 +53,7 @@ select is(
     -- normalised email, no user id, so one person can't collect a second trial).
     'coach_signups(user_id)>auth.users:c',
     'coach_trusted_devices(user_id)>auth.users:c',
+    'coaching_presentations(created_by)>auth.users:n',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
     'community_comments(mention_user_id)>profiles:n',
@@ -127,7 +128,7 @@ select is(
 -- Every bucket is handled by storage_objects_for_user (client folders) or holds only coach library files
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
+  array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
         'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
