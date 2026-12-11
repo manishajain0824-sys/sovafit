@@ -10,7 +10,8 @@ function Rule() {
   return <span className={styles.rule} aria-hidden="true" />;
 }
 
-function PackageCard({ pkg, doc }: { pkg: PlanPackage; doc: PlanDoc }) {
+/** One package card; the editor's live preview draws the very same one. */
+export function PackageCard({ pkg, doc }: { pkg: PlanPackage; doc: PlanDoc }) {
   const columns = priceColumns(pkg, doc);
   const emphasis = pkg.emphasis === 'glow' ? styles.cardGlow : pkg.emphasis === 'outline' ? styles.cardOutline : styles.cardQuiet;
   return (

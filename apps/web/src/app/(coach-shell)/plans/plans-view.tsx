@@ -58,6 +58,9 @@ export function PlansOverview({ plan, onStart, saving, failed }: { plan: SavedPl
             <ButtonLink href="/plans/present" phSafe>
               Present
             </ButtonLink>
+            <ButtonLink href="/plans/edit" variant="secondary" phSafe>
+              Edit
+            </ButtonLink>
           </div>
         </>
       ) : (
