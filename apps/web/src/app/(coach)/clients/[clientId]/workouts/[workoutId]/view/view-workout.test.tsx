@@ -29,4 +29,11 @@ describe('ViewWorkout', () => {
     expect(html).toContain('2 sets');
     expect(html).not.toMatch(/<(input|button)/);
   });
+
+  it('renders an empty workout (no exercises) without crashing', () => {
+    const empty = { ...doc, notes: null, sections: [], blocks: [] } as unknown as WorkoutDoc;
+    const html = renderToStaticMarkup(<ViewWorkout doc={empty} units={{ weight: 'lb', distance: 'mi' } as never} />);
+    expect(html).not.toContain('<h3');
+    expect(html).not.toContain('<li');
+  });
 });

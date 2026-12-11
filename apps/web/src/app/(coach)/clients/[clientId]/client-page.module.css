@@ -290,7 +290,7 @@
 .liveTrack { height: 6px; max-width: 360px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
 .liveFill { display: block; height: 100%; border-radius: inherit; background: var(--ct-meter); }
 /* iPhone: the main button runs the card's width, in thumb reach. */
-@media (max-width: 599.98px) { .todayAction { align-self: stretch; } .todayActions > * { flex: 1 1 100%; } }
+@media (max-width: 599.98px) { .todayAction { align-self: stretch; } .todayActions > * { flex: 1 1 auto; } }
 
 /* ---------- Overview ---------- */
 .grid { display: grid; gap: var(--ct-space-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
