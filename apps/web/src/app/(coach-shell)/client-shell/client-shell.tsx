@@ -305,7 +305,9 @@ export function ClientShell({ stamp }: { stamp: object }) {
         />
         <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
       </div>
-      <div className={styles.panel}>
+      {/* data-reloads: how many reloads the tab on screen has had (0 = its first load); tests wait for the first live
+          join's reload (LiveRefresh always refreshes once) before opening a menu, which that reload would close. */}
+      <div className={styles.panel} data-reloads={showTab ? tab.upTo : undefined}>
         {frame?.frame?.paused && billing ? (
           <PausedNotice
             firstName={client.firstName}
