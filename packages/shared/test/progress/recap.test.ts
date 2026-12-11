@@ -119,8 +119,8 @@ describe('recapBadge', () => {
   it('does not call a lighter weight for more reps a step back when the set is as strong', () => {
     // 105 × 12 (147) after 115 × 8 (≈ 145.7): lighter, but stronger.
     expect(recapBadge(one(CURL, 'Seated Leg Curl', [{ lb: 105, reps: 12 }]), one(CURL, 'Seated Leg Curl', [{ lb: 115, reps: 8 }]), 'lb')).toEqual({ text: '−10 lb', tone: 'up' });
-    // Within 2% below: holding steady.
-    expect(recapBadge(one(CURL, 'Seated Leg Curl', [{ lb: 100, reps: 10 }]), one(CURL, 'Seated Leg Curl', [{ lb: 104, reps: 9 }]), 'lb')).toEqual({ text: '−4 lb', tone: 'same' });
+    // Any drop in the estimated max (even 1.4%) shows the step-back (muted red) colour, text unchanged (owner, 11 Dec).
+    expect(recapBadge(one(CURL, 'Seated Leg Curl', [{ lb: 100, reps: 10 }]), one(CURL, 'Seated Leg Curl', [{ lb: 104, reps: 9 }]), 'lb')).toEqual({ text: '−4 lb', tone: 'down' });
     // Lighter for the same reps: a real step back.
     expect(recapBadge(one(ADDUCT, 'Thigh Adductor', [{ lb: 60, reps: 12 }]), one(ADDUCT, 'Thigh Adductor', [{ lb: 70, reps: 12 }]), 'lb')).toEqual({ text: '−10 lb', tone: 'down' });
   });
