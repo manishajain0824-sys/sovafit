@@ -82,8 +82,12 @@ export function programAnalytics(input: {
 }): ProgramAnalytics {
   const { scope, docs } = input;
   const weeks = scope === 'full' ? Math.max(1, Math.floor(input.weeks ?? 1)) : 1;
-  const muscles = (id: string): ExerciseMuscles | undefined =>
-    input.exerciseMuscles instanceof Map ? input.exerciseMuscles.get(id) : Object.hasOwn(input.exerciseMuscles, id) ? (input.exerciseMuscles as Record<string, ExerciseMuscles>)[id] : undefined;
+  const table = input.exerciseMuscles;
+  const muscles = (id: string): ExerciseMuscles | undefined => {
+    if (table instanceof Map) return (table as ReadonlyMap<string, ExerciseMuscles>).get(id);
+    const rec = table as Readonly<Record<string, ExerciseMuscles>>;
+    return Object.hasOwn(rec, id) ? rec[id] : undefined;
+  };
 
   const totalSets = emptySplit();
   let workouts = 0;
