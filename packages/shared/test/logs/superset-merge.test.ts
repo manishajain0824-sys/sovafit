@@ -5,6 +5,8 @@ import {
   completeSet,
   setExerciseNote,
   splitFromSuperset,
+  supersetPartners,
+  supersetWith,
   supersetWithNext,
   supersetWithNextName,
   supersetWithNextTarget,
@@ -209,5 +211,44 @@ describe('exerciseStop (the screen stays on the same exercise after merging)', (
     for (const s of a.sets) all = completeSet(all, s.id, T1);
     expect(exerciseStop(all, 2, 0)).toEqual({ blockIndex: 2, exerciseIndex: 0, round: 3 });
     expect(exerciseStop(log, 3, 0)).toEqual({ blockIndex: 3, exerciseIndex: 0, round: 1 });
+  });
+});
+
+describe('supersetWith (Superset with… any exercise)', () => {
+  it('pairs a single exercise with a later single one: superset at its place, partner block gone', () => {
+    const log = workout();
+    const a = log.blocks[0]!;
+    const far = log.blocks[log.blocks.length - 1]!;
+    const partners = supersetPartners(log, a.id);
+    expect(partners.map((p) => p.logExerciseId)).toContain(far.exercises[0]!.id);
+    const next = supersetWith(log, a.id, far.exercises[0]!.id, T1);
+    valid(next);
+    expect(next.blocks.length).toBe(log.blocks.length - 1);
+    expect(next.blocks[0]!.id).toBe(a.id);
+    expect(next.blocks[0]!.kind).toBe('superset');
+    expect(next.blocks[0]!.exercises.map((e) => e.id)).toEqual([a.exercises[0]!.id, far.exercises[0]!.id]);
+    expect(next.blocks.some((b) => b.id === far.id)).toBe(false);
+  });
+
+  it('flags exercises in another superset and moves just that one; a superset left with one becomes single', () => {
+    const log = workout();
+    const sup = log.blocks.find((b) => b.kind === 'superset')!;
+    const single = log.blocks.find((b) => b.kind === 'straight' && b.sectionId === sup.sectionId)!;
+    const p = supersetPartners(log, single.id).find((x) => x.blockId === sup.id)!;
+    expect(p.inSuperset).toBe(true);
+    const next = supersetWith(log, single.id, p.logExerciseId, T1);
+    valid(next);
+    const left = next.blocks.find((b) => b.id === sup.id)!;
+    expect(left.exercises.length).toBe(sup.exercises.length - 1);
+    expect(left.kind).toBe(left.exercises.length === 1 ? 'straight' : 'superset');
+    expect(next.blocks.find((b) => b.id === single.id)!.exercises.length).toBe(2);
+  });
+
+  it('refuses itself, a full superset, other sections and unknown ids (same object back)', () => {
+    const log = workout();
+    const a = log.blocks[0]!;
+    expect(supersetWith(log, a.id, a.exercises[0]!.id, T1)).toBe(log);
+    expect(supersetWith(log, a.id, 'nope', T1)).toBe(log);
+    expect(supersetPartners(log, 'nope')).toEqual([]);
   });
 });

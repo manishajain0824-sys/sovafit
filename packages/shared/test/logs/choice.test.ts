@@ -274,6 +274,7 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
         ok(pickChoice(log, b.id, null, T), 'pickChoice');
         ok(ops.addLogExerciseToSuperset(log, pick('Fly'), b.id, uuid, T), 'addLogExerciseToSuperset');
         ok(ops.supersetWithNext(log, b.id, T), 'supersetWithNext');
+        for (const o of log.blocks) for (const e of o.exercises) ok(ops.supersetWith(log, b.id, e.id, T), 'supersetWith');
         ok(ops.supersetWithNewExercise(log, pick('Fly'), b.id, uuid, T), 'supersetWithNewExercise');
         for (const e of b.exercises) ok(ops.splitFromSuperset(log, b.id, e.id, uuid, T), 'splitFromSuperset');
       }
@@ -292,7 +293,7 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
   });
   it('the test above exercises every function ops.ts exports', () => {
     // dropParentId, activeSwap and the can*/superset-target helpers read a doc; they never return a log.
-    const notLogOps = new Set(['dropParentId', 'activeSwap', 'canAddToSuperset', 'canSplitFromSuperset', 'canSupersetWithNew', 'supersetWithNextName', 'supersetWithNextTarget']);
+    const notLogOps = new Set(['dropParentId', 'activeSwap', 'canAddToSuperset', 'canSplitFromSuperset', 'canSupersetWithNew', 'supersetWithNextName', 'supersetWithNextTarget', 'supersetPartners']);
     const exported = Object.entries(ops)
       .filter(([, v]) => typeof v === 'function')
       .map(([name]) => name)

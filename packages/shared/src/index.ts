@@ -459,6 +459,8 @@ export {
   setEachSide,
   splitFromSuperset,
   supersetWithNewExercise,
+  supersetPartners,
+  supersetWith,
   supersetWithNext,
   supersetWithNextName,
   supersetWithNextTarget,
