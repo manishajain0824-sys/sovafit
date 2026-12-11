@@ -99,7 +99,7 @@ for (const { size, use } of SIZES) {
         // Home is a shell page: the menu draws once the browser has checked the session.
         await expect(nav.getByRole('link', { name: 'Assessments' })).toBeVisible();
         const labels = await nav.locator('a:visible, button:visible').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-        expect(labels.slice(-2)).toEqual(['Community', 'Assessments']);
+        expect(labels.slice(-2)).toEqual(['Assessments', 'Coaching Plans']);
         await nav.getByRole('link', { name: 'Assessments' }).click();
       }
       await expect(page).toHaveURL(/\/assessments$/);

@@ -8,7 +8,7 @@ import { serviceClient, signInAsCoach, expectHome } from './helpers';
 const IPHONE = { width: 390, height: 844 };
 const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 // Assessments is the first tile (AS1).
-const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Help', 'Profile'];
+const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
 // The current tab (TH8, dark is the coach site's default): copper text and icon, a brand bar along the top.
 const COPPER_TEXT = 'rgb(212, 154, 115)';
 // A seeded demo client (supabase/seed.sql).

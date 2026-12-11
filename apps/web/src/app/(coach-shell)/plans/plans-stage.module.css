@@ -1,0 +1,522 @@
+/* Coaching Plans. The presentation is its own charcoal stage in every appearance; these tokens are scoped to it (the
+   copper glow on Elite and the outline on Complete are the documented exception to "no glow shadows": owner spec). */
+.stage {
+  --bg: #121211;
+  --panel: #1f1c1a;
+  --a: #b8734f;
+  --a-soft: #e3a57d;
+  --a-glow: rgba(227, 142, 84, 0.55);
+  --ink: #f4ece4;
+  --ink-2: rgba(244, 236, 228, 0.72);
+  --hair: rgba(184, 115, 79, 0.45);
+  /* One unit scales everything with the screen, by width and height both, so the cards fit without scrolling. */
+  --u: clamp(8px, min(0.95vw, 1.22vh), 15px);
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  overflow: hidden;
+  color: var(--ink);
+  background: radial-gradient(120% 90% at 50% 0%, #2a2420 0%, #171413 45%, var(--bg) 100%);
+  font-family: var(--ct-font-sans), system-ui, sans-serif;
+  color-scheme: dark;
+}
+.stage[data-accent='pine'] {
+  --a: #4f8f6b;
+  --a-soft: #9bd3b1;
+  --a-glow: rgba(110, 195, 150, 0.5);
+  --hair: rgba(79, 143, 107, 0.5);
+}
+.stage[data-accent='cream'] {
+  --a: #c9bba0;
+  --a-soft: #efe4cc;
+  --a-glow: rgba(239, 228, 204, 0.4);
+  --hair: rgba(201, 187, 160, 0.45);
+}
+
+/* The three rows: brand header, carousel, training options. The Exit and Full screen buttons sit over it (not in the grid). */
+.frame {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--u) * 1.1);
+  height: 100%;
+  padding: max(env(safe-area-inset-top), calc(var(--u) * 1.2)) max(env(safe-area-inset-right), calc(var(--u) * 2)) max(env(safe-area-inset-bottom), calc(var(--u) * 1.4))
+    max(env(safe-area-inset-left), calc(var(--u) * 2));
+}
+
+/* Exit, full screen */
+.exit,
+.fullscreen {
+  position: absolute;
+  top: max(env(safe-area-inset-top), calc(var(--u) * 1.2));
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(244, 236, 228, 0.22);
+  border-radius: 999px;
+  background: rgba(18, 18, 17, 0.6);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.exit {
+  left: max(env(safe-area-inset-left), calc(var(--u) * 2));
+}
+.fullscreen {
+  right: max(env(safe-area-inset-right), calc(var(--u) * 2));
+}
+.exit:hover,
+.fullscreen:hover {
+  border-color: var(--a-soft);
+}
+.exit:focus-visible,
+.fullscreen:focus-visible,
+.arrow:focus-visible {
+  outline: 2px solid var(--a-soft);
+  outline-offset: 2px;
+}
+
+/* Brand header */
+.brand {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--u) * 0.35);
+  text-align: center;
+}
+.brandName {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.4);
+  margin: 0;
+  font-size: calc(var(--u) * 1.3);
+  font-weight: 500;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.rule {
+  width: calc(var(--u) * 5);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--a));
+}
+.rule:last-child {
+  transform: scaleX(-1);
+}
+.headline {
+  margin: 0;
+  font-family: var(--ct-font-serif), Georgia, serif;
+  font-size: calc(var(--u) * 5.2);
+  line-height: 1.05;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.headlineWord {
+  background: linear-gradient(180deg, #fff7ee 0%, #cdb8a6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.headlineLast {
+  font-style: italic;
+  color: var(--a-soft);
+}
+.dot {
+  color: var(--a);
+  font-size: 0.6em;
+  vertical-align: 0.18em;
+}
+.subheading {
+  margin: 0;
+  font-size: calc(var(--u) * 1.25);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* Carousel */
+.carousel {
+  position: relative;
+  min-height: 0;
+  display: grid;
+  /* The track runs to the screen's edges, so neighbours bleed off them. */
+  margin-inline: calc(max(env(safe-area-inset-left), var(--u) * 2) * -1) calc(max(env(safe-area-inset-right), var(--u) * 2) * -1);
+}
+.viewport {
+  display: flex;
+  align-items: stretch;
+  gap: var(--gap, 16px);
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  perspective: 1400px;
+  padding-block: calc(var(--u) * 0.6);
+  -webkit-overflow-scrolling: touch;
+}
+.viewport::-webkit-scrollbar {
+  display: none;
+}
+.viewportFit {
+  justify-content: center;
+  overflow-x: hidden;
+  scroll-snap-type: none;
+}
+.slot {
+  flex: 0 0 var(--card-w, 30%);
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  cursor: pointer;
+  transform-origin: center;
+  transform: rotateY(calc(var(--d, 0) * -4deg)) scale(calc(0.94 + 0.06 * var(--p, 1)));
+  opacity: calc(0.82 + 0.18 * var(--p, 1));
+  will-change: transform;
+}
+.slotActive {
+  cursor: default;
+}
+.arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  border: 1px solid rgba(244, 236, 228, 0.25);
+  border-radius: 999px;
+  background: rgba(18, 18, 17, 0.72);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2), border-color 0.2s;
+}
+.arrow:hover:not(:disabled) {
+  border-color: var(--a-soft);
+  transform: scale(1.08);
+}
+.arrow:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.arrow:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.arrowPrev {
+  left: calc(var(--u) * 0.6);
+}
+.arrowNext {
+  right: calc(var(--u) * 0.6);
+}
+
+/* Cards */
+.card {
+  /* The card's own unit: from its width (so a narrow card isn't tiny) and the screen's height (so the tallest one fits). */
+  --c: min(calc(var(--card-w, 400px) / 30), 1.12vh);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: calc(var(--c) * 1.7) calc(var(--c) * 1.6) calc(var(--c) * 1.2);
+  border-radius: calc(var(--c) * 2.2);
+  background: linear-gradient(180deg, #1d1a18 0%, #141312 100%);
+  border: 1px solid rgba(244, 236, 228, 0.16);
+  box-shadow: 0 calc(var(--c) * 1.2) calc(var(--c) * 3) rgba(0, 0, 0, 0.5);
+}
+.cardOutline {
+  border-color: var(--a);
+}
+.cardGlow {
+  border: 2px solid var(--a-soft);
+  box-shadow:
+    0 0 calc(var(--c) * 1.6) var(--a-glow),
+    0 0 calc(var(--c) * 0.4) var(--a-glow),
+    inset 0 0 calc(var(--c) * 1.4) rgba(227, 142, 84, 0.12),
+    0 calc(var(--c) * 1.2) calc(var(--c) * 3) rgba(0, 0, 0, 0.5);
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--c) * 1.4);
+  padding-bottom: calc(var(--c) * 0.9);
+}
+.cardIcon {
+  color: var(--a);
+  display: grid;
+}
+.cardIcon svg {
+  width: calc(var(--c) * 4.2);
+  height: calc(var(--c) * 4.2);
+}
+.cardTitles {
+  min-width: 0;
+}
+.cardName {
+  margin: 0;
+  font-size: calc(var(--c) * 2.5);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #f3e6da;
+}
+.cardSub {
+  margin: calc(var(--c) * 0.3) 0 0;
+  font-size: calc(var(--c) * 1.2);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.hair {
+  width: 100%;
+  margin: 0 0 calc(var(--c) * 0.8);
+  border: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--a), transparent);
+}
+.includes {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: calc(var(--c) * 0.8);
+}
+.includes::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--a), transparent);
+}
+.includes > span {
+  position: relative;
+  padding: calc(var(--c) * 0.45) calc(var(--c) * 1.6);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d99468, #b8734f);
+  color: #20150f;
+  font-size: calc(var(--c) * 1.05);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.stage[data-accent='pine'] .includes > span {
+  background: linear-gradient(180deg, #8fcba6, #4f8f6b);
+}
+.stage[data-accent='cream'] .includes > span {
+  background: linear-gradient(180deg, #f1e8d4, #c9bba0);
+}
+.features {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: calc(var(--c) * 0.6);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.features::-webkit-scrollbar {
+  display: none;
+}
+.feature {
+  display: grid;
+  grid-template-columns: calc(var(--c) * 3) minmax(0, 1fr);
+  align-items: center;
+  gap: calc(var(--c) * 1.1);
+}
+.featureIcon {
+  color: var(--a);
+  display: grid;
+  justify-items: center;
+}
+.featureIcon svg {
+  width: calc(var(--c) * 2.6);
+  height: calc(var(--c) * 2.6);
+}
+.featureText {
+  display: grid;
+  gap: calc(var(--c) * 0.15);
+}
+.featureTitle {
+  font-size: calc(var(--c) * 1.5);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fbf3ec;
+}
+.featureDesc {
+  font-size: calc(var(--c) * 1.15);
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+.prices {
+  display: flex;
+  margin-top: calc(var(--c) * 0.9);
+  padding-top: calc(var(--c) * 0.9);
+  border-top: 1px solid var(--hair);
+}
+.price {
+  flex: 1 1 0;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+  padding-inline: calc(var(--c) * 0.4);
+}
+.price + .price {
+  border-left: 1px solid var(--hair);
+}
+.priceCode {
+  font-size: calc(var(--c) * 1.8);
+  font-weight: 700;
+  color: #f3e6da;
+}
+.priceFreq {
+  font-size: calc(var(--c) * 0.95);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.priceAmount {
+  font-size: calc(var(--c) * 3.6);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--a-soft);
+  font-variant-numeric: tabular-nums;
+}
+.priceUnit {
+  max-width: 9em;
+  font-size: calc(var(--c) * 0.95);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+/* Footer */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 2.6);
+  min-height: 0;
+  padding: calc(var(--u) * 1) calc(var(--u) * 3);
+  border: 1px solid var(--hair);
+  border-radius: calc(var(--u) * 2);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0));
+}
+.footerIcon {
+  color: var(--a);
+  display: grid;
+}
+.footerTitle {
+  font-size: calc(var(--u) * 1.7);
+  font-style: italic;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.option {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 1.2);
+  padding-left: calc(var(--u) * 2.6);
+  border-left: 1px solid var(--a);
+}
+.optionCode {
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 800;
+  color: var(--a-soft);
+}
+.optionLabel {
+  font-size: calc(var(--u) * 1.7);
+  color: var(--ink);
+}
+.contact {
+  font-size: calc(var(--u) * 1.3);
+  color: var(--ink-2);
+}
+.contact a {
+  color: var(--a-soft);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot {
+    transform: none;
+    transition: none;
+  }
+  .arrow {
+    transition: none;
+  }
+}
+
+.presentEmpty {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  background: #121211;
+  color: #f4ece4;
+}
+
+/* While the session is checked, before the presentation: the stage's own charcoal, no frame. */
+.presentStage {
+  position: fixed;
+  inset: 0;
+  background: #121211;
+}
+
+/* Phones (and any narrow window): the buttons get their own row above the brand, the headline shrinks to fit, and the
+   training options wrap instead of running off the screen. */
+@media (max-width: 600px) {
+  .brand {
+    padding-top: 52px;
+  }
+  .headline {
+    font-size: min(calc(var(--u) * 4.6), 9vw);
+  }
+  .subheading {
+    letter-spacing: 0.2em;
+    font-size: calc(var(--u) * 1.1);
+  }
+  .footer {
+    flex-wrap: wrap;
+    gap: calc(var(--u) * 0.8) calc(var(--u) * 2);
+    padding: calc(var(--u) * 1) calc(var(--u) * 1.6);
+  }
+  .footerTitle {
+    letter-spacing: 0.14em;
+  }
+  .option {
+    padding-left: calc(var(--u) * 1.6);
+  }
+  .optionCode {
+    font-size: calc(var(--u) * 2.2);
+  }
+  .optionLabel {
+    font-size: calc(var(--u) * 1.5);
+  }
+}

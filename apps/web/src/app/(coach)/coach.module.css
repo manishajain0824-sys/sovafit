@@ -220,6 +220,11 @@
   /* A little tighter, so "Community" and "Messages" fit on one line and two lines fit the 52 px item. */
   .navLabel { line-height: 1.1; letter-spacing: -0.02em; }
 }
+/* A landscape iPad in Safari (1180 x 746) is short: with Coaching Plans in the list the 52 px items no longer fit, so
+   they shrink a little (the two-line "Assess-ments" still fits) and the whole rail stays on screen. */
+@media (min-width: 600px) and (max-width: 1199.98px) and (max-height: 760px) {
+  .navItem { height: 47px; gap: 1px; }
+}
 /* Page gutters: 40 px (28 px on top) on desktop and a landscape iPad, 24 px from 900 px down, 16 px (8 px on top) on a
    phone. 900 is an older breakpoint than the 600/1200 ones in the UI rules (§1.1), kept so pages don't shift. */
 @media (max-width: 899.98px) {
