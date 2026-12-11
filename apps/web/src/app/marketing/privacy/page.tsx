@@ -402,11 +402,48 @@ const SECTIONS: LegalSection[] = [
           <b>In the United States</b>, we don’t sell or share personal data for targeted advertising, so there is nothing
           to opt out of. If your state gives you privacy rights, use the same email address, and if we refuse a request you
           can ask us to look at it again.{' '}
-          <Ph>[MHMDA decision pending owner: a “Consumer health data” section for Washington, Nevada and similar state laws, or limiting US availability]</Ph>
+          Section 11A covers consumer health data.
         </p>
         <p>
           You can ask for this policy in any of the languages listed in the Eighth Schedule to the Constitution of India.
         </p>
+      </>
+    ),
+  },
+  {
+    id: 'consumer-health-data',
+    title: '11A. Consumer health data (Washington and similar US laws)',
+    body: (
+      <>
+        <p>
+          This section is our Consumer Health Data Privacy Policy for the Washington My Health My Data Act and similar US
+          state laws. It adds to the rest of this policy.
+        </p>
+        <ul>
+          <li>
+            <b>What we collect:</b> workouts, body measurements, InBody and other body scans (including the printout photo
+            or PDF), readings from Apple Health (weight, body fat, VO2 max, waist size, resting heart rate) or Health
+            Connect on Android if you turn it on, and injury and limitation flags and assessments your coach records.
+          </li>
+          <li>
+            <b>Why:</b> only to run Sovafit for you and your coach: to show your progress, let your coach plan and adjust
+            your training, and to keep the service secure. Not for advertising or marketing.
+          </li>
+          <li>
+            <b>Who can see it:</b> you, your coach and staff in your coach’s workspace. Sovafit staff see it only to fix a
+            problem you ask us about. Our service providers (section 6) process it for us only to run Sovafit. Other
+            clients never see it.
+          </li>
+          <li>
+            <b>No sale, no sharing:</b> we never sell consumer health data and never share it for advertising. We share it
+            with no one else except where the law requires it.
+          </li>
+          <li>
+            <b>Access and deletion:</b> you can see your data in the app and delete your account and data in the app (section
+            10). You can also email <Mail /> to access, delete or withdraw consent for your consumer health data. We
+            acknowledge within 48 hours and reply within 30 days. If we refuse, you can ask us to look at it again.
+          </li>
+        </ul>
       </>
     ),
   },
