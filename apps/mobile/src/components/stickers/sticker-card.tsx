@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Logo, useReduceMotion } from '@/components/ui';
-import type { StickerCardData } from '@/lib/sticker-card-logic';
+import { capFirst, type StickerCardData } from '@/lib/sticker-card-logic';
 import { stickerImage } from '@/lib/sticker-assets';
 import { fontFamilyFor } from '@/theme/fonts';
 import { stickerCardColors as C } from '@/theme/theme';
@@ -249,21 +249,21 @@ export const StickerCard = forwardRef<
         </View>
       </View>
 
-      <Text allowFontScaling={false} style={[styles.ink, styles.centreText, styles.caps, t(14, 17, SANS_800), { marginTop: 8 * k, letterSpacing: 1 * k }]}>
+      <Text allowFontScaling={false} style={[styles.ink, styles.centreText, styles.caps, t(14, 17, SANS_800), { marginTop: 13 * k, letterSpacing: 1 * k }]}>
         {data.head}
       </Text>
       <View style={[styles.pillWrap, { marginTop: 7 * k }]}>
         <View style={[styles.pillShadow, { borderRadius: 999, top: 2 * k, bottom: -2 * k }]} />
-        <View style={[styles.pill, { borderRadius: 999, paddingTop: 6 * k, paddingBottom: 7 * k, paddingHorizontal: 22 * k }]}>
+        <View style={[styles.pill, { borderRadius: 999, paddingTop: 7 * k, paddingBottom: 6 * k, paddingHorizontal: 22 * k }]}>
           <Text
             testID={`${testID}-pill`}
             allowFontScaling={false}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}
-            style={[styles.ink, styles.centreText, styles.number, t(31, 34, SANS_800)]}
+            style={[styles.ink, styles.centreText, /\d/.test(data.pill) && styles.number, t(31, 34, SANS_800)]}
           >
-            {data.pill}
+            {capFirst(data.pill)}
           </Text>
         </View>
       </View>
