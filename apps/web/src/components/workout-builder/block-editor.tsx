@@ -81,6 +81,8 @@ export type BlockActions = {
   onAddRound: () => void;
   onRemoveSet: (exId: string, setId: string) => void;
   onUpdateSet: (exId: string, setId: string, patch: SetPatch) => void;
+  /** "Add drop set after this": one D row under that set of that exercise only (addDrop); a superset's others stay. */
+  onAddDrop: (exId: string, setId: string) => void;
   /** The measurements tab: one of Weight / Reps / Time on or off (see toggleExerciseMeasurement). */
   onToggleMeasurement: (exId: string, m: Measurement) => void;
   /** The Rest checkbox (see setExerciseRest). */
@@ -440,6 +442,7 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         errors={errors}
         onUpdate={(setId, patch) => actions.onUpdateSet(ex.id, setId, patch)}
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
+        onAddDrop={(setId) => actions.onAddDrop(ex.id, setId)}
         compact={stacked}
         weightEach={weightIsEach(ex.equipment)}
         perSide={ex.perSide}

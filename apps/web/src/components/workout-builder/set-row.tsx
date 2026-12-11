@@ -235,6 +235,10 @@ type Props = {
   errors: string[];
   onChange: (patch: SetPatch) => void;
   onRemove: () => void;
+  /** "Add drop set after this" (this exercise only); omitted: the row's menu has no such item. */
+  onAddDrop?: () => void;
+  /** False once the exercise has 20 sets. */
+  roomForDrop?: boolean;
   /** A phone: smaller boxes (the column names say "Wt" at three measures). */
   compact?: boolean;
   /** The exercise has a Rest column (some set has a rest box): a row without one keeps the empty cell. */
@@ -250,6 +254,13 @@ type Focused = 'reps' | 'weight' | 'duration' | 'distance' | 'incline' | 'level'
 
 /** Cardio rows are a warm-up or a normal interval: never to failure, never a drop. */
 const CARDIO_KINDS: readonly SetKind[] = ['W', 'N'];
+
+/** Why "Add drop set after this" is off for a row, or undefined when it works (same rules as the logger and addDrop). */
+function dropBlockedReason(set: WorkoutSetDoc, cardio: boolean, roomForDrop: boolean): string | undefined {
+  if (cardio) return 'Cardio intervals can’t have a drop set.';
+  if (set.setType === 'warmup') return 'A drop set follows a working set, not a warm-up.';
+  return roomForDrop ? undefined : 'An exercise has 20 sets at most.';
+}
 
 /** One box in a set row, on the columns the header names (SetTable). */
 function Cell({ col, children }: { col: string; children: ReactNode }) {
@@ -268,7 +279,7 @@ function Cell({ col, children }: { col: string; children: ReactNode }) {
  * (pointerdown's default is prevented), so the keyboard stays up. A desktop with a mouse has no − / +. A drop is
  * indented and has no rest of its own.
  */
-export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest, weightEach = false, autoFilled = false }: Props) {
+export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, onAddDrop, roomForDrop = true, compact = false, restColumn = showRest, weightEach = false, autoFilled = false }: Props) {
   // Read out with each box (as its description, so its name stays the same), so a screen reader hears what the
   // dashed outline shows.
   const copiedId = useId();
@@ -326,6 +337,8 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       setName={name}
       canDrop={canDrop && !cardio}
       onPick={(k) => onChange(setKindPatch(k))}
+      // A drop row has no item (a drop follows a set, not a drop); a warm-up and cardio never take one (as the logger).
+      {...(onAddDrop && !isDrop ? { onAddDrop, dropBlocked: dropBlockedReason(set, cardio, roomForDrop) } : {})}
       {...(cardio ? { kinds: CARDIO_KINDS } : {})}
     />
   );

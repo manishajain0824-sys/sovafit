@@ -189,7 +189,7 @@
   left: 0;
   display: flex;
   flex-direction: column;
-  width: 230px;
+  width: 260px;
   padding: var(--ct-space-1);
   border-radius: var(--ct-radius-button);
   background: var(--ctx-elevated, var(--ct-card));
@@ -224,6 +224,7 @@
 }
 .kindChip.kindF { color: var(--ct-error); }
 .kindTick { margin-left: auto; }
+.kindDivider { height: 1px; margin: var(--ct-space-1) 0; border: 0; background: var(--ct-divider); }
 
 /* ---------- Exercise header ---------- */
 .iconButton {

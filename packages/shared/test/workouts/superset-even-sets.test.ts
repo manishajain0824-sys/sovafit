@@ -4,6 +4,7 @@ import {
   addRound,
   addSet,
   addStraightBlock,
+  addSubstituteDrop,
   addSubstitute,
   canAddRound,
   emptyWorkout,
@@ -107,5 +108,55 @@ describe('the superset "+ Set" (addRound) evens the counts', () => {
     expect(working(d, 0)).toEqual([MAX_SETS, 1]);
     expect(canAddRound(d.blocks[0]!)).toBe(false);
     expect(addRound(d, sb.id, makeId)).toEqual(d);
+  });
+});
+
+describe('a drop set on one superset exercise (builder: "Add drop set after this")', () => {
+  const ids = (d: WorkoutDoc, ei: number) => d.blocks[0]!.exercises[ei]!.sets.map((s) => s.id);
+  const kinds = (d: WorkoutDoc, ei: number) => d.blocks[0]!.exercises[ei]!.sets.map((s) => (s.setType === 'drop' ? 'd' : 'n'));
+
+  function superset() {
+    const d = straights(3, 3);
+    return joinWithNext(d, d.blocks[0]!.id, makeId);
+  }
+
+  it('adds one drop under A set 2 and leaves B exactly as it was', () => {
+    const d = superset();
+    const sb = d.blocks[0]!;
+    const out = valid(addDrop(d, sb.id, sb.exercises[0]!.id, sb.exercises[0]!.sets[1]!.id, makeId));
+    expect(kinds(out, 0)).toEqual(['n', 'n', 'd', 'n']);
+    expect(out.blocks[0]!.exercises[1]).toEqual(d.blocks[0]!.exercises[1]);
+    expect(ids(out, 1)).toEqual(ids(d, 1));
+    expect(working(out, 0)).toEqual([3, 3]);
+  });
+
+  it('the next "+ Set" then adds one working set to each (A 4 + 1 drop, B 4)', () => {
+    const d = superset();
+    const sb = d.blocks[0]!;
+    const withDrop = addDrop(d, sb.id, sb.exercises[0]!.id, sb.exercises[0]!.sets[1]!.id, makeId);
+    const out = valid(addRound(withDrop, sb.id, makeId));
+    expect(working(out, 0)).toEqual([4, 4]);
+    expect(out.blocks[0]!.exercises[0]!.sets).toHaveLength(5);
+    expect(out.blocks[0]!.exercises[1]!.sets).toHaveLength(4);
+  });
+
+  it('a drop does not go under a drop (same doc back)', () => {
+    const d = superset();
+    const sb = d.blocks[0]!;
+    const withDrop = addDrop(d, sb.id, sb.exercises[0]!.id, sb.exercises[0]!.sets[1]!.id, makeId);
+    const drop = withDrop.blocks[0]!.exercises[0]!.sets[2]!;
+    expect(addDrop(withDrop, sb.id, sb.exercises[0]!.id, drop.id, makeId)).toEqual(withDrop);
+  });
+
+  it('a substitute’s drop touches only that substitute', () => {
+    let d = superset();
+    const sb = d.blocks[0]!;
+    d = addSubstitute(d, sb.id, sb.exercises[0]!.id, pick(77), makeId);
+    const a = d.blocks[0]!.exercises[0]!;
+    const sub = a.substitutes[0]!;
+    const out = valid(addSubstituteDrop(d, sb.id, a.id, sub.id, sub.sets[0]!.id, makeId));
+    expect(out.blocks[0]!.exercises[0]!.substitutes[0]!.sets.map((x) => x.setType)).toContain('drop');
+    expect(out.blocks[0]!.exercises[0]!.sets).toEqual(a.sets);
+    expect(out.blocks[0]!.exercises[1]).toEqual(d.blocks[0]!.exercises[1]);
   });
 });

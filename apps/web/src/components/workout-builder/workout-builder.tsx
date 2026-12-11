@@ -13,6 +13,7 @@ import {
   addChoiceOption,
   addSection,
   addRound,
+  addDrop,
   addSet,
   addStraightBlocks,
   blockMarks,
@@ -40,6 +41,7 @@ import {
   sectionRuns,
   editSet,
   addSubstitute,
+  addSubstituteDrop,
   addSubstituteSet,
   removeSubstitute,
   removeSubstituteSet,
@@ -680,6 +682,7 @@ export function WorkoutBuilder({
     onRemoveSet: (exId, setId) => change((d) => removeSet(d, blockId, exId, setId)),
     // Auto-fill (board WB1): set 1's values flow on to the later sets that still follow it.
     onUpdateSet: (exId, setId, patch) => change((d) => editSet(d, blockId, exId, setId, patch)),
+    onAddDrop: (exId, setId) => change((d) => addDrop(d, blockId, exId, setId, makeId)),
     onToggleMeasurement: (exId, m) => change((d) => toggleExerciseMeasurement(d, blockId, exId, m)),
     onToggleRest: (exId, on) => {
       const next = new Set(restOff);
@@ -701,6 +704,7 @@ export function WorkoutBuilder({
       onAddSet: () => change((d) => addSubstituteSet(d, blockId, exId, subId, makeId)),
       onRemoveSet: (setId) => change((d) => removeSubstituteSet(d, blockId, exId, subId, setId)),
       onUpdateSet: (setId, patch) => change((d) => updateSubstituteSet(d, blockId, exId, subId, setId, patch)),
+      onAddDrop: (setId) => change((d) => addSubstituteDrop(d, blockId, exId, subId, setId, makeId)),
     }),
   });
 

@@ -15,6 +15,7 @@ export type SubstituteActions = {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: SetPatch) => void;
+  onAddDrop: (setId: string) => void;
 };
 
 type Props = {
@@ -87,6 +88,7 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           errors={errors}
           onUpdate={actions.onUpdateSet}
           onRemove={actions.onRemoveSet}
+          onAddDrop={actions.onAddDrop}
           compact={stacked}
         />
         <div className={styles.exerciseFooter}>
