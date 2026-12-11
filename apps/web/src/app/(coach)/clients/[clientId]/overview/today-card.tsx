@@ -138,9 +138,17 @@ function TodayCardBody({
           {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'} className={styles.todayAction}>
-          {t.action.label}
-        </ButtonLink>
+        <div className={styles.todayActions}>
+          <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'}>
+            {t.action.label}
+          </ButtonLink>
+          {/* A finished workout opens its log instead (the Edit/View pages redirect there), so no preview then. */}
+          {t.status.kind !== 'done' && !swapNote?.done ? (
+            <ButtonLink href={`/clients/${data.clientId}/workouts/${t.workout.id}/view`} prefetch={false} variant="secondary">
+              View workout
+            </ButtonLink>
+          ) : null}
+        </div>
         {t.moreToday > 0 ? (
           <Link href={`/clients/${data.clientId}/training`} prefetch={false} className="tap-inline">
             +{t.moreToday} more {t.moreToday === 1 ? 'workout' : 'workouts'} today
