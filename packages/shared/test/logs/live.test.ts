@@ -312,3 +312,71 @@ describe('blockHeading (superset groups, owner #80)', () => {
     expect(blockHeading(log.blocks[1]!)).toBe('SUPERSET · ROUND 2 OF 3');
   });
 });
+
+describe('blockHeading edge cases', () => {
+  const mkEx = (name: string, setTypes: string[]) => ({
+    id: uuid(),
+    exerciseId: uuid(),
+    exerciseName: name,
+    trackingType: 'weight_reps',
+    note: null,
+    sets: setTypes.map((setType) => ({
+      id: uuid(), setType, targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: null, targetDurationS: null,
+      targetDistanceM: null, toFailure: false, restSeconds: 60, note: null,
+    })),
+  });
+  const normals = (n: number) => Array.from({ length: n }, () => 'normal');
+  const superset = (...exs: Array<[string, string[]]>): WorkoutLogDoc =>
+    startLogFromWorkout(
+      WorkoutDoc.parse({
+        id: uuid(),
+        name: 'Edge',
+        notes: null,
+        blocks: [{ id: uuid(), kind: 'superset', exercises: exs.map(([n, t]) => mkEx(n, t)) }],
+      }),
+      uuid,
+      T0,
+    );
+
+  it('names a single-exercise group by its own rounds (WorkoutDoc needs two, so one is dropped from the log block)', () => {
+    const log = superset(['Solo', normals(3)], ['Gone', normals(3)]);
+    const block = { ...log.blocks[0]!, exercises: [log.blocks[0]!.exercises[0]!] };
+    expect(blockHeading(block)).toBe('SUPERSET · ROUND 1 OF 3');
+  });
+
+  it('uses the longest exercise for the round count when rounds are uneven', () => {
+    let log = superset(['A', normals(4)], ['B', normals(3)]);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 1 OF 4');
+    for (const [ei, si] of [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]] as const) log = tick(log, ei, si, 1 + si);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 4 OF 4');
+    log = tick(log, 0, 3, 9);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · 4 ROUNDS');
+  });
+
+  it('handles a group of four and advances round by round', () => {
+    let log = superset(['A', normals(2)], ['B', normals(2)], ['C', normals(2)], ['D', normals(2)]);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 1 OF 2');
+    for (let e = 0; e < 4; e += 1) log = tick(log, e, 0, 1 + e);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 2 OF 2');
+  });
+
+  it('says "N ROUNDS" once every set is ticked, and "1 ROUND" for a single round', () => {
+    let log = superset(['A', normals(1)], ['B', normals(1)]);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 1 OF 1');
+    log = tick(tick(log, 0, 0, 1), 1, 0, 2);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · 1 ROUND');
+    let three = superset(['A', normals(3)], ['B', normals(3)]);
+    for (let e = 0; e < 2; e += 1) three = tickAll(three, e, 5);
+    expect(blockHeading(three.blocks[0]!)).toBe('SUPERSET · 3 ROUNDS');
+  });
+
+  it('does not count warm-up sets as a round', () => {
+    const log = superset(['A', ['warmup', 'normal', 'normal']], ['B', ['warmup', 'normal', 'normal']]);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 1 OF 2');
+  });
+
+  it('counts only working sets when one exercise has a warm-up and the other does not', () => {
+    const log = superset(['A', ['warmup', 'normal']], ['B', ['normal']]);
+    expect(blockHeading(log.blocks[0]!)).toBe('SUPERSET · ROUND 1 OF 1');
+  });
+});
