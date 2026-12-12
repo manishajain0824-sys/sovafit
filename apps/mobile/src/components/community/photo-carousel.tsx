@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, 
 import { photoDisplaySize } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { useReduceMotion } from '@/components/ui';
-import { carouselPage, counterOnCardPage, galleryFrame, galleryPageCount } from '@/lib/photo-carousel';
+import { carouselPage, counterOnCardPage, galleryFrame, galleryPageCount, CARD_PAGE_PAD } from '@/lib/photo-carousel';
 import { onPhoto, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -69,7 +69,7 @@ export function PhotoCarousel({
         >
           {card ? (
             <View
-              style={[{ width: frame.width, height: frame.height }, styles.page]}
+              style={[{ width: frame.width, height: frame.height, paddingBottom: CARD_PAGE_PAD }, styles.page]}
               // Not itself accessible: on iOS that would group the card and hide its "About this card" button.
               // The page position is read from the carousel's value ("Page 1 of N").
               accessible={false}

@@ -29,10 +29,13 @@ export function galleryFrame(
 ): { width: number; height: number } {
   const frames = images.map((img) => carouselFrame(img, width));
   // Before the card is measured, a card page gets a typical card height so the frame does not jump on first layout.
-  const card = hasCard ? Math.max(Math.ceil(cardHeight) || 0, CARD_MIN_HEIGHT) : 0;
+  const card = hasCard ? Math.max((Math.ceil(cardHeight) || 0) + CARD_PAGE_PAD, CARD_MIN_HEIGHT) : 0;
   const h = Math.max(1, card, ...frames.map((f) => f.height));
   return { width: Math.max(1, Math.round(width)), height: images.length === 0 && !card ? Math.max(1, Math.round(width)) : h };
 }
+
+/** Room kept under the card on its page, for the "1/3" pill (bottom-right), so the pill never covers the card's text. */
+export const CARD_PAGE_PAD = 28;
 
 /** A feed sticker card is about 250 pt tall; the frame never starts shorter than this when a card page is present. */
 export const CARD_MIN_HEIGHT = 240;
@@ -47,4 +50,4 @@ export const galleryIsCarousel = (hasCard: boolean, photos: number): boolean => 
 export const counterOnCardPage = (hasCard: boolean, page: number): boolean => hasCard && page === 0;
 
 /** The info sheet is open only after a tap on the "i" and closes on any dismissal. */
-export const infoSheetNext = (_open: boolean, action: 'open' | 'dismiss'): boolean => action === 'open';
+export const infoSheetNext = (open: boolean, action: 'open' | 'dismiss'): boolean => (action === 'open' ? true : action === 'dismiss' ? false : open);

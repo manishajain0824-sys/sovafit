@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carouselFrame, carouselPage, galleryFrame, galleryIsCarousel, galleryPageCount, counterOnCardPage, infoSheetNext, CARD_MIN_HEIGHT } from './photo-carousel';
+import { carouselFrame, carouselPage, galleryFrame, galleryIsCarousel, galleryPageCount, counterOnCardPage, infoSheetNext, CARD_MIN_HEIGHT, CARD_PAGE_PAD } from './photo-carousel';
 
 describe('carouselFrame', () => {
   it('follows the first photo inside the range', () => {
@@ -33,7 +33,7 @@ describe('galleryFrame', () => {
     expect(galleryFrame(imgs, 300)).toEqual({ width: 300, height: 375 });
   });
   it('grows to fit the card and never crops it', () => {
-    expect(galleryFrame([{ width: 1600, height: 1200 }], 300, 260, true)).toEqual({ width: 300, height: 260 });
+    expect(galleryFrame([{ width: 1600, height: 1200 }], 300, 260, true)).toEqual({ width: 300, height: 260 + CARD_PAGE_PAD });
     expect(galleryFrame([{ width: 1000, height: 1000 }], 300, 120, true)).toEqual({ width: 300, height: 300 });
   });
   it('falls back to a square with nothing to measure', () => {
@@ -70,6 +70,9 @@ describe('card + photos pages', () => {
   });
   it('opens the info sheet on tap and closes it on dismiss', () => {
     expect(infoSheetNext(false, 'open')).toBe(true);
+    expect(infoSheetNext(true, 'open')).toBe(true); // repeated open is idempotent
     expect(infoSheetNext(true, 'dismiss')).toBe(false);
+    expect(infoSheetNext(false, 'dismiss')).toBe(false);
+    expect(infoSheetNext(infoSheetNext(false, 'open'), 'dismiss')).toBe(false);
   });
 });
