@@ -9,6 +9,12 @@ import {
   COVERAGE_GROUP_CHIP,
   COVERAGE_GROUP_NAMES,
   addStraightBlock,
+  copyName,
+  duplicateRow,
+  moveRowToDoc,
+  removeExercise,
+  renameDoc,
+  shiftRow,
   plannerColumn,
   programAnalytics,
   programCopyName,
@@ -31,7 +37,9 @@ import { cx } from '@/components/ui/cx';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
+import { duplicateWorkout } from '../workouts/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { ActionMenu } from './action-menu';
 import { MuscleCoverage } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
@@ -201,6 +209,36 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
     }
   }
 
+  async function duplicateCard(workoutId: string) {
+    const base = docs[workoutId];
+    if (!base || state.drafts[workoutId] !== undefined) return setStatus('Save or discard the changes to this workout first, then duplicate it.');
+    setStatus('Duplicating…');
+    try {
+      const out = await duplicateWorkout(workoutId);
+      if (!out.ok) return setStatus(errorMessage(out.code));
+      if (mode === 'picked' && picked.length < pickedMax) {
+        setStatus(`Duplicated as “${copyName(base.name)}”.`);
+        go(href({ w: [...picked, out.id].join(',') }));
+      } else {
+        setStatus(`Duplicated as “${copyName(base.name)}” in the Library. Add it to a day with “Add a workout”.`);
+      }
+    } catch {
+      setStatus(errorMessage('workout_copy_failed'));
+    }
+  }
+
+  function moveRow(fromId: string, toId: string, row: PlannerRow) {
+    const from = docOf(fromId);
+    const to = docOf(toId);
+    if (!from || !to || isSaving(state, fromId) || isSaving(state, toId)) return;
+    const out = moveRowToDoc(from, to, row.blockId, row.key, () => crypto.randomUUID());
+    if (!out) return setStatus(`${to.name} has no room for another exercise.`);
+    dispatch({ type: 'edit', id: fromId, doc: out.from });
+    dispatch({ type: 'edit', id: toId, doc: out.to });
+    setLastWorkout(toId);
+    setStatus(`Moved ${row.name} to ${to.name}.`);
+  }
+
   const pickedSet = new Set(picked);
 
   // Workouts a missing muscle's exercise can go to: the one edited last first. Adding edits the draft, so coverage updates at once.
@@ -308,6 +346,9 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
                 onStopEdit={() => setEditing(null)}
                 onApply={(next) => dispatch({ type: 'edit', id: c.workoutId!, doc: next })}
                 onSwap={(e) => setSwapping(e)}
+                others={fillTargets.filter((t) => t.id !== c.workoutId)}
+                onMove={(row, toId) => moveRow(c.workoutId!, toId, row)}
+                onDuplicate={() => void duplicateCard(c.workoutId!)}
                 onRemove={() => go(picked.length > 1 ? href({ w: picked.filter((id) => id !== c.workoutId).join(',') }) : '/planner')}
               />
             ),
@@ -591,6 +632,9 @@ function WorkoutColumn({
   onApply,
   onSwap,
   onRemove,
+  others,
+  onMove,
+  onDuplicate,
 }: {
   column: Column;
   doc: WorkoutDoc | null;
@@ -605,31 +649,78 @@ function WorkoutColumn({
   onApply: (next: WorkoutDoc) => void;
   onSwap: (e: Editing) => void;
   onRemove: () => void;
+  /** The other workouts on screen a row can move to. */
+  others: { id: string; name: string }[];
+  onMove: (row: PlannerRow, toId: string) => void;
+  onDuplicate: () => void;
 }) {
   const titleId = useId();
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const [details, setDetails] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   if (!doc) return null;
   const col = plannerColumn(doc, units);
   return (
     <section className={cx(styles.column, dirty && styles.columnDirty)} aria-labelledby={titleId} aria-busy={locked || undefined}>
       <header className={styles.columnHead}>
         {column.day !== null ? <span className={styles.dayLabel}>Day {column.day}</span> : null}
-        <h2 id={titleId} className={styles.columnTitle}>
-          {doc.name}
-        </h2>
+        {renaming !== null ? (
+          <div className={styles.renameBox}>
+            <input
+              className={styles.renameInput}
+              aria-label="Workout name"
+              value={renaming}
+              maxLength={100}
+              autoFocus
+              onChange={(e) => setRenaming(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setRenaming(null);
+                if (e.key === 'Enter') {
+                  onApply(renameDoc(doc, renaming));
+                  setRenaming(null);
+                }
+              }}
+              onBlur={() => {
+                if (renaming !== null) onApply(renameDoc(doc, renaming));
+                setRenaming(null);
+              }}
+            />
+          </div>
+        ) : (
+          <h2 id={titleId} className={styles.columnTitle}>
+            {doc.name}
+          </h2>
+        )}
         <span className={styles.meta}>
           {plural(col.exercises, 'exercise')} · {col.sets} {col.sets === '1' ? 'set' : 'sets'}
           {dirty ? <span className={styles.unsaved}> · Not saved</span> : null}
         </span>
-        {column.removable ? (
-          <button type="button" className={styles.remove} aria-label={`Remove ${doc.name}`} onClick={onRemove}>
-            <span aria-hidden="true">×</span>
-          </button>
-        ) : null}
+        <ActionMenu
+          label={`${doc.name} actions`}
+          items={[
+            { label: 'Rename', disabled: locked, onSelect: () => setRenaming(doc.name) },
+            { label: 'Duplicate workout', disabled: locked || dirty, onSelect: onDuplicate },
+            ...(col.sections.some((s) => s.name)
+              ? [closed.size > 0 ? { label: 'Expand all sections', onSelect: () => setClosed(new Set()) } : { label: 'Collapse all sections', onSelect: () => setClosed(new Set(col.sections.filter((s) => s.name).map((s) => s.key))) }]
+              : []),
+            ...(column.removable ? [{ label: 'Remove from view', onSelect: onRemove }] : []),
+          ]}
+        />
       </header>
       {col.sections.map((s) => (
         <div key={s.key} role="group" aria-label={s.name ?? undefined}>
-          {s.name ? <div className={styles.sectionLabel}>{s.name}</div> : null}
-          <ul className={styles.rows}>
+          {s.name ? (
+            <button
+              type="button"
+              className={styles.sectionToggle}
+              aria-expanded={!closed.has(s.key)}
+              onClick={() => setClosed((cur) => new Set(cur.has(s.key) ? [...cur].filter((k) => k !== s.key) : [...cur, s.key]))}
+            >
+              <span>{s.name} · {s.rows.length}</span>
+              <span aria-hidden="true">{closed.has(s.key) ? '▸' : '▾'}</span>
+            </button>
+          ) : null}
+          <ul className={styles.rows} hidden={s.name !== null && closed.has(s.key)}>
             {s.rows.map((r) => {
               const repeated = repeats?.has(r.exerciseId) ?? false;
               if (editing?.row.key === r.key && !locked) {
@@ -651,6 +742,7 @@ function WorkoutColumn({
               }
               return (
                 <li key={r.key} className={cx(styles.row, repeated && styles.repeat)}>
+                  <div className={styles.rowLine}>
                   <button
                     type="button"
                     className={styles.rowButton}
@@ -664,6 +756,27 @@ function WorkoutColumn({
                       {showLoad && r.load ? ` · ${r.load}` : ''}
                     </span>
                   </button>
+                  <ActionMenu
+                    label={`${r.name} actions`}
+                    className={cx(styles.menuButton, styles.rowMenuButton)}
+                    items={[
+                      { label: 'Edit sets and reps', disabled: locked, onSelect: () => onEdit(r) },
+                      { label: 'Duplicate', disabled: locked, onSelect: () => onApply(duplicateRow(doc, r.blockId, r.key, () => crypto.randomUUID())) },
+                      { label: 'Move up', disabled: locked || shiftRow(doc, r.blockId, -1) === doc, onSelect: () => onApply(shiftRow(doc, r.blockId, -1)) },
+                      { label: 'Move down', disabled: locked || shiftRow(doc, r.blockId, 1) === doc, onSelect: () => onApply(shiftRow(doc, r.blockId, 1)) },
+                      ...others.map((o) => ({ label: `Move to ${o.name}`, disabled: locked, onSelect: () => onMove(r, o.id) })),
+                      { label: details === r.key ? 'Hide details' : 'Details', onSelect: () => setDetails(details === r.key ? null : r.key) },
+                      { label: 'Delete', danger: true, disabled: locked, onSelect: () => onApply(removeExercise(doc, r.blockId, r.key)) },
+                    ]}
+                  />
+                  </div>
+                  {details === r.key ? (
+                    <p className={styles.rowDetails}>
+                      {r.prescription}
+                      {r.load ? ` · ${r.load}` : ''}
+                      {r.group ? ` · ${r.group === 'superset' ? 'Superset' : 'Pick one'}` : ''}
+                    </p>
+                  ) : null}
                 </li>
               );
             })}

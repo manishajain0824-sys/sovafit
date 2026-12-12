@@ -95,7 +95,8 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   await expect(saveBar(page)).toHaveCount(0);
   await expect.poll(async () => (await setsOf(aId)).map((s) => s.target_reps_min)).toEqual([10, 10, 10, 10]);
 
-  await column(page, b).getByRole('button', { name: `Remove ${b}` }).click();
+  await column(page, b).getByRole('button', { name: `${b} actions` }).click();
+  await page.getByRole('menuitem', { name: 'Remove from view' }).click();
   await expect(column(page, b)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`w=${aId}$`));
 });
@@ -272,3 +273,56 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
 });
 
+
+test('card and row actions: rename, row duplicate / move / reorder / details / delete, duplicate workout, and the save still asks nothing new', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Act Upper ${unique()}`;
+  const b = `Act Lower ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  await expect(column(page, a)).toBeVisible();
+  const menu = (scope: Locator, label: RegExp | string) => scope.getByRole('button', { name: label });
+  const item = (name: string) => page.getByRole('menuitem', { name });
+
+  // Row details, then duplicate: the copy is a second Barbell Squat row, unsaved.
+  await menu(column(page, a), /^Barbell Squat actions$/).click();
+  await item('Details').click();
+  await expect(column(page, a).getByText(/2 × 8/).first()).toBeVisible();
+  await menu(column(page, a), /^Barbell Squat actions$/).click();
+  await item('Duplicate').click();
+  await expect(column(page, a).getByRole('button', { name: /^Barbell Squat,/ })).toHaveCount(2);
+  await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Program Overview' }).getByTestId('ov-exercises')).toHaveText('3');
+
+  // Delete one copy, then move the other to the second workout.
+  await menu(column(page, a), /^Barbell Squat actions$/).first().click();
+  await item('Delete').click();
+  await expect(column(page, a).getByRole('button', { name: /^Barbell Squat,/ })).toHaveCount(1);
+  await menu(column(page, a), /^Barbell Squat actions$/).click();
+  await item(`Move to ${b}`).click();
+  await expect(column(page, a).getByRole('button', { name: /^Barbell Squat,/ })).toHaveCount(0);
+  await expect(column(page, b).getByRole('button', { name: /^Barbell Squat,/ })).toHaveCount(2);
+  await expect(saveBar(page).getByText(a)).toBeVisible();
+  await expect(saveBar(page).getByText(b)).toBeVisible();
+
+  // Rename (a draft like any edit), then Discard drops everything.
+  await menu(column(page, b), `${b} actions`).click();
+  await item('Rename').click();
+  await page.getByLabel('Workout name').fill(`${b} X`);
+  await page.getByLabel('Workout name').press('Enter');
+  await expect(column(page, `${b} X`)).toBeVisible();
+  await saveBar(page).getByRole('button', { name: `Discard changes to ${b} X` }).click();
+  await saveBar(page).getByRole('button', { name: `Discard changes to ${a}` }).click();
+  await expect(saveBar(page)).toHaveCount(0);
+  await expect(column(page, b).getByRole('button', { name: /^Barbell Squat,/ })).toHaveCount(1);
+
+  // Duplicate workout: a Library copy joins the picked workouts.
+  created.workouts.push(`${a} (copy)`);
+  await menu(column(page, a), `${a} actions`).click();
+  await item('Duplicate workout').click();
+  await expect(column(page, `${a} (copy)`)).toBeVisible();
+});
