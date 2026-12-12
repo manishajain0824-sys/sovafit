@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { WorkoutDoc, baseWorkoutName, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
-import { fail } from '@/lib/action-result';
+import { WorkoutDoc, baseWorkoutName, cleanMuscleEdit, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
+import { fail, type ActionFailure } from '@/lib/action-result';
 import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -143,4 +143,56 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
   } catch {
     return fail('workout_save_failed', WHERE);
   }
+}
+
+const MUSCLES_WHERE = 'action:planner.saveExerciseMuscles';
+
+/**
+ * The Planner's "Muscles…" editor: sets an exercise's primary and secondary muscles for the whole workspace (owner
+ * decision, 11 Dec). A built-in exercise is not the coach's to change, so the answer goes on this workspace's
+ * exercise_overrides row (readers use it before the built-in tags); a custom exercise of this workspace is updated
+ * itself. The workspace comes from requireCoach, never from the browser; RLS (is_coach_of) is the second lock. Names
+ * are cleaned to the library's (cleanMuscleEdit) and the database check allows nothing else.
+ */
+export async function saveExerciseMuscles(
+  exerciseId: string,
+  edit: { primary: readonly string[]; secondary: readonly string[] },
+): Promise<{ ok: true; primary: string[]; secondary: string[] } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (typeof exerciseId !== 'string' || !UUID.test(exerciseId) || !Array.isArray(edit?.primary) || !Array.isArray(edit?.secondary)) {
+    return fail('request_invalid', MUSCLES_WHERE);
+  }
+  const { primary, secondary } = cleanMuscleEdit(edit);
+  const supabase = await createServerSupabase();
+  const found = await supabase.from('exercises').select('id, source, workspace_id').eq('id', exerciseId).maybeSingle();
+  if (found.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+  const ex = found.data;
+  if (!ex || (ex.source === 'custom' && ex.workspace_id !== workspaceId)) return fail('exercise_not_found', MUSCLES_WHERE);
+
+  if (ex.source === 'custom') {
+    const res = await supabase
+      .from('exercises')
+      .update({ primary_muscles: primary, secondary_muscles: secondary })
+      .eq('id', exerciseId)
+      .eq('workspace_id', workspaceId)
+      .eq('source', 'custom')
+      .select('id');
+    if (res.error || res.data.length === 0) return fail('exercise_save_failed', MUSCLES_WHERE);
+  } else {
+    const updated = await supabase
+      .from('exercise_overrides')
+      .update({ primary_muscles: primary, secondary_muscles: secondary })
+      .eq('workspace_id', workspaceId)
+      .eq('exercise_id', exerciseId)
+      .select('exercise_id');
+    if (updated.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+    if (updated.data.length === 0) {
+      const inserted = await supabase
+        .from('exercise_overrides')
+        .insert({ workspace_id: workspaceId, exercise_id: exerciseId, primary_muscles: primary, secondary_muscles: secondary });
+      if (inserted.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+    }
+  }
+  revalidatePath('/planner');
+  return { ok: true, primary, secondary };
 }
