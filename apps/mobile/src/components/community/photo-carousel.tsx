@@ -4,7 +4,7 @@ import { photoDisplaySize } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { useReduceMotion } from '@/components/ui';
 import { carouselFrame, carouselPage } from '@/lib/photo-carousel';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { onPhoto, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 type Img = { id: string; path: string; thumbPath: string; width: number; height: number };
@@ -79,8 +79,8 @@ export function PhotoCarousel({
             </Pressable>
           ))}
         </ScrollView>
-        <View style={[styles.badge, { top: space[2], right: space[2], backgroundColor: palette.scrim }]} pointerEvents="none" testID="post-photo-badge">
-          <Text style={[text('caption'), { color: palette.onBrand }]}>{`${page + 1}/${count}`}</Text>
+        <View style={[styles.badge, { top: space[2], right: space[2], backgroundColor: onPhoto.shade }]} pointerEvents="none" testID="post-photo-badge">
+          <Text style={[text('caption'), { color: onPhoto.text }]}>{`${page + 1}/${count}`}</Text>
         </View>
       </View>
       <View style={[styles.dots, { gap: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="post-photo-dots">
