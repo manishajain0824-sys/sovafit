@@ -52,6 +52,7 @@ jobs:
     # Fail loudly instead of silently skipping every job when a manual run starts from another branch.
     if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: {}
     steps:
       - run: |
@@ -67,6 +68,7 @@ jobs:
   plan:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: read
@@ -112,6 +114,7 @@ jobs:
   seed-staging:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action != 'deploy'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     environment: staging
     permissions:
       contents: read
