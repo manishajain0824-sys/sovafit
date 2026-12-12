@@ -33,6 +33,8 @@ wait_checks() {
     buckets=$(gh pr checks "$pr" --repo "$REPO" --json name,bucket \
       --jq '[.[] | select(.name != "review-record") | .bucket] | unique | join(" ")') || rc=$?
     case "$rc" in 0 | 1 | 8) ;; *) die "#$pr: could not read the checks on ${head:0:7}" ;; esac
+    # Empty output (API error, no checks reported) must never read as green.
+    [ -n "$buckets" ] || die "#$pr: no checks read on ${head:0:7}"
     case " $buckets " in
       *" fail "* | *" cancel "*) die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr)" ;;
       *" pending "*) sleep "$POLL" ;;

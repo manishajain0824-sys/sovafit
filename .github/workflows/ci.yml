@@ -120,8 +120,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}
+          key: turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
           restore-keys: |
+            turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-
             turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # Two PRs picking the same migration timestamp, or a PR whose migration is older than one already on main,
       # would apply in the wrong order. Seconds to run, so it goes first.
