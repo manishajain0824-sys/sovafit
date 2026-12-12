@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { ExerciseMuscles, WorkoutDoc } from '@caltracker/shared';
+import { mergeExerciseMuscles, type ExerciseMuscles, type WorkoutDoc } from '@caltracker/shared';
 import { PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { requireCoach } from '@/lib/auth';
@@ -86,13 +86,21 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
     }
   }
 
-  // Muscles of every exercise in the shown workouts (one select), for Program Overview.
+  // Muscles of every exercise in the shown workouts (two selects), for Program Overview and Coverage: this workspace's own
+  // muscles (exercise_overrides) before the exercise's.
   const exerciseIds = [...new Set(Object.values(docs).flatMap((d) => d.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))))];
   const exerciseMuscles: Record<string, ExerciseMuscles> = {};
   if (exerciseIds.length > 0) {
-    const ex = await supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', exerciseIds);
+    const [ex, own] = await Promise.all([
+      supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', exerciseIds),
+      supabase.from('exercise_overrides').select('exercise_id, primary_muscles, secondary_muscles').eq('workspace_id', workspaceId).in('exercise_id', exerciseIds),
+    ]);
     if (ex.error) throw new Error(`Could not load the exercises' muscles: ${ex.error.message}`);
-    for (const e of ex.data) exerciseMuscles[e.id] = { primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] };
+    if (own.error) throw new Error(`Could not load the workspace's muscles: ${own.error.message}`);
+    const overrides = new Map(own.data.map((o) => [o.exercise_id, { primary: o.primary_muscles, secondary: o.secondary_muscles }]));
+    for (const e of ex.data) {
+      exerciseMuscles[e.id] = { ...mergeExerciseMuscles({ primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] }, overrides.get(e.id)) };
+    }
   }
 
   return (

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   errorMessage,
   isProgramCopy,
+  mergeExerciseMuscles,
   COVERAGE_GROUP_CHIP,
   COVERAGE_GROUP_NAMES,
   addStraightBlock,
@@ -31,7 +32,8 @@ import { cx } from '@/components/ui/cx';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
-import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary } from './actions';
+import { MusclesDialog } from './muscles-dialog';
 import { MuscleCoverage } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
@@ -79,6 +81,7 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   const [state, dispatch] = useReducer(draftsReducer, NO_DRAFTS);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [swapping, setSwapping] = useState<Editing | null>(null);
+  const [muscling, setMuscling] = useState<Editing | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [markRepeats, setMarkRepeats] = useState(true);
@@ -119,18 +122,24 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   useEffect(() => {
     if (!unknownKey) return;
     let live = true;
-    void createBrowserSupabase()
-      .from('exercises')
-      .select('id, primary_muscles, secondary_muscles')
-      .in('id', unknownKey.split(','))
-      .then(({ data }) => {
-        if (!live || !data) return;
-        setFetchedMuscles((cur) => ({ ...cur, ...Object.fromEntries(data.map((e) => [e.id, { primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] }])) }));
-      });
+    const ids = unknownKey.split(',');
+    const supabase = createBrowserSupabase();
+    // The workspace's own muscles (exercise_overrides) before the exercise's, as on the server.
+    void Promise.all([
+      supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', ids),
+      supabase.from('exercise_overrides').select('exercise_id, primary_muscles, secondary_muscles').eq('workspace_id', workspaceId).in('exercise_id', ids),
+    ]).then(([ex, own]) => {
+      if (!live || !ex.data) return;
+      const overrides = new Map((own.data ?? []).map((o) => [o.exercise_id, { primary: o.primary_muscles, secondary: o.secondary_muscles }]));
+      setFetchedMuscles((cur) => ({
+        ...cur,
+        ...Object.fromEntries(ex.data.map((e) => [e.id, { ...mergeExerciseMuscles({ primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] }, overrides.get(e.id)) }])),
+      }));
+    });
     return () => {
       live = false;
     };
-  }, [unknownKey]);
+  }, [unknownKey, workspaceId]);
 
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
   const analytics = useMemo(() => {
@@ -308,6 +317,7 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
                 onStopEdit={() => setEditing(null)}
                 onApply={(next) => dispatch({ type: 'edit', id: c.workoutId!, doc: next })}
                 onSwap={(e) => setSwapping(e)}
+                onMuscles={(e) => setMuscling(e)}
                 onRemove={() => go(picked.length > 1 ? href({ w: picked.filter((id) => id !== c.workoutId).join(',') }) : '/planner')}
               />
             ),
@@ -344,6 +354,23 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
             );
           })}
         </div>
+      ) : null}
+
+      {muscling ? (
+        <MusclesDialog
+          exerciseName={muscling.row.name}
+          initial={muscleTable[muscling.row.exerciseId] ?? { primary: [], secondary: [] }}
+          onClose={() => setMuscling(null)}
+          onSave={async (edit) => {
+            const res = await saveExerciseMuscles(muscling.row.exerciseId, edit);
+            if (!res.ok) return res.code;
+            // Every workout shown reads the table, so Overview and Coverage change at once.
+            setFetchedMuscles((cur) => ({ ...cur, [muscling.row.exerciseId]: { primary: res.primary, secondary: res.secondary } }));
+            setMuscling(null);
+            setEditing(null);
+            return null;
+          }}
+        />
       ) : null}
 
       {swapping ? (
@@ -590,6 +617,7 @@ function WorkoutColumn({
   onStopEdit,
   onApply,
   onSwap,
+  onMuscles,
   onRemove,
 }: {
   column: Column;
@@ -604,6 +632,7 @@ function WorkoutColumn({
   onStopEdit: () => void;
   onApply: (next: WorkoutDoc) => void;
   onSwap: (e: Editing) => void;
+  onMuscles: (e: Editing) => void;
   onRemove: () => void;
 }) {
   const titleId = useId();
@@ -645,6 +674,7 @@ function WorkoutColumn({
                       }}
                       onCancel={onStopEdit}
                       onSwap={() => onSwap(editing)}
+                      onMuscles={() => onMuscles(editing)}
                     />
                   </li>
                 );
@@ -747,7 +777,7 @@ function RowName({ name, repeated }: { name: string; repeated: boolean }) {
 }
 
 /** The in-place edit of one exercise (mockup): the name with Swap and ×, then one row of sets × reps, load and ✓. */
-function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: PlannerRow; doc: WorkoutDoc; units: UnitsLike; onApply: (next: WorkoutDoc) => void; onCancel: () => void; onSwap: () => void }) {
+function RowEditor({ row, doc, units, onApply, onCancel, onSwap, onMuscles }: { row: PlannerRow; doc: WorkoutDoc; units: UnitsLike; onApply: (next: WorkoutDoc) => void; onCancel: () => void; onSwap: () => void; onMuscles: () => void }) {
   const exercise = doc.blocks.find((b) => b.id === row.blockId)?.exercises.find((e) => e.id === row.key);
   const start = exercise ? setsAndRepsOf(exercise, units) : { sets: 1, reps: '', load: '', hasLoad: false };
   const [sets, setSets] = useState(String(start.sets));
@@ -793,6 +823,9 @@ function RowEditor({ row, doc, units, onApply, onCancel, onSwap }: { row: Planne
         <span className={styles.rowName}>{row.name}</span>
         <button type="button" className={styles.textButton} onClick={onSwap} data-ph-capture-attribute-label="planner_swap">
           Swap exercise
+        </button>
+        <button type="button" className={styles.textButton} onClick={onMuscles} data-ph-capture-attribute-label="planner_muscles">
+          Muscles…
         </button>
         <button type="button" className={styles.iconButton} aria-label="Cancel" onClick={onCancel}>
           <span aria-hidden="true">×</span>

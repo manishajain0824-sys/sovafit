@@ -3310,6 +3310,8 @@ export type Database = {
           end_photo_path: string | null
           end_thumb_path: string | null
           exercise_id: string
+          primary_muscles: string[] | null
+          secondary_muscles: string[] | null
           start_photo_path: string | null
           start_thumb_path: string | null
           updated_at: string | null
@@ -3321,6 +3323,8 @@ export type Database = {
           end_photo_path?: string | null
           end_thumb_path?: string | null
           exercise_id: string
+          primary_muscles?: string[] | null
+          secondary_muscles?: string[] | null
           start_photo_path?: string | null
           start_thumb_path?: string | null
           updated_at?: string | null
@@ -3332,6 +3336,8 @@ export type Database = {
           end_photo_path?: string | null
           end_thumb_path?: string | null
           exercise_id?: string
+          primary_muscles?: string[] | null
+          secondary_muscles?: string[] | null
           start_photo_path?: string | null
           start_thumb_path?: string | null
           updated_at?: string | null

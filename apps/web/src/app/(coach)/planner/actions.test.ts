@@ -41,7 +41,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
 import { addStraightBlock, emptyWorkout } from '@caltracker/shared';
-import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -248,5 +248,57 @@ describe('saveToLibrary ("Also update the Library workout")', () => {
     const d = doc();
     respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }], doneLogs: true });
     expect(await saveOnlyThisProgram({ programId: PROGRAM, doc: d })).toEqual({ ok: false, code: 'workout_already_done' });
+  });
+});
+
+describe('saveExerciseMuscles (the Planner\'s Muscles… editor, workspace-wide)', () => {
+  const BUILTIN = '00000000-0000-4000-8000-0000000000a1';
+  const CUSTOM = '00000000-0000-4000-8000-0000000000a2';
+  const OTHER_WS = '00000000-0000-4000-8000-0000000000ff';
+  const exercises: Record<string, { id: string; source: 'builtin' | 'custom'; workspace_id: string | null }> = {
+    [BUILTIN]: { id: BUILTIN, source: 'builtin', workspace_id: null },
+    [CUSTOM]: { id: CUSTOM, source: 'custom', workspace_id: WS },
+  };
+  const answer = (call: Call): Result => {
+    if (call.table === 'exercises' && call.op === 'one') return { data: exercises[String(call.filters.id)] ?? null };
+    if (call.table === 'exercise_overrides' && call.op === 'update') return { data: [] };
+    return { data: [{ id: 'x' }] };
+  };
+
+  it('a built-in exercise: writes this workspace\'s override row (update, then insert when there is none), never the exercise', async () => {
+    respond = answer;
+    expect(await saveExerciseMuscles(BUILTIN, { primary: ['Quadriceps'], secondary: ['glutes', 'quadriceps'] })).toEqual({
+      ok: true,
+      primary: ['quadriceps'],
+      secondary: ['glutes'],
+    });
+    expect(calls.some((c) => c.table === 'exercises' && c.op === 'update')).toBe(false);
+    const ins = calls.find((c) => c.table === 'exercise_overrides' && c.op === 'insert');
+    expect(ins?.payload).toEqual({ workspace_id: WS, exercise_id: BUILTIN, primary_muscles: ['quadriceps'], secondary_muscles: ['glutes'] });
+    const upd = calls.find((c) => c.table === 'exercise_overrides' && c.op === 'update');
+    expect(upd?.filters).toMatchObject({ workspace_id: WS, exercise_id: BUILTIN });
+  });
+
+  it('a custom exercise of this workspace: updates the exercise itself', async () => {
+    respond = answer;
+    expect(await saveExerciseMuscles(CUSTOM, { primary: ['chest'], secondary: [] })).toEqual({ ok: true, primary: ['chest'], secondary: [] });
+    const upd = calls.find((c) => c.table === 'exercises' && c.op === 'update');
+    expect(upd?.payload).toEqual({ primary_muscles: ['chest'], secondary_muscles: [] });
+    expect(upd?.filters).toMatchObject({ id: CUSTOM, workspace_id: WS, source: 'custom' });
+    expect(calls.some((c) => c.table === 'exercise_overrides')).toBe(false);
+  });
+
+  it('refuses another workspace\'s custom exercise, an unknown exercise and a bad id without writing', async () => {
+    respond = (c) => (c.table === 'exercises' && c.op === 'one' ? { data: { id: CUSTOM, source: 'custom', workspace_id: OTHER_WS } } : { data: [] });
+    expect(await saveExerciseMuscles(CUSTOM, { primary: ['chest'], secondary: [] })).toEqual({ ok: false, code: 'exercise_not_found' });
+    respond = () => ({ data: null });
+    expect(await saveExerciseMuscles(BUILTIN, { primary: ['chest'], secondary: [] })).toEqual({ ok: false, code: 'exercise_not_found' });
+    expect(await saveExerciseMuscles('nope', { primary: ['chest'], secondary: [] })).toEqual({ ok: false, code: 'request_invalid' });
+    expect(calls.filter((c) => c.op === 'insert' || c.op === 'update')).toEqual([]);
+  });
+
+  it('reports a database failure as exercise_save_failed', async () => {
+    respond = (c) => (c.table === 'exercises' && c.op === 'one' ? { data: exercises[BUILTIN] } : { data: null, error: { code: 'XX000', message: 'boom' } });
+    expect(await saveExerciseMuscles(BUILTIN, { primary: ['chest'], secondary: [] })).toEqual({ ok: false, code: 'exercise_save_failed' });
   });
 });

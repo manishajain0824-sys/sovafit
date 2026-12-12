@@ -231,3 +231,26 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+// The Muscles… editor (iPad and phone, Light and Dark): opened from an exercise's in-place edit, then saved.
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [820, 390]) {
+    test(`muscles editor ${width} ${theme}`, async ({ browser }) => {
+      test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
+      test.setTimeout(120_000);
+      const { ids } = await seedShots();
+      const names = Object.keys(DEMO);
+      const page = await themedPage(browser, width, width > 600 ? 1000 : 844, theme);
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      const first = column(page, names[0]!);
+      await first.getByRole('button', { name: /^Bench Press,/ }).click();
+      await shot(page, `09-muscles-menu-${width}-${theme}.png`);
+      await first.getByRole('button', { name: 'Muscles…' }).click();
+      const dialog = page.getByRole('dialog', { name: /Muscles: Bench Press/ });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('group', { name: 'Secondary muscles' }).getByRole('button', { name: 'Forearms' }).click();
+      await shot(page, `10-muscles-editor-${width}-${theme}.png`);
+      await page.context().close();
+    });
+  }
+}

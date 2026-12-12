@@ -272,3 +272,55 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
 });
 
+
+test('Muscles… editor: a workspace-wide edit moves Coverage at once, is saved on the override and survives a reload', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Mus ${unique()}`;
+  created.workouts.push(a);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const sq = await admin.from('exercises').select('id').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single();
+  if (sq.error) throw sq.error;
+  await admin.from('exercise_overrides').delete().eq('workspace_id', ws).eq('exercise_id', sq.data.id);
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAsCoach(page);
+    await page.goto(`/planner?w=${aId}`);
+    const cov = page.getByRole('region', { name: 'Muscle Coverage' });
+    await expect(cov.getByTestId('cov-targeted').getByTestId('cov-quads')).toBeVisible();
+    await expect(cov.getByTestId('cov-missing').getByTestId('cov-chest')).toBeVisible();
+
+    await squat(column(page, a)).click();
+    await column(page, a).getByRole('button', { name: 'Muscles…' }).click();
+    const dialog = page.getByRole('dialog', { name: /Muscles: Barbell Squat/ });
+    await expect(dialog).toContainText('Applies to every workout that uses this exercise');
+    // The built-in tags are the starting point.
+    await expect(dialog.getByRole('group', { name: 'Primary muscles' }).getByRole('button', { name: 'Quadriceps' })).toHaveAttribute('aria-pressed', 'true');
+    // Swap Quadriceps for Chest as primary.
+    await dialog.getByRole('group', { name: 'Primary muscles' }).getByRole('button', { name: 'Quadriceps' }).click();
+    await dialog.getByRole('group', { name: 'Primary muscles' }).getByRole('button', { name: 'Chest' }).click();
+    // A muscle is primary or secondary, not both: Chest as secondary would take it out of primary.
+    await dialog.getByRole('group', { name: 'Secondary muscles' }).getByRole('button', { name: 'Chest' }).click();
+    await expect(dialog.getByRole('group', { name: 'Primary muscles' }).getByRole('button', { name: 'Chest' })).toHaveAttribute('aria-pressed', 'false');
+    await dialog.getByRole('group', { name: 'Primary muscles' }).getByRole('button', { name: 'Chest' }).click();
+    await dialog.getByRole('button', { name: 'Save muscles' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // Coverage reads it at once (no workout save needed).
+    await expect(cov.getByTestId('cov-targeted').getByTestId('cov-chest')).toBeVisible();
+    await expect(cov.getByTestId('cov-missing').getByTestId('cov-quads')).toBeVisible();
+
+    // Saved for the workspace on the override row, not on the built-in exercise.
+    const row = await admin.from('exercise_overrides').select('primary_muscles, secondary_muscles').eq('workspace_id', ws).eq('exercise_id', sq.data.id).single();
+    expect(row.error).toBeNull();
+    expect(row.data?.primary_muscles).toEqual(['chest']);
+    expect(row.data?.secondary_muscles).toContain('glutes'); // the built-in secondary tags were the starting point
+    expect(row.data?.secondary_muscles).not.toContain('chest');
+    const builtin = await admin.from('exercises').select('primary_muscles').eq('id', sq.data.id).single();
+    expect(builtin.data?.primary_muscles).toContain('quadriceps');
+
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Muscle Coverage' }).getByTestId('cov-targeted').getByTestId('cov-chest')).toBeVisible();
+  } finally {
+    await admin.from('exercise_overrides').delete().eq('workspace_id', ws).eq('exercise_id', sq.data.id);
+  }
+});
