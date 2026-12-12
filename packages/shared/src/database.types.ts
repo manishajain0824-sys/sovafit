@@ -6302,6 +6302,10 @@ export type Database = {
         }[]
       }
       clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
+      client_notifications_on: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: boolean
+      }
       client_today: {
         Args: { p_client: string; p_workspace: string }
         Returns: string
