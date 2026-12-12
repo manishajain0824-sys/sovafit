@@ -8,7 +8,7 @@ import styles from './progression.module.css';
 const H = 260;
 const L = 44;
 const R = 44;
-const T = 20;
+const T = 30;
 const B = 36;
 
 const shown = (kg: number, units: Units) => Math.round(fromKg(kg, units) * 10) / 10;

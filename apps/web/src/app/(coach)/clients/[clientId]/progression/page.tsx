@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { localToday, nextUp, programPosition, programStatCards, programTakeaways, type DeltaTone } from '@caltracker/shared';
 import { ParentBackLink } from '@/components/back-link';
+import { Glyph, type GlyphName } from '@/components/program-progression/glyph';
 import { ProgressRing } from '@/components/program-progression/ring';
 import { Card } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -18,6 +19,8 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
   const client = await getClient(clientId);
   return client ? pageTitle('Program progression', client.name, 'Clients') : pageTitle('Not found');
 }
+
+const STAT_GLYPH: Record<string, GlyphName> = { 'Total Volume': 'dumbbell', 'Total Sets': 'layers', 'Avg. Intensity (RPE)': 'bars' };
 
 const TONE_CLASS: Record<DeltaTone, string> = { up: styles.deltaUp!, down: styles.deltaDown!, same: styles.deltaSame! };
 
@@ -62,7 +65,7 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
       </header>
 
       <Card className={styles.overview}>
-        <ProgressRing size={208} percent={pos.percent} label={`${pos.weeksDone} of ${pos.weeks} weeks, ${pos.percent}% complete`}>
+        <ProgressRing size={250} percent={pos.percent} label={`${pos.weeksDone} of ${pos.weeks} weeks, ${pos.percent}% complete`}>
           <span className={styles.ringPercent}>{pos.percent}%</span>
           <span className={styles.ringWord}>Complete</span>
           <span className={styles.ringSmall}>{pos.weeksDone} of {pos.weeks} weeks</span>
@@ -87,7 +90,7 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
       <ul className={styles.stats}>
         {cards.map((c) => (
           <li key={c.label} className={styles.stat} data-testid="progression-stat">
-            <p className={styles.statLabel}>{c.label}</p>
+            <p className={styles.statLabel}><Glyph name={STAT_GLYPH[c.label] ?? 'bars'} />{c.label}</p>
             <p className={styles.statRow}>
               <span className={styles.statValue}>{c.value}</span>
               {c.delta ? <span className={`${styles.delta} ${TONE_CLASS[c.delta.tone]}`}>{c.delta.text}</span> : null}
@@ -103,7 +106,7 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
 
       <div className={styles.pair}>
         <Card className={styles.takeaways}>
-          <h2 className={styles.cardTitle}>Key Takeaways</h2>
+          <h2 className={styles.cardTitle}><Glyph name="target" />Key Takeaways</h2>
           <ul className={styles.takeList}>
             {takeaways.map((t) => (
               <li key={t.text} className={t.muted ? styles.takeMuted : undefined}>
@@ -115,7 +118,7 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
         </Card>
         <Card className={styles.next}>
           <div className={styles.nextHead}>
-            <h2 className={styles.cardTitle}>Next Up</h2>
+            <h2 className={styles.cardTitle}><Glyph name="calendar" />Next Up</h2>
             <ChevronIcon direction="right" />
           </div>
           <p className={styles.nextTitle}>{next.title}</p>
