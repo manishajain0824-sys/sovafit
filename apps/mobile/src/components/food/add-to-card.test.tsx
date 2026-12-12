@@ -24,7 +24,7 @@ describe('AddToCard', () => {
     walk(AddToCard({ visible: true, suggested: 'Lunch', onPick: () => undefined, onClose: () => undefined, ...props }));
 
   it('offers the four meals, each with an icon', () => {
-    const rows = tree().filter((e) => String(e.props.testID ?? '').startsWith('add-to-') && e.props.testID !== 'add-to-backdrop');
+    const rows = tree().filter((e) => String(e.props.testID ?? '').startsWith('add-to-') && e.props.testID !== 'add-to-backdrop' && e.props.testID !== 'add-to-close');
     expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snack']);
     expect(Object.keys(MEAL_GLYPH)).toHaveLength(4);
   });
@@ -49,5 +49,14 @@ describe('AddToCard', () => {
     const backdrop = tree().find((e) => e.props.testID === 'add-to-backdrop');
     expect(backdrop?.props.children).toBeUndefined();
     expect(backdrop?.props.onPress).toBeTypeOf('function');
+  });
+
+  it('can be dismissed inside the modal card (VoiceOver escape and a Close button)', () => {
+    const onClose = vi.fn();
+    const els = tree({ onClose });
+    const card = els.find((e) => (e.props as { accessibilityViewIsModal?: boolean }).accessibilityViewIsModal);
+    (card?.props as { onAccessibilityEscape?: () => void }).onAccessibilityEscape?.();
+    els.find((e) => e.props.testID === 'add-to-close')?.props.onPress?.();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
