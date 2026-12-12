@@ -170,7 +170,7 @@
 /* Copper only for achievements (PRs, stickers, goals): a copper outline, copper text. */
 .tone-achievement { background: transparent; color: var(--ct-copper-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); }
 /* Someone is training right now. */
-.tone-live { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); }
+.tone-live { background: var(--ct-selected-tint); color: var(--ct-text); }
 /* Still a pill: long text wraps inside the rounded shape, with extra inset so the round ends never clip it. */
 .chipWrap { white-space: normal; padding: var(--ct-space-1) var(--ct-space-3-5); }
 
