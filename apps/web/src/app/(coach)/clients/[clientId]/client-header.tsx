@@ -65,11 +65,15 @@ export function ClientHeader({
           {initials(client.name)}
         </span>
       )}
-      <h1 id={CLIENT_NAME_ID} tabIndex={-1} className={styles.name} title={client.name}>
-        {client.name}
-      </h1>
-      {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
-      {!past && client.notificationsOff ? <Chip tone="neutral" phSafe className={styles.pastChip} data-testid="notifications-off">Notifications off</Chip> : null}
+      {/* The name and its tags share the room left by the buttons; below desktop a tag sits under the name, so it never
+          squeezes the name to one letter per line on an iPhone. */}
+      <div className={styles.nameBlock}>
+        <h1 id={CLIENT_NAME_ID} tabIndex={-1} className={styles.name} title={client.name}>
+          {client.name}
+        </h1>
+        {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
+        {!past && client.notificationsOff ? <Chip tone="neutral" phSafe className={styles.pastChip} data-testid="notifications-off">Notifications off</Chip> : null}
+      </div>
       <div className={styles.barActions}>
         {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
         <span className={styles.barBell}>

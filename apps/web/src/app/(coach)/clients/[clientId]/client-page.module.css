@@ -47,6 +47,12 @@
 }
 .name:focus { outline: none; }
 .pastChip { flex: none; }
+/* Name + tags: a row on desktop; below it the tags go under the name (the bar's buttons leave too little width). */
+.nameBlock { display: flex; flex: 1 1 auto; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
+@media (max-width: 1199.98px) {
+  .nameBlock { flex-direction: column; align-items: flex-start; justify-content: center; }
+  .nameBlock > .name { flex: none; max-width: 100%; }
+}
 .barActions { display: flex; flex: none; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .barIconButton {
   display: inline-flex;
