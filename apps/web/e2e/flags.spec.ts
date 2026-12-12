@@ -165,6 +165,7 @@ for (const { size, use } of SIZES) {
       await expect(chip).toBeVisible();
       const saved = await admin.from('client_flags').select('region, side, type, note, status, since').eq('client_id', clientId).eq('region', 'neck');
       expect(saved.data).toEqual([{ region: 'neck', side: 'centre', type: 'pain', note: 'Stiff after desk work', status: 'open', since: await browserToday(page) }]);
+      await page.evaluate(() => window.scrollTo(0, 0)); // back to the top: the audit checks the first screen
       await shot(page, `${size}-1-overview`, true);
       await audit(page, size);
 
