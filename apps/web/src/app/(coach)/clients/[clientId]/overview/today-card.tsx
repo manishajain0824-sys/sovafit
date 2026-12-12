@@ -6,7 +6,7 @@ import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoD
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
-import { clientToday, relativeDay } from '@/lib/client-today';
+import { canViewWorkout, clientToday, relativeDay } from '@/lib/client-today';
 import { useNowMinute } from './use-now';
 import { ActionToast, WorkoutActionsMenu, type ActionMessage } from '../workout-actions-menu';
 import styles from '../client-page.module.css';
@@ -138,9 +138,17 @@ function TodayCardBody({
           {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'} className={styles.todayAction}>
-          {t.action.label}
-        </ButtonLink>
+        <div className={styles.todayActions}>
+          <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'}>
+            {t.action.label}
+          </ButtonLink>
+          {/* A live or finished workout opens its log instead, so no preview then. */}
+          {canViewWorkout(t.status, swapNote?.done === true) ? (
+            <ButtonLink href={`/clients/${data.clientId}/workouts/${t.workout.id}/view`} prefetch={false} variant="secondary">
+              View workout
+            </ButtonLink>
+          ) : null}
+        </div>
         {t.moreToday > 0 ? (
           <Link href={`/clients/${data.clientId}/training`} prefetch={false} className="tap-inline">
             +{t.moreToday} more {t.moreToday === 1 ? 'workout' : 'workouts'} today

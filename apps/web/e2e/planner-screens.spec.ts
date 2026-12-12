@@ -153,7 +153,7 @@ function seedShots() {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 820, 390]) {
     test(`screenshots ${width} ${theme}`, async ({ browser }) => {
       test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
       test.setTimeout(120_000);
