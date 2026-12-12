@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { localToday, nextUp, programPosition, programStatCards, programTakeaways, type DeltaTone } from '@caltracker/shared';
 import { ParentBackLink } from '@/components/back-link';
 import { Glyph, type GlyphName } from '@/components/program-progression/glyph';
+import { timelineColumns, timelineStyle } from './timeline-layout';
 import { ProgressRing } from '@/components/program-progression/ring';
 import { Card } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
@@ -71,12 +72,13 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
           <span className={styles.ringSmall}>{pos.weeksDone} of {pos.weeks} weeks</span>
         </ProgressRing>
         <div className={styles.timeline}>
-          <h2 className={styles.cardTitle}>Program Timeline</h2>
-          <ol className={styles.weeks}>
+          <h2 className={`${styles.cardTitle} ${styles.timelineTitle}`}>Program Timeline</h2>
+          <ol className={styles.weeks} style={timelineStyle(pos.weeks)}>
             {Array.from({ length: pos.weeks }, (_, i) => i + 1).map((w) => {
               const state = w <= pos.weeksDone ? 'done' : w === nextWeek ? 'next' : 'later';
+              const { phone, wide } = timelineColumns(pos.weeks);
               return (
-                <li key={w} className={styles.weekItem} data-state={state}>
+                <li key={w} className={styles.weekItem} data-state={state} data-start-phone={(w - 1) % phone === 0 ? '' : undefined} data-start-wide={(w - 1) % wide === 0 ? '' : undefined}>
                   <span className={styles.weekDot} aria-hidden="true">{state === 'done' ? <Check /> : w}</span>
                   <span className={styles.weekLabel}>W{w}</span>
                   <span className={styles.srOnly}>Week {w}, {state === 'done' ? 'counted' : state === 'next' ? 'next' : 'to come'}</span>

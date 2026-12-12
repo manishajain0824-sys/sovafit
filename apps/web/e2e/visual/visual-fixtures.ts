@@ -214,7 +214,7 @@ export async function seedVisualWorkspace(): Promise<VisualIds> {
 
   // Program progression. Ana's Overview card reads the browser's frozen clock (week 2 of 12 on 19 Nov 2025). The full
   // page reads the server's real clock, so its run (in the logger studio, below, so the real-dated logs never show on
-  // the main workspace's Home) is dated from the real today (week 2 of 12); the page shows week numbers only, never
+  // the main workspace's Home) is dated from the real today (week 2 of 12; the iPad portrait one is a 6-week program, to show a short timeline); the page shows week numbers only, never
   // dates, so it looks the same every day.
   must(await admin.from('program_assignments').insert({ workspace_id: workspaceId, client_id: ana, program_name: 'Lower Strength', weeks: 12, start_date: '2025-11-10' }));
   // Messages: a short thread with Ana and one with Ben, at fixed times.
@@ -249,7 +249,7 @@ export async function seedVisualWorkspace(): Promise<VisualIds> {
     loggers[viewport] = { clientId: id, workoutId };
     const realToday = new Date().toISOString().slice(0, 10);
     const runStart = new Date(Date.parse(`${realToday}T00:00:00Z`) - 8 * 86_400_000).toISOString().slice(0, 10);
-    must(await admin.from('program_assignments').insert({ workspace_id: loggerWorkspaceId, client_id: id, program_name: 'Lower Strength', weeks: 12, start_date: runStart }));
+    must(await admin.from('program_assignments').insert({ workspace_id: loggerWorkspaceId, client_id: id, program_name: 'Lower Strength', weeks: viewport === 'ipad-portrait' ? 6 : 12, start_date: runStart }));
     for (const [offset, kg, reps] of [[1, 60, 8], [3, 60, 8], [7, 65, 10]] as const) {
       const day = new Date(Date.parse(`${runStart}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
       await seedLog(admin, { workspaceId: loggerWorkspaceId, clientId: id, name: 'Lower Body Strength', startedAt: `${day}T08:00:00Z`, finishedAt: `${day}T08:52:00Z`, sets: 3, weightKg: kg, reps });
