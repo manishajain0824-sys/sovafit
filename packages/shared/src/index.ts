@@ -889,6 +889,19 @@ export {
 } from './community/photos';
 export type { CommunityPhotoExt } from './community/photos';
 export {
+  averageRpe,
+  nextUp,
+  pickProgramRun,
+  programPosition,
+  programStatCards,
+  programTakeaways,
+  programWeekOf,
+  programWeeks,
+  runEndDate,
+  weekWeightText,
+} from './progression/program-progress';
+export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
+export {
   dropSetWeightKg,
   exerciseRegion,
   nextSuggestion,

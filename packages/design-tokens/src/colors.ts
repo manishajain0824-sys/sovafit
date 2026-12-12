@@ -45,6 +45,9 @@ export type ColorToken =
   | 'data2'
   | 'data3'
   | 'data4'
+  /** Program progression chart (owner 12 Dec): weight line = Dark primary copper, Light deep copper; reps line = Dark warm cream, Light slate blue. */
+  | 'chartWeight'
+  | 'chartReps'
   /** Planner muscle coverage (functional green / red, not brand). */
   | 'coverageCovered'
   | 'coverageMissing'
@@ -206,6 +209,8 @@ const light: Roles = {
   data2: '#A85B00', // orange
   data3: '#007A80', // teal
   data4: '#4F4700', // olive
+  chartWeight: '#8E5030', // deep copper
+  chartReps: '#4E6275', // slate blue
   coverageCovered: '#397146',
   coverageMissing: '#A8432F',
   mine: '#E6EBEF',
@@ -285,6 +290,8 @@ const dark: Roles = {
   data2: '#DB8A34',
   data3: '#5EEAD4',
   data4: '#F0E27C',
+  chartWeight: '#E27D3D', // primary copper
+  chartReps: '#DBC6B4', // warm cream
   coverageCovered: '#72B87C',
   coverageMissing: '#E07A6A',
   mine: '#42332B',

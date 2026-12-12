@@ -229,3 +229,46 @@ test('phone: the program calendar is one compact row per day, and the Planner ca
   await expect.poll(() => week.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
   await noSidewaysScroll(page);
 });
+
+test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> library adds to a workout', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Cov ${unique()}`;
+  created.workouts.push(a);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId}`);
+  const cov = page.getByRole('region', { name: 'Muscle Coverage' });
+  await expect(cov.getByTestId('planner-scope')).toHaveText('Picked workouts');
+  // Barbell Squat: Quads targeted, Chest missing; each group is in exactly one list.
+  await expect(cov.getByTestId('cov-targeted').getByTestId('cov-quads')).toBeVisible();
+  await expect(cov.getByTestId('cov-missing').getByTestId('cov-quads')).toHaveCount(0);
+  await expect(cov.getByTestId('cov-missing').getByTestId('cov-chest')).toBeVisible();
+  await expect(cov.getByTestId('cov-figures')).toBeVisible();
+
+  // A list row shows the exercises that target it.
+  await cov.getByTestId('cov-quads').click();
+  await expect(cov.getByTestId('cov-popover')).toContainText('Barbell Squat');
+
+  // Hide Anatomy: figures gone, lists stay, the choice is remembered.
+  await cov.getByTestId('cov-toggle').click();
+  await expect(cov.getByTestId('cov-figures')).toHaveCount(0);
+  await expect(cov.getByTestId('cov-missing')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Muscle Coverage' }).getByTestId('cov-toggle')).toHaveText('Show Anatomy');
+  await expect(page.getByTestId('cov-figures')).toHaveCount(0);
+  await page.getByTestId('cov-toggle').click();
+  await expect(page.getByTestId('cov-figures')).toBeVisible();
+
+  // Missing -> library filtered by that muscle, then the pick lands in the (only) workout and Chest becomes targeted.
+  await page.getByTestId('cov-add-chest').click();
+  const picker = page.getByRole('dialog', { name: /Add an exercise for Chest/ });
+  await expect(picker).toBeVisible();
+  // The Chest chip is already on: any listed exercise targets Chest.
+  await picker.getByRole('option').first().click();
+  await picker.getByRole('button', { name: 'Add to workout', exact: true }).click();
+  await expect(page.getByTestId('cov-targeted').getByTestId('cov-chest')).toBeVisible();
+  await expect(page.getByTestId('cov-missing').getByTestId('cov-chest')).toHaveCount(0);
+  await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
+});
+

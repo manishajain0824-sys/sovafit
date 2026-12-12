@@ -10,6 +10,11 @@ export function colorVars(theme: ThemeName): string {
   return Object.entries(colors[theme]).map(([k, v]) => `--ct-${kebab(k)}:${v};`).join('');
 }
 
+/** One theme's functional status colours (`--ct-status-*`), so a themed site's dark rule swaps them with the palette. */
+export function statusVars(theme: ThemeName): string {
+  return Object.entries<{ bg: string; fg: string }>(status[theme]).map(([name, tone]) => `--ct-status-${name}-bg:${tone.bg};--ct-status-${name}-fg:${tone.fg};`).join('');
+}
+
 /** The `<html data-theme>` values the coach site writes: an appearance the person picked. */
 export const THEME_ATTRIBUTE = 'data-theme';
 
@@ -19,7 +24,7 @@ export const THEME_ATTRIBUTE = 'data-theme';
  * attribute from a cookie, so the first paint is already in the right theme (no flash).
  */
 export function toThemedCssVariables(): string {
-  const dark = `${colorVars('dark')}color-scheme:dark;`;
+  const dark = `${colorVars('dark')}${statusVars('dark')}color-scheme:dark;`;
   return (
     toCssVariables('light') +
     `:root{color-scheme:light;}` +
@@ -58,7 +63,7 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
   vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
   for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
   vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadgeTint[t]};`);
-  for (const [name, tone] of Object.entries<{ bg: string; fg: string }>(status[t])) vars.push(`--ct-status-${name}-bg:${tone.bg};`, `--ct-status-${name}-fg:${tone.fg};`);
+  vars.push(statusVars(t));
   vars.push(`--ct-coverage-covered:${coverage[t].covered};`, `--ct-coverage-missing:${coverage[t].missing};`);
   for (const [k, v] of Object.entries(typeScale)) {
     const role = kebab(k);

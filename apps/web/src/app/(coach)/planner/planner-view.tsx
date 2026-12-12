@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation';
 import {
   errorMessage,
   isProgramCopy,
+  COVERAGE_GROUP_CHIP,
+  COVERAGE_GROUP_NAMES,
+  addStraightBlock,
   plannerColumn,
   programAnalytics,
   programCopyName,
@@ -16,6 +19,7 @@ import {
   setsAndRepsError,
   setsAndRepsOf,
   weightUnitOf,
+  type CoverageGroupId,
   type ExerciseMuscles,
   type ExercisePick,
   type PlannerRow,
@@ -28,6 +32,7 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { MuscleCoverage } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
@@ -79,6 +84,10 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   const [markRepeats, setMarkRepeats] = useState(true);
   const [showLoad, setShowLoad] = useState(true);
   const [adding, setAdding] = useState<number | null>(null);
+  // Missing muscle -> library: the group being filled, the exercise picked for it, and the card edited last (the default target).
+  const [fillGroup, setFillGroup] = useState<CoverageGroupId | null>(null);
+  const [fillPick, setFillPick] = useState<ExercisePick | null>(null);
+  const [lastWorkout, setLastWorkout] = useState<string | null>(null);
 
   const docOf = (workoutId: string | null) => (workoutId ? (state.drafts[workoutId] ?? docs[workoutId] ?? null) : null);
 
@@ -194,6 +203,21 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
 
   const pickedSet = new Set(picked);
 
+  // Workouts a missing muscle's exercise can go to: the one edited last first. Adding edits the draft, so coverage updates at once.
+  const fillTargets = [...new Set(columns.map((c) => c.workoutId).filter((id): id is string => id !== null))]
+    .map((id) => ({ id, name: docOf(id)?.name ?? '' }))
+    .filter((t) => t.name !== '' && !isSaving(state, t.id))
+    .sort((a, b) => Number(b.id === lastWorkout) - Number(a.id === lastWorkout));
+  function addPicked(workoutId: string, pick: ExercisePick) {
+    const base = docOf(workoutId);
+    if (base) {
+      dispatch({ type: 'edit', id: workoutId, doc: addStraightBlock(base, pick, () => crypto.randomUUID()) });
+      setStatus(`Added ${pick.name} to ${base.name}.`);
+    }
+    setFillPick(null);
+    setFillGroup(null);
+  }
+
   return (
     <div className={styles.view} aria-busy={navigating || undefined}>
       <div className={styles.toolbar}>
@@ -276,7 +300,11 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
                 repeats={markRepeats ? repeats : null}
                 showLoad={showLoad}
                 editing={editing?.column === c.key ? editing : null}
-                onEdit={(row) => !isSaving(state, c.workoutId) && setEditing({ column: c.key, workoutId: c.workoutId!, row })}
+                onEdit={(row) => {
+                  if (isSaving(state, c.workoutId)) return;
+                  setLastWorkout(c.workoutId);
+                  setEditing({ column: c.key, workoutId: c.workoutId!, row });
+                }}
                 onStopEdit={() => setEditing(null)}
                 onApply={(next) => dispatch({ type: 'edit', id: c.workoutId!, doc: next })}
                 onSwap={(e) => setSwapping(e)}
@@ -287,7 +315,12 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
         </CardStrip>
       )}
 
-      {columns.some((c) => c.workoutId) ? <ProgramOverview analytics={analytics} scopeLabel={scopeLabel} /> : null}
+      {columns.some((c) => c.workoutId) ? (
+        <>
+          <ProgramOverview analytics={analytics} scopeLabel={scopeLabel} />
+          <MuscleCoverage analytics={analytics} scopeLabel={scopeLabel} onAddFor={setFillGroup} />
+        </>
+      ) : null}
 
       {dirtyIds.length > 0 ? (
         <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
@@ -329,6 +362,34 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
             setSwapping(null);
           }}
         />
+      ) : null}
+
+      {fillGroup && !fillPick ? (
+        <ExercisePicker
+          title={`Add an exercise for ${COVERAGE_GROUP_NAMES[fillGroup]}`}
+          workspaceId={workspaceId}
+          multiple={false}
+          initialMuscles={[COVERAGE_GROUP_CHIP[fillGroup]]}
+          onClose={() => setFillGroup(null)}
+          onPick={([pick]: ExercisePick[]) => {
+            if (!pick) return setFillGroup(null);
+            const targets = fillTargets;
+            if (targets.length === 1) addPicked(targets[0]!.id, pick);
+            else setFillPick(pick);
+          }}
+        />
+      ) : null}
+
+      {fillPick ? (
+        <AdaptiveDialog historyId="planner-fill" title={`Add ${fillPick.name} to which workout?`} onClose={() => { setFillPick(null); setFillGroup(null); }}>
+          <div className={styles.choices}>
+            {fillTargets.map((t, i) => (
+              <button key={t.id} type="button" className={cx(styles.choice, i === 0 && styles.choiceDefault)} onClick={() => addPicked(t.id, fillPick)} data-testid={`fill-${t.id}`}>
+                <span className={styles.choiceTitle}>{t.name}</span>
+              </button>
+            ))}
+          </div>
+        </AdaptiveDialog>
       ) : null}
 
       {asking && program ? (

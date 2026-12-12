@@ -56,6 +56,27 @@ const DEMO: Record<string, { sections: [string, ShotEx[]][] }> = {
   },
 };
 const BODYWEIGHT = new Set(['Band Pull-Apart', 'Pushups', 'Pullups', 'Hanging Knee Raise']);
+// Muscle tags (free-exercise-db names) for the sample exercises made here, so Overview and Coverage have something to show.
+const MUSCLES: Record<string, [primary: string[], secondary: string[]]> = {
+  'Band Pull-Apart': [['shoulders'], ['middle back']],
+  Pushups: [['chest'], ['triceps', 'shoulders']],
+  'Bench Press': [['chest'], ['triceps', 'shoulders']],
+  'Incline DB Press': [['chest'], ['shoulders', 'triceps']],
+  'Seated DB Shoulder Press': [['shoulders'], ['triceps']],
+  'Triceps Pushdown': [['triceps'], []],
+  'Lateral Raise': [['shoulders'], []],
+  Pullups: [['lats'], ['biceps']],
+  'Chest-Supported Row': [['middle back'], ['biceps', 'lats']],
+  'Lat Pulldown': [['lats'], ['biceps']],
+  'Face Pull': [['shoulders'], ['middle back']],
+  'Hammer Curl': [['biceps'], ['forearms']],
+  'Hanging Knee Raise': [['abdominals'], []],
+  'Goblet Squat': [['quadriceps'], ['glutes']],
+  'Romanian Deadlift': [['hamstrings'], ['glutes', 'lower back']],
+  'Walking Lunge': [['quadriceps'], ['glutes', 'hamstrings']],
+  'Leg Curl': [['hamstrings'], []],
+  'Kettlebell Swing': [['glutes'], ['hamstrings', 'lower back']],
+};
 
 /** The library exercise with this name, or a custom one made for the screenshots (removed afterwards). */
 const exerciseCache = new Map<string, { id: string; tracking: string }>();
@@ -69,11 +90,12 @@ async function findExercise(ws: string, name: string): Promise<{ id: string; tra
     .eq('name', name)
     .or(`workspace_id.is.null,workspace_id.eq.${ws}`)
     .in('tracking_type', ['weight_reps', 'reps'])
+    .not('primary_muscles', 'eq', '{}')
     .limit(1);
   let hit = data?.[0] ? { id: data[0].id, tracking: data[0].tracking_type as string } : null;
   if (!hit) {
     const tracking = BODYWEIGHT.has(name) ? 'reps' : 'weight_reps';
-    const made = await admin.from('exercises').insert({ workspace_id: ws, source: 'custom', name, tracking_type: tracking }).select('id').single();
+    const made = await admin.from('exercises').insert({ workspace_id: ws, source: 'custom', name, tracking_type: tracking, primary_muscles: MUSCLES[name]?.[0] ?? [], secondary_muscles: MUSCLES[name]?.[1] ?? [] }).select('id').single();
     if (made.error) throw made.error;
     shotExercises.push(made.data.id);
     hit = { id: made.data.id, tracking };
@@ -173,7 +195,7 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `02-edit-in-place-${tagName}.png`);
 
       await page.goto(`/planner?program=${pId}&week=2`);
-      await expect(page.getByText('Week 2 of 8')).toBeVisible();
+      await expect(page.getByText('Week 2 of 8').first()).toBeVisible();
       const day = dayColumn(page, names[0]!);
       await day.getByRole('button', { name: /^Bench Press,/ }).click();
       const ed = day.getByRole('group', { name: 'Edit Bench Press' });
@@ -190,6 +212,21 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(`/programs/${pId}?week=2`);
       await expect(page.getByRole('heading', { level: 1, name: 'Hypertrophy + Conditioning' })).toBeVisible();
       await shot(page, `05-program-${tagName}.png`);
+      // Program Overview + Muscle Coverage (anatomy on, then hidden) and the Missing -> library picker.
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      const coverage = page.getByRole('region', { name: 'Muscle Coverage' });
+      await expect(coverage).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Program Overview' })).toBeVisible();
+      await coverage.getByTestId('cov-quads').click();
+      await shot(page, `06-overview-coverage-${tagName}.png`, true);
+      await coverage.getByTestId('cov-toggle').click();
+      await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
+      await shot(page, `07-coverage-anatomy-hidden-${tagName}.png`, true);
+      await coverage.getByTestId('cov-toggle').click();
+      const missing = coverage.getByTestId('cov-missing').getByRole('button', { name: /^Add an exercise for/ }).first();
+      await missing.click();
+      await expect(page.getByRole('dialog', { name: /Add an exercise for/ })).toBeVisible();
+      await shot(page, `08-missing-to-library-${tagName}.png`);
       await page.context().close();
     });
   }

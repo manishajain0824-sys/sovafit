@@ -17,12 +17,14 @@ describe('loadClientOverview', () => {
       ],
       sticker_awards: [{ sticker_key: 'first_workout', first_earned_at: '2026-11-10T10:00:00Z' }],
       metric_entries: [],
+      program_assignments: [{ program_name: 'Lower', start_date: '2026-11-09', end_date: '2027-01-31', weeks: 12, cancelled_on: null }],
     });
     const data = await loadClientOverview(db, 'ws', ID, later({ client, details }), '2026-11-11');
     expect(data?.profile).toEqual({ email: null, timeZone: 'Europe/Madrid', joinedAt: '2026-11-01T00:00:00Z', dateOfBirth: null });
     // Today's programs come from the same workouts read (± a day only); the sticker count from the recent-stickers read.
     expect(data?.todayPrograms).toEqual({ 'w-today': 'Strength' });
     expect(data?.highlights.stickers).toBe(1);
+    expect(data?.programRuns).toEqual([{ programName: 'Lower', startDate: '2026-11-09', endDate: '2027-01-31', weeks: 12, cancelledOn: null }]);
     // Every read went out in round 0, and none of the client check's rows were read again.
     for (const rounds of Object.values(asked)) expect(rounds.every((r) => r === 0)).toBe(true);
     expect(asked.profiles).toBeUndefined();
