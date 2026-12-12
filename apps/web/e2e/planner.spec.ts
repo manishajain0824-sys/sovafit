@@ -326,3 +326,31 @@ test('card and row actions: rename, row duplicate / move / reorder / details / d
   await item('Duplicate workout').click();
   await expect(column(page, `${a} (copy)`)).toBeVisible();
 });
+
+test('program week: renaming a card and choosing "Only this program" names the program copy, the Library workout keeps its name', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const w = `Plan Rn ${unique()}`;
+  const p = `Plan Rnb ${unique()}`;
+  const renamed = `Plan Renamed ${unique()}`;
+  created.workouts.push(w, renamed);
+  created.programs.push(p);
+  const wId = await seedLibraryWorkout(admin, ws, w);
+  const pId = await seedProgram(admin, ws, p, 1, [{ week: 1, day: 1, workoutId: wId }]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?program=${pId}&week=1`);
+  await expect(dayColumn(page, w)).toBeVisible();
+  await dayColumn(page, w).getByRole('button', { name: `${w} actions` }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Workout name').fill(renamed);
+  await page.getByLabel('Workout name').press('Enter');
+  await saveBar(page).getByRole('button', { name: `Save ${renamed}` }).click();
+  await page.getByRole('dialog', { name: `Save changes to “${renamed}”?` }).getByRole('button', { name: /Only this program/ }).click();
+  const copyName = `${renamed} (${p})`;
+  await expect(page.getByRole('status').filter({ hasText: `Saved for this program as “${copyName}”` })).toBeVisible();
+  const { data: copy } = await admin.from('workouts').select('id').eq('name', copyName).is('client_id', null).single();
+  const { data: lib } = await admin.from('workouts').select('name').eq('id', wId).single();
+  expect(lib!.name).toBe(w);
+  const { data: slots } = await admin.from('program_workouts').select('workout_id').eq('program_id', pId);
+  expect(slots!.map((s) => s.workout_id)).toEqual([copy!.id]);
+});
