@@ -81,7 +81,20 @@
 .programText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cardEyebrow { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .programName { font-size: var(--ct-size-section-heading); }
-.select { max-width: 320px; }
+.select {
+  max-width: 320px;
+  width: 100%;
+  appearance: none;
+  padding-right: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* A caret drawn from tokens, 14px in from the right edge (the native one sits against the border). */
+  background-image: linear-gradient(45deg, transparent 50%, var(--ct-text2) 50%), linear-gradient(135deg, var(--ct-text2) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
 .weekStep { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
 .weekText { display: flex; flex-direction: column; align-items: center; min-width: 7.5rem; }
 .weekLabel { white-space: nowrap; }
