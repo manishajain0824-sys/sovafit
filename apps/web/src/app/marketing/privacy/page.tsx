@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
+import { LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
