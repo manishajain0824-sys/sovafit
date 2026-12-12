@@ -12,8 +12,8 @@ export function PlannerSwitch({
   label: string;
   on: boolean;
   onToggle: () => void;
-  className?: string;
-  testId?: string;
+  className?: string | undefined;
+  testId?: string | undefined;
 }) {
   return (
     <button type="button" role="switch" aria-checked={on} className={cx(styles.switch, className)} data-testid={testId} onClick={onToggle}>
