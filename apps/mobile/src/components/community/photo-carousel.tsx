@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ColorValue, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { photoDisplaySize } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { useReduceMotion } from '@/components/ui';
@@ -20,6 +20,8 @@ export function PhotoCarousel({
   photoUrls,
   onOpen,
   card,
+  cardFill,
+  onPressCard,
 }: {
   images: Img[];
   width: number;
@@ -27,6 +29,10 @@ export function PhotoCarousel({
   onOpen: (img: Img) => void;
   /** Rendered as page 1, before the photos. */
   card?: ReactNode;
+  /** The card's own colour: the card page is filled with it edge to edge, so no grey band shows around the card. */
+  cardFill?: ColorValue;
+  /** A plain tap on the card page. The page is a Pressable so a swipe on it pages the gallery instead of the post's own press. */
+  onPressCard?: () => void;
 }) {
   const { text, space, radius } = useTheme();
   const reduceMotion = useReduceMotion();
@@ -68,8 +74,10 @@ export function PhotoCarousel({
           onAccessibilityAction={(e) => go(page + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
           {card ? (
-            <View
-              style={[{ width: frame.width, height: frame.height, paddingBottom: CARD_PAGE_PAD }, styles.page]}
+            <Pressable
+              style={[{ width: frame.width, height: frame.height, paddingBottom: CARD_PAGE_PAD, backgroundColor: cardFill ?? palette.fill }, styles.page]}
+              onPress={onPressCard}
+              disabled={!onPressCard}
               // Not itself accessible: on iOS that would group the card and hide its "About this card" button.
               // The page position is read from the carousel's value ("Page 1 of N").
               accessible={false}
@@ -78,7 +86,7 @@ export function PhotoCarousel({
               <View style={{ width: '100%' }} onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)}>
                 {card}
               </View>
-            </View>
+            </Pressable>
           ) : null}
           {images.map((img, i) => (
             <Pressable
