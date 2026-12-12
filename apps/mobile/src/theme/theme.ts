@@ -61,7 +61,7 @@ export const inkSwitchKnob = dynamicColor(colors.light.onSelected, colors.dark.o
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
-export const primaryPressed = dynamicColor(colors.light.primary, colors.dark.primary, REFRESH_LIGHT.primary, XD.primaryPressed);
+export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
 /**
  * A selected chip, filter, day tile or segment: the ink (light) / ivory (dark) fill with its contrasting label, as
@@ -366,29 +366,29 @@ const RECAP_LIGHT = {
   glow: glow.light.color,
   glowOpacity: glow.light.opacity,
   card: surface.light.card,
-  cardEdge: 'rgba(184, 115, 79, 0.32)',
+  cardEdge: edge.light.hairline,
   cardShadow: elevation.light.card,
-  text: '#171717',
-  text2: '#71665D',
+  text: colors.light.text,
+  text2: colors.light.text2,
   /** Last time's bar on the light card. */
-  prevBar: '#E6D5C4',
+  prevBar: '#DCE2E6',
   dark: surface.light.feature,
   darkEdge: edge.light.copper,
   darkShadow: elevation.light.feature,
-  onDark: '#F6EEE6',
-  onDark2: '#B5ABA1',
-  /** "Total Load", the big %: light copper words on charcoal. */
-  copperOnDark: '#E3A57D',
-  /** Last time's bar on the charcoal card: beige. */
-  prevBarOnDark: '#E3CDB8',
-  divider: 'rgba(184, 115, 79, 0.18)',
-  dividerOnDark: 'rgba(243, 233, 222, 0.16)',
+  onDark: '#F0F0ED',
+  onDark2: '#B9BEC2',
+  /** "Total Load", the big %: light slate words on charcoal. */
+  copperOnDark: '#9DB2C6',
+  /** Last time's bar on the charcoal card. */
+  prevBarOnDark: '#B9BEC2',
+  divider: colors.light.divider,
+  dividerOnDark: 'rgba(240, 240, 237, 0.16)',
   upBg: status.light.done.bg,
   upText: status.light.done.fg,
   downBg: status.light.down.bg,
   downText: status.light.down.fg,
-  sameBg: status.light.up.bg,
-  sameText: status.light.up.fg,
+  sameBg: status.light.same.bg,
+  sameText: status.light.same.fg,
   firstBg: status.light.first.bg,
   firstText: status.light.first.fg,
 };
@@ -400,33 +400,33 @@ const RECAP_DARK: RecapColors = {
   glow: glow.dark.color,
   glowOpacity: glow.dark.opacity,
   card: surface.dark.card,
-  cardEdge: 'rgba(184, 115, 79, 0.4)',
+  cardEdge: edge.dark.hairline,
   cardShadow: elevation.dark.card,
-  text: '#F3E9DE',
-  text2: '#A99D91',
-  prevBar: '#4A4038',
+  text: colors.dark.text,
+  text2: colors.dark.text2,
+  prevBar: '#3A3D40',
   // One step above the Exercise card (#201E1C) with a stronger copper edge, so the two charcoal cards stand apart.
   dark: surface.dark.feature,
   darkEdge: edge.dark.copper,
   darkShadow: elevation.dark.feature,
-  onDark: '#F3E9DE',
-  onDark2: '#A99D91',
-  copperOnDark: '#D49A73',
-  prevBarOnDark: '#BFA893',
-  divider: '#39332E',
-  dividerOnDark: 'rgba(243, 233, 222, 0.12)',
+  onDark: colors.dark.text,
+  onDark2: colors.dark.text2,
+  copperOnDark: '#E27D3D',
+  prevBarOnDark: '#A79F97',
+  divider: colors.dark.divider,
+  dividerOnDark: 'rgba(219, 198, 180, 0.12)',
   upBg: status.dark.done.bg,
   upText: status.dark.done.fg,
   downBg: status.dark.down.bg,
   downText: status.dark.down.fg,
-  sameBg: status.dark.up.bg,
-  sameText: status.dark.up.fg,
+  sameBg: status.dark.same.bg,
+  sameText: status.dark.same.fg,
   firstBg: status.dark.first.bg,
   firstText: status.dark.first.fg,
 };
 
-/** The summary's Done: button copper in both themes (light label 5.0 : 1; deep copper while pressed, 5.3 : 1). */
-export const copperButton = { fill: '#9A5835', pressed: '#8E5030', label: '#F8F1EA' } as const;
+/** The summary's Done: the primary button (Dark copper, Light Deep Slate); the pressed fill is deeper and the label turns white. */
+export const copperButton = { fill: palette.primary, pressed: primaryPressed, label: palette.onPrimary } as const;
 
 /** The recap's colours for the theme on screen. */
 export function recapColors(scheme: 'light' | 'dark'): RecapColors {

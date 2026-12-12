@@ -123,7 +123,7 @@ describe('withAppearance: the saved theme, as the root layout writes it', () => 
   it('light refresh hint (ct-look): data-look, and Match my device when nothing is saved', () => {
     const html = withAppearance(DARK_HTML, 'ct-look=refresh')!;
     expect(html).toContain('<html lang="en" data-theme="system" data-look="refresh" class="f"');
-    expect(html).toContain('media="(prefers-color-scheme: light)" content="#F1E7DC"');
+    expect(html).toContain('media="(prefers-color-scheme: light)" content="#F0F0ED"');
   });
   it('light refresh hint keeps an explicit Dark or Light', () => {
     expect(withAppearance(DARK_HTML, 'ct-look=refresh; ct-theme=dark')).toContain('<html lang="en" data-theme="dark" data-look="refresh" class="f"');
@@ -133,7 +133,7 @@ describe('withAppearance: the saved theme, as the root layout writes it', () => 
     const html = withAppearance(DARK_HTML, 'ct-look-dark=refresh')!;
     expect(html).toContain('<html lang="en" data-theme="dark" data-look-dark="refresh" class="f"');
     expect(html).toContain(chromeMeta('dark', false, true));
-    expect(html).toContain('content="#121211"');
+    expect(html).toContain('content="#17191B"');
     expect(withAppearance(DARK_HTML, 'ct-look=refresh; ct-look-dark=refresh; ct-theme=dark')).toContain('<html lang="en" data-theme="dark" data-look="refresh" data-look-dark="refresh" class="f"');
     expect(withAppearance(DARK_HTML, 'ct-look-dark=yes')).toBe(DARK_HTML);
   });

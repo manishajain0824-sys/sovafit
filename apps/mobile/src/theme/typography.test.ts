@@ -8,7 +8,7 @@ describe('textStyle', () => {
       fontFamily: 'PlayfairDisplay_700Bold',
       fontSize: 30,
       letterSpacing: -0.3,
-      color: '#171717',
+      color: '#292D32',
     });
   });
 
@@ -20,12 +20,12 @@ describe('textStyle', () => {
     const hand = textStyle('hand', 'phone');
     expect(hand.fontFamily).toBe('BricolageGrotesque_700Bold');
     expect(hand.fontSize).toBe(17);
-    expect(hand.color).toBe('#386281');
+    expect(hand.color).toBe('#3F6482');
     expect(hand.transform).toBeUndefined();
   });
 
   it('mutes captions', () => {
-    expect(textStyle('caption', 'phone').color).toBe('#5F5750');
+    expect(textStyle('caption', 'phone').color).toBe('#41464B');
   });
 
   it('uses tabular figures for big numbers', () => {

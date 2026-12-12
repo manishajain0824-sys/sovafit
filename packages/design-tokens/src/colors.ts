@@ -18,7 +18,36 @@ export type ColorToken =
   | 'text'
   | 'text2'
   | 'copperText'
+  /** DT-1: the word/link accent (Dark #E27D3D, Light Deep Slate #4E6275). Same value as `copperText`, the name new code uses. */
+  | 'accentText'
+  /** Captions, placeholders (Stone, AA on Light). */
+  | 'text3'
+  /** PRs, key values (bold): Dark #E27D3D, Light #4E6275. */
+  | 'highlight'
   | 'primary'
+  | 'primaryHover'
+  | 'primaryPressed'
+  | 'onPressed'
+  | 'selectedTint'
+  | 'selectedEdge'
+  /** Input and 44 px control outlines (3 : 1 on the surfaces they sit on). */
+  | 'controlEdge'
+  | 'focusRing'
+  | 'disabledText'
+  | 'disabledBg'
+  /** Skeleton / loading fill. */
+  | 'loading'
+  /** Chart: current series fill, and the lighter line/dot colour for series on Dark. */
+  | 'dataSlate'
+  | 'dataSlateLine'
+  /** Chart series 1-4 (macros, categories): never brand colours. Same as exercise1-4. */
+  | 'data1'
+  | 'data2'
+  | 'data3'
+  | 'data4'
+  /** Planner muscle coverage (functional green / red, not brand). */
+  | 'coverageCovered'
+  | 'coverageMissing'
   | 'onPrimary'
   | 'brand'
   | 'meter'
@@ -144,122 +173,159 @@ function withAliases(r: Roles): Record<ColorToken, string> {
 }
 
 const light: Roles = {
-  bg: '#F3E9DE', // Warm Ivory
-  card: '#FBF6F0',
-  fill: '#E8D8C8', // Pale Sand
-  text: '#171717', // Obsidian
-  text2: '#5F5750',
-  copperText: '#8E5030',
-  primary: '#8E5030',
+  bg: '#F0F0ED', // Warm Moonstone
+  card: '#FFFFFF', // Soft Ivory
+  fill: '#F6F6F4', // Pale Stone
+  text: '#292D32', // Sumi Charcoal
+  text2: '#41464B', // Graphite
+  text3: '#63676C', // captions (Stone #777A7D fails AA: icons and large text only)
+  copperText: '#4E6275', // Deep Slate: links, active tab, accent words (was copper)
+  accentText: '#4E6275',
+  highlight: '#4E6275',
+  primary: '#4E6275', // Deep Slate (white on Slate #687D91 is only 4.26)
+  primaryHover: '#5A6E82',
+  primaryPressed: '#3F5061',
+  onPressed: '#FFFFFF',
   onPrimary: '#FFFFFF',
-  brand: '#B8734F', // Burnished Copper: marks only, never small text on light
-  meter: '#8E5030',
-  line: '#857A71',
-  divider: '#E2D3C3',
-  selected: '#171717',
-  onSelected: '#F3E9DE',
-  mine: '#EBD7C6',
-  // Status colours are a touch deeper than TH1 (#3F6B51 / #8A5A1E / #3A6585 / #A3443A) so they also pass 4.5:1 on
-  // the sand fill (chips, quiet buttons, tiles), not only on the page and cards.
-  // One done green for ✓ circles, rail dots and done fills (`success`) and done text (`successText`): the clearer,
-  // more saturated green the coach asked for (2026-11-28; was sage #3C674E). 4.7 : 1 on the sand fill, 5.1 : 1 on the
-  // live view's "on now" row (warningBg); the white ✓ on a filled circle is 6.6 : 1.
-  success: '#1C6B37',
-  successText: '#1C6B37',
-  successBg: '#DCE7DF',
+  brand: '#687D91', // Slate Blue: marks only, never small text
+  meter: '#687D91',
+  line: '#7E8A96',
+  controlEdge: '#7E8A96',
+  focusRing: '#4E6275',
+  divider: '#DCE2E6', // Silver Mist
+  selected: '#4E6275',
+  onSelected: '#FFFFFF',
+  selectedTint: '#E6EBEF', // Mist Blue (with the 1.5 px selectedEdge: colour alone is 1.2 : 1)
+  selectedEdge: '#687D91',
+  disabledText: '#B9BEC2',
+  disabledBg: '#F6F6F4',
+  loading: '#E6EBEF',
+  dataSlate: '#4E6275',
+  dataSlateLine: '#7E8A96',
+  data1: '#173E73', // blue
+  data2: '#A85B00', // orange
+  data3: '#007A80', // teal
+  data4: '#4F4700', // olive
+  coverageCovered: '#397146',
+  coverageMissing: '#A8432F',
+  mine: '#E6EBEF',
+  // Status colours live apart from brand (sage good, coral bad; warning gold; info cool blue-grey). Each is >= 4.5 : 1
+  // on the page, card and Pale Stone fill and on its own tint.
+  success: '#2F6F43',
+  successText: '#2F6F43',
+  successBg: '#DDEBE1',
   onSuccess: '#FFFFFF',
-  warning: '#82551C',
-  warningBg: '#F3E0CF',
-  info: '#386281',
-  infoBg: '#DCE7F0',
-  error: '#9C4138',
-  errorBg: '#F3DAD6',
+  warning: '#7A5210',
+  warningBg: '#F1E8D3',
+  info: '#3F6482',
+  infoBg: '#E1EAF2',
+  error: '#A8432F',
+  errorBg: '#F4DFDA',
   onError: '#FFFFFF',
-  heroStart: '#FBF6F0',
-  heroEnd: '#F1E2D3',
-  heroGlow: '#E9C9AE',
-  scrim: 'rgba(23, 23, 23, 0.45)',
-  onBrand: '#171717',
-  brandDot: '#F3E9DE',
-  logoMark: '#8E5030', // the Sova owl in the logo: deep copper on light
+  heroStart: '#FFFFFF',
+  heroEnd: '#FFFFFF',
+  heroGlow: '#FFFFFF',
+  scrim: 'rgba(41, 45, 50, 0.45)',
+  onBrand: '#0B0C0D',
+  brandDot: '#FFFFFF',
+  logoMark: '#8E5030', // the Sova owl in the logo: deep copper on light (logo unchanged)
   qrLight: '#FFFFFF',
-  photoCard: '#131211',
+  photoCard: '#292D32',
   photoCardEdge: 'transparent',
-  onPhoto: '#F3E9DE',
-  onPhoto2: '#B5ABA1',
-  photoPrimary: '#B8734F',
-  onPhotoPrimary: '#171717',
-  photoLine: '#85796F',
+  onPhoto: '#F0F0ED',
+  onPhoto2: '#B9BEC2',
+  photoPrimary: '#7F97AD',
+  onPhotoPrimary: '#17191B',
+  photoLine: '#8A939B',
   exercise1: '#173E73', // blue
   exercise2: '#A85B00', // orange (white numeral 5.0 : 1)
   exercise3: '#007A80', // teal
   exercise4: '#4F4700', // olive
   onExercise: '#FFFFFF',
-  mapSkin: '#EADCCD',
-  mapOutline: '#857A71',
-  mapRegion: '#D6C3B0',
-  mapOver: '#C0594D',
-  mapUnderBg: '#DCE7F0',
-  mapNormal: '#C9DDCF',
-  mapNormalLine: '#3F6B51',
+  mapSkin: '#E3E5E7',
+  mapOutline: '#7E8A96',
+  mapRegion: '#CBD1D6',
+  mapOver: '#B24A3A',
+  mapUnderBg: '#E1EAF2',
+  mapNormal: '#DDEBE1',
+  mapNormalLine: '#2F6F43',
 };
 
 const dark: Roles = {
-  bg: '#171717', // Obsidian
-  card: '#292725', // Graphite
-  fill: '#33302D',
-  text: '#F3E9DE',
-  text2: '#A69D94',
-  copperText: '#D49A73',
-  primary: '#B8734F',
-  onPrimary: '#171717',
-  brand: '#B8734F',
-  meter: '#B8734F',
-  line: '#85796F',
-  divider: '#49423C',
-  selected: '#F3E9DE',
-  onSelected: '#171717',
-  mine: '#4A3528',
-  // Pale sage (#8FAE9B) was hard to read on the copper-tinted "on now" row: 6.5 : 1 there now, 8.9 : 1 on the page.
-  // Fills and text share it; the Obsidian ✓ on a filled circle is 8.9 : 1.
-  success: '#74C98A',
-  successText: '#74C98A',
-  successBg: '#2F3A33',
-  onSuccess: '#171717',
-  warning: '#D49A73',
-  warningBg: '#3B2F26',
-  info: '#9CBAD0',
-  infoBg: '#2B343B',
-  error: '#D9837A',
-  errorBg: '#3C2826',
-  onError: '#171717',
-  heroStart: '#2E2A27',
-  heroEnd: '#211F1D',
-  heroGlow: '#7A4E36',
+  bg: '#17191B', // Obsidian
+  card: '#232527', // Charcoal
+  fill: '#2C2E30', // Iron Stone
+  text: '#DBC6B4', // Warm Sand
+  text2: '#A79F97', // Stone
+  text3: '#A79F97',
+  copperText: '#E27D3D',
+  accentText: '#E27D3D',
+  highlight: '#E27D3D',
+  primary: '#E27D3D',
+  primaryHover: '#EB9157',
+  primaryPressed: '#8E5030', // Deep Copper
+  onPressed: '#FFFFFF',
+  onPrimary: '#17191B', // Obsidian (white on #E27D3D is only 2.9)
+  brand: '#E27D3D',
+  meter: '#E27D3D',
+  line: '#7B7F83',
+  controlEdge: '#7B7F83',
+  focusRing: '#E27D3D',
+  divider: '#33363A',
+  selected: '#E27D3D',
+  onSelected: '#17191B',
+  selectedTint: '#42332B', // Copper 16% over the card
+  selectedEdge: '#E27D3D',
+  disabledText: '#777A7D',
+  disabledBg: '#2C2E30',
+  loading: '#2C2E30',
+  dataSlate: '#4E6275', // fills only (2.4 : 1 on the card as a line)
+  dataSlateLine: '#7F97AD',
+  data1: '#4E98E6',
+  data2: '#DB8A34',
+  data3: '#5EEAD4',
+  data4: '#F0E27C',
+  coverageCovered: '#72B87C',
+  coverageMissing: '#E07A6A',
+  mine: '#42332B',
+  success: '#72B87C',
+  successText: '#72B87C',
+  successBg: '#25312A',
+  onSuccess: '#17191B',
+  warning: '#D9B26A',
+  warningBg: '#332D22',
+  info: '#8FB0CC',
+  infoBg: '#232E37',
+  error: '#E07A6A',
+  errorBg: '#36282A',
+  onError: '#17191B',
+  heroStart: '#232527',
+  heroEnd: '#232527',
+  heroGlow: '#232527',
   scrim: 'rgba(0, 0, 0, 0.6)',
-  onBrand: '#171717',
-  brandDot: '#F3E9DE',
+  onBrand: '#17191B',
+  brandDot: '#DBC6B4',
   logoMark: '#B8734F', // brand copper on dark (the dark lockup: copper owl, ivory wordmark)
   qrLight: '#FFFFFF',
-  photoCard: '#1F1C1A',
-  photoCardEdge: 'rgba(243, 233, 222, 0.14)',
-  onPhoto: '#F3E9DE',
-  onPhoto2: '#B5ABA1',
-  photoPrimary: '#B8734F',
-  onPhotoPrimary: '#171717',
-  photoLine: '#85796F',
+  photoCard: '#2C2E30',
+  photoCardEdge: 'rgba(219, 198, 180, 0.14)',
+  onPhoto: '#DBC6B4',
+  onPhoto2: '#B9B1A9',
+  photoPrimary: '#E27D3D',
+  onPhotoPrimary: '#17191B',
+  photoLine: '#7B7F83',
   exercise1: '#4E98E6', // blue
   exercise2: '#DB8A34', // orange
   exercise3: '#5EEAD4', // teal
   exercise4: '#F0E27C', // yellow
-  onExercise: '#171717',
-  mapSkin: '#3A3632',
-  mapOutline: '#85796F',
-  mapRegion: '#4F4842',
-  mapOver: '#D9837A',
-  mapUnderBg: '#2B343B',
-  mapNormal: '#2F3A33',
-  mapNormalLine: '#8FAE9B',
+  onExercise: '#17191B',
+  mapSkin: '#2C2E30',
+  mapOutline: '#7B7F83',
+  mapRegion: '#3A3D40',
+  mapOver: '#E07A6A',
+  mapUnderBg: '#232E37',
+  mapNormal: '#25312A',
+  mapNormalLine: '#72B87C',
 };
 
 export const colors: { light: Record<ColorToken, string>; dark: Record<ColorToken, string> } = {
