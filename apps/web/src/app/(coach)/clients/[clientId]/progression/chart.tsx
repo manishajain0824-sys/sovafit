@@ -94,6 +94,13 @@ export function ProgressionChart({ exercises, weeks, currentWeek, units }: { exe
         </SelectField>
       </div>
       <div className={styles.plot} ref={plotRef}>
+        <div className={styles.tipRow}>
+          <div className={styles.tip} style={{ left: tipLeft }} data-testid="progression-tip">
+            <span className={styles.tipWeek}>W{active.week}</span>
+            <span className={styles.tipWeight}>{active.weight} {units}</span>
+            <span className={styles.tipReps}>{active.reps} reps</span>
+          </div>
+        </div>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className={styles.svg}
@@ -126,11 +133,6 @@ export function ProgressionChart({ exercises, weeks, currentWeek, units }: { exe
             </g>
           ))}
         </svg>
-        <div className={styles.tip} style={{ left: tipLeft }} data-testid="progression-tip">
-          <span className={styles.tipWeek}>W{active.week}</span>
-          <span className={styles.tipWeight}>{active.weight} {units}</span>
-          <span className={styles.tipReps}>{active.reps} reps</span>
-        </div>
       </div>
       <ul className={styles.legend} aria-label="Legend">
         <li><span className={`${styles.swatch} ${styles.swatchWeight}`} aria-hidden="true" />Weight ({units})</li>

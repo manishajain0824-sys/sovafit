@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB } from '@caltracker/shared';
-import { capFirst, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -435,5 +435,22 @@ describe('feedStickerCard for a workout post that carries a sticker (shared from
 
   it('the composer’s preview ("You") keeps the owner’s words', () => {
     expect(feedStickerCard(workoutPost('otter-pair', { firstEarn: true }), 'lb', 'You')!.head).toBe('Your first');
+  });
+});
+
+describe('the info sheet behind the card\u2019s "i"', () => {
+  it('shows the card title and its info line as plain text', () => {
+    expect(cardInfoSheet({ title: 'Landmark', info: [{ text: 'Four weeks in a row, ' }, { text: 'nice', bold: true }] })).toEqual({
+      title: 'Landmark',
+      body: 'Four weeks in a row, nice',
+    });
+  });
+});
+
+describe('the "i" tap area', () => {
+  it('is at least 44 pt each way around the 0.88-scaled 26 pt icon', () => {
+    const icon = Math.round(26 * 0.88);
+    expect(icon + INFO_HIT.left + INFO_HIT.right).toBeGreaterThanOrEqual(44);
+    expect(icon + INFO_HIT.top + INFO_HIT.bottom).toBeGreaterThanOrEqual(44);
   });
 });

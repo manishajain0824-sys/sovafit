@@ -13,7 +13,8 @@
 # <members-file> (optional, rule 3 only): one "<member-head-sha> <member-pr-base> <member-pr-current-head>" per line, read by
 #   the caller from the integration PR's `Batch-Members:` line and the GitHub API (never from the PR's files). The members'
 #   own records go in <records-file> too (same format, writers/bot only), so a human fix-first on any of them blocks.
-# Prints "<success|failure> <description>". Exits non-zero only on bad input; the caller treats that as failure.
+# Prints "<success|pending|failure> <description>". `pending` only when the head has no record of its own (and none
+# carried): it still blocks a merge (the merge train needs `success`) but is not shown as a failed check. Exits non-zero only on bad input; the caller treats that as failure.
 #
 # Rules:
 #   1. The newest record for the head says verdict=approve (a bot approve does not count over a human fix-first). If the head has no record, its approval can be CARRIED
@@ -138,8 +139,14 @@ fi
 if [ -z "$latest" ]; then
   [ "$carried" -eq 0 ] && [ -n "$why" ] && why=" (no carry: $why)"
   [ "$carried" -gt 0 ] && why=" (carried $carried update(s) to ${cur:0:7}, which has none)"
-  [ -s "$records" ] || { echo "failure No Review-Record comment yet for ${head:0:7}"; exit 0; }
-  echo "failure No Review-Record for head ${head:0:7}$why"
+  [ -s "$records" ] || { echo "pending Waiting for a Review-Record: none yet for ${head:0:7}"; exit 0; }
+  # Any fix-first anywhere in the PR's records (an earlier head, a batch member) stays a failure: only a head with no
+  # record and no fix-first on file is still just waiting for its review.
+  if awk '$3 == "fix-first" { f = 1 } END { exit !f }' "$records"; then
+    echo "failure No Review-Record for head ${head:0:7}$why"
+  else
+    echo "pending Waiting for a Review-Record for head ${head:0:7}$why"
+  fi
   exit 0
 fi
 case "$latest" in

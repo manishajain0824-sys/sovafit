@@ -22,7 +22,7 @@ const squat = (scope: Locator) => scope.getByRole('button', { name: /^Barbell Sq
 /** Flip one checkbox item of the toolbar Options menu, then close the menu. */
 async function toggleOption(page: Page, name: string) {
   await page.getByRole('button', { name: 'Options' }).click();
-  await page.getByRole('menuitemcheckbox', { name }).click();
+  await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name, exact: true }).click();
   await page.keyboard.press('Escape');
 }
 const saveBar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
@@ -124,16 +124,19 @@ test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overvi
   const optionsButton = page.getByRole('button', { name: 'Options' });
   await optionsButton.click();
   await expect(optionsButton).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Mark repeats', 'Show load', 'Show anatomy']) await expect(page.getByRole('menuitemcheckbox', { name })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('menuitemcheckbox', { name: 'Show load' }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Show load' })).toHaveAttribute('aria-checked', 'false');
+  const optionsGroup = page.getByRole('group', { name: 'Options' });
+  for (const name of ['Mark repeats', 'Show load', 'Anatomy']) await expect(optionsGroup.getByRole('switch', { name, exact: true })).toHaveAttribute('aria-checked', 'true');
+  await optionsGroup.getByRole('switch', { name: 'Show load' }).click();
+  await expect(optionsGroup.getByRole('switch', { name: 'Show load' })).toHaveAttribute('aria-checked', 'false');
+  // The label stays put while it is flipped.
+  await expect(optionsGroup.getByRole('switch', { name: 'Show load' })).toHaveText('Show load');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Options' })).toHaveCount(0);
   await expect(optionsButton).toBeFocused();
   // A tap outside closes it too.
   await optionsButton.click();
   await page.getByRole('heading', { level: 1, name: 'Planner' }).click();
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Options' })).toHaveCount(0);
 
   // Save Changes is off until something changed.
   const saveAll = page.getByRole('button', { name: 'Save Changes' });
@@ -293,6 +296,12 @@ test('program week: the save asks every time, "Only this program" copies for the
   await expect(page.getByText('Week 1 of 2').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(5);
 
+  // Show rest days (default on) hides and restores the slim rest cards.
+  await toggleOption(page, 'Show rest days');
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(0);
+  await toggleOption(page, 'Show rest days');
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(5);
+
   // The same workout on Day 1 and Day 3: one edit shows in both.
   const editor = await editSetsReps(dayColumn(page, w, 0), '3', '12');
   await editor.getByRole('button', { name: 'Done' }).click();
@@ -370,9 +379,11 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   await page.goto(`/planner?program=${pId}&week=1`);
   const overview = page.getByRole('region', { name: 'Program Overview' });
   await expect(overview.getByText('Week 1 of 3')).toBeVisible();
+  // The Program header card: progress is the week's share of the program.
+  await expect(page.getByRole('img', { name: '33.3% complete' })).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
 
-  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full program' }).click();
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full Program' }).click();
   await expect(page).toHaveURL(/scope=full/);
   await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
   // The tiles total all 4 workouts of the program (volume is the per-week average); the columns still show only week 1.
@@ -386,7 +397,7 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   await expect(page).toHaveURL(/week=2.*scope=full|scope=full.*week=2/);
   await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
 
-  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'This week' }).click();
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'This Week' }).click();
   await expect(overview.getByText('Week 2 of 3')).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('2');
 });
@@ -464,15 +475,23 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await expect(cov.getByTestId('cov-popover')).toContainText('Barbell Squat');
 
   // Hide Anatomy: figures gone, lists stay, the choice is remembered.
-  await toggleOption(page, 'Show anatomy');
+  await cov.getByTestId('cov-toggle').click();
+  await expect(cov.getByTestId('cov-toggle')).toHaveAttribute('role', 'switch');
+  await expect(cov.getByTestId('cov-toggle')).toHaveAttribute('aria-checked', 'false');
+  await expect(cov.getByTestId('cov-toggle')).toHaveText('Anatomy');
   await expect(cov.getByTestId('cov-figures')).toHaveCount(0);
   await expect(cov.getByTestId('cov-missing')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('cov-figures')).toHaveCount(0);
   await page.getByRole('button', { name: 'Options' }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' })).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
-  await toggleOption(page, 'Show anatomy');
+  // The visible toggle and the Options entry share one state.
+  await page.getByTestId('cov-toggle').click();
+  await expect(page.getByTestId('cov-figures')).toBeVisible();
+  await toggleOption(page, 'Anatomy');
+  await expect(page.getByTestId('cov-figures')).toHaveCount(0);
+  await toggleOption(page, 'Anatomy');
   await expect(page.getByTestId('cov-figures')).toBeVisible();
 
   // Missing -> library filtered by that muscle, then the pick lands in the (only) workout and Chest becomes targeted.
@@ -619,4 +638,47 @@ test('program week: renaming a card and choosing "Only this program" names the p
   expect(lib!.name).toBe(w);
   const { data: slots } = await admin.from('program_workouts').select('workout_id').eq('program_id', pId);
   expect(slots!.map((s) => s.workout_id)).toEqual([copy!.id]);
+});
+
+test('a 12-exercise day scrolls inside its card (title stays in view), and the analytics stay compact below', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const name = `Plan Long ${unique()}`;
+  created.workouts.push(name);
+  const id = await seedLibraryWorkout(admin, ws, name);
+  const { data: ex } = await admin.from('exercises').select('id').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single();
+  for (let p = 1; p < 12; p++) {
+    const b = await admin.from('workout_blocks').insert({ workout_id: id, workspace_id: ws, position: p }).select('id').single();
+    const e = await admin.from('workout_exercises').insert({ block_id: b.data!.id, workout_id: id, workspace_id: ws, position: 0, exercise_id: ex!.id }).select('id').single();
+    await admin.from('workout_sets').insert([0, 1].map((position) => ({ workout_exercise_id: e.data!.id, workout_id: id, workspace_id: ws, position, target_reps_min: 8, target_reps_max: 8, target_weight_kg: 20 })));
+  }
+  await signInAsCoach(page);
+  for (const vp of [{ width: 820, height: 700 }, { width: 390, height: 640 }]) {
+    await page.setViewportSize(vp);
+    await page.goto(`/planner?w=${id}`);
+    const card = column(page, name);
+    // A long day shows its first six exercises; "+6 more exercises" opens the rest in place.
+    await expect(squat(card)).toHaveCount(6);
+    await card.getByRole('button', { name: '+6 more exercises' }).click();
+    await expect(squat(card)).toHaveCount(12);
+    // Owner screenshots (PLANNER_SHOTS=<dir>): the long day, Light and Dark, with the analytics below it.
+    if (process.env.PLANNER_SHOTS) {
+      for (const theme of ['light', 'dark']) {
+        await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
+        await page.reload();
+        await card.getByRole('button', { name: '+6 more exercises' }).click();
+        await expect(squat(card)).toHaveCount(12);
+        await page.screenshot({ path: `${process.env.PLANNER_SHOTS}/10-long-day-${vp.width}-${theme}.png`, fullPage: true });
+      }
+    }
+    const box = await card.evaluate((e) => ({ scroll: e.scrollHeight, client: e.clientHeight }));
+    expect(box.scroll).toBeGreaterThan(box.client);
+    expect(box.client).toBeLessThanOrEqual(vp.height * 0.8);
+    await squat(card).last().scrollIntoViewIfNeeded();
+    await expect(squat(card).last()).toBeInViewport();
+    const [head, cardBox] = await Promise.all([card.getByRole('heading', { name }).boundingBox(), card.boundingBox()]);
+    expect(head!.y - cardBox!.y).toBeLessThan(60); // the title is still at the card's top after scrolling inside it
+    // The anatomy toggle is on the Muscle Coverage header.
+    await expect(page.getByRole('region', { name: 'Muscle Coverage' }).getByTestId('cov-toggle')).toBeVisible();
+    await noSidewaysScroll(page);
+  }
 });
