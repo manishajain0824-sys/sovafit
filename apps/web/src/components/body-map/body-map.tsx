@@ -154,7 +154,17 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   }
 
   const fillOf = (s: ReturnType<typeof paintFor>['fill']) =>
-    s === 'over' ? 'var(--ct-map-over)' : s === 'under' ? `url(#${hatchId})` : s === 'normal' ? 'var(--ct-map-normal)' : 'var(--ct-map-region)';
+    s === 'over'
+      ? 'var(--ct-map-over)'
+      : s === 'under'
+        ? `url(#${hatchId})`
+        : s === 'normal'
+          ? 'var(--ct-map-normal)'
+          : s === 'covered'
+            ? 'color-mix(in srgb, var(--ct-success) 62%, var(--ct-map-skin))'
+            : s === 'missing'
+              ? 'color-mix(in srgb, var(--ct-error) 62%, var(--ct-map-skin))'
+              : 'var(--ct-map-region)';
 
   /** One half's muscles, for the client's `side` (drawn mirrored when it is the viewer's right). */
   function half(side: BodySide) {
