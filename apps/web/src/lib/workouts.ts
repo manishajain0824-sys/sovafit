@@ -19,6 +19,18 @@ export async function loadWorkoutDoc(
   return { doc: workoutRowToDoc(row), clientId: row.client_id, scheduledOn: row.scheduled_on };
 }
 
+/** Many workouts in one query (the Planner's Full Program scope), in the same shape as loadWorkoutDoc; unknown ids are absent. */
+export async function loadWorkoutDocs(
+  supabase: SupabaseClient<Database>,
+  ids: readonly string[],
+): Promise<{ doc: WorkoutDoc; clientId: string | null; scheduledOn: IsoDate | null }[]> {
+  const wanted = [...new Set(ids.filter((id) => UUID.test(id)))];
+  if (wanted.length === 0) return [];
+  const { data, error } = await supabase.from('workouts').select(WORKOUT_BUILDER_SELECT).in('id', wanted);
+  if (error) throw new Error(`Could not load workouts: ${error.message}`);
+  return (data as unknown as WorkoutTreeRow[]).map((row) => ({ doc: workoutRowToDoc(row), clientId: row.client_id, scheduledOn: row.scheduled_on }));
+}
+
 /**
  * The workspace's last saved measurements and Each side per exercise (exercise_prefs, which save_workout keeps),
  * keyed by exercise id, for the builder to start each added exercise with. Exercises never saved are absent; on an

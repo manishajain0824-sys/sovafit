@@ -36,6 +36,7 @@ import { MuscleCoverage } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
+import { slotOccurrences, type ProgramScope } from './scope';
 
 export type PlannerProgram = { id: string; name: string; weeks: number };
 export type PlannerSlot = { id: string; week: number; day: number; position: number; workoutId: string; workoutName: string };
@@ -46,6 +47,8 @@ type Props = {
   programs: PlannerProgram[];
   program: PlannerProgram | null;
   week: number;
+  /** Program mode: analytics over the shown week, or every week of the program (slots then hold all weeks). */
+  scope: ProgramScope;
   slots: PlannerSlot[];
   picked: string[];
   docs: Record<string, WorkoutDoc>;
@@ -65,6 +68,7 @@ type Editing = { column: string; workoutId: string; row: PlannerRow };
 type Scope = 'library' | 'program';
 
 const href = (q: Record<string, string>) => `/planner?${new URLSearchParams(q).toString()}`;
+const scopeQuery = (scope: ProgramScope): Record<string, string> => (scope === 'full' ? { scope: 'full' } : {});
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -73,7 +77,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * program week, Save asks every time whether the change is for this program only or also for the Library workout
  * (coach, 8 Dec). A workout that is saving is locked until the save ends.
  */
-export function PlannerView({ mode, library, programs, program, week, slots, picked, docs, exerciseMuscles, otherPrograms, units, workspaceId, pickedMax }: Props) {
+export function PlannerView({ mode, library, programs, program, week, scope: programScope, slots, picked, docs, exerciseMuscles, otherPrograms, units, workspaceId, pickedMax }: Props) {
   const router = useRouter();
   const [navigating, startNav] = useTransition();
   const [state, dispatch] = useReducer(draftsReducer, NO_DRAFTS);
@@ -134,17 +138,20 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
 
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
   const analytics = useMemo(() => {
+    const full = mode === 'program' && programScope === 'full' && program !== null;
     const times = new Map<string, number>();
-    for (const c of columns) if (c.workoutId) times.set(c.workoutId, (times.get(c.workoutId) ?? 0) + 1);
+    if (full) for (const [id, n] of slotOccurrences(slots, 'full', week)) times.set(id, n);
+    else for (const c of columns) if (c.workoutId) times.set(c.workoutId, (times.get(c.workoutId) ?? 0) + 1);
     const list = [...times].flatMap(([id, occurrences]) => {
       const d = docOf(id);
       return d ? [{ doc: d, occurrences }] : [];
     });
-    return programAnalytics({ scope: mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles: muscleTable });
+    return programAnalytics({ scope: full ? 'full' : mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles: muscleTable, weeks: program?.weeks });
     // docOf only reads state.drafts and docs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns, state.drafts, docs, muscleTable, mode]);
-  const scopeLabel = mode === 'program' && program ? `Week ${week} of ${program.weeks}` : 'Picked workouts';
+  }, [columns, state.drafts, docs, muscleTable, mode, programScope, program, slots, week]);
+  const fullProgram = mode === 'program' && programScope === 'full' && program !== null;
+  const scopeLabel = program && mode === 'program' ? (fullProgram ? `Full program, ${program.weeks} weeks (average per week)` : `Week ${week} of ${program.weeks}`) : 'Picked workouts';
 
   function go(to: string) {
     setEditing(null);
@@ -247,8 +254,28 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
             onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
           />
         ) : (
-          <ProgramControls programs={programs} program={program} week={week} onGo={go} />
+          <ProgramControls programs={programs} program={program} week={week} scope={programScope} onGo={go} />
         )}
+        {mode === 'program' && program ? (
+          <div role="group" aria-label="Analytics scope" className={styles.seg}>
+            <Link
+              href={href({ program: program.id, week: String(week) })}
+              className={styles.segItem}
+              aria-current={programScope === 'week' ? 'page' : undefined}
+              data-ph-capture-attribute-label="planner_scope_week"
+            >
+              This week
+            </Link>
+            <Link
+              href={href({ program: program.id, week: String(week), scope: 'full' })}
+              className={styles.segItem}
+              aria-current={programScope === 'full' ? 'page' : undefined}
+              data-ph-capture-attribute-label="planner_scope_full"
+            >
+              Full program
+            </Link>
+          </div>
+        ) : null}
         <div className={styles.toggles}>
           <button type="button" className={styles.toggle} aria-pressed={markRepeats} onClick={() => setMarkRepeats((v) => !v)}>
             <span className={styles.toggleDot} aria-hidden="true" />
@@ -497,7 +524,7 @@ function AddWorkout({
 }
 
 /** Program week: which program, ‹ Week N of M ›, and back to the program page. */
-function ProgramControls({ programs, program, week, onGo }: { programs: PlannerProgram[]; program: PlannerProgram | null; week: number; onGo: (to: string) => void }) {
+function ProgramControls({ programs, program, week, scope, onGo }: { programs: PlannerProgram[]; program: PlannerProgram | null; week: number; scope: ProgramScope; onGo: (to: string) => void }) {
   const pickId = useId();
   return (
     <div className={styles.programControls}>
@@ -525,7 +552,7 @@ function ProgramControls({ programs, program, week, onGo }: { programs: PlannerP
               size="compact"
               aria-label="Previous week"
               aria-disabled={week <= 1 || undefined}
-              onClick={() => week > 1 && onGo(href({ program: program.id, week: String(week - 1) }))}
+              onClick={() => week > 1 && onGo(href({ program: program.id, week: String(week - 1), ...scopeQuery(scope) }))}
             >
               ‹
             </Button>
@@ -537,7 +564,7 @@ function ProgramControls({ programs, program, week, onGo }: { programs: PlannerP
               size="compact"
               aria-label="Next week"
               aria-disabled={week >= program.weeks || undefined}
-              onClick={() => week < program.weeks && onGo(href({ program: program.id, week: String(week + 1) }))}
+              onClick={() => week < program.weeks && onGo(href({ program: program.id, week: String(week + 1), ...scopeQuery(scope) }))}
             >
               ›
             </Button>

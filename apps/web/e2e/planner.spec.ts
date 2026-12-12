@@ -178,6 +178,46 @@ test('program week: the save asks every time, "Only this program" copies for the
   await expect(page.getByRole('region', { name: 'Week 2' }).getByRole('region', { name: 'Rest' })).toHaveCount(7);
 });
 
+test('Full Program scope: the chip switches the analytics from this week to every week (average per week), and week links keep it', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Scope A ${unique()}`;
+  const b = `Plan Scope B ${unique()}`;
+  const p = `Plan Scope Block ${unique()}`;
+  created.workouts.push(a, b);
+  created.programs.push(p);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  const pId = await seedProgram(admin, ws, p, 3, [
+    { week: 1, day: 1, workoutId: aId },
+    { week: 2, day: 1, workoutId: aId },
+    { week: 2, day: 3, workoutId: bId },
+    { week: 3, day: 2, workoutId: bId },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?program=${pId}&week=1`);
+  const overview = page.getByRole('region', { name: 'Program Overview' });
+  await expect(overview.getByText('Week 1 of 3')).toBeVisible();
+  await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
+
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full program' }).click();
+  await expect(page).toHaveURL(/scope=full/);
+  await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
+  // The tiles total all 4 workouts of the program (volume is the per-week average); the columns still show only week 1.
+  await expect(overview.getByTestId('ov-workouts')).toHaveText('4');
+  await expect(overview.getByText('Weekly Volume (average)')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: a })).toBeVisible();
+
+  // Next week keeps the scope.
+  await page.getByRole('button', { name: /next week/i }).click();
+  await expect(page).toHaveURL(/week=2.*scope=full|scope=full.*week=2/);
+  await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
+
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'This week' }).click();
+  await expect(overview.getByText('Week 2 of 3')).toBeVisible();
+  await expect(overview.getByTestId('ov-workouts')).toHaveText('2');
+});
+
 test('phone: the program calendar is one compact row per day, and the Planner cards keep their width while the strip scrolls (not the page)', async ({ page }) => {
   const ws = await demoWorkspace(admin);
   const a = `Plan Phone ${unique()}`;
