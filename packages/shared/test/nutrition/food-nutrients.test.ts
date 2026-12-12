@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MICRONUTRIENTS,
   coreOf,
-  defaultMealForDate,
-  defaultMealForMinutes,
+  suggestedMealForDate,
+  suggestedMealForMinutes,
   emptyNutrients,
   fromGrams,
   gramsForServing,
@@ -115,9 +115,9 @@ describe('micronutrient order', () => {
   });
 });
 
-describe('defaultMeal', () => {
+describe('suggestedMeal', () => {
   it('breakfast until 10:30, lunch to 15:00, snack, dinner 17:00-22:00, late snack', () => {
-    const at = (h: number, m = 0) => defaultMealForMinutes(h * 60 + m);
+    const at = (h: number, m = 0) => suggestedMealForMinutes(h * 60 + m);
     expect(at(4)).toBe('Breakfast');
     expect(at(10, 29)).toBe('Breakfast');
     expect(at(10, 30)).toBe('Lunch');
@@ -130,9 +130,9 @@ describe('defaultMeal', () => {
     expect(at(3, 59)).toBe('Snack');
   });
   it('wraps minutes and reads a Date on its local clock', () => {
-    expect(defaultMealForMinutes(24 * 60 + 8 * 60)).toBe('Breakfast');
-    expect(defaultMealForMinutes(-60)).toBe('Snack');
-    expect(defaultMealForDate(new Date(2026, 11, 12, 12, 0))).toBe('Lunch');
+    expect(suggestedMealForMinutes(24 * 60 + 8 * 60)).toBe('Breakfast');
+    expect(suggestedMealForMinutes(-60)).toBe('Snack');
+    expect(suggestedMealForDate(new Date(2026, 11, 12, 12, 0))).toBe('Lunch');
   });
 });
 

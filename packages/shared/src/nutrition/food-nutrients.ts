@@ -214,11 +214,16 @@ export function recipeServingGrams(gramsPerServing: number, servings: number): {
   return { gramsPerServing: round(finite(gramsPerServing), 1), grams: round(finite(gramsPerServing) * finite(servings), 1) };
 }
 
-/** Time-of-day default for the "Add to" card: Breakfast until 10:30, Lunch to 15:00, Dinner 17:00–22:00, else Snack. */
+/**
+ * The meal preselected on the "Add to" card when a food is added (owner mockup: Breakfast until 10:30, Lunch to 15:00,
+ * Dinner 17:00–22:00, else Snack). Only a suggestion at add time, never used to label stored meals: unnamed meals are
+ * labelled by mealTypeForMinutes (food/meal-type.ts), whose Breakfast runs until 11:00. The 30-minute difference is an
+ * open owner question.
+ */
 export type DefaultMeal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 export const DEFAULT_MEALS: readonly DefaultMeal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
 
-export function defaultMealForMinutes(minutes: number): DefaultMeal {
+export function suggestedMealForMinutes(minutes: number): DefaultMeal {
   const day = 24 * 60;
   const m = ((Math.floor(minutes) % day) + day) % day;
   if (m >= 4 * 60 && m < 10 * 60 + 30) return 'Breakfast';
@@ -227,8 +232,8 @@ export function defaultMealForMinutes(minutes: number): DefaultMeal {
   return 'Snack';
 }
 
-export function defaultMealForDate(date: Date): DefaultMeal {
-  return defaultMealForMinutes(date.getHours() * 60 + date.getMinutes());
+export function suggestedMealForDate(date: Date): DefaultMeal {
+  return suggestedMealForMinutes(date.getHours() * 60 + date.getMinutes());
 }
 
 /** Most recently used first. Items never used go last, keeping their original order (stable). */
