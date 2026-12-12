@@ -44,7 +44,7 @@
 .chartBox { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 .chartHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ct-space-3); }
 .exercisePick { min-width: min(100%, 240px); }
-.plot { position: relative; min-width: 0; }
+.plot { position: relative; min-width: 0; padding-top: var(--ct-space-8); }
 .svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .svg:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
 .grid { stroke: var(--ct-divider); stroke-width: 1; }

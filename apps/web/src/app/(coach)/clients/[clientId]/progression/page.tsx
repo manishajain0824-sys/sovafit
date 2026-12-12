@@ -62,7 +62,7 @@ export default async function ProgramProgressionPage({ params }: { params: Promi
       </header>
 
       <Card className={styles.overview}>
-        <ProgressRing percent={pos.percent} label={`${pos.weeksDone} of ${pos.weeks} weeks, ${pos.percent}% complete`}>
+        <ProgressRing size={208} percent={pos.percent} label={`${pos.weeksDone} of ${pos.weeks} weeks, ${pos.percent}% complete`}>
           <span className={styles.ringPercent}>{pos.percent}%</span>
           <span className={styles.ringWord}>Complete</span>
           <span className={styles.ringSmall}>{pos.weeksDone} of {pos.weeks} weeks</span>
