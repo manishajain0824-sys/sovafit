@@ -24,8 +24,21 @@ wait_checks() {
     sleep "$POLL"
   done
   sleep "$POLL"
-  gh pr checks "$pr" --repo "$REPO" --watch --interval "$POLL" > /dev/null \
-    || die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr)"
+  # review-record is judged separately below and may stay pending until a record is posted, so it is left out of the
+  # wait (`gh pr checks --watch` cannot filter and would wait on it). Polls every other check until none is pending.
+  # gh exits 1 when a check failed and 8 while some are pending; both still print the JSON, anything else is an error.
+  local buckets rc
+  while :; do
+    rc=0
+    buckets=$(gh pr checks "$pr" --repo "$REPO" --json name,bucket \
+      --jq '[.[] | select(.name != "review-record") | .bucket] | unique | join(" ")') || rc=$?
+    case "$rc" in 0 | 1 | 8) ;; *) die "#$pr: could not read the checks on ${head:0:7}" ;; esac
+    case " $buckets " in
+      *" fail "* | *" cancel "*) die "#$pr: a check failed on ${head:0:7} (gh pr checks $pr)" ;;
+      *" pending "*) sleep "$POLL" ;;
+      *) break ;;
+    esac
+  done
 }
 
 # The review-record status on a head, waiting (up to ~10 minutes) for the workflow to post it.

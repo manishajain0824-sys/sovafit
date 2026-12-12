@@ -52,6 +52,10 @@ calls). The check does not catch that; CI on the updated head does, and the trai
 
 **Base must be `main`.** Every rule is checked against `main`, never against the PR's own base branch, which the
 author can change. A PR into any other branch (a stacked PR) gets `review-record` failure until it is retargeted to
+
+A head with no record yet (and no fix-first on file for the PR) gets `review-record` **pending** ("Waiting for a Review-Record"),
+not failure. Pending still blocks the merge train (it needs `success`) and is left out of its check wait. A fix-first, a refused
+batch or a bad record, and anything that cannot be verified, stay `failure`.
 `main`. Changing the base re-runs the check (`pull_request` `edited`, base changes only, via `review-record-trigger.yml`).
 
 Only comments by people with write, maintain or admin permission count (checked with the collaborator permission
