@@ -379,9 +379,12 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   await page.goto(`/planner?program=${pId}&week=1`);
   const overview = page.getByRole('region', { name: 'Program Overview' });
   await expect(overview.getByText('Week 1 of 3')).toBeVisible();
+  // The Program header card: progress is the week's share of the program.
+  await expect(page.getByRole('progressbar', { name: 'Program progress' })).toHaveAttribute('aria-valuenow', '33.3');
+  await expect(page.getByText('33.3% complete')).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
 
-  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full program' }).click();
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full Program' }).click();
   await expect(page).toHaveURL(/scope=full/);
   await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
   // The tiles total all 4 workouts of the program (volume is the per-week average); the columns still show only week 1.
@@ -395,7 +398,7 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   await expect(page).toHaveURL(/week=2.*scope=full|scope=full.*week=2/);
   await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
 
-  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'This week' }).click();
+  await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'This Week' }).click();
   await expect(overview.getByText('Week 2 of 3')).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('2');
 });
@@ -654,12 +657,16 @@ test('a 12-exercise day scrolls inside its card (title stays in view), and the a
     await page.setViewportSize(vp);
     await page.goto(`/planner?w=${id}`);
     const card = column(page, name);
+    // A long day shows its first six exercises; "+6 more exercises" opens the rest in place.
+    await expect(squat(card)).toHaveCount(6);
+    await card.getByRole('button', { name: '+6 more exercises' }).click();
     await expect(squat(card)).toHaveCount(12);
     // Owner screenshots (PLANNER_SHOTS=<dir>): the long day, Light and Dark, with the analytics below it.
     if (process.env.PLANNER_SHOTS) {
       for (const theme of ['light', 'dark']) {
         await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
         await page.reload();
+        await card.getByRole('button', { name: '+6 more exercises' }).click();
         await expect(squat(card)).toHaveCount(12);
         await page.screenshot({ path: `${process.env.PLANNER_SHOTS}/10-long-day-${vp.width}-${theme}.png`, fullPage: true });
       }
