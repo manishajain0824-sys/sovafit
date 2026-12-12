@@ -12,7 +12,7 @@ Clients get timely iPhone notifications about things their coach does (and a dai
 - Every type has its own on/off switch; defaults below.
 - Quiet hours on by default, 10:00 PM – 7:00 AM; anything in the window waits until the end of it.
 - App-icon badge with the unread count (messages + comments).
-- Lock screen shows **who and what, never the content** ("Luca sent you a message.").
+- Lock screen shows **who and what**; for coach messages it also shows the message text (changed Dec 2026, owner-approved: like Instagram/WhatsApp). The sender reads the newest message at send time; it is never stored in `push_outbox` or logged. iOS Show Previews decides lock-screen visibility; the app's `message` category carries the placeholder "Your coach sent you a message.". Every other type still never carries content.
 - Permission is asked from a friendly card on Today ("Turn on notifications" / "Later"), never on first launch.
 - Manage in Settings (gear on Today) → **Notifications ›** → full screen. Layout as in the approved canvas.
 

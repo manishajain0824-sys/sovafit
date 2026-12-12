@@ -124,7 +124,7 @@ Deno.test('message shape: notification + string-only data + android channel, tag
       android: {
         priority: 'HIGH',
         collapse_key: 'abc123',
-        notification: { channel_id: 'coach', tag: 'abc123', icon: 'notification_icon', color: '#B8734F', sound: 'default' },
+        notification: { channel_id: 'coach', tag: 'abc123', icon: 'notification_icon', color: '#B8734F', sound: 'default', visibility: 'PRIVATE' },
       },
     },
   });

@@ -14,6 +14,7 @@ import {
 import { BodyMap } from '@/components/body-map/body-map';
 import type { RegionStates } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
+import { PlannerSwitch } from './planner-switch';
 import { ScopeChip } from './program-overview';
 import styles from './muscle-coverage.module.css';
 
@@ -74,7 +75,7 @@ const VIEWS: { view: BodyView; label: string }[] = [
 
 /**
  * Muscle Coverage: front and back figures (green = at least one exercise targets it, red = none), a Targeted and a
- * Missing list from the same analytics result, a Show / Hide Anatomy toggle, and the exercises behind a selected
+ * Missing list from the same analytics result, an Anatomy switch, and the exercises behind a selected
  * region. A Missing row offers a shortcut to the exercise library for that muscle.
  */
 export function MuscleCoverage({
@@ -130,7 +131,7 @@ export function MuscleCoverage({
             data-testid={`cov-add-${id}`}
             onClick={() => onAddFor(id)}
           >
-            Add exercise
+            + Add
           </button>
         ) : null}
       </li>
@@ -143,15 +144,7 @@ export function MuscleCoverage({
         <h2 id="planner-coverage-h" className={styles.title}>
           Muscle Coverage
         </h2>
-        <button
-          type="button"
-          className={styles.toggle}
-          aria-pressed={anatomy}
-          data-testid="cov-toggle"
-          onClick={() => setAnatomy(!anatomy)}
-        >
-          {anatomy ? 'Hide anatomy' : 'Show anatomy'}
-        </button>
+        <PlannerSwitch label="Anatomy" on={anatomy} onToggle={() => setAnatomy(!anatomy)} testId="cov-toggle" />
         <ScopeChip label={scopeLabel} />
       </header>
 
