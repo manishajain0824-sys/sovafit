@@ -174,4 +174,26 @@ reset; mkpr 1; run --execute
 echo "never --admin/--auto anywhere in the script"
 if grep -vE '^\s*#' "$M/coordinator.sh" | grep -qE -- '--admin|--auto|pr merge .*--(admin|auto)'; then bad "script contains --admin/--auto"; else ok "no --admin/--auto in code"; fi
 
+echo "merge-train.sh wait_checks never reads empty output as green"
+WT="$T/wt"; mkdir -p "$WT/bin"
+cat > "$WT/bin/gh" <<'GH'
+#!/usr/bin/env bash
+case "$*" in
+  "api "*check-runs*) echo 1 ;;
+  "pr checks "*) printf '%s' "${FAKE_BUCKETS-}"; exit "${FAKE_RC:-0}" ;;
+  *) echo "fake gh: refused: $*" >&2; exit 9 ;;
+esac
+GH
+chmod +x "$WT/bin/gh"
+sed -n '/^say()/p;/^die()/p;/^wait_checks()/,/^}/p' "$M/../merge-train.sh" > "$WT/fn.sh"
+wt() { PATH="$WT/bin:$PATH" REPO=o/r POLL=0 FAKE_BUCKETS="$1" FAKE_RC="$2" bash -c 'source "$1"; wait_checks 5 0123456789abcdef' _ "$WT/fn.sh" 2>&1; }
+for rc in 0 1 8; do
+  out=$(wt "" "$rc") && bad "empty output rc $rc passed" || { case "$out" in *"no checks read"*) ok "empty output, rc $rc: stops" ;; *) bad "empty output rc $rc: wrong message: $out" ;; esac; }
+done
+wt "pass" 0 >/dev/null && ok "all pass: continues" || bad "all pass: stopped"
+wt "pass skipping" 0 >/dev/null && ok "pass+skipping: continues" || bad "pass+skipping: stopped"
+wt "fail pass" 1 >/dev/null && bad "fail passed" || ok "fail: stops"
+wt "cancel" 1 >/dev/null && bad "cancel passed" || ok "cancel: stops"
+wt "pass" 4 >/dev/null && bad "odd rc passed" || ok "unexpected rc: stops"
+
 echo; echo "passed $PASS, failed $FAIL"; [ "$FAIL" = 0 ]

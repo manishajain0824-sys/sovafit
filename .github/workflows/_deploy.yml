@@ -73,6 +73,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     # `production` has no required reviewer on purpose: the independent approver agent checks the release before
     # the run is started (docs/runbooks/environments.md, "Who approves production").
     environment: ${{ inputs.target }}

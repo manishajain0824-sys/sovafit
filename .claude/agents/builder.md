@@ -21,6 +21,8 @@ You implement exactly one task in CalTracker, in your own git worktree.
   checks this (once PR #47 has merged; CI runs it too).
 - Commit in small Conventional Commits (`feat:`, `fix:`, `test:` …), imperative mood.
 - Never commit to `main`, never merge, never force-push, never commit secrets. Push and open a PR only if the task asks.
+- CI cost: one push per fix round (batch your commits locally, run the checks, then push once). Open the PR as a draft
+  and keep it draft until the first full push is ready; every extra push cancels and restarts CI.
 - Don't start extra local Supabase stacks or the iOS simulator unless the task says you own one.
 
 ## Before you finish

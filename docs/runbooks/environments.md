@@ -279,12 +279,12 @@ Do this once the step 8 secrets are set and a TestFlight build from this branch 
 
 1. Open the app, go to Today: the pink **Never miss a workout** card shows. Tap **Turn on notifications** -> **Allow**. The card goes away. In the SQL Editor `select user_id, app_version, updated_at from public.push_devices;` shows one row for the client.
 2. Settings (gear) shows **Notifications · On · Quiet 10 PM – 7 AM**. Open it: no "off on this iPhone" banner; there is no "Comments on your meals" switch.
-3. As the coach (web, staging), with the phone locked, each of these arrives within about a minute, with this text and nothing of the content:
+3. As the coach (web, staging), with the phone locked, each of these arrives within about a minute, with this text (message text is the only content that is shown):
    - assign a program -> "New workout assigned / Luca assigned you <program>." Tap opens Workouts.
    - edit a workout scheduled today -> "Today's workout changed / Luca updated <workout>." (about 2 minutes later). Tap opens that workout. Editing a workout on another day sends nothing.
    - set the client's reminder time (phone: Settings -> Notifications -> Reminder time) to the next half hour, with a workout today not started -> "Today: <workout> / Your workout is ready. Tap to start." (within 15 minutes of that time).
    - coach-log a session and finish it -> "Luca logged your session / Your sticker is waiting." Tap opens the sticker reveal the first time.
-   - send a message -> "Message from Luca / Luca sent you a message." (three quickly -> "Luca sent you 3 messages."). Tap opens the Coach chat. The app-icon badge shows the unread count and clears after reading the chat.
+   - send a message "See you at 6" -> "Message from Luca / See you at 6" (the message text, up to 140 characters; a photo-only message says "Sent a photo"; three quickly -> "Luca sent 3 messages. Latest: ..."). With iOS Settings -> Notifications -> Sovafit -> Show Previews set to When Unlocked (phone locked) the body reads "Your coach sent you a message." instead. Tap opens the Coach chat. The app-icon badge shows the unread count and clears after reading the chat.
    - comment on a workout log -> "Comment on your workout / Luca commented on <workout>." Tap opens the summary.
    - change food targets -> "New food targets / Luca updated your daily targets." Tap opens Food.
    - post in the community -> "Community / Luca posted in <community>." Tap opens the post.

@@ -67,7 +67,7 @@ Deno.test('request shape', async () => {
     'apns-collapse-id': payload.collapseId,
   });
   assertEquals(JSON.parse(init.body), {
-    aps: { alert: { title: 'Message from Luca', body: 'Luca sent you a message.' }, badge: 2, sound: 'default', 'thread-id': 'message' },
+    aps: { alert: { title: 'Message from Luca', body: 'Luca sent you a message.' }, badge: 2, sound: 'default', 'thread-id': 'message', category: 'message' },
     route: '/coach',
     type: 'message',
   });
