@@ -204,20 +204,20 @@ t('sends a due row to every device with the badge', async () => {
   assertEquals(mine.map((c) => c.token).sort(), [a, b].sort());
   for (const c of mine) {
     assertEquals(c.body.aps, {
-      alert: { title: 'Message from Luca', body: 'Luca sent you a message.' },
+      alert: { title: 'Message from Luca', body: 'secret text' },
       badge: 1,
       sound: 'default',
       'thread-id': 'message',
+      category: 'message',
     });
     assertEquals(c.body.route, '/coach');
     assert(/^[0-9a-f]{32}$/.test(c.headers['apns-collapse-id']!), 'collapse id is 32 hex chars');
-    assert(!JSON.stringify(c.body).includes('secret text'), 'no message content');
   }
   const [row] = await outbox(client);
   assert(row!.sent_at);
   assertEquals(row!.outcome, 'sent');
   assertEquals(row!.title, 'Message from Luca');
-  assertEquals(row!.body, 'Luca sent you a message.');
+  assertEquals(row!.body, null, 'the message text is never stored in push_outbox');
   assertEquals(row!.claimed_until, null);
 });
 
@@ -488,7 +488,6 @@ ta('android: a user with an iPhone and an Android phone gets one APNs and one FC
   assertEquals(msg.data, { route: '/coach', type: 'message' });
   assertEquals((msg.android as { notification: { channel_id: string } }).notification.channel_id, 'coach');
   assertEquals((await outbox(client))[0]!.outcome, 'sent');
-  assert(!JSON.stringify(m.fcmCalls).includes('secret text'), 'never the message text');
 });
 
 ta('android: FCM down still sends to the iPhone, and the row is sent', async () => {

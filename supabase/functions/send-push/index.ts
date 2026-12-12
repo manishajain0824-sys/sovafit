@@ -13,6 +13,7 @@ import {
   type SenderRow,
   type UserContext,
 } from './plan.ts';
+import { loadMessagePreviews, planWithPreviews } from './message-preview.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
 
@@ -163,7 +164,10 @@ async function pool<T>(items: readonly T[], size: number, fn: (item: T) => Promi
 /** One group's outcome from its devices' answers. */
 function groupOutcome(send: PlannedSend, answers: PushResult[], now: Date): Omit<FinishResult, 'id'> {
   const { title, body } = send.payload;
-  if (answers.some((a) => a.kind === 'ok')) return { outcome: 'sent', title, body };
+  // A message's text is never stored in push_outbox: the generic body would be a lie, so none is kept.
+  if (answers.some((a) => a.kind === 'ok')) {
+    return send.payload.type === 'message' ? { outcome: 'sent', title } : { outcome: 'sent', title, body };
+  }
   if (answers.every((a) => a.kind === 'invalid_token')) return { outcome: 'no_device' };
   const reasons = [...new Set(answers.filter((a) => a.kind !== 'ok').map((a) => ('reason' in a ? a.reason : '')))];
   const error = reasons.join('; ');
@@ -227,7 +231,7 @@ export function createHandler({
     );
 
     const at = now();
-    const { results: planned, sends } = planBatch(rows, ctx, at);
+    const { results: planned, sends } = await planWithPreviews(rows, ctx, at, (wanted) => loadMessagePreviews(admin, wanted, logFailure));
     const apnsClient = cfg ? createApnsClient({ cfg, store: senderStateStore(admin), fetch: fetchFn, now }) : null;
     const fcmClient = fcm.kind === 'ok' ? createFcmClient({ cfg: fcm.cfg, store: fcmTokenStore(admin), fetch: fetchFn, now }) : null;
     const all: FinishResult[] = [];

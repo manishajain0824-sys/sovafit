@@ -67,11 +67,6 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.67.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
       - name: Use the CI project id and ports (never the developers' stacks)
         run: bash scripts/ci-isolate-supabase.sh
       # Linux gives outgoing connections local ports 32768-60999, which covers the CI stack's 545xx. Now and then one
@@ -82,20 +77,13 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
-        run: |
-          supabase start -x studio,imgproxy,vector,logflare,supavisor
-          bash scripts/reload-auth-templates.sh
-      - name: Write Edge Function env (invite emails go to the local mail catcher)
-        run: |
-          cat > supabase/functions/.env <<EOF
-          PUBLIC_SITE_URL=$CI_SITE_URL
-          INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>
-          SMTP_HOST=host.docker.internal
-          SMTP_PORT=$CI_SMTP_PORT
-          EOF
-      - name: Write web env
-        run: bash apps/web/scripts/write-local-env.sh
+      - name: Start Supabase in the background (waited for below)
+        run: bash scripts/ci-supabase-bg.sh start
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Restore Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -114,6 +102,18 @@ jobs:
           done
           exit 1
         working-directory: apps/web
+      - name: Wait for Supabase (applies migrations and seed.sql, reloads auth templates)
+        run: bash scripts/ci-supabase-bg.sh wait
+      - name: Write web env
+        run: bash apps/web/scripts/write-local-env.sh
+      - name: Write Edge Function env (invite emails go to the local mail catcher)
+        run: |
+          cat > supabase/functions/.env <<EOF
+          PUBLIC_SITE_URL=$CI_SITE_URL
+          INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>
+          SMTP_HOST=host.docker.internal
+          SMTP_PORT=$CI_SMTP_PORT
+          EOF
       - name: Restore the Next.js build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -204,11 +204,6 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.67.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
       - name: Use the CI project id and ports (never the developers' stacks)
         run: bash scripts/ci-isolate-supabase.sh
       # Linux gives outgoing connections local ports 32768-60999, which covers the CI stack's 545xx. Now and then one
@@ -219,20 +214,13 @@ jobs:
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
-        run: |
-          supabase start -x studio,imgproxy,vector,logflare,supavisor
-          bash scripts/reload-auth-templates.sh
-      - name: Write Edge Function env (invite emails go to the local mail catcher)
-        run: |
-          cat > supabase/functions/.env <<EOF
-          PUBLIC_SITE_URL=$CI_SITE_URL
-          INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>
-          SMTP_HOST=host.docker.internal
-          SMTP_PORT=$CI_SMTP_PORT
-          EOF
-      - name: Write admin env
-        run: bash apps/admin/scripts/write-local-env.sh
+      - name: Start Supabase in the background (waited for below)
+        run: bash scripts/ci-supabase-bg.sh start
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Restore Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -249,6 +237,18 @@ jobs:
           done
           exit 1
         working-directory: apps/admin
+      - name: Wait for Supabase (applies migrations and seed.sql, reloads auth templates)
+        run: bash scripts/ci-supabase-bg.sh wait
+      - name: Write Edge Function env (invite emails go to the local mail catcher)
+        run: |
+          cat > supabase/functions/.env <<EOF
+          PUBLIC_SITE_URL=$CI_SITE_URL
+          INVITE_FROM_EMAIL=Sovafit <invites@sovafit.app>
+          SMTP_HOST=host.docker.internal
+          SMTP_PORT=$CI_SMTP_PORT
+          EOF
+      - name: Write admin env
+        run: bash apps/admin/scripts/write-local-env.sh
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter admin build
       - name: Admin end-to-end tests
@@ -288,26 +288,26 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 2.67.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
       - name: Use the CI project id and ports (never the developers' stacks)
         run: bash scripts/ci-isolate-supabase.sh
       - name: Keep the CI Supabase ports out of the outgoing-connection range
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
       - name: Remove a CI stack left over from a cancelled run
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
-      - name: Start Supabase (applies migrations and seed.sql) and reload auth templates
-        run: |
-          supabase start -x studio,imgproxy,vector,logflare,supavisor
-          bash scripts/reload-auth-templates.sh
+      - name: Start Supabase in the background (waited for below)
+        run: bash scripts/ci-supabase-bg.sh start
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait for Supabase (applies migrations and seed.sql, reloads auth templates)
+        run: bash scripts/ci-supabase-bg.sh wait
       - name: Write web and admin env
         run: |
           bash apps/web/scripts/write-local-env.sh
           bash apps/admin/scripts/write-local-env.sh
-      - run: pnpm install --frozen-lockfile
       - name: Restore the Next.js build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
