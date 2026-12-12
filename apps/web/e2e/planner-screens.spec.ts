@@ -290,3 +290,41 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+// Round 2 (Anatomy and Show rest days switches, compact Coverage lists): one set of named shots per size and theme.
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [820, 390]) {
+    test(`polish 2 shots ${width} ${theme}`, async ({ browser }) => {
+      test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
+      test.setTimeout(120_000);
+      const { ids, pId } = await seedShots();
+      const page = await themedPage(browser, width, width > 600 ? 900 : 844, theme);
+      const tag = `${width}-${theme}`;
+      const coverage = page.getByRole('region', { name: 'Muscle Coverage' });
+      const week = page.getByRole('region', { name: 'Week 1' });
+      // Program week: rest days ON (thin "Day N · Rest" cards), the Options menu open with both switches, rest days OFF.
+      await page.goto(`/planner?program=${pId}&week=1`);
+      await expect(week.getByRole('region', { name: 'Rest' })).toHaveCount(4);
+      await shot(page, `polish2-program-week-rest-days-ON-${tag}.png`);
+      await page.getByRole('button', { name: 'Options' }).click();
+      const options = page.getByRole('group', { name: 'Options' });
+      await expect(options.getByRole('switch', { name: 'Anatomy' })).toBeVisible();
+      await expect(options.getByRole('switch', { name: 'Show rest days' })).toBeVisible();
+      await shot(page, `polish2-options-menu-open-anatomy-and-rest-days-${tag}.png`);
+      await options.getByRole('switch', { name: 'Show rest days' }).click();
+      await page.keyboard.press('Escape');
+      await expect(week.getByRole('region', { name: 'Rest' })).toHaveCount(0);
+      await shot(page, `polish2-program-week-rest-days-OFF-${tag}.png`);
+      // Muscle Coverage: Anatomy ON (figures + compact two-column Targeted / Missing lists), then OFF.
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      await expect(coverage.getByTestId('cov-figures')).toBeVisible();
+      await coverage.scrollIntoViewIfNeeded();
+      await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+      await coverage.screenshot({ path: `${SHOTS}/polish2-coverage-anatomy-ON-compact-lists-${tag}.png` });
+      await coverage.getByTestId('cov-toggle').click();
+      await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
+      await expect(coverage.getByTestId('cov-toggle')).toHaveAttribute('aria-checked', 'false');
+      await coverage.screenshot({ path: `${SHOTS}/polish2-coverage-anatomy-OFF-${tag}.png` });
+    });
+  }
+}
