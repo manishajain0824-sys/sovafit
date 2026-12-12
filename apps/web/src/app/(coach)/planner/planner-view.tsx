@@ -7,6 +7,7 @@ import {
   errorMessage,
   isProgramCopy,
   plannerColumn,
+  programAnalytics,
   programCopyName,
   programWeekDays,
   repeatedExerciseIds,
@@ -15,6 +16,7 @@ import {
   setsAndRepsError,
   setsAndRepsOf,
   weightUnitOf,
+  type ExerciseMuscles,
   type ExercisePick,
   type PlannerRow,
   type UnitsLike,
@@ -25,6 +27,7 @@ import { cx } from '@/components/ui/cx';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
+import { ProgramOverview } from './program-overview';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
 
@@ -40,6 +43,8 @@ type Props = {
   slots: PlannerSlot[];
   picked: string[];
   docs: Record<string, WorkoutDoc>;
+  /** Primary / secondary muscles (library names) of every exercise in the shown workouts, for Program Overview. */
+  exerciseMuscles: Record<string, ExerciseMuscles>;
   /** Per workout on the week: how many other programs use it (what "Also update the Library workout" changes). */
   otherPrograms: Record<string, number>;
   units: UnitsLike;
@@ -62,7 +67,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * program week, Save asks every time whether the change is for this program only or also for the Library workout
  * (coach, 8 Dec). A workout that is saving is locked until the save ends.
  */
-export function PlannerView({ mode, library, programs, program, week, slots, picked, docs, otherPrograms, units, workspaceId, pickedMax }: Props) {
+export function PlannerView({ mode, library, programs, program, week, slots, picked, docs, exerciseMuscles, otherPrograms, units, workspaceId, pickedMax }: Props) {
   const router = useRouter();
   const [navigating, startNav] = useTransition();
   const [state, dispatch] = useReducer(draftsReducer, NO_DRAFTS);
@@ -91,6 +96,20 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   const shownDocs = columns.map((c) => docOf(c.workoutId)).filter((d): d is WorkoutDoc => d !== null);
   const repeats = repeatedExerciseIds(shownDocs);
   const dirtyIds = [...new Set(columns.map((c) => c.workoutId).filter((id): id is string => id !== null && state.drafts[id] !== undefined))];
+
+  // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
+  const analytics = useMemo(() => {
+    const times = new Map<string, number>();
+    for (const c of columns) if (c.workoutId) times.set(c.workoutId, (times.get(c.workoutId) ?? 0) + 1);
+    const list = [...times].flatMap(([id, occurrences]) => {
+      const d = docOf(id);
+      return d ? [{ doc: d, occurrences }] : [];
+    });
+    return programAnalytics({ scope: mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles });
+    // docOf only reads state.drafts and docs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columns, state.drafts, docs, exerciseMuscles, mode]);
+  const scopeLabel = mode === 'program' && program ? `Week ${week} of ${program.weeks}` : 'Picked workouts';
 
   function go(to: string) {
     setEditing(null);
@@ -241,6 +260,8 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
           )}
         </CardStrip>
       )}
+
+      {columns.some((c) => c.workoutId) ? <ProgramOverview analytics={analytics} scopeLabel={scopeLabel} /> : null}
 
       {dirtyIds.length > 0 ? (
         <div className={styles.saveBar} role="region" aria-label="Unsaved changes">

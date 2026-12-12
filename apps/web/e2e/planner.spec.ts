@@ -74,6 +74,13 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   await editor.getByRole('button', { name: 'Done' }).click();
   await expect(squat(column(page, a))).toHaveAccessibleName(/4 × 10/);
   await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
+  // Program Overview reads the draft at once: 4 + 2 sets, all on the squat's primary muscle (Quads).
+  const overview = page.getByRole('region', { name: 'Program Overview' });
+  await expect(overview.getByTestId('planner-scope')).toHaveText('Picked workouts');
+  await expect(overview.getByTestId('ov-workouts')).toHaveText('2');
+  await expect(overview.getByTestId('ov-exercises')).toHaveText('2');
+  await expect(overview.getByTestId('ov-sets')).toHaveText('6');
+  await expect(overview.getByTestId('vol-quads')).toContainText('6');
   // The other column is a different workout: unchanged.
   await expect(squat(column(page, b))).toHaveAccessibleName(/2 × 8/);
 
