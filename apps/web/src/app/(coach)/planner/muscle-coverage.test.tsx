@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COVERAGE_GROUP_IDS, programAnalytics, type WorkoutDoc } from '@caltracker/shared';
-import { ANATOMY_KEY, MuscleCoverage, coverageStates, readAnatomyPref } from './muscle-coverage';
+import { ANATOMY_KEY, MuscleCoverage, coverageStates, groupByWorkout, readAnatomyPref } from './muscle-coverage';
 
 const doc = {
   id: 'w1',
@@ -26,9 +26,10 @@ describe('MuscleCoverage', () => {
     expect(html.match(/data-testid="cov-add-/g)).toHaveLength(12);
   });
 
-  it('shows the figures by default (the toggle lives in the toolbar Options menu), with the scope chip', () => {
+  it('shows the figures by default with a visible Hide anatomy toggle and the scope chip', () => {
     expect(html).toContain('data-testid="cov-figures"');
-    expect(html).not.toContain('cov-toggle');
+    expect(html).toContain('data-testid="cov-toggle"');
+    expect(html).toContain('Hide anatomy');
     expect(html).toContain('Picked workouts');
     expect(html).toContain('aria-label="Front of body"');
     expect(html).toContain('aria-label="Back of body"');
@@ -57,5 +58,15 @@ describe('anatomy preference', () => {
       },
     });
     expect(readAnatomyPref()).toBe(true);
+  });
+});
+
+describe('groupByWorkout', () => {
+  it('groups by workout in first-seen order, Primary before Secondary, dropping nothing', () => {
+    const h = (workoutId: string, exerciseId: string, role: 'primary' | 'secondary') => ({ workoutId, workoutName: workoutId.toUpperCase(), exerciseId, exerciseName: exerciseId, role });
+    const g = groupByWorkout([h('a', 'x', 'secondary'), h('b', 'y', 'primary'), h('a', 'z', 'primary')]);
+    expect(g.map((x) => x.workoutId)).toEqual(['a', 'b']);
+    expect(g[0]!.hits.map((x) => x.exerciseId)).toEqual(['z', 'x']);
+    expect(g.flatMap((x) => x.hits)).toHaveLength(3);
   });
 });

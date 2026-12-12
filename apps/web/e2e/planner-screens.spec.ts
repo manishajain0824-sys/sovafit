@@ -216,6 +216,13 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `04-save-prompt-${tagName}.png`);
       await page.getByRole('dialog', { name: /Save changes to/ }).getByRole('button', { name: 'Keep editing' }).click();
 
+      // Muscle detail card in a program week: exercises grouped under "Day N · workout".
+      await page.goto(`/planner?program=${pId}&week=2`);
+      const weekCov = page.getByRole('region', { name: 'Muscle Coverage' });
+      await weekCov.getByTestId('cov-quads').click();
+      await expect(weekCov.getByTestId('cov-popover')).toContainText('Day 1');
+      await weekCov.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-week-${tagName}.png` });
+
       await page.goto(`/planner?program=${pId}&week=2&scope=full`);
       await expect(page.getByText(/Full program, 8 weeks/).first()).toBeVisible();
       await shot(page, `09-full-program-${tagName}.png`, true);
@@ -230,6 +237,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Program Overview' })).toBeVisible();
       await coverage.getByTestId('cov-quads').click();
       await shot(page, `06-overview-coverage-${tagName}.png`, true);
+      await coverage.getByTestId('cov-popover').scrollIntoViewIfNeeded();
+      await coverage.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-picked-${tagName}.png` });
       await page.getByRole('button', { name: 'Options' }).click();
       await page.getByRole('menuitemcheckbox', { name: 'Show anatomy' }).click();
       await page.keyboard.press('Escape');

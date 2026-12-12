@@ -157,6 +157,13 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     };
   }, [unknownKey, workspaceId]);
 
+  // "Day N" of each workout in the shown week, for the muscle detail card's group headers.
+  const dayOf = (workoutId: string) => {
+    if (mode !== 'program' || programScope === 'full') return null;
+    const c = columns.find((x) => x.workoutId === workoutId && x.day !== null);
+    return c ? `Day ${c.day}` : null;
+  };
+
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
   const analytics = useMemo(() => {
     const full = mode === 'program' && programScope === 'full' && program !== null;
@@ -439,10 +446,10 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
       )}
 
       {columns.some((c) => c.workoutId) ? (
-        <>
+        <div className={styles.analytics}>
           <ProgramOverview analytics={analytics} scopeLabel={scopeLabel} />
-          <MuscleCoverage analytics={analytics} scopeLabel={scopeLabel} onAddFor={setFillGroup} />
-        </>
+          <MuscleCoverage analytics={analytics} scopeLabel={scopeLabel} onAddFor={setFillGroup} dayOf={dayOf} />
+        </div>
       ) : null}
 
       {dirtyIds.length > 0 ? (
