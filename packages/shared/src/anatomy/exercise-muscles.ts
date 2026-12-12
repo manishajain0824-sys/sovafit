@@ -135,3 +135,60 @@ export const COVERAGE_GROUP_CHIP: Readonly<Record<CoverageGroupId, MuscleChip>> 
   hips: 'Legs',
   calves: 'Legs',
 };
+
+/**
+ * The muscle names a coach can assign: free-exercise-db's 17, sorted. The database check on exercise_overrides
+ * (20261212100000_exercise_override_muscles.sql) lists the same names: change both together.
+ */
+export const LIBRARY_MUSCLE_NAMES = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower back',
+  'middle back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+] as const;
+export type LibraryMuscleName = (typeof LIBRARY_MUSCLE_NAMES)[number];
+
+const LIBRARY_NAMES: ReadonlySet<string> = new Set(LIBRARY_MUSCLE_NAMES);
+
+/** A workspace's own muscles for an exercise (exercise_overrides): both lists set, or both null (not overridden). */
+export type MuscleOverride = { primary: readonly string[] | null; secondary: readonly string[] | null };
+
+/**
+ * The muscles the Planner uses for an exercise: the coach's override before the built-in value. The two lists are
+ * one answer, so a half-set override is ignored. An empty list is an answer (no secondary muscles), not "unset".
+ */
+export function mergeExerciseMuscles(
+  base: { primary: readonly string[]; secondary: readonly string[] },
+  override: MuscleOverride | null | undefined,
+): { primary: readonly string[]; secondary: readonly string[] } {
+  if (!override || override.primary === null || override.secondary === null) return base;
+  return { primary: override.primary, secondary: override.secondary };
+}
+
+/** A coach's edit made safe to save: library names only, each once, and never both primary and secondary (primary wins). */
+export function cleanMuscleEdit(edit: { primary: readonly string[]; secondary: readonly string[] }): { primary: LibraryMuscleName[]; secondary: LibraryMuscleName[] } {
+  const known = (list: readonly string[]) => {
+    const out = new Set<LibraryMuscleName>();
+    for (const m of list) {
+      const key = m.trim().toLowerCase();
+      if (LIBRARY_NAMES.has(key)) out.add(key as LibraryMuscleName);
+    }
+    return out;
+  };
+  const primary = known(edit.primary);
+  const secondary = [...known(edit.secondary)].filter((m) => !primary.has(m));
+  return { primary: [...primary], secondary };
+}
