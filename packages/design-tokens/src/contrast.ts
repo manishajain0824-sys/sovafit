@@ -63,6 +63,8 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   ...surfaces.map((bg) => ({ fg: 'controlEdge' as const, bg, min: 3, use: 'DT-1: input and 44 px control outlines' })),
   ...plain.map((bg) => ({ fg: 'focusRing' as const, bg, min: 3, use: 'DT-1: focus ring' })),
   ...plain.map((bg) => ({ fg: 'dataSlateLine' as const, bg, min: 3, use: 'DT-1: chart lines and dots (Dark Moon Slate #4E6275 fails as a line)' })),
+  ...plain.map((bg) => ({ fg: 'chartWeight' as const, bg, min: 3, use: 'Program progression chart: weight line and dots' })),
+  ...plain.map((bg) => ({ fg: 'chartReps' as const, bg, min: 3, use: 'Program progression chart: reps line and dots' })),
   ...plain.map((bg) => ({ fg: 'primary' as const, bg, min: 3, use: 'Primary button shape against the page' })),
   { fg: 'onPrimary', bg: 'primary', min: 4.5, use: 'Label on a primary button (Dark: Obsidian on copper; white fails)' },
   { fg: 'onPrimary', bg: 'primaryHover', min: 4.5, use: 'DT-1: label on a hovered primary button' },

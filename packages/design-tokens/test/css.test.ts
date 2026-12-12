@@ -71,6 +71,13 @@ describe('toThemedCssVariables', () => {
     expect(css).toContain('--ct-primary:#E27D3D;');
     expect(css).toContain('--ct-on-primary:#17191B;');
   });
+  it('swaps the status colours with the palette, so dark pills are muted tints', () => {
+    expect(css).toContain(':root[data-theme="dark"]{');
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"]{'));
+    expect(dark).toContain('--ct-status-down-bg:#3E2C2E;--ct-status-down-fg:#F0A397;');
+    expect(css.startsWith(toCssVariables('light'))).toBe(true);
+    expect(toCssVariables('light')).toContain('--ct-status-down-bg:#F4DFDA;');
+  });
   it('gives titles the serif and body the sans', () => {
     expect(css).toContain('--ct-family-screen-title:var(--ct-font-serif),Georgia,serif;');
     expect(css).toContain('--ct-family-body:var(--ct-font-sans),system-ui,sans-serif;');
