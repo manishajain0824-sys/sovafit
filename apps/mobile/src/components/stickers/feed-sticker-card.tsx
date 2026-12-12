@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import type { StickerCardData } from '@/lib/sticker-card-logic';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { INFO_HIT, type StickerCardData } from '@/lib/sticker-card-logic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { radius, space, stickerCardColors as C } from '@/theme/theme';
 import { Badge, InfoIcon, RimmedArt, Sparks } from './sticker-card';
@@ -24,9 +24,10 @@ const INFO_K = 0.88;
  * sticker card that shipped on 2026-12-03, feed size. The same fixed copper in Light and Dark, the speech bubble, the
  * art with its sparkle lines, the top line and the pill, a rule and the info row. No Sovafit logo (you are already in
  * the app) and no workout name. The whole card is one image for VoiceOver, read once; the "i" is only a picture.
+ * With `onInfo` the "i" is a button (44 pt hit area) and the picture part of the card is the one VoiceOver image, so the button stays reachable.
  * The shiny sheen is left out: a moving band on every shiny post in a scrolling list is too much.
  */
-export function FeedStickerCard({ data, testID = 'feed-sticker-card' }: { data: StickerCardData; testID?: string }) {
+export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo }: { data: StickerCardData; testID?: string; onInfo?: () => void }) {
   // Drawn from the first frame at a good guess, then at the measured size: the art never waits on (or is lost to) a layout event.
   const { width: windowWidth } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
@@ -34,11 +35,12 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card' }: { data: 
   return (
     <View
       testID={testID}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={data.label}
+      accessible={!onInfo}
+      accessibilityRole={onInfo ? undefined : 'image'}
+      accessibilityLabel={onInfo ? undefined : data.label}
       style={[styles.card, { borderRadius: radius.card, paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
     >
+      <View accessible={!!onInfo} accessibilityRole={onInfo ? 'image' : undefined} accessibilityLabel={onInfo ? data.label : undefined}>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={BADGE_K} /> : null}
       <View style={styles.artRow}>
         <Sparks shiny={data.shiny} k={SPARK_K} />
@@ -67,11 +69,25 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card' }: { data: 
           </Text>
         </View>
       </View>
+      </View>
       <View style={styles.rule} />
       <View style={styles.info}>
-        <InfoIcon k={INFO_K} />
+        {onInfo ? (
+          <Pressable
+            testID={`${testID}-info-button`}
+            accessibilityRole="button"
+            accessibilityLabel="About this card"
+            accessibilityHint="Opens an explanation"
+            hitSlop={INFO_HIT}
+            onPress={onInfo}
+          >
+            <InfoIcon k={INFO_K} />
+          </Pressable>
+        ) : (
+          <InfoIcon k={INFO_K} />
+        )}
         <View style={styles.bar} />
-        <View style={styles.infoText}>
+        <View style={styles.infoText} accessibilityElementsHidden={!!onInfo} importantForAccessibility={onInfo ? 'no-hide-descendants' : 'auto'}>
           <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.ink, styles.caps, styles.title]}>
             {data.title}
           </Text>

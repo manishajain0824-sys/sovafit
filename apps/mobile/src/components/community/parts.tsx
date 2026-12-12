@@ -1,11 +1,12 @@
 import { cardLinesShown } from '@/lib/community-share';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
-import { feedStickerCard } from '@/lib/sticker-card-logic';
+import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
 import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -78,7 +79,33 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
  */
 export function CardView({ card, units, authorName }: { card: CommunityCard; units: Units; authorName: string }) {
   const sticker = feedStickerCard(card, units, authorName);
-  return sticker ? <FeedStickerCard data={sticker} /> : <OlderCardView card={card} units={units} authorName={authorName} />;
+  return sticker ? <StickerWithInfo data={sticker} /> : <OlderCardView card={card} units={units} authorName={authorName} />;
+}
+
+/** The feed sticker card whose "i" opens a small sheet explaining the card (title and info line). */
+function StickerWithInfo({ data }: { data: NonNullable<ReturnType<typeof feedStickerCard>> }) {
+  const { text, space, radius } = useTheme();
+  const [open, setOpen] = useState(false);
+  const info = cardInfoSheet(data);
+  return (
+    <>
+      <FeedStickerCard data={data} onInfo={() => setOpen(true)} />
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.scrim} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close" testID="card-info-scrim">
+          <View
+            style={{ backgroundColor: palette.card, borderRadius: radius.card, padding: space[6], gap: space[2], marginHorizontal: space[6] }}
+            accessibilityViewIsModal
+            testID="card-info-sheet"
+          >
+            <Text style={[text('sectionHeading'), { color: palette.ink }]} accessibilityRole="header">
+              {info.title}
+            </Text>
+            <Text style={[text('body'), { color: palette.ink }]}>{info.body}</Text>
+          </View>
+        </Pressable>
+      </Modal>
+    </>
+  );
 }
 
 function OlderCardView({ card, units, authorName }: { card: CommunityCard; units: Units; authorName: string }) {
@@ -107,6 +134,7 @@ function OlderCardView({ card, units, authorName }: { card: CommunityCard; units
 }
 
 const styles = StyleSheet.create({
+  scrim: { flex: 1, justifyContent: 'center', backgroundColor: palette.scrim },
   link: { textDecorationLine: 'underline', color: palette.ink },
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.line },
   sticker: { flexShrink: 0, transform: [{ rotate: '-4deg' }] },

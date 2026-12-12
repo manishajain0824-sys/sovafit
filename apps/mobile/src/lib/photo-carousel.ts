@@ -15,3 +15,18 @@ export function carouselPage(offsetX: number, pageWidth: number, count: number):
   if (count <= 0 || !(pageWidth > 0) || !Number.isFinite(offsetX)) return 0;
   return Math.min(count - 1, Math.max(0, Math.round(offsetX / pageWidth)));
 }
+
+/**
+ * Frame for a gallery that may start with a card page. The frame is as tall as the tallest photo's own frame (so a tall
+ * photo is never squashed by a short first page), and at least as tall as the card (`cardHeight`, 0 when none), so
+ * nothing is cropped. With no card and one photo first this equals `carouselFrame` of the first photo when it is tallest.
+ */
+export function galleryFrame(
+  images: { width: number; height: number }[],
+  width: number,
+  cardHeight = 0,
+): { width: number; height: number } {
+  const frames = images.map((img) => carouselFrame(img, width));
+  const h = Math.max(1, Math.ceil(cardHeight) || 0, ...frames.map((f) => f.height));
+  return { width: Math.max(1, Math.round(width)), height: images.length === 0 && !cardHeight ? Math.max(1, Math.round(width)) : h };
+}

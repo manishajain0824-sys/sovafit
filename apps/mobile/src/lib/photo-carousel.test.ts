@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carouselFrame, carouselPage } from './photo-carousel';
+import { carouselFrame, carouselPage, galleryFrame } from './photo-carousel';
 
 describe('carouselFrame', () => {
   it('follows the first photo inside the range', () => {
@@ -24,5 +24,19 @@ describe('carouselPage', () => {
     expect(carouselPage(900, 300, 3)).toBe(2);
     expect(carouselPage(-40, 300, 3)).toBe(0);
     expect(carouselPage(10, 0, 3)).toBe(0);
+  });
+});
+
+describe('galleryFrame', () => {
+  it('uses the tallest photo so a tall photo is not squashed by a wide first one', () => {
+    const imgs = [{ width: 1600, height: 1200 }, { width: 900, height: 1600 }];
+    expect(galleryFrame(imgs, 300)).toEqual({ width: 300, height: 375 });
+  });
+  it('grows to fit the card and never crops it', () => {
+    expect(galleryFrame([{ width: 1600, height: 1200 }], 300, 260)).toEqual({ width: 300, height: 260 });
+    expect(galleryFrame([{ width: 1000, height: 1000 }], 300, 120)).toEqual({ width: 300, height: 300 });
+  });
+  it('falls back to a square with nothing to measure', () => {
+    expect(galleryFrame([], 200)).toEqual({ width: 200, height: 200 });
   });
 });
