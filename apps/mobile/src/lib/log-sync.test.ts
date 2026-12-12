@@ -885,3 +885,28 @@ describe('createLogSync: a log with an exercise that is no longer available', ()
     expect(await store.load()).toMatchObject({ log: { id: second.id }, lastSyncedRevision: 1 });
   });
 });
+
+describe('createLogSync: a paused client (coach billing step 4)', () => {
+  /** save_workout_log refused because the coach paused this account (PT429, hint client_paused). */
+  const paused = () => Object.assign(new Error('client_paused'), { code: 'PT429', hint: 'client_paused' });
+
+  it('is never final: the log stays on the phone and is sent again once the account is active', async () => {
+    const store = await storeWith(withTicked({ revision: 4 }, 2, [0]), 2);
+    const save = vi
+      .fn<(doc: WorkoutLogDoc) => Promise<SaveLogResult>>()
+      .mockRejectedValueOnce(paused())
+      .mockImplementation((doc) => Promise.resolve(applied(doc)));
+    const onGone = vi.fn();
+    const onUnavailable = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onGone, onUnavailable });
+
+    expect((await sync.flushNow()).status).toBe('pending');
+    expect(await store.load()).toMatchObject({ log: { revision: 4 }, lastSyncedRevision: 2 });
+    expect(onGone).not.toHaveBeenCalled();
+    expect(onUnavailable).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(RETRY_BACKOFF_MS[0]);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(await store.load()).toMatchObject({ lastSyncedRevision: 4 });
+  });
+});

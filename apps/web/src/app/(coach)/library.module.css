@@ -1,5 +1,5 @@
 /* Library: the desktop sidebar's fold-out, the iPad rail's menu, the iPhone sheet and the Workouts | Exercises |
-   Programs row. Colours only via var(--ct-*). */
+   Programs | Calculators row. Colours only via var(--ct-*). */
 
 /* Desktop (labelled sidebar): Library opens in place, its three pages indented under it. */
 .caret { display: none; margin-left: auto; color: var(--ct-text2); line-height: 0; transition: transform 120ms ease-out; }
@@ -19,7 +19,7 @@
 }
 .subItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-.subItemOn, .subItemOn:hover { background: var(--ct-fill); color: var(--ct-text); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ct-brand); }
+.subItemOn, .subItemOn:hover { background: var(--ctx-sub-current, var(--ct-fill)); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand))); }
 @media (min-width: 1200px) {
   .caret { display: inline-flex; }
   .subnav { display: flex; }
@@ -41,8 +41,8 @@
   padding: var(--ct-space-2);
   border: 1px solid var(--ct-divider);
   border-radius: 16px;
-  background: var(--ct-card);
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
   color: var(--ct-ink);
 }
 
@@ -61,7 +61,8 @@
 .choice:hover, .choice[aria-current='page'] { background: var(--ct-fill); }
 .choice:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: -2px; }
 .chevron { display: none; }
-.letter {
+/* The choice's line icon in a small rounded tile (it was a letter: W, E, P). */
+.icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -70,9 +71,9 @@
   border: var(--ct-border-width-secondary-button) solid var(--ct-ink);
   border-radius: 9px;
   background: var(--ct-bg);
-  font-size: 14px;
-  font-weight: 800;
+  line-height: 0;
 }
+.icon svg { width: 18px; height: 18px; }
 .choiceText { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
 .choiceName { font-size: 15px; font-weight: 800; }
 .choiceSub { font-size: 12px; color: var(--ct-ink-muted); }
@@ -92,7 +93,8 @@
   padding: var(--ct-space-3) var(--ct-space-4) 18px;
   border-top: 1px solid var(--ct-divider);
   border-radius: 24px 24px 0 0;
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .grab {
@@ -113,11 +115,13 @@
   border-radius: 18px;
   background: var(--ct-surface);
 }
-.sheet .choice:hover, .sheet .choice[aria-current='page'] { border-color: var(--ct-ink); }
+.sheet .choice:hover { border-color: var(--ct-ink); }
+.sheet .choice[aria-current='page'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); }
 .sheet .choice:focus-visible { outline-offset: 2px; }
 .sheet .chevron { display: contents; }
 .sheet .choice svg { flex: none; }
-.sheet .letter { width: 44px; height: 44px; border-radius: var(--ct-radius-input); font-size: 18px; }
+.sheet .icon { width: 44px; height: 44px; border-radius: var(--ct-radius-input); }
+.sheet .icon svg { width: 24px; height: 24px; }
 .sheet .choiceText { gap: 3px; }
 .sheet .choiceName { font-size: 18px; }
 .sheet .choiceSub { font-size: 13px; }
@@ -151,16 +155,25 @@
 .tab:hover { border-color: var(--ct-border); }
 .tab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 /* Selected (UI rules §2.3): a card pill with a text-colour outline. */
+/* Dark refresh (lib/dark-refresh.ts): the copper tint with a copper hairline. */
 .tabOn,
-.tabOn:hover { border-color: var(--ct-text); background: var(--ct-card); }
+.tabOn:hover { border-color: var(--ctx-selected-edge, var(--ct-text)); background: var(--ctx-selected-bg, var(--ct-card)); }
 
 @media (max-width: 599.98px) {
-  /* Five tabs: a 3 + 2 grid (QN1). */
-  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }
-  .tabs li { display: contents; }
-  .tab { padding: 0 var(--ct-space-1); border-radius: 10px; font-size: 14px; }
-}
-/* Very narrow phones (iPhone SE 1st gen, zoomed text): three labels don't fit in one row, so rows of two. */
-@media (max-width: 359.98px) {
-  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Five tabs (Workouts, Exercises, Programs, Calculators, Planner): one row that scrolls sideways by itself (the page
+     never does), the current tab scrolled into view (LibraryTabs). */
+  .tabs {
+    gap: var(--ct-space-1);
+    width: auto;
+    align-self: stretch;
+    padding: var(--ct-space-1);
+    border-radius: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    position: relative;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs li { flex: none; }
+  .tab { padding: 0 var(--ct-space-3); border-radius: 10px; font-size: 14px; white-space: nowrap; }
 }

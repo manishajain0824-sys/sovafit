@@ -42,7 +42,9 @@
 .chevron { flex: none; color: var(--ct-ink-muted); }
 
 /* SEC2 authenticator: the QR code and the key to type instead. */
-.qrBox { align-self: center; padding: var(--ct-space-2); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); background: var(--ct-card); }
+/* Always white, with a quiet zone of at least 4 modules (the code is 168 px, about 33 modules: 5 px each, so 20 px+),
+   so phones can scan it on the dark pages too. */
+.qrBox { align-self: center; padding: var(--ct-space-6); border-radius: var(--ct-radius-card); background: var(--ct-qr-light); }
 .qr { display: block; width: 168px; height: 168px; }
 .secret { margin: 0; text-align: center; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .secret code { display: block; margin-top: 2px; color: var(--ct-ink); font-size: var(--ct-size-body); letter-spacing: 0.08em; word-break: break-all; }

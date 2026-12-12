@@ -1,11 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import { createRefreshScheduler, rejoinDelayMs, type RefreshScheduler } from '@/lib/live-refresh';
 import { historySettling } from '@/lib/history-layers';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { usePageRefresh } from '@/lib/page-refresh';
 
 /** Tables the coach's pages listen to (each must be in the supabase_realtime publication, see the migrations). */
 export type LiveTable =
@@ -36,8 +36,8 @@ const RESUME_CHECK_MS = 1000;
  * changes, e.g. `<LiveRefresh on={[{ table: 'workout_logs', filter: `workspace_id=eq.${id}` }]} renderedAt={Date.now()} />`.
  * Supabase Realtime applies the signed-in coach's RLS, so a filter only narrows what they may already see.
  *
- * - `renderedAt`: when the server rendered the page; a join more than 1 s later refreshes once (changes in between
- *   were never sent). A later render's new value does not resubscribe.
+ * - The first join always refreshes once (changes between the server render and the join were never sent), so
+ *   `renderedAt` is no longer needed; it is accepted and ignored so existing callers keep compiling.
  * - `maxWaitMs`: the longest a steady stream of changes waits for a refresh (2 s by default; busy pages use more).
  *
  * While any dialog is open the refresh waits, and happens once the dialog has closed: a re-render under an open
@@ -47,23 +47,37 @@ const RESUME_CHECK_MS = 1000;
  * Renders nothing visible; `data-live` ("connecting", "live" or "offline") lets tests wait until the page is
  * listening. Runs only in the browser: on the server it is just the empty span.
  */
-export function LiveRefresh({ on, renderedAt, maxWaitMs }: { on: LiveSource[]; renderedAt?: number | undefined; maxWaitMs?: number | undefined }) {
-  const router = useRouter();
+export function LiveRefresh({
+  on,
+  maxWaitMs,
+  onRefresh,
+}: {
+  on: LiveSource[];
+  /** Ignored (kept so callers compile); the first join always refreshes. */
+  renderedAt?: number | undefined;
+  maxWaitMs?: number | undefined;
+  /** Instead of router.refresh(): a page that reads its data in the browser (a coach shell page) reloads it itself. */
+  onRefresh?: (() => void) | undefined;
+}) {
+  // router.refresh(), or a shell page's own reload (lib/page-refresh.tsx).
+  const pageRefresh = usePageRefresh();
   const [state, setState] = useState<'connecting' | 'live' | 'offline'>('connecting');
   // Bumped to build a new channel after the old one closed for good.
   const [attempt, setAttempt] = useState(0);
   const failures = useRef(0);
   const scheduler = useRef<RefreshScheduler | null>(null);
-  const firstRender = useRef(renderedAt);
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => {
+    refreshRef.current = onRefresh;
+  }, [onRefresh]);
   const key = JSON.stringify(on);
 
   // One scheduler for the component's life, so a rebuilt channel still knows it dropped (and refreshes on rejoin).
   useEffect(() => {
     const s = createRefreshScheduler({
-      refresh: () => router.refresh(),
+      refresh: () => (refreshRef.current ? refreshRef.current() : pageRefresh()),
       isVisible: () => document.visibilityState === 'visible',
       isPaused: dialogOpen,
-      renderedAt: firstRender.current,
       maxWaitMs,
     });
     scheduler.current = s;
@@ -81,7 +95,7 @@ export function LiveRefresh({ on, renderedAt, maxWaitMs }: { on: LiveSource[]; r
       s.dispose();
       scheduler.current = null;
     };
-  }, [router, maxWaitMs]);
+  }, [pageRefresh, maxWaitMs]);
 
   useEffect(() => {
     let active = true;

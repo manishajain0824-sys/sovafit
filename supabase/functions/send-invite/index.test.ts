@@ -822,29 +822,14 @@ t('a concurrent rotation between read and update sends nothing and rotates the t
       .eq('workspace_id', wsA);
     if (error) throw error;
   };
-  let fromCalls = 0;
+  // The write goes through reserve_invite_seat: the concurrent rotation lands just before it.
   const racing = new Proxy(admin, {
     get(target, prop, receiver) {
-      if (prop !== 'from') return Reflect.get(target, prop, receiver);
-      return (table: string) => {
-        const builder = target.from(table);
-        if (table !== 'client_invites' || ++fromCalls !== 2) return builder; // call 1 is the read
-        const origUpdate = builder.update.bind(builder);
-        // deno-lint-ignore no-explicit-any
-        const delayed = (inner: any): any =>
-          new Proxy(inner, {
-            get(t, k) {
-              if (k === 'then')
-                return (res: never, rej: never) =>
-                  concurrentRotation().then(() => t.then(res, rej));
-              const v = t[k];
-              // deno-lint-ignore no-explicit-any
-              return typeof v === 'function' ? (...a: any[]) => { const r = v.apply(t, a); return r === t ? delayed(t) : r; } : v;
-            },
-          });
-        // deno-lint-ignore no-explicit-any
-        builder.update = ((payload: any) => delayed(origUpdate(payload))) as typeof builder.update;
-        return builder;
+      if (prop !== 'rpc') return Reflect.get(target, prop, receiver);
+      // deno-lint-ignore no-explicit-any
+      return async (fn: string, args?: any) => {
+        if (fn === 'reserve_invite_seat') await concurrentRotation();
+        return target.rpc(fn, args);
       };
     },
   }) as SupabaseClient;
@@ -868,4 +853,31 @@ t('a concurrent rotation between read and update sends nothing and rotates the t
     assertEquals((await (await call(h, req, jwt)).json()).results[0].status, expected);
   }
   assertEquals(sent.length, 2);
+});
+
+t('billing enforced: an invite with no seat left is refused in plain words, nothing is written or emailed', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const set = (on: boolean) => admin.from('app_config').update({ billing_enforced: on }).eq('id', true);
+  const { error } = await admin.from('workspace_billing').update({ status: 'free' }).eq('workspace_id', wsA);
+  if (error) throw error;
+  try {
+    const first = await call(handlerWith(mailer), {
+      workspaceId: wsA,
+      invites: [1, 2, 3, 4, 5].map((n) => ({ email: `seat${n}@x.com`, firstName: `S${n}` })),
+    }, jwt);
+    assertEquals((await first.json()).results.map((r: { status: string }) => r.status), ['sent', 'sent', 'sent', 'sent', 'sent']);
+    const enforced = await set(true);
+    if (enforced.error) throw enforced.error;
+    const res = await call(handlerWith(mailer), { workspaceId: wsA, invites: [{ email: 'seat6@x.com', firstName: 'S6' }] }, jwt);
+    assertEquals((await res.json()).results, [{
+      email: 'seat6@x.com',
+      status: 'client_limit',
+      message: 'Your plan allows 5 clients. Upgrade, remove a client or cancel an invite to free a seat.',
+    }]);
+    assertEquals(sent.length, 5);
+    assertEquals((await openInvites(wsA)).length, 5);
+  } finally {
+    await set(false);
+  }
 });

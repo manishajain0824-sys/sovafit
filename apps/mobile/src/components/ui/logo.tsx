@@ -38,11 +38,25 @@ export function LogoMark({ size, tone = 'brand' }: { size: number; tone?: Tone }
 
 /** The full logo: the owl and the drawn "sovafit" wordmark, read as one image named Sovafit. `color` draws the whole
  *  logo in that one colour (e.g. ink on the copper share card, where a copper owl would vanish). */
-export function Logo({ size = 'md', tone = 'brand', color }: { size?: keyof typeof HEIGHT; tone?: Tone; color?: string }) {
+export function Logo({
+  size = 'md',
+  tone = 'brand',
+  color,
+  height: exactHeight,
+  full = false,
+}: {
+  size?: keyof typeof HEIGHT;
+  tone?: Tone;
+  color?: string;
+  /** An exact height in points, overriding `size` (the sticker card's 21 pt logo, scaled with the card). */
+  height?: number;
+  /** Always the full S-O-V-A owl, even under LOGO_SMALL_BELOW (the sticker card, drawn smaller in the Zoo book). */
+  full?: boolean;
+}) {
   const { colors } = useTheme();
   const uid = logoUid(useId());
-  const height = HEIGHT[size];
-  const cut = height < LOGO_SMALL_BELOW ? 'small' : 'full';
+  const height = exactHeight ?? HEIGHT[size];
+  const cut = !full && height < LOGO_SMALL_BELOW ? 'small' : 'full';
   const lockup = LOGO_LOCKUP[cut];
   const width = Math.round((height * lockup.width) / lockup.height);
   const word = color ?? colors.text;

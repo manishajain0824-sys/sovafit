@@ -1,0 +1,206 @@
+name: Review record
+
+# Sets the commit status `review-record` on a PR's head commit (docs/runbooks/review-records.md). It is green only
+# when a comment by someone with write, maintain or admin permission holds a line
+#   Review-Record: sha=<40-hex> reviewer=<model> scope=<full|scoped|security> verdict=<approve|fix-first>
+# and:
+#   - the newest record for the exact head sha says verdict=approve, or the head has no record and is a clean
+#     update from main of a head whose newest record says approve (approval carries forward; see
+#     scripts/review-record-eval.sh for the exact conditions);
+#   - if the PR touches a risky path, some record with scope=full or scope=security and verdict=approve names the
+#     head or one of its ancestors (fix rounds after it can then be approved with scope=scoped).
+# Anything that cannot be verified (an API or fetch error) fails closed.
+#
+# workflow_run (after review-record-trigger.yml, which receives the PR events) and issue_comment both run THIS
+# file from main, and check out scripts/ as they are on main, so a PR cannot edit the check that judges it.
+# (pull_request_target did this before; GitHub blocks it on public repositories by default since 2 Dec 2026.)
+# Nothing from the PR is checked out or run: the PR's commits are fetched into refs/remotes/ as git objects and only
+# read (rev-list, merge-base, diff, merge-tree --write-tree, which builds
+# trees in the object store without touching the working tree). Attributes from PR trees are ignored, git hooks and
+# config cannot come from a fetch, and the checkout keeps no credentials.
+on:
+  workflow_run:
+    workflows: [Review record trigger]
+    types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+
+jobs:
+  # Works out which PR(s) the event is about, so evaluate can queue per PR whichever way it was woken.
+  resolve:
+    # Comments: only those that hold (or, before an edit, held) a record.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      || (github.event.issue.pull_request && (contains(github.event.comment.body, 'Review-Record:')
+          || contains(github.event.changes.body.from, 'Review-Record:')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    # Read-only, to list PRs; it writes nothing and runs nothing from the PR.
+    permissions:
+      pull-requests: read
+    outputs:
+      prs: ${{ steps.find.outputs.prs }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+          LISTED: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+          # A fork PR's workflow_run lists no pull request; it is then found by its head repo and branch.
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ISSUE" ]; then
+            prs="[$ISSUE]"
+          else
+            prs=$(jq -c '[.[]? | select(.base.repo.full_name == env.REPO) | .number] | unique' <<<"$LISTED")
+            if [ "$prs" = "[]" ]; then
+              # Every open PR from that branch (a fork branch can be open against more than one base).
+              prs=$(gh api --paginate "repos/$REPO/pulls" -X GET -f state=open -f head="$HEAD_OWNER:$HEAD_BRANCH" \
+                --jq '.[].number' | jq -cs 'unique')
+            fi
+          fi
+          # Integration PRs listing any of these PRs as a batch member are re-evaluated too (a member's new head or
+          # fix-first must turn their check red). The match is loose here (selection only) and strict in evaluate, so a
+          # false positive costs one extra run and never a wrong approval. This job has no checkout, hence inline.
+          # shellcheck disable=SC2016
+          deps_filter='select((.body // "") | gsub("\r"; "") | test("(^|\n)Batch-Members:[^\n]*#" + $n + "@[0-9a-f]{40}")) | .number'
+          deps=""
+          for n in $(jq -r '.[]' <<<"$prs"); do
+            deps="$deps $(gh api --paginate "repos/$REPO/pulls" -X GET -f state=open --jq '.[] | {number, body}' | jq -r --arg n "$n" "$deps_filter")"
+          done
+          prs=$(jq -cn --argjson a "$prs" --arg d "$deps" '$a + ($d | split(" ") | map(select(test("^[0-9]+$")) | tonumber)) | unique')
+          # Nothing found: no status is set, which leaves the merge blocked (fails closed).
+          echo "review-record: PRs $prs"
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+
+  evaluate:
+    needs: resolve
+    if: needs.resolve.outputs.prs != '' && needs.resolve.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.resolve.outputs.prs) }}
+    # One queue per PR number for both events, so comment runs and push runs for a PR always run one after another.
+    # Never cancel: at most one run per PR is in progress and one is pending, and a newer pending run replaces the
+    # older one. Each run reads the head and every record when it starts, so the run that starts last (the one
+    # queued for the newest event) also finishes last and posts the newest state. Cancelling an in-progress run
+    # would buy nothing, since its successor re-reads everything anyway.
+    concurrency:
+      group: review-record-${{ matrix.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # main's code (github.sha is main's tip for both events), never the PR's.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: |
+            scripts/review-record-eval.sh
+            scripts/review-record-member-info.sh
+            scripts/review-record-members.sh
+          sparse-checkout-cone-mode: false
+      - name: Check the review records against the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ matrix.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)
+          report() {
+            echo "review-record: $1: $2"
+            gh api -X POST "repos/$REPO/statuses/$head" -f state="$1" -f context=review-record \
+              -f description="${2:0:140}" -f target_url="$RUN_URL" > /dev/null
+          }
+          unverified() { report failure "Could not verify: $1"; exit 0; }
+
+          # The PR's commits and main, as objects only. Everything is judged against main, never the PR's own base
+          # (a PR author can retarget that); a PR into another branch fails until it targets main. The token goes in a one-off header through the
+          # environment, so it is never stored in .git/config or shown in a process list.
+          base=$(gh api "repos/$REPO/pulls/$PR" --jq .base.ref) || unverified "PR base"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            git fetch --quiet --no-tags origin \
+            "+refs/heads/main:refs/remotes/origin/main" "+refs/pull/$PR/head:refs/remotes/pr" \
+            || unverified "fetch of the PR commits"
+          git cat-file -e "$head^{commit}" 2> /dev/null || unverified "head ${head:0:7} not fetched (pushed mid-run?)"
+
+          # Only people with write, maintain or admin permission count (anyone can comment on a public repo).
+          writers=" " others=" "
+          can_write() {
+            [ "$1" = "@bot" ] && return 0
+            case "$writers" in *" $1 "*) return 0 ;; esac
+            case "$others" in *" $1 "*) return 1 ;; esac
+            case "$(gh api "repos/$REPO/collaborators/$1/permission" --jq .role_name 2>/dev/null || echo none)" in
+              admin | maintain | write) writers="$writers$1 "; return 0 ;;
+              *) others="$others$1 "; return 1 ;;
+            esac
+          }
+
+          # "<sha> <scope> <verdict> <reviewer> <bot|human>" per writer's record on PR $1, in comment order, appended to
+          # $file. Record lines in comment order are "<login> Review-Record: ...". ($u is jq, not shell.)
+          # shellcheck disable=SC2016
+          # Stage 1 ("bot OR writers"): a record also counts when it is by the reviewer bot, identified by its numeric user id AND
+          # type Bot (never by name). The bot is mapped to "@bot", which is not a valid login, so no user can claim it.
+          collect() {
+            local lines records login sha reviewer scope verdict src
+            lines=$(gh api --paginate "repos/$REPO/issues/$1/comments" \
+              --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
+              || unverified "PR comments"
+            records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^[:space:]]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
+              <<<"$lines" || true)
+            [ -n "$records" ] || return 0
+            while read -r login _ sha reviewer scope verdict; do
+              can_write "$login" || continue
+              src=human
+              [ "$login" = "@bot" ] && src=bot
+              echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=} $src" >> "$file"
+            done <<<"$records"
+          }
+
+          file=$RUNNER_TEMP/records
+          : > "$file"
+
+          # Batch carry (rule 3 of review-record-eval.sh): an integration PR lists its members on one body line,
+          # `Batch-Members: #<n>@<40-hex> ...`. The body is untrusted: it is written to a file and parsed by a strict
+          # script from main (1-8 distinct tokens, nothing else); it is never put in a shell command. Each member's
+          # PR is read from the API (base branch and current head); its commits are already in the integration head's
+          # ancestry, and the evaluator only accepts a member whose listed sha is that PR's current head and has an
+          # approve record from a writer. Members' records go in first so the integration PR's own records are newest.
+          # Any API error or a malformed line fails closed; no line means ordinary evaluation.
+          members=$RUNNER_TEMP/members
+          : > "$members"
+          bodyfile=$RUNNER_TEMP/body
+          gh api "repos/$REPO/pulls/$PR" --jq '.body // ""' > "$bodyfile" || unverified "PR body"
+          parsed=$(bash scripts/review-record-members.sh "$bodyfile" 2> "$RUNNER_TEMP/members.err") \
+            || { report failure "Batch-Members line refused: $(head -c 100 "$RUNNER_TEMP/members.err")"; exit 0; }
+          while read -r n msha; do
+            [ -n "$n" ] || continue
+            info=$(gh api "repos/$REPO/pulls/$n" --jq '"\(.state) \(.base.ref) \(.head.sha)"') || unverified "member PR #$n"
+            read -r mstate mbase mcur <<<"$info"
+            line=$(bash scripts/review-record-member-info.sh "$msha" "$mstate" "$mbase" "$mcur" 2> "$RUNNER_TEMP/member.err") \
+              || { report failure "Batch member #$n refused: $(head -c 100 "$RUNNER_TEMP/member.err")"; exit 0; }
+            echo "$line" >> "$members"
+            collect "$n"
+          done <<<"$parsed"
+
+          collect "$PR"
+
+          # An empty members file is not passed: without a Batch-Members line the evaluation is exactly as before.
+          args=("$head" "$base" "$file")
+          [ -s "$members" ] && args+=("$members")
+          result=$(bash scripts/review-record-eval.sh "${args[@]}") || unverified "evaluation error"
+          case "${result%% *}" in success | failure) report "${result%% *}" "${result#* }" ;; *) unverified "evaluation output" ;; esac

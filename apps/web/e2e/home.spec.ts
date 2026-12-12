@@ -1,10 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
+import { COACH_EMAIL, seedLog, serviceClient, signInAsCoach, fillSignIn, expectHome } from './helpers';
 
-// Coach home (/home). Every test seeds its own uniquely named client(s) in the demo workspace and only looks at its
-// own rows, so tests can run side by side. Dates are the machine's local dates, which is what the browser uses too.
+// Coach home (/home): the redesigned Home (home/v2, every coach since HOME_V2_EVERYONE). Every test seeds its own
+// uniquely named client(s) in the demo workspace and only looks at its own rows, so tests can run side by side. Dates
+// are the machine's local dates, which is what the browser uses too.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+/**
+ * A last name that sorts before every other client's, newest first: Upcoming workouts shows only its first 5 rows (by
+ * day, then last name), and the shared demo workspace has other tests' workouts today too.
+ */
+const first = (stem: string) => `A${String(1e13 - Date.now()).padStart(13, '0')}${Math.floor(Math.random() * 1000)}${stem}`;
 const created: { logs: string[]; workouts: string[]; users: string[]; assignments: string[] } = { logs: [], workouts: [], users: [], assignments: [] };
 let workspaceId: string;
 
@@ -48,11 +54,11 @@ async function plan(clientId: string, name: string, date: string): Promise<strin
   return r.data.id;
 }
 
-/** A row of Today (only the rows themselves, not the items of their "⋯" menus). */
-const rowFor = (page: Page, lastName: string) => page.locator('#today li[data-today-row]').filter({ hasText: lastName });
+/** A row of Upcoming workouts. */
+const rowFor = (page: Page, lastName: string) => page.locator('li[data-upcoming-row]').filter({ hasText: lastName });
 
 /**
- * Needs attention, narrowed by a filter chip (when given) and opened in full (it shows 6 rows first), so a test never
+ * Needs attention, narrowed by a filter chip (when given) and opened in full (it shows 4 rows first), so a test never
  * loses its client behind the cap in the shared demo workspace.
  */
 async function attentionList(page: Page, chip?: 'Missed' | 'Plan ending' | 'Scan due'): Promise<Locator> {
@@ -63,28 +69,30 @@ async function attentionList(page: Page, chip?: 'Missed' | 'Plan ending' | 'Scan
     await button.click();
     await expect(button).toHaveAttribute('aria-pressed', 'true');
   }
-  const showAll = region.getByRole('button', { name: /^Show all \d+$/ });
+  const showAll = region.getByRole('button', { name: /^View all \d+$/ });
   if (await showAll.count()) await showAll.click();
   return region;
 }
 
 test('signing in lands on /home and Home is the current nav item', async ({ page }) => {
   await fillSignIn(page, COACH_EMAIL, 'demo-password-123');
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
-  // One quiet line of week stats replaces the old tiles.
-  await expect(page.getByText(/^This week: \d+ of \d+ workouts done · \d+ new PRs? · \d+ clients?$/)).toBeVisible();
+  // The demo coach is not an internal account: he gets the redesigned Home, with its four overview numbers.
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+  await expect(page.locator('[data-overview-tile]')).toHaveCount(4);
+  await expect(page.getByText(/^This week:/)).toHaveCount(0);
 });
 
-test('a workout today is Not started with Log session, then Done with View, linking to the log', async ({ page }) => {
-  const last = `Tday${unique()}`;
+test('a workout today is in Upcoming as Today with Log session; once done it leaves Home and Schedule shows View', async ({ page }) => {
+  const last = first('Tday');
   const clientId = await newClient(last);
   const workoutId = await plan(clientId, 'Leg day', dayOffset(0));
   await signInAsCoach(page);
   await page.goto('/home');
-  let row = rowFor(page, last);
-  await expect(row).toContainText('Not started');
+  const row = rowFor(page, last);
+  await expect(row).toContainText('Today');
   // "Log session" opens the coach's session logging page.
   await expect(row.getByRole('link', { name: /^Log session: / })).toHaveAttribute('href', `/clients/${clientId}/log/${workoutId}`);
 
@@ -92,15 +100,17 @@ test('a workout today is Not started with Log session, then Done with View, link
   const logId = await seedLog(admin, { workspaceId, clientId, name: 'Leg day', plannedWorkoutId: workoutId, startedAt: start, finishedAt: new Date().toISOString() });
   created.logs.push(logId);
   await page.reload();
-  row = rowFor(page, last);
-  await expect(row).toContainText('✓ Done');
-  await expect(row).toContainText('Leg day · 52 min');
-  await expect(row.getByRole('link', { name: /^View: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
-  await expect(row.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+  await expect(rowFor(page, last)).toHaveCount(0);
+  await page.goto('/schedule');
+  const done = page.locator(`[data-schedule-day="${dayOffset(0)}"] li`).filter({ hasText: last });
+  await expect(done).toContainText('Done');
+  await expect(done.getByRole('link', { name: /^View: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
+  await expect(done.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
 });
 
 test('an in-progress log shows a Training now card and a Live row with Watch', async ({ page }) => {
-  const last = `Train${unique()}`;
+  const last = first('Train');
   const clientId = await newClient(last);
   const workoutId = await plan(clientId, 'Push', dayOffset(0));
   const logId = await seedLog(admin, { workspaceId, clientId, name: 'Push', plannedWorkoutId: workoutId, status: 'in_progress', startedAt: new Date().toISOString(), loggedBy: clientId });
@@ -108,7 +118,6 @@ test('an in-progress log shows a Training now card and a Live row with Watch', a
   await signInAsCoach(page);
   await page.goto('/home');
   const row = rowFor(page, last);
-  await expect(row).toContainText('● Live');
   await expect(row.getByRole('link', { name: /^Watch: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
   // The copper card under "Training now" opens the live view too.
   const now = page.getByRole('region', { name: 'Training now' });
@@ -122,7 +131,7 @@ test('an in-progress log shows a Training now card and a Live row with Watch', a
 });
 
 test('the coach\'s own session in progress offers Continue', async ({ page }) => {
-  const last = `Mine${unique()}`;
+  const last = first('Mine');
   const clientId = await newClient(last);
   const workoutId = await plan(clientId, 'Pull', dayOffset(0));
   const coach = (await admin.auth.admin.listUsers({ perPage: 1000 })).data.users.find((u) => u.email === COACH_EMAIL)!;
@@ -135,7 +144,7 @@ test('the coach\'s own session in progress offers Continue', async ({ page }) =>
 });
 
 test('a client already training another workout gets Watch live, not Log session (which would be refused)', async ({ page }) => {
-  const last = `Busy${unique()}`;
+  const last = first('Busy');
   const clientId = await newClient(last);
   const yesterday = await plan(clientId, 'Catch-up', dayOffset(-1));
   await plan(clientId, 'Legs', dayOffset(0));
@@ -146,10 +155,15 @@ test('a client already training another workout gets Watch live, not Log session
   const row = rowFor(page, last).filter({ hasText: 'Legs' });
   await expect(row.getByRole('link', { name: /^Watch live: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
   await expect(row.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
+  // The 7-day Schedule offers the same.
+  await page.goto('/schedule');
+  const scheduled = page.locator(`[data-schedule-day="${dayOffset(0)}"] li`).filter({ hasText: last });
+  await expect(scheduled.getByRole('link', { name: /^Watch live: / })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
+  await expect(scheduled.getByRole('link', { name: /^Log session: / })).toHaveCount(0);
 });
 
 test('the coach logging another workout in person gets Continue to that session on today\'s row', async ({ page }) => {
-  const last = `Busyme${unique()}`;
+  const last = first('Busyme');
   const clientId = await newClient(last);
   const yesterday = await plan(clientId, 'Catch-up', dayOffset(-1));
   await plan(clientId, 'Legs', dayOffset(0));
@@ -160,38 +174,28 @@ test('the coach logging another workout in person gets Continue to that session 
   const row = rowFor(page, last).filter({ hasText: 'Legs' });
   await expect(row.getByRole('link', { name: /^Continue: / })).toHaveAttribute('href', `/clients/${clientId}/log/${yesterday}`);
   await expect(row.getByRole('link', { name: /^(Log session|Watch live): / })).toHaveCount(0);
+  // The 7-day Schedule offers the same.
+  await page.goto('/schedule');
+  const scheduled = page.locator(`[data-schedule-day="${dayOffset(0)}"] li`).filter({ hasText: last });
+  await expect(scheduled.getByRole('link', { name: /^Continue: / })).toHaveAttribute('href', `/clients/${clientId}/log/${yesterday}`);
+  await expect(scheduled.getByRole('link', { name: /^(Log session|Watch live): / })).toHaveCount(0);
 });
 
-test('every Today row has exactly one primary button, and ⋯ holds Message, Assign and Open client', async ({ page }) => {
-  const last = `One${unique()}`;
-  const clientId = await newClient(last);
-  await plan(clientId, 'Upper', dayOffset(0));
+test('each Upcoming row has at most one action, and today\'s row has exactly one', async ({ page }) => {
+  const last = first('One');
+  await plan(await newClient(last), 'Upper', dayOffset(0));
   await signInAsCoach(page);
   await page.goto('/home');
-  await expect(rowFor(page, last)).toBeVisible();
-  const rows = page.locator('#today li[data-today-row]');
-  const perRow = await rows.evaluateAll((els) => els.map((el) => el.querySelectorAll('[data-primary]').length));
-  expect(perRow.length).toBeGreaterThan(0);
-  expect(perRow.every((n) => n === 1), `primary buttons per row: ${perRow.join(', ')}`).toBe(true);
-  // The hint is for screen readers only.
-  await expect(page.getByText("Each row's ⋯ has Message, Assign and Open client.")).toBeAttached();
-
-  const more = rowFor(page, last).getByRole('button', { name: `More for Home ${last}` });
-  await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await more.click();
-  await expect(more).toHaveAttribute('aria-expanded', 'true');
-  const menu = page.getByRole('menu', { name: `More for Home ${last}` });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Message', 'Assign', 'Open client']);
-  await expect(menu.getByRole('menuitem', { name: 'Message' })).toHaveAttribute('href', `/messages/${clientId}`);
-  await expect(menu.getByRole('menuitem', { name: 'Assign' })).toHaveAttribute('href', `/clients/${clientId}/training`);
-  await expect(menu.getByRole('menuitem', { name: 'Open client' })).toHaveAttribute('href', `/clients/${clientId}`);
-  // Focus starts on the first item; arrows move, Escape closes and returns to the button.
-  await expect(menu.getByRole('menuitem', { name: 'Message' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem', { name: 'Assign' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
-  await expect(more).toBeFocused();
+  const row = rowFor(page, last);
+  await expect(row).toBeVisible();
+  // The row itself opens the workout (#5, PR #270); besides it, today's row has exactly one action.
+  const workoutId = await row.getAttribute('data-upcoming-row');
+  await expect(row.locator(`a[href$="/workouts/${workoutId}"]`)).toHaveCount(1);
+  await expect(row.locator(`a:not([href$="/workouts/${workoutId}"])`)).toHaveCount(1);
+  const perRow = await page
+    .locator('li[data-upcoming-row]')
+    .evaluateAll((els) => els.map((el) => [...el.querySelectorAll('a')].filter((a) => !a.getAttribute('href')?.endsWith(`/workouts/${el.getAttribute('data-upcoming-row')}`)).length));
+  expect(perRow.every((n) => n <= 1), `actions per row: ${perRow.join(', ')}`).toBe(true);
 });
 
 test('two undone workouts in the last 2 days list the client under Missed, with Message', async ({ page }) => {
@@ -261,31 +265,26 @@ test('past clients are not counted', async ({ page }) => {
   await expect(page.getByText(last)).toHaveCount(0);
 });
 
-test('today\'s ⋯ menu offers Message and the console has no hydration errors', async ({ page }) => {
+test('Home with a workout today has no hydration errors in the console', async ({ page }) => {
   const messages: string[] = [];
   page.on('console', (m) => messages.push(m.text()));
   // A production build reports hydration mismatches as minified React errors (#418, #423, #425) on pageerror.
   page.on('pageerror', (e) => messages.push(e.message));
-  const last = `Soon${unique()}`;
-  const clientId = await newClient(last, 10);
-  await plan(clientId, 'Core', dayOffset(0));
+  const last = first('Soon');
+  await plan(await newClient(last, 10), 'Core', dayOffset(0));
   await signInAsCoach(page);
   await page.goto('/home');
   await expect(rowFor(page, last)).toBeVisible();
-  // Today's row keeps Message in its "⋯" menu; it opens the client's conversation.
-  await rowFor(page, last).getByRole('button', { name: `More for Home ${last}` }).click();
-  await page.getByRole('menuitem', { name: 'Message' }).click();
-  await expect(page).toHaveURL(`/messages/${clientId}`);
   expect(messages.filter((t) => /hydrat|#418|#423|#425/i.test(t))).toEqual([]);
 });
 
-test('the week line counts this week\'s new PRs of current clients', async ({ page }) => {
-  const stats = page.getByText(/^This week: /);
-  const read = async () => Number((await stats.textContent())?.match(/(\d+) new PR/)?.[1] ?? 'NaN');
+test('Client overview\'s New PRs counts the last 7 days\' new PRs of current clients', async ({ page }) => {
+  const tile = page.locator('[data-overview-tile="prs"]');
+  const read = async () => Number((await tile.textContent())?.match(/^(\d+)New PRs/)?.[1] ?? 'NaN');
   await signInAsCoach(page);
   await page.goto('/home');
+  await expect.poll(read).not.toBeNaN();
   const before = await read();
-  expect(before).not.toBeNaN();
 
   const clientId = await newClient(`Prs${unique()}`);
   const squat = await admin.from('exercises').select('id').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single();
@@ -310,7 +309,7 @@ test('the week line counts this week\'s new PRs of current clients', async ({ pa
     if (a.error) throw a.error;
   }
   await page.reload();
-  // Other tests share the demo workspace, so only the rise is checked. Near Monday 00:00 the "now" PR is this week too.
+  // Other tests share the demo workspace, so only the rise is checked. The old one (20 days ago) is outside 7 days.
   await expect.poll(read).toBeGreaterThanOrEqual(before + 2);
 });
 
@@ -343,25 +342,24 @@ test('Cmd/Ctrl+K focuses the search box', async ({ page }) => {
   await expect(box).toBeFocused();
 });
 
-test('a workout on the coach\'s own date shows in Today\'s clients when it is evening in Los Angeles and already tomorrow in UTC', async ({ browser }) => {
-  const last = `LA${unique()}`;
+test('a workout on the coach\'s own date shows as Today in Upcoming when the browser\'s date is not UTC\'s', async ({ browser }) => {
+  const last = first('TZ');
   const clientId = await newClient(last);
-  // D is the real UTC date. The browser clock is pinned to D+1 03:00 UTC, which is 19:00 on D in Los Angeles.
-  const d = new Date().toISOString().slice(0, 10);
-  await plan(clientId, 'LA day', d);
-  const context = await browser.newContext({ timezoneId: 'America/Los_Angeles' });
+  // Home is read in the browser with the coach's session, whose expiry the browser checks against its own clock, so
+  // the clock stays real and the time zone moves instead: before 10:00 UTC Pago Pago (UTC-11) is still on yesterday,
+  // from 10:00 UTC Kiritimati (UTC+14) is already on tomorrow. Either way the coach's date is not UTC's.
+  const now = new Date();
+  const timezoneId = now.getUTCHours() < 10 ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: timezoneId }).format(now);
+  expect(d).not.toBe(now.toISOString().slice(0, 10));
+  await plan(clientId, 'Zone day', d);
+  const context = await browser.newContext({ timezoneId });
   try {
     const page = await context.newPage();
     await signInAsCoach(page);
-    await page.clock.setFixedTime(new Date(Date.parse(`${d}T00:00:00Z`) + 27 * 3600e3));
     await page.goto('/home');
-    const dates = await page.evaluate(() => ({
-      la: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date()),
-      utc: new Date().toISOString().slice(0, 10),
-    }));
-    expect(dates.la).toBe(d);
-    expect(dates.utc).toBe(new Date(Date.parse(`${d}T00:00:00Z`) + MS_DAY).toISOString().slice(0, 10));
-    await expect(rowFor(page, last)).toContainText('Not started');
+    await expect(rowFor(page, last)).toContainText('Today');
+    await expect(rowFor(page, last).getByRole('link', { name: /^Log session: / })).toBeVisible();
   } finally {
     await context.close();
   }

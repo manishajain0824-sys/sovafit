@@ -24,12 +24,21 @@ export function SetTypeMenu({
   setName,
   canDrop,
   onPick,
+  kinds = SET_KINDS,
+  onAddDrop,
+  dropBlocked,
 }: {
   kind: SetKind;
   /** For the menu's name, e.g. "Barbell Squat set 2". */
   setName: string;
   canDrop: boolean;
   onPick: (kind: SetKind) => void;
+  /** The kinds offered (cardio: warm-up and normal only; no failure or drop). */
+  kinds?: readonly SetKind[];
+  /** "Add drop set after this": a new D row under this set, in this exercise only. Omitted: no such item. */
+  onAddDrop?: () => void;
+  /** Why the item is off (warm-up, cardio, 20 sets): shown as its tooltip. Undefined: the item works. */
+  dropBlocked?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -41,7 +50,7 @@ export function SetTypeMenu({
 
   useEffect(() => {
     if (!open) return;
-    const current = SET_KINDS.indexOf(kind);
+    const current = kinds.indexOf(kind);
     (itemsRef.current[current] ?? itemsRef.current[0])?.focus();
     const outside = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
@@ -89,7 +98,7 @@ export function SetTypeMenu({
       </button>
       {open ? (
         <div id={menuId} role="menu" aria-label={`Set type for ${setName}`} className={styles.kindMenu} onKeyDown={onMenuKey}>
-          {SET_KINDS.map((k, i) => {
+          {kinds.map((k, i) => {
             const disabled = k === 'D' && !canDrop;
             return (
               <button
@@ -120,6 +129,32 @@ export function SetTypeMenu({
               </button>
             );
           })}
+          {onAddDrop ? (
+            <>
+              <hr className={styles.kindDivider} />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={dropBlocked !== undefined}
+                title={dropBlocked}
+                aria-label={`Add drop set after ${setName}`}
+                ref={(el) => {
+                  itemsRef.current[kinds.length] = el;
+                }}
+                className={styles.kindItem}
+                data-ph-capture-attribute-label="workout_add_drop"
+                onClick={() => {
+                  onAddDrop();
+                  close();
+                }}
+              >
+                <span className={cx(styles.kindChip, styles.kindD)} aria-hidden="true">
+                  D
+                </span>
+                <span>Add drop set after this</span>
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

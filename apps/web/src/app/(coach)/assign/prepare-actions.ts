@@ -2,7 +2,7 @@
 
 import { WorkoutDoc, exercisesWithoutValues, fillEmptySets, markClientPicks, withWeightBasis } from '@caltracker/shared';
 import type { BlankExercise } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDoc } from '@/lib/workouts';
@@ -48,7 +48,7 @@ export async function prepareAssignSource(source: AssignSource, clientPicks: rea
       .order('week')
       .order('day')
       .order('position');
-    if (error) return fail('assign_save_failed', 'action:assign.prepareAssignSource');
+    if (error) return failFor(error, 'assign_save_failed', 'action:assign.prepareAssignSource');
     ids = [...new Set(data.map((r) => r.workout_id))];
   }
 
@@ -77,7 +77,7 @@ export async function prepareAssignSource(source: AssignSource, clientPicks: rea
     // A workout that doesn't read as valid any more is assigned as it is (never blocks the assign).
     if (!parsed.success) continue;
     const { error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: { ...parsed.data, rememberChoices: false } });
-    if (error) return fail('assign_save_failed', 'action:assign.prepareAssignSource');
+    if (error) return failFor(error, 'assign_save_failed', 'action:assign.prepareAssignSource');
     filled += result.filled;
     if (result.filled > 0) changed.push(doc.name);
   }

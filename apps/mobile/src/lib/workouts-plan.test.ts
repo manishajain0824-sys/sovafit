@@ -4,6 +4,9 @@ import { toKg } from '@caltracker/shared';
 import type { ExerciseDetail } from './exercise-detail';
 import {
   coachFirstName,
+  doneLast,
+  keepTailTogether,
+  swapCalendarDays,
   firstSelectedDay,
   lastTimeLine,
   planRowLabel,
@@ -14,8 +17,12 @@ import {
   planMeta,
   supersetPlanInfo,
   exerciseRest,
+  usualRest,
   planTotals,
   previewSubtitle,
+  previewMetaLine,
+  compactPlanExtras,
+  shortLastLine,
   programDayOf,
   selectedHeading,
   weekStrip,
@@ -172,6 +179,31 @@ describe('previewSubtitle', () => {
   });
 });
 
+describe('previewMetaLine', () => {
+  it('puts the date and the totals on one line, the totals unbreakable', () => {
+    const nb = (s: string) => s.replace(/ /g, '\u00A0');
+    expect(previewMetaLine('2026-12-08', null, null, { exercises: 10, sets: { min: 24, max: 24 } })).toBe(`Tue 8 Dec · ${nb('10 exercises · 24 sets')}`);
+    expect(previewMetaLine('2026-11-11', 'Strength Block', { week: 2, day: 2 }, { exercises: 1, sets: { min: 3, max: 3 } })).toBe(
+      `Wed 11 Nov · Strength Block · Week 2 · Day 2 · ${nb('1 exercise · 3 sets')}`,
+    );
+  });
+});
+
+describe('compactPlanExtras', () => {
+  it('turns the badges into lower-case words after the plan line, then the own rest', () => {
+    expect(compactPlanExtras(['Each side'], null)).toEqual(['each side']);
+    expect(compactPlanExtras(['Each side', 'Tempo 3-1-1-0'], 'Rest 1:30')).toEqual(['each side', 'tempo 3-1-1-0', 'rest 1:30']);
+    expect(compactPlanExtras([], null)).toEqual([]);
+  });
+});
+
+describe('shortLastLine', () => {
+  it('shortens "Last time:" to "Last:"', () => {
+    expect(shortLastLine('Last time: 10 reps')).toBe('Last: 10 reps');
+    expect(shortLastLine(null)).toBeNull();
+  });
+});
+
 describe('planLineParts', () => {
   it('shows warm-ups, then the shared working target, then drops', () => {
     const e = ex([
@@ -193,6 +225,31 @@ describe('planLineParts', () => {
   it('lists each working set when they differ', () => {
     const e = ex([set({ targetWeightKg: 80 }), set({ targetWeightKg: 84 })]);
     expect(planLineParts(e, 'kg')).toEqual([{ kind: 'work', text: '80 kg × 6–8, 84 kg × 6–8' }]);
+  });
+});
+
+describe('planLineParts groups repeated sets (head coach feedback, 8 Dec)', () => {
+  const lb = (n: number) => toKg(n, 'lb');
+  const fail = (w: number) => set({ targetWeightKg: lb(w), toFailure: true, targetRepsMin: null, targetRepsMax: null });
+
+  it('reads "65 lb × 5, then 4 × 65 lb to failure", keeping the weight', () => {
+    const e = ex([set({ targetWeightKg: lb(65), targetRepsMin: 5, targetRepsMax: 5 }), fail(65), fail(65), fail(65), fail(65)]);
+    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '65 lb × 5, then 4 × 65 lb to failure' }]);
+  });
+
+  it('says a changed weight too: "32.5 lb × 8, then 2 × 40 lb to failure"', () => {
+    const e = ex([set({ targetWeightKg: lb(32.5), targetRepsMin: 8, targetRepsMax: 8 }), fail(40), fail(40)]);
+    expect(planLineParts(e, 'lb')).toEqual([{ kind: 'work', text: '32.5 lb × 8, then 2 × 40 lb to failure' }]);
+  });
+
+  it('groups a run of equal sets in the middle: "60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6"', () => {
+    const e = ex([
+      set({ targetWeightKg: 60, targetRepsMin: 10, targetRepsMax: 10 }),
+      set({ targetWeightKg: 70, targetRepsMin: 8, targetRepsMax: 8 }),
+      set({ targetWeightKg: 70, targetRepsMin: 8, targetRepsMax: 8 }),
+      set({ targetWeightKg: 80, targetRepsMin: 6, targetRepsMax: 6 }),
+    ]);
+    expect(planLineParts(e, 'kg')).toEqual([{ kind: 'work', text: '60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6' }]);
   });
 });
 
@@ -283,6 +340,20 @@ describe('supersetPlanInfo and exerciseRest', () => {
   });
 });
 
+describe('usualRest (head coach review, 8 Dec: "Rest 1:30" under every row)', () => {
+  it('is the rest most straight exercises share, said once for the page', () => {
+    const r90 = () => block('straight', [ex([set(), set()])]);
+    const r60 = block('straight', [ex([set({ restSeconds: 60 })])]);
+    const ss = block('superset', [ex([set({ restSeconds: 120 })]), ex([set({ restSeconds: 120 })])]);
+    expect(usualRest([r90(), r60, r90(), ss])).toBe('Rest 1:30');
+  });
+
+  it('is null with no straight exercise that rests', () => {
+    expect(usualRest([block('straight', [ex([set({ restSeconds: 0 })])])])).toBeNull();
+    expect(usualRest([])).toBeNull();
+  });
+});
+
 describe('planRowLabel', () => {
   it('keeps the superset tag and the help line the row no longer shows', () => {
     expect(
@@ -300,5 +371,47 @@ describe('board WB3: "your pick"', () => {
   it('reps with no weight read "weight your pick"', () => {
     const reps = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: null };
     expect(planLineParts(ex([set(reps), set(reps)]), 'lb')[0].text).toMatch(/· weight your pick$/);
+  });
+});
+
+describe('doneLast (Luis #55)', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+  it('puts finished workouts below the open ones, each group in its own order', () => {
+    expect(doneLast(items, (i) => i.id === 'a' || i.id === 'c').map((i) => i.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+  it('leaves the order alone when nothing or everything is done', () => {
+    expect(doneLast(items, () => false)).toEqual(items);
+    expect(doneLast(items, () => true)).toEqual(items);
+  });
+});
+
+describe('keepTailTogether (Luis #69)', () => {
+  it('joins the last two words so a lone number never wraps on its own line', () => {
+    expect(keepTailTogether('Ece - Leg Day 2')).toBe('Ece - Leg Day\u00a02');
+  });
+  it('leaves single words and empty names alone', () => {
+    expect(keepTailTogether('Legs')).toBe('Legs');
+    expect(keepTailTogether('')).toBe('');
+  });
+});
+
+describe('swapCalendarDays (Luis #49)', () => {
+  const dow = (d: string) => `dow-${d.slice(8)}`;
+  const week = [
+    { id: 'w1', name: 'Chest day', scheduledOn: '2026-12-11' },
+    { id: 'w2', name: 'Leg day', scheduledOn: '2026-12-14' },
+    { id: 'w3', name: 'Pull', scheduledOn: '2026-12-14' },
+    { id: 'w4', name: 'Later', scheduledOn: '2026-12-30' },
+  ];
+  it('lists the 7 days from today, marking the day being swapped and rest days', () => {
+    const days = swapCalendarDays('2026-12-11', week, 'w1', dow);
+    expect(days).toHaveLength(7);
+    expect(days[0]).toEqual({ date: '2026-12-11', label: 'Today', names: ['Chest day'], swapping: true });
+    expect(days[1]).toEqual({ date: '2026-12-12', label: 'dow-12', names: [], swapping: false });
+    expect(days[3].names).toEqual(['Leg day', 'Pull']);
+    expect(days[3].swapping).toBe(false);
+  });
+  it('marks no day when nothing is being swapped', () => {
+    expect(swapCalendarDays('2026-12-11', week, null, dow).some((d) => d.swapping)).toBe(false);
   });
 });

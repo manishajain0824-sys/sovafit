@@ -2,26 +2,33 @@ import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
-import { localToday, logSetCount, type IsoDate } from '@caltracker/shared';
+import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
+import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
+import { scanTaskFor } from '@/lib/inbody-scan-logic';
+import { useScanSaved } from '@/lib/use-scan-saved';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
-import { useWorkoutSwap } from '@/lib/use-workout-swap';
-import { logUnplannedVisible, swapButtonVisible } from '@/lib/workout-swap-logic';
+import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
+import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
+import { cardSwapState, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
-import { TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
+import { DobCard } from '@/components/today/dob-card';
+import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
-import { CommunityPeek, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
+import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
@@ -36,9 +43,12 @@ import { useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
-import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
+import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
+import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { takeReopenSettings } from '@/theme/android-start';
+import { TODAY_TOP } from '@/lib/today-nav';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -54,13 +64,22 @@ export default function Today() {
   const coach = useCoachProfile();
   const { text, device } = useTheme();
   const router = useRouter();
+  // Android: an Appearance change restarted the app from Settings (theme/use-appearance.ts): open it again, over Today.
+  useEffect(() => {
+    if (takeReopenSettings()) router.push(TODAY_TOP.profile);
+  }, [router]);
   const units = useUnits() ?? 'lb';
-  const { log: active, pending, banner, dismissBanner, start, finished, forgetFinished, syncStatus, heldByOther, refreshFromServer } = useActiveLog();
+  const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
+    useActiveLog();
   // Bumped by pull to refresh: each card below reloads itself (they also reload whenever Today comes into view).
   const [refreshKey, setRefreshKey] = useState(0);
   const [today, setToday] = useState<IsoDate>(() => localToday());
   // The coach's tasks (board TK3): one tile under the workout, and the Undo bar after a tick.
   const tasks = useTasks(refreshKey);
+  // "Scan saved" after an InBody scan task's scan, before the task leaves.
+  const scanSaved = useScanSaved(useCallback(() => void tasks.reload(), [tasks.reload]));
+  // An InBody scan task opens the scan form; saving the scan completes the task.
+  const [scanTask, setScanTask] = useState<ClientTask | null>(null);
   const tile = useMemo(() => (tasks.tasks ? tileModel(tasks.tasks, tasks.ticks, tasks.today) : null), [tasks.tasks, tasks.ticks, tasks.today]);
   // A form from the coach (board QN6): one tile at the top of Today until she sends it.
   const formTile = useFormTile(refreshKey);
@@ -126,7 +145,7 @@ export default function Today() {
         void cacheTodayData(
           uid,
           day,
-          next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs },
+          next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs, extras: next.extras },
         );
       }
       if (!latest.isCurrent(ticket)) return;
@@ -249,7 +268,7 @@ export default function Today() {
     useCallback(
       (row) => {
         const { data: d, coachLog: card, inProgress: here } = liveRef.current;
-        const act = todayLogChange(row, d?.kind === 'today' ? d.logs : [], userIdRef.current, card?.id ?? null);
+        const act = todayLogChange(row, d?.kind === 'today' ? [...d.logs, ...d.extras] : [], userIdRef.current, card?.id ?? null);
         if (act === 'card') setCardVersion((v) => v + 1);
         if (act !== 'reload') return;
         void load();
@@ -269,21 +288,80 @@ export default function Today() {
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
     [data, active, finished, pending],
   );
+  // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
+  // finished shows Done at once, without signal too. The rest day shows only when there are none.
+  const extras = useMemo(
+    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending, finishedLog }, today, today),
+    [data, active, pending, finishedLog, today],
+  );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
   const todayIds = useMemo(() => (data?.kind === 'today' ? data.workouts.map((w) => w.id) : []), [data]);
-  const { allowSwap, swaps } = useWorkoutSwap(todayIds, refreshKey);
+  // A done extra workout's photo carries on today's rotation after the planned ones, as on its Workouts card.
+  const extraIds = useMemo(() => extras.map((x) => x.id), [extras]);
+  // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
+  const withoutStart = useSwapWithoutStart();
+  const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
+  const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
+  // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
+  const resumeLog = (id: string) => void swapStart.resumeLog(id);
   // The sheet's open state: swapping `planned`, or (planned null) the rest day's "Log a workout anyway", which offers
   // the same choices but replaces nothing (no Swapped, an ordinary unplanned log).
   const [sheet, setSheet] = useState<{ planned: WorkoutSummary | null } | null>(null);
   function openSwap(w: WorkoutSummary) {
     if (swapStart.isFree()) setSheet({ planned: w });
   }
+  // Swapping (a planned workout given): a pick only changes today's card (stored, with Undo); nothing starts. The
+  // tapped row shows busy meanwhile (the sheet's `starting`, as when it started at once).
+  const [picking, setPicking] = useState<string | null>(null);
+  async function choose(p: SwapPick) {
+    const w = sheet?.planned;
+    if (!w || picking !== null) return;
+    setPicking(`${p.kind}:${p.id}`);
+    const ok = await swapState.choose(w.id, p, w.name);
+    setPicking(null);
+    if (ok) setSheet(null);
+  }
   async function buildOwn(name: string) {
-    if (sheet && (await swapStart.startUnplanned(name, sheet.planned?.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    const plannedId = sheet.planned?.id ?? null;
+    if (!(await swapStart.startUnplanned(name, plannedId))) return;
+    setSheet(null);
+    // Built instead of it: a workout chosen for it earlier no longer stands (best effort; the log wins on the card).
+    if (plannedId && withoutStart) void swapState.clear(plannedId);
   }
   async function doPast(logId: string) {
-    if (sheet && (await swapStart.startPast(logId, sheet.planned?.id ?? null))) setSheet(null);
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'past', id: logId });
+    if (await swapStart.startPast(logId, sheet.planned?.id ?? null)) setSheet(null);
+  }
+  async function doCoachPlan(plan: WorkoutDoc) {
+    if (!sheet) return;
+    if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
+    if (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null)) setSheet(null);
+  }
+  // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
+  // swap-without-start off, read and started at once as the coach's workout.
+  async function doAlternate(id: string) {
+    const plannedId = sheet?.planned?.id;
+    if (!plannedId) return;
+    if (withoutStart) return choose({ kind: 'alternate', id });
+    const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
+    if (doc) await doCoachPlan(doc);
+  }
+  async function doProgram(id: string) {
+    if (!sheet?.planned) return;
+    if (withoutStart) return choose({ kind: 'coach', id });
+    const detail = await fetchWorkoutDetail(id).catch(() => null);
+    if (detail) await doCoachPlan(detail.doc);
+  }
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // An alternate (a library workout) has no preview the client can open: Start is on the card.
+  function previewChosen(plannedId: string) {
+    const s = planned[plannedId];
+    if (!s) return;
+    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
+    else if (s.sourceKind === 'past') openSummary(s.sourceId);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -309,9 +387,15 @@ export default function Today() {
   const cards = useMemo(
     () =>
       data?.kind === 'today'
-        ? todayCards({ workoutIds: data.workouts.map((w) => w.id), statuses, coachWorkoutId: coachLog?.workoutId ?? null, hasNext: data.next !== null })
+        ? todayCards({
+            workoutIds: data.workouts.map((w) => w.id),
+            statuses,
+            coachWorkoutId: coachLog?.workoutId ?? null,
+            hasNext: data.next !== null,
+            extras,
+          })
         : [],
-    [data, statuses, coachLog],
+    [data, statuses, coachLog, extras],
   );
 
   const openLog = useCallback(
@@ -370,7 +454,26 @@ export default function Today() {
   // load has taken longer than 15 s (it still replaces the saved copy if it lands later).
   const savedStatus = useSavedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline });
 
-  const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
+  // The notifications strip, then (for clients who joined before dates of birth were asked) "Add your date of birth".
+  const pushCard = userId ? (
+    <>
+      <PushCard userId={userId} coachName={coach?.name ?? null} />
+      <DobCard userId={userId} required={session?.user.app_metadata?.dob_pending === true} />
+    </>
+  ) : null;
+
+  // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
+  const tasksTile = tile ? (
+    <TasksTile
+      model={tile}
+      today={tasks.today}
+      coach={coachFirstName}
+      coachName={coach?.name ?? null}
+      coachAvatarUrl={coach?.avatarUrl ?? null}
+      onTick={tasks.tick}
+      onOpenScan={(t) => setScanTask(t)}
+    />
+  ) : null;
 
   return (
     <Screen
@@ -379,7 +482,21 @@ export default function Today() {
       backdrop={<TodayBackdrop />}
       refreshing={refreshing}
       onRefresh={() => void refresh()}
-      footer={toastTask ? <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} /> : undefined}
+      footer={
+        swapState.undoVisible ? (
+          <UndoBar
+            message={`Swapped to ${swapState.undoName ?? ''}`}
+            onUndo={() => void swapState.undo()}
+            testID="swap-undo-bar"
+            undoTestID="swap-undo"
+            undoLabel="Undo swap"
+          />
+        ) : scanSaved.saved ? (
+          <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
+        ) : toastTask ? (
+          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} />
+        ) : undefined
+      }
     >
       <View style={{ gap: TODAY_GAP }}>
         <TodayHeader
@@ -399,7 +516,9 @@ export default function Today() {
         ) : null}
 
         {/* A workout going that isn't one of today's cards (an unplanned one, another day's): the card says it otherwise. */}
-        {inProgress && !(data?.kind === 'today' && data.workouts.some((w) => w.id === inProgress.workoutId)) ? (
+        {inProgress &&
+        !(data?.kind === 'today' && data.workouts.some((w) => w.id === inProgress.workoutId)) &&
+        !(data !== null && extras.some((x) => x.id === inProgress.id)) ? (
           <ResumeBanner name={inProgress.name} onPress={() => openLog(inProgress.id)} />
         ) : null}
 
@@ -427,8 +546,19 @@ export default function Today() {
         {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
-            <RestCard next={null} today={today} onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined} />
+            {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
+            {extras.map((x) => (
+              <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} />
+            ))}
+            <RestCard
+              next={null}
+              today={today}
+              compact={extras.length > 0}
+              onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
+            />
             <TodayTiles refreshKey={refreshKey} />
+            {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
+            {tasksTile}
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
@@ -444,9 +574,14 @@ export default function Today() {
                     key={card.kind}
                     next={card.kind === 'rest-next' ? data.next : null}
                     today={today}
+                    compact={card.compact === true}
                     onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
                   />
                 );
+              }
+              if (card.kind === 'extra-done' || card.kind === 'extra-in-progress') {
+                const x = extras.find((e) => e.id === card.id);
+                return x ? <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} /> : null;
               }
               const w = data.workouts.find((x) => x.id === card.id);
               if (!w) return null;
@@ -469,8 +604,30 @@ export default function Today() {
                 );
               }
               const swapped = swaps[w.id];
-              if (swapped && !statuses[w.id]) {
-                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={openLog} onView={openSummary} />;
+              const shows = cardSwapState({ status: statuses[w.id] ?? null, swapLog: swapped ?? null, planned: planned[w.id] ?? null, scheduledOn: w.scheduledOn, today });
+              if (shows === 'swap-log' && swapped) {
+                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
+              }
+              const chosen = shows === 'planned' ? planned[w.id] : undefined;
+              if (chosen) {
+                return (
+                  <View key={w.id} testID={`swapped-pending-${w.id}`}>
+                    <WorkoutCard
+                      workout={w}
+                      doc={null}
+                      status={null}
+                      progress={null}
+                      starting={swapStart.starting === swapSourceKey(chosen)}
+                      onStart={() => void swapStart.startSwapped(w.id, chosen, sources[w.id])}
+                      onView={openSummary}
+                      upNext={null}
+                      chosen={views[w.id] ?? null}
+                      swappedFrom={{ name: w.name, onUndo: () => void swapState.clear(w.id) }}
+                      onPreview={() => previewChosen(w.id)}
+                      photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
+                    />
+                  </View>
+                );
               }
               return (
                 <WorkoutCard
@@ -480,11 +637,12 @@ export default function Today() {
                   status={statuses[w.id] ?? null}
                   progress={inProgress?.workoutId === w.id ? progress : null}
                   starting={starting === w.id}
+                  photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
                   onStart={() => void startWorkout(w)}
                   onView={openSummary}
-                  upNext={i === cards.length - 1 ? upNext : null}
+                  upNext={i === data.workouts.length - 1 ? upNext : null}
                   onSwap={
-                    swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
+                    swapButtonVisible({ allowSwap: hasSwapChoice(allowSwap, alternates[w.id]), scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
                       ? () => openSwap(w)
                       : undefined
                   }
@@ -497,16 +655,7 @@ export default function Today() {
         {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
-        {data?.kind === 'today' && tile ? (
-          <TasksTile
-            model={tile}
-            today={tasks.today}
-            coach={coachFirstName}
-            coachName={coach?.name ?? null}
-            coachAvatarUrl={coach?.avatarUrl ?? null}
-            onTick={tasks.tick}
-          />
-        ) : null}
+        {data?.kind === 'today' ? tasksTile : null}
 
         {/* The cards below load on their own, at the same time as today's workout, each from the phone's copy first.
             The notifications banner sits under the workout card, never above it (approved Main board). */}
@@ -522,10 +671,24 @@ export default function Today() {
       <SwapSheet
         visible={sheet !== null}
         plannedName={sheet?.planned?.name ?? null}
-        starting={swapStart.starting}
+        starting={picking ?? (sheet?.planned && swapState.busy ? 'saving' : swapStart.starting)}
         onBuild={(name) => void buildOwn(name)}
+        plannedId={sheet?.planned ? pickerExcludeId(sheet.planned.id, planned[sheet.planned.id] ?? null) : null}
         onPast={(logId) => void doPast(logId)}
+        onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+        swappingId={sheet?.planned?.id ?? null}
+        alternates={sheet?.planned ? (alternates[sheet.planned.id] ?? []) : []}
+        allowAll={!sheet?.planned || allowSwap}
+        onAlternate={(id) => void doAlternate(id)}
+        onProgram={(id) => void doProgram(id)}
+      />
+
+      <InBodyScanSheet
+        visible={scanTask !== null}
+        task={scanTask ? scanTaskFor(scanTask, tasks.ticks, localToday()) : null}
+        onClose={() => setScanTask(null)}
+        onSaved={scanSaved.onSaved}
       />
     </Screen>
   );

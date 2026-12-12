@@ -3,7 +3,7 @@ import { groupedReactionText } from './reactions';
 // The in-app notifications list. Rows come from community_notifications (written by database triggers). Reactions on
 // the same post (or the same comment) are grouped into one line; everything else is one line each. A push sender (later) can use the same text.
 
-export type NotificationKind = 'comment' | 'reaction' | 'coach_post' | 'report';
+export type NotificationKind = 'comment' | 'reply' | 'reaction' | 'coach_post' | 'report';
 
 export type NotificationRow = {
   id: string;
@@ -99,6 +99,8 @@ export function notificationText(item: NotificationItem, nameOf: (userId: string
       return groupedReactionText(names, item.actorIds.length, item.commentId ? 'your comment' : 'your post');
     case 'comment':
       return `${first} commented on your post`;
+    case 'reply':
+      return `${first} replied to your comment`;
     case 'coach_post':
       return `${first} posted in the community`;
     case 'report':

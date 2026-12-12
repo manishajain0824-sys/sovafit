@@ -9,14 +9,19 @@ import {
   clientCopyName,
   duplicateWorkoutDoc,
   libraryNameTaken,
+  loggedCopyName,
+  loggedWorkoutDoc,
   scheduleDateError,
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
+import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDoc } from '@/lib/workouts';
+import { loadLog } from '@/lib/logs';
+import { NO_HINTS, loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
 import type { SaveWorkoutOutcome } from '../../workouts/actions';
 
 // Every action starts with requireCoach(). The database does the real authorization: assign_program,
@@ -127,6 +132,38 @@ export async function deleteClientWorkout(workoutId: string): Promise<void> {
 }
 
 /**
+ * "Swap…": replaces a client's planned workout with a library workout, on the same day, in one step
+ * (swap_client_workout: one transaction, the same row, so the client never has both or neither and its place in the
+ * day stays). A program copy keeps its program day. Refused, with a code the calendar shows: started or done
+ * (swap_started), not this coach's client or library workout (swap_not_allowed), a paused client (client_paused).
+ */
+export async function swapClientWorkout(input: { workoutId: string; libraryId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.workoutId) || !isUuid(input.libraryId)) return fail('swap_not_allowed', 'action:clients.swapClientWorkout');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('swap_client_workout', { p_workout_id: input.workoutId, p_library_id: input.libraryId });
+  if (error) {
+    if (error.code === '55000') return fail('swap_started', 'action:clients.swapClientWorkout');
+    if (error.code === '42501') return fail('swap_not_allowed', 'action:clients.swapClientWorkout');
+    return failFor(error, 'swap_save_failed', 'action:clients.swapClientWorkout');
+  }
+  refreshCalendar();
+  return { ok: true };
+}
+
+/** The Swap picker's choices where the page has none loaded (the Overview's Today card): the Library, with hints. */
+export async function swapChoices(): Promise<{ library: { id: string; name: string }[]; hints: PickerHints }> {
+  const { workspaceId, userId } = await requireCoach();
+  const supabase = await createServerSupabase();
+  const [library, history] = await Promise.all([
+    supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).order('name').limit(200),
+    loadPickerHistory(supabase, workspaceId, userId).catch(() => null),
+  ]);
+  if (library.error) throw new Error(`Could not load workouts: ${library.error.message}`);
+  return { library: library.data, hints: history ? pickerHints(history, library.data) : NO_HINTS };
+}
+
+/**
  * Removes an assignment's workouts on or after `fromDate` (the coach's own today, from the browser). Past ones stay.
  * When nothing is left the database deletes the assignment, so a retry (say, after a lost response) finds it gone.
  * unassign_program answers 42501 both for that and for an assignment this coach can't touch. To tell them apart the
@@ -214,7 +251,10 @@ export async function createClientWorkout(input: {
     if (error) {
       if (error.code === '42501') return fail('client_not_current', 'action:clients.createClientWorkout');
       if (error.code === '23505') return fail('schedule_conflict', 'action:clients.createClientWorkout');
-      if (error.code === '23514') return fail('workout_invalid', 'action:clients.createClientWorkout');
+      if (error.code === '23514') {
+        const { code, reason } = workoutCheckFailure(error.message);
+        return { ...fail(code, 'action:clients.createClientWorkout'), ...(reason ? { reason } : {}) };
+      }
       return fail('workout_save_failed', 'action:clients.createClientWorkout');
     }
     refreshCalendar();
@@ -227,7 +267,10 @@ export async function createClientWorkout(input: {
   const libraryDoc = { ...duplicateWorkoutDoc(parsed.data, () => crypto.randomUUID()), id: input.libraryId, name: parsed.data.name };
   const saved = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: libraryDoc });
   if (saved.error) {
-    if (saved.error.code === '23514') return fail('workout_invalid', 'action:clients.createClientWorkout');
+    if (saved.error.code === '23514') {
+      const { code, reason } = workoutCheckFailure(saved.error.message);
+      return { ...fail(code, 'action:clients.createClientWorkout'), ...(reason ? { reason } : {}) };
+    }
     if (saved.error.code === '42501') return fail('workout_edit_denied', 'action:clients.createClientWorkout');
     return fail('workout_save_failed', 'action:clients.createClientWorkout');
   }
@@ -282,7 +325,7 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   }
 
   const library = await supabase.from('workouts').select('name').eq('workspace_id', workspaceId).is('client_id', null);
-  if (library.error) return fail('library_save_failed', 'action:clients.saveToLibrary');
+  if (library.error) return failFor(library.error, 'library_save_failed', 'action:clients.saveToLibrary');
   const names = library.data.map((w) => w.name);
   if (libraryNameTaken(name, names)) {
     const profile = await supabase.from('profiles').select('first_name').eq('id', row.client_id).maybeSingle();
@@ -295,6 +338,62 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   if (error) {
     if (error.code === '23514') return fail('workout_invalid', 'action:clients.saveToLibrary');
     return fail('library_save_failed', 'action:clients.saveToLibrary');
+  }
+  refreshLibrary();
+  return { ok: true, id: data, name };
+}
+
+/**
+ * "Save as done to Library" in a done workout's ⋯ menu (coach feedback 27b): what the client actually did (swapped and
+ * added exercises, only the sets done, each set's actual numbers as its target; loggedWorkoutDoc) becomes a new Library
+ * workout the coach can edit later. The log and the calendar workout don't change. The log is read with the coach's
+ * session, so row-level security limits it to their workspace; save_workout checks the coach and workspace again.
+ * A name already in the Library is refused like saveToLibrary, offering "<name> (<first name>, <day>, as done)".
+ */
+export async function saveLoggedToLibrary(input: { logId: string; name?: string }): Promise<SaveToLibraryOutcome> {
+  const { workspaceId } = await requireCoach();
+  if (!isUuid(input.logId)) return fail('request_invalid', 'action:clients.saveLoggedToLibrary');
+  const supabase = await createServerSupabase();
+  // Only a log of this session's workspace: RLS alone would also let a coach of two workspaces (or one who is a client
+  // elsewhere) read another workspace's log and copy it, and its client's name, into this Library.
+  const { data: own, error: ownError } = await supabase
+    .from('workout_logs')
+    .select('id')
+    .eq('id', input.logId)
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+  if (ownError) return fail('library_save_failed', 'action:clients.saveLoggedToLibrary');
+  if (!own) return fail('workout_not_found', 'action:clients.saveLoggedToLibrary');
+  const loaded = await loadLog(supabase, input.logId);
+  if (!loaded) return fail('workout_not_found', 'action:clients.saveLoggedToLibrary');
+  if (loaded.log.status !== 'completed') return fail('log_not_done', 'action:clients.saveLoggedToLibrary');
+  const built = loggedWorkoutDoc(loaded.log, () => crypto.randomUUID());
+  if (!built.ok) return fail(built.code, 'action:clients.saveLoggedToLibrary');
+
+  const name = (input.name ?? built.doc.name).trim();
+  const copy = WorkoutDoc.safeParse({ ...built.doc, name });
+  if (!copy.success) {
+    const nameIssue = copy.error.issues.find((i) => i.path[0] === 'name');
+    return nameIssue
+      ? { ...fail('workout_fields_invalid', 'action:clients.saveLoggedToLibrary'), issues: [{ path: ['name'], message: nameIssue.message }] }
+      : fail('workout_invalid', 'action:clients.saveLoggedToLibrary');
+  }
+
+  const library = await supabase.from('workouts').select('name').eq('workspace_id', workspaceId).is('client_id', null);
+  if (library.error) return failFor(library.error, 'library_save_failed', 'action:clients.saveLoggedToLibrary');
+  if (libraryNameTaken(name, library.data.map((w) => w.name))) {
+    const profile = await supabase.from('profiles').select('first_name').eq('id', loaded.clientId).maybeSingle();
+    const day = IsoDateSchema.parse(loaded.log.startedAt.slice(0, 10));
+    return {
+      ...fail('library_name_taken', 'action:clients.saveLoggedToLibrary'),
+      suggestion: loggedCopyName(loaded.log.name, profile.data?.first_name ?? '', day),
+    };
+  }
+
+  const { data, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: { ...copy.data, rememberChoices: false } });
+  if (error) {
+    if (error.code === '23514') return fail('workout_invalid', 'action:clients.saveLoggedToLibrary');
+    return fail('library_save_failed', 'action:clients.saveLoggedToLibrary');
   }
   refreshLibrary();
   return { ok: true, id: data, name };

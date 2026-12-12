@@ -161,17 +161,29 @@ describe('counting only the exercise actually done', () => {
     return finishLog(log, T1);
   };
 
-  it('volume, set counts, PRs and strength see the substitute, not the planned exercise', () => {
+  it('set counts, PRs and strength see the substitute, not the planned exercise', () => {
     const log = doneLog();
     ok(log);
     expect(log.status).toBe('completed');
     expect(completedSetCount(log)).toBe(3);
-    expect(logVolumeKg(log)).toBe(3 * 10 * 30);
+    expect(logVolumeKg(log)).toBe(0); // the substitute is an assisted exercise: its weight is help, not lifted
     expect(openSetCount(log)).toBe(6); // the superset's 6 sets; options not chosen add nothing
     const bests = logBests(log).map((r) => r.exerciseId);
     expect(bests).toContain(ASSIST.id);
     expect(bests).not.toContain(LAT.id);
     expect(strengthExercises([log]).map((e) => e.exerciseId)).toContain(ASSIST.id);
+  });
+});
+
+describe('a weighted substitute counts for volume', () => {
+  it('Face Pull in place of the Row adds weight x reps', () => {
+    const first = start();
+    const row = first.blocks[1]!.exercises[0]!;
+    let log = chooseSubstitute(first, row.id, row.substituteOptions[1]!.substituteId, uuid, T1);
+    const face = log.blocks[1]!.exercises[0]!;
+    expect(face.exerciseName).toBe('Face Pull');
+    for (const st of face.sets) log = completeSetWith(log, st.id, { reps: 10, weightKg: 20, durationS: null, distanceM: null }, T1)!;
+    expect(logVolumeKg(log)).toBe(face.sets.length * 10 * 20);
   });
 });
 
@@ -303,11 +315,17 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
           check(ops.undoSwapLogExercise(ops.swapLogExercise(log, e.id, FACE, T1), e.id, T1), 'undoSwapLogExercise');
           check(ops.removeLogExercise(log, e.id, T1), 'removeLogExercise');
           check(ops.setExerciseNote(log, e.id, 'n', T1), 'setExerciseNote');
+          check(ops.setEachSide(log, e.id, true, T1), 'setEachSide');
           for (const o of e.substituteOptions) check(chooseSubstitute(log, e.id, o.substituteId, uuid, T1), 'chooseSubstitute');
           check(chooseSubstitute(log, e.id, uuid(), uuid, T1), 'chooseSubstitute');
           check(clearSubstitute(log, e.id, uuid, T1), 'clearSubstitute');
         }
         check(ops.pickChoice(log, b.id, null, T1), 'pickChoice');
+        check(ops.addLogExerciseToSuperset(log, ROW, b.id, uuid, T1), 'addLogExerciseToSuperset');
+        check(ops.supersetWithNext(log, b.id, T1), 'supersetWithNext');
+        for (const o of log.blocks) for (const e of o.exercises) check(ops.supersetWith(log, b.id, e.id, T1), 'supersetWith');
+        check(ops.supersetWithNewExercise(log, ROW, b.id, uuid, T1), 'supersetWithNewExercise');
+        for (const e of b.exercises) check(ops.splitFromSuperset(log, b.id, e.id, uuid, T1), 'splitFromSuperset');
       }
       check(ops.addLogExercise(log, ROW, uuid, T1), 'addLogExercise');
       check(ops.discardLog(log, T1), 'discardLog');
@@ -319,6 +337,12 @@ describe('every op keeps a log with substitutes valid (the phone drops a log tha
   it('the test above exercises every log op (ops.ts and substitutes.ts)', () => {
     const readers = new Set([
       'dropParentId',
+      'canAddToSuperset',
+      'canSplitFromSuperset',
+      'canSupersetWithNew',
+      'supersetWithNextName',
+      'supersetWithNextTarget',
+      'supersetPartners',
       'activeSwap',
       'substituteChoices',
       'otherSubstituteOptions',

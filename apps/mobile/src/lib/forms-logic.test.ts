@@ -123,6 +123,16 @@ describe('answers', () => {
     expect(numberAnswer(' ')).toEqual({});
     expect(numberAnswer('abc')).toBeNull();
   });
+
+  it('reads the iPad keyboard comma and refuses what Number() alone would take (PR #211)', () => {
+    expect(numberAnswer('1,500')).toEqual({ n: 1500 });
+    expect(numberAnswer('1,234,5')).toBeNull();
+    expect(numberAnswer('1e3')).toBeNull();
+    expect(numberAnswer('0x10')).toBeNull();
+    expect(numberAnswer('-5')).toBeNull();
+    expect(numberAnswer('-5', true)).toEqual({ n: -5 });
+    expect(numberAnswer('Infinity')).toBeNull();
+  });
 });
 
 describe('question layout (QN7)', () => {

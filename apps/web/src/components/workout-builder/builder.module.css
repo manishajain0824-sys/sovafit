@@ -27,7 +27,7 @@
   padding: var(--ct-space-2) var(--ct-space-3);
   border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong); /* ≥ 3:1 input border (UI rules §2.8) */
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-input, var(--ct-card));
   color: var(--ct-text);
   font: inherit;
 }
@@ -42,9 +42,10 @@
   padding: 0 var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: transparent;
+  background: var(--ctx-button-bg, transparent);
   color: var(--ct-text);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  /* Dark refresh (lib/dark-refresh.ts): the quiet secondary edge. */
+  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line));
   font: inherit;
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
@@ -188,11 +189,11 @@
   left: 0;
   display: flex;
   flex-direction: column;
-  width: 230px;
+  width: 260px;
   padding: var(--ct-space-1);
   border-radius: var(--ct-radius-button);
-  background: var(--ct-card);
-  box-shadow: 0 0 0 1px var(--ct-divider), 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 0 0 1px var(--ct-divider), 0 10px 28px color-mix(in srgb, var(--ct-scrim) 50%, transparent));
 }
 .kindItem {
   display: flex;
@@ -223,6 +224,7 @@
 }
 .kindChip.kindF { color: var(--ct-error); }
 .kindTick { margin-left: auto; }
+.kindDivider { height: 1px; margin: var(--ct-space-1) 0; border: 0; background: var(--ct-divider); }
 
 /* ---------- Exercise header ---------- */
 .iconButton {
@@ -233,7 +235,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-fill);
+  background: var(--ctx-button-bg, var(--ct-fill));
+  box-shadow: var(--ctx-button-ring, none);
   color: var(--ct-text);
   cursor: pointer;
 }
@@ -347,6 +350,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .toolButton { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
 .barAdd { margin-left: auto; }
 .addExercise, .saveButton { min-height: 54px; padding-left: var(--ct-space-4-5); padding-right: var(--ct-space-4-5); font-size: 18px; }
+/* "+ Exercise" is the page's big button: 19 px in the light refresh (lib/light-refresh.ts). */
+.addExercise { font-size: var(--ctx-size-big-button, 18px); }
 .sectionPopover { position: relative; }
 .sectionPopover .sectionChoices {
   position: absolute;
@@ -372,7 +377,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* ---------- Sections and pick-one groups ---------- */
 .sectionHeader { display: flex; flex-direction: column; gap: var(--ct-space-2); padding-top: var(--ct-space-3); }
 .sectionRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); border-bottom: 1px solid var(--ct-divider); padding-bottom: var(--ct-space-2); }
-.sectionName { flex: 1 1 200px; background: transparent; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.sectionName { flex: 1 1 200px; background: var(--ctx-input, transparent); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .sectionMenu { display: flex; flex-direction: column; gap: var(--ct-space-2); align-items: flex-start; }
 .sectionChoices { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .customSection { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
@@ -416,7 +421,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   height: var(--ct-tap-min);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-surface);
+  background: var(--ctx-button-bg, var(--ct-surface));
+  box-shadow: var(--ctx-button-ring, none);
   color: var(--ct-ink);
   font: inherit;
   font-size: var(--ct-size-section-heading);
@@ -437,8 +443,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   list-style: none;
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  box-shadow: var(--ct-shadow-sticker);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menuItem {
   display: flex;
@@ -465,7 +471,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   padding: var(--ct-space-4-5);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .moveDialog::backdrop { background: var(--ct-scrim); }
@@ -571,9 +578,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   padding: 0;
   border: 0;
   border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-ink);
-  box-shadow: var(--ct-shadow-sticker);
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -601,6 +608,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .sheetArrow:disabled { cursor: not-allowed; color: var(--ct-ink-muted); opacity: 0.5; }
 
 .measureChips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.measureChips[data-highlight] { border-radius: var(--ct-radius-input); outline: 2px solid var(--ctx-selected-edge, var(--ct-ink)); outline-offset: 4px; animation: chipsPulse 1.6s ease-out; }
+@keyframes chipsPulse { 0%, 55% { outline-color: var(--ctx-selected-edge, var(--ct-ink)); outline-offset: 4px; } 100% { outline-color: transparent; outline-offset: 8px; } }
+@media (prefers-reduced-motion: reduce) { .measureChips[data-highlight] { animation: none; } }
 .measureChip {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
@@ -748,7 +758,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .saveBar { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: var(--ct-space-1) 0 var(--ct-space-2); }
   .titleField { flex: none; }
   .saveBar[data-compact] .titleField input:not(#none) { font-size: 18px !important; min-height: 40px; }
-  .saveBar > [role='status'] { min-height: 20px; }
+  .saveBar > [role='status'] { min-height: 20px; margin-top: var(--ct-space-1); }
   .barTools, .saveBar > .barAdd, .saveBar > .saveButton, .barBreak { display: none; }
   .details { gap: var(--ct-space-2); }
 
@@ -767,7 +777,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   }
   .phoneBar > :last-child { flex: 1; gap: var(--ct-space-2-5); min-width: 0; }
   .phoneBar .addExercise { flex: 1; min-height: 56px; }
-  .phoneBar .phoneSave { flex: none; min-height: 56px; padding-inline: var(--ct-space-4-5); }
+  .phoneBar .phoneSave { flex: none; min-width: 88px; min-height: 56px; padding-inline: var(--ct-space-4-5); }
 }
 
 /* The phone exercise editor: the whole screen, above the keyboard (--sheet-keyboard, useSheetKeyboardInset). */
@@ -814,7 +824,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .phoneEditorName .swapName { font-size: inherit; font-weight: inherit; }
 /* The column names stay on top while the sets scroll under them. */
 .phoneEditorBody .setColumns { position: sticky; top: calc(-1 * var(--ct-space-3-5)); z-index: 3; padding-block: var(--ct-space-1); background: var(--ct-bg); }
-.phoneEditorBar[hidden] { display: none; }
 .phoneEditorBody { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-3-5) var(--ct-space-3) var(--ct-space-6); overflow-y: auto; }
 .phoneExercise { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .phoneExercise + .phoneExercise { padding-top: var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
@@ -850,13 +859,15 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* A set as a card in the phone editor: "Set 1", its type and ×, then one labelled line per box with − / +. */
 
 /* ---------- Wide screens: two panes (approved "Wide workout builder" mockup) ----------
-   When the builder has at least 1100 px (a desktop window of about 1360 px or more), the exercises are compact rows
-   on the left and the picked one's full editor fills the right. Narrower (iPad, small laptops, the program's day
-   sheet) keeps the cards above; iPhones keep their own list. A container query, so it follows the builder's own
-   width, not the window's. */
+   When the builder has at least 1000 px (a desktop window of about 1312 px or more, or an iPad in landscape: 1366 and
+   1180 px screens), the exercises are compact rows on the left and every exercise's editor is stacked on the right.
+   Narrower (an iPad in portrait, a 1280 px laptop) keeps the cards above; iPhones keep their own list. A container query, so it follows the
+   builder's own width, not the window's. Inside a sheet (a program day, a client's workout) the container has another
+   name, so the sheet keeps one column at any width (head coach, 8 Dec). */
 .layout { container: builder-layout / inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
+.layout[data-embedded] { container-name: builder-sheet; }
 .panes { display: none; }
-@container builder-layout (min-width: 1100px) {
+@container builder-layout (min-width: 1000px) {
   /* One line tall (it still grows when dragged). */
   .details textarea { height: 50px; min-height: 50px; }
   .wideList { display: none; }
@@ -876,14 +887,15 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .paneList > .sectionHeader { padding-bottom: var(--ct-space-2); }
   .paneList > .sectionHeader:first-child { padding-top: 0; }
   /* A selected exercise inside a superset's box: the same ink ring, inside the box's outline. */
-  .supersetBox > .paneRow[aria-pressed='true'] { border: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); box-shadow: inset 0 0 0 2px var(--ct-ink); }
+  /* Light refresh (lib/light-refresh.ts): the selected row is a white lifted card; its ink outline stays. */
+  .supersetBox > .paneRow[aria-pressed='true'] { border: 0; border-radius: var(--ct-radius-input); background: var(--ctx-selected-bg, var(--ctx-elevated, var(--ct-surface))); box-shadow: inset 0 0 0 2px var(--ctx-selected-edge, var(--ct-ink)), var(--ctx-lift-soft, 0 0 0 transparent); }
   .paneRow { scroll-margin: var(--ct-space-3); }
   .paneRow .foldText { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
   .paneRow .foldTitle { overflow: hidden; font-weight: var(--ct-weight-section-heading); text-overflow: ellipsis; white-space: nowrap; }
   .paneRow .foldLine { overflow: hidden; font-size: 14px; color: var(--ct-ink-muted); text-overflow: ellipsis; white-space: nowrap; }
   .paneRow .foldError { font-size: 14px; font-weight: var(--ct-weight-button); color: var(--ct-error); }
   .paneRow:hover { border-color: var(--ct-ink-muted); }
-  .paneRow[aria-pressed='true'] { border: 2px solid var(--ct-ink); background: var(--ct-surface); }
+  .paneRow[aria-pressed='true'] { border: 2px solid var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ctx-elevated, var(--ct-surface))); box-shadow: var(--ctx-lift-soft, none); }
   .paneRow:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 
   .paneEditor { min-width: 0; padding: var(--ct-space-4) 0 var(--ct-space-6) var(--ct-space-6); scroll-margin-top: var(--bar-h, 80px); }
@@ -905,6 +917,9 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 
 /* The phone editor's Done: the standard main button, as tall as + Set beside it. */
 .phoneDoneButton { flex: 1; min-height: 56px; }
+/* Keyboard open: Done alone, compact, on top of the keyboard (no home indicator to clear there). */
+.phoneEditorBar[data-keyboard] { padding: var(--ct-space-2) var(--ct-space-4); }
+.phoneEditorBar[data-keyboard] .phoneDoneButton { min-height: var(--ct-tap-min); }
 .emptyState { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-3); padding: var(--ct-space-2) 0; }
 
 /* A sheet that has Save in its own top bar on every size (a client's new workout): the top bar presses this one. */
@@ -940,7 +955,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.restPick[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.restPick[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 @media (hover: hover) and (pointer: fine) {
   /* Desktop with a mouse: 24 px targets are enough (WCAG 2.5.8), so the card stays small. */
   .restPick { min-height: 36px; }
@@ -1117,3 +1132,278 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .reorderHeading .reorderSection { color: var(--ct-text); font-size: var(--ct-size-caption); letter-spacing: 0.06em; }
 .reorderHeading .reorderArrow { background: var(--ct-bg); }
 .reorderEmpty { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+
+/* ---------- Head coach layout batch, 8 Dec ---------- */
+/* The set type letter fills its column, so it never runs into the Reps box beside it (phones: 44 px column). */
+.setCell[data-col='type'] .typeWrap { display: flex; flex: 1; min-width: 0; }
+.setCell[data-col='type'] .kindButton { width: 100%; }
+
+/* Inside a sheet (a program day, a client's workout): the title bar and the phone's bottom bar take the sheet's own
+   colour, so they line up with the sheet edge to edge instead of showing as darker blocks; the builder fills the sheet,
+   so the bottom bar sits at its foot, and the last card keeps room under it. */
+:global(dialog) .builder { min-height: 100%; padding-bottom: calc(var(--ct-space-6) + env(safe-area-inset-bottom)); }
+:global(dialog) .builder > .saveBar { background: var(--ctx-elevated, var(--ct-card)); }
+:global(dialog) .builder > .phoneBar[data-embedded] { margin-top: auto; background: var(--ctx-elevated, var(--ct-card)); }
+@media (max-width: 599.98px) {
+  /* The bottom bar is the builder's last row there: no extra room under it. */
+  :global(dialog) .builder { padding-bottom: 0; }
+}
+/* iPad and desktop: the tools, "+ Exercise" and Save are one height on one line, with room above and below. */
+@media (min-width: 600px) {
+  .saveBar { row-gap: var(--ct-space-3); padding-block: var(--ct-space-3-5); }
+  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-button-min-height); }
+  .saveBar > .barAdd, .saveBar > .saveButton { padding-inline: var(--ct-space-4-5); font-size: var(--ct-size-button); }
+}
+
+/* Phone exercise editor: Tempo, each side and the note always open, in the flow (no folded box). */
+.phoneExercise > .phoneDetailsBody { padding-bottom: 0; }
+
+/* The m:ss wheel (clock-wheel.tsx) under a time box while it has focus: minutes : seconds, the picked row in the
+   middle band. Rows are 36 px with a mouse, 44 px on touch. */
+.clockWrap { position: relative; display: flex; flex: 1; min-width: 0; }
+.clockWrap .narrow { flex: 1; width: 0; min-width: 0; }
+.clockWheel {
+  --clock-row: 36px;
+  position: absolute;
+  top: calc(100% + var(--ct-space-1));
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border-radius: var(--ct-radius-input);
+  background: var(--ctx-elevated, var(--ct-bg));
+  box-shadow: var(--ct-shadow-sticker), 0 0 0 1px var(--ct-border);
+  transform: translateX(-50%);
+}
+/* The middle band: where the picked minute and second sit. */
+.clockWheel::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--ct-space-1);
+  left: var(--ct-space-1);
+  height: var(--clock-row);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.clockColumn {
+  position: relative;
+  width: 52px;
+  height: calc(5 * var(--clock-row));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  /* The rows above and below fade out (a mask reads only the alpha, so any solid token works). */
+  mask-image: linear-gradient(transparent, var(--ct-ink) 35%, var(--ct-ink) 65%, transparent);
+}
+.clockColumn[data-rows='3'] { height: calc(3 * var(--clock-row)); }
+/* No room under the box: the wheel opens over it. */
+.clockWheel[data-side='above'] { top: auto; bottom: calc(100% + var(--ct-space-1)); }
+.clockColumn::-webkit-scrollbar { display: none; }
+.clockOption {
+  display: grid;
+  place-items: center;
+  height: var(--clock-row);
+  color: var(--ct-ink-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--ct-weight-button);
+  scroll-snap-align: center;
+  cursor: pointer;
+  user-select: none;
+}
+.clockOption[aria-selected='true'] { color: var(--ct-ink); }
+.clockColon { position: relative; font-weight: var(--ct-weight-button); color: var(--ct-ink); }
+@media (pointer: coarse) {
+  .clockWheel { --clock-row: var(--ct-tap-min); }
+}
+
+/* Desktop with a mouse (iPad keeps its touch sizes): the builder a little tighter, same layout. Every target stays
+   at least 44 px (UI rules: compact 44). */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .builder { gap: var(--ct-space-4); }
+  .blocks { gap: var(--ct-space-3); }
+  .block { gap: var(--ct-space-2-5); padding: var(--ct-space-3-5) var(--ct-space-4); }
+  .blockBody { gap: var(--ct-space-2-5); }
+  .sets { gap: 6px; }
+  .setRow { min-height: 52px; padding-block: 3px; }
+  .kindButton { height: var(--ct-tap-min); }
+  .addSet, .splitAddSet { min-height: var(--ct-tap-min); }
+  .exerciseOptions { gap: var(--ct-space-2) var(--ct-space-4-5); }
+  .exerciseFooter { gap: var(--ct-space-2-5); }
+  .iconButton { width: var(--ct-tap-min); height: var(--ct-tap-min); }
+  .saveBar { row-gap: var(--ct-space-2-5); padding-block: var(--ct-space-3); }
+  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-tap-min); }
+}
+
+/* ---------- Wide screens: the list on the left, every exercise's editor stacked on the right ---------- */
+@container builder-layout (min-width: 1000px) {
+  /* Both panes stick under the top bar and scroll on their own. */
+  .panes { grid-template-columns: 360px minmax(0, 1fr); }
+  .paneList { padding: var(--ct-space-3) var(--ct-space-4) var(--ct-space-6) 2px; }
+  .paneEditor {
+    position: sticky;
+    top: var(--bar-h, 80px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--ct-space-3);
+    max-height: calc(100dvh - var(--bar-h, 80px));
+    padding: var(--ct-space-3) var(--ct-space-2) var(--ct-space-12) var(--ct-space-4-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  /* Compact rows, so a whole 8-exercise workout fits in the list at 1440 x 900 (design review, 8 Dec). */
+  .paneRow { min-height: var(--ct-tap-min); gap: var(--ct-space-2-5); padding: 3px var(--ct-space-3); }
+  .paneRow .foldText { gap: 0; }
+  .paneRow .blockNumber { min-width: 28px; height: 28px; }
+  .paneRow .foldTitle { font-size: 15px; line-height: 1.25; }
+  .paneRow .foldLine { font-size: 13px; line-height: 1.25; }
+  /* The Superset chips sit inline on the seam between two rows (a slim 12-14 px strip, the pill overlapping the rows'
+     edges); the button's 44 px tap area reaches into the rows. */
+  .paneList > .chipRow, .paneList > .chipWithReason > .chipRow { min-height: 14px; height: 14px; }
+  .paneList .supersetDivider { min-height: 10px; height: 10px; }
+  .paneList .supersetChip { z-index: 1; min-height: 22px; height: 22px; }
+  .paneList .supersetChip::after { content: ''; position: absolute; inset: -11px 0; }
+  .paneList .supersetChipPill { padding-block: 2px; }
+  /* A section heading on one line, no box: its name as a heading, then ↑ ↓ Remove (each still 44 px). */
+  .paneList > .sectionHeader { gap: var(--ct-space-1); padding-top: var(--ct-space-1); padding-bottom: var(--ct-space-1); }
+  .paneList > .sectionHeader:first-child { padding-top: 0; }
+  .paneList .sectionRow { flex-wrap: nowrap; gap: 2px; padding-bottom: 0; }
+  .paneList .sectionName {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--ct-tap-min);
+    padding-block: 0;
+    padding-inline: var(--ct-space-2);
+    border-color: transparent;
+    background: transparent;
+    font-size: var(--ct-size-caption);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .paneList .sectionName:hover { border-color: var(--ct-line); }
+  .paneList .sectionName:focus { border-color: var(--ct-ink); text-transform: none; letter-spacing: 0; }
+  .paneList .sectionRow .blockTools { flex-wrap: nowrap; flex: none; gap: 2px; }
+  .paneList .sectionRow .smallButton { box-shadow: none; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
+  .paneList .sectionRow .smallButton:hover:not(:disabled) { color: var(--ct-ink); }
+  /* The right pane ends with room to spare, so its last exercises can scroll up to the top too. */
+  .paneEditor::after { content: ''; flex: none; height: 40dvh; }
+  .paneList > :is(.phoneRow, .supersetBox) + :is(.phoneRow, .supersetBox) { margin-top: var(--ct-space-2); }
+  /* A picked row inside a superset's box: its ring sits inside the box, clear of the colour bar and the outline. */
+  .supersetBox > .paneRow { width: auto; margin: 2px 3px 2px 2px; }
+  .supersetBox > .paneRow[aria-pressed='true'] { border-radius: calc(var(--ct-radius-card) - 4px); }
+
+  /* The right pane: one card per exercise, a superset's in its box. */
+  .paneCard { padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); scroll-margin-top: var(--ct-space-2); }
+  .supersetBox > .paneCard { background: transparent; }
+  .paneDivider { height: 1px; margin: 0 var(--ct-space-4); background: color-mix(in srgb, var(--box-tone) 45%, transparent); }
+  .paneSection { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-ink-muted); }
+  .paneSection:first-child { margin-top: 0; }
+  .block[data-pane][data-superset] { box-shadow: none; }
+  .block[data-pane] .blockTitle { font-size: 20px; }
+  .block[data-pane] .blockHeader .blockNumber { min-width: 30px; height: 30px; }
+  /* ⋯ sits over the sets' × column (the × is inside the row's 8 px padding). */
+  .block[data-pane] .paneMenu { margin-right: var(--ct-space-2); }
+}
+
+/* Reorder: "Whole sections" / "Single exercises" (UI rules §2.3 segmented look). In "Whole sections" a section's
+   exercises sit indented under its heading, quieter, with no handle: they move with it. */
+.reorderModes { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 14px; background: var(--ct-fill); }
+.reorderMode {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--ct-weight-section-heading);
+  cursor: pointer;
+}
+/* The focus ring sits inside the pill, so a focused choice never reads as a second selected one. */
+.reorderMode:focus-visible { outline-offset: -4px; }
+.reorderMode[aria-checked='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); font-weight: var(--ct-weight-button); }
+.reorderItem[data-fixed] { min-height: 56px; }
+.reorderItem[data-member] { margin-left: var(--ct-space-6); border-style: dashed; background: transparent; }
+.reorderItem[data-member] .reorderName { font-size: 15px; }
+
+/* Reorder on a phone: less gutter before the handle and narrower ↑ / ↓ so names fit in one or two lines; each
+   control still takes taps 44 px wide (the ::after reaches past its edges). */
+@media (max-width: 599.98px) {
+  .reorderItem { gap: var(--ct-space-2); padding: var(--ct-space-2-5) var(--ct-space-2); }
+  .reorderHandle, .reorderArrow { position: relative; width: 32px; }
+  .reorderHandle::after, .reorderArrow::after { position: absolute; inset: 0 -6px; content: ''; }
+  .reorderName { font-size: 16px; }
+  .reorderItem[data-member] { margin-left: var(--ct-space-4); }
+}
+
+/* "+ Section" → Edit list… and the Section types window (coach feedback #9). */
+.sectionTypesEdit {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.typesBody { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.typesList { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
+.typesRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--ct-space-2);
+  padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+}
+.typesName { min-width: 0; }
+.typesRow[data-hidden] .typesName { color: var(--ct-text2); }
+.typesShown {
+  min-width: 84px;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+/* Shown = the selected toggle look (UI rules §2.4), Hidden = an outline; the word says which, never colour alone. */
+.typesShown[aria-pressed='true'] { border-color: var(--ct-selected); background: var(--ct-selected); color: var(--ct-on-selected); }
+.typesTools { display: flex; gap: var(--ct-space-1); }
+.typesAdd { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ct-space-2); align-items: center; }
+.typesReset {
+  flex: none;
+  min-height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* One row per type at every width: on a phone the switch and tools tighten (each still a 44 px target). */
+.typesHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+@media (max-width: 599.98px) {
+  .typesRow { gap: var(--ct-space-1); padding: var(--ct-space-1); }
+  .typesShown { min-width: 0; padding: 0 var(--ct-space-2-5); }
+  .typesTools { gap: 0; }
+}

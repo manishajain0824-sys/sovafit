@@ -1,0 +1,97 @@
+name: Mobile e2e (iOS Simulator)
+
+# The iPhone app's Maestro smoke suite (apps/mobile/.maestro/smoke/: sign in, log a set, rest-day past workout,
+# offline log then sync, sign out) on a GitHub macOS runner, against a throwaway local Supabase stack on the runner.
+# Optional and slow (a full simulator build), so it is NOT run on pull requests: manual (Actions -> Mobile e2e ->
+# Run workflow) only, never on a schedule (macOS minutes cost 10x once the repo is private). No secrets: the stack is local to the runner and seeded with made-up demo users.
+# Runbook: docs/runbooks/mobile-e2e.md.
+on:
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'How many times to run the suite (all must pass)'
+        type: string
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-e2e
+  cancel-in-progress: false
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+  MAESTRO_VERSION: 2.12.1
+  CI_SUPABASE_PROJECT_ID: fitness-tracker-ci
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check inputs
+        env:
+          REPEAT: ${{ inputs.repeat || '1' }}
+        run: printf '%s' "$REPEAT" | grep -Eq '^[1-5]$' || { echo "::error::repeat must be 1-5"; exit 1; }
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP/Contents/Developer" && xcodebuild -version
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.67.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # GitHub's macOS images ship no Docker; Colima provides one. If the runner can't run a VM, this step fails
+      # here (and the suite still runs locally: pnpm mobile:e2e).
+      - name: Start Docker (Colima)
+        run: |
+          set -euo pipefail
+          brew install colima docker
+          colima start --cpu 3 --memory 6 --disk 30
+          docker info --format '{{.ServerVersion}}'
+      - name: Use the CI project id and ports
+        run: bash scripts/ci-isolate-supabase.sh
+      - name: Start Supabase, seed demo users, import exercises
+        run: |
+          set -euo pipefail
+          supabase start -x studio,imgproxy,vector,logflare,supavisor
+          supabase db reset
+          # The flows use built-in exercises (Barbell Squat). The runner's own local keys, read from its stack.
+          eval "$(supabase status -o env | grep -E '^(API_URL|SERVICE_ROLE_KEY)=')"
+          SUPABASE_URL="$API_URL" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" pnpm import:exercises
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION="$MAESTRO_VERSION" bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Build, then run the smoke suite
+        env:
+          REPEAT: ${{ inputs.repeat || '1' }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-}}"
+          pnpm mobile:e2e --repeat "$REPEAT"
+      # Screenshots and Maestro logs of made-up demo users only (no keys: the stack is the runner's own).
+      - name: Upload the Maestro output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maestro-output
+          path: |
+            apps/mobile/.maestro/out
+            apps/mobile/.expo-e2e-metro.log
+          retention-days: 7
+          if-no-files-found: ignore

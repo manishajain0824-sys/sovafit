@@ -20,7 +20,7 @@ import { AppState } from 'react-native';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 import type { LogStatus } from '@caltracker/shared';
 import { needsServerCopy, parseLoggerState, type LoggerState } from './active-log-logic';
-import { nextServerCopy, retryDelayMs, rowChangeAction, shouldPullCoachCopy, type ServerCopy } from './coach-watch';
+import { nextServerCopy, parseAskAnswer, retryDelayMs, rowChangeAction, shouldPullCoachCopy, type AskAnswer, type ServerCopy } from './coach-watch';
 import { fetchLog } from './log-api';
 import { supabase } from './supabase';
 import { useActiveLog } from './use-active-log';
@@ -43,6 +43,16 @@ export async function reclaimLog(logId: string): Promise<boolean> {
   return !error;
 }
 
+/**
+ * "Ask to log on my phone": asks the coach (a line in their bell, a banner on their screen) to hand the workout back.
+ * The answer carries how long to wait before asking again; null when the server said no.
+ */
+export async function askHandBack(logId: string): Promise<AskAnswer | null> {
+  const { data, error } = await supabase.rpc('request_workout_hand_back', { p_log_id: logId });
+  if (error) return null;
+  return parseAskAnswer(data);
+}
+
 export type CoachLogging = {
   /** The coach logs (or logged) this workout. */
   byCoach: boolean;
@@ -52,6 +62,14 @@ export type CoachLogging = {
   lastActivityAt: string | null;
   reclaim: () => Promise<boolean>;
   reclaiming: boolean;
+  /** The coach holding it, by first name (null: unknown). */
+  coachFirst: string | null;
+  /** The client asked the coach to hand it back, and the coach hasn't yet. */
+  asked: boolean;
+  /** When the client may ask again (ms since the epoch on this phone), 0 when they may now. */
+  askAgainAt: number;
+  ask: () => Promise<boolean>;
+  asking: boolean;
   /**
    * The coach's copy shown is current: Realtime is connected (or still connecting) and the last pull worked. False
    * while catching up after the connection dropped or a pull failed.
@@ -75,6 +93,10 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
   const active = useActiveLog();
   const [server, setServer] = useState<LoggerState | null>(null);
   const [reclaiming, setReclaiming] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [askAgainAt, setAskAgainAt] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const [coachName, setCoachName] = useState<string | null>(null);
   const local = active.log && active.log.id === logId ? { status: active.log.status, heldByOther: active.heldByOther } : null;
   const localRef = useRef(local);
   localRef.current = local;
@@ -111,6 +133,13 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
       if (!logId) return;
       const s = await fetchLoggerState(logId).catch(() => null);
       setKnown(true);
+      if (s) {
+        // The ask lives on the server (it survives a restart, and clears when the coach hands back).
+        setAsked(s.heldByOther && s.status === 'in_progress' && s.handBackAsked);
+        if (s.coachFirstName) setCoachName(s.coachFirstName);
+        if (s.handBackAsked && s.handBackWaitSeconds > 0) setAskAgainAt(Date.now() + s.handBackWaitSeconds * 1000);
+        else if (!s.handBackAsked) setAskAgainAt(0);
+      }
       setServer((prev) =>
         prev && s && prev.status === s.status && prev.heldByOther === s.heldByOther && prev.canReclaim === s.canReclaim ? prev : s,
       );
@@ -198,6 +227,25 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     }
   }, [logId, refreshFromServer, check, adoptReclaimed]);
 
+  const ask = useCallback(async () => {
+    if (!logId) return false;
+    setAsking(true);
+    try {
+      const answer = await askHandBack(logId);
+      if (!answer) {
+        // Maybe it changed hands meanwhile (the coach stopped, or handed back): look again.
+        await check();
+        return false;
+      }
+      setAsked(true);
+      setAskAgainAt(Date.now() + answer.waitMs);
+      if (answer.coachFirstName) setCoachName(answer.coachFirstName);
+      return true;
+    } finally {
+      setAsking(false);
+    }
+  }, [logId, check]);
+
   // A save's answer (heldByOther) is the instant signal; the server check covers the rest.
   return {
     byCoach: (local?.heldByOther ?? false) || (server?.heldByOther ?? false),
@@ -206,6 +254,11 @@ export function useCoachLogging(logId: string | undefined, watch = true): CoachL
     lastActivityAt: server?.lastActivityAt ?? null,
     reclaim,
     reclaiming,
+    coachFirst: server?.coachFirstName ?? coachName,
+    asked,
+    askAgainAt,
+    ask,
+    asking,
     live: realtime !== 'down' && !pullFailed,
     known,
     version,

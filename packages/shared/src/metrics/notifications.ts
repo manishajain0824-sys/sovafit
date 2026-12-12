@@ -1,0 +1,77 @@
+import { formatMetricValue, metricDefinition } from './catalogue';
+import type { MetricRef } from './catalogue';
+import { localDateOf } from '../dates/dates';
+import { formatPlainDayInYear, nearDayWord } from '../dates/format';
+import type { Units } from '../units/units';
+
+/** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
+export type CoachNotificationKind = 'metric_logged' | 'metric_changed';
+
+/** The bell's third kind: the client asks the coach logging their workout to hand it back (20261206100000). */
+export const HAND_BACK_REQUEST = 'hand_back_request';
+
+/** "Parv wants to log on their phone — Hand back" (the line is what the coach reads; the tap opens the session). */
+export function handBackRequestLine(clientFirstName: string): string {
+  return `${clientFirstName.trim() || 'A client'} wants to log on their phone — Hand back`;
+}
+
+/** Where a hand-back line leads: the planned workout's logging page, else the log's live view. */
+export function handBackRequestHref(clientId: string, logId: string, workoutId: string | null): string {
+  return workoutId ? `/clients/${clientId}/log/${workoutId}` : `/clients/${clientId}/logs/${logId}`;
+}
+
+/** The bell's fourth kind: the client swapped a planned workout (20261208950000_workout_swap_alternates.sql). */
+export const WORKOUT_SWAPPED = 'workout_swapped';
+
+/**
+ * "Client A swapped Upper B – Pull for Zone 2 Cardio", or without the planned workout's name (gone),
+ * "Client A swapped today's workout for Zone 2 Cardio".
+ */
+export function workoutSwappedLine(clientFirstName: string, plannedName: string | null, swapName: string): string {
+  const who = clientFirstName.trim() || 'A client';
+  const from = plannedName?.trim() ? plannedName.trim() : 'today’s workout';
+  return `${who} swapped ${from} for ${swapName.trim() || 'another workout'}`;
+}
+
+/** Where a swap line leads: the client's Training tab (its calendar shows the "Swapped" tag). */
+export const workoutSwappedHref = (clientId: string): string => `/clients/${clientId}/training`;
+
+/**
+ * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,
+ * own label) and shows in the viewer's units.
+ */
+export function coachNotificationLine(
+  n: { kind: CoachNotificationKind; clientFirstName: string; metric: MetricRef; value: number },
+  units: Units,
+): string {
+  const who = n.clientFirstName.trim() || 'A client';
+  const label = metricDefinition(n.metric).label;
+  const value = formatMetricValue(n.metric, n.value, units);
+  return n.kind === 'metric_changed' ? `${who} changed ${label} to ${value}` : `${who} logged ${label} ${value}`;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * When a notification came in: "Just now" (under a minute), "5m ago", "2h ago" (under a day), "Yesterday" (the
+ * previous calendar day in `timeZone`), else that day ("Fri 27 Nov", with the year when it isn't this year). An
+ * invalid time gives "". `timeZone` defaults to the viewer's own; pass the viewer's zone on a server.
+ */
+export function notificationWhen(createdAt: string, now: Date, timeZone?: string): string {
+  const at = Date.parse(createdAt);
+  if (Number.isNaN(at)) return '';
+  const ms = Math.max(0, now.getTime() - at);
+  if (ms < MINUTE) return 'Just now';
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m ago`;
+  if (ms < DAY) return `${Math.floor(ms / HOUR)}h ago`;
+  const day = localDateOf(createdAt, timeZone);
+  const today = localDateOf(now, timeZone);
+  const near = nearDayWord(day, today);
+  if (near === 'yesterday') return 'Yesterday';
+  // A day or more ago yet still today only on a day the clocks go back.
+  if (near === 'today') return `${Math.floor(ms / HOUR)}h ago`;
+  return formatPlainDayInYear(day, today);
+}
+

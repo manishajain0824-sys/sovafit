@@ -99,6 +99,7 @@ const LABELS: Record<EventName, (props: Props) => string | null> = {
   },
   task_started: () => null,
   ota_update_failed: () => null,
+  push_status: () => null,
   rage_tap: () => null,
   quick_undo: () => null,
   slow_screen: () => null,

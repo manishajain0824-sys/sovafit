@@ -2,9 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { parseFormAnswer, type Database } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { readFormClientChoices, type FormClientChoice } from '@/lib/assessment-reads';
 
 // Filling a form in himself (boards QN9–QN10): the coach starts a form for a client or for someone who isn't one yet
 // (saved Not linked under their name), answers it as he goes (every tap saves), marks it complete, and later adds a
@@ -40,7 +41,7 @@ export async function startFilledForm(
     .insert(row as unknown as Insert)
     .select('id')
     .single();
-  if (error) return fail(error.code === '42501' ? 'form_client_removed' : 'form_save_failed', 'action:forms.fill.start');
+  if (error) return failFor(error, error.code === '42501' ? 'form_client_removed' : 'form_save_failed', 'action:forms.fill.start');
   refresh();
   return { ok: true, id: data.id };
 }
@@ -56,7 +57,7 @@ export async function saveFilledAnswer(formId: string, questionId: string, value
     .upsert({ form_id: formId, question_id: questionId, value: answer } as unknown as Database['public']['Tables']['client_form_answers']['Insert'], {
       onConflict: 'form_id,question_id',
     });
-  if (error) return fail(error.code === '42501' ? 'form_locked' : 'form_save_failed', 'action:forms.fill.answer');
+  if (error) return failFor(error, error.code === '42501' ? 'form_locked' : 'form_save_failed', 'action:forms.fill.answer');
   return { ok: true };
 }
 
@@ -71,7 +72,7 @@ export async function setFilledProgress(formId: string, progress: number): Promi
     .eq('workspace_id', workspaceId)
     .eq('id', formId)
     .lt('progress', progress);
-  if (error) return fail('form_save_failed', 'action:forms.fill.progress');
+  if (error) return failFor(error, 'form_save_failed', 'action:forms.fill.progress');
   return { ok: true };
 }
 
@@ -87,7 +88,7 @@ export async function completeFilledForm(formId: string): Promise<{ ok: true; cl
     .eq('id', formId)
     .eq('filled_by', 'coach')
     .select('client_id');
-  if (error) return fail(error.code === '42501' ? 'form_locked' : 'form_save_failed', 'action:forms.fill.complete');
+  if (error) return failFor(error, error.code === '42501' ? 'form_locked' : 'form_save_failed', 'action:forms.fill.complete');
   if (data.length === 0) return fail('form_not_found', 'action:forms.fill.complete');
   refresh();
   return { ok: true, clientId: data[0]!.client_id };
@@ -99,7 +100,7 @@ export async function addFormToClient(formId: string, clientId: string): Promise
   if (!isUuid(formId) || !isUuid(clientId)) return fail('request_invalid', 'action:forms.fill.attach');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('attach_client_form', { p_form: formId, p_client: clientId });
-  if (error) return fail(error.code === '42501' ? 'form_client_removed' : 'form_save_failed', 'action:forms.fill.attach');
+  if (error) return failFor(error, error.code === '42501' ? 'form_client_removed' : 'form_save_failed', 'action:forms.fill.attach');
   if (!data) return fail('form_not_found', 'action:forms.fill.attach');
   refresh();
   return { ok: true };
@@ -122,7 +123,7 @@ export async function deleteFilledForm(formId: string): Promise<{ ok: true } | A
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.delete');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.from('client_forms').delete().eq('workspace_id', workspaceId).eq('filled_by', 'coach').eq('id', formId).select('id');
-  if (error) return fail('form_delete_failed', 'action:forms.fill.delete');
+  if (error) return failFor(error, 'form_delete_failed', 'action:forms.fill.delete');
   if (data.length === 0) return fail('form_locked', 'action:forms.fill.delete');
   refresh();
   return { ok: true };
@@ -144,35 +145,16 @@ export async function discardFilledForm(formId: string): Promise<{ ok: true } | 
     .neq('status', 'submitted')
     .eq('id', formId)
     .select('id');
-  if (error) return fail('form_discard_failed', 'action:forms.fill.discard');
+  if (error) return failFor(error, 'form_discard_failed', 'action:forms.fill.discard');
   if (data.length === 0) return fail('form_locked', 'action:forms.fill.discard');
   refresh();
   return { ok: true };
 }
 
-export type FormClientChoice = { id: string; firstName: string; lastName: string; joinedAt: string };
-
-/** The workspace's current clients by name, with when they joined ("Client since Sep"), for the two pickers. */
+/** Every current client, for the "who is it for" pickers. */
 export async function formClientChoices(): Promise<FormClientChoice[]> {
   const { workspaceId } = await requireCoach();
-  const supabase = await createServerSupabase();
-  const members = await supabase.from('workspace_members').select('user_id, created_at').eq('workspace_id', workspaceId).eq('role', 'client');
-  if (members.error) throw new Error(`Could not load clients: ${members.error.message}`);
-  if (members.data.length === 0) return [];
-  const profiles = await supabase.from('profiles').select('id, first_name, last_name, full_name').in('id', members.data.map((m) => m.user_id));
-  if (profiles.error) throw new Error(`Could not load client names: ${profiles.error.message}`);
-  const joined = new Map(members.data.map((m) => [m.user_id, m.created_at]));
-  return profiles.data
-    .map((p) => {
-      const [first, ...rest] = (p.full_name ?? '').trim().split(/\s+/);
-      return {
-        id: p.id,
-        firstName: p.first_name?.trim() || first || 'Client',
-        lastName: p.last_name?.trim() || rest.join(' '),
-        joinedAt: joined.get(p.id) ?? '',
-      };
-    })
-    .sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+  return readFormClientChoices(await createServerSupabase(), workspaceId);
 }
 
 /** Detach: a form the coach filled in goes back to Assessments › Forms › Filled at any time (it was the wrong person). */
@@ -181,7 +163,7 @@ export async function detachFilledForm(formId: string): Promise<{ ok: true } | A
   if (!isUuid(formId)) return fail('request_invalid', 'action:forms.fill.detachLater');
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('detach_client_form', { p_form: formId });
-  if (error) return fail('form_detach_failed', 'action:forms.fill.detachLater');
+  if (error) return failFor(error, 'form_detach_failed', 'action:forms.fill.detachLater');
   if (!data) return fail('form_not_found', 'action:forms.fill.detachLater');
   refresh();
   return { ok: true };

@@ -1,15 +1,16 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { WorkoutDoc, duplicateWorkoutDoc } from '@caltracker/shared';
-import type { ExercisePrefs, Units } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { WorkoutDoc, duplicateWorkoutDoc, type UnitsLike } from '@caltracker/shared';
+import type { ExercisePrefs } from '@caltracker/shared';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
+import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadExercisePrefs, loadWorkoutDoc } from '@/lib/workouts';
 
 export type SaveIssue = { path: (string | number)[]; message: string };
-export type SaveWorkoutOutcome = { ok: true; id: string } | (ActionFailure & { issues?: SaveIssue[] });
+export type SaveWorkoutOutcome = { ok: true; id: string } | (ActionFailure & { issues?: SaveIssue[]; reason?: string });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,13 +44,17 @@ export async function saveWorkout(doc: unknown): Promise<SaveWorkoutOutcome> {
     .eq('workspace_id', workspaceId)
     .eq('status', 'completed')
     .limit(1);
-  if (done.error) return fail('workout_save_failed', 'action:workouts.saveWorkout');
+  if (done.error) return failFor(done.error, 'workout_save_failed', 'action:workouts.saveWorkout');
   if (done.data.length > 0) return fail('workout_already_done', 'action:workouts.saveWorkout');
 
   const { data, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: parsed.data });
   if (error) {
     // 23514: a document guard in save_workout. Its text can name rows, so only the code goes back.
-    if (error.code === '23514') return fail(/already done/i.test(error.message) ? 'workout_already_done' : 'workout_invalid', 'action:workouts.saveWorkout');
+    if (error.code === '23514') {
+      if (/already done/i.test(error.message)) return fail('workout_already_done', 'action:workouts.saveWorkout');
+      const { code, reason } = workoutCheckFailure(error.message);
+      return { ...fail(code, 'action:workouts.saveWorkout'), ...(reason ? { reason } : {}) };
+    }
     if (error.code === '42501') return fail('workout_edit_denied', 'action:workouts.saveWorkout');
     return fail('workout_save_failed', 'action:workouts.saveWorkout');
   }
@@ -121,7 +126,7 @@ export async function deleteWorkout(id: string): Promise<{ ok: true } | ActionFa
     .eq('workspace_id', workspaceId)
     .is('client_id', null)
     .select('id');
-  if (error) return fail('workout_delete_failed', 'action:workouts.deleteWorkout');
+  if (error) return failFor(error, 'workout_delete_failed', 'action:workouts.deleteWorkout');
   if (data.length === 0) return fail('workout_already_deleted', 'action:workouts.deleteWorkout');
 
   revalidatePath('/workouts');
@@ -162,8 +167,8 @@ export async function libraryWorkoutUses(id: string): Promise<WorkoutUses> {
 }
 
 /** A library workout as last saved, with the coach's units, for the Workouts list's read-only Preview. */
-export async function previewWorkout(id: string): Promise<{ doc: WorkoutDoc; units: Units } | null> {
-  const { workspaceId, units } = await requireCoach();
+export async function previewWorkout(id: string): Promise<{ doc: WorkoutDoc; units: UnitsLike } | null> {
+  const { workspaceId, unitPrefs: units } = await requireCoach();
   if (!UUID.test(id)) return null;
   const supabase = await createServerSupabase();
   const loaded = await loadWorkoutDoc(supabase, id);

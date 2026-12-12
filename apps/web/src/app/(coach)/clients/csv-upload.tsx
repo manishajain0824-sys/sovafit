@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import {
   CLIENT_CSV_MAX_ROWS,
+  SUBSCRIPTION_HREF,
   EMAIL_HEADERS,
   FIRST_NAME_HEADERS,
   LAST_NAME_HEADERS,
@@ -12,7 +13,8 @@ import {
   type ErrorCode,
   type InviteInput,
 } from '@caltracker/shared';
-import { Button, Chip, ErrorText } from '@/components/ui';
+import billingStyles from '@/components/billing/billing.module.css';
+import { Button, ButtonLink, Chip, ErrorText } from '@/components/ui';
 import { sendInvites } from './actions';
 import { statusView, type StatusView } from './status-copy';
 import { StatusChip } from './status-chip';
@@ -37,7 +39,7 @@ function HeaderList({ label, headers }: { label: string; headers: readonly strin
 }
 
 /** The invite window's "Many (CSV)" tab. */
-export function CsvUpload() {
+export function CsvUpload({ seatsLeft = null }: { seatsLeft?: number | null } = {}) {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [statuses, setStatuses] = useState<Map<string, StatusView>>(new Map());
   const [failed, setFailed] = useState<Set<string>>(new Set());
@@ -141,7 +143,20 @@ export function CsvUpload() {
                   </tbody>
                 </table>
               </div>
-              {statuses.size === 0 ? (
+              {statuses.size === 0 && seatsLeft !== null && parsed.rows.length > seatsLeft ? (
+                // Coach billing step 4: the file is checked as a whole first; nobody is invited if it doesn't fit.
+                <div className={billingStyles.notice} role="status" data-csv-over-limit="">
+                  <p>
+                    <strong>{`This file has ${parsed.rows.length} clients; you have ${seatsLeft} ${seatsLeft === 1 ? 'seat' : 'seats'} left.`}</strong>{' '}
+                    {`No one has been invited yet. Upgrade, or upload a file with ${seatsLeft} or fewer clients.`}
+                  </p>
+                  <div className={billingStyles.noticeActions}>
+                    <ButtonLink href={SUBSCRIPTION_HREF} variant="secondary" size="compact" phSafe>
+                      Upgrade
+                    </ButtonLink>
+                  </div>
+                </div>
+              ) : statuses.size === 0 ? (
                 <Button pending={pending} onClick={() => send(parsed.rows)} data-ph-capture-attribute-label="invite_csv_send">
                   {pending ? 'Sending…' : `Send ${parsed.rows.length} invite${parsed.rows.length === 1 ? '' : 's'}`}
                 </Button>

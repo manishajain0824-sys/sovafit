@@ -1,4 +1,5 @@
-import { KG_PER_LB } from '../units/units';
+import { typedNumberText } from '../calculators/input';
+import { KG_PER_LB, groupThousands } from '../units/units';
 import type { Units } from '../units/units';
 import type { ErrorCode } from '../analytics/error-codes';
 
@@ -10,24 +11,54 @@ import type { ErrorCode } from '../analytics/error-codes';
  * Keys, ranges and allowed sources mirror the body_metrics table (migration 20261119000100_body_metrics.sql).
  */
 
-export const METRIC_KEYS = ['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm'] as const;
+export const MANUAL_METRIC_KEYS = ['weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'waist_cm', 'resting_hr_bpm'] as const;
+/**
+ * Readings that only a health app brings (Apple Health or Health Connect; daily values, one row per metric per day): they can't be typed in, scanned or
+ * required by a coach. Lean body mass here is the health app's estimate, NOT InBody skeletal muscle mass.
+ */
+export const APPLE_HEALTH_ONLY_KEYS = ['steps_count', 'sleep_hours', 'resp_rate_bpm', 'lean_mass_kg', 'hrv_ms'] as const;
+export const METRIC_KEYS = [...MANUAL_METRIC_KEYS, ...APPLE_HEALTH_ONLY_KEYS] as const;
 export type MetricKey = (typeof METRIC_KEYS)[number];
+export type AppleHealthOnlyKey = (typeof APPLE_HEALTH_ONLY_KEYS)[number];
 
-/** Where a value came from: typed in by hand, an InBody scan, or the client's Apple Health. */
-export const METRIC_SOURCES = ['manual', 'inbody_scan', 'apple_health'] as const;
+export function isAppleHealthOnlyKey(v: unknown): v is AppleHealthOnlyKey {
+  return typeof v === 'string' && (APPLE_HEALTH_ONLY_KEYS as readonly string[]).includes(v);
+}
+
+/**
+ * Readings that are a day's running total (steps, sleep): today's value is partial until the day is over, so it is
+ * never compared with a full day (owner, 8 Dec: "-6990 steps" at 3 pm).
+ */
+export const DAILY_TOTAL_KEYS = ['steps_count', 'sleep_hours'] as const;
+
+export function isDailyTotalKey(v: unknown): boolean {
+  return typeof v === 'string' && (DAILY_TOTAL_KEYS as readonly string[]).includes(v);
+}
+
+/** Where a value came from: typed in by hand, an InBody scan, or the client's Apple Health (iPhone) or Health Connect (Android). */
+export const METRIC_SOURCES = ['manual', 'inbody_scan', 'apple_health', 'health_connect'] as const;
 export type MetricSource = (typeof METRIC_SOURCES)[number];
 export const METRIC_SOURCE_LABELS: Record<MetricSource, string> = {
   manual: 'Logged',
   inbody_scan: 'InBody scan',
   apple_health: 'Apple Health',
+  health_connect: 'Health Connect',
 };
+
+/** The sources imported from a phone's health app (read only, never typed in). */
+export const DEVICE_METRIC_SOURCES = ['apple_health', 'health_connect'] as const;
+export type DeviceMetricSource = (typeof DEVICE_METRIC_SOURCES)[number];
+
+export function isDeviceMetricSource(v: unknown): v is DeviceMetricSource {
+  return typeof v === 'string' && (DEVICE_METRIC_SOURCES as readonly string[]).includes(v);
+}
 
 /** Who entered a value. */
 export const METRIC_ENTERED_BY = ['coach', 'client'] as const;
 export type MetricEnteredBy = (typeof METRIC_ENTERED_BY)[number];
 
 /** How a metric converts for display. 'plain' (a coach's own metric): shown as stored, in its own unit label. */
-export type MetricKind = 'mass' | 'length' | 'percent' | 'vo2' | 'heart_rate';
+export type MetricKind = 'mass' | 'length' | 'percent' | 'vo2' | 'heart_rate' | 'count' | 'hours' | 'rate' | 'hrv';
 export type AnyMetricKind = MetricKind | 'plain';
 
 export interface MetricDefinition {
@@ -37,7 +68,7 @@ export interface MetricDefinition {
   longLabel: string;
   kind: MetricKind;
   /** The stored unit. */
-  canonicalUnit: 'kg' | '%' | 'mL/kg/min' | 'cm' | 'bpm';
+  canonicalUnit: 'kg' | '%' | 'mL/kg/min' | 'cm' | 'bpm' | 'steps' | 'h' | 'br/min' | 'ms';
   /** Decimals shown (in the viewer's unit). */
   decimals: number;
   /** Inclusive stored range. */
@@ -50,11 +81,11 @@ export interface MetricDefinition {
 export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   weight_kg: {
     key: 'weight_kg', label: 'Weight', longLabel: 'Weight', kind: 'mass', canonicalUnit: 'kg', decimals: 1,
-    min: 20, max: 400, sources: ['manual', 'inbody_scan', 'apple_health'],
+    min: 20, max: 400, sources: ['manual', 'inbody_scan', 'apple_health', 'health_connect'],
   },
   body_fat_pct: {
     key: 'body_fat_pct', label: 'Body fat', longLabel: 'Body fat', kind: 'percent', canonicalUnit: '%', decimals: 1,
-    min: 2, max: 75, sources: ['manual', 'inbody_scan', 'apple_health'],
+    min: 2, max: 75, sources: ['manual', 'inbody_scan', 'apple_health', 'health_connect'],
   },
   smm_kg: {
     key: 'smm_kg', label: 'Muscle mass', longLabel: 'Skeletal muscle mass', kind: 'mass', canonicalUnit: 'kg',
@@ -62,7 +93,7 @@ export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   },
   vo2_max: {
     key: 'vo2_max', label: 'VO2 max', longLabel: 'VO2 max', kind: 'vo2', canonicalUnit: 'mL/kg/min', decimals: 1,
-    min: 10, max: 100, sources: ['manual', 'apple_health'],
+    min: 10, max: 100, sources: ['manual', 'apple_health', 'health_connect'],
   },
   waist_cm: {
     key: 'waist_cm', label: 'Waist', longLabel: 'Waist', kind: 'length', canonicalUnit: 'cm', decimals: 1,
@@ -70,7 +101,27 @@ export const METRIC_CATALOGUE: Record<MetricKey, MetricDefinition> = {
   },
   resting_hr_bpm: {
     key: 'resting_hr_bpm', label: 'Resting heart rate', longLabel: 'Resting heart rate', kind: 'heart_rate',
-    canonicalUnit: 'bpm', decimals: 0, min: 25, max: 220, sources: ['manual', 'apple_health'],
+    canonicalUnit: 'bpm', decimals: 0, min: 25, max: 220, sources: ['manual', 'apple_health', 'health_connect'],
+  },
+  steps_count: {
+    key: 'steps_count', label: 'Steps', longLabel: 'Steps (daily total)', kind: 'count', canonicalUnit: 'steps',
+    decimals: 0, min: 0, max: 200000, sources: ['apple_health', 'health_connect'],
+  },
+  sleep_hours: {
+    key: 'sleep_hours', label: 'Sleep', longLabel: 'Sleep (hours per night)', kind: 'hours', canonicalUnit: 'h',
+    decimals: 1, min: 0, max: 24, sources: ['apple_health', 'health_connect'],
+  },
+  resp_rate_bpm: {
+    key: 'resp_rate_bpm', label: 'Respiratory rate', longLabel: 'Respiratory rate (daily average)', kind: 'rate',
+    canonicalUnit: 'br/min', decimals: 1, min: 4, max: 60, sources: ['apple_health', 'health_connect'],
+  },
+  lean_mass_kg: {
+    key: 'lean_mass_kg', label: 'Lean body mass', longLabel: 'Lean body mass (health app estimate, not InBody muscle mass)',
+    kind: 'mass', canonicalUnit: 'kg', decimals: 1, min: 10, max: 250, sources: ['apple_health', 'health_connect'],
+  },
+  hrv_ms: {
+    key: 'hrv_ms', label: 'HRV', longLabel: 'Heart rate variability (daily average, Apple Watch)', kind: 'hrv',
+    canonicalUnit: 'ms', decimals: 0, min: 1, max: 500, sources: ['apple_health', 'health_connect'],
   },
 };
 
@@ -96,6 +147,10 @@ export interface AnyMetricDefinition {
   sources: readonly MetricSource[];
   /** True for a coach's own metric. */
   custom?: boolean;
+  /** A custom metric's client when it is on one client's Metrics only; null for every client. */
+  clientId?: string | null;
+  /** Who made a custom metric: the coach, or the client in the app. */
+  createdBy?: MetricEnteredBy;
 }
 
 /** A metric given by its built-in key or by its definition. */
@@ -129,6 +184,10 @@ export interface CustomMetricRecord {
   max: number;
   decimals: number;
   archived_at: string | null;
+  /** Only this client's Metrics; null (or not read) for every client of the workspace. */
+  client_id?: string | null;
+  /** Who made it ('coach' when not read: before client metrics only coaches made them). */
+  created_by_role?: MetricEnteredBy;
 }
 
 const CUSTOM_KEY = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -164,6 +223,8 @@ export function customMetricDefinition(c: CustomMetricRecord): AnyMetricDefiniti
     max: c.max,
     sources: ['manual', 'inbody_scan'],
     custom: true,
+    clientId: c.client_id ?? null,
+    createdBy: c.created_by_role ?? 'coach',
   };
 }
 
@@ -300,10 +361,22 @@ function text(def: AnyMetricDefinition, n: number): string {
   return n.toFixed(def.decimals);
 }
 
-/** Read-only text for a stored value: "72.3 kg", "159.4 lb", "18.2%", "42.5 mL/kg/min", "32.3 in", "58 bpm". */
+/**
+ * A short axis label: "12.6k steps", "8k steps", "72.3 kg". Values of 1,000 or more in the viewer's unit drop to
+ * thousands with at most one decimal; smaller ones read as formatMetricValue.
+ */
+export function formatMetricCompact(metric: MetricRef, stored: number, units: Units): string {
+  const def = defOf(metric);
+  const shown = metricToDisplay(def, stored, units);
+  if (Math.abs(shown) < 1000) return formatMetricValue(def, stored, units);
+  const k = round(shown / 1000, 1);
+  return `${groupThousands(String(k))}k${unitSuffix(def, units)}`;
+}
+
+/** Read-only text for a stored value (thousands grouped: "12,597 steps"): "72.3 kg", "159.4 lb", "18.2%", "42.5 mL/kg/min", "32.3 in", "58 bpm". */
 export function formatMetricValue(metric: MetricRef, stored: number, units: Units): string {
   const def = defOf(metric);
-  return `${text(def, metricToDisplay(def, stored, units))}${unitSuffix(def, units)}`;
+  return `${groupThousands(text(def, metricToDisplay(def, stored, units)))}${unitSuffix(def, units)}`;
 }
 
 /**
@@ -314,7 +387,7 @@ export function formatMetricDelta(metric: MetricRef, storedDelta: number, units:
   const def = defOf(metric);
   const shown = metricToDisplay(def, storedDelta, units);
   if (shown === 0) return 'No change';
-  return `${shown < 0 ? '−' : '+'}${text(def, Math.abs(shown))}${unitSuffix(def, units)}`;
+  return `${shown < 0 ? '−' : '+'}${groupThousands(text(def, Math.abs(shown)))}${unitSuffix(def, units)}`;
 }
 
 /** The number an edit box shows for a stored value (same as the read-only number, without the unit). */
@@ -331,7 +404,7 @@ export function metricWordFor(metric: MetricRef): string {
 /** What a person typed ("80,5", " 176.4 ") in their units, as the stored value; or the plain message to show. */
 export function parseMetricInput(metric: MetricRef, input: string, units: Units): ParsedMetricInput {
   const def = defOf(metric);
-  const t = input.trim().replace(',', '.');
+  const t = typedNumberText(input);
   const name = metricWordFor(def);
   if (t === '') return { ok: false, error: `Enter the ${name}.` };
   const number = def.min < 0 ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;

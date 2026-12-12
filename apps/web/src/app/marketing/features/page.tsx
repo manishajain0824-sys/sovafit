@@ -27,8 +27,8 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={cx('wrap in')}>
           <h1 className={cx('h1')}>What you and your clients get</h1>
           <p className={cx('lede')}>
-            A website for you and a free iPhone app for your clients. Plans
-            differ only by how many active clients you coach.
+            A website for you and a free iPhone app for your clients. Coach
+            plans differ only by how many active clients you coach.
           </p>
           <div className={cx('cta')}>
             <a className={cx('btn')} href={href('/signup')}>
@@ -301,7 +301,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                     'A reminder at the top of their workout in the builder',
                     'Shown while you log a session with them',
                     'What clients add appears on your Home',
-                    'Clients see their flags, never your notes',
+                    'Clients see their flags in the app, not your private notes',
                     'Resolve a flag once it heals',
                   ].map((tick) => (
                     <li key={tick}>
@@ -320,6 +320,10 @@ export default async function Page({ searchParams }: SitePageProps) {
                     </li>
                   ))}
                 </ul>
+                <p className={cx('disc')}>
+                  Sovafit helps you keep track. It doesn’t diagnose or replace
+                  medical advice.
+                </p>
               </div>
               <div className={cx('vis')}>
                 <ScreenFeatures5 />
@@ -522,7 +526,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <h3 className={cx('h3')}>Log a workout</h3>
               <p>
                 Every set has its weight and reps, with last time’s numbers as a
-                guide. Rest timers run between sets.
+                guide.
               </p>
               <ul className={cx('ticks')}>
                 <li>
@@ -565,7 +569,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   >
                     <path d="M5 12.5l4.5 4.5L19 7.5" />
                   </svg>
-                  Rest timer between sets
+                  Note, Swap, + Exercise and Last time in one row
                 </li>
               </ul>
             </article>

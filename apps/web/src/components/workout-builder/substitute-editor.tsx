@@ -1,8 +1,8 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest } from '@caltracker/shared';
-import type { Units, WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
+import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest, type UnitsLike } from '@caltracker/shared';
+import type { WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { AddSetButton, rowNames } from './block-editor';
 import { type SetPatch } from './set-row';
@@ -15,13 +15,14 @@ export type SubstituteActions = {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onUpdateSet: (setId: string, patch: SetPatch) => void;
+  onAddDrop: (setId: string) => void;
 };
 
 type Props = {
   block: WorkoutBlockDoc;
   exerciseIndex: number;
   substitute: WorkoutSubstituteDoc;
-  units: Units;
+  units: UnitsLike;
   errors: ReadonlyMap<string, string[]>;
   actions: SubstituteActions;
   /** The exercise's Rest checkbox is off: no rest boxes. */
@@ -87,10 +88,11 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           errors={errors}
           onUpdate={actions.onUpdateSet}
           onRemove={actions.onRemoveSet}
+          onAddDrop={actions.onAddDrop}
           compact={stacked}
         />
         <div className={styles.exerciseFooter}>
-          <AddSetButton label={`Add a set to substitute ${sub.exerciseName}`} onClick={actions.onAddSet} />
+          <AddSetButton label={`Add a set to substitute ${sub.exerciseName}`} trackingType={sub.trackingType} onClick={actions.onAddSet} />
           <label className={styles.exerciseNote}>
             <span className={styles.visuallyHidden}>Note for substitute {sub.exerciseName}</span>
             <input

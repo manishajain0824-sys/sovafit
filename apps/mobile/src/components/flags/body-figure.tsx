@@ -7,7 +7,7 @@ import {
   FIGURE_MUSCLES,
   FIGURE_SILHOUETTE,
   FIGURE_WIDTH,
-  hitTarget,
+  pinOrRegionAt,
   viewerLeftSide,
   type BodyView,
   type MapPin,
@@ -37,7 +37,8 @@ function useScreenReader(): boolean {
  * The body figure from the coach website (packages/shared/src/anatomy/figure.ts), drawn with react-native-svg in the
  * app's map colours, with flag pins as on the coach site: an ink dot (numbered on the big figure) in an amber dashed
  * ring. With `onTap` the whole figure is one button: a tap reports the body part under the finger (shared
- * hitTarget, snapping within 22 pt so every part is a 44 pt target); with VoiceOver on it reports null.
+ * hitTarget, snapping within 22 pt so every part is a 44 pt target); a tap on a pin's ring reports that pin's body part
+ * and side (pinOrRegionAt), so it opens its own flag. With VoiceOver on it reports null.
  */
 export function BodyFigure({
   view,
@@ -130,7 +131,9 @@ export function BodyFigure({
   const press = (e: GestureResponderEvent) => {
     if (screenReader) return onTap(null);
     const { locationX, locationY } = e.nativeEvent;
-    onTap(hitTarget(view, { x: locationX / scale, y: locationY / scale }, { areas: true, tolerance: tapTarget.min / 2 / scale }));
+    // A tap on a pin's ring is that pin's flag (an anchored pin can sit over another part's shape).
+    const point = { x: locationX / scale, y: locationY / scale };
+    onTap(pinOrRegionAt(view, point, pins, (numbered ? 15 : 9) * k, { areas: true, tolerance: tapTarget.min / 2 / scale }));
   };
   return (
     <Pressable

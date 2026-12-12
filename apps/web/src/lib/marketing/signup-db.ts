@@ -1,5 +1,6 @@
 import 'server-only';
 import { siteServiceClient } from './service';
+import { errorSummary } from '@caltracker/shared';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
@@ -7,11 +8,8 @@ import { siteServiceClient } from './service';
 
 export type StartStatus = 'code' | 'exists' | 'trial_used' | 'closed' | 'limited' | 'busy' | 'unavailable';
 
-type DbError = { code?: string; message?: string } | null;
-
 function logFailure(step: string, error: unknown) {
-  const e = error as DbError;
-  console.error(`[sign-up] ${step} failed: ${e?.code ?? ''} ${e?.message ?? String(error)}`.trim());
+  console.error(`[sign-up] ${step} failed: ${errorSummary(error)}`);
 }
 
 /** app_config.billing_enabled; false when it can't be read (fail closed). */
@@ -95,10 +93,20 @@ export async function checkSignupCode(id: string, codeHash: string): Promise<Che
   }
 }
 
-export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'unavailable' };
+export type CreateAccountResult = { ok: true; userId: string } | { ok: false; reason: 'exists' | 'weak_password' | 'under_18' | 'unavailable' };
 
-/** The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. */
-export async function createCoachAccount(a: { email: string; password: string; firstName: string; lastName: string }): Promise<CreateAccountResult> {
+/**
+ * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
+ * optional date of birth goes on the profile (never in user_metadata, which every session token carries); the database
+ * refuses under 18, and then the account is removed again.
+ */
+export async function createCoachAccount(a: {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string | null;
+}): Promise<CreateAccountResult> {
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
   try {
@@ -113,6 +121,14 @@ export async function createCoachAccount(a: { email: string; password: string; f
       if (error?.code === 'weak_password') return { ok: false, reason: 'weak_password' };
       logFailure('create account', error);
       return { ok: false, reason: 'unavailable' };
+    }
+    if (a.dateOfBirth) {
+      const { error: dobError } = await db.from('profiles').update({ date_of_birth: a.dateOfBirth }).eq('id', data.user.id);
+      if (dobError) {
+        logFailure('date of birth', dobError);
+        await deleteAccount(data.user.id);
+        return { ok: false, reason: dobError.hint === 'under_18' ? 'under_18' : 'unavailable' };
+      }
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {

@@ -28,10 +28,15 @@ describe('welcome', () => {
 
 describe('workout card', () => {
   it('words the rest day and done row', () => {
-    expect(restNextText('Upper Body', '2026-11-25', '2026-11-23')).toBe('Upper Body · Wednesday');
-    expect(restNextText('Lower', '2026-12-08', '2026-11-23')).toBe('Lower · Tue 8 Dec');
+    // A no-break space after the dot: a wrapped line breaks before the dot, never after it.
+    expect(restNextText('Upper Body', '2026-11-25', '2026-11-23')).toBe('Upper Body ·\u00A0Wednesday');
+    expect(restNextText('Lower', '2026-12-08', '2026-11-23')).toBe('Lower ·\u00A0Tue 8 Dec');
     expect(doneLine('17 of 19 sets', 2, '46 min')).toBe('17 of 19 sets · 2 new bests');
     expect(doneLine(null, 0, '46 min')).toBe('46 min');
+    // An extra workout keeps its time beside the sets, as on the Workouts card.
+    expect(doneLine('3 of 3 sets', null, '40 min', true)).toBe('3 of 3 sets · 40 min');
+    expect(doneLine('3 of 3 sets', 1, '40 min', true)).toBe('3 of 3 sets · 40 min · 1 new best');
+    expect(doneLine(null, null, '40 min', true)).toBe('40 min');
   });
 
   it('food line: what is left against targets, plain numbers without them', () => {

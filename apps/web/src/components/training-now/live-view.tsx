@@ -2,10 +2,10 @@
 
 import type { ErrorCode } from '@caltracker/shared';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import {
   addedLabel,
+  blockHeading,
   chosenSubstituteNote,
   elapsedClock,
   exerciseProgressLabel,
@@ -21,11 +21,10 @@ import {
   tickNote,
   upNext,
   whereTheyAre,
-  type LogBlockDoc,
   type LogExerciseDoc,
   type UpNextItem,
-  type Units,
   type WorkoutLogDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { takeOverSession } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/actions';
@@ -33,6 +32,7 @@ import { Photo } from '@/components/exercise-search/photo';
 import { Chip, ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
+import { useAfterAction } from '@/lib/page-refresh';
 import type { WatchPane } from '@/lib/training-now';
 import styles from './live.module.css';
 
@@ -137,7 +137,7 @@ function ExerciseRow({
   added: string | null;
   exercise: LogExerciseDoc;
   photo: string | null;
-  units: Units;
+  units: UnitsLike;
   here: boolean;
   hereName: string;
   note: string | null;
@@ -194,19 +194,13 @@ function ExerciseRow({
   );
 }
 
-function blockLabel(block: LogBlockDoc, round: { round: number | null; rounds: number | null } | null): string | null {
-  if (block.kind === 'superset') return round?.round ? `SUPERSET · ROUND ${round.round} OF ${round.rounds}` : 'SUPERSET';
-  if (block.kind === 'choice') return 'PICK ONE';
-  return null;
-}
-
 /**
  * Watching a client (or another coach) log a workout, live: a dark header with the elapsed time, sets, volume and
  * PRs, then the whole workout the way the client's overview shows it, with where they are now. The page's
  * LiveRefresh brings each save in as a new `pane.log`; sets ticked since the last copy flash copper.
  */
-export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Units; /** Sits under the Training now tabs. */ joined: boolean }) {
-  const router = useRouter();
+export function LiveView({ pane, units, joined }: { pane: WatchPane; units: UnitsLike; /** Sits under the Training now tabs. */ joined: boolean }) {
+  const afterAction = useAfterAction();
   const { log } = pane;
   const now = useNowSecond();
   const flash = useJustTicked(log);
@@ -220,7 +214,6 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
 
   function takeOver() {
     if (!log.workoutId) return;
-    const workoutId = log.workoutId;
     setError(null);
     startTransition(async () => {
       try {
@@ -229,7 +222,9 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
           setError(outcome.code);
           return;
         }
-        router.push(`/clients/${pane.clientId}/log/${workoutId}`);
+        // Stay on this address: the page reads Training now again and this tab turns into the coach's logger in place.
+        // (Moving to the workout's /log/ page mounted a second logger, which reset the exercise on screen.)
+        await afterAction();
       } catch (e) {
         setError(failureCode(e, 'session_takeover_failed'));
       }
@@ -322,11 +317,11 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
                   ) : null}
                   {blocks.map(({ block, index }) => {
                     const hereBlock = position?.blockIndex === index;
-                    const label = blockLabel(block, hereBlock ? position : null);
+                    const label = blockHeading(block);
                     // A pick-one group not picked yet shows every option; otherwise only what is being done.
                     const shown = needsPick(block) ? block.exercises : liveExercises(block).map((e) => e.exercise);
                     return (
-                      <div key={block.id} className={styles.sectionBody}>
+                      <div key={block.id} className={cx(styles.sectionBody, block.kind === 'superset' && styles.superset)} data-superset={block.kind === 'superset' || undefined}>
                         {label ? (
                           <p className={styles.blockLabel}>
                             {label}

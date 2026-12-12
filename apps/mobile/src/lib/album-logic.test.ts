@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANDMARK_JOURNEY, STICKERS } from '@caltracker/shared';
-import { albumCacheKey, albumCachePrefix, albumModel, parseAlbumCache, stickerSentence, workoutShareLine, type AlbumAward, type AlbumStats } from './album-logic';
+import { albumCacheKey, albumCachePrefix, albumModel, formatEarned, parseAlbumCache, type AlbumAward, type AlbumStats } from './album-logic';
 
 const stats = (over: Partial<AlbumStats> = {}): AlbumStats => ({
   workouts: 0,
@@ -187,15 +187,10 @@ describe('parseAlbumCache', () => {
   });
 });
 
-describe('stickerSentence', () => {
-  it('says the weight and about how many animals', () => {
-    expect(stickerSentence(1440, 'lb', 1.2, 'Giraffe')).toBe('3,175 lb is about 1.2 giraffes.');
-  });
-});
 
-describe('workoutShareLine', () => {
-  it('joins the volume and the multiple', () => {
-    expect(workoutShareLine(1440, 'lb', 1.2, 'Giraffe')).toBe('3,175 lb ≈ 1.2 Giraffes');
-    expect(workoutShareLine(1500, 'kg', 1, 'Hippo')).toBe('1,500 kg ≈ 1 Hippo');
+describe('formatEarned', () => {
+  it('reads like every other date in the app ("12 Nov 2026"), and empty for a bad date', () => {
+    expect(formatEarned('2026-11-12T12:00:00Z')).toBe('12 Nov 2026');
+    expect(formatEarned('nope')).toBe('');
   });
 });

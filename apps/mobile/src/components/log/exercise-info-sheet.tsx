@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Image, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { exerciseDemoUrl } from '@/lib/demo-link';
@@ -7,7 +8,7 @@ import { exerciseImageUrl } from '@/lib/exercise-detail-api';
 import { openDemo } from '@/lib/open-demo';
 import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { contentMaxWidth, palette } from '@/theme/theme';
+import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** "quadriceps" -> "Quadriceps" (the data stores muscles in lower case). */
@@ -22,13 +23,16 @@ export function ExerciseInfoSheet({
   name,
   detail,
   onClose,
+  sans = false,
 }: {
   /** Null hides the sheet. */
   name: string | null;
   detail: ExerciseDetail | undefined;
   onClose: () => void;
+  /** Logger v2: the title in the sans heading style of its other sheets (History), not the serif screen title. */
+  sans?: boolean;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, logText, space, radius, sheetTitle } = useTheme();
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
@@ -42,7 +46,7 @@ export function ExerciseInfoSheet({
         >
           {/* Close sits at the top so it is always on screen, however long the instructions are. */}
           <View style={[styles.titleRow, { gap: space[2] }]}>
-            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID="exercise-sheet-name">
+            <Text style={[sans ? logText('sectionHeading') : text('screenTitle'), !sans && sheetTitle(), styles.flex]} accessibilityRole="header" testID="exercise-sheet-name">
               {name ?? ''}
             </Text>
             <CloseButton testID="exercise-sheet-close" onPress={onClose} />
@@ -141,7 +145,7 @@ function SheetPhoto({ uri, label, borderRadius }: { uri: string; label: string; 
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: palette.bg },
+  fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   photo: {

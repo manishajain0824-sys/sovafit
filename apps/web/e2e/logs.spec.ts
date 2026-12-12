@@ -215,25 +215,28 @@ test('the client filter narrows the feed', async ({ page }) => {
 });
 
 test('the calendar marks a finished workout done and links to its log, and a skipped past one missed', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const doneDay = addDays(today, -2);
   const missedDay = addDays(today, -1);
   const doneName = `Done ${unique()}`;
   const missedName = `Skipped ${unique()}`;
-  const planned = await plan(doneName, doneDay);
-  await plan(missedName, missedDay);
+  const planned = await plan(doneName, doneDay, mine);
+  await plan(missedName, missedDay, mine);
   const logId = await log({
-    workspaceId, clientId, name: doneName, plannedWorkoutId: planned,
+    workspaceId, clientId: mine, name: doneName, plannedWorkoutId: planned,
     startedAt: `${doneDay}T12:00:00Z`, finishedAt: `${doneDay}T12:45:00Z`,
   });
 
-  await page.goto(calendarUrl(clientId, doneDay));
+  await page.goto(calendarUrl(mine, doneDay));
   const doneItem = day(page, doneDay).getByRole('listitem').filter({ hasText: doneName });
-  await expect(doneItem.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${clientId}/logs/${logId}`);
+  await expect(doneItem.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
   await expect(doneItem.getByText('Missed')).toHaveCount(0);
 
-  await page.goto(calendarUrl(clientId, missedDay));
+  await page.goto(calendarUrl(mine, missedDay));
   const missedItem = day(page, missedDay).getByRole('listitem').filter({ hasText: missedName });
   await expect(missedItem.getByText('Missed')).toBeVisible();
   await expect(missedItem.getByRole('link', { name: /Done/ })).toHaveCount(0);
@@ -241,19 +244,22 @@ test('the calendar marks a finished workout done and links to its log, and a ski
 });
 
 test('a planned workout with only a discarded or in-progress log is not done; a past one is missed', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const d1 = addDays(today, -4);
   const d2 = addDays(today, -3);
   const dropped = `Discarded ${unique()}`;
   const open = `Open ${unique()}`;
-  const p1 = await plan(dropped, d1);
-  const p2 = await plan(open, d2);
-  await log({ workspaceId, clientId, name: dropped, plannedWorkoutId: p1, status: 'discarded', sets: 0, startedAt: `${d1}T10:00:00Z` });
-  await log({ workspaceId, clientId, name: open, plannedWorkoutId: p2, status: 'in_progress', sets: 1, startedAt: `${d2}T10:00:00Z` });
+  const p1 = await plan(dropped, d1, mine);
+  const p2 = await plan(open, d2, mine);
+  await log({ workspaceId, clientId: mine, name: dropped, plannedWorkoutId: p1, status: 'discarded', sets: 0, startedAt: `${d1}T10:00:00Z` });
+  await log({ workspaceId, clientId: mine, name: open, plannedWorkoutId: p2, status: 'in_progress', sets: 1, startedAt: `${d2}T10:00:00Z` });
 
   for (const [date, name] of [[d1, dropped], [d2, open]] as const) {
-    await page.goto(calendarUrl(clientId, date));
+    await page.goto(calendarUrl(mine, date));
     const item = day(page, date).getByRole('listitem').filter({ hasText: name });
     await expect(item.getByRole('link', { name: /Done/ })).toHaveCount(0);
     await expect(item.getByText('Missed')).toBeVisible();
@@ -261,18 +267,21 @@ test('a planned workout with only a discarded or in-progress log is not done; a 
 });
 
 test('a planned workout with a discarded log and then a completed one links to the completed log', async ({ page }) => {
+  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
+  // "+N more".
+  const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
   const d = addDays(today, -2);
   const name = `Retry ${unique()}`;
-  const planned = await plan(name, d);
+  const planned = await plan(name, d, mine);
   // The discarded attempt is the newer one by start time, so it must not win just by being the latest log.
-  const finished = await log({ workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
-  await log({ workspaceId, clientId, name, plannedWorkoutId: planned, status: 'discarded', sets: 0, startedAt: `${d}T18:00:00Z` });
+  const finished = await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
+  await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, status: 'discarded', sets: 0, startedAt: `${d}T18:00:00Z` });
 
-  await page.goto(calendarUrl(clientId, d));
+  await page.goto(calendarUrl(mine, d));
   const item = day(page, d).getByRole('listitem').filter({ hasText: name });
-  await expect(item.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${clientId}/logs/${finished}`);
+  await expect(item.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${finished}`);
   await expect(item.getByText('Missed')).toHaveCount(0);
 });
 
@@ -281,9 +290,11 @@ test('a long workout name stays readable next to its done mark', async ({ page }
   const today = await browserToday(page);
   const d = addDays(today, -1);
   const name = `Upper Body A — Push ${unique()}`;
-  const planned = await plan(name, d);
-  await log({ workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
-  await page.goto(calendarUrl(clientId, d));
+  // Its own client: on the shared one, other specs' workouts on the same day would fold this card behind "+N more".
+  const mine = await newClient('Uma', `Long${unique()}`);
+  const planned = await plan(name, d, mine);
+  await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
+  await page.goto(calendarUrl(mine, d));
   await expect(day(page, d).getByRole('listitem').filter({ hasText: name }).getByRole('link', { name: /Done/ })).toBeVisible();
   await page.screenshot({ path: process.env.SHOT_CALENDAR_FIX ?? 'test-results/calendar-fix1.png', fullPage: true });
 });
@@ -367,13 +378,15 @@ const logUrl = (client: string, id: string) => `/clients/${client}/logs/${id}`;
 test.describe('logged workout page', () => {
   test('shows planned against actual, with Not done, Swapped from and Added labels', async ({ page }) => {
     const name = `Planned ${unique()}`;
-    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1));
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const planned = await plan(name, addDays(new Date().toISOString().slice(0, 10), -1), own);
     const id = await log({
-      workspaceId, clientId, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
+      workspaceId, clientId: own, name, plannedWorkoutId: planned, startedAt: ago(100), finishedAt: ago(50),
       notDone: 1, swappedFrom: 'Barbell Deadlift', addedExercise: 'Cable Crossover',
     });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     const squat = page.getByRole('table', { name: 'Barbell Squat' });
     await expect(squat.getByRole('columnheader', { name: 'Planned' })).toBeVisible();
@@ -396,7 +409,8 @@ test.describe('logged workout page', () => {
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
     await page.getByRole('button', { name: 'Post comment' }).click();
-    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today');
+    // Posting is a plain insert, but the page refresh queues behind the shared client's parallel award recompute, so it needs the long timeout too.
+    await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem')).toContainText('Great depth today', { timeout: 30_000 });
     await page.screenshot({ path: process.env.SHOT_LOG ?? 'test-results/log-page.png', fullPage: true });
   });
 
@@ -485,9 +499,11 @@ test.describe('logged workout page', () => {
   });
 
   test('comments can be posted, survive a reload and be deleted', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Talk ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await page.getByRole('button', { name: 'Post comment' }).click();
     await expect(page.getByText('Write a comment first.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Comment' }).fill('Great depth today');
@@ -503,9 +519,11 @@ test.describe('logged workout page', () => {
   });
 
   test('a correction changes the actual reps and marks the log edited', async ({ page }) => {
-    const id = await log({ workspaceId, clientId, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
+    // Its own client, so the award recompute a save queues is not shared with the other workers' tests on the demo client.
+    const own = await newClient('Solo', `Log${unique()}`);
+    const id = await log({ workspaceId, clientId: own, name: `Fix ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
     await signInAsCoach(page);
-    await page.goto(logUrl(clientId, id));
+    await page.goto(logUrl(own, id));
     await expect(page.getByText('Edited by coach')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Correct' }).click();
@@ -519,7 +537,7 @@ test.describe('logged workout page', () => {
     await page.getByRole('button', { name: 'Save corrections' }).click();
     // Saving waits for the award-workout recompute (see the planned-against-actual test).
     await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('table', { name: 'Barbell Squat' }).getByRole('row').nth(1)).toContainText('60 kg × 6');
     const rows = await admin.from('log_sets').select('actual_reps, position').eq('log_id', id).order('position');
     expect(rows.data?.map((r) => r.actual_reps)).toEqual([6, 8, 8]);
@@ -535,29 +553,34 @@ test.describe('logged workout page', () => {
     await expect(page.getByRole('button', { name: 'Correct' })).toHaveCount(0);
   });
 
-  test('404s for a missing log, another client\'s log, another workspace\'s log; a removed client stays readable', async ({ page }) => {
+  test('not found for a missing log, another client\'s log, another workspace\'s log; a removed client stays readable', async ({ page }) => {
+    // The log page is a shell (built once, read in the browser), so the answer is always 200: "not found" is what the
+    // page shows once it has read the log under the coach's session.
+    const notFound = async (url: string) => {
+      await page.goto(url);
+      await expect(page.getByText('This page could not be found')).toBeVisible();
+    };
     await signInAsCoach(page);
     const other = await newClient('Olive', `Other${unique()}`);
     const otherLog = await log({ workspaceId, clientId: other, name: `Other ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
-    const res = await page.goto(logUrl(clientId, otherLog));
-    expect(res?.status()).toBe(404);
-    expect((await page.goto(logUrl(clientId, '00000000-0000-4000-8000-000000000000')))?.status()).toBe(404);
+    await notFound(logUrl(clientId, otherLog));
+    await notFound(logUrl(clientId, '00000000-0000-4000-8000-000000000000'));
 
     const ws = await admin.from('workspaces').insert({ name: `Elsewhere ${unique()}` }).select('id').single();
     if (ws.error) throw ws.error;
     created.workspaces.push(ws.data.id);
     const stranger = await newClient('Sam', `Away${unique()}`, ws.data.id);
     const foreign = await log({ workspaceId: ws.data.id, clientId: stranger, name: `Foreign ${unique()}`, startedAt: ago(100), finishedAt: ago(60) });
-    expect((await page.goto(logUrl(stranger, foreign)))?.status()).toBe(404);
+    await notFound(logUrl(stranger, foreign));
 
     // Removed client: still readable.
-    expect((await page.goto(logUrl(other, otherLog)))?.status()).toBe(200);
+    await page.goto(logUrl(other, otherLog));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const gone = await admin.from('workspace_members').delete().eq('workspace_id', workspaceId).eq('user_id', other);
     if (gone.error) throw gone.error;
     const past = await admin.from('past_clients').insert({ workspace_id: workspaceId, user_id: other, email: `past-${unique()}@example.com`, first_name: 'Olive', last_name: 'Gone' });
     if (past.error) throw past.error;
-    const res2 = await page.goto(logUrl(other, otherLog));
-    expect(res2?.status()).toBe(200);
+    await page.goto(logUrl(other, otherLog));
     await expect(page.getByText('Olive Gone (past client)')).toBeVisible();
   });
 });

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
-  const { region, href } = site;
+  const { region, href, claims } = site;
   return (
     <SiteShell site={site} current="home">
       <section className={cx('hero')}>
@@ -170,8 +170,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </svg>
               </span>
               <p>
-                <b>In your client’s app</b>Weight and reps for every set, the
-                previous session as a guide, and a rest timer between sets.
+                <b>In your client’s app</b>Weight and reps for every set, with
+                the previous session as a guide.
               </p>
             </div>
           </div>
@@ -236,8 +236,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                 </li>
                 <li>
                   <span>
-                    <b>Log every set.</b> Weight, reps and rest, with the
-                    previous session alongside.
+                    <b>Log every set.</b> Weight and reps, with the previous
+                    session alongside.
                   </span>
                 </li>
                 <li>
@@ -255,10 +255,10 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={cx('wrap')}>
           <div className={cx('head split')}>
             <div>
-              <h2 className={cx('h2')}>Everything is in every plan</h2>
+              <h2 className={cx('h2')}>All coaching features on every plan</h2>
               <p className={cx('sub')}>
-                No add-ons and no locked features. Plans differ only by how many
-                clients you coach.
+                No add-ons. Coach plans differ only by how many active clients
+                you coach.
               </p>
             </div>
             <a className={cx('tlink')} href={href('/features')}>
@@ -507,7 +507,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                   </span>
                   <p>
                     <b>Workout logging</b>
-                    <span>Every set, with rest timers</span>
+                    <span>Every set, with last time as a guide</span>
                   </p>
                 </li>
                 <li>
@@ -654,8 +654,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                     </svg>
                   </span>
                   <p>
-                    <b>Works offline</b>
-                    <span>Sets save and sync once back online</span>
+                    <b>Log without signal</b>
+                    <span>Workouts sync when you’re back online</span>
                   </p>
                 </li>
               </ul>
@@ -697,7 +697,6 @@ export default async function Page({ searchParams }: SitePageProps) {
               <span className={cx('go')}>See plan</span>
             </a>{' '}
             <a className={cx('plan pop')} href={href('/pricing')}>
-              <span className={cx('tag')}>Most coaches</span>
               <h3>Pro</h3>
               <p className={cx('n')}>Up to 30 clients</p>
               <p className={cx('p')}>
@@ -811,7 +810,8 @@ export default async function Page({ searchParams }: SitePageProps) {
                   </svg>
                 </summary>
                 <p>
-                  No. Plans differ only by how many active clients you coach.
+                  No. Coach plans differ only by how many active clients you
+                  coach.
                 </p>
               </details>
               <details>
@@ -829,10 +829,17 @@ export default async function Page({ searchParams }: SitePageProps) {
                     <path d="M12 5v14M5 12h14" />
                   </svg>
                 </summary>
-                <p>
-                  Yes. Upgrades start right away. Downgrades and cancellations
-                  take effect at the end of the period you’ve paid for.
-                </p>
+                {claims.checkoutLive ? (
+                  <p>
+                    Yes. Upgrades start right away. Downgrades and cancellations
+                    take effect at the end of the period you’ve paid for.
+                  </p>
+                ) : (
+                  <p>
+                    Yes. Paid plans aren’t open yet, so there is nothing to
+                    cancel: the trial and the Free plan need no card.
+                  </p>
+                )}
               </details>
             </div>
           </div>

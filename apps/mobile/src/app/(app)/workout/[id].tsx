@@ -9,12 +9,13 @@ import {
   showsWeightPerSide,
   sectionRuns,
   setLabels,
+  unitPrefs,
   workoutEquipment,
   type IsoDate,
-  type Units,
   type WorkoutBlockDoc,
   type WorkoutDoc,
   type WorkoutExerciseDoc,
+  type UnitsLike,
 } from '@caltracker/shared';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +28,8 @@ import { openableDemoUrl } from '@/lib/demo-link';
 import { openDemo } from '@/lib/open-demo';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { blockRounds, formatDayLabel, orList, supersetLetters } from '@/lib/workouts';
-import { fetchMyUnits, fetchWorkoutDetail } from '@/lib/workouts-api';
+import { deviceRegion } from '@/lib/device-region';
+import { fetchMyDistanceUnit, fetchMyUnits, fetchWorkoutDetail } from '@/lib/workouts-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -37,7 +39,7 @@ type Detail = {
   doc: WorkoutDoc;
   scheduledOn: IsoDate;
   videoUrls: Record<string, string>;
-  units: Units;
+  units: UnitsLike;
   /** Rounds per block, worked out while loading: a malformed workout then shows the error, not a crash. */
   rounds: number[];
 };
@@ -57,7 +59,13 @@ export default function WorkoutDetail() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [found, units] = await Promise.all([fetchWorkoutDetail(id ?? ''), fetchMyUnits()]);
+      const [found, weight, distance] = await Promise.all([
+        fetchWorkoutDetail(id ?? ''),
+        fetchMyUnits(),
+        // Never worth failing the screen over: without it, distance is worked out as before.
+        fetchMyDistanceUnit().catch(() => null),
+      ]);
+      const units = unitPrefs(weight, distance, deviceRegion());
       setDetail(found ? { ...found, units, rounds: blockRounds(found.doc.blocks) } : 'missing');
     } catch {
       // workouts-api logs the detail; the client only ever sees plain words. blockRounds also lands here if a
@@ -190,7 +198,7 @@ function BlockCard({
   /** The superset's letter (A for the first superset, B for the second), null for straight sets. */
   letter: string | null;
   rounds: number;
-  units: Units;
+  units: UnitsLike;
   videoUrls: Record<string, string>;
   details: Record<string, ExerciseDetail>;
   onInfo: (ex: WorkoutExerciseDoc) => void;
@@ -246,7 +254,7 @@ function ExerciseSection({
   exercise: WorkoutExerciseDoc;
   /** In a superset: its place, shown as its number on its colour (no A1 / B1 any more); else null. */
   dotIndex: number | null;
-  units: Units;
+  units: UnitsLike;
   videoUrl: string | undefined;
   detail: ExerciseDetail | undefined;
   onInfo: () => void;

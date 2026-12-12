@@ -53,6 +53,7 @@ test('coach pages have specific tab titles', async ({ page }) => {
     [`/programs/${p.data.id}`, `${programName} · Programs · Sovafit`],
     ['/exercises', 'Exercises · Sovafit'],
     ['/activity', 'Activity · Sovafit'],
+    ['/schedule', 'Schedule · Sovafit'],
     ['/community', 'Community · Sovafit'],
     ['/community/reports', 'Reports · Community · Sovafit'],
     ['/profile', 'Profile · Sovafit'],
@@ -85,6 +86,8 @@ test('"Skip to content" is the first thing Tab reaches and moves focus to the pa
   await signInAsCoach(page);
   await page.goto('/home');
   await expect(page).toHaveTitle('Home · Sovafit');
+  // Home is a shell page: its content draws once the browser has read it.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
   await expect(skip).toBeFocused();

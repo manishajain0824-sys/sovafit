@@ -1,5 +1,6 @@
 import { colors, type ThemeName } from './colors';
 import { borderWidth, buttonBase, buttonCompactHeight, buttonMinHeight, focusRing, pressDepth, radius, shadow, space, tapTarget } from './scale';
+import { copper, edge, elevation, glow, iconBadge, surface } from './look';
 import { typeScale } from './typography';
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
@@ -49,6 +50,14 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
   vars.push(`--ct-focus-ring-gap:0 0 0 ${focusRing.offset}px var(--ct-bg);`);
   for (const [k, v] of Object.entries(tapTarget)) vars.push(`--ct-tap-${k}:${v}px;`);
   vars.push(`--ct-shadow-sticker:${shadow.sticker};`);
+  // The shared look (look.ts): this theme's lift, edges and glow, and the icon badge, for the web kit (W1).
+  const t = theme;
+  vars.push(`--ct-copper:${copper};`);
+  vars.push(`--ct-shadow-card:${elevation[t].card};`, `--ct-shadow-feature:${elevation[t].feature};`);
+  vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
+  vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
+  for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
+  vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadge.tint};`);
   for (const [k, v] of Object.entries(typeScale)) {
     const role = kebab(k);
     vars.push(`--ct-size-${role}:${v.size.web}px;`);

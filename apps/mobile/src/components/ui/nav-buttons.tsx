@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
+import { elevatedFill, palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon, CloseIcon } from './icons';
 
@@ -18,6 +18,7 @@ type RoundProps = {
 };
 
 function Round({ onPress, accessibilityLabel, testID, style, children }: RoundProps & { children: ReactNode }) {
+  const { restyled, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -25,7 +26,7 @@ function Round({ onPress, accessibilityLabel, testID, style, children }: RoundPr
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
-      style={({ pressed }) => [styles.round, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.round, restyled && styles.roundWhite, lift('outline'), pressed && styles.pressed, style]}
     >
       <View>{children}</View>
     </Pressable>
@@ -74,11 +75,24 @@ export function CloseButton({ onPress, accessibilityLabel = 'Close', testID = 'c
 }
 
 /** A sheet's top row: the title on the left (it wraps whole words), the grey × on the right. */
-export function SheetHeader({ title, onClose, closeTestID, titleTestID }: { title: string; onClose: () => void; closeTestID: string; titleTestID?: string }) {
-  const { text } = useTheme();
+export function SheetHeader({
+  title,
+  onClose,
+  closeTestID,
+  titleTestID,
+  sans = false,
+}: {
+  title: string;
+  onClose: () => void;
+  closeTestID: string;
+  titleTestID?: string;
+  /** Logger v2's sheets: the sans heading style (as its History sheet), not the serif screen title. */
+  sans?: boolean;
+}) {
+  const { text, logText, restyled, sheetTitle } = useTheme();
   return (
-    <View style={styles.header}>
-      <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header" testID={titleTestID} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+    <View style={[styles.header, restyled && styles.headerRefresh]}>
+      <Text style={[sans ? logText('sectionHeading') : text('screenTitle'), !sans && sheetTitle(), styles.flex]} accessibilityRole="header" testID={titleTestID} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
         {title}
       </Text>
       <CloseButton testID={closeTestID} onPress={onClose} />
@@ -98,4 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: pressedOpacity },
+  // ---- Light/dark-theme refresh: white (dark: elevated charcoal) round buttons with a hairline; sheet titles 24 pt with room before the × ----
+  roundWhite: { backgroundColor: elevatedFill },
+  headerRefresh: { gap: space[4] },
 });

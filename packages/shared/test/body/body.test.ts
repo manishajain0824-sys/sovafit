@@ -8,7 +8,12 @@ describe('metrics', () => {
     expect(METRICS.weight_kg).toMatchObject({ min: 20, max: 400, mass: true });
     expect(METRICS.body_fat_pct).toMatchObject({ min: 2, max: 75, mass: false });
     expect(METRICS.bmr_kcal).toMatchObject({ min: 500, max: 5000 });
-    expect(Object.keys(METRICS)).toHaveLength(7);
+    expect(Object.keys(METRICS)).toHaveLength(15);
+    expect(METRICS.visceral_fat).toMatchObject({ min: 1, max: 20, whole: true });
+    expect(METRICS.inbody_score).toMatchObject({ min: 0, max: 100, whole: true });
+    expect(Object.keys(METRICS)).not.toContain('ecw_tbw');
+    expect(formatMetric('inbody_score', 78, 'kg')).toBe('78');
+    expect(formatMetric('seg_lean_trunk_kg', 25, 'lb')).toBe('55.1 lb');
   });
   it('converts mass to lb with 1 decimal and leaves others alone', () => {
     expect(toInputValue('weight_kg', 80, 'lb')).toBe(176.4);

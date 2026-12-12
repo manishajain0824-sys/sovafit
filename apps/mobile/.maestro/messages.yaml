@@ -1,6 +1,6 @@
 # Chat with the coach: the coach writes, the client taps the chat bubble on Today, which opens the chat
-# straight away (build 13; the unread badge shows, then clears once the chat is open), sees the message and the quick replies, replies (the quick replies hide), and the
-# reply appears with a time (not "Sending…"). The coach's next message brings the quick replies back. The helper confirms the server
+# straight away (build 13; the unread badge shows, then clears once the chat is open), sees the message, replies, and the
+# reply appears with a time (not "Sending…"). The helper confirms the server
 # stored the reply once and that the coach's message was marked read.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
@@ -28,10 +28,6 @@ env:
 - assertVisible:
     id: coach-chat-name
 - assertVisible: 'Today'
-# The approved quick replies sit above the composer.
-- assertVisible: 'Done for today'
-- assertVisible: 'Can we swap a day?'
-- assertVisible: 'Something hurts'
 - tapOn:
     id: coach-composer-input
 - inputText: 'Yes, see you Monday'
@@ -44,8 +40,6 @@ env:
     timeout: 10000
 - assertNotVisible:
     id: message-sending
-# Replied: the quick replies step aside.
-- assertNotVisible: 'Done for today'
 - runScript:
     file: helpers/call.js
     env: { ACTION: assert-reply, EMAIL: '${EMAIL}', NAME: 'Yes, see you Monday' }
@@ -60,7 +54,6 @@ env:
 - extendedWaitUntil:
     visible: 'Great, bring water'
     timeout: 20000
-- assertVisible: 'Done for today'
 - takeScreenshot: messages-phone
 # The coach's name in the header opens the Coach screen; Back returns to the chat, and Back from the chat to Today.
 - tapOn:

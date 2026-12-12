@@ -9,14 +9,14 @@ describe('currentTab', () => {
     expect(currentTab('/messages')).toBe('messages');
     expect(currentTab('/messages/abc')).toBe('messages');
   });
-  it('marks Library for workouts, exercises and programs, detail pages included', () => {
-    for (const path of ['/workouts', '/workouts/new', '/exercises', '/exercises/1', '/programs', '/programs/p1']) {
+  it('marks Library for workouts, exercises, programs, calculators and the planner, detail pages included', () => {
+    for (const path of ['/workouts', '/workouts/new', '/exercises', '/exercises/1', '/programs', '/programs/p1', '/calculators', '/calculators/body-fat', '/planner']) {
       expect(currentTab(path)).toBe('library');
       expect(isLibraryPath(path)).toBe(true);
     }
   });
   it('marks More for the pages that live in the More sheet', () => {
-    for (const path of ['/meals', '/activity', '/community', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
+    for (const path of ['/meals', '/activity', '/community', '/plans', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
       expect(currentTab(path)).toBe('more');
     }
   });

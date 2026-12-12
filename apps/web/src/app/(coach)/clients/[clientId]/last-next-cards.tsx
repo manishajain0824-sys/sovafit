@@ -1,17 +1,24 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { formatLogDuration, type IsoDate } from '@caltracker/shared';
 import { formatShortDay } from '@/components/calendar/format';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { pendingSwapNote } from '@/lib/workout-swaps';
+import { nextCardActions } from '@/lib/workout-link';
+import { PendingSwapStatus } from '@/components/calendar/month-calendar';
 import calendarStyles from '@/components/calendar/calendar.module.css';
 import type { CalendarEntry } from './client-calendar';
 import styles from './client-page.module.css';
 
-/** "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. */
-const metaText = (w: CalendarEntry) => {
-  const n = w.preview ? w.preview.lines.length + w.preview.more : 0;
+/**
+ * "8 exercises · 45 min" (the length only once done), or null when there's nothing to say. A done one counts what was
+ * logged (added and swapped exercises included), not the plan; one logged with nothing ticked falls back to the plan.
+ */
+export const metaText = (w: Pick<CalendarEntry, 'preview' | 'logId' | 'durationS' | 'loggedExercises'>) => {
+  const n = w.logId && w.loggedExercises ? w.loggedExercises : w.preview ? w.preview.lines.length + w.preview.more : 0;
   const parts = [
     ...(n > 0 ? [`${n} ${n === 1 ? 'exercise' : 'exercises'}`] : []),
     ...(w.logId && w.durationS ? [formatLogDuration(w.durationS)] : []),
@@ -50,27 +57,45 @@ export function CalendarBar({ today, open, controls, onToggle }: { today: IsoDat
   );
 }
 
+/** A card's label, with the workout's ⋯ menu at the top right (it doesn't make the row taller). */
+function CardHead({ label, menu }: { label: string; menu: ReactNode }) {
+  return (
+    <header className={styles.lastNextHead}>
+      <h3 className={styles.lastNextLabel}>{label}</h3>
+      {menu ? <div className={styles.lastNextMenu}>{menu}</div> : null}
+    </header>
+  );
+}
+
 /**
- * "Last workout" (done or missed, with View) and "Next workout" (with Open, the one copper button) side by side. View
- * and Open go where the calendar card goes: a done workout's log, any other workout's editor.
+ * "Last workout" (done or missed, with View) and "Next workout" (View, and Log: the one copper button) side by side
+ * (nextCardActions): View opens a done workout's log, one in progress its live log, any other the workout; Log opens
+ * the session page (#43, #45). Each card's ⋯ has the
+ * calendar card's options (PO, 5 Dec: edit, move, copy or delete without opening the calendar).
  */
 export function LastNextCards({
   last,
   next,
   today,
-  hrefOf,
+  clientId,
+  menuOf,
   className,
 }: {
   last: CalendarEntry | null;
   next: CalendarEntry | null;
   today: IsoDate;
-  hrefOf: (w: CalendarEntry) => string;
+  clientId: string;
+  /** The workout's ⋯ menu (the calendar card's options), top right of its card; null for none. */
+  menuOf?: ((w: CalendarEntry) => ReactNode) | undefined;
   className?: string | undefined;
 }) {
+  const lastSwap = last ? pendingSwapNote(last, last.date, today) : null;
+  const nextSwap = next ? pendingSwapNote(next, next.date, today) : null;
+  const nextActions = next ? nextCardActions(clientId, next, today) : null;
   return (
     <section aria-label="Last and next workout" className={cx(styles.lastNext, className)}>
       <div className={cx(styles.lastNextCard, last?.logId && styles.lastNextDone)}>
-        <h3 className={styles.lastNextLabel}>Last workout</h3>
+        <CardHead label="Last workout" menu={last && menuOf ? menuOf(last) : null} />
         {last ? (
           <>
             <p className={styles.lastNextDate}>{formatShortDay(last.date)}</p>
@@ -83,12 +108,17 @@ export function LastNextCards({
               </p>
             ) : last.swapped ? (
               <p className={styles.lastNextMeta}>Swapped by client</p>
+            ) : lastSwap ? (
+              // A swap the client chose but hasn't done: a "Swapped · not done" chip, never Missed.
+              <p className={styles.lastNextStatus}>
+                <PendingSwapStatus note={lastSwap} chipClassName={styles.lastNextChip} lineClassName={styles.lastNextMeta} />
+              </p>
             ) : (
               <p className={styles.lastNextMissedNote}>
                 <span aria-hidden="true">!</span> Missed
               </p>
             )}
-            <ButtonLink href={hrefOf(last)} variant="secondary" size="compact" className={styles.lastNextButton} aria-label={`View ${last.name}`}>
+            <ButtonLink href={nextCardActions(clientId, last, today).view} variant="secondary" size="compact" className={styles.lastNextButton} aria-label={`View ${last.name}`}>
               View
             </ButtonLink>
           </>
@@ -100,8 +130,8 @@ export function LastNextCards({
         )}
       </div>
       <div className={styles.lastNextCard}>
-        <h3 className={styles.lastNextLabel}>Next workout</h3>
-        {next ? (
+        <CardHead label="Next workout" menu={next && menuOf ? menuOf(next) : null} />
+        {next && nextActions ? (
           <>
             <p className={styles.lastNextDate}>
               {formatShortDay(next.date)}
@@ -109,16 +139,39 @@ export function LastNextCards({
             </p>
             <p className={styles.lastNextName}>{next.name}</p>
             {metaText(next) ? <p className={styles.lastNextMeta}>{metaText(next)}</p> : null}
+            {/* The client swapped it for another workout and hasn't done that yet: a "Swapped · not done yet" chip. */}
+            {nextSwap ? (
+              <p className={styles.lastNextStatus}>
+                <PendingSwapStatus note={nextSwap} chipClassName={styles.lastNextChip} lineClassName={styles.lastNextMeta} />
+              </p>
+            ) : null}
             {/* As on the calendar: being logged right now (today's; a past one would be Missed, never next). */}
             {next.inProgress ? (
               <p className={cx(calendarStyles.inProgressNote, styles.lastNextChip)}>
                 <span aria-hidden="true" className={calendarStyles.inProgressDot} />
-                <span>In progress</span>
+                {/* Whose: the coach's own session in person says so (Home's "You're logging"), #43. */}
+                <span>{next.liveLog?.mine ? 'You’re logging' : 'In progress'}</span>
               </p>
             ) : null}
-            <ButtonLink href={hrefOf(next)} variant="primary" size="compact" className={styles.lastNextButton} aria-label={`Open ${next.name}`}>
-              Open
-            </ButtonLink>
+            {/* View (the plan, or the live log while it is being logged) and Log (copper: the session page, which shows the
+                client's live log when they are mid-workout, #43). Edit, swap and copy stay in the menu (#45). A later day
+                has no Log yet: View is the copper one. */}
+            <div className={styles.lastNextButtons}>
+              <ButtonLink
+                href={nextActions.view}
+                variant={nextActions.log ? 'secondary' : 'primary'}
+                size="compact"
+                className={styles.lastNextButton}
+                aria-label={`View ${next.name}`}
+              >
+                View
+              </ButtonLink>
+              {nextActions.log ? (
+                <ButtonLink href={nextActions.log} variant="primary" size="compact" className={styles.lastNextButton} aria-label={`Log ${next.name}`}>
+                  Log
+                </ButtonLink>
+              ) : null}
+            </div>
           </>
         ) : (
           <>

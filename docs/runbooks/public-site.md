@@ -49,6 +49,8 @@ Set these once by hand (Cloudflare dashboard → Workers → caltracker-web-stag
 | `MARKETING_PREVIEW_TOKEN` | secret | A long random string, 24+ characters: `openssl rand -base64 32 \| tr -d '/+='` |
 | `RESEND_API_KEY` | secret | The Resend key (the same one the Edge Functions use). Set by Deploy production from `PROD_RESEND_API_KEY` on every production deploy. Without it the forms answer "Sending is not working". |
 | `SITE_FORM_IP_SALT` | secret | A long random string, 16+ characters (`openssl rand -base64 32`). Without it a production server refuses form sends. Changing it resets the per-visitor counts. |
+| `SITE_GST_REGISTERED` | variable, optional | Leave unset until Sovafit has a GSTIN. `true` shows "All prices include GST" (and "incl. GST" in the calculator) to India visitors. |
+| `SITE_CHECKOUT_LIVE` | variable, optional | Leave unset until coaches can pay in the app. `true` shows the payment lines (pay by card or UPI AutoPay through Razorpay, cancel or change plans from Settings) instead of "Paid plans open soon. Start free today." |
 | `SITE_FORM_FROM_EMAIL` | optional | Sender; default `Sovafit website <invites@sovafit.app>` (sovafit.app is verified in Resend). |
 
 Already set and reused: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (add `sovafit.app` to the Turnstile widget's

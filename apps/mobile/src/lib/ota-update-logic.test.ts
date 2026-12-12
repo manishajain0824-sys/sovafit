@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FOREGROUND_CHECK_INTERVAL_MS, otaAnalyticsProps, otaFailureKinds, shouldCheckOnForeground } from './ota-update-logic';
+import {
+  FOREGROUND_CHECK_INTERVAL_MS,
+  otaAnalyticsProps,
+  otaFailureKinds,
+  shouldCheckOnForeground,
+} from './ota-update-logic';
 
 describe('shouldCheckOnForeground', () => {
   const now = 1_000_000_000_000;

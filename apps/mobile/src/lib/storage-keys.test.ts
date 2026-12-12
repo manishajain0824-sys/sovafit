@@ -31,6 +31,8 @@ const files = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text:
  */
 const KNOWN_NAMES = new Set([
   'caltracker.',
+  // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
+  'caltracker.access.',
   'caltracker.today.',
   'caltracker.album.',
   'caltracker.ladderAwards.',
@@ -48,24 +50,43 @@ const KNOWN_NAMES = new Set([
   'caltracker.forms.',
   'caltracker.form.',
   'caltracker.lockCard.',
+  // Android: "✓ Log set" presses waiting for the app (workout-notification.ts); forgotten on Sign out.
+  'caltracker.lockCard.androidTicks',
+  'caltracker.shareUsage.',
+  // Error reports sent today on this install (the daily cap; forgotten on Sign out, which only resets the count).
+  'caltracker.errorReports.day',
   'caltracker.todayLogs.',
   'caltracker.todayDetail.',
   'caltracker.activeLog.',
   'caltracker.messageOutbox.',
   'caltracker.pushCardSnoozedUntil.',
   'caltracker.pushCardDismissals.',
+  // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
+  'caltracker.dobCardDismissed.',
   'caltracker.conversation.',
   'caltracker.units.',
+  'caltracker.distanceUnit.',
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',
+  // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
+  'caltracker.loggerV2Preview',
+  // Logger v2: each signed-in user's internal-account answer (forgotten on Sign out; asked again next sign-in).
+  'caltracker.loggerV2Internal.',
   // Phone-wide settings (kept).
   'caltracker.appearance',
   'caltracker.newStickers',
   'caltracker.stickerSet2',
+  // Android's theme at start (theme/android-start.ts): in SecureStore, which Sign out doesn't sweep. Phone-wide like
+  // the Appearance; the dark refresh answer is asked again for the next account (it applies from the next start).
+  'caltracker.android.appearance',
+  'caltracker.android.darkRefresh',
+  'caltracker.android.reopenSettings',
   // Notification identifiers, not storage keys.
   'caltracker.rest-end',
   'caltracker.reminder',
+  'caltracker.set-timer',
+  'caltracker.workout',
 ]);
 
 /**
@@ -73,8 +94,12 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/logger-v2-flag.ts',
+  'lib/use-access.ts',
   'components/today/push-card.tsx',
+  'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
+  'theme/android-start.ts', // caltracker.android.* in SecureStore (Android's theme at start)
   'lib/form-queue.ts',
   'lib/outbox.ts',
   'lib/progress-hub-api.ts',
@@ -94,6 +119,10 @@ const KNOWN_WRITERS = new Set([
   'lib/body-api.ts',
   'lib/use-community.tsx',
   'lib/lock-card-pref.ts',
+  'lib/workout-notification.ts',
+  'lib/usage-sharing-logic.ts',
+  'lib/usage-sharing.ts',
+  'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
   'lib/workouts-api.ts',

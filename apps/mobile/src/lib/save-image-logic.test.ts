@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SAVE_MESSAGES, saveCard, type SaveImageDeps } from './save-image-logic';
+import { SAVED_CARD_PX, SAVE_MESSAGES, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
 
 function deps(over: Partial<SaveImageDeps> = {}): SaveImageDeps & { calls: string[] } {
   const calls: string[] = [];
@@ -72,6 +72,15 @@ describe('saveCard', () => {
     expect(SAVE_MESSAGES.saved).toBe('Saved to Photos');
     expect(SAVE_MESSAGES.denied).toMatch(/Settings/);
   });
+
+  it('says Photos only on iOS; Android names its Gallery and never Photos or "Add Photos Only"', () => {
+    expect(saveMessages('ios')).toBe(SAVE_MESSAGES);
+    expect(saveMessages('android').saved).toBe('Saved to Gallery');
+    expect(saveMessages('android').denied).toMatch(/Settings/);
+    expect(JSON.stringify(saveMessages('android'))).not.toMatch(/to Photos|Add Photos Only|iPhone/);
+    expect(saveDeniedTitle('ios')).toBe('Allow saving to Photos');
+    expect(saveDeniedTitle('android')).not.toMatch(/Photos/);
+  });
 });
 
 describe('save-image wiring', () => {
@@ -81,5 +90,25 @@ describe('save-image wiring', () => {
     const code = src.replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toMatch(/saveToLibraryAsync|createAssetAsync|import \* as MediaLibrary/);
     expect(code).toMatch(/Asset\.create\(/);
+  });
+});
+
+describe('captureSize: every saved card is 1080 × 1350 pixels', () => {
+  // react-native-view-shot 6.1: iOS reads width/height as points (drawn at the screen scale), Android as pixels.
+  it('iOS: points, so points × the screen scale = 1080 × 1350', () => {
+    for (const ratio of [1, 2, 3, 2.625]) {
+      const size = captureSize('ios', ratio);
+      expect(size.width * ratio).toBeCloseTo(SAVED_CARD_PX.width, 9);
+      expect(size.height * ratio).toBeCloseTo(SAVED_CARD_PX.height, 9);
+    }
+    expect(captureSize('ios', 3)).toEqual({ width: 360, height: 450 });
+    expect(captureSize('ios', 2)).toEqual({ width: 540, height: 675 });
+  });
+  it('Android: pixels as they are', () => {
+    expect(captureSize('android', 2.625)).toEqual({ width: 1080, height: 1350 });
+  });
+  it('keeps 4:5', () => {
+    const s = captureSize('ios', 3);
+    expect(s.width / s.height).toBeCloseTo(0.8, 9);
   });
 });

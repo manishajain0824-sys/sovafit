@@ -5,8 +5,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   METRIC_RANGE_LABELS,
   formatMetricDelta,
+  isAppleHealthOnlyKey,
   isMetricTileKey,
   metricEntryMeta,
+  metricScopeChip,
   metricSummary,
   metricToDisplay,
   metricValueParts,
@@ -21,7 +23,7 @@ import {
   type Units,
 } from '@caltracker/shared';
 import { Sparkline } from '@/components/strength/sparkline';
-import { Button } from '@/components/ui';
+import { Button, Chip } from '@/components/ui';
 import { STALE_DEPLOY_MESSAGE } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import { bodyMetricHref } from '@/lib/metrics-paths';
@@ -31,6 +33,7 @@ import { ProgressSection } from '../progress/progress-section';
 import { CustomizeSheet } from './customize-sheet';
 import type { MetricLayouts } from './load';
 import { LogMetricDialog } from './log-metric-dialog';
+import { RequiredMetricsSheet } from './required-sheet';
 import { MetricsToast, RangeControl, useMetricRange } from './range-control';
 import layout from '@/components/ui/layout.module.css';
 import styles from './metrics.module.css';
@@ -48,6 +51,7 @@ export function MetricsView({
   units,
   entries,
   layouts,
+  required,
   progress,
   readOnly,
   openScan,
@@ -58,6 +62,8 @@ export function MetricsView({
   units: Units;
   entries: MetricEntry<MetricTileKey>[];
   layouts: MetricLayouts;
+  /** The metrics the coach requires for this client (Client's metrics). */
+  required: readonly string[];
   progress: ProgressData;
   readOnly: boolean;
   openScan: boolean;
@@ -67,13 +73,17 @@ export function MetricsView({
   const [range, setRange] = useMetricRange();
   const [logging, setLogging] = useState<MetricTileKey | null>(null);
   const [customizing, setCustomizing] = useState(false);
+  const [requiring, setRequiring] = useState(false);
   const [scanRequest, setScanRequest] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const customs: CustomMetricRecord[] = progress.customs;
   const { tiles } = resolveMetricLayout(layouts.defaultLayout, layouts.clientLayout, customs);
   const shown = shownMetricTiles(tiles).map((t) => t.def);
-  // The Log metric chips: the cards shown, or all six built-in ones when every card is hidden.
-  const loggable = shown.length > 0 ? shown : tiles.filter((t) => !t.def.custom).map((t) => t.def);
+  // The Log metric chips: the cards shown, or all six built-in ones when every card is hidden. Apple Health readings
+  // (steps, sleep, …) come only from the client's import, so they are never typed in here.
+  const typed = (d: AnyMetricDefinition) => !isAppleHealthOnlyKey(d.key);
+  const shownTyped = shown.filter(typed);
+  const loggable = shownTyped.length > 0 ? shownTyped : tiles.filter((t) => !t.def.custom && typed(t.def)).map((t) => t.def);
   const firstKey = loggable[0]?.key ?? 'weight_kg';
   const summaries = shown.map((def) => ({ def, summary: metricSummary(entries, def.key, range, today) }));
 
@@ -82,6 +92,10 @@ export function MetricsView({
     if (readOnly) return false;
     if (id === 'customize-metrics') {
       setCustomizing(true);
+      return true;
+    }
+    if (id === 'required-metrics') {
+      setRequiring(true);
       return true;
     }
     if (id !== 'log-metric') return false;
@@ -104,10 +118,13 @@ export function MetricsView({
           <RangeControl range={range} onChange={setRange} />
           {readOnly ? null : (
             <span className={styles.headActions}>
+              <Button variant="secondary" size="compact" onClick={() => setRequiring(true)} data-testid="required-metrics-open">
+                Required metrics
+              </Button>
               <Button variant="secondary" size="compact" onClick={() => setCustomizing(true)} phSafe>
                 Customize
               </Button>
-              <Button variant="create" size="compact" onClick={() => setLogging(firstKey)} phSafe>
+              <Button variant="big" size="compact" onClick={() => setLogging(firstKey)} phSafe>
                 + Log metric
               </Button>
             </span>
@@ -126,7 +143,7 @@ export function MetricsView({
                 units={units}
                 today={today}
                 client={client}
-                readOnly={readOnly}
+                readOnly={readOnly || isAppleHealthOnlyKey(def.key)}
                 onLog={() => setLogging(s.key)}
               />
             </li>
@@ -136,7 +153,7 @@ export function MetricsView({
 
       <ProgressSection
         workspaceId={workspaceId}
-        client={{ id: client.id, name: client.name }}
+        client={{ id: client.id, name: client.name, firstName: client.firstName }}
         units={units}
         data={progress}
         readOnly={readOnly}
@@ -171,6 +188,15 @@ export function MetricsView({
           onClose={() => setCustomizing(false)}
         />
       ) : null}
+      {requiring ? (
+        <RequiredMetricsSheet
+          client={{ id: client.id, firstName: client.firstName }}
+          units={units}
+          customs={customs}
+          required={required}
+          onClose={() => setRequiring(false)}
+        />
+      ) : null}
       <MetricsToast text={toast} onDismiss={() => setToast(null)} />
     </>
   );
@@ -196,13 +222,25 @@ function MetricCard({
   onLog: () => void;
 }) {
   const { key, latest, change, points } = summary;
-  const label = def.label;
+  // "Maya only" on a metric the coach made for this client, "Added by Maya" on one the client made.
+  const chip = metricScopeChip(def, 'coach', client.firstName);
+  const label = chip ? (
+    <span className={styles.nameRow}>
+      <span className={styles.name}>{def.label}</span>
+      <Chip tone={def.createdBy === 'client' ? 'info' : 'neutral'} phSafe={def.createdBy === 'client'} className={styles.inkChip}>
+        {chip}
+      </Chip>
+    </span>
+  ) : (
+    <span className={styles.name}>{def.label}</span>
+  );
   if (!latest) {
     const body = (
       <>
-        <span className={styles.name}>{label}</span>
+        {label}
         <span className={styles.notYet}>
-          Not logged yet{readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
+          {isAppleHealthOnlyKey(key) ? 'Nothing from Apple Health or Health Connect yet' : 'Not logged yet'}
+          {readOnly ? null : <> · <span className={styles.logHint}>+ Log</span></>}
         </span>
       </>
     );
@@ -221,9 +259,9 @@ function MetricCard({
   const href = `${bodyMetricHref(client.id, encodeURIComponent(key))}${range === '1y' ? '' : `?range=${range}`}`;
   return (
     // No aria-label: the visible text, in reading order, is the link's name ("Weight 68.4 kg −2.1 kg over 1 year Today ·
-    // logged by Maya"); the grid places the change top right.
+    // logged by Maya", "Biceps Maya only 13.4 in …"); the grid places the change top right.
     <Link href={href} className={styles.card} data-metric={key}>
-      <span className={styles.name}>{label}</span>
+      {label}
       <span className={styles.value}>
         <span className={styles.number}>{parts.value}</span>{' '}
         <span className={styles.unit}>{parts.unit}</span>

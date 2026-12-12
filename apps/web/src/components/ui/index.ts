@@ -1,5 +1,5 @@
-export { AuthShell, AUTH_TAGLINE } from './auth-shell';
-export { Button, ButtonLink, type ButtonLinkProps, type ButtonProps, type ButtonSize, type ButtonVariant } from './button';
+export { AuthShell } from './auth-shell';
+export { Button, ButtonLink, buttonClassName, type ButtonLinkProps, type ButtonProps, type ButtonSize, type ButtonVariant } from './button';
 export { Card } from './card';
 export { Chip, type ChipProps, type ChipTone } from './chip';
 export { HandNote } from './hand-note';

@@ -29,7 +29,7 @@
     "@kingstinct/react-native-healthkit": "16.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-healthkit/core": "16.2.0",
-    "@supabase/supabase-js": "2.118.0",
+    "@supabase/supabase-js": "2.119.2",
     "aes-js": "3.1.2",
     "expo": "58.0.23",
     "expo-application": "58.1.2",
@@ -54,6 +54,7 @@
     "posthog-react-native": "4.85.3",
     "react": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-health-connect": "4.1.3",
     "react-native-nitro-modules": "0.37.2",
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "4.30.1",
@@ -63,10 +64,10 @@
   "devDependencies": {
     "@bacons/apple-targets": "5.0.0",
     "@types/aes-js": "3.1.4",
-    "@types/node": "26.6.6",
+    "@types/node": "24.19.4",
     "@types/react": "19.3.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

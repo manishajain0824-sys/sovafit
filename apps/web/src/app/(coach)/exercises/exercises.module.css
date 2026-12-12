@@ -27,7 +27,7 @@
   cursor: pointer;
 }
 .chipButton > span { padding: var(--ct-space-2) var(--ct-space-3); font-size: 14px; }
-.chipButton[aria-pressed='true'] > span { background: var(--ct-selected); color: var(--ct-on-selected); }
+.chipButton[aria-pressed='true'] > span { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 .chipOn { font-weight: var(--ct-weight-button); }
 
 /* From 768 px up: the shared list + preview, filling the page (the list scrolls inside it). Phones get the plain list
@@ -91,16 +91,18 @@
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-surface);
-  color: var(--ct-ink);
+  /* Dark refresh (lib/dark-refresh.ts): unselected chips get a muted label and a quiet edge. */
+  color: var(--ctx-control-label, var(--ct-ink));
+  box-shadow: var(--ctx-chip-ring, none);
   font: inherit;
   font-size: 15px;
   font-weight: var(--ct-weight-section-heading);
   white-space: nowrap;
   cursor: pointer;
 }
-.pill[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
+.pill[aria-pressed='true'] { background: var(--ct-selected); color: var(--ct-on-selected); box-shadow: var(--ctx-selected-ring, none); }
 .pill:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-.pillFilters { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
+.pillFilters { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-control-edge, var(--ct-ink)); }
 .pillCount {
   display: inline-flex;
   align-items: center;
@@ -119,7 +121,9 @@
 /* Search and chips stick to the top while the list scrolls under them (the whole page scrolls, not a box). */
 .phoneBar {
   position: sticky;
-  top: 0;
+  /* Below the status bar in a home-screen app, painting the strip above it too (0 and no strip in Safari). */
+  top: env(safe-area-inset-top);
+  box-shadow: 0 calc(-1 * env(safe-area-inset-top)) 0 var(--ct-bg);
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -157,7 +161,8 @@
   padding: 10px var(--ct-space-4) 0;
   border: 0;
   border-radius: 24px 24px 0 0;
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
   overflow-y: auto;
   overscroll-behavior: contain;

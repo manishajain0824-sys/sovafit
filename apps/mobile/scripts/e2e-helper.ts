@@ -40,10 +40,13 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-form vera.e2e@x.com   coach "Luca Bravo" (own workspace) sends
 //                    client "Vera Kim" the ready-made "Initial client interview" with a note (QN6/QN7); cleanup-form
 //                    deletes both accounts and the workspace; form-status prints the form's status and progress
-// `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh).
+//   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
+// `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
+// it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
 import { execSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect, createServer as createNetServer, type Server, type Socket } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
 import {
   LOG_TREE_SELECT,
@@ -53,6 +56,7 @@ import {
   finishLog,
   localToday,
   logRowToDoc,
+  startOfWeek,
   splitFullName,
   startLogFromWorkout,
   updateActual,
@@ -225,7 +229,13 @@ type PlanBlock = {
  * up by name), put it on Day 1 of a 1-week program "E2E Program", and assign that to the client starting today in
  * this Mac's time zone (the simulator's). Clears earlier E2E rows first, so it can be rerun.
  */
-async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): Promise<void> {
+async function assignWorkout(
+  email: string,
+  name: string,
+  blocks: PlanBlock[],
+  /** More program days (1 = Monday of this week): each gets its own copy of the workout, and the program starts on Monday. */
+  days?: ReadonlyArray<{ name: string; day: number }>,
+): Promise<void> {
   await cleanupWorkouts();
   const clientId = await findUserId(email);
   if (!clientId) throw new Error(`No user with email ${email}`);
@@ -246,9 +256,9 @@ async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): 
 
     const sectionIds = new Map<string, string>();
     for (const b of blocks) if (b.section && !sectionIds.has(b.section)) sectionIds.set(b.section, randomUUID());
-    const doc: WorkoutDoc = {
+    const makeDoc = (docName: string): WorkoutDoc => ({
       id: randomUUID(),
-      name,
+      name: docName,
       notes: null,
       sections: [...sectionIds].map(([sectionName, id]) => ({ id, name: sectionName })),
       blocks: blocks.map((b) => ({
@@ -280,27 +290,33 @@ async function assignWorkout(email: string, name: string, blocks: PlanBlock[]): 
           };
         }),
       })),
-    };
-    const { data: workoutId, error: saveErr } = await coach.rpc('save_workout', { p_workspace_id: ws.id, p_doc: doc });
-    if (saveErr) throw saveErr;
+    });
+    const slots: Array<{ workoutId: string; day: number }> = [];
+    for (const d of days ?? [{ name, day: 1 }]) {
+      const { data: id, error: saveErr } = await coach.rpc('save_workout', { p_workspace_id: ws.id, p_doc: makeDoc(d.name) });
+      if (saveErr) throw saveErr;
+      slots.push({ workoutId: id, day: d.day });
+    }
 
     const programId = randomUUID();
     const { error: progErr } = await coach.from('programs').insert({ id: programId, workspace_id: ws.id, name: 'E2E Program', weeks: 1 });
     if (progErr) throw progErr;
     // workspace_id is copied from the program by a trigger (and isn't insertable); the generated type still lists it.
     type SlotInsert = Database['public']['Tables']['program_workouts']['Insert'];
-    const slot = { program_id: programId, week: 1, day: 1, position: 0, workout_id: workoutId } as Omit<
-      SlotInsert,
-      'workspace_id'
-    > as SlotInsert;
-    const { error: slotErr } = await coach.from('program_workouts').insert(slot);
-    if (slotErr) throw slotErr;
+    for (const sl of slots) {
+      const slot = { program_id: programId, week: 1, day: sl.day, position: 0, workout_id: sl.workoutId } as Omit<
+        SlotInsert,
+        'workspace_id'
+      > as SlotInsert;
+      const { error: slotErr } = await coach.from('program_workouts').insert(slot);
+      if (slotErr) throw slotErr;
+    }
 
     const { error: assignErr } = await coach.rpc('assign_program', {
       p_assignment_id: randomUUID(),
       p_program_id: programId,
       p_client_id: clientId,
-      p_start_date: localToday(),
+      p_start_date: days ? startOfWeek(localToday()) : localToday(),
     });
     if (assignErr) throw assignErr;
   } finally {
@@ -322,6 +338,26 @@ const plan = (setType: PlanSet['setType'], reps: number | null, kg: number | nul
   restSeconds,
 });
 
+/**
+ * The week for the day-drag swap check (Luis #50): "E2E Mon" ... "E2E Sun" on Monday, Wednesday, Thursday, Friday and
+ * Sunday of this week (Saturday is a rest day), no logs. `swap` sets the coach's switch (client_settings) on or off.
+ * Local only; the seed client is client@demo.local.
+ */
+export async function seedDaySwap(email: string, swap: 'on' | 'off'): Promise<void> {
+  await cleanupLogs(email);
+  await assignWorkout(email, 'E2E Day', squat([squatSet(90)]), [
+    { name: 'E2E Mon', day: 1 },
+    { name: 'E2E Wed', day: 3 },
+    { name: 'E2E Thu', day: 4 },
+    { name: 'E2E Fri', day: 5 },
+    { name: 'E2E Sun', day: 7 },
+  ]);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`No user with email ${email}`);
+  const { error } = await admin.from('client_settings').update({ allow_workout_swap: swap === 'on' }).eq('user_id', clientId);
+  if (error) throw error;
+}
+
 /** "E2E Upper": Barbell Squat, 8 reps @ 60 kg, then a drop to failure. */
 export function assign(email: string): Promise<void> {
   return assignWorkout(email, 'E2E Upper', squat([squatSet(90), plan('drop', null, null, 0, true)]));
@@ -341,18 +377,24 @@ export async function assignTodayProgression(email: string): Promise<void> {
   await cleanupLogs(email);
   const range = (): PlanSet => ({ ...plan('normal', 8, null, 90), targetRepsMax: 10 });
   await assignWorkout(email, 'E2E Progress', squat([range(), range(), range()]));
-  const clientId = (await findUserId(email))!;
+  await insertFinishedLog(email, 'E2E Yesterday', 1);
+}
+
+/** A finished log `name` for the client, `daysAgo` days back: Barbell Squat 3 × 10 @ 60 kg, every set done. */
+async function insertFinishedLog(email: string, name: string, daysAgo: number): Promise<void> {
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`No user with email ${email}`);
   const { data: m, error: mErr } = await admin.from('workspace_members').select('workspace_id').eq('user_id', clientId).eq('role', 'client').single();
   if (mErr) throw mErr;
   const { data: ex, error: exErr } = await admin.from('exercises').select('id').eq('source', 'builtin').eq('name', 'Barbell Squat').single();
   if (exErr) throw exErr;
-  const finished = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const finished = new Date(Date.now() - daysAgo * 24 * 3600_000).toISOString();
   const logId = randomUUID();
   const { error: logErr } = await admin.from('workout_logs').insert({
     id: logId,
     workspace_id: m.workspace_id,
     client_id: clientId,
-    name: 'E2E Yesterday',
+    name,
     status: 'completed',
     started_at: finished,
     finished_at: finished,
@@ -570,6 +612,62 @@ export async function assignTodayTrio(email: string): Promise<void> {
       ],
     },
   ]);
+}
+
+/** The compact Preview's sample workout (workouts-preview-compact.yaml): a sample client name only. */
+export const COMPACT_PREVIEW_WORKOUT = 'Client A - Full Body - Day 1';
+
+/**
+ * "Client A - Full Body - Day 1" today, for the compact Preview (head coach, 9 Dec): 10 exercises, 24 sets. Warm-Up
+ * is a superset of four, three of them "each side"; Main has two supersets and two straight exercises. A finished log
+ * yesterday gives "Last: …" on three rows.
+ */
+export async function assignTodayCompact(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number, rest: number) => plan('normal', reps, lb(pounds), rest);
+  const reps = (n: number, r: number, rest: number) => Array.from({ length: n }, () => plan('normal', r, null, rest));
+  await assignWorkout(email, COMPACT_PREVIEW_WORKOUT, [
+    {
+      kind: 'superset',
+      section: 'Warm-Up',
+      exercises: [
+        { name: 'Open Book', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Wall Slide', eachSide: true, sets: reps(1, 8, 0) },
+        { name: 'Single-Leg Balance with Reach', eachSide: true, sets: reps(2, 12, 0) },
+        { name: 'Jumping Jack', sets: reps(2, 12, 60) },
+      ],
+    },
+    {
+      kind: 'superset',
+      section: 'Main',
+      exercises: [
+        { name: 'Barbell Squat', sets: [squatSet(0), squatSet(0), squatSet(0)] },
+        { name: 'Pullups', sets: reps(3, 8, 90) },
+      ],
+    },
+    // A long prescription (four different weights) beside its "Last: …".
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Barbell Deadlift', sets: [w(10, 95, 90), w(8, 135, 90), w(6, 155, 90), w(4, 185, 90)] }] },
+    {
+      kind: 'superset',
+      section: 'Main',
+      exercises: [
+        { name: 'Half-Kneeling Landmine Press', eachSide: true, sets: [w(10, 30, 0), w(10, 30, 0)] },
+        { name: 'Dumbbell Bicep Curl', sets: [w(12, 25, 60), w(12, 25, 60)] },
+      ],
+    },
+    { kind: 'straight', section: 'Main', exercises: [{ name: 'Dumbbell Walking Lunge', sets: [w(12, 15, 60), w(12, 15, 60), w(12, 15, 60), w(12, 15, 60)] }] },
+  ]);
+  await finishedLogYesterday(email, [
+    { name: 'Barbell Squat', sets: [[8, 60]] },
+    { name: 'Pullups', sets: [[10, 0]] },
+    { name: 'Barbell Deadlift', sets: [[10, lb(40)]] },
+  ]);
+  // A sticker, so Today's Newest sticker tile shows its art (cleanupLogs clears it again).
+  const clientId = (await findUserId(email))!;
+  const { data: m, error: mErr } = await admin.from('workspace_members').select('workspace_id').eq('user_id', clientId).eq('role', 'client').single();
+  if (mErr) throw mErr;
+  const { error: stErr } = await admin.from('sticker_awards').insert({ client_id: clientId, workspace_id: m.workspace_id, sticker_key: 'minotaur' });
+  if (stErr) throw stErr;
 }
 
 export async function assignTodaySupersets(email: string): Promise<void> {
@@ -999,6 +1097,8 @@ export async function cleanupWorkouts(): Promise<void> {
     () => admin.from('workouts').delete().like('name', 'E2E %').not('client_id', 'is', null),
     // assign-today-lock-card's "Upper body A" (lock-card.yaml): without this it stays on the demo client's Today all day.
     ...(demoId ? [() => admin.from('workouts').delete().eq('name', 'Upper body A').eq('client_id', demoId)] : []),
+    // assign-today-compact's sample workout (workouts-preview-compact.yaml), named without the E2E prefix.
+    () => admin.from('workouts').delete().eq('name', COMPACT_PREVIEW_WORKOUT),
     () => admin.from('program_assignments').delete().like('program_name', 'E2E %'),
     () => admin.from('programs').delete().like('name', 'E2E %'),
     () => admin.from('workouts').delete().like('name', 'E2E %'),
@@ -1035,6 +1135,101 @@ export async function confirmLink(email: string): Promise<string> {
     if (link) return link.replace(/&amp;/g, '&');
   }
   throw new Error(`No confirmation email found for ${email}`);
+}
+
+/**
+ * A rest day for the demo client with one finished workout to repeat (smoke/rest-day-past.yaml): no logs or "E2E "
+ * plans left, then "E2E Past Squat" finished two days ago, so Today shows the rest card's "Log a workout anyway" and
+ * its sheet lists that workout under Do a past workout. The seed client may swap (supabase/seed.sql client_settings).
+ */
+export async function seedRestDay(email: string): Promise<void> {
+  await cleanupLogs(email);
+  await cleanupWorkouts();
+  await insertFinishedLog(email, 'E2E Past Squat', 2);
+}
+
+/**
+ * How many sets of the client's workout in progress the server has as done, waiting up to `waitS` seconds for
+ * `expected` (the phone uploads a second after a change, and retries with backoff while offline). Returns the count,
+ * or "none" when the server has no workout in progress for them yet.
+ */
+export async function logSets(email: string, expected: string, waitS = 45): Promise<string> {
+  const id = await findUserId(email);
+  if (!id) throw new Error(`No user with email ${email}`);
+  let last = 'none';
+  for (let i = 0; i < waitS * 2; i += 1) {
+    const { data, error } = await admin
+      .from('workout_logs')
+      .select('id')
+      .eq('client_id', id)
+      .eq('status', 'in_progress')
+      .order('started_at', { ascending: false })
+      .limit(1);
+    if (error) throw error;
+    const log = data[0];
+    if (log) {
+      const { count, error: setErr } = await admin
+        .from('log_sets')
+        .select('id', { count: 'exact', head: true })
+        .eq('log_id', log.id)
+        .not('completed_at', 'is', null);
+      if (setErr) throw setErr;
+      last = String(count ?? 0);
+    } else last = 'none';
+    if (last === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
+// ---- Offline switch (smoke/offline-sync.yaml) ----
+// With E2E_PROXY_PORT set, `serve` also runs a plain TCP relay from 127.0.0.1:E2E_PROXY_PORT to the local Supabase
+// API, and the app under test is bundled with that address (scripts/mobile-e2e.sh). net-down closes the relay and
+// every open connection, so the app alone loses its server (the shared local stack keeps running for everyone else);
+// net-up opens it again.
+let relay: Server | null = null;
+const relaySockets = new Set<Socket>();
+
+function relayTarget(): { host: string; port: number } {
+  const u = new URL(localUrl());
+  return { host: u.hostname, port: Number(u.port || 80) };
+}
+
+function openRelay(port: number): Promise<void> {
+  const target = relayTarget();
+  const server = createNetServer((client) => {
+    const upstream = connect(target.port, target.host);
+    for (const s of [client, upstream]) {
+      relaySockets.add(s);
+      s.on('close', () => relaySockets.delete(s));
+      s.on('error', () => s.destroy());
+    }
+    client.pipe(upstream).pipe(client);
+    client.on('close', () => upstream.destroy());
+    upstream.on('close', () => client.destroy());
+  });
+  relay = server;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => resolve());
+  });
+}
+
+async function netSwitch(up: boolean): Promise<string> {
+  const port = Number(process.env.E2E_PROXY_PORT);
+  if (!port) throw new Error('net-up / net-down need the relay (run through scripts/mobile-e2e.sh).');
+  if (up) {
+    if (!relay) await openRelay(port);
+    return 'up';
+  }
+  const server = relay;
+  relay = null;
+  if (server) {
+    for (const s of relaySockets) s.destroy();
+    relaySockets.clear();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  return 'down';
 }
 
 const BUDDY_EMAIL = 'community-buddy@demo.local';
@@ -1223,6 +1418,10 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'invitelink') return inviteLink(email, name);
   if (action === 'log-notes') return logNotes(email);
   if (action === 'form-status') return formStatus(email);
+  // For log-sets the "name" is the expected count.
+  if (action === 'log-sets') return logSets(email, name);
+  if (action === 'net-down') return netSwitch(false);
+  if (action === 'net-up') return netSwitch(true);
   if (action === 'invite') await invite(email, name);
   else if (action === 'confirm') await confirm(email);
   else if (action === 'create-user') await createUser(email, name);
@@ -1232,10 +1431,12 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'assign') await assign(email);
   else if (action === 'cleanup-workouts') await cleanupWorkouts();
   else if (action === 'assign-today') await assignToday(email);
+  else if (action === 'seed-day-swap') await seedDaySwap(email, name === 'off' ? 'off' : 'on');
   else if (action === 'assign-today-mixed') await assignTodayMixed(email);
   else if (action === 'assign-today-sections') await assignTodaySections(email);
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);
   else if (action === 'assign-today-supersets') await assignTodaySupersets(email);
+  else if (action === 'assign-today-compact') await assignTodayCompact(email);
   else if (action === 'assign-today-trio') await assignTodayTrio(email);
   else if (action === 'assign-today-progression') await assignTodayProgression(email);
   else if (action === 'assign-today-lock-card') await assignTodayLockCard(email);
@@ -1268,6 +1469,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-tick') await coachTick(email, name);
   else if (action === 'seed-form') await seedForm(email);
   else if (action === 'cleanup-form') await cleanupForm(email);
+  else if (action === 'seed-rest-day') await seedRestDay(email);
   else throw new Error(`Unknown action ${action}`);
 }
 
@@ -1282,6 +1484,15 @@ if (cmd === 'serve') {
       .then((out) => res.writeHead(200).end(out ?? 'ok'))
       .catch((e: unknown) => res.writeHead(500).end(e instanceof Error ? e.message : String(e)));
   }).listen(port, '127.0.0.1', () => console.log(`e2e helper listening on ${port}`));
+  if (process.env.E2E_PROXY_PORT) {
+    void netSwitch(true).then(
+      () => console.log(`e2e relay ${process.env.E2E_PROXY_PORT} -> local Supabase`),
+      (e: unknown) => {
+        console.error(e);
+        process.exit(1);
+      },
+    );
+  }
 } else if (cmd) {
   const [email, name] = args;
   if (!email) throw new Error(`Usage: e2e-helper.ts ${cmd} <email> [name]`);

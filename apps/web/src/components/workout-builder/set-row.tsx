@@ -16,10 +16,19 @@ import {
   toKg,
   toMeters,
   weightUnitLabel,
+  type UnitsLike,
+  weightUnitOf,
+  inclineInput,
+  isCardio,
+  levelInput,
+  parseIncline,
+  parseLevel,
 } from '@caltracker/shared';
-import type { TrackingType, Units, WorkoutSetDoc } from '@caltracker/shared';
+import type { SetKind } from '@caltracker/shared';
+import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { ClockWheel } from './clock-wheel';
 import { Icon } from './icons';
 import { REST_PICKS, activeRestPick, restPickLabel, restPicksShown } from './rest-picks';
 import { SetTypeMenu } from './set-type-menu';
@@ -217,7 +226,7 @@ type Props = {
   /** Accessible group name, e.g. "Barbell Squat set 2". */
   name: string;
   trackingType: TrackingType;
-  units: Units;
+  units: UnitsLike;
   /** False in a superset for an exercise that goes straight on to the next one (no rest box). */
   showRest: boolean;
   canRemove: boolean;
@@ -226,6 +235,10 @@ type Props = {
   errors: string[];
   onChange: (patch: SetPatch) => void;
   onRemove: () => void;
+  /** "Add drop set after this" (this exercise only); omitted: the row's menu has no such item. */
+  onAddDrop?: () => void;
+  /** False once the exercise has 20 sets. */
+  roomForDrop?: boolean;
   /** A phone: smaller boxes (the column names say "Wt" at three measures). */
   compact?: boolean;
   /** The exercise has a Rest column (some set has a rest box): a row without one keeps the empty cell. */
@@ -237,7 +250,17 @@ type Props = {
 };
 
 /** Which box of a row has focus: the tray at the row's end shows its − / + (reps, weight) on touch screens. */
-type Focused = 'reps' | 'weight' | 'duration' | 'distance' | 'rest' | null;
+type Focused = 'reps' | 'weight' | 'duration' | 'distance' | 'incline' | 'level' | 'rest' | null;
+
+/** Cardio rows are a warm-up or a normal interval: never to failure, never a drop. */
+const CARDIO_KINDS: readonly SetKind[] = ['W', 'N'];
+
+/** Why "Add drop set after this" is off for a row, or undefined when it works (same rules as the logger and addDrop). */
+function dropBlockedReason(set: WorkoutSetDoc, cardio: boolean, roomForDrop: boolean): string | undefined {
+  if (cardio) return 'Cardio intervals can’t have a drop set.';
+  if (set.setType === 'warmup') return 'A drop set follows a working set, not a warm-up.';
+  return roomForDrop ? undefined : 'An exercise has 20 sets at most.';
+}
 
 /** One box in a set row, on the columns the header names (SetTable). */
 function Cell({ col, children }: { col: string; children: ReactNode }) {
@@ -256,7 +279,7 @@ function Cell({ col, children }: { col: string; children: ReactNode }) {
  * (pointerdown's default is prevented), so the keyboard stays up. A desktop with a mouse has no − / +. A drop is
  * indented and has no rest of its own.
  */
-export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, compact = false, restColumn = showRest, weightEach = false, autoFilled = false }: Props) {
+export function SetRow({ set, number, name, trackingType, units, showRest, canRemove, canDrop, errors, onChange, onRemove, onAddDrop, roomForDrop = true, compact = false, restColumn = showRest, weightEach = false, autoFilled = false }: Props) {
   // Read out with each box (as its description, so its name stays the same), so a screen reader hears what the
   // dashed outline shows.
   const copiedId = useId();
@@ -281,7 +304,7 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       const n = stepReps(reps, dir);
       onChange({ targetRepsMin: n, targetRepsMax: n });
     } else if (field === 'weight') {
-      onChange({ targetWeightKg: stepWeight(set.targetWeightKg, dir, units) });
+      onChange({ targetWeightKg: stepWeight(set.targetWeightKg, dir, weightUnitOf(units)) });
     } else return;
     setStepped((k) => k + 1);
   };
@@ -307,7 +330,18 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
       <Icon name="close" size={18} />
     </button>
   );
-  const typeMenu = <SetTypeMenu kind={kind} setName={name} canDrop={canDrop} onPick={(k) => onChange(setKindPatch(k))} />;
+  const cardio = isCardio(trackingType);
+  const typeMenu = (
+    <SetTypeMenu
+      kind={kind}
+      setName={name}
+      canDrop={canDrop && !cardio}
+      onPick={(k) => onChange(setKindPatch(k))}
+      // A drop row has no item (a drop follows a set, not a drop); a warm-up and cardio never take one (as the logger).
+      {...(onAddDrop && !isDrop ? { onAddDrop, dropBlocked: dropBlockedReason(set, cardio, roomForDrop) } : {})}
+      {...(cardio ? { kinds: CARDIO_KINDS } : {})}
+    />
+  );
 
   return (
     <div
@@ -355,35 +389,49 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
             label={`Weight (${weightUnitLabel(units, weightEach, true)})`}
             {...copied}
             inputMode="decimal"
-            placeholder={units}
+            placeholder={weightUnitOf(units)}
             className={styles.narrow}
             value={set.targetWeightKg}
-            format={(kg) => String(kgToInput(kg, units))}
+            format={(kg) => String(kgToInput(kg, weightUnitOf(units)))}
             parse={parseDecimal}
             resetKey={focused === 'weight' ? stepped : 0}
             onFocus={() => focusOn('weight')}
             onKeyDown={(e) => arrows('weight', e)}
             onBlur={blur}
-            onCommit={(n) => onChange({ targetWeightKg: n === null ? null : toKg(n, units) })}
+            onCommit={(n) => onChange({ targetWeightKg: n === null ? null : toKg(n, weightUnitOf(units)) })}
           />
         </Cell>
       ) : null}
 
       {fields.includes('duration') ? (
         <Cell col="duration">
-          <NumberInput
-            label="Duration (m:ss)"
-            {...copied}
-            inputMode="numeric"
-            placeholder="m:ss"
-            className={styles.narrow}
-            value={set.targetDurationS}
-            format={formatClock}
-            parse={parseClock}
-            onFocus={() => focusOn('duration')}
-            onBlur={blur}
-            onCommit={(n) => onChange({ targetDurationS: n })}
-          />
+          {/* Typing works as before; while the box has focus a minutes : seconds wheel drops down under it. */}
+          <span className={styles.clockWrap}>
+            <NumberInput
+              label="Duration (m:ss)"
+              {...copied}
+              inputMode="numeric"
+              placeholder="m:ss"
+              className={styles.narrow}
+              value={set.targetDurationS}
+              format={formatClock}
+              parse={parseClock}
+              resetKey={focused === 'duration' ? stepped : 0}
+              onFocus={() => focusOn('duration')}
+              onBlur={blur}
+              onCommit={(n) => onChange({ targetDurationS: n })}
+            />
+            {focused === 'duration' ? (
+              <ClockWheel
+                value={set.targetDurationS}
+                label={`${name} time`}
+                onPick={(n) => {
+                  onChange({ targetDurationS: n });
+                  setStepped((k) => k + 1);
+                }}
+              />
+            ) : null}
+          </span>
         </Cell>
       ) : null}
 
@@ -401,6 +449,42 @@ export function SetRow({ set, number, name, trackingType, units, showRest, canRe
             onFocus={() => focusOn('distance')}
             onBlur={blur}
             onCommit={(n) => onChange({ targetDistanceM: n === null ? null : toMeters(n, distanceUnit) })}
+          />
+        </Cell>
+      ) : null}
+
+      {fields.includes('incline') ? (
+        <Cell col="incline">
+          <NumberInput
+            label="Incline (%)"
+            {...copied}
+            inputMode="decimal"
+            placeholder="%"
+            className={styles.narrow}
+            value={set.targetInclinePct ?? null}
+            format={(n) => inclineInput(n)}
+            parse={parseIncline}
+            onFocus={() => focusOn('incline')}
+            onBlur={blur}
+            onCommit={(n) => onChange({ targetInclinePct: n })}
+          />
+        </Cell>
+      ) : null}
+
+      {fields.includes('level') ? (
+        <Cell col="level">
+          <NumberInput
+            label="Level"
+            {...copied}
+            inputMode="numeric"
+            placeholder="lvl"
+            className={styles.narrow}
+            value={set.targetLevel ?? null}
+            format={(n) => levelInput(n)}
+            parse={parseLevel}
+            onFocus={() => focusOn('level')}
+            onBlur={blur}
+            onCommit={(n) => onChange({ targetLevel: n })}
           />
         </Cell>
       ) : null}

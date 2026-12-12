@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   LOG_STATUSES,
+  addDays,
   LOG_TREE_SELECT,
   WorkoutDoc,
   logRowToDoc,
@@ -18,7 +19,9 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import type { WorkoutComment } from './coach-tab';
+import { extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
 import type { SaveLogResult } from './log-sync';
+import { isPausedRefusal, reportPausedRefusal } from './access';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
 
@@ -33,6 +36,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 function failed(what: string, error: { message: string; code?: string; hint?: string }): Error {
   console.warn(`[logs] ${what}: ${error.message}`);
+  // Coach billing: the coach paused this account. Show the paused screen now; the log stays and is sent later.
+  if (isPausedRefusal(error)) reportPausedRefusal();
   return Object.assign(new Error(`${what}: ${error.message}`), { code: error.code, hint: error.hint });
 }
 
@@ -71,6 +76,44 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/** How many earlier workouts the summary's progress recap reads (each exercise's last time is usually among them). */
+const RECAP_LOGS = 40;
+
+/**
+ * The summary's progress recap (head coach #46): the client's finished logs before `log` — the last RECAP_LOGS, plus
+ * the last one of the same planned workout and the last one with the same name (the previous time this workout was
+ * done) when they are older. `complete`: the first read was not cut short, so an exercise missing from the logs was
+ * never done before (otherwise the recap shows no badge for it, never a false "First time"). Read through RLS (only
+ * the client's own logs). Throws when the server can't be reached.
+ */
+export async function fetchEarlierLogs(log: WorkoutLogDoc): Promise<{ logs: WorkoutLogDoc[]; complete: boolean }> {
+  const before = log.finishedAt ?? log.lastActivityAt;
+  const me = await myId();
+  const base = () =>
+    supabase
+      .from('workout_logs')
+      .select(LOG_TREE_SELECT)
+      .eq('client_id', me)
+      .eq('status', 'completed')
+      .neq('id', log.id)
+      .lt('finished_at', before)
+      .order('finished_at', { ascending: false });
+  const [recent, same, plan] = await Promise.all([
+    base().limit(RECAP_LOGS),
+    base().eq('name', log.name).limit(1),
+    log.workoutId ? base().eq('workout_id', log.workoutId).limit(1) : null,
+  ]);
+  if (recent.error) throw failed('earlier logs', recent.error);
+  if (same.error) throw failed('earlier logs', same.error);
+  if (plan?.error) throw failed('earlier logs', plan.error);
+  // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
+  const recentRows = recent.data as unknown as LogTreeRow[];
+  const rows = [...recentRows, ...(same.data as unknown as LogTreeRow[]), ...((plan?.data ?? []) as unknown as LogTreeRow[])];
+  const seen = new Set<string>();
+  const logs = rows.map(logRowToDoc).filter((l) => !seen.has(l.id) && Boolean(seen.add(l.id)));
+  return { logs, complete: recentRows.length < RECAP_LOGS };
+}
+
 /**
  * Who logs one of the client's logs now, and its status (workout_logs.logged_by, status), or null when it is missing or
  * not readable. Throws when the server can't be reached.
@@ -88,6 +131,9 @@ export type LastResultSet = {
   actualWeightKg: number | null;
   actualDurationS: number | null;
   actualDistanceM: number | null;
+  /** Cardio: done incline % and machine level. Missing from an older server's or an offline copy's rows. */
+  actualInclinePct?: number | null;
+  actualLevel?: number | null;
 };
 /** Per exercise id: the completed sets from the most recent finished log that has any ("Last time: …"). */
 export type LastResults = Record<string, { finishedAt: string; sets: LastResultSet[] }>;
@@ -111,6 +157,8 @@ export async function fetchLastResults(exerciseIds: string[]): Promise<LastResul
       actualWeightKg: numOrNull(row.actual_weight_kg as number | string | null),
       actualDurationS: numOrNull(row.actual_duration_s as number | null),
       actualDistanceM: numOrNull(row.actual_distance_m as number | string | null),
+      ...(row.actual_incline_pct !== undefined ? { actualInclinePct: numOrNull(row.actual_incline_pct as number | string | null) } : {}),
+      ...(row.actual_level !== undefined ? { actualLevel: numOrNull(row.actual_level as number | null) } : {}),
     });
   }
   return out;
@@ -236,11 +284,60 @@ export async function fetchLogsForDays(from: IsoDate, to: IsoDate): Promise<LogF
   return out;
 }
 
+/**
+ * The client's extra workouts (no planned workout, none replaced: extra-logs.ts) on the days from `from` to `to` in the
+ * phone's time zone, in progress or finished, oldest first. fetchLogsForDays can't see them: they have no planned day.
+ */
+export async function fetchExtraLogs(from: IsoDate, to: IsoDate): Promise<ExtraLog[]> {
+  // A day either side covers every time zone; extrasForDays keeps the phone's own days. Plain dates (midnight in the
+  // database's zone, UTC): a time's colons would need quoting inside or().
+  const lo = addDays(from, -1);
+  const hi = addDays(to, 2);
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select('id, name, status, started_at, finished_at, last_activity_at, logged_by')
+    .eq('client_id', await myId())
+    .is('workout_id', null)
+    .is('replaces_workout_id', null)
+    .in('status', ['in_progress', 'completed'])
+    .or(`and(finished_at.gte.${lo},finished_at.lt.${hi}),and(finished_at.is.null,started_at.gte.${lo},started_at.lt.${hi})`);
+  if (error) throw failed('extra logs', error);
+  const rows = data.flatMap((r): ExtraLog[] =>
+    r.status === 'in_progress' || r.status === 'completed'
+      ? [{
+          id: r.id,
+          name: r.name,
+          status: r.status,
+          startedAt: r.started_at,
+          finishedAt: r.finished_at,
+          lastActivityAt: r.last_activity_at,
+          loggedBy: r.logged_by,
+        }]
+      : [],
+  );
+  return extrasForDays(rows, { log: null }, from, to);
+}
+
 const todayLogsKey = (userId: string) => `caltracker.todayLogs.${userId}`;
 
-/** Keeps today's logs (from fetchLogsForDays) on the phone, so Today offline still shows Done ✓ and Resume. */
-export async function cacheTodayLogs(today: IsoDate, logs: LogForDay[]): Promise<void> {
-  await AsyncStorage.setItem(todayLogsKey(await myId()), JSON.stringify({ date: today, logs }));
+/**
+ * Keeps today's logs (from fetchLogsForDays) and extra workouts (fetchExtraLogs) on the phone, so Today offline still
+ * shows Done ✓ and Resume.
+ */
+export async function cacheTodayLogs(today: IsoDate, logs: LogForDay[], extras: ExtraLog[] = []): Promise<void> {
+  await AsyncStorage.setItem(todayLogsKey(await myId()), JSON.stringify({ date: today, logs, extras }));
+}
+
+/** Today's cached extra workouts, or none when they are from another day or unreadable. */
+export async function readCachedTodayExtras(today: IsoDate): Promise<ExtraLog[]> {
+  try {
+    const raw = await AsyncStorage.getItem(todayLogsKey(await myId()));
+    if (raw === null) return [];
+    const value = JSON.parse(raw) as { date?: unknown; extras?: unknown };
+    return value.date === today && Array.isArray(value.extras) ? value.extras.filter(isExtraLog) : [];
+  } catch {
+    return []; // a cache miss is never worth failing the screen over
+  }
 }
 
 /** Today's cached logs, or none when they are from another day or unreadable. */

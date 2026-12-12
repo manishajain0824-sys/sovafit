@@ -6,7 +6,8 @@ import { PostHogProvider } from 'posthog-react-native';
 import { RageTapDetector, scrubUrl } from '@caltracker/shared';
 import { useSession } from '@/lib/session';
 import { otaProps } from '@/lib/ota-updates';
-import { getAnalyticsClient, getTaskTracker, identifyPerson, resetAnalytics, screen, track } from './client';
+import { watchUsageSharing } from '@/lib/usage-sharing';
+import { getAnalyticsClient, getFindTodayGate, getTaskTracker, identifyPerson, resetAnalytics, screen, track } from './client';
 import { routeTaskSteps } from './route-tasks';
 import { isTap } from './tap-filter';
 
@@ -35,12 +36,12 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
       return;
     }
     signedInAs.current = user.id;
-    identifyPerson({
-      id: user.id,
-      email: user.email ?? '',
-      workspaceId: workspace?.workspaceId ?? null,
-    });
+    // Held until their usage-statistics answer is applied (watchUsageSharing), then named; switched off = never.
+    identifyPerson({ id: user.id, email: user.email ?? '', workspaceId: workspace?.workspaceId ?? null });
   }, [user, workspace]);
+
+  // "Share anonymous usage statistics": nothing is sent until the signed-in person's answer is known.
+  useEffect(() => watchUsageSharing(), []);
 
   useEffect(() => {
     const name = scrubUrl(pathname);
@@ -56,18 +57,20 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
       else if (step.action === 'complete') tracker.complete(step.task);
       else tracker.abandon(step.task);
     }
+    getFindTodayGate().screen(name);
   }, [pathname]);
 
   useEffect(() => {
     const tracker = getTaskTracker();
     track('app_opened', otaProps());
-    tracker.start('find_todays_workout');
+    // Starts "find today's workout" only if this open lands on Today with no workout in progress (FindTodayGate).
+    getFindTodayGate().opened();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') tracker.backgrounded();
       if (state === 'active') {
         tracker.foregrounded();
         track('app_opened', otaProps());
-        tracker.start('find_todays_workout');
+        getFindTodayGate().opened();
       }
     });
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {

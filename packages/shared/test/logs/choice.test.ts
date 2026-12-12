@@ -268,9 +268,15 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
           ok(undoSwapLogExercise(swapLogExercise(log, e.id, pick('Swapped'), T), e.id, T), 'undoSwapLogExercise');
           ok(removeLogSet(log, e.id, e.sets[0]!.id, T), 'removeLogSet');
           ok(setExerciseNote(log, e.id, 'n', T), 'setExerciseNote');
+          ok(ops.setEachSide(log, e.id, true, T), 'setEachSide');
           ok(pickChoice(log, b.id, e.id, T), 'pickChoice');
         }
         ok(pickChoice(log, b.id, null, T), 'pickChoice');
+        ok(ops.addLogExerciseToSuperset(log, pick('Fly'), b.id, uuid, T), 'addLogExerciseToSuperset');
+        ok(ops.supersetWithNext(log, b.id, T), 'supersetWithNext');
+        for (const o of log.blocks) for (const e of o.exercises) ok(ops.supersetWith(log, b.id, e.id, T), 'supersetWith');
+        ok(ops.supersetWithNewExercise(log, pick('Fly'), b.id, uuid, T), 'supersetWithNewExercise');
+        for (const e of b.exercises) ok(ops.splitFromSuperset(log, b.id, e.id, uuid, T), 'splitFromSuperset');
       }
       ok(addLogExercise(log, pick('Row'), uuid, T), 'addLogExercise');
       ok(setLogNotes(log, 'Felt: Good\n' + 'n'.repeat(2500), T), 'setLogNotes');
@@ -286,8 +292,8 @@ describe('every op keeps a choice-containing log valid (the phone drops a log th
     expect(reopenLog(auto, T).status).toBe('in_progress');
   });
   it('the test above exercises every function ops.ts exports', () => {
-    // dropParentId and activeSwap read a doc; they never return a log.
-    const notLogOps = new Set(['dropParentId', 'activeSwap']);
+    // dropParentId, activeSwap and the can*/superset-target helpers read a doc; they never return a log.
+    const notLogOps = new Set(['dropParentId', 'activeSwap', 'canAddToSuperset', 'canSplitFromSuperset', 'canSupersetWithNew', 'supersetWithNextName', 'supersetWithNextTarget', 'supersetPartners']);
     const exported = Object.entries(ops)
       .filter(([, v]) => typeof v === 'function')
       .map(([name]) => name)

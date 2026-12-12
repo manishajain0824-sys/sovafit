@@ -3,21 +3,39 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
+import { installGlobalErrorHandlers } from '@/lib/error-reporting';
 import { useForegroundUpdateCheck } from '@/lib/ota-updates';
 import { SessionProvider, useSession } from '@/lib/session';
+import { useFollowPhoneTheme } from '@/theme/android-follow-phone';
+import { START } from '@/theme/android-start';
 import { loadAppearance } from '@/theme/use-appearance';
 import { FONT_ASSETS } from '@/theme/fonts';
+import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import '@/lib/weight-wording';
+// The light-theme refresh, when rolled out to everyone, is switched on as this loads: before the first frame.
+import '@/lib/light-theme-flag';
+// The dark-theme refresh likewise (when rolled out to everyone; internal accounts get it once signed in).
+import '@/lib/dark-theme-flag';
 
 // Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
 // font and the first screen is already in the chosen theme.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+// Uncaught errors and promise rejections go to PostHog error tracking (no message text; usage switch respected).
+installGlobalErrorHandlers();
+
+/**
+ * Something below threw while drawing: the friendly crash screen with "Try again", and the crash is reported. Never
+ * re-thrown, even in a downloaded update's first seconds (src/components/root-error-boundary.tsx says why).
+ */
+export { RootErrorBoundary as ErrorBoundary } from '@/components/root-error-boundary';
 
 /** Reads the stored Appearance (Light / Dark / Match my phone) and applies it before anything is drawn. */
 function useStoredAppearance(): boolean {
@@ -52,6 +70,7 @@ const FONT_TIMEOUT_MS = 3000;
 
 function RootStack() {
   const { loading, session } = useSession();
+  const { scheme } = useTheme();
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', backgroundColor: palette.bg }}>
@@ -61,7 +80,7 @@ function RootStack() {
   }
   const signedIn = session !== null;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg } }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
@@ -83,6 +102,8 @@ export default function RootLayout() {
   const [timedOut, setTimedOut] = useState(false);
   const appearanceApplied = useStoredAppearance();
   useForegroundUpdateCheck();
+  // Android, Match my phone: the phone's switch to Light or Dark restarts the app's code into it (see the hook).
+  useFollowPhoneTheme();
   // If loading fails or stalls, carry on with the system font (and the phone's theme) rather than hang on the splash.
   const ready = ((fontsLoaded || fontError !== null) && appearanceApplied) || timedOut;
 
@@ -101,12 +122,18 @@ export default function RootLayout() {
   return (
     <NavigationTheme>
     <SessionProvider>
-      <StatusBar style="auto" />
+      {/* Android draws the theme its code started in (theme/android-start.ts), which can differ from the phone's
+          setting, so its icons follow that theme; "auto" followed the phone (white icons on light screens, the Android
+          emulator check, 1 Dec 2026). iOS: each screen sets it (statusBarStyle), "auto" is ignored. */}
+      <StatusBar style={Platform.OS === 'android' ? statusBarStyleFor(START.scheme) : 'auto'} />
       <AnalyticsProvider>
-        {/* A build below app_config.ios_min_build sees only the update screen, signed in or out. */}
+        {/* A build below app_config.ios_min_build (Android: android_min_build) sees only the update screen, signed in or out. */}
         <View style={{ flex: 1 }}>
           <UpdateGate>
-            <RootStack />
+            {/* Coach billing: a client their coach paused sees only the paused screen (server-gated, off by default). */}
+            <PausedGate>
+              <RootStack />
+            </PausedGate>
           </UpdateGate>
           <WelcomeOverlay />
         </View>

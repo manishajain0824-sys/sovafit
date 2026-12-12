@@ -2,9 +2,10 @@
 // and Superset boards, 2026-11-19). They only draw the page model (log-flow-model.ts); every edit goes back to the
 // screen through the handlers. readOnly (the coach logs the workout): the same pages with the coach's numbers, and
 // no control that edits.
+import type { UnitsLike } from '@caltracker/shared';
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
-import type { Units } from '@caltracker/shared';
+
 import { Button } from '@/components/ui';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { logControls } from '@/lib/coach-watch';
@@ -35,7 +36,10 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddExerciseTool } from './exercise-tools';
 import { ExerciseBadges } from '@/components/exercise-badges';
 import { Badge } from '@/components/ui/badge';
-import { ExerciseDot } from '@/components/ui/exercise-dot';
+import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
+import { summaryFit, summarySizes, type SummarySizes } from '@/lib/round-summary-fit';
+import { supersetPagePlan, supersetTableLines, tableColumns } from '@/lib/superset-table';
+import { SupersetSetsTable, type LineEntry } from './superset-table';
 import { Divider } from '@/components/ui/divider';
 
 export type PageHandlers = {
@@ -52,14 +56,19 @@ export type PageHandlers = {
   onSwap: (ex: ExerciseModel) => void;
   /** "Which one are you doing?": the planned exercise or the coach's substitute. */
   onSubstitute: (ex: ExerciseModel) => void;
-  onMore: (ex: ExerciseModel) => void;
+  /** "Last time": the previous session's sets for this exercise. */
+  onLastTime: (ex: ExerciseModel) => void;
   /** The pick-one switch: choose this option (allowed until one of its sets is ticked). */
   onChoose: (blockId: string, logExerciseId: string) => void;
+  /** The superset table's ✓ on a line: ticks the round (or unticks it, `done`) for every exercise on it. */
+  onTickLine: (entries: LineEntry[], done: boolean) => void;
+  /** The superset table's line menu: Add drop set / Delete set for each exercise on the line. */
+  onLineMenu: (title: string, entries: LineEntry[]) => void;
 };
 
 type Common = {
   page: number;
-  units: Units;
+  units: UnitsLike;
   details: Record<string, ExerciseDetail>;
   handlers: PageHandlers;
   /** The page's heading: VoiceOver moves here when the page comes on screen. */
@@ -236,8 +245,11 @@ function SingleExercise({
   const can = logControls(readOnly);
   const lastColumn = useShowLastColumn(can.more);
   const layout = useLogLayout();
-  // iPad: the coach's notes and last time in a card (luca-batch-1 item 5); the phone keeps the coach's line on top.
-  const card = layout.tablet ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded }) : null;
+  // iPad: the coach's notes in a card (luca-batch-1 item 5); the phone keeps the coach's line on top. No last-time
+  // line in it any more: the Last time chip and the LAST TIME column already show it (design review, #93).
+  const card = layout.tablet
+    ? noteCard({ notes: [{ text: coachNote }, { text: exerciseNotes[ex.logExerciseId] ?? null }], last: ex.lastLine, lastLoaded, showLast: false })
+    : null;
   const cardView = card ? <NoteCard idKey={idKey} coachName={coachName} notes={card.notes} lastTime={card.lastTime} /> : null;
   const info = (
     <>
@@ -263,7 +275,7 @@ function SingleExercise({
         onSwap={can.swap ? () => handlers.onSwap(ex) : null}
         onAddExercise={onAddExercise}
         addExerciseReason={addExerciseReason}
-        onMore={can.more ? () => handlers.onMore(ex) : null}
+        onLastTime={can.history ? () => handlers.onLastTime(ex) : null}
       />
       <SubstituteStrip ex={ex} idKey={idKey} readOnly={readOnly} onPress={() => handlers.onSubstitute(ex)} />
       {layout.split ? cardView : null}
@@ -283,6 +295,8 @@ function SingleExercise({
         drop={drop}
         onDrop={(afterSetId) => handlers.onDrop(ex, afterSetId)}
         showMore={can.more}
+        addTitle={ex.words.add}
+        tagHeading={ex.cardio ? '#' : 'SET'}
       />
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
       {layout.split ? null : cardView}
@@ -418,8 +432,9 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
 }
 
 /**
- * A superset (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
- * the exercises as slim rows (photo, its number on its colour, Last, Swap, ···), then the round cards. Each exercise
+ * A superset, always as stacked rounds (owner decision, 30 Nov: the one "Sets" table was too crowded; it stays behind
+ * SUPERSET_TABLE_ENABLED, off, see supersetPagePlan). As before (approved Superset boards SS1–SS5, LG1; logger-changes board): "Superset B" with Collapse all / Expand all,
+ * the exercises as slim rows (photo, its number on its colour, Last, Swap), then the round cards. Each exercise
  * keeps its colour and number everywhere (the dot, and a stripe down its rows); no A1 / B1 letters. Every round folds into one line with its numbers; on first open only
  * the current round is open, and finishing a round folds it and opens the next. "+ Add round", then Mark all.
  */
@@ -439,7 +454,7 @@ export function SupersetPage({
   coachNote,
   exerciseNotes,
 }: Common & { model: SupersetPageModel }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, lift } = useTheme();
   const can = logControls(readOnly);
   const [fold, setFold] = useState<FoldState>({});
   // The round finished (or an earlier set unticked): the old current round folds, the new one opens.
@@ -451,8 +466,11 @@ export function SupersetPage({
   }, [model.currentRound]);
   const anyOpen = anyRoundOpen(fold, model.rounds);
   // At large text sizes Swap and ··· go under the name, so a name never breaks mid-word.
-  const stacked = useWindowDimensions().fontScale > STACK_ABOVE_SCALE;
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > STACK_ABOVE_SCALE;
   const layout = useLogLayout();
+  const columns = tableColumns(model);
+  const plan = supersetPagePlan(columns, layout.columns.right, fontScale);
   let order = 0;
   const rowsOf = (round: RoundModel, faded: boolean) =>
     round.entries.map((entry) => {
@@ -484,30 +502,8 @@ export function SupersetPage({
         {round.restLine}
       </Text>
     ) : null;
-  /** The folded line's numbers: "(1) 90 × 8  (2) 90 × 12", or "1 of 3 done · next (1) ↓ Drop". */
-  const summaryOf = (round: RoundModel) => {
-    const tag = (i: number) => <ExerciseDot index={i} accessible={false} />;
-    if (round.progress) {
-      const p = round.progress;
-      return (
-        <View style={[styles.rowCentre, styles.flex, styles.wrap, { gap: 6 }]}>
-          <Text style={[text('caption'), styles.soft]}>{`${p.done} of ${p.total} done · next`}</Text>
-          {tag(p.next.exerciseIndex)}
-          {p.next.tag ? <Text style={[text('caption'), styles.soft]}>{p.next.tag}</Text> : null}
-        </View>
-      );
-    }
-    return (
-      <View style={[styles.rowCentre, styles.flex, styles.wrap, { columnGap: 6, rowGap: 2 }]}>
-        {round.parts.map((part) => (
-          <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: 4 }]}>
-            {tag(part.exerciseIndex)}
-            <Text style={[text('caption'), styles.soft]}>{part.text}</Text>
-          </View>
-        ))}
-      </View>
-    );
-  };
+  /** The folded line's numbers on ONE line: "① 90 × 8  ② 90 × 12", or "1 of 3 done · next ①" (FoldedSummary). */
+  const summaryOf = (round: RoundModel) => <FoldedSummary round={round} />;
   const nameOf = (i: number) => model.exercises[i]?.name ?? '';
   const spoken = (round: RoundModel) =>
     round.progress
@@ -550,15 +546,17 @@ export function SupersetPage({
             {model.intro}
           </Text>
         </View>
-        {layout.split ? null : foldAllButton}
+        {layout.split || plan.kind === 'table' ? null : foldAllButton}
       </View>
       <View>
         {model.exercises.map((ex, i) => {
           const idKey = keyOf(page, ex);
           const help = model.helpAfter[ex.exerciseIndex];
           return (
-            <View key={ex.logExerciseId} style={{ paddingVertical: space[2], gap: space[1] }}>
+            <View key={ex.logExerciseId} style={{ paddingVertical: space[2], paddingLeft: space[3], gap: space[1] }}>
               {i > 0 ? <Divider edge="top" /> : null}
+              {/* The exercise's colour down the card's left edge, as over its columns in the table. */}
+              <View pointerEvents="none" style={[styles.cardBar, { backgroundColor: exerciseColour(ex.exerciseIndex), top: space[2], bottom: space[2] }]} />
               <View testID={`exercise-row-${idKey}`} style={[styles.slimRow, stacked && styles.slimStacked, { gap: space[2] }]}>
                 <View style={[styles.rowCentre, stacked ? styles.slimFull : styles.slimMain, { gap: space[3] }]}>
                   <ExerciseDemo
@@ -576,8 +574,15 @@ export function SupersetPage({
                     </Text>
                     {ex.lastLine || ex.badges.length > 0 ? (
                       <View style={[styles.rowCentre, styles.wrap, { gap: space[2] }]}>
+                        {/* Tapping "Last: …" opens last time's sheet (the card has no ··· menu any more). */}
                         {ex.lastLine ? (
-                          <Text testID={`last-line-${idKey}`} style={[text('caption'), styles.soft]}>
+                          <Text
+                            testID={`last-line-${idKey}`}
+                            onPress={can.history ? () => handlers.onLastTime(ex) : undefined}
+                            accessibilityRole={can.history ? 'button' : undefined}
+                            accessibilityLabel={can.history ? `${ex.lastLine}. Last time for ${ex.name}` : undefined}
+                            style={[text('caption'), styles.soft, can.history && styles.underline]}
+                          >
                             {ex.lastLine}
                           </Text>
                         ) : null}
@@ -587,19 +592,15 @@ export function SupersetPage({
                     ) : null}
                   </View>
                 </View>
-                {can.swap || can.more ? (
-                  <View style={[styles.rowCentre, { gap: space[2] }]}>
-                    {can.swap ? (
-                      <Tool
-                        title="Swap"
-                        label={ex.substitute !== null && !ex.substitute.locked ? `Substitute available for ${ex.name}` : `Swap ${ex.name}`}
-                        testID={`swap-${idKey}`}
-                        dotted={ex.substitute !== null && !ex.substitute.locked}
-                        onPress={() => handlers.onSwap(ex)}
-                      />
-                    ) : null}
-                    {can.more ? <Tool title="···" label={`More for ${ex.name}`} testID={`more-${idKey}`} onPress={() => handlers.onMore(ex)} /> : null}
-                  </View>
+                {/* Swap only: its sheet also holds Remove exercise (no ··· menu; coach advisor, 30 Nov). */}
+                {can.swap ? (
+                  <Tool
+                    title="Swap"
+                    label={ex.substitute !== null && !ex.substitute.locked ? `Substitute available for ${ex.name}` : `Swap ${ex.name}`}
+                    testID={`swap-${idKey}`}
+                    dotted={ex.substitute !== null && !ex.substitute.locked}
+                    onPress={() => handlers.onSwap(ex)}
+                  />
                 ) : null}
               </View>
               {help ? (
@@ -612,16 +613,47 @@ export function SupersetPage({
             </View>
           );
         })}
-        {/* Once for the whole superset, under its exercises: the new exercise goes after it, never inside it. */}
+        {/* Once for the whole superset, under its exercises: it asks "Add to this superset" or "Add after". */}
         {onAddExercise ? (
           <View style={[styles.addRow, { paddingVertical: space[2] }]}>
-            <AddExerciseTool idKey={`${page}`} name={model.heading} unavailable={addExerciseReason} onPress={onAddExercise} />
+            <AddExerciseTool idKey={`${page}`} name={model.heading} superset icons={layout.tablet} unavailable={addExerciseReason} onPress={onAddExercise} />
           </View>
         ) : null}
       </View>
       {layout.split ? cardView : null}
     </>
   );
+  const actions = can.addSet ? (
+    <SetActions
+      idKey={`${page}`}
+      addTestID={`add-round-${page}`}
+      addTitle={plan.kind === 'table' ? '+ Add set' : '+ Add round'}
+      onAdd={() => handlers.onAddRound(model)}
+      drop={model.drop.kind === 'ready' ? { kind: 'ready', afterSetId: '', hint: model.drop.hint } : model.drop}
+      onDrop={() => handlers.onSupersetDrop(model)}
+    />
+  ) : null;
+  if (plan.kind === 'table') {
+    const sets = (
+      <>
+        <SupersetSetsTable
+          page={page}
+          exercises={model.exercises}
+          headings={columns.map((c) => c.headings)}
+          widths={plan.widths}
+          lines={supersetTableLines(model)}
+          units={units}
+          readOnly={readOnly}
+          recentSetId={recentSetId}
+          handlers={handlers}
+        />
+        {actions}
+        <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
+        {layout.split ? null : cardView}
+      </>
+    );
+    return <PageColumns layout={layout} gap={space[3]} info={info} sets={sets} />;
+  }
   const rounds = (
     <>
       {layout.split ? foldAllButton : null}
@@ -634,7 +666,7 @@ export function SupersetPage({
         return (
           <View
             key={round.round}
-            style={[card ? [styles.card, { padding: 2 }] : styles.foldBox, { borderRadius: radius.card, gap: space[1] }]}
+            style={[card ? [styles.card, { padding: 2 }, lift()] : styles.foldBox, { borderRadius: radius.card, gap: space[1] }]}
           >
             <Pressable
               testID={`round-${page}-${round.round}`}
@@ -662,21 +694,73 @@ export function SupersetPage({
           </View>
         );
       })}
-      {can.addSet ? (
-        <SetActions
-          idKey={`${page}`}
-          addTestID={`add-round-${page}`}
-          addTitle="+ Add round"
-          onAdd={() => handlers.onAddRound(model)}
-          drop={model.drop.kind === 'ready' ? { kind: 'ready', afterSetId: '', hint: model.drop.hint } : model.drop}
-          onDrop={() => handlers.onSupersetDrop(model)}
-        />
-      ) : null}
+      {actions}
       <MarkAll page={page} title="Mark all" onPress={can.markAll ? onMarkAll : null} />
       {layout.split ? null : cardView}
     </>
   );
   return <PageColumns layout={layout} gap={space[3]} info={info} sets={rounds} />;
+}
+
+/**
+ * A folded round's numbers, on one line that never wraps (owner, 30 Nov; the approved stacked-v3 mock-up), at the
+ * biggest size that fits (summaryFit: 20 pt dots, 15 pt bold values; any count steps down to 90%, 85%, 80%,
+ * then compact 75% and 70% with "220×10" and "+3↓"; else the first parts, "…" and the drops count, which never
+ * goes). Drops show as one count at the end ("· +2 drops"), never as a list. The label and chevron beside it keep their
+ * room. The round's button reads every part, drops included, to VoiceOver, so this is hidden from it.
+ */
+function FoldedSummary({ round }: { round: RoundModel }) {
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const line = [styles.rowCentre, styles.flex, styles.oneLine];
+  const hidden = { importantForAccessibility: 'no-hide-descendants' as const, accessibilityElementsHidden: true };
+  const valueStyle = (s: SummarySizes) => [styles.summaryValue, { fontSize: s.value, lineHeight: Math.round(s.value * 1.25) }];
+  if (round.progress) {
+    const p = round.progress;
+    const s = summarySizes(1, fontScale);
+    return (
+      <View style={[line, { gap: s.dotGap }]} {...hidden}>
+        <Text allowFontScaling={false} numberOfLines={1} style={[valueStyle(s), styles.shrink]}>{`${p.done} of ${p.total} done · next`}</Text>
+        <ExerciseDot index={p.next.exerciseIndex} sized={s} accessible={false} />
+        {p.next.tag ? (
+          <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
+            {p.next.tag}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+  const drops = round.parts.reduce((n, part) => n + part.drops, 0);
+  const { sizes: s, texts, shown, suffix, ellipsis } = summaryFit(
+    round.parts.map((part) => part.main),
+    width,
+    fontScale,
+    drops,
+  );
+  const parts = round.parts.slice(0, shown);
+  return (
+    <View style={[line, { columnGap: s.partGap }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} {...hidden}>
+      {parts.map((part, i) => (
+        <View key={part.exerciseIndex} style={[styles.rowCentre, { gap: s.dotGap }, i === parts.length - 1 && styles.shrink]}>
+          <ExerciseDot index={part.exerciseIndex} sized={s} accessible={false} />
+          <Text allowFontScaling={false} numberOfLines={1} style={[valueStyle(s), styles.shrink]}>
+            {texts[i]}
+          </Text>
+        </View>
+      ))}
+      {ellipsis ? (
+        <Text allowFontScaling={false} style={valueStyle(s)}>
+          …
+        </Text>
+      ) : null}
+      {/* The drops count always shows (its room is kept first); values are cut before it. */}
+      {suffix ? (
+        <Text allowFontScaling={false} numberOfLines={1} style={valueStyle(s)}>
+          {suffix}
+        </Text>
+      ) : null}
+    </View>
+  );
 }
 
 /** Above this text size a superset's exercise row puts Swap and ··· on a line of their own. */
@@ -694,6 +778,7 @@ const styles = StyleSheet.create({
   split: { flexDirection: 'row', alignItems: 'flex-start' },
   noteCard: { backgroundColor: palette.surface },
   soft: { color: palette.text2 },
+  underline: { textDecorationLine: 'underline' },
   note: { backgroundColor: palette.infoBg, color: palette.text, overflow: 'hidden' },
   overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.4 },
   strip: { backgroundColor: palette.tape, color: palette.ink, overflow: 'hidden' },
@@ -708,6 +793,11 @@ const styles = StyleSheet.create({
   segmentOff: { opacity: 0.4 },
   segmentText: { color: palette.ink, textAlign: 'center', fontSize: 15 },
   wrap: { flexWrap: 'wrap' },
+  // One line that clips rather than wraps; it gives way before the label and chevron do.
+  oneLine: { flexWrap: 'nowrap', overflow: 'hidden', minWidth: 0, flexShrink: 1 },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  // The folded line's values: bold, in the secondary colour (the mock-up); Bricolage has no 600, so 700.
+  summaryValue: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   slimRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
   slimName: { fontSize: 16 },
@@ -715,6 +805,7 @@ const styles = StyleSheet.create({
   slimFull: { alignSelf: 'stretch' },
   slimMain: { flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   card: { backgroundColor: palette.card },
+  cardBar: { position: 'absolute', left: 0, width: 4, borderRadius: 2 },
   addRow: { flexDirection: 'row' },
   foldAll: { minHeight: tapTarget.min, justifyContent: 'center' },
   foldAllEnd: { alignSelf: 'flex-end' },

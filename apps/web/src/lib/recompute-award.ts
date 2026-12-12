@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
+import { errorSummary } from '@caltracker/shared';
 
 /**
  * Asks the award-workout function to work a log's personal bests, totals and streak out again after a coach
@@ -21,8 +22,8 @@ export async function recomputeAward(supabase: SupabaseClient<Database>, logId: 
       const body = (await response.clone().json().catch(() => null)) as { hint?: string } | null;
       if (body?.hint === 'not_a_client') return;
     }
-    console.error('recomputeAward failed', error.message);
+    console.error('recomputeAward failed', errorSummary(error));
   } catch (err) {
-    console.error('recomputeAward failed', err instanceof Error ? err.message : err);
+    console.error('recomputeAward failed', errorSummary(err));
   }
 }

@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { distanceUnitFor, toKg, toMeters, type Database } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { distanceUnitFor, toKg, toMeters, type Database, weightUnitOf } from '@caltracker/shared';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { recomputeAward } from '@/lib/recompute-award';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -14,7 +14,6 @@ export type Outcome = { ok: true } | ActionFailure;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BODY_MAX = 1000;
-const refresh = () => revalidatePath('/clients/[clientId]/logs/[logId]', 'page');
 
 export async function addComment(input: { logId: string; body: string }): Promise<Outcome> {
   await requireCoach();
@@ -30,7 +29,6 @@ export async function addComment(input: { logId: string; body: string }): Promis
   if (error) {
     return fail(error.code === '42501' ? 'comment_denied' : 'comment_save_failed', 'action:logs.addComment');
   }
-  refresh();
   return { ok: true };
 }
 
@@ -39,8 +37,7 @@ export async function deleteComment(id: string): Promise<Outcome> {
   if (!UUID.test(id)) return fail('request_invalid', 'action:logs.deleteComment');
   const supabase = await createServerSupabase();
   const { error } = await supabase.from('workout_log_comments').delete().eq('id', id);
-  if (error) return fail('comment_delete_failed', 'action:logs.deleteComment');
-  refresh();
+  if (error) return failFor(error, 'comment_delete_failed', 'action:logs.deleteComment');
   return { ok: true };
 }
 
@@ -60,7 +57,7 @@ const bad = (v: unknown, max: number, whole: boolean) =>
   typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max || (whole && !Number.isInteger(v));
 
 export async function correctLog(input: { logId: string; sets: SetCorrection[] }): Promise<Outcome> {
-  const { units } = await requireCoach();
+  const { unitPrefs: units } = await requireCoach();
   if (typeof input?.logId !== 'string' || !UUID.test(input.logId) || !Array.isArray(input.sets) || input.sets.length > 200) {
     return fail('request_invalid', 'action:logs.correctLog');
   }
@@ -75,7 +72,7 @@ export async function correctLog(input: { logId: string; sets: SetCorrection[] }
       out.actualReps = s.actualReps;
     }
     if (s.actualWeight !== undefined) {
-      const kg = bad(s.actualWeight, 100000, false) ? NaN : toKg(s.actualWeight, units);
+      const kg = bad(s.actualWeight, 100000, false) ? NaN : toKg(s.actualWeight, weightUnitOf(units));
       if (!(kg >= 0 && kg <= 1000)) return fail('log_weight_too_large', 'action:logs.correctLog');
       out.actualWeightKg = kg;
     }
@@ -105,6 +102,5 @@ export async function correctLog(input: { logId: string; sets: SetCorrection[] }
   await recomputeAward(supabase, input.logId);
   revalidatePath('/clients/[clientId]', 'layout');
   revalidatePath('/activity');
-  refresh();
   return { ok: true };
 }

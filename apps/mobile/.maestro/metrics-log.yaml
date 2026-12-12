@@ -1,3 +1,5 @@
+# The Metrics screen before #170 (client-metrics-flag.ts off, as for the demo client). Delete with the legacy screen and
+# keep metrics-log-v2.yaml once CLIENT_METRICS_EVERYONE is true.
 # Metrics: the selected chip stays in view with the keyboard up (b13); the client logs a waist (in, their units), it shows as "logged by you"; changes it; a value out of range is
 # refused in plain words; the date stops at today; deletes it again. The coach's InBody scan values have no Edit.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).

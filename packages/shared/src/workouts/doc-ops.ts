@@ -1,4 +1,4 @@
-import type { TrackingType } from '../exercises/tracking';
+import type { PerSide, TrackingType } from '../exercises/tracking';
 import { MAX_SUPERSET_EXERCISES } from './superset-marks';
 import { MAX_SUBSTITUTES } from './schema';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc, WorkoutSubstituteDoc } from './schema';
@@ -8,6 +8,7 @@ import type { Measurement } from './measurements';
 import { fitSetTargets, targetFieldsFor } from './targets';
 import { autoFillSource, followSource, followsSource } from './autofill';
 import { weightIsEach } from './weight-basis';
+import { startingRows } from './cardio';
 
 /**
  * An exercise picked in the builder. `trackingType` is the library kind, or the coach's last choice of measurements
@@ -21,6 +22,10 @@ export type ExercisePick = {
   weightPerSide?: boolean;
   /** The library exercise's equipment, when the picker knows it: dumbbells and kettlebells are "lb each" (WB4). */
   equipment?: string | null;
+  /** The library's starting row count (exercises.default_rows), when the picker knows it: see startingRows. */
+  defaultRows?: number | null;
+  /** The library's per-side wording (exercises.per_side), when the picker knows it: "REPS / LEG". */
+  perSide?: PerSide | null;
 };
 
 /** Sets a new exercise starts with by default, and the most one exercise may have. */
@@ -68,6 +73,7 @@ function newExercise(ex: ExercisePick, rest: number, rounds: number, makeId: () 
     note: null,
     eachSide: ex.eachSide === true,
     ...weightOf(ex),
+    ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
     tempo: null,
     // Every set after the first follows it (auto-fill, WB1).
     sets: Array.from({ length: rounds }, (_, i) => (i > 0 ? { ...newSet(makeId, rest), autoFilled: true } : newSet(makeId, rest))),
@@ -162,7 +168,8 @@ export function addStraightBlock(doc: WorkoutDoc, ex: ExercisePick, makeId: () =
     id: makeId(),
     sectionId: lastSectionId(doc),
     kind: 'straight',
-    exercises: [newExercise(ex, DEFAULT_REST, clampSets(sets), makeId)],
+    // A cardio exercise is one session: one row whatever the default (startingRows).
+    exercises: [newExercise(ex, DEFAULT_REST, startingRows(ex.trackingType, clampSets(sets), ex.defaultRows), makeId)],
   };
   return { ...doc, blocks: [...doc.blocks, block] };
 }
@@ -384,35 +391,63 @@ export function addSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: stri
 }
 
 /** False when a superset's "+ Set" can't add a round: an exercise (or a substitute) already has MAX_SETS sets. */
-export function canAddRound(b: WorkoutBlockDoc): boolean {
-  const full = (sets: readonly WorkoutSetDoc[]) => sets.length >= MAX_SETS;
-  return b.kind === 'superset' && !b.exercises.some((e) => full(e.sets) || e.substitutes.some((x) => full(x.sets)));
-}
+/** A list's working sets (drops ride on the set above, so they are not a set or a round of their own). */
+const workingCount = (sets: readonly WorkoutSetDoc[]): number => sets.filter((s) => s.setType !== 'drop').length;
 
-export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string): WorkoutDoc {
-  return mapBlock(doc, blockId, (b) => {
-    // Choice groups have no rounds. Substitutes get the round too, so they keep the same number of sets.
-    const full = (sets: readonly WorkoutSetDoc[]) => sets.length >= MAX_SETS;
-    if (b.kind !== 'superset' || b.exercises.some((e) => full(e.sets) || e.substitutes.some((x) => full(x.sets)))) return b;
-    const last = b.exercises.length - 1;
-    // Each exercise copies its own last working set (type and to-failure included; drops are skipped), like "+ Set".
-    const grow = (sets: WorkoutSetDoc[], i: number, link: boolean): WorkoutSetDoc[] => {
-      const from = lastNonDrop(sets);
+/** The most working sets of any exercise in the block: its rounds. */
+const blockRounds = (b: WorkoutBlockDoc): number => Math.max(0, ...b.exercises.map((e) => workingCount(e.sets)));
+
+/**
+ * A superset's sets padded to `rounds` working sets: each exercise (and each of its substitutes) gets copies of its
+ * own last working set (type and to-failure included, like "+ Set"), and only the round's last exercise rests after it
+ * (#42, head coach 8 Dec: in a superset the set counts match). Null when an exercise would pass MAX_SETS rows.
+ */
+function padRounds(b: WorkoutBlockDoc, rounds: number, makeId: () => string): WorkoutBlockDoc | null {
+  const last = b.exercises.length - 1;
+  const grow = (sets: WorkoutSetDoc[], i: number, link: boolean): WorkoutSetDoc[] | null => {
+    const need = rounds - workingCount(sets);
+    if (need <= 0) return sets;
+    if (sets.length + need > MAX_SETS) return null;
+    let out = sets;
+    for (let k = 0; k < need; k += 1) {
+      const from = lastNonDrop(out);
       const rest = i === last ? (from?.restSeconds ?? DEFAULT_REST) : 0;
       const added = from ? fitKind({ ...from, id: makeId(), note: null, restSeconds: rest }) : newSet(makeId, rest);
-      return [...sets, link ? following(sets, from, added) : added];
-    };
-    const grown = {
-      ...b,
-      exercises: b.exercises.map((e, i) => ({
-        ...e,
-        sets: grow(e.sets, i, true),
-        substitutes: e.substitutes.map((sub) => ({ ...sub, sets: grow(sub.sets, i, false) })),
-      })),
-    };
-    // Uneven supersets: a set that was its round's last and now goes straight on to a later exercise rests 0.
-    return { ...grown, exercises: grown.exercises.map((e, i) => withRest(e, coveredRest(grown, i))) };
-  });
+      out = [...out, link ? following(out, from, added) : added];
+    }
+    return out;
+  };
+  const exercises: WorkoutExerciseDoc[] = [];
+  for (const [i, e] of b.exercises.entries()) {
+    const sets = grow(e.sets, i, true);
+    if (!sets) return null;
+    const substitutes: WorkoutSubstituteDoc[] = [];
+    for (const sub of e.substitutes) {
+      const subSets = grow(sub.sets, i, false);
+      if (!subSets) return null;
+      substitutes.push({ ...sub, sets: subSets });
+    }
+    exercises.push({ ...e, sets, substitutes });
+  }
+  const grown = { ...b, exercises };
+  // A set that was its round's last and now goes straight on to a later exercise rests 0.
+  return { ...grown, exercises: grown.exercises.map((e, i) => withRest(e, coveredRest(grown, i))) };
+}
+
+/** Whether the superset's "+ Set" can add a round: every exercise then has the most sets + 1, within MAX_SETS. */
+export function canAddRound(b: WorkoutBlockDoc): boolean {
+  if (b.kind !== 'superset') return false;
+  const rounds = blockRounds(b) + 1;
+  const fits = (sets: readonly WorkoutSetDoc[]) => sets.length + rounds - workingCount(sets) <= MAX_SETS;
+  return b.exercises.every((e) => fits(e.sets) && e.substitutes.every((x) => fits(x.sets)));
+}
+
+/**
+ * A superset's "+ Set": every exercise goes to the most sets any of them has + 1, so the counts match (#42); an
+ * exercise made longer on purpose ("Only <name>", addSet) is caught up by the others. Choice groups have no rounds.
+ */
+export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string): WorkoutDoc {
+  return mapBlock(doc, blockId, (b) => (canAddRound(b) ? (padRounds(b, blockRounds(b) + 1, makeId) ?? b) : b));
 }
 
 function withoutLastRound(sets: WorkoutSetDoc[]): WorkoutSetDoc[] {
@@ -770,7 +805,8 @@ export function canJoinWithNext(doc: WorkoutDoc, blockId: string): boolean {
 
 /**
  * The switch turned on: this block and the next become one superset (either may already be one, so switches chain
- * into a superset of 3 or more). Each exercise keeps its own sets (uneven rounds are fine). The rest after a round sits
+ * into a superset of 3 or more). The shorter exercises are padded to the longest with copies of their own last set
+ * (#42: in a superset the set counts match; "Only <name>" can still make one differ). The rest after a round sits
  * on the round's last exercise, so an earlier exercise's set gets rest 0 wherever a later exercise has a set in its
  * round. The next block's exercises move into this one (with new ids, see reIded). Refused (same doc) when
  * canJoinWithNext is false.
@@ -781,7 +817,11 @@ export function joinWithNext(doc: WorkoutDoc, blockId: string, makeId: () => str
   const a = doc.blocks[i]!;
   const next = doc.blocks[i + 1]!;
   const joined: WorkoutBlockDoc = { ...a, kind: 'superset', exercises: [...a.exercises, ...next.exercises.map((e) => reIded(e, makeId))] };
-  const block = { ...joined, exercises: joined.exercises.map((e, ei) => withRest(e, coveredRest(joined, ei))) };
+  // The counts match (#42): the shorter exercises are padded to the longest (never past MAX_SETS: then left as is).
+  const block = padRounds(joined, blockRounds(joined), makeId) ?? {
+    ...joined,
+    exercises: joined.exercises.map((e, ei) => withRest(e, coveredRest(joined, ei))),
+  };
   return { ...doc, blocks: [...doc.blocks.slice(0, i), block, ...doc.blocks.slice(i + 2)] };
 }
 
@@ -868,6 +908,17 @@ export function keepRestOff(doc: WorkoutDoc, off: ReadonlySet<string>): WorkoutD
     ...doc,
     blocks: doc.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => (off.has(e.id) ? withRest(e, () => 0) : e)) })),
   };
+}
+
+/**
+ * The coach's builder (#38): an exercise the coach adds starts with its Rest checkbox off (the coach turns it on per
+ * exercise). Returns `off` plus every exercise that is new in `after`, or `off` itself when nothing is new. The
+ * doc-ops still give new sets the default rest, for every other caller; keepRestOff with this set zeroes them.
+ */
+export function restOffForNewExercises(before: WorkoutDoc, after: WorkoutDoc, off: ReadonlySet<string>): ReadonlySet<string> {
+  const had = new Set(before.blocks.flatMap((b) => b.exercises.map((e) => e.id)));
+  const fresh = after.blocks.flatMap((b) => b.exercises.filter((e) => !had.has(e.id)).map((e) => e.id));
+  return fresh.length === 0 ? off : new Set([...off, ...fresh]);
 }
 
 /** Each set's rest before and after a Superset switch was turned on, by set id (only the sets whose rest changed). */

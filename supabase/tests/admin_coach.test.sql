@@ -1,5 +1,5 @@
 begin;
-select plan(85);
+select plan(86);
 
 -- Admin "Add coach" and "Delete coach" (migration 20261110004000_admin_coach.sql). The admin-coach Edge Function
 -- checks owner + aal2 with admin_require_owner (the caller's JWT), then calls the service-role functions with the
@@ -22,12 +22,12 @@ select is(
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments',
     'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
-    'client_limitations', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_meals', 'coach_signups', 'communities', 'community_blocks',
+    'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
-    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_targets',
-    'past_clients', 'paused_clients', 'personal_records', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
-    'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
+    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_goal_changes', 'nutrition_targets',
+    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workout_alternates', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
+    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
@@ -63,7 +63,7 @@ select is(
 
 -- Every bucket is either listed by admin_coach_delete_files by workspace folder, or holds no workspace files.
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
+  array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
         'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket with workspace folders must be added to admin_coach_delete_files)');
 
@@ -242,6 +242,7 @@ insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'AC Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.custom_metrics (workspace_id, name, min, max) values (:'ws', 'Waist', 15, 80);
 insert into public.metric_layouts (workspace_id, tile_order) values (:'ws', array['weight_kg']);
+insert into public.workout_section_types (workspace_id, names) values (:'ws', array['Mobility']);
 insert into public.corrective_exercises (workspace_id, exercise_id, direction, created_by) values (:'ws', :'coach_ex', 'under', :'coach')
   returning id as corrective \gset
 insert into public.corrective_exercise_muscles (corrective_id, workspace_id, muscle_id, side) values (:'corrective', :'ws', 'glute_medius', 'L');
@@ -273,6 +274,9 @@ values (:'ws', :'vic', current_date, :'coach', 'coach') returning id as scan \gs
 insert into public.body_measurement_values (measurement_id, metric_key, value) values (:'scan', 'weight_kg', 80);
 insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role, entered_by)
 values (:'ws', :'vic', 'waist_cm', 80, current_date, 'manual', 'coach', :'coach');
+-- A bell line for the coach about Vic's weigh-in (coach_notifications).
+insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, measurement_id)
+values (:'ws', :'coach', :'vic', 'metric_logged', 'weight_kg', 80, :'scan');
 select gen_random_uuid() as doc_file \gset
 insert into public.client_documents (workspace_id, client_id, name, storage_path, content_type, size_bytes, uploaded_by)
 values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf', 'application/pdf', 100, :'coach');
@@ -281,6 +285,8 @@ insert into public.client_limitations (workspace_id, client_id, body) values (:'
 insert into public.client_flags (workspace_id, client_id, region, side, type, note) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
+insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
+values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'AC Swap');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)
@@ -469,6 +475,7 @@ select is((select count(*)::int from public.exercise_favorites where exercise_id
   'favourites of the deleted custom exercise are gone');
 select is((select count(*)::int from public.form_pins where workspace_id = :'ws'), 0, 'the coach''s pinned forms are gone');
 select is((select count(*)::int from public.metric_layouts where workspace_id = :'ws'), 0, 'the Metrics layouts are gone');
+select is((select count(*)::int from public.workout_section_types where workspace_id = :'ws'), 0, 'the section types are gone');
 select is((select count(*)::int from public.client_invites where id in (:'inv', :'inv_pending')), 0,
   'the workspace''s invites are gone');
 

@@ -77,15 +77,16 @@ test('the measurements tab adds and removes set columns, and keeps at least one'
 
   // The old "weight and reps" label is gone: the chips say what is measured.
   await expect(page.getByText('weight and reps', { exact: true })).toHaveCount(0);
-  await expectOn(page, ex, ['Weight', 'Reps', 'Rest']);
+  // Rest starts off on a new exercise (#38).
+  await expectOn(page, ex, ['Weight', 'Reps']);
 
   await chip(page, ex, 'Time').click();
   await expect(set1.getByLabel('Duration (m:ss)')).toBeVisible();
-  await expectOn(page, ex, ['Weight', 'Reps', 'Time', 'Rest']);
+  await expectOn(page, ex, ['Weight', 'Reps', 'Time']);
 
   await chip(page, ex, 'Reps').click();
   await expect(set1.getByLabel('Reps', { exact: true })).toHaveCount(0);
-  await expectOn(page, ex, ['Weight', 'Time', 'Rest']);
+  await expectOn(page, ex, ['Weight', 'Time']);
 
   await chip(page, ex, 'Weight').click();
   // Time is the only one left: it can't be turned off.
@@ -141,7 +142,7 @@ test('the next time an exercise is added it starts with the last saved measureme
 
   await newWorkout(page, ex);
   const region = page.getByRole('region', { name: ex });
-  await expectOn(page, ex, ['Weight', 'Reps', 'Time', 'Rest']);
+  await expectOn(page, ex, ['Weight', 'Reps', 'Time']);
   await expect(region.getByRole('checkbox', { name: `Each side for ${ex}` })).toBeChecked();
   await expect(setRow(page, ex, 'set 1').getByLabel('Duration (m:ss)')).toBeVisible();
   // Tempo is not remembered.
@@ -152,6 +153,10 @@ test('the Rest checkbox: off hides the rest boxes and saves no rest, and reads b
   const ex = await customExercise('Plank Row');
   await signInAsCoach(page);
   await newWorkout(page, ex);
+  // #38: a new exercise starts with Rest off (no rest boxes); on gives 1:30.
+  await expectOn(page, ex, ['Weight', 'Reps']);
+  await expect(page.getByRole('region', { name: ex }).getByLabel('Rest (m:ss)')).toHaveCount(0);
+  await chip(page, ex, 'Rest').click();
   await page.getByRole('button', { name: `Add a set to ${ex}` }).click();
   await expect(setRow(page, ex, 'set 2').getByLabel('Rest (m:ss)')).toHaveValue('1:30');
   await expect(chip(page, ex, 'Rest')).toHaveAttribute('title', "Rest off: no rest column, and no rest on the client's phone after this exercise.");
@@ -176,7 +181,8 @@ test('typed rest digits read as m:ss: 200 shows 2:00 and saves 120 s; 190 stays 
   const ex = await customExercise('Cable Fly');
   await signInAsCoach(page);
   await newWorkout(page, ex);
-  // + Set copies set 1, so both start at the default 1:30.
+  // Rest on (it starts off, #38); + Set copies set 1, so both start at the default 1:30.
+  await chip(page, ex, 'Rest').click();
   await page.getByRole('button', { name: `Add a set to ${ex}` }).click();
   const rest1 = setRow(page, ex, 'set 1').getByLabel('Rest (m:ss)');
   const rest2 = setRow(page, ex, 'set 2').getByLabel('Rest (m:ss)');
@@ -213,6 +219,8 @@ test('at iPhone width an exercise opens on its own screen, with chips for the me
   await newWorkout(page, ex);
   await page.getByRole('button', { name: new RegExp(`^${ex}: `) }).click();
   const screen = page.getByRole('dialog', { name: ex, exact: true });
+  // Rest on (it starts off, #38).
+  await screen.getByRole('button', { name: `Rest for ${ex}` }).click();
   await screen.getByRole('button', { name: `Add a set to ${ex}` }).click();
   const set1 = screen.getByRole('group', { name: `${ex} set 1`, exact: true });
   const set2 = screen.getByRole('group', { name: `${ex} set 2`, exact: true });
@@ -260,7 +268,7 @@ test('duplicating a workout copies its measurements but leaves the remembered ch
 
   await workoutPageMenu(page, name, 'Duplicate');
   await expect(page.getByRole('heading', { level: 1, name: `${name} (copy)` })).toBeVisible();
-  await expectOn(page, ex, ['Weight', 'Reps', 'Time', 'Rest']);
+  await expectOn(page, ex, ['Weight', 'Reps', 'Time']);
   const prefs = await admin.from('exercise_prefs').select('tracking_type, each_side').eq('exercise_id', exId).single();
   expect(prefs.data).toEqual({ tracking_type: null, each_side: true });
 });

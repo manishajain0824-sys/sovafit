@@ -1,4 +1,4 @@
-// Keeps the lock-screen workout card (iOS Live Activity) in step with the workout, both ways:
+// Keeps the lock-screen workout card (iOS Live Activity; Android's ongoing notification) in step with the workout, both ways:
 //   * whenever the active log changes (a set ticked or typed in the app, a set added), the card's plan is worked out
 //     again (lock-card-model.ts) and handed to Swift, which shows its first step without a queued ✓;
 //   * ✓ taps on the lock screen wait in a queue on the phone. On open (before the auto-finish check: see
@@ -8,6 +8,7 @@
 //     the client signs out, or when "Lock-screen card" is switched off in Profile.
 // The pre-fill (last time, Auto progression) is the logging screen's own (prefill-cache.ts), so ✓ on the card saves
 // the numbers the logger shows. No rest timer: the card goes straight to the next set.
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { AppState } from 'react-native';
 import type { ProgressionHistory, WorkoutLogDoc } from '@caltracker/shared';
@@ -18,7 +19,7 @@ import { lockCardNative } from './lock-card-native';
 import { useLockCardPref } from './lock-card-pref';
 import { lastResultsFor, progressionFor } from './prefill-cache';
 import { useActiveLog } from './use-active-log';
-import { useUnits } from './use-units';
+import { useUnitPrefs } from './use-units';
 
 /** Typing in a box changes the log on every key: wait for a pause before redrawing the card. */
 const SHOW_AFTER_MS = 250;
@@ -34,7 +35,7 @@ type Prefill = { key: string; last: LastResults; history: ProgressionHistory };
 
 function Bridge(): null {
   const { log, ready, markDone, heldByOther } = useActiveLog();
-  const units = useUnits();
+  const units = useUnitPrefs();
   const { on } = useLockCardPref();
   const live = log !== null && log.status === 'in_progress' && !heldByOther ? log : null;
 
@@ -123,6 +124,9 @@ function Bridge(): null {
       sub.remove();
     };
   }, [ready, drain, live?.id]);
+
+  // Android: a tap on the workout notification opens the logger on that set (the iPhone card opens its own link).
+  useEffect(() => lockCardNative.onOpen((target) => router.push(target)), []);
 
   // ---- The card ----
   const shown = useRef(false);

@@ -4,11 +4,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { BellIcon, PhotoIcon } from '@/components/community/icons';
-import { PostItem, type PostContext } from '@/components/community/post-item';
+import { PostItem, ProfileTap, type PostContext } from '@/components/community/post-item';
+import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
-import { loadFeed, memberCount, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
+import { loadFeed, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
 import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
 import { useCommunity } from '@/lib/use-community';
@@ -16,7 +17,7 @@ import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnText, elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE, pillFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -26,7 +27,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function CommunityScreen() {
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift, restyled, hairline } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -36,15 +37,14 @@ export default function CommunityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<FeedFilter>('all');
-  const [members, setMembers] = useState<number | null>(null);
   const [profile, setProfile] = useState<{ name: string; avatarPath: string | null } | null>(null);
   const [coachNames, setCoachNames] = useState<Record<string, string>>({});
+  const [cardFor, setCardFor] = useState<CardPerson | null>(null);
 
-  // The member count and my photo are extras (the feed shows without them), fetched on arrival and pull to refresh
-  // only, not on every live change.
+  // My photo is an extra (the feed shows without it), fetched on arrival and pull to refresh only, not on every live
+  // change. The header shows no member count, so it isn't fetched.
   const loadExtras = useCallback(() => {
     if (!community) return;
-    void memberCount(community.id).then((n) => n !== null && setMembers(n));
     void myProfile()
       .then((p) => p && setProfile(p))
       .catch(() => undefined);
@@ -139,11 +139,12 @@ export default function CommunityScreen() {
         onChanged: () => void load(),
         onBlocked: (id) => setBlocked(new Set([...blocked, id])),
         onReported: hideReported,
+        onOpenProfile: setCardFor,
       }
     : null;
 
   const badge = badgeLabel(unread);
-  const subtitle = communitySubtitle(workspace?.workspaceName ?? null, members);
+  const subtitle = communitySubtitle(workspace?.workspaceName ?? null);
   const filters: { key: FeedFilter; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'coach', label: coachFilterLabel([...coaches].map((id) => coachNames[id] ?? '')) },
@@ -194,7 +195,7 @@ export default function CommunityScreen() {
             accessibilityRole="button"
             accessibilityLabel={badge ? `Notifications, ${badge} new` : 'Notifications'}
             onPress={() => router.push('/community/notifications')}
-            style={({ pressed }) => [circle, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [circle, restyled && styles.filterWhite, lift(), pressed && { opacity: pressedOpacity }]}
           >
             <BellIcon />
             {badge ? <CountBadge label={badge} corner /> : null}
@@ -219,8 +220,13 @@ export default function CommunityScreen() {
 
       {community && ctx ? (
         <View style={{ gap: space[3.5] }}>
-          <View style={[styles.row, styles.shareBox, { borderRadius: radius.card, gap: space[2.5], paddingHorizontal: space[3], paddingVertical: space[2.5] }]}>
-            <CoachAvatar name={profile?.name ?? 'You'} url={media.avatarOf(profile?.avatarPath ?? null)} size={40} ring={2} self />
+          <View style={[styles.row, styles.shareBox, lift(), { borderRadius: radius.card, gap: space[2.5], paddingHorizontal: space[3], paddingVertical: space[2.5] }]}>
+            <ProfileTap
+              name={profile?.name ?? 'You'}
+              onPress={me ? () => setCardFor({ id: me, name: profile?.name ?? 'You', avatarUrl: media.avatarOf(profile?.avatarPath ?? null) }) : undefined}
+            >
+              <CoachAvatar name={profile?.name ?? 'You'} url={media.avatarOf(profile?.avatarPath ?? null)} size={40} ring={2} self />
+            </ProfileTap>
             <Pressable
               testID="community-new-post"
               accessibilityRole="button"
@@ -252,7 +258,7 @@ export default function CommunityScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.filterOn, pressed && { opacity: pressedOpacity }]}
+                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? [styles.filterOn, hairline()] : [restyled && styles.filterPill, lift('button')], pressed && { opacity: pressedOpacity }]}
                 >
                   <Text style={[text('sectionHeading'), on ? styles.filterOnText : styles.ink]}>{f.label}</Text>
                 </Pressable>
@@ -286,6 +292,7 @@ export default function CommunityScreen() {
               onOpenComments={() => router.push({ pathname: '/community/[id]', params: { id: p.id } })}
             />
           ))}
+          <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} />
         </View>
       ) : null}
     </Screen>
@@ -302,7 +309,10 @@ const styles = StyleSheet.create({
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
   placeholder: { color: palette.text2 },
   filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line },
+  // Light-theme refresh: unselected filters are white pills with lift('button'); dark: charcoal pills.
+  filterWhite: { backgroundColor: elevatedFill },
+  filterPill: { backgroundColor: pillFill },
   // Selected chip: the solid ink (dark: ivory) fill (UI rules §2.4).
-  filterOn: { backgroundColor: palette.selected, borderColor: palette.selected },
-  filterOnText: { color: palette.onSelected },
+  filterOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  filterOnText: { color: chipOnText },
 });

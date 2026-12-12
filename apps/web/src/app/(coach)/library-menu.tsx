@@ -18,7 +18,7 @@ import { usePathname } from 'next/navigation';
 import { cx } from '@/components/ui/cx';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import { cycleTabTarget } from './focus-trap';
-import { NAV_ICONS } from './nav-icons';
+import { NAV_ICONS, type NavIconName } from './nav-icons';
 import { isLibraryPath } from './tab-bar-model';
 import { useBackLayer } from '@/lib/open-layer';
 import coach from './coach.module.css';
@@ -27,11 +27,14 @@ import styles from './library.module.css';
 const PHONE_QUERY = '(max-width: 599.98px)';
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+// Each choice shows its sidebar line icon (dumbbell, book, calendar, calculator), not a letter.
 const SECTIONS = [
-  { href: '/workouts', letter: 'W', name: 'Workouts', sub: 'Single sessions' },
-  { href: '/exercises', letter: 'E', name: 'Exercise library', sub: 'Built-in and your own' },
-  { href: '/programs', letter: 'P', name: 'Programs', sub: 'Weeks on a schedule' },
-] as const;
+  { href: '/workouts', icon: 'workouts', name: 'Workouts', sub: 'Single sessions' },
+  { href: '/exercises', icon: 'exercises', name: 'Exercise library', sub: 'Built-in and your own' },
+  { href: '/programs', icon: 'programs', name: 'Programs', sub: 'Weeks on a schedule' },
+  { href: '/calculators', icon: 'calculators', name: 'Calculators', sub: 'Macros, body fat, VO2 max' },
+  { href: '/planner', icon: 'planner', name: 'Planner', sub: 'Workouts side by side' },
+] as const satisfies readonly { href: string; icon: NavIconName; name: string; sub: string }[];
 
 /**
  * Keyboard and pointer handling for an open Library panel: focus starts on the first choice, Escape closes and returns
@@ -85,7 +88,7 @@ function usePanel(
   }, [open, close, trigger, panel, menu]);
 }
 
-/** The three choices. The rail menu is the compact list; the iPhone sheet has big buttons. Both use the short lines. */
+/** The Library's choices. The rail menu is the compact list; the iPhone sheet has big buttons. Both use the short lines. */
 function Choices({ onPick, menu = false }: { onPick: () => void; menu?: boolean }) {
   const pathname = usePathname();
   return (
@@ -102,8 +105,8 @@ function Choices({ onPick, menu = false }: { onPick: () => void; menu?: boolean 
               data-ph-capture-attribute-label={`library_${s.href.slice(1)}`}
               onClick={onPick}
             >
-              <span className={styles.letter} aria-hidden="true">
-                {s.letter}
+              <span className={styles.icon} aria-hidden="true">
+                {NAV_ICONS[s.icon]}
               </span>
               <span className={styles.choiceText}>
                 <span className={styles.choiceName} data-ph-safe="">
@@ -140,7 +143,7 @@ function useWide(): boolean {
 
 /**
  * The sidebar's Library item (ui-rules §8 "Library menu"). Desktop (labelled sidebar): Library opens and closes in
- * place, with Workouts, Exercise library and Programs indented under it; it is open, with the page you are on lit,
+ * place, with Workouts, Exercise library, Programs and Calculators indented under it; it is open, with the page you are on lit,
  * on any of those pages. iPad (icon rail): a small menu right beside the icon, without dimming the page; Escape, a tap
  * outside, Back or a change of page closes it, and focus goes back to the icon. On an iPhone the tab bar has Library.
  */
@@ -276,7 +279,7 @@ export function LibraryNavItem({ className }: { className?: string | undefined }
   );
 }
 
-/** The iPhone's Library sheet: the same three choices as big buttons, just above the tab bar. */
+/** The iPhone's Library sheet: the same choices as big buttons, just above the tab bar. */
 export function LibrarySheet({ open, close, trigger }: { open: boolean; close: (refocus: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }) {
   const panelRef = useRef<HTMLDivElement>(null);
   usePanel(open, close, trigger, panelRef);

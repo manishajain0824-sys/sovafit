@@ -1,0 +1,236 @@
+# Logger v2 (approved mock-up v16) on "E2E Upper Body": Superset A (Hanging Leg Raise + Toe Touchers, 3 × 12,
+# bodyweight), then Superset B (Dumbbell Bench Press + Side Lateral Raise).
+#   - the fixed order 1 → 2 each round, then round + 1 (never 1 → 2 → 1);
+#   - a 2-exercise superset shows only the NEXT card on the right, from the same superset, never wrapping;
+#   - Prev / Skip superset / Next pills; Prev is off on the first step;
+#   - the 30 Nov dead end: with NOTHING ticked, Next walks every round and reaches Dumbbell Bench Press without any
+#     "sets not ticked" question (the mock-up has none); Prev comes back;
+#   - the header: "Upper ▾" and "N min in";
+#   - a superset re-entered from the overview holds its step: a tick waits for "Moving to … Stay" (review of #140);
+#   - a swipe either way moves a step, on the strip AND on the Sets card area (never a whole block);
+#   - ticking the round's set moves on after a 0.7 s "Moving to … Stay", and Stay (tapped at once) cancels it;
+#   - the optional +LB column with a faint BW; Drop set only once a set has added weight.
+# Needs a development or staging build (the preview switch).
+# Run via `pnpm --filter mobile e2e .maestro/logger-v2-superset.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-supersets, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Upper Body' }
+
+# ---- A1, round 1: nothing on the left, Toe Touchers on the right ----
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertVisible:
+    id: strip-current-tag
+    text: 'A1 of 2'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- assertNotVisible:
+    id: strip-prev
+- assertVisible:
+    id: strip-next
+    text: '.*Toe Touchers.*'
+- assertVisible:
+    id: step-prev
+    enabled: false
+# Skip superset sits between Prev and Next on every superset (the last one too: it finishes the workout there).
+- assertVisible:
+    id: step-skip-superset
+- assertVisible:
+    id: seg-history
+- assertVisible:
+    id: log-elapsed
+- assertNotVisible:
+    id: pages-position
+- assertVisible: '+LB'
+- assertNotVisible:
+    id: drop-0-0
+- takeScreenshot: v3-ss-1-a1
+
+# ---- A swipe on the Sets card area moves exactly ONE step (A1 → A2, same round), never a whole block ----
+- swipe:
+    from: 'Sets'
+    direction: LEFT
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Toe Touchers'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- swipe:
+    from: 'Sets'
+    direction: RIGHT
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hanging Leg Raise'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+
+# ---- Next: A2, round 1. A 2-exercise superset: still nothing on the left; the right card is A1 for round 2 ----
+- tapOn:
+    id: step-next
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+- assertNotVisible:
+    id: strip-prev
+- assertVisible:
+    id: strip-next
+    text: '.*Hanging Leg Raise.*round 2.*'
+- tapOn:
+    id: step-next
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 2 of 3'
+- takeScreenshot: v3-ss-2-round-2
+
+# ---- Prev goes back one step (round 1, A2) ----
+- tapOn:
+    id: step-prev
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+
+# ---- A swipe either way moves a step ----
+- swipe:
+    from:
+      id: strip-current
+    direction: LEFT
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 2 of 3'
+- swipe:
+    from:
+      id: strip-current
+    direction: RIGHT
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+
+# ---- The 30 Nov dead end: nothing ticked, Next reaches Dumbbell Bench Press ----
+- tapOn:
+    id: step-next
+- tapOn:
+    id: step-next
+- tapOn:
+    id: step-next
+- tapOn:
+    id: step-next
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 3 of 3'
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+# The last round's last exercise: nothing on the right (no wrap, nothing from the next superset).
+- assertNotVisible:
+    id: strip-next
+- tapOn:
+    id: step-next
+# No "sets not ticked" question: straight on to Superset B.
+- assertNotVisible: 'Skip them'
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Dumbbell Bench Press'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset B · Round 1 of 4'
+- assertVisible:
+    id: step-skip-superset
+- takeScreenshot: v3-ss-3-superset-b
+# And Prev comes back to Superset A's last step.
+- tapOn:
+    id: step-prev
+- assertVisible:
+    id: strip-current-name
+    text: 'Toe Touchers'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 3 of 3'
+- tapOn:
+    id: step-next
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Dumbbell Bench Press'
+    timeout: 5000
+
+# ---- Ticking the round's set moves on after a short "Moving to … Stay" ----
+- tapOn:
+    id: tick-1-0-0
+# "Moving to … Stay" is up for 0.7 s (ADVANCE_MS), then the next step.
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Side Lateral Raise'
+    timeout: 5000
+# Stay cancels it.
+- tapOn:
+    id: tick-1-1-0
+- tapOn:
+    id: advance-stay
+- assertNotVisible:
+    id: advance-stay
+- assertVisible:
+    id: strip-current-name
+    text: 'Side Lateral Raise'
+
+# ---- Re-entered from the overview: the step is worked out once and held (review of #140, finding 1) ----
+# Back from the overview the logger reopens the first page with open sets: Superset A, nothing ticked, so A1 round 1.
+- tapOn:
+    id: pages-title
+- extendedWaitUntil:
+    visible:
+      id: workout-overview
+    timeout: 5000
+- tapOn:
+    id: overview-close
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hanging Leg Raise'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+# A tick does NOT jump at once: it waits with "Moving to … Stay", and Stay keeps the step.
+- tapOn:
+    id: tick-0-0-0
+- tapOn:
+    id: advance-stay
+- assertVisible:
+    id: strip-current-name
+    text: 'Hanging Leg Raise'
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- takeScreenshot: v3-ss-5-held-after-overview

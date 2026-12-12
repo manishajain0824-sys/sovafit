@@ -18,11 +18,15 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: PERMISSIONS_POLICY },
 ];
 
+// "<target>:<commit>", set only by the deploy workflow's build (SOVAFIT_BUILD): the deploy checks the live site answers
+// with the target and commit it just built (scripts/deploy-target.ts). Not secret: the repo is public.
+const buildHeaders = process.env.SOVAFIT_BUILD ? [{ key: 'X-Sovafit-Build', value: process.env.SOVAFIT_BUILD }] : [];
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@caltracker/shared'],
   poweredByHeader: false,
   headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [{ source: '/:path*', headers: [...securityHeaders, ...buildHeaders] }];
   },
 };
 

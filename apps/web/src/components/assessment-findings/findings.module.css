@@ -13,7 +13,7 @@
   font-weight: var(--ct-weight-section-heading);
   cursor: pointer;
 }
-.segment[aria-pressed='true'] { background: var(--ct-bg); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); font-weight: var(--ct-weight-button); }
+.segment[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-bg)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-ink)); font-weight: var(--ct-weight-button); }
 .figures { position: relative; display: flex; justify-content: center; gap: var(--ct-space-6); width: 100%; }
 .figure { display: flex; justify-content: center; min-width: 0; }
 .figure[data-hidden] { display: none; }

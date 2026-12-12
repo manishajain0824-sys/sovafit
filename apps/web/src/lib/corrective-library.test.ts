@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MUSCLE_IDS } from '@caltracker/shared';
 import {
   builtinItems,
   coachItems,
@@ -7,6 +8,8 @@ import {
   exerciseStep,
   isExercisePhotoPath,
   libraryMuscles,
+  muscleRegions,
+  MUSCLE_REGIONS,
   mergeLibrary,
   muscleTagLabel,
   tagsByMuscle,
@@ -111,6 +114,17 @@ describe('groupLibrary', () => {
   });
   it('lists the muscles in use, top to bottom', () => {
     expect(libraryMuscles(items)).toEqual(['glute_medius', 'glute_max', 'hamstrings', 'calves']);
+  });
+  it('groups the muscles in use by body region, leaving out empty regions', () => {
+    expect(muscleRegions(['glute_medius', 'glute_max', 'hamstrings', 'calves'])).toEqual([
+      { label: 'Hips and glutes', muscles: ['glute_medius', 'glute_max'] },
+      { label: 'Legs', muscles: ['hamstrings', 'calves'] },
+    ]);
+  });
+  it('puts every muscle group in exactly one region', () => {
+    const all = MUSCLE_REGIONS.flatMap((r) => r.muscles);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBe(MUSCLE_IDS.length);
   });
 });
 

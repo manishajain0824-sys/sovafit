@@ -8,6 +8,8 @@ import {
   canSwapFromPast,
   lastDoneLabel,
   pastWorkoutChoices,
+  plannedSwapNote,
+  swapStatusNote,
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
@@ -256,5 +258,44 @@ describe('swapHeadline', () => {
   it('the planned workout was deleted since', () => {
     expect(swapHeadline('Monday Upper', { kind: 'past', plannedName: null })).toEqual({ title: 'Swapped in: Monday Upper', note: null });
     expect(swapHeadline('Hotel gym', { kind: 'own', plannedName: null })).toEqual({ title: 'Built their own: Hotel gym', note: null });
+  });
+});
+
+describe('plannedSwapNote', () => {
+  const TODAY = '2026-12-02';
+  it('a swap chosen for today or later is not done yet', () => {
+    const note = { chip: 'Swapped · not done yet', line: 'Client swapped to Upper B', spoken: 'Swapped, not done yet: client swapped to Upper B', past: false };
+    expect(plannedSwapNote('Upper B', TODAY, TODAY)).toEqual(note);
+    expect(plannedSwapNote('Upper B', '2026-12-03', TODAY)).toEqual(note);
+  });
+  it('a swap chosen for an earlier day was not done', () => {
+    expect(plannedSwapNote('Upper B', '2026-12-01', TODAY)).toEqual({
+      chip: 'Swapped · not done',
+      line: 'Client swapped to Upper B',
+      spoken: 'Swapped, not done: client swapped to Upper B',
+      past: true,
+    });
+  });
+});
+
+describe('swapStatusNote', () => {
+  const TODAY = '2026-12-02';
+  it('a swap not done yet reads like plannedSwapNote', () => {
+    expect(swapStatusNote({ name: 'Upper B', logId: null }, TODAY, TODAY)).toEqual({ ...plannedSwapNote('Upper B', TODAY, TODAY), done: false });
+    expect(swapStatusNote({ name: 'Upper B', logId: null }, '2026-12-01', TODAY)).toEqual({ ...plannedSwapNote('Upper B', '2026-12-01', TODAY), done: false });
+  });
+  it('a swap done: "Swapped · done", never Missed, whatever the day', () => {
+    const note = { chip: 'Swapped · done', line: 'Client swapped to Upper B', spoken: 'Swapped, done: client swapped to Upper B', past: false, done: true };
+    expect(swapStatusNote({ name: 'Upper B', logId: 'log-1' }, TODAY, TODAY)).toEqual(note);
+    expect(swapStatusNote({ name: 'Upper B', logId: 'log-1' }, '2026-12-01', TODAY)).toEqual({ ...note, past: true });
+  });
+  it('built their own', () => {
+    expect(swapStatusNote({ name: 'Hotel gym', logId: 'log-1', own: true }, TODAY, TODAY)).toEqual({
+      chip: 'Swapped · done',
+      line: 'Client built their own: Hotel gym',
+      spoken: 'Swapped, done: client built their own: Hotel gym',
+      past: false,
+      done: true,
+    });
   });
 });

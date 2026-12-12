@@ -60,6 +60,8 @@ test('sign-out redirects with a relative address, so it never points at the serv
   const res = await page.request.post('/auth/sign-out', { maxRedirects: 0 });
   expect(res.status()).toBe(303);
   expect(res.headers()['location']).toBe('/sign-in');
+  // The light refresh's paint hint (lib/light-refresh.ts) goes too, so the next coach on this browser starts clean.
+  expect(res.headers()['set-cookie']).toMatch(/(^|\n|, )ct-look=;/);
 });
 
 test('the eye button shows and hides the password', async ({ page }) => {

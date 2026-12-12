@@ -2,11 +2,13 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { notificationText, postAge } from '@caltracker/shared';
+import { NotificationsOffBanner } from '@/components/push/notifications-off-banner';
 import { Screen } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { markNotificationsRead, namesOf } from '@/lib/community-api';
 import { useCommunity } from '@/lib/use-community';
+import { usePush } from '@/lib/use-push';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -18,6 +20,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { text, space, radius } = useTheme();
   const { notifications, refreshNotifications } = useCommunity();
+  const { refreshPermission } = usePush();
   const [names, setNames] = useState<Record<string, string>>({});
   // What was unread when the list opened, so the dots stay while it is on screen.
   const [unreadKeys, setUnreadKeys] = useState<Set<string> | null>(null);
@@ -26,7 +29,8 @@ export default function NotificationsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshNotifications();
-    }, [refreshNotifications]),
+      refreshPermission(); // back from iPhone Settings
+    }, [refreshNotifications, refreshPermission]),
   );
 
   useEffect(() => {
@@ -52,6 +56,11 @@ export default function NotificationsScreen() {
           Notifications
         </Text>
       </View>
+      <NotificationsOffBanner
+        testID="inbox-notifications-off-banner"
+        heading="Notifications are off"
+        caption="Turn them on to hear about workouts, messages and reactions."
+      />
       {notifications.length === 0 ? <Text style={text('body')}>No activity yet</Text> : null}
       {notifications.map((n) => {
         const unread = unreadKeys?.has(n.key) ?? n.unread;

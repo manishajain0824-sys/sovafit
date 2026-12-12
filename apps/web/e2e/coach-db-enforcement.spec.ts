@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { COACH_EMAIL, WEB_URL, fillSignIn, serviceClient, userIdByEmail } from './helpers';
+import { COACH_EMAIL, WEB_URL, fillSignIn, serviceClient, userIdByEmail, expectHome } from './helpers';
 
 // Coach two-step enforced by the database (supabase/migrations/20261121010000_coach_db_enforcement.sql). The coach
 // website refuses a password-only session; this proves the database does too when the same kind of session goes
@@ -89,7 +89,7 @@ test.describe('the database enforces coach two-step', () => {
     const page = await context.newPage();
     try {
       await fillSignIn(page, COACH_EMAIL, PASSWORD);
-      await expect(page).toHaveURL(/\/home$/);
+      await expectHome(page);
       await page.goto('/clients');
       // The website itself works: the client list loads (its data comes through the same database rules).
       await expect(page.getByRole('link', { name: /^Demo Rivera/ }).first()).toBeVisible();

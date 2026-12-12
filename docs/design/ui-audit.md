@@ -1,7 +1,7 @@
 # UI audit (automatic 3-size check, both themes)
 
 `apps/web/e2e/ui-audit.spec.ts` is the automatic part of the UI rulebook's "Definition of done" (§12 of
-`docs/design/ui-rules.md` once it lands). It runs in the normal e2e job on every PR, spread over the 4 shards.
+`docs/design/ui-rules.md` once it lands). It runs in the normal e2e job on every PR, spread over the 8 shards.
 
 ## What it checks
 

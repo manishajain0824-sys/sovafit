@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@caltracker/shared": "workspace:*",
-    "@supabase/supabase-js": "2.118.0",
-    "sharp": "0.35.5"
+    "@supabase/supabase-js": "2.119.2",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "tsx": "4.23.15",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   }
 }

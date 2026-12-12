@@ -7,8 +7,9 @@ import { Alert } from 'react-native';
 import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import { fetchLog } from './log-api';
-import { fetchUsableExercises } from './workout-swap-api';
-import { useActiveLog } from './use-active-log';
+import { fetchSwapSource, fetchUsableExercises, readCachedSwapSource } from './workout-swap-api';
+import { swappedStartStep, swapSourceKey, type PlannedSwap, type SwapSource } from './workout-swap-logic';
+import { NothingToResume, useActiveLog } from './use-active-log';
 import { fetchWorkoutDetail } from './workouts-api';
 
 /** How long Start waits for the server before using the copy on screen. */
@@ -21,7 +22,7 @@ export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available 
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty, startPast: beginPast } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, takeOver } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -151,5 +152,112 @@ export function useStartWorkout() {
     [beginPast, isFree, openLog],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast };
+  /**
+   * "From your coach" (or a Changed row's "Coach’s version"): the coach's planned workout `plan` as written, done today
+   * instead of `replacesWorkoutId` (Swap), or with null as an extra workout. The planned workout keeps its own day.
+   * True when it started (the sheet can close).
+   */
+  const startCoachPlan = useCallback(
+    async (plan: WorkoutDoc, replacesWorkoutId: string | null): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(`coach:${plan.id}`);
+      try {
+        const log = await beginCoachPlan(plan, replacesWorkoutId);
+        openLog(log.id);
+        return true;
+      } catch {
+        Alert.alert(START_FAILED);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginCoachPlan, isFree, openLog],
+  );
+
+  /**
+   * Start on a card showing the workout `swap` chosen for the planned workout `plannedId` (swapped, not started yet),
+   * logged as a swap of `plannedId`. `source` is the card's: the chosen workout as read, null when it is gone, undefined
+   * while not read yet (then the phone's saved copy, else the server's within DETAIL_WAIT_MS, is used, so a quick tap
+   * or no signal still starts it). The server's newest copy is read meanwhile: a coach workout's alongside the start's
+   * own checks (as startPlanned does), a past one's before it starts; either falls back to the copy in hand.
+   * True when it started.
+   */
+  const startSwapped = useCallback(
+    async (plannedId: string, swap: PlannedSwap, source: SwapSource | null | undefined): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (swappedStartStep(source) === 'gone') {
+        Alert.alert(PAST_FAILED);
+        return false;
+      }
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(swapSourceKey(swap));
+      try {
+        const newest = within(fetchSwapSource(swap), DETAIL_WAIT_MS);
+        const known = source ?? (await readCachedSwapSource(swap)) ?? (await newest);
+        if (!known) {
+          Alert.alert(PAST_FAILED);
+          return false;
+        }
+        let log;
+        if (known.kind === 'coach') {
+          const fallback = known.doc;
+          log = await beginCoachPlan(newest.then((s) => (s?.kind === 'coach' ? s.doc : fallback)), plannedId);
+        } else {
+          const fresh = await newest;
+          const past = fresh?.kind === 'past' ? fresh : known;
+          if (!canSwapFromPast(past.log, past.usable)) {
+            Alert.alert(PAST_NOTHING_LEFT);
+            return false;
+          }
+          log = await beginPast(past.log, plannedId, past.usable);
+        }
+        openLog(log.id);
+        return true;
+      } catch {
+        Alert.alert(START_FAILED);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginCoachPlan, beginPast, isFree, openLog],
+  );
+
+  /**
+   * Resume a log in progress that may not be this phone's own (an extra workout or a swap started on another phone, or
+   * before a reinstall): the phone's own opens at once; any other is taken over from the server first, as Start does
+   * for a planned workout, so the logging screen never says it isn't open on this phone.
+   */
+  const resumeLog = useCallback(
+    async (logId: string) => {
+      if (inProgress?.id === logId) {
+        openLog(logId);
+        return;
+      }
+      if (startingRef.current || !isFree()) return;
+      startingRef.current = true;
+      setStarting(`resume:${logId}`);
+      try {
+        const log = await takeOver();
+        openLog(log.id);
+      } catch (e) {
+        // Forgotten, so finished just now by the take-over (code review of #99): its summary, not "Couldn't open".
+        if (e instanceof NothingToResume && e.finishedId === logId) openSummary(logId);
+        // Else no signal, or it ended elsewhere (the two look the same here): the card refreshes on the next load.
+        else Alert.alert(PAST_FAILED);
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [inProgress, isFree, openLog, openSummary, takeOver],
+  );
+
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog };
 }

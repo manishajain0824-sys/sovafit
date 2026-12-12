@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { requireCoach } from '@/lib/auth';
+import { isClientLockedOut } from '@/lib/billing';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadClient } from '../../clients/[clientId]/client';
 import { Conversation } from '../conversation';
@@ -19,7 +20,10 @@ export default async function ConversationPage({
   const supabase = await createServerSupabase();
   const client = await loadClient(supabase, workspaceId, clientId);
   if (!client) notFound();
-  const thread = await loadThread(supabase, workspaceId, userId, client);
+  const [thread, lockedOut] = await Promise.all([
+    loadThread(supabase, workspaceId, userId, client),
+    isClientLockedOut(supabase, workspaceId, client.id),
+  ]);
   return (
     <Conversation
       // A new ?about= (another meal's reply) starts a fresh reply box, also on client-side navigation.
@@ -33,6 +37,7 @@ export default async function ConversationPage({
       theirReadAt={thread.theirReadAt}
       readOnly={client.removedAt !== null}
       initialBody={about}
+      pausedNote={lockedOut ? `${client.name.split(' ')[0] || 'This client'} is paused, so messaging is paused too. Make them active to message them again. Nothing is deleted.` : undefined}
     />
   );
 }

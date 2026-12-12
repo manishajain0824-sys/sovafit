@@ -10,5 +10,7 @@ export default defineConfig({
       'server-only': fileURLToPath(new URL('./node_modules/server-only/empty.js', import.meta.url)),
     },
   },
+  // Components under test are rendered to static markup; Next's own JSX transform is not in play here.
+  oxc: { jsx: { runtime: 'automatic' } },
   test: { include: ['src/**/*.test.ts'] },
 });

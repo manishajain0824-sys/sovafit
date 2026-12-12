@@ -58,6 +58,12 @@ describe('kcalHint', () => {
 });
 
 describe('parseMacroInput', () => {
+  it('reads the iPad keyboard comma: "1,200" kcal is 1200, not 1 (PR #211)', () => {
+    expect(parseMacroInput('calories', '1,200')).toEqual({ value: 1200 });
+    expect(parseMacroInput('protein', '12,5')).toEqual({ value: 12.5 });
+    expect(parseMacroInput('calories', '1,234,5')).toEqual({ error: 'Enter calories as a number.' });
+    expect(parseMacroInput('calories', '1e3')).toEqual({ error: 'Enter calories as a number.' });
+  });
   it('reads blank as no value', () => {
     expect(parseMacroInput('protein', '  ')).toEqual({ value: null });
   });

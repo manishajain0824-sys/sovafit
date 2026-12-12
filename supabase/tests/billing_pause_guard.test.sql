@@ -76,8 +76,14 @@ begin
   reset role;
 end;
 $$;
+-- Switching enforcement on rebalances every workspace (step 4, 20261130610000): with seats free that un-pauses Pia, so
+-- she is paused again by hand right after.
 create function pg_temp.enforce(p_on boolean) returns void language sql as $$
   update public.app_config set billing_enforced = p_on;
+  insert into public.paused_clients (workspace_id, user_id)
+  select w.id, u.id from public.workspaces w, auth.users u
+  where p_on and w.name = 'PG Guard' and u.email = 'pg-pia@t.local'
+  on conflict do nothing;
 $$;
 
 -- ---------- Structure ----------
@@ -96,9 +102,10 @@ select is(
       and t.tgfoid = 'private.billing_pause_guard()'::regprocedure
       -- BEFORE (2) | ROW (1) | INSERT (4) | UPDATE (16), and nothing else
       and t.tgtype = (1 | 2 | 4 | 16)),
-  array['assessments', 'client_forms', 'client_tasks', 'nutrition_targets', 'program_assignments',
-    'workout_blocks', 'workout_exercises', 'workout_logs', 'workout_sets', 'workouts'],
-  'a BEFORE INSERT OR UPDATE row trigger billing_pause_guard on exactly the ten guarded tables');
+  array['assessments', 'body_metrics', 'client_flags', 'client_forms', 'client_tasks', 'log_blocks', 'log_exercises',
+    'log_sets', 'nutrition_targets', 'program_assignments', 'workout_blocks', 'workout_exercises', 'workout_log_comments',
+    'workout_logs', 'workout_sets', 'workouts'],
+  'a BEFORE INSERT OR UPDATE row trigger billing_pause_guard on exactly the sixteen guarded tables (step 4 added six)');
 select is((select count(*)::int from pg_trigger t
   where t.tgrelid in ('public.messages'::regclass, 'public.client_notes'::regclass, 'public.client_goals'::regclass)
     and t.tgfoid = 'private.billing_pause_guard()'::regprocedure), 0, 'messages, notes and goals are not guarded');

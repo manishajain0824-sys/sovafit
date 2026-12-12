@@ -6,9 +6,13 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "check": "turbo typecheck lint test",
+    "check": "turbo typecheck lint test && pnpm test:batch && pnpm test:sessions && pnpm test:merge && pnpm test:metrics",
+    "test:batch": "bash scripts/batch/test/run.sh",
     "test": "turbo test",
     "test:e2e": "pnpm --filter web test:e2e",
+    "mobile:e2e": "bash apps/mobile/scripts/mobile-e2e.sh",
+    "test:visual": "bash scripts/visual-tests.sh",
+    "test:visual:update": "bash scripts/visual-tests.sh --update",
     "test:integration": "pnpm --filter @caltracker/scripts test:integration",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
@@ -21,18 +25,21 @@
     "posthog:dashboards": "pnpm --filter @caltracker/scripts exec tsx posthog-dashboards.ts",
     "functions:serve": "pnpm functions:sync && supabase functions serve --env-file supabase/functions/.env",
     "functions:test": "pnpm functions:sync && deno test --allow-all --config supabase/functions/deno.json supabase/functions/",
-    "functions:check": "pnpm functions:sync && deno check --config supabase/functions/deno.json supabase/functions/send-invite/index.ts supabase/functions/accept-invite/index.ts supabase/functions/award-workout/index.ts supabase/functions/send-push/index.ts supabase/functions/delete-account/index.ts supabase/functions/admin-coach/index.ts supabase/functions/billing-trial/index.ts",
-    "functions:deploy": "pnpm functions:sync && supabase functions deploy send-invite accept-invite award-workout send-push delete-account admin-coach billing-trial",
+    "functions:check": "pnpm functions:sync && bash scripts/functions.sh check",
+    "functions:deploy": "pnpm functions:sync && bash scripts/functions.sh deploy",
     "import:exercises": "pnpm --filter @caltracker/scripts exec tsx import-exercises.ts",
-    "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts"
+    "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts",
+    "test:sessions": "bash scripts/sessions/test/run.sh",
+    "test:merge": "bash scripts/merge/test/run.sh",
+    "test:metrics": "bash scripts/metrics/test/run.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint-config-next": "16.4.5",
-    "eslint": "10.14.0",
-    "prettier": "3.9.10",
-    "turbo": "2.11.10",
+    "eslint-config-next": "16.4.6",
+    "eslint": "10.16.0",
+    "prettier": "3.10.1",
+    "turbo": "2.11.13",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.74.0"
   }
 }

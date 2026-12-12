@@ -10,7 +10,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   // don't reach this host, so the coach signs in here once, then sets up two-step sign-in.
   const isNew = welcome === '1';
   return (
-    <AuthShell title="Sign in" note={isNew ? 'Welcome to Sovafit!' : 'Welcome back, coach!'}>
+    <AuthShell title="Sign in" note={isNew ? 'Welcome to Sovafit!' : 'Welcome back, coach!'} footer={<LegalLinks className={styles.legal} />}>
       {isNew ? (
         <p role="status" className={styles.notice}>
           Your account is ready. Sign in with your email and the password you just chose, then set up two-step sign-in.
@@ -32,7 +32,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <p role="status" className={styles.notice}>Passkey sign-in isn’t available right now. Sign in with your email and password.</p>
       ) : null}
       <SignInForm siteKey={turnstileSiteKey()} next={typeof next === 'string' ? next : ''} />
-      <LegalLinks className={styles.legal} />
     </AuthShell>
   );
 }

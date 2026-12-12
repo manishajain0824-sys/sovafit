@@ -6,7 +6,8 @@ Two separate setups. **Production** is what Luis and his clients use. **Staging*
 only: every merge lands there first, and the owner promotes the same commit to production. Both are on the Supabase
 **free** plan (owner decision, 29 Nov 2026): production stays the current project, staging is a new free project in
 its own free organization. Backups: the private `sovafit-backup` repo (nightly encrypted dump + Storage); both
-projects are kept awake by its keep-alive workflow.
+production is kept awake by its keep-alive workflow (and by Uptime here); staging by `.github/workflows/staging-keepalive.yml`
+(one read a day).
 
 | | Production | Staging |
 |---|---|---|
@@ -17,10 +18,10 @@ projects are kept awake by its keep-alive workflow.
 | Admin | https://admin.sovafit.app | https://test-admin.sovafit.app (optional, `STAGING_DEPLOY_ADMIN=true`) |
 | Web Worker | `caltracker-web-staging` (keeps its old name), `apps/web/wrangler.jsonc` | `sovafit-web-staging`, `apps/web/wrangler.staging.jsonc` |
 | Admin Worker | `caltracker-admin`, `apps/admin/wrangler.jsonc` | `sovafit-admin-staging`, `apps/admin/wrangler.staging.jsonc` |
-| GitHub Environment | `production` (required reviewer: owner; branch `main`) | `staging` (branch `main`) |
-| Deploy | `deploy-production.yml`: manual, owner approves, promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
+| GitHub Environment | `production` (branch `main` only; no required reviewer, see "Who approves production") | `staging` (branch `main`) |
+| Deploy | `deploy-production.yml`: manual, started only after the independent approver agent says APPROVE; promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
 | Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
-| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug / simulator builds with `env:staging`; EAS profile/channel `staging` (simulator only) |
+| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug builds and Release builds on channel `staging` with `env:staging` (a Release build must use its channel's database); EAS profile/channel `staging` (simulator only) |
 | Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
 | Analytics (PostHog) | project 719335 | off |
 | Passkey RP ID | `sovafit.app` | `test.sovafit.app` |
@@ -30,14 +31,28 @@ a name or host with production, or if production's routes change.
 
 ## Pipelines
 
-- `.github/workflows/_deploy.yml`: the shared steps (gate, build, cookie check, link, migrations, function secrets,
-  functions, Worker secrets, web, admin, smoke, mark the commit). Called by:
+- `.github/workflows/_deploy.yml`: the shared steps (escalation flags, gate, build, cookie check, link, record the live
+  Worker versions, backup check (production), migration dry run + destructive lint, migrations, function secrets,
+  functions, Worker secrets, web, admin, smoke, automatic Worker rollback on a failed smoke test, mark the commit). See
+  "Deploy safety checks" below. Called by:
 - `.github/workflows/deploy-staging.yml`: target `staging`, after CI passes on a push to `main` (or Run workflow from
   `main`). Also the seed job.
+- `.github/workflows/staging-fixtures.yml`: tops up the staging test data after each staging deploy and daily (see
+  "Test fixtures" below).
 - `.github/workflows/deploy-production.yml`: target `production`, Run workflow only. A first job (no secrets) picks the
   commit (default: the newest on `main` with the commit status `deploy/staging = success`) and refuses one that is not
   on `main` or has not passed staging (input `allow_unstaged` overrides that, for the very first run or an emergency).
-  Then the deploy job waits in the `production` Environment until the owner presses **Approve**.
+  Then the deploy job runs in the `production` Environment (secrets, `main` only).
+
+### Who approves production
+
+The `production` Environment has **no required reviewer** on purpose (owner's decision, 30 Nov). Before each
+Deploy production run, a fresh, independent AI approver agent gets the release inputs (commit range, CI on the
+exact sha, review records, migration SQL, switches, rollback versions) and answers APPROVE, BLOCK or
+ESCALATE-TO-OWNER. The run is started only on APPROVE. The owner is asked first, with a short plain summary,
+whenever a release involves money (billing, paid services), deleting or rewriting stored data, anything that can
+lock users or coaches out, security or legal changes, or any escalation flag below (`allow_unstaged`,
+`skip_migrations`, `allow_destructive`). GitHub does not enforce this approval yet (audit 2026-11-30, fix 4).
 
 Every deploy job starts with a **fail-safe gate**, before checkout:
 - production refuses unless `PROD_SUPABASE_PROJECT_REF` is `vfjnnofocxbpnhwpvkva`, the URL is that project's, and the
@@ -53,7 +68,7 @@ in a later release). Never rename or drop something the currently deployed produ
 
 Inside a job each secret is set only on the steps that use it, never at job level, so `pnpm install` and the builds
 never see the Supabase management token, the database password or the secret key. The repo is public: Environment
-secrets never reach fork PRs, `workflow_dispatch` needs write access, and production also needs the owner's approval.
+secrets never reach fork PRs, `workflow_dispatch` needs write access, and production is only started after the approver agent's APPROVE.
 
 ## Secrets (names only)
 
@@ -77,6 +92,7 @@ them.
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (+ optional `CF_WORKERS_SCRIPTS_API_TOKEN`) | same names | same Cloudflare account; repository-level is fine |
 | Apple Team ID | `APPLE_TEAM_ID` | not used | production AASA only |
 | Internal analytics emails | `ANALYTICS_INTERNAL_EMAILS` (optional) | not used | |
+| Backup status (read-only) | `BACKUP_STATUS_TOKEN` (optional, recommended) | not used | lets the deploy read `sovafit-backup`'s Actions runs; see "Backup freshness check" |
 
 | Variable (not secret) | Where | Meaning |
 |---|---|---|
@@ -121,6 +137,74 @@ for the same reason.
 Roll back production: re-run Deploy production with the previous good `sha`; if that commit's migrations are older
 than production's, tick `skip_migrations` (code only; forward-fix the database with a new migration). Cloudflare ->
 Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments also has one-click rollback.
+
+## Deploy safety checks
+
+All in `_deploy.yml`, in this order; the first five happen before anything changes.
+
+1. **Escalation flags.** `allow_unstaged`, `skip_migrations` and `allow_destructive` are printed at the top of the run
+   summary as **ESCALATION** (plus a warning annotation each). Deploy production shows them in its first job too, so
+   they are on the run page from the start. Each one needs the owner's explicit yes before the run is started.
+2. **Rollback targets.** After the gate and checkout: the commit being deployed, the last commit marked
+   `deploy/<target>` on `main`, and the version now live on the web and admin Workers (`wrangler deployments status
+   --json`) go to the summary (with the `wrangler rollback` commands) and to the artifact `rollback-targets-<target>`
+   (`rollback-targets.json`, kept 90 days). "No deployments yet" and "can't read" are told apart; production stops on
+   either.
+3. **Migration dry run (unless `skip_migrations`).** `supabase db push --include-all --dry-run` lists the pending
+   migrations in the summary. It fails closed: no files listed without "Remote database is up to date", or files
+   listed without "Would push these migrations", stops the deploy.
+4. **Destructive lint (unless `skip_migrations`).** `scripts/migration-lint.ts` checks the pending files for DROP
+   TABLE / COLUMN / SCHEMA / FUNCTION, DROP TYPE / DOMAIN / EXTENSION … CASCADE, TRUNCATE, DELETE FROM, UPDATE of a
+   table that existed before the migration, ALTER COLUMN … TYPE, RENAME, and NOT NULL on an existing column (SET NOT
+   NULL, or ADD COLUMN … NOT NULL without a DEFAULT). A table only counts as new if this file creates it and no earlier
+   migration did (`create table if not exists` on an old table does not make its rows new). Function bodies, comments
+   and strings (E'…' included) are ignored; DO blocks are checked. A function dropped and re-created in the same file
+   is a **warning** (read it; it never stops a deploy). Every other finding **stops production** unless Deploy
+   production is run with `allow_destructive` ticked (owner decision, after reading each statement and checking the
+   backup); staging only warns. Run it locally on a file:
+   `pnpm --filter @caltracker/scripts exec tsx migration-lint.ts ../supabase/migrations/<file>.sql`.
+5. **Backup freshness (production, only when migrations are pending).** The newest successful `nightly-backup` run in
+   `sovafit-backup` must have started less than 26 h ago, or the deploy stops: run nightly-backup by hand there, wait
+   for it to pass, re-run the deploy. Without `BACKUP_STATUS_TOKEN` it warns and carries on; with the token set, any
+   failure to read stops the deploy (see below).
+   **Deploy target guard (before building).** `scripts/deploy-target.ts plan` (run from the workflow's own commit,
+   so rollbacks to older commits are checked too) fails the run unless the target, the Worker names, the package
+   script suffix, the wrangler config each `cf:build`/`cf:deploy` script uses, that config's `name` and its hosts (none of the other environment's), and the URLs the smoke checks all
+   agree: production = `wrangler.jsonc`, `caltracker-web-staging` (coach.) + `caltracker-admin` (admin.); staging =
+   `wrangler.staging.jsonc`, `sovafit-web-staging` (test.) + `sovafit-admin-staging` (test-admin.). Added after Deploy
+   production run 46358063763 deployed production to the staging Workers (`cond && '' || x` is always `x` in GitHub
+   expressions; never write it). The built Workers, run locally, must also answer `X-Sovafit-Build: <target>:<commit>`.
+   **After the deploy:** the version id each deploy step printed (for its own Worker, or the step fails) must be the one
+   `wrangler deployments status` shows at 100%, and the smoke step first waits for `coach.`/`admin.` (or `test.`/
+   `test-admin.`) `/sign-in` to answer `X-Sovafit-Build: <target>:<this commit>` (the target too: staging already serves the commit production promotes). Either failing rolls the Workers back.
+6. **Automatic rollback.** If the run fails or is cancelled after a Worker changed (its secrets step or deploy step
+   ran, smoke test included), each changed Worker still differing from step 2 is rolled back
+   (`wrangler rollback <version> --yes`) and the run fails with a "Deploy failed, Workers rolled back" error.
+   **Exception:** if migrations were applied with `allow_destructive` ticked, nothing is rolled back (the old code may
+   not work on the new schema); the run fails and the summary has the commands for a person to decide.
+   `wrangler rollback` (4.157) takes the version id as its argument and is non-interactive in CI (its prompts take the
+   fallback "yes"). It does **not** restore old Worker secret values: the old version runs with the current secrets.
+   **Never rolled back automatically:** database migrations, Edge Functions and Edge Function secrets. The summary
+   lists the applied migrations, the manual steps (check the old code works on the new schema, fix forward with a new
+   migration, `skip_migrations` for code-only re-deploys meanwhile, restore from `sovafit-backup` only if data was
+   damaged), and the commands to redeploy the Edge Functions of the last good commit:
+   `git switch --detach <last good sha> && pnpm install --frozen-lockfile && SUPABASE_ACCESS_TOKEN=… pnpm functions:deploy --project-ref <ref>`
+   (or re-run the deploy with that `sha` and `skip_migrations`).
+
+### Backup freshness check
+
+`github.token` can only read this repo, and `sovafit-backup` is private, so the check needs its own read-only token.
+Until it exists every production run with pending migrations shows "Backup freshness NOT checked" and the approver
+checks by hand (`gh run list -R manishajain0824-sys/sovafit-backup --workflow nightly-backup.yml -L 3`). Once it is
+set, an expired or under-scoped token stops the deploy instead of being skipped. To grant access (owner, once; renew
+before it expires):
+
+1. GitHub -> Settings -> Developer settings -> Personal access tokens -> **Fine-grained tokens** -> Generate new token.
+   Resource owner `manishajain0824-sys`; Repository access: **Only select repositories** -> `sovafit-backup`;
+   Permissions -> Repository -> **Actions: Read-only** (Metadata: Read-only is added by itself). Nothing else.
+2. In this repo: Settings -> Environments -> `production` -> Add environment secret `BACKUP_STATUS_TOKEN` = that token.
+3. The next Deploy production summary with pending migrations shows "Backup: latest successful `nightly-backup` run
+   started …".
 
 ## History
 Before 29 Nov 2026 `deploy-staging.yml` deployed every merge straight to the only project (`vfjnnofocxbpnhwpvkva`)
@@ -181,6 +265,13 @@ URLs `https://test.sovafit.app/**`, passkey RP ID `test.sovafit.app`, the stagin
    - Check the runs: `select status, return_message, start_time from cron.job_run_details where command like '%push_dispatch%' order by start_time desc limit 5;` and the answers: `select status_code, content, created from net._http_response order by created desc limit 20;` (200 `{"sent":…}` = fine; 401 = the two secrets differ; 503 = APNs secrets missing).
    - What happened to a client's notifications: `select type, outcome, title, body, attempts, last_error, not_before, sent_at from public.push_outbox where user_id = '<client id>' order by created_at desc limit 20;` (`outcome`: sent, disabled = switched off, no_device = no registered iPhone, expired = a day-bound one quiet hours pushed to the next day, failed = 5 tries; no outcome yet = waiting, e.g. quiet hours). Devices: `select user_id, app_version, updated_at from public.push_devices;`
    - Rotate the shared secret like the award one: `supabase secrets set SEND_PUSH_SECRET=…`, then `select vault.update_secret(id, '<new secret>') from vault.secrets where name = 'send_push_secret';`. Rotate the Apple key: make a new key, set `APNS_KEY_P8` and `APNS_KEY_ID`, then revoke the old key in Apple Developer.
+   - **Android push (FCM HTTP v1)**: `send-push` sends to Android phones with a Google service-account key, in the function secret `FCM_SERVICE_ACCOUNT_JSON`. Without it Android devices are skipped (logged as a warning; a client with only an Android phone ends `no_device`) and iPhones are unaffected. A key that is set but broken (not JSON, missing fields) or refused by Google makes Android notifications retry (they end `failed` after 5 tries) and the run answers **502**, which error reporting picks up.
+     1. Make the key (Firebase project `sovafit-31d87`). Quick way: Firebase console -> Project settings -> **Service accounts** -> **Generate new private key** -> a JSON file downloads (keep it out of the repo and chat). Narrower, preferred (Android plan, Phase B): Google Cloud console -> IAM -> Service accounts -> create `send-push-fcm` with only the **Firebase Cloud Messaging API Admin** role -> Keys -> Add key -> JSON.
+     2. Put the file's contents in GitHub: Settings -> Environments -> `staging` (and then `production`) -> Add secret `FCM_SERVICE_ACCOUNT_JSON`, pasting the whole JSON. The deploy workflow (`_deploy.yml`, "Set Edge Function secrets") runs `supabase secrets set FCM_SERVICE_ACCOUNT_JSON=…` for that project on every deploy, masked, never printed. An empty or missing secret leaves the function's value alone.
+     3. Or by hand, from a terminal: `supabase secrets set --project-ref <ref> FCM_SERVICE_ACCOUNT_JSON="$(jq -c . /path/to/key.json)"`.
+     4. Delete the downloaded file. Rotate yearly or on any suspicion: new key, update the GitHub secret, deploy staging, send a test push, deploy production, then delete the old key (Firebase / Google Cloud -> Service accounts -> Keys).
+   - Deploy order for Android push, on staging and then production: migration `20261208300000_push_devices_android.sql` -> `send-push` with FCM -> the first Android build that registers (all three ship in the same PR's deploy; the migration keeps Android tokens out of the columns an older `send-push` reads, so any order is safe).
+   - The Android build gets `google-services.json` (Firebase app `app.sovafit.client`) from the `production` Environment secret `ANDROID_GOOGLE_SERVICES_JSON_BASE64` (`.github/workflows/android-play.yml` writes it before prebuild and deletes it after; it is git-ignored). **Android OTA publishes need it too:** `app.config.ts` names it only when `apps/mobile/google-services.json` exists, and it is part of the Android fingerprint, so publish an Android update with the same file in place (decode the secret's value to that path, publish, delete it), or the update's runtime version won't match the Play build and no Android phone gets it. iOS publishes are unaffected. Push payload: `notification {title, body}`, `data {route, type}` (strings), `android.notification.channel_id` = the Settings group (`workouts`, `coach`, `community`; `default` for the test push), `tag`/`collapse_key` = the group's collapse id.
 
 ### Push notifications: check on the phone (TestFlight build, staging)
 
@@ -261,7 +352,8 @@ Good to know before turning it on:
 
 The phone reads one row, `public.app_config`, at launch and each time it comes back to the foreground. A phone whose
 build number is below `ios_min_build` shows only the "Let's get you up to date" screen (signed in or out, no way to
-dismiss it) with an **Open TestFlight** button to `ios_update_url`. `ios_latest_build` is shown on that screen as
+dismiss it) with an **Update in TestFlight** button to `ios_update_url`
+(it says **Update in the App Store** for any link that is not testflight.apple.com). `ios_latest_build` is shown on that screen as
 "Newest (N)". If the phone can't read the row (offline, error), it never blocks.
 
 1. Upload the build and wait until TestFlight shows it **approved** (Beta App Review) and available to the external
@@ -335,6 +427,8 @@ Invite and reset links are valid for 1 hour (`otp_expiry`) and work once. Ways b
 
 `pnpm functions:check` syncs the shared code and type-checks every Edge Function's `index.ts` with Deno (`pnpm functions:test` runs the tests). Run it before `pnpm functions:deploy`.
 
+Both deploy and check **every** directory in `supabase/functions` except `_`-prefixed shared code (`_shared`) and test-only directories (`scripts/edge-functions.ts`, via `scripts/functions.sh`), so a new function needs no list edit. A function directory without an `index.ts` or without a `[functions.<name>]` section in `supabase/config.toml` (verify_jwt, import_map) fails the deploy instead of being skipped; `pnpm check` runs the same check.
+
 Invite sending limits: the dashboard sends 20 invites per call, one call after another (a CSV can hold 200 rows). The function stops after 120 s and reports the rows it did not reach as "Not sent yet — use Resend" without changing them. A Resend click within 2 minutes of the last send changes nothing and sends no email (the earlier link still works); after 2 minutes it sends a new link and the old one stops working.
 
 ## Seed (staging only)
@@ -347,12 +441,39 @@ copied from production. Actions -> Deploy staging -> Run workflow (branch `main`
 
 These use `STAGING_SUPABASE_SECRET_KEY`. The values are passed as environment variables and the key is never printed.
 
+## Test fixtures (staging only)
+
+Device and web checks on staging use these instead of making their own data. `.github/workflows/staging-fixtures.yml`
+tops them up after every successful Deploy staging, daily at 10:00 UTC, and on Run workflow; it runs
+`scripts/staging-fixtures.sh`, which runs `scripts/staging-fixtures.sql` through the Management API and then fails the run
+if anything is still missing. The script refuses every project but staging (`ebyatnchismchxdlgjnl`), production by name.
+
+For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smoke@sovafit.app`, it guarantees:
+
+- a custom metric the coach created (`Fixture · Push-ups`, Dana only);
+- a metric value logged by the coach, and one logged by Dana (added on `Fixture · Push-ups` when missing);
+- an unstarted `Fixture · Squat + treadmill` workout on Dana's today and on her tomorrow (her time zone, as the app
+  counts days), each with Walking (treadmill), a `cardio_incline` exercise.
+
+Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
+carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
+them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" push). Coach rows
+borrow the smoke coach's live two-step session, which the deploy smoke test renews; if there is none, the run fails and
+says so: sign in as the smoke coach on test.sovafit.app (or run Deploy staging) and run it again.
+
+Locally (staging token from the Keychain):
+
+```sh
+STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) bash scripts/staging-fixtures.sh
+```
+
 ## Roll back
 
 - Production, fastest: Cloudflare dashboard -> Workers -> `caltracker-web-staging` / `caltracker-admin` -> Deployments -> roll back in one click (or `wrangler rollback --name caltracker-web-staging`). Use this first, especially for commits from before the split.
 - Production, by commit: re-run Deploy production with the previous good `sha` (tick `skip_migrations` if its migrations are behind production's). A commit from before the split has no `deploy/staging` status, so it also needs `allow_unstaged`; the Worker-config check is skipped for it and its own `wrangler.jsonc` is used.
 - Staging: revert the bad commit in a pull request and merge it (once CI is green it redeploys the previous behaviour), or roll back `sovafit-web-staging` in the Cloudflare dashboard.
-- Database: forward-fix only. Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
+- Automatic: a deploy that fails or is cancelled after a Worker changed rolls the changed Workers back to the versions recorded before that deploy, except after destructive migrations with `allow_destructive` (see "Deploy safety checks"). Edge Functions and secrets stay on the new commit; the summary has the commands to redeploy the last good commit's functions. The run summary and the `rollback-targets-<target>` artifact have the version ids for a rollback by hand.
+- Database: forward-fix only (never rolled back automatically). Never edit or delete an applied migration; add a new migration that undoes or corrects the change.
 
 ## If the Cloudflare proxy session refresh fails
 
@@ -374,4 +495,4 @@ App code uses no Cloudflare APIs. Moving to Vercel means deleting `wrangler.json
 - Coach-website recordings are **off** (security batch, 2026-11-21): coach pages show client data and there is no consent banner yet. The staging build no longer sets `NEXT_PUBLIC_SESSION_REPLAY`, and the coach layout no longer mounts `SessionReplayGate` (a unit test checks it is mounted nowhere). Turning recordings back on needs a consent banner and a privacy policy change first.
 - PostHog people are identified by internal user id only. Name, email and workspace name are no longer sent, are unset on the next sign-in, and `beforeSend` drops them if anything tries to set them.
 - Recordings hide all typed text, page text not marked `data-ph-safe`, photos, charts and attributes; network and console recording are off. See `apps/web/src/lib/analytics/replay-config.ts`.
-- Server errors (server actions and Edge Functions) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by Deploy production from `PROD_POSTHOG_KEY` on the production web Worker and in the production Edge Function secrets (staging sends nothing). Without it nothing is sent.
+- Server errors (server actions, page renders, route handlers and Edge Functions; see docs/runbooks/monitoring.md) are sent as `$exception` with only a code, the place (`where`), an error class name and the user id. The key is `POSTHOG_SERVER_KEY`, set by Deploy production from `PROD_POSTHOG_KEY` on the production web Worker and in the production Edge Function secrets (staging sends nothing). Without it nothing is sent.

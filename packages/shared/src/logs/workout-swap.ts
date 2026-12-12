@@ -155,3 +155,45 @@ export function swapHeadline(
   }
   return { title: swap.plannedName ? `Swapped ${swap.plannedName} for ${doneName}` : `Swapped in: ${doneName}`, note: null };
 }
+
+/**
+ * Where a swap chosen ahead of time (not started yet) came from: one of the client's past workouts, another of their
+ * coach's workouts, or an alternate the coach added to that program day (a library workout; 20261208950000).
+ */
+export type PlannedSwapKind = 'past' | 'coach' | 'alternate';
+
+/** How the coach sees a swap the client chose but hasn't done (see plannedSwapNote). */
+export type PlannedSwapNote = {
+  /** The status chip: "Swapped · not done yet", or "Swapped · not done" once its day has passed. */
+  chip: string;
+  /** The direction, under the chip: "Client swapped to Upper B" (the planned workout is the card's title). */
+  line: string;
+  /** Both, for screen readers: "Swapped, not done yet: client swapped to Upper B". */
+  spoken: string;
+  /** Its day (`scheduledOn`, YYYY-MM-DD) has passed: a warning tint, never Missed. */
+  past: boolean;
+};
+
+/**
+ * How the coach sees a swap the client chose but hasn't done: a status chip ("Swapped · not done yet" while its day is
+ * today or later, "Swapped · not done" once it has passed) and the direction ("Client swapped to Upper B").
+ */
+export function plannedSwapNote(chosenName: string, scheduledOn: string, today: string): PlannedSwapNote {
+  const past = scheduledOn < today;
+  const state = past ? 'not done' : 'not done yet';
+  return { chip: `Swapped · ${state}`, line: `Client swapped to ${chosenName}`, spoken: `Swapped, ${state}: client swapped to ${chosenName}`, past };
+}
+
+/** How the coach sees a swapped planned workout, done or not (see swapStatusNote): `done` when the client did it. */
+export type SwapStatusNote = PlannedSwapNote & { done: boolean };
+
+/**
+ * A swapped planned workout as the coach sees it on Home and the client's Overview, with the Training tab's words:
+ * "Swapped · done" and "Client swapped to Upper B" (or "Client built their own: Hotel gym") once the client did the
+ * workout chosen instead (`logId`), else plannedSwapNote's "Swapped · not done yet". Never Missed.
+ */
+export function swapStatusNote(swap: { name: string; logId: string | null; own?: boolean }, scheduledOn: string, today: string): SwapStatusNote {
+  if (!swap.logId) return { ...plannedSwapNote(swap.name, scheduledOn, today), done: false };
+  const line = swap.own ? `Client built their own: ${swap.name}` : `Client swapped to ${swap.name}`;
+  return { chip: 'Swapped · done', line, spoken: `Swapped, done: ${line.charAt(0).toLowerCase()}${line.slice(1)}`, past: scheduledOn < today, done: true };
+}

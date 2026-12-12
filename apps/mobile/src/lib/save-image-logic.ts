@@ -3,12 +3,41 @@
 
 export type SaveImageResult = 'saved' | 'denied' | 'failed';
 
-/** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. */
+/** Every saved sticker card is this size (4:5, the Instagram portrait size), whatever the phone. */
+export const SAVED_CARD_PX = { width: 1080, height: 1350 } as const;
+
+/**
+ * The width and height to give react-native-view-shot for a SAVED_CARD_PX picture. Its iOS side reads them as points
+ * and draws at the screen's scale (1080 "wide" saved 3240 px on a 3x phone), its Android side as pixels.
+ */
+export function captureSize(os: string, pixelRatio: number): { width: number; height: number } {
+  if (os !== 'ios') return { width: SAVED_CARD_PX.width, height: SAVED_CARD_PX.height };
+  return { width: SAVED_CARD_PX.width / pixelRatio, height: SAVED_CARD_PX.height / pixelRatio };
+}
+
+/** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. iOS. */
 export const SAVE_MESSAGES: Record<SaveImageResult, string> = {
   saved: 'Saved to Photos',
   denied: 'Sovafit isn’t allowed to add photos. Turn on “Add Photos Only” for Sovafit in Settings to save cards.',
   failed: 'Couldn’t save the image. Try again.',
 };
+
+/** Android has no Photos app or "Add Photos Only" switch: the same messages in its words. */
+const ANDROID_SAVE_MESSAGES: Record<SaveImageResult, string> = {
+  saved: 'Saved to Gallery',
+  denied: 'Sovafit isn’t allowed to save photos. Allow Photos and videos for Sovafit in Settings to save cards.',
+  failed: SAVE_MESSAGES.failed,
+};
+
+/** The messages for a platform (Platform.OS): iOS keeps its exact wording. */
+export function saveMessages(os: string): Record<SaveImageResult, string> {
+  return os === 'android' ? ANDROID_SAVE_MESSAGES : SAVE_MESSAGES;
+}
+
+/** The title of the "not allowed" alert for a platform. */
+export function saveDeniedTitle(os: string): string {
+  return os === 'android' ? 'Allow saving photos' : 'Allow saving to Photos';
+}
 
 export type SaveImageDeps = {
   /** Asks (once) for add-only access to the photo library; true when granted. */

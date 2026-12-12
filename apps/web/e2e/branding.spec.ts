@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { fillSignIn } from './helpers';
+import { fillSignIn, expectHome } from './helpers';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
@@ -42,22 +42,29 @@ test('"Forgot password?" on sign-in is a 44 px tap target', async ({ page }) => 
   expect(box!.height).toBeGreaterThanOrEqual(44);
 });
 
-for (const [width, height] of [[1024, 768], [1180, 820], [1280, 800]] as const) {
-  test(`brand panel preview tiles fit inside the panel at ${width}px`, async ({ page }) => {
+// Approved design D (2026-11-30): a coaching photo with a solid espresso panel docked on the right on desktop and a
+// landscape iPad; on iPad portrait and phones the photo is a band on top. The heading stays modest (28 / 24 px).
+for (const [width, height, docked] of [[390, 844, false], [768, 1024, false], [1024, 768, true], [1440, 900, true]] as const) {
+  test(`sign-in photo and panel lay out at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/sign-in');
-    const panel = await page.locator('[data-auth-panel]').boundingBox();
-    expect(panel).not.toBeNull();
-    const tiles = page.locator('[data-preview-tile]');
-    await expect(tiles).toHaveCount(3);
-    for (const tile of await tiles.all()) {
-      const box = await tile.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(panel!.x);
-      expect(box!.y).toBeGreaterThanOrEqual(panel!.y);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(panel!.x + panel!.width);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(panel!.y + panel!.height);
+    const photo = (await page.locator('picture img').boundingBox())!;
+    const panel = (await page.locator('[data-auth-panel]').boundingBox())!;
+    expect(await page.locator('picture img').getAttribute('alt')).toBe('');
+    if (docked) {
+      // Side by side: the photo fills the page height, the panel is on the right (tucked 28 px under the photo).
+      expect(panel.x).toBeGreaterThan(width / 3);
+      expect(Math.round(panel.x + panel.width)).toBe(width);
+      expect(photo.height).toBeGreaterThanOrEqual(height - 1);
+    } else {
+      // Stacked: a full-width photo band, then the panel overlapping it by its rounded top.
+      expect(Math.round(photo.width)).toBe(width);
+      expect(panel.y).toBeGreaterThan(photo.y);
+      expect(Math.round(panel.width)).toBe(width);
     }
+    const h1 = await page.getByRole('heading', { name: 'Sign in' }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(h1).toBe(width < 700 ? 24 : 28);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 
@@ -93,7 +100,7 @@ for (const p of PAGES) {
 
 async function signInAsDemoCoach(page: Page) {
   await fillSignIn(page, 'coach@demo.local', 'demo-password-123');
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
   await page.goto('/clients');
 }
 
@@ -147,11 +154,11 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
         return { name: el.getAttribute('aria-label') ?? '', top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
       });
   });
-  expect(items.length).toBe(10);
+  expect(items.length).toBe(11);
   for (const item of items) expect(item, item.name).toMatchObject({ height: 52, inside: true, clipped: false });
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
-  expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
+  expect(gaps.filter((_, i) => i !== 8)).toEqual(Array(9).fill(4));
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -174,7 +181,7 @@ test('on a landscape iPad in Safari (1180 x 746) the whole rail fits, with a cle
   for (const link of await sidebar.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
   await expect(sidebar.getByRole('button', { name: 'Library' })).toBeInViewport({ ratio: 1 });
   // The bottom group (Help, Profile, Privacy, Terms) stays visibly apart from the main group.
-  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assessments' }).boundingBox())!;
+  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Coaching Plans' }).boundingBox())!;
   const help = (await sidebar.getByRole('link', { name: 'Help' }).boundingBox())!;
   expect(help.y - (assessments.y + assessments.height)).toBeGreaterThanOrEqual(16);
 });

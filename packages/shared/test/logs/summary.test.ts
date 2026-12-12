@@ -11,6 +11,7 @@ import {
   completedSetCount,
   ADD_EXERCISE_LIMIT,
   addExerciseLine,
+  addToSupersetLine,
   canAddLogExercise,
   addedLabel,
   isAddedExercise,
@@ -65,14 +66,14 @@ describe('log summary', () => {
     expect(completedSetCount(log)).toBe(4);
   });
 
-  it('volume skips warm-ups and counts drops', () => {
+  it('volume counts warm-ups and drops', () => {
     const log = withSets([
       { ...done(10, 20), setType: 'warmup' },
       done(8, 60),
       { ...done(6, 40), setType: 'drop' },
     ]);
-    expect(logVolumeKg(log)).toBe(720);
-    expect(logVolumeKg(withSets([{ ...done(10, 20), setType: 'warmup' }]))).toBe(0);
+    expect(logVolumeKg(log)).toBe(920);
+    expect(logVolumeKg(withSets([{ ...done(10, 20), setType: 'warmup' }]))).toBe(200);
   });
 
   it('volume treats null reps or weight as zero and rounds to 1 decimal', () => {
@@ -173,6 +174,27 @@ describe('planned or not', () => {
     const withStarted = { ...log, blocks: [log.blocks[0]!, started, ...log.blocks.slice(1)] };
     expect(withoutUntouchedAdded(withStarted)).toBe(withStarted);
     expect(withoutUntouchedAdded(log)).toBe(log);
+  });
+
+  it('withoutUntouchedAdded drops an untouched exercise added into a superset, keeping the superset', () => {
+    const log = base();
+    const ss = log.blocks[1]!;
+    const addedEx = { ...ss.exercises[0]!, id: uuid(), plannedWorkoutExerciseId: null, sets: ss.exercises[0]!.sets.map((s) => ({ ...s, id: uuid(), completedAt: null })) };
+    const withAdded = { ...log, blocks: [log.blocks[0]!, { ...ss, exercises: [...ss.exercises, addedEx] }] };
+    expect(withoutUntouchedAdded(withAdded).blocks).toEqual(log.blocks);
+    // A superset left with one exercise counts as a straight one.
+    const lone = { ...log, blocks: [log.blocks[0]!, { ...ss, exercises: [ss.exercises[0]!, addedEx] }] };
+    expect(withoutUntouchedAdded(lone).blocks[1]).toMatchObject({ kind: 'straight', exercises: [ss.exercises[0]] });
+  });
+
+  it('addToSupersetLine says who the new exercise joins and for how many rounds', () => {
+    const log = base();
+    const ss = log.blocks[1]!;
+    const names = `${ss.exercises[0]!.exerciseName} + ${ss.exercises[1]!.exerciseName}`;
+    expect(addToSupersetLine(log, ss.id)).toBe(`For this session only: joins ${names} for 3 rounds. The plan doesn't change.`);
+    const unplanned = { ...log, blocks: log.blocks.map((b) => ({ ...b, exercises: b.exercises.map((e) => ({ ...e, plannedWorkoutExerciseId: null })) })) };
+    expect(addToSupersetLine(unplanned, ss.id)).toBe(`Joins ${names} for 3 rounds.`);
+    expect(addToSupersetLine(log, log.blocks[0]!.id)).toBeNull();
   });
 
   it('addExerciseLine names where the new exercise goes', () => {

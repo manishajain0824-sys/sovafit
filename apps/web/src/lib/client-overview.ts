@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, metricDailyEntries, readAllPages, toMetricEntries } from '@caltracker/shared';
+import { isClientAdded, resolvedPlanLinks } from './plan-links';
+import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, doneSwapLogs, metricDailyEntries, plannedWorkoutSwaps, swapLogIdsOnPlan, readAllPages, toMetricEntries } from '@caltracker/shared';
 import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
@@ -35,7 +36,13 @@ export type ClientOverview = {
   highlights: { stickers: number; volumeKg: number; personalBests: number; workouts: number };
   scans: OverviewScan[];
   events: OverviewEvent[];
-  profile: { email: string | null; timeZone: string | null; joinedAt: string | null };
+  profile: {
+    email: string | null;
+    timeZone: string | null;
+    joinedAt: string | null;
+    /** The client's date of birth (ISO), for their age; null when they haven't added one (or for a past client). */
+    dateOfBirth: string | null;
+  };
   goal: { goal: string; targetDate: IsoDate | null } | null;
   /** The coach's flags (pains, injuries, limitations), open and resolved, newest since first. */
   flags: ClientFlag[];
@@ -75,17 +82,19 @@ export async function loadClientOverview(
         supabase
           .from('workouts')
           // program_assignments: the Today card's program name (it shows no exercise list, so no workout tree).
-          .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), program_assignments(program_name)')
+          // planned_swaps: a swap the client chose for it but hasn't done (the Today card says "Swapped · not done yet").
+          .select('id, name, scheduled_on, workout_logs(id, status, started_at, finished_at, last_activity_at, logged_by), program_assignments(program_name), planned_swaps(name)')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .gte('scheduled_on', addDays(utcToday, -31))
           .lte('scheduled_on', addDays(utcToday, 15))
           .order('scheduled_on'),
-        // Workouts the client added themselves (as on the calendar: no planned workout, and none of its exercises came
-        // from a plan that was deleted since).
+        // Workouts the client added themselves (as on the calendar: no planned workout, and no plan links, or links to a
+        // plan that still exists: a coach copy from the phone; see plan-links.ts).
         supabase
           .from('workout_logs')
-          .select('id, finished_at, log_blocks(log_exercises(planned_workout_exercise_id))')
+          // The swap columns: a log done instead of a planned workout (Swap today's workout), never Missed.
+          .select('id, name, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .eq('status', 'completed')
@@ -187,12 +196,14 @@ export async function loadClientOverview(
           .eq('status', 'submitted')
           .order('submitted_at', { ascending: false })
           .limit(UPDATES_SHOWN),
+        // Profile: the date of birth, for the age (birth_dates: only a client's own coaches can read it).
+        supabase.rpc('birth_dates', { p_people: [clientId] }),
       ]),
     ),
   ]);
   if (!found) return null;
   const { client, details } = found;
-  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent] = reads();
+  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent, birth] = reads();
   // A past client can't be training.
   const live = client.removedAt === null ? liveLogs : [];
   for (const [what, r] of [
@@ -212,6 +223,14 @@ export async function loadClientOverview(
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
+  const resolved = await resolvedPlanLinks(supabase, workspaceId, unplanned.data ?? []);
+  const swapLogs = doneSwapLogs(unplanned.data ?? []);
+  // A log done instead of a planned workout counts as that workout tracked, never also as one the client added.
+  const onPlan = swapLogIdsOnPlan(workouts.data ?? [], swapLogs);
+  const swaps = plannedWorkoutSwaps(
+    swapLogs,
+    (workouts.data ?? []).flatMap((w) => (w.planned_swaps ? [{ workoutId: w.id, name: w.planned_swaps.name }] : [])),
+  );
 
   const stickerName = new Map(STICKERS.map((s) => [s.key, s.name]));
   // One value per day per metric (an entered value beats an Apple Health import of the same day: metricDailyEntries).
@@ -271,13 +290,12 @@ export async function loadClientOverview(
                 lastActivityAt: l.last_activity_at,
                 loggedBy: l.logged_by,
               })),
+              swap: swaps.get(w.id) ?? null,
             },
           ]
         : [],
     ),
-    addedFinishedAt: (unplanned.data ?? []).flatMap((l) =>
-      l.finished_at && l.log_blocks.every((b) => b.log_exercises.every((e) => e.planned_workout_exercise_id === null)) ? [l.finished_at] : [],
-    ),
+    addedFinishedAt: (unplanned.data ?? []).flatMap((l) => (l.finished_at && !onPlan.has(l.id) && isClientAdded(l, resolved) ? [l.finished_at] : [])),
     highlights: {
       stickers: recentStickers.count ?? 0,
       volumeKg: Number(stats.data?.lifetime_volume_kg ?? 0),
@@ -291,6 +309,8 @@ export async function loadClientOverview(
       // A removed client's profile is hidden from the coach, so their zone is unknown.
       timeZone: details.timeZone,
       joinedAt: details.joinedAt,
+      // Not an error worth failing Overview for: without it the card asks for the date of birth.
+      dateOfBirth: client.removedAt === null ? (birth.data?.[0]?.date_of_birth ?? null) : null,
     },
     goal: goal.data ? { goal: goal.data.goal, targetDate: goal.data.target_date } : null,
     flags: (flags.data ?? []).map(rowToFlag),

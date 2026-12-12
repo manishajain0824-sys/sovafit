@@ -1,7 +1,7 @@
 'use client';
 
 import type { ErrorCode } from '@caltracker/shared';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BUILT_IN_METRIC_KEYS, METRICS, changeSince, customMetricDefinition, formatMetric, formatMetricValue, formatShortDate } from '@caltracker/shared';
 import type { BuiltInMetricKey, IsoDate, Units } from '@caltracker/shared';
 import { MoreMenu, type MoreMenuItem } from '@/components/more-menu';
@@ -11,7 +11,7 @@ import { STALE_DEPLOY_MESSAGE, failureCode } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import { deleteScan } from './actions';
 import type { ProgressData, ScanRow } from './load';
-import { MeasuresDialog } from './measures-dialog';
+import { CompactHistory } from './compact-history';
 import { ScanDialog } from './scan-dialog';
 import { customKey } from './scan-form';
 import calendar from '@/components/calendar/calendar.module.css';
@@ -34,9 +34,16 @@ export function ProgressSection({
   readOnly,
   openScan,
   scanRequest = 0,
+  compact,
 }: {
+  /**
+   * Clients › InBody scans panel: `head` (name, Profile) sits before "+ Add scan", which is then the copper button,
+   * `top` (the latest scan's tiles) under them, and the history is one compact row per scan, without the section's own
+   * headings. The Metrics tab leaves this out and keeps its cards and table.
+   */
+  compact?: { head: ReactNode; top?: ReactNode } | undefined;
   workspaceId: string;
-  client: { id: string; name: string };
+  client: { id: string; name: string; firstName: string };
   units: Units;
   data: ProgressData;
   readOnly: boolean;
@@ -47,7 +54,6 @@ export function ProgressSection({
 }) {
   const today = useLocalToday();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [managing, setManaging] = useState(false);
   const [deleting, setDeleting] = useState<ScanRow | null>(null);
   const [deletePending, setDeletePending] = useState(false);
   const [deleteError, setDeleteError] = useState<ErrorCode | null>(null);
@@ -99,7 +105,7 @@ export function ProgressSection({
   const nameOf = (key: string) => (Object.hasOwn(METRICS, key) ? METRICS[key as BuiltInMetricKey].label : (customByKey.get(key)?.name ?? 'Measure'));
   const format = (key: string, v: number) => {
     const custom = customByKey.get(key);
-    // A coach's own metric shows like on its Metrics tile (a length or weight in the coach's units).
+    // A custom metric (the coach's or the client's) shows like on its Metrics tile (a length or weight in the coach's units).
     return custom ? formatMetricValue(customMetricDefinition(custom), v, units) : formatMetric(key, v, units);
   };
 
@@ -153,6 +159,74 @@ export function ProgressSection({
     );
     return text && !first ? text.replace(/ since .*$/, '') : text;
   };
+
+  // The scan form, the delete question and the toast: the same on the Metrics tab and in the compact panel.
+  const layers = (
+    <>
+        {editing ? (
+          <ScanDialog
+            // A fresh form (new id, empty boxes) each time it opens.
+            key={editing.scan?.id ?? `new-${editing.presetDate ?? ''}`}
+            workspaceId={workspaceId}
+            clientId={client.id}
+            units={units}
+            customs={customs}
+            enabledFields={data.scanFields}
+            scan={editing.scan}
+            today={today}
+            {...(editing.presetDate ? { presetDate: editing.presetDate } : {})}
+            onSaved={(message) => {
+              setEditing(null);
+              setToast(message);
+            }}
+            onWarning={setToast}
+            onClose={() => setEditing(null)}
+          />
+        ) : null}
+
+
+        {deleting ? (
+          <DeleteScanDialog
+            scan={deleting}
+            when={formatShortDate(deleting.measuredOn, today)}
+            clientName={client.name}
+            pending={deletePending}
+            error={deleteError}
+            onDelete={() => void confirmDelete(deleting)}
+            onClose={() => setDeleting(null)}
+          />
+        ) : null}
+
+        <div className={calendar.toastRegion} aria-live="assertive">
+          {toast ? (
+            <div className={calendar.toast}>
+              <span>{toast}</span>
+              {toast === STALE_DEPLOY_MESSAGE ? <ReloadButton className={calendar.smallButton} /> : null}
+              <button type="button" className={calendar.smallButton} onClick={() => setToast(null)}>Dismiss</button>
+            </div>
+          ) : null}
+        </div>
+    </>
+  );
+
+  if (compact) {
+    return (
+      <section className={styles.compact} aria-label={`${client.name}, InBody scans`}>
+        <div className={styles.head}>
+          {compact.head}
+          {/* The panel's one copper button (no + Log metric here). */}
+          {readOnly ? null : <Button size="compact" onClick={() => setEditing({ scan: null })}>+ Add scan</Button>}
+        </div>
+        {compact.top}
+        {scans.length === 0 ? (
+          <p className={styles.note}>No scans yet.{readOnly ? '' : ' Add the first one from the InBody printout.'}</p>
+        ) : (
+          <CompactHistory scans={scans} units={units} today={today} menuFor={readOnly ? null : scanMenu} />
+        )}
+        {layers}
+      </section>
+    );
+  }
 
   return (
     <section className={styles.section} aria-labelledby="progress-heading">
@@ -256,14 +330,17 @@ export function ProgressSection({
                               Edit
                             </button>
                           ) : (
-                            <button
-                              type="button"
-                              className={styles.linkButton}
+                            // A client's scan can't be edited: a new scan on the same date replaces it.
+                            <Button
+                              variant="secondary"
+                              size="compact"
+                              className={styles.nowrap}
+                              title="The client's scan can't be edited. Add a new one on the same date."
                               aria-label={`Add a new scan instead of the entry of ${when}`}
                               onClick={() => setEditing({ scan: null, presetDate: s.measuredOn })}
                             >
-                              Add a new scan instead
-                            </button>
+                              New scan
+                            </Button>
                           )}
                           <button
                             type="button"
@@ -288,50 +365,7 @@ export function ProgressSection({
         </>
       ) : null}
 
-      {editing ? (
-        <ScanDialog
-          // A fresh form (new id, empty boxes) each time it opens.
-          key={editing.scan?.id ?? `new-${editing.presetDate ?? ''}`}
-          workspaceId={workspaceId}
-          clientId={client.id}
-          units={units}
-          customs={customs}
-          scan={editing.scan}
-          today={today}
-          {...(editing.presetDate ? { presetDate: editing.presetDate } : {})}
-          onSaved={(message) => {
-            setEditing(null);
-            setToast(message);
-          }}
-          onManage={() => setManaging(true)}
-          onWarning={setToast}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-
-      {managing ? <MeasuresDialog customs={customs} onClose={() => setManaging(false)} /> : null}
-
-      {deleting ? (
-        <DeleteScanDialog
-          scan={deleting}
-          when={formatShortDate(deleting.measuredOn, today)}
-          clientName={client.name}
-          pending={deletePending}
-          error={deleteError}
-          onDelete={() => void confirmDelete(deleting)}
-          onClose={() => setDeleting(null)}
-        />
-      ) : null}
-
-      <div className={calendar.toastRegion} aria-live="assertive">
-        {toast ? (
-          <div className={calendar.toast}>
-            <span>{toast}</span>
-            {toast === STALE_DEPLOY_MESSAGE ? <ReloadButton className={calendar.smallButton} /> : null}
-            <button type="button" className={calendar.smallButton} onClick={() => setToast(null)}>Dismiss</button>
-          </div>
-        ) : null}
-      </div>
+      {layers}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { loadHomeData, readAll } from './coach-home';
@@ -122,6 +122,13 @@ function roundsDb() {
 }
 
 describe('loadHomeData', () => {
+  // The fixtures are dated around 11 Nov 2026 and the loader's windows count back from the real clock, so pin the date.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-11T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('asks for client names as soon as the client list is back, not after every paged read', async () => {
     const { db, sentIn } = roundsDb();
     const data = await loadHomeData(db, 'ws', '2026-11-11');

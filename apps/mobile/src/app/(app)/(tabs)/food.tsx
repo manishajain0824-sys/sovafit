@@ -7,7 +7,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
 import { MealCard } from '@/components/food/meal-card';
 import { RecipesCard } from '@/components/food/recipes-card';
-import { OfflineTitle, Screen, TextButton } from '@/components/ui';
+import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
 import { useFood } from '@/lib/use-food';
@@ -21,7 +21,7 @@ import { useTheme } from '@/theme/use-theme';
  * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
-  const { text } = useTheme();
+  const { text, bigLabel } = useTheme();
   const router = useRouter();
   const food = useFood();
   const [today, setToday] = useState(() => localToday());
@@ -105,12 +105,28 @@ export default function FoodScreen() {
         void food.loadDay(day).finally(() => setRefreshing(false));
       }}
     >
-      <View style={styles.titlePad}>
-        <OfflineTitle offline={status === 'offline'}>
-          <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-            Food
-          </Text>
-        </OfflineTitle>
+      <View style={[styles.titlePad, styles.titleRow]}>
+        <View style={styles.flex}>
+          <OfflineTitle offline={status === 'offline'}>
+            <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              Food
+            </Text>
+          </OfflineTitle>
+        </View>
+        {/* The active goal, which the client may change (their coach is told). */}
+        {food.targets ? (
+          <Pressable
+            onPress={() => router.push('/food/goals')}
+            accessibilityRole="button"
+            accessibilityLabel="My goals"
+            testID="food-my-goals"
+            ph-label="food_my_goals"
+            hitSlop={6}
+            style={({ pressed }) => [styles.goals, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <DayStrip
@@ -123,7 +139,8 @@ export default function FoodScreen() {
         canGoOlder={weeksBack < MAX_WEEKS_BACK}
       />
 
-      <KcalCard card={kcalCard(totals, food.targets, day, today)} coachName={food.coachName} />
+      <KcalCard card={kcalCard(totals, food.targets, day, today)} coachName={food.coachName} source={food.goalSource} />
+      <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       <Pressable
         onPress={() => router.push({ pathname: '/food/add', params: { day } })}
@@ -133,7 +150,7 @@ export default function FoodScreen() {
         ph-label="log_add_meal"
         style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={[font(800, 17), styles.onPrimary]}>+ Add meal</Text>
+        <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>+ Add meal</Text>
       </Pressable>
 
       <RecipesCard meals={food.coachMeals} coachName={food.coachName} />
@@ -168,6 +185,11 @@ export default function FoodScreen() {
 
 const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  flex: { flex: 1 },
+  // A clear button, not a link: the client's way into their goals (design review, PR #289).
+  goals: { minHeight: 44, paddingHorizontal: space[4], borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
+  goalsLabel: { color: palette.ink },
   // Add meal is the screen's one copper button (TH4, UI rules §2.1).
   add: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },

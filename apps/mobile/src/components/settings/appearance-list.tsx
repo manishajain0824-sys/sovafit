@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { Appearance } from '@caltracker/design-tokens';
-import { APPEARANCE_OPTIONS } from '@/theme/appearance';
+import { ANDROID_MATCH_HINT, APPEARANCE_OPTIONS } from '@/theme/appearance';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useAppearance } from '@/theme/use-appearance';
 import { Divider } from '@/components/ui/divider';
@@ -15,15 +15,16 @@ const ICON: Record<Appearance, string[]> = {
 
 /**
  * Appearance on Profile (TH7): three rows, Match my phone (the default) / Light / Dark, the chosen one with a copper ✓.
- * One tap applies it at once (no Save) and it's remembered on this phone.
+ * One tap applies it at once (no Save) and it's remembered on this phone. On Android, a change of theme restarts the app's
+ * code into it and comes back here (theme/android-theme.ts).
  */
 export function AppearanceList() {
-  const { text, space, colors } = useTheme();
+  const { text, space, colors, lift } = useTheme();
   const [value, set] = useAppearance();
-  const hint = APPEARANCE_OPTIONS.find((o) => o.value === 'system')?.hint;
+  const hint = Platform.OS === 'android' ? ANDROID_MATCH_HINT : APPEARANCE_OPTIONS.find((o) => o.value === 'system')?.hint;
   return (
     <View style={{ gap: 6 }}>
-      <View style={styles.group} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+      <View style={[styles.group, lift()]} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
         {APPEARANCE_OPTIONS.map((o, i) => {
           const on = o.value === value;
           return (

@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { formatPlainDay, formatPlainDayMonth } from '@caltracker/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
+import { clientPageSettled, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
+import { seedLibraryWorkout, seedProgram } from './assign-helpers';
+
+/** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
+async function openSeeProgram(page: Page): Promise<Locator | null> {
+  const button = page.getByRole('button', { name: 'See program', exact: true });
+  await expect(button.or(page.getByRole('link', { name: /^See program: / }))).toBeVisible();
+  if ((await button.count()) === 0) return null;
+  await button.click();
+  return page.getByRole('list', { name: 'Programs on the calendar' });
+}
 
 /** The server-action call that checks a library workout or program for blank exercises before assigning it (WB2). */
 const isAssignCheck = (body: string | null) => /^\[\{"kind":"(workout|program)","id":/.test(body ?? '');
@@ -64,7 +74,10 @@ async function countOnCalendar(page: Page, name: string, dates: string[], client
   let total = 0;
   for (const month of [...new Set(dates.map(monthOf))]) {
     await page.goto(calendarUrl(month, client));
-    for (const date of dates.filter((d) => monthOf(d) === month)) total += await item(page, date, name).count();
+    // The client page reads its data in the browser (a coach shell page): count once the month is drawn.
+    const shown = dates.filter((d) => monthOf(d) === month);
+    await expect(day(page, shown[0]!).first()).toBeVisible();
+    for (const date of shown) total += await item(page, date, name).count();
   }
   return total;
 }
@@ -138,10 +151,11 @@ test('assign a program from next Monday; a double click still copies it once', a
   await dialog.getByRole('button', { name: 'Assign', exact: true }).dblclick();
   await expect(dialog).toBeHidden();
 
-  // Assigned programs is one line ("N programs on the calendar"); a tap shows each with its dates.
-  const programs = page.getByRole('region', { name: 'Assigned programs' });
-  await programs.getByRole('button', { name: / on the calendar/ }).click();
-  await expect(programs.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
+  // See program sits beside Assign program (#41): straight to the program with one, a picker with each and its dates
+  // with more.
+  const picker = await openSeeProgram(page);
+  if (picker) await expect(picker.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
+  else await expect(page.getByRole('link', { name: `See program: ${program}` })).toHaveAttribute('href', /\/programs\//);
 
   await page.goto(calendarUrl(monthOf(monday), me));
   await expect(item(page, monday, workout)).toHaveCount(1);
@@ -269,6 +283,7 @@ async function drag(page: Page, from: Locator, to: Locator) {
 }
 
 async function addFromLibrary(page: Page, date: string, workout: string) {
+  await clientPageSettled(page);
   await day(page, date).getByRole('button', { name: `Add workout to ${fmt(date, true)}`, exact: true }).click();
   const picker = page.getByRole('dialog', { name: `Add a workout to ${fmt(date, true)}` });
   await picker.getByLabel('Search workouts').fill(workout);
@@ -386,9 +401,8 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   if (seeded.error) throw seeded.error;
   await page.reload();
 
-  // Remove from calendar is in the program's ⋯, under the folded "Assigned programs" line.
-  const panel = page.getByRole('region', { name: 'Assigned programs' });
-  await panel.getByRole('button', { name: /on the calendar/ }).click();
+  // Remove from calendar is in the program's ⋯: beside See program (one program) or in its picker (more).
+  const panel = (await openSeeProgram(page)) ?? page.locator('main');
   await panel.getByRole('button', { name: `Options for ${program}`, exact: true }).click();
   await panel.getByRole('menuitem', { name: 'Remove from calendar' }).click();
   const confirm = page.getByRole('dialog', { name: `Remove ${program} from the calendar?` });
@@ -396,7 +410,10 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText('Removed 2 workouts.')).toBeVisible();
-  await expect(panel.getByText(program)).toHaveCount(0);
+  // The program is gone from the programs list. Not a text search of the whole page: the past workout that stays
+  // shows its program's name on its calendar item whenever that day is on screen (which depends on today's weekday).
+  await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: `See program: ${program}`, exact: true })).toHaveCount(0);
 
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 2)], me)).toBe(0);
   // The past workout stays, and the assignment records when it was stopped.
@@ -494,10 +511,15 @@ test('a coach gets a 404 for someone who is not their client', async ({ page }) 
   await signInAsCoach(page);
   const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
   const coachId = data.users.find((u) => u.email === 'coach@demo.local')!.id;
-  for (const id of [randomUUID(), coachId, 'not-a-uuid']) {
-    const res = await page.goto(`/clients/${id}`);
-    expect(res?.status(), id).toBe(404);
+  // A uuid address is the client page's prebuilt shell (always 200, the same for everyone): it reads the client in
+  // the browser, finds none and says so, without a single row of anyone's data.
+  for (const id of [randomUUID(), coachId]) {
+    await page.goto(`/clients/${id}`);
+    await expect(page.getByText('This page could not be found'), id).toBeVisible();
+    await expect(page).toHaveTitle(/not (be )?found/i);
+    await expect(page.getByRole('navigation', { name: 'Client sections' })).toHaveCount(0);
   }
+  expect((await page.goto('/clients/not-a-uuid'))?.status()).toBe(404);
   const res = await page.goto(`/clients/${clientId}/workouts/${randomUUID()}`);
   expect(res?.status()).toBe(404);
 });
@@ -631,9 +653,11 @@ test('a program can start up to 7 days ago: 8 days is refused, 3 days is assigne
   const program = `Late start prog ${unique()}`;
   created.workouts.push(workout);
   created.programs.push(program);
+  // Seeded, not built in the editors: this test is about the start date. Building both through the UI took most of
+  // the 30 s on a slow CI runner (23 s of it on a green run), and the assign itself then ran out of time.
+  const workoutId = await seedLibraryWorkout(admin, workspaceId, workout);
+  await seedProgram(admin, workspaceId, program, 1, [{ week: 1, day: 1, workoutId }]);
   await signInAsCoach(page);
-  await createWorkout(page, workout);
-  await createProgram(page, program, 1, [{ week: 1, day: 1, workoutName: workout }]);
   await page.goto(calendarUrl(undefined, me));
   const today = await browserToday(page);
 
@@ -673,7 +697,7 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   await cell.getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
   const menu = cell.getByRole('menu', { name: `Options for ${workout}` });
   // A missed workout can still be logged with the client (coach session logging), or edited.
-  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Copy to…', 'Save to Library', 'Delete']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
   await expect(menu.getByRole('menuitem', { name: 'View log' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'Log session' })).toBeFocused();
 
@@ -757,14 +781,16 @@ test('+ Add workout: a save whose answer is lost but that landed is kept, not un
 test('+ Add workout: when even the check fails, picking the same again reuses the id, so it is added once', async ({ page }) => {
   const workout = `Twice ${unique()}`;
   created.workouts.push(workout);
+  await seedLibraryWorkout(admin, workspaceId, workout);
   await signInAsCoach(page);
-  await createWorkout(page, workout);
   const today = await browserToday(page);
   await page.goto(calendarUrl(monthOf(today)));
 
   // The add lands but its answer is lost, and the follow-up check fails too.
   const pageUrl = new RegExp(`/clients/${clientId}/training(\\?.*)?$`);
   let posts = 0;
+  let checkLost!: () => void;
+  const bothLost = new Promise<void>((resolve) => (checkLost = resolve));
   await page.route(pageUrl, async (route) => {
     // The blank-exercise check before an assign (board WB2) always goes through: only the add itself is lost.
     if (isAssignCheck(route.request().postData())) return route.continue();
@@ -772,10 +798,15 @@ test('+ Add workout: when even the check fails, picking the same again reuses th
     posts += 1;
     if (posts === 1) await route.fetch();
     await route.fulfill({ status: 500, body: 'lost' });
+    if (posts === 2) checkLost();
   });
   let dialog = await openAddWorkout(page);
   await dialog.getByLabel('Search workouts').fill(workout);
   await dialog.getByRole('button', { name: workout, exact: true }).click();
+  // The blank-exercise check, the add and the follow-up check are three server calls one after another (on a slow CI
+  // runner over 5 s together): wait until the follow-up check's answer is lost too, so the 5 s below is for the
+  // message alone.
+  await bothLost;
   await expect(page.getByText(SAVE_UNDONE)).toBeVisible();
   await page.unroute(pageUrl);
 
@@ -941,6 +972,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
 
   try {
     await page.goto(calendarUrl(monthOf(pastDate)));
+    await clientPageSettled(page);
     const cell = day(page, pastDate);
     await expect(cell.getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toBeVisible();
     await expect(cell.getByRole('listitem').filter({ hasText: done }).getByText('Missed')).toHaveCount(0);
@@ -965,7 +997,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
     await page.goto(calendarUrl(monthOf(pastDate)));
     await day(page, pastDate).getByRole('button', { name: `Options for ${done}`, exact: true }).click();
     const menu = day(page, pastDate).getByRole('menu', { name: `Options for ${done}` });
-    await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+    await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
     await menu.getByRole('menuitem', { name: 'View log' }).click();
     await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/logs/${logId}$`));
   } finally {
@@ -985,13 +1017,14 @@ test('a done workout on today or later has no Move and is not draggable; the ser
   const logId = await seedLog(admin, { workspaceId, clientId: me, name, plannedWorkoutId: w.data.id, startedAt: new Date(Date.now() - 3_600_000).toISOString(), finishedAt: new Date().toISOString() });
   try {
     await page.goto(calendarUrl(monthOf(today), me));
+    await clientPageSettled(page);
     const cell = day(page, today);
     await expect(cell.getByRole('link', { name: `Done: view the ${name} log` })).toBeVisible();
     // The name is plain text (nothing to drag), and the menu offers View log, Edit results and Delete: no Move, and
     // its plan isn't edited (the log was done against it).
     await expect(item(page, today, name)).toHaveCount(0);
     await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-    await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save to Library', 'Delete']);
+    await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   } finally {
     await admin.from('workout_logs').delete().eq('id', logId);
   }
@@ -1004,7 +1037,14 @@ test('a month with only workouts the client added is not shown as an empty calen
   await signInAsCoach(page);
   await page.goto(calendarUrl(undefined, me));
   const today = await browserToday(page);
-  const logId = await seedLog(admin, { workspaceId, clientId: me, name, startedAt: `${today}T11:00:00Z`, finishedAt: `${today}T12:00:00Z` });
+  // Noon today in the browser's time zone: a fixed 11:00 UTC is already tomorrow east of UTC+13 (Kiritimati), and the
+  // log would land on the next month's first day.
+  const [startedAt, finishedAt] = await page.evaluate(() => {
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    return [noon.toISOString(), new Date(noon.getTime() + 3_600_000).toISOString()];
+  });
+  const logId = await seedLog(admin, { workspaceId, clientId: me, name, startedAt, finishedAt });
   try {
     await page.goto(calendarUrl(monthOf(today), me));
     await expect(page.getByRole('link', { name: `${name}, added by client: view the log` })).toBeVisible();
@@ -1018,14 +1058,16 @@ test('clicking anywhere on a calendar card opens the workout; dragging it does n
   const workout = `Clickable ${unique()}`;
   created.workouts.push(workout);
   await signInAsCoach(page);
-  await createWorkout(page, workout);
   const month = nextMonth(monthOf(await browserToday(page)));
   const date = `${month}-12`;
+  // Put on the day straight in the table: adding it is covered above ("+" on a day). Building a library workout and
+  // adding it through the UI took most of the 30 s on a slow CI runner, before the click this test is about.
+  await seedSectionedWorkout(admin, { workspaceId, clientId, name: workout, scheduledOn: date, sections: [], blocks: [{ exercises: ['Barbell Squat'] }] });
   await page.goto(calendarUrl(month));
-  await addFromLibrary(page, date, workout);
-  await page.reload();
   await expect(item(page, date, workout)).toHaveCount(1);
   const card = day(page, date).getByRole('listitem').filter({ hasText: workout });
+  // The mouse clicks at a point on the screen: on a 720 px window the 12th's row can sit below the fold.
+  await card.scrollIntoViewIfNeeded();
   // Click the card's empty lower part, away from the name and the "⋯" menu.
   const box = (await card.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height - 6);

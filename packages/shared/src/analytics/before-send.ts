@@ -2,6 +2,7 @@ import { LABEL_PATTERN } from './error-codes';
 import { sanitize } from './sanitize';
 import { scrubUrl } from './scrub-url';
 import { LEGACY_PERSON_PROPS } from './person';
+import { sanitizeClientErrorProps } from './client-error';
 
 /** The parts of a PostHog event this guard reads and rewrites. */
 export interface OutgoingEvent {
@@ -13,8 +14,15 @@ export interface OutgoingEvent {
 
 const URL_KEY = /(url|pathname|referrer|screen_name)$/i;
 const ROUTING_KEYS = new Set(['token', 'distinct_id']);
-const DROPPED_KEYS = ['title', '$title', '$el_text'];
-/** PostHog events we never send: they can carry raw URLs or error text. */
+// `$ip`: the browser and phone SDKs never set it today, but it must never be sent if one starts to (privacy policy:
+// no IP-derived data; the PostHog project also has "Discard client IP data" on, docs/runbooks/analytics.md).
+const DROPPED_KEYS = ['title', '$title', '$el_text', '$ip'];
+/** Recordings pass through untouched (rrweb masks them in the browser); every other event asks PostHog for no GeoIP. */
+const UNTOUCHED_EVENTS = new Set(['$snapshot']);
+/**
+ * PostHog events we never send: they can carry raw URLs or error text. The one exception: a `$exception` built by
+ * buildClientErrorProps (no message text) passes, rebuilt field by field.
+ */
 const DROPPED_EVENTS = /^\$(exception|web_vitals)/;
 /** Click events where the button's own `label` (set via data-ph-capture-attribute-label) is kept. */
 const CLICK_EVENTS = new Set(['$autocapture', '$rageclick', '$dead_click']);
@@ -122,12 +130,15 @@ function scrubHeatmap(data: unknown): unknown {
 }
 
 export function beforeSend<E extends OutgoingEvent>(input: E): E | null {
-  if (DROPPED_EVENTS.test(input.event)) return null;
+  const exception = input.event === '$exception' ? sanitizeClientErrorProps(input.properties ?? {}) : null;
+  if (DROPPED_EVENTS.test(input.event) && !exception) return null;
   const props: Record<string, unknown> = {};
   const custom = !input.event.startsWith('$');
   const allowed = custom ? sanitize(input.event, input.properties) : null;
   for (const [key, value] of Object.entries(input.properties)) {
     if (DROPPED_KEYS.includes(key)) continue;
+    // An error report: its own fields are the rebuilt ones (added below); other plain keys are dropped further down.
+    if (exception && key.startsWith('$exception')) continue;
     if (ROUTING_KEYS.has(key)) {
       props[key] = value;
       continue;
@@ -144,6 +155,9 @@ export function beforeSend<E extends OutgoingEvent>(input: E): E | null {
     else if (URL_KEY.test(key) && typeof value === 'string') props[key] = scrubUrl(value);
     else props[key] = value;
   }
+  // PostHog would otherwise look up the city and country of the request's IP address.
+  if (exception) Object.assign(props, exception);
+  if (!UNTOUCHED_EVENTS.has(input.event)) props.$geoip_disable = true;
   const out = { ...input, properties: props };
   if (custom) {
     delete out.$set;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STALE_DEPLOY_MESSAGE, isStaleDeployError } from './action-errors';
+import { STALE_DEPLOY_MESSAGE, isStaleDeployError, workoutCheckCode, workoutCheckFailure } from './action-errors';
 
 // What Next 16.4 actually throws in the browser when a page loaded before a deploy calls a server action the new
 // deploy doesn't have (next/dist/client/components/router-reducer/reducers/server-action-reducer.js).
@@ -37,5 +37,31 @@ describe('isStaleDeployError', () => {
 
   it('has the copy the product owner asked for', () => {
     expect(STALE_DEPLOY_MESSAGE).toBe('Sovafit was just updated. Reload the page to continue.');
+  });
+});
+
+describe('workoutCheckCode', () => {
+  it('names the substitutes when a substitute set is refused', () => {
+    expect(workoutCheckCode('new row for relation "workout_substitutes" violates check constraint "workout_substitutes_sets_check"'))
+      .toBe('workout_substitute_invalid');
+  });
+  it('is the general code otherwise', () => {
+    expect(workoutCheckCode('Use at most 3 substitutes.')).toBe('workout_invalid');
+    expect(workoutCheckCode(undefined)).toBe('workout_invalid');
+  });
+});
+
+describe('workoutCheckFailure', () => {
+  it('words the known database rules for the coach', () => {
+    expect(workoutCheckFailure('Every exercise needs at least one set.').reason).toBe('Every exercise needs at least one set.');
+    expect(workoutCheckFailure('new row violates check constraint "workout_sets_failure_not_warmup"').reason).toMatch(/warm-up/);
+    expect(workoutCheckFailure('violates check constraint "workout_substitutes_sets_check"')).toMatchObject({ code: 'workout_substitute_invalid' });
+  });
+  it('never repeats database text, and falls back to the general message', () => {
+    const r = workoutCheckFailure('Row 1234 appears twice in the workout.').reason;
+    expect(r).toMatch(/reload/);
+    expect(r).not.toMatch(/1234/);
+    expect(workoutCheckFailure('something new')).toEqual({ code: 'workout_invalid' });
+    expect(workoutCheckFailure(undefined)).toEqual({ code: 'workout_invalid' });
   });
 });

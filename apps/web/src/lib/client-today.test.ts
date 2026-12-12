@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HomeLog, HomeWorkout } from '@caltracker/shared';
-import { clientToday, relativeDay } from './client-today';
+import { canViewWorkout, clientToday, relativeDay } from './client-today';
 import type { LiveLog } from './home-live';
 
 const COACH = 'coach';
@@ -69,7 +69,12 @@ describe('clientToday', () => {
         workout('e', '2026-11-17', [], 'Later'),
       ]),
     );
-    expect(t).toEqual({ kind: 'nothing', last: { name: 'Hypertrophy day 12', on: '2026-11-12' }, next: { name: 'Hypertrophy day 14', on: '2026-11-15' } });
+    // Each line opens its workout (#4): the last one's log, the next one's page (view, edit; swap from its ⋯ on Training).
+    expect(t).toEqual({
+      kind: 'nothing',
+      last: { name: 'Hypertrophy day 12', on: '2026-11-12', href: '/clients/c1/logs/d1' },
+      next: { name: 'Hypertrophy day 14', on: '2026-11-15', href: '/clients/c1/workouts/d' },
+    });
   });
 
   it('says nothing today with no last or next when the calendar is empty', () => {
@@ -87,5 +92,29 @@ describe('relativeDay', () => {
     expect(relativeDay(TODAY, TODAY)).toBe('today');
     expect(relativeDay('2026-11-14', TODAY)).toBe('tomorrow');
     expect(relativeDay('2026-11-15', TODAY)).toBe('Sun 15 Nov');
+  });
+});
+
+describe('clientToday: a swapped workout (Swap today\'s workout)', () => {
+  const swapped = (id: string, logId: string | null): HomeWorkout => ({ ...workout(id, TODAY), swap: { name: 'Upper B', logId } });
+  it('swapped and done: View the workout done instead, not Log session', () => {
+    const t = clientToday(input([swapped('w1', 'l7')]));
+    expect(t).toMatchObject({ kind: 'planned', workout: { id: 'w1', swap: { name: 'Upper B', logId: 'l7' } }, action: { label: 'View', href: '/clients/c1/logs/l7' } });
+  });
+  it('swapped, not done yet: Log session stays', () => {
+    expect(clientToday(input([swapped('w1', null)]))).toMatchObject({ kind: 'planned', action: { label: 'Log session' } });
+  });
+  it('another workout still to do today comes first', () => {
+    const t = clientToday(input([swapped('w1', 'l7'), workout('w2', TODAY)]));
+    expect(t).toMatchObject({ kind: 'planned', workout: { id: 'w2' }, moreToday: 1 });
+  });
+});
+
+describe('canViewWorkout', () => {
+  it('is only for a workout not started and not swapped-done', () => {
+    expect(canViewWorkout({ kind: 'not_started' }, false)).toBe(true);
+    expect(canViewWorkout({ kind: 'not_started' }, true)).toBe(false);
+    expect(canViewWorkout({ kind: 'training', logId: 'l' }, false)).toBe(false);
+    expect(canViewWorkout({ kind: 'done', logId: 'l', durationS: 1 }, false)).toBe(false);
   });
 });

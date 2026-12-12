@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -19,9 +19,11 @@ import {
   summaryHeadline,
   effortLine,
   unfinishedLines,
+  changesHeading,
   foregroundCheck,
   formatTimeOfDay,
   parseActualInput,
+  ambiguousComma,
   startOrResume,
   within,
   workoutStatuses,
@@ -152,6 +154,79 @@ describe('parseActualInput', () => {
     expect(parseActualInput('190', 'duration')).toBeUndefined();
     expect(parseActualInput('5.2', 'distance')).toBe(5.2);
   });
+
+  it("reads a set box's comma as the decimal mark, refuses the ambiguous 1,250 shape, and refuses iPad-only characters", () => {
+    // [typed, weight, distance, incline, reps, level]; undefined = refused, nothing saved.
+    const cases: [string, ...(number | undefined)[]][] = [
+      ['1,250', undefined, undefined, undefined, undefined, undefined],
+      ['2,000', undefined, undefined, undefined, undefined, undefined],
+      ['1,000', undefined, undefined, undefined, undefined, undefined],
+      ['80,5', 80.5, 80.5, undefined, undefined, undefined], // incline over 40
+      ['1,25', 1.25, 1.25, 1.3, undefined, undefined], // incline keeps one decimal
+      ['1.25', 1.25, 1.25, 1.3, undefined, undefined],
+      ['1250', 1250, undefined, undefined, undefined, undefined], // distance over 1000, reps over 1000, level over 100
+      ['1,200.5', undefined, undefined, undefined, undefined, undefined],
+      ['1.200,5', undefined, undefined, undefined, undefined, undefined],
+      [' 80 ', 80, 80, undefined, 80, 80],
+      ['-5', undefined, undefined, undefined, undefined, undefined],
+      ['8e1', undefined, undefined, undefined, undefined, undefined],
+      ['abc', undefined, undefined, undefined, undefined, undefined],
+      ['8 kg', undefined, undefined, undefined, undefined, undefined],
+      ['+5', undefined, undefined, undefined, undefined, undefined],
+      ['8,', 8, 8, 8, 8, undefined], // a trailing comma reads like a trailing point, as before
+    ];
+    const fields = ['weight', 'distance', 'incline', 'reps', 'level'] as const;
+    for (const [typed, ...want] of cases) {
+      fields.forEach((f, k) => expect(parseActualInput(typed, f), `${f} "${typed}"`).toBe(want[k]));
+    }
+    // Duration is unchanged (its box keeps digits only, clockTyping).
+    expect(parseActualInput('1:30', 'duration')).toBe(90);
+    expect(parseActualInput('130', 'duration')).toBe(90);
+  });
+
+  it('is the same as before this change for every input but the ambiguous 1,250 shape', () => {
+    // parseActualInput as it was on main before the iPad keyboard change, copied whole.
+    const original = (text: string, field: 'weight' | 'distance' | 'incline' | 'reps' | 'level' | 'duration') => {
+      const t = text.trim().replace(',', '.');
+      if (t === '') return null;
+      if (field === 'duration') {
+        const s = parseClock(t);
+        return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
+      }
+      if (field === 'incline') {
+        const p = parseIncline(t);
+        return p === null || Number.isNaN(p) ? undefined : p;
+      }
+      if (field === 'level') {
+        const l = parseLevel(t);
+        return l === null || Number.isNaN(l) ? undefined : l;
+      }
+      if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return undefined;
+      const v = Number(t);
+      if (field === 'reps') return Number.isInteger(v) && v <= 1000 ? v : undefined;
+      return v <= (field === 'weight' ? 2000 : 1000) ? v : undefined;
+    };
+    const inputs = ['', ' ', '0', '8', ' 80 ', '80,5', '80.5', '1,25', '1.25', ',5', '.5', '8,', '8.', '1250', '2000', '2001',
+      '1,250', '2,000', '1,000', '0,250', '12,345', '1,2500', '1,200.5', '1.200,5', '1,2,3', '-5', '+5', '8e1', '5e2', 'abc',
+      '8 kg', '2,5', '40', '40,1', '100', '101', '1:30', '130', '190', '1,30', '12:00:00'];
+    const fields = ['weight', 'distance', 'incline', 'reps', 'level', 'duration'] as const;
+    for (const t of inputs) {
+      for (const f of fields) {
+        const now = parseActualInput(t, f);
+        if (ambiguousComma(t)) expect(now, `${f} "${t}"`).toBeUndefined();
+        else expect(now, `${f} "${t}"`).toBe(original(t, f));
+      }
+    }
+  });
+});
+
+describe('ambiguousComma', () => {
+  it('names both readings of a comma before exactly three digits, and nothing else', () => {
+    expect(ambiguousComma('1,250')).toEqual({ whole: '1250', decimal: '1.25' });
+    expect(ambiguousComma('2,000')).toEqual({ whole: '2000', decimal: '2' });
+    expect(ambiguousComma(' 0,250 ')).toEqual({ whole: '250', decimal: '0.25' });
+    for (const t of ['1,25', '1,2500', '1.250', '1250', '1,200.5', '-1,250']) expect(ambiguousComma(t), t).toBeNull();
+  });
 });
 
 describe('workoutStatuses', () => {
@@ -266,8 +341,14 @@ describe('summaryLines', () => {
 
   it('leaves the volume out when nothing weighted was lifted', () => {
     const ex = done.blocks[0].exercises[0];
+    const timed = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'time' as const }] }] };
+    expect(summaryLines(timed, 'kg').volume).toBeNull();
+  });
+
+  it('counts the added weight of a bodyweight reps exercise', () => {
+    const ex = done.blocks[0].exercises[0];
     const bodyweight = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'reps' as const }] }] };
-    expect(summaryLines(bodyweight, 'kg').volume).toBeNull();
+    expect(summaryLines(bodyweight, 'kg').volume).toBe('480 kg lifted');
   });
 });
 
@@ -277,22 +358,33 @@ describe('summary lines (approved Summary board)', () => {
   const open = { ...ex.sets[0], id: '00000000-0000-4000-8000-000000000099', completedAt: null, actualReps: null };
   const partial = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, sets: [...ex.sets, open] }] }] };
 
-  it('says sets, skipped, time and weight lifted', () => {
-    expect(summaryHeadline(done, 'kg')).toBe('1 of 1 set · 46 min · 480 kg lifted');
-    expect(summaryHeadline(partial, 'kg')).toBe('1 of 2 sets · 1 skipped · 46 min · 480 kg lifted');
-    expect(unfinishedLines(partial)).toEqual(['Bench press: 1 of 2 sets']);
+  it('says sets, skipped and time (the weight shows in the recap)', () => {
+    expect(summaryHeadline(done)).toBe('1 of 1 set · 46 min');
+    expect(summaryHeadline(partial)).toBe('1 of 2 sets · 1 skipped · 46 min');
+    expect(unfinishedLines(partial)).toEqual([{ kind: 'partial', name: 'Bench press', detail: '1 of 2 sets' }]);
+    const none = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, sets: [open] }] }] };
+    expect(unfinishedLines(none)).toEqual([{ kind: 'skipped', name: 'Bench press' }]);
     expect(unfinishedLines(done)).toEqual([]);
   });
 
   it('leaves an added exercise that was never started out of skipped (the coach never planned it)', () => {
     const planned = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, plannedWorkoutExerciseId: '00000000-0000-4000-8000-000000000098' }] }] };
     const withAdded = addLogExercise(planned, { id: '00000000-0000-4000-8000-000000000097', name: 'Cable Fly', trackingType: 'weight_reps' }, makeId, NOW);
-    expect(summaryHeadline(withAdded, 'kg')).toBe('1 of 1 set · 46 min · 480 kg lifted');
+    expect(summaryHeadline(withAdded)).toBe('1 of 1 set · 46 min');
     expect(unfinishedLines(withAdded)).toEqual([]);
     const fly = withAdded.blocks[1].exercises[0];
     const started = completeSet(withAdded, fly.sets[0].id, NOW);
-    expect(unfinishedLines(started)).toEqual(['Cable Fly: 1 of 3 sets']);
-    expect(summaryHeadline(started, 'kg')).toContain('2 of 4 sets · 2 skipped');
+    expect(unfinishedLines(started)).toEqual([{ kind: 'partial', name: 'Cable Fly', detail: '1 of 3 sets' }]);
+    expect(summaryHeadline(started)).toContain('2 of 4 sets · 2 skipped');
+  });
+
+  it('heads the changes box by whether there was a plan', () => {
+    const planned = '00000000-0000-4000-8000-000000000900';
+    expect(changesHeading({ workoutId: planned }, 0)).toBe('Changes from the plan');
+    expect(changesHeading({ workoutId: planned }, 2)).toBe('Changes from the plan');
+    // Not on the plan (or a swap): nothing was planned, so only skipped sets, or plain "Changes" with a swap in it.
+    expect(changesHeading({ workoutId: null }, 0)).toBe('Sets you skipped');
+    expect(changesHeading({ workoutId: null }, 1)).toBe('Changes');
   });
 
   it('repeats what the client told the coach', () => {
@@ -387,11 +479,32 @@ describe('final review fixes', () => {
 });
 
 describe('single active logger', () => {
-  const held = { status: 'in_progress' as const, heldByOther: true, canReclaim: false, lastActivityAt: '2026-11-06T10:00:00.000Z' };
+  const held = {
+    status: 'in_progress' as const,
+    heldByOther: true,
+    canReclaim: false,
+    lastActivityAt: '2026-11-06T10:00:00.000Z',
+    coachFirstName: null,
+    handBackAsked: false,
+    handBackWaitSeconds: 0,
+  };
 
   it('parses what workout_log_logger answers, and nothing else', () => {
     expect(parseLoggerState(held)).toEqual(held);
-    expect(parseLoggerState({ status: 'completed', heldByOther: false })).toEqual({ status: 'completed', heldByOther: false, canReclaim: false, lastActivityAt: '' });
+    expect(parseLoggerState({ status: 'completed', heldByOther: false })).toEqual({
+      status: 'completed',
+      heldByOther: false,
+      canReclaim: false,
+      lastActivityAt: '',
+      coachFirstName: null,
+      handBackAsked: false,
+      handBackWaitSeconds: 0,
+    });
+    expect(parseLoggerState({ status: 'in_progress', heldByOther: true, coachFirstName: ' Luca ', handBackAsked: true, handBackWaitSeconds: 61.2 })).toMatchObject({
+      coachFirstName: 'Luca',
+      handBackAsked: true,
+      handBackWaitSeconds: 62,
+    });
     expect(parseLoggerState(null)).toBeNull();
     expect(parseLoggerState({ status: 'nope', heldByOther: true })).toBeNull();
   });

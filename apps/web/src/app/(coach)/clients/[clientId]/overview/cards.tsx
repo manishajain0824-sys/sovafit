@@ -9,6 +9,7 @@ import {
   OVERVIEW_PERIOD_LABELS,
   METRICS,
   ageLabel,
+  ageOn,
   bodyOverview,
   displayValue,
   formatMetric,
@@ -60,7 +61,8 @@ function Tracked({ label, count }: { label: string; count: TrackedCount }) {
  */
 function CardHeadLink({ href, id, title, note }: { href: string; id: string; title: string; note?: string }) {
   return (
-    <Link href={href} className={styles.cardHeadLink}>
+    // No prefetch: the client page opens its own tabs in place (app/(coach-shell)/client-shell), nothing to fetch.
+    <Link href={href} prefetch={false} className={styles.cardHeadLink}>
       <h2 id={id} className={styles.heading}>{title}</h2>
       <span className={styles.cardHeadEnd}>
         {note ? <span className={styles.caption}>{note}</span> : null}
@@ -133,7 +135,7 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
   const periodId = 'body-period';
   // The grey "Add"-style button (as on Clients' "Assign"); not for a past client.
   const logMetric = readOnly ? null : (
-    <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} variant="quiet" size="compact" className={styles.cardAction}>
+    <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} prefetch={false} variant="quiet" size="compact" className={styles.cardAction}>
       + Log metric
     </ButtonLink>
   );
@@ -261,7 +263,7 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
         <ul className={styles.feed}>
           {updates.map((u) => (
             <li key={u.id} className={styles.feedItem}>
-              <span className={styles.feedText}>{u.href ? <Link href={u.href}>{u.text}</Link> : u.text}</span>
+              <span className={styles.feedText}>{u.href ? <Link href={u.href} prefetch={false}>{u.text}</Link> : u.text}</span>
               <time className={styles.feedAge} dateTime={u.at} title={new Date(u.at).toISOString()}>
                 {now ? ageLabel(u.at, now) : ''}
               </time>
@@ -286,7 +288,7 @@ function localTime(now: Date, timeZone: string): string | null {
 
 export function ProfileCard({ data }: { data: ClientOverview }) {
   const now = useNowMinute();
-  const { email, timeZone, joinedAt } = data.profile;
+  const { email, timeZone, joinedAt, dateOfBirth } = data.profile;
   // Every profile starts on UTC until the phone sets the client's own zone, so UTC means "not set yet".
   const zone = timeZone && timeZone !== 'UTC' ? timeZone : null;
   const coachZone = now ? Intl.DateTimeFormat().resolvedOptions().timeZone : null;
@@ -301,6 +303,14 @@ export function ProfileCard({ data }: { data: ClientOverview }) {
         <dd>
           {!zone ? 'Time zone not set yet (it updates when they open the app)' : time ?? ''}
           {zone && coachZone === zone ? <span className={styles.caption}> · same as yours</span> : null}
+        </dd>
+        <dt>Age</dt>
+        <dd data-testid="client-age">
+          {dateOfBirth ? (
+            now ? `${ageOn(dateOfBirth, localDateOf(now))} years` : ''
+          ) : (
+            <span className={styles.caption}>No date of birth yet (they can add it in the app)</span>
+          )}
         </dd>
         {joinedAt ? (
           <>

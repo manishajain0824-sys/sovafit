@@ -1,0 +1,39 @@
+# Smoke: the client signs in with email and password on a fresh install and lands on Today. A wrong password first
+# shows the error and keeps them on the form.
+appId: app.caltracker.client
+name: sign-in
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- tapOn:
+    id: email-input
+- waitForAnimationToEnd
+- inputText: ${EMAIL}
+- pressKey: Enter
+- waitForAnimationToEnd
+- inputText: 'not-the-password'
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: 'Wrong email or password\.'
+    timeout: 20000
+- assertNotVisible:
+    id: today-greeting
+# Then the real password, from a fresh install again (the shared helper types into empty boxes).
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: ../helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- assertVisible:
+    id: today-greeting
+- assertVisible:
+    id: tab-today

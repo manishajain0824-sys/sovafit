@@ -1,0 +1,14 @@
+# Logger v2: from Today, Start opens the new layout (a single exercise's classic header, or a superset's strip; the
+# History | Notes bar; the Sets card; the bottom bar). Inputs (env): NAME (the workout on Today).
+appId: app.caltracker.client
+---
+- extendedWaitUntil:
+    visible: '${NAME}'
+    timeout: 20000
+- tapOn: 'Start workout'
+- extendedWaitUntil:
+    visible:
+      id: step-footer
+    timeout: 20000
+- assertVisible:
+    id: seg-history

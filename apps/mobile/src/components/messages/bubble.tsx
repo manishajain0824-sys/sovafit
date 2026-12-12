@@ -29,7 +29,7 @@ const PHOTO_BOX = { maxWidth: 240, maxHeight: 320 };
 
 /** One message: photos, text, YouTube cards, then the time (or Sending… / Not sent · Tap to retry) and "Seen". */
 export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto }: BubbleProps) {
-  const { text } = useTheme();
+  const { text, lift } = useTheme();
   const pending = 'state' in item ? item : null;
   // A message still on its way shows its local files; a sent one shows the full photo (thumbnail as placeholder).
   const photos = item.imagePaths.map((p) => ({
@@ -41,7 +41,7 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
   const failed = pending?.state === 'failed';
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]} testID={pending ? 'message-pending' : 'message'}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed]}>
+      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, lift('outline'), failed && styles.bubbleFailed]}>
         {photos.length > 0 ? (
           <View style={styles.photos}>
             {photos.map((p, i) => (
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   rowTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   // The corner nearest the sender is tucked in (client right, coach left), as in the approved chat mockup.
   bubble: { borderRadius: 20, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
-  // TH5: my messages on a soft copper tint, the coach's on the card colour.
+  // TH5: my messages on a soft copper tint, the coach's on the card colour. Light refresh: both get the 1 px hairline.
   bubbleMine: { backgroundColor: palette.mine, borderBottomRightRadius: 6 },
   bubbleTheirs: { backgroundColor: palette.card, borderBottomLeftRadius: 6 },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },

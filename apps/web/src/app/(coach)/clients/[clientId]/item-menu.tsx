@@ -4,24 +4,23 @@ import Link from 'next/link';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { IsoDateSchema, quickDays, scheduleDateError } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, calendarItemDomId, type CalendarItem } from '@/components/calendar/month-calendar';
+import { calendarAddDomId, calendarItemDomId, calendarMoreDomId, focusCalendarItem, type CalendarItem } from '@/components/calendar/month-calendar';
 import { formatShortDay } from '@/components/calendar/format';
-import { shouldOpenUp } from '@/components/calendar/menu-placement';
+import { placeMenu } from '@/components/calendar/menu-placement';
 import { QuickDayPicker } from '@/components/assign/quick-day-picker';
 import { errorMessage, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
-import { saveToLibrary } from './actions';
+import { saveLoggedToLibrary, saveToLibrary } from './actions';
 import type { CalendarEntry } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useBackLayer } from '@/lib/open-layer';
 
-const focusSoon = (domId: string) => requestAnimationFrame(() => document.getElementById(domId)?.focus());
 
 /**
  * One item's options. Today's or a missed workout gets `sessionHref` ("Log session"). A done workout gets `logHref`
- * ("View log") and `resultsHref` ("Edit results"), but no `editHref` and no move. A missed one gets `onMove` with the
+ * ("View log") and `resultsHref` ("Edit results"), but no `editHref`, no move and no swap. A missed one gets `onMove` with the
  * label "Move to another day" (to today or later).
  */
 export function ItemMenu({
@@ -32,12 +31,17 @@ export function ItemMenu({
   editHref,
   onMove,
   moveLabel = 'Move to…',
+  onSwap,
   onCopy,
   onSaveToLibrary,
   inLibrary = false,
+  onSaveDoneToLibrary,
   onDelete,
+  buttonId,
 }: {
   item: CalendarItem;
+  /** The ⋯ button's DOM id, so focus can come back to it after a dialog it opened (the Last/Next and Today cards). */
+  buttonId?: string | undefined;
   /** "Log session": the coach logs this workout with the client (today's, or a missed one). */
   sessionHref?: string | undefined;
   logHref?: string | undefined;
@@ -46,12 +50,22 @@ export function ItemMenu({
   editHref?: string | undefined;
   onMove?: (() => void) | undefined;
   moveLabel?: string;
+  /**
+   * "Swap…": put a library workout in its place, same day. Only for a planned workout not started, done or swapped by
+   * the client (the caller decides).
+   */
+  onSwap?: (() => void) | undefined;
   /** "Copy to…": the workout as it is, onto another day and/or other clients. */
   onCopy?: (() => void) | undefined;
   /** "Save to Library": its plan as a new library workout. */
   onSaveToLibrary?: (() => void) | undefined;
   /** Still exactly a library workout: "✓ In Library", greyed out, instead of "Save to Library". */
   inLibrary?: boolean;
+  /**
+   * A done workout's "Save as done to Library": what the client actually did as a new library workout (coach feedback
+   * 27b). With it, the plan's item reads "Save plan to Library", so the two are told apart.
+   */
+  onSaveDoneToLibrary?: (() => void) | undefined;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -68,7 +82,20 @@ export function ItemMenu({
   useLayoutEffect(() => {
     const button = buttonRef.current;
     const menu = menuRef.current;
-    if (open && button && menu) menu.dataset.placement = shouldOpenUp(button, menu) ? 'up' : 'down';
+    if (!open || !button || !menu) return;
+    const place = placeMenu(button, menu);
+    menu.dataset.placement = place.placement;
+    // Fixed (a grid row too short for the menu on either side): on the screen at the button, out of the grid's box.
+    menu.style.top = place.placement === 'fixed' ? `${place.top}px` : '';
+    menu.style.right = place.placement === 'fixed' ? `${place.right}px` : '';
+  }, [open]);
+
+  // A fixed menu would stay put while the page scrolls under it, so scrolling closes it.
+  useEffect(() => {
+    if (!open || menuRef.current?.dataset.placement !== 'fixed') return;
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', close, { capture: true });
   }, [open]);
 
   useEffect(() => {
@@ -103,6 +130,7 @@ export function ItemMenu({
       <button
         type="button"
         ref={buttonRef}
+        id={buttonId}
         className={styles.menuButton}
         aria-label={`Options for ${item.name}`}
         aria-haspopup="menu"
@@ -195,13 +223,32 @@ export function ItemMenu({
               </button>
             </li>
           ) : null}
-          {onCopy ? (
+          {onSwap ? (
             <li role="none">
               <button
                 type="button"
                 role="menuitem"
                 ref={(el) => {
                   itemsRef.current[5] = el;
+                }}
+                className={styles.menuItem}
+                data-ph-capture-attribute-label="calendar_swap"
+                onClick={() => {
+                  setOpen(false);
+                  onSwap();
+                }}
+              >
+                Swap…
+              </button>
+            </li>
+          ) : null}
+          {onCopy ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[6] = el;
                 }}
                 className={styles.menuItem}
                 onClick={() => {
@@ -222,19 +269,20 @@ export function ItemMenu({
                   role="menuitem"
                   aria-disabled="true"
                   ref={(el) => {
-                    itemsRef.current[6] = el;
+                    itemsRef.current[7] = el;
                   }}
                   className={cx(styles.menuItem, styles.menuItemDone)}
                   onClick={(e) => e.preventDefault()}
                 >
-                  <span aria-hidden="true">✓{"\u00a0"}</span>In Library
+                  <span aria-hidden="true">✓{"\u00a0"}</span>
+                  {onSaveDoneToLibrary ? 'Plan in Library' : 'In Library'}
                 </button>
               ) : (
                 <button
                   type="button"
                   role="menuitem"
                   ref={(el) => {
-                    itemsRef.current[6] = el;
+                    itemsRef.current[7] = el;
                   }}
                   className={styles.menuItem}
                   data-ph-capture-attribute-label="calendar_save_to_library"
@@ -243,19 +291,40 @@ export function ItemMenu({
                     onSaveToLibrary();
                   }}
                 >
-                  Save to Library
+                  {onSaveDoneToLibrary ? 'Save plan to Library' : 'Save to Library'}
                 </button>
               )}
             </li>
           ) : null}
+          {onSaveDoneToLibrary ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[8] = el;
+                }}
+                className={styles.menuItem}
+                data-ph-capture-attribute-label="calendar_save_done_to_library"
+                onClick={() => {
+                  setOpen(false);
+                  onSaveDoneToLibrary();
+                }}
+              >
+                Save as done to Library
+              </button>
+            </li>
+          ) : null}
+          {/* Delete: set apart by a line, in the error colour (it can't be undone from here). */}
+          <li role="separator" className={styles.menuSeparator} />
           <li role="none">
             <button
               type="button"
               role="menuitem"
               ref={(el) => {
-                itemsRef.current[7] = el;
+                itemsRef.current[9] = el;
               }}
-              className={styles.menuItem}
+              className={cx(styles.menuItem, styles.menuItemDanger)}
               onClick={() => {
                 setOpen(false);
                 onDelete();
@@ -300,7 +369,7 @@ export function MoveDialog({
   // The item remounts on its new day: put focus back on it there.
   useEffect(
     () => () => {
-      focusSoon(calendarItemDomId(entry.id));
+      requestAnimationFrame(() => focusCalendarItem(entry.id));
     },
     [entry.id],
   );
@@ -369,12 +438,14 @@ export function DeleteDialog({
   const dialogRef = useRef<AdaptiveDialogHandle>(null);
   const bodyId = useId();
   const done = useRef(false);
-  // The menu that opened this is gone: back to the item if it is still there, else to its day's "+".
+  // The menu that opened this is gone: back to the item if it is still there (or its day's "+N more" when it is folded),
+  // else to its day's "+N more" (it was deleted from a busy day's pop-up), else to its day's "+".
   useEffect(
     () => () => {
-      requestAnimationFrame(() =>
-        (document.getElementById(calendarItemDomId(entry.id)) ?? document.getElementById(calendarAddDomId(entry.date)))?.focus(),
-      );
+      requestAnimationFrame(() => {
+        if (document.getElementById(calendarItemDomId(entry.id))) focusCalendarItem(entry.id);
+        else (document.getElementById(calendarMoreDomId(entry.date)) ?? document.getElementById(calendarAddDomId(entry.date)))?.focus();
+      });
     },
     [entry.id, entry.date],
   );
@@ -422,11 +493,14 @@ export function DeleteDialog({
 export function LibraryNameDialog({
   entry,
   suggestion,
+  asDone = false,
   onSaved,
   onClose,
 }: {
   entry: CalendarEntry;
   suggestion: string;
+  /** Saving what was done (saveLoggedToLibrary, from the entry's log) instead of the plan. */
+  asDone?: boolean;
   onSaved: (saved: { id: string; name: string }) => void;
   onClose: () => void;
 }) {
@@ -437,7 +511,7 @@ export function LibraryNameDialog({
   // Back to the item's ⋯ button when done (the menu that opened this is gone).
   useEffect(
     () => () => {
-      focusSoon(calendarItemDomId(entry.id));
+      requestAnimationFrame(() => focusCalendarItem(entry.id));
     },
     [entry.id],
   );
@@ -446,7 +520,8 @@ export function LibraryNameDialog({
     setPending(true);
     setError(null);
     try {
-      const outcome = await saveToLibrary({ workoutId: entry.id, name });
+      const outcome =
+        asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId, name }) : await saveToLibrary({ workoutId: entry.id, name });
       if (outcome.ok) {
         const saved = { id: outcome.id, name: outcome.name };
         void dialogRef.current?.close().then(() => onSaved(saved));
@@ -463,7 +538,7 @@ export function LibraryNameDialog({
     <AdaptiveDialog
       ref={dialogRef}
       historyId={`library-name-${entry.id}`}
-      title="Save to Library"
+      title={asDone ? 'Save as done to Library' : 'Save to Library'}
       titleSafe
       onClose={onClose}
       busy={pending}
@@ -489,7 +564,7 @@ export function LibraryNameDialog({
           value={name}
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
-          hint={`“${entry.name}” is already in your Library.`}
+          hint={asDone ? `A workout called “${entry.name}” is already in your Library. Name what was done.` : `“${entry.name}” is already in your Library.`}
           hintSafe={false}
           error={error ? { code: error, text: errorMessage(error) } : undefined}
         />

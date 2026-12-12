@@ -9,14 +9,26 @@
 
 /* Filter chips: ink fill when on (UI rules §2.4). */
 .chipRow { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
-.muscleStrip {
+/* The muscle filter: a chip that opens a panel of muscles grouped by region. The panel is its own full-width row
+   under the chips, in the page's flow (it pushes the list down instead of covering it), so every region shows whole
+   at any size with no inner scroll. */
+.muscleWrap { display: contents; }
+.filterChip:has(> .muscleButtonText) { display: inline-flex; align-items: center; gap: var(--ct-space-1); padding-right: var(--ct-space-3); }
+.muscleMenu {
+  flex-basis: 100%;
   display: flex;
-  gap: var(--ct-space-2);
-  overflow-x: auto;
-  padding-bottom: var(--ct-space-1);
-  scrollbar-width: thin;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ct-space-3);
   min-width: 0;
+  max-width: 640px;
+  padding: var(--ct-space-3);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, 0 0 0 1px var(--ct-divider));
 }
+.muscleRegion { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.muscleRegionLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
 .filterChip {
   flex: none;
   min-height: var(--ct-tap-min);
@@ -30,7 +42,7 @@
   font-weight: var(--ct-weight-button);
   cursor: pointer;
 }
-.filterChip[aria-pressed='true'] { border-color: var(--ct-ink); background: var(--ct-selected); color: var(--ct-on-selected); }
+.filterChip[aria-pressed='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ct-selected); color: var(--ct-on-selected); }
 
 /* Groups: iPad (a wide list column) shows two columns, as on the board. */
 .groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); }
@@ -157,7 +169,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.segmentOn { border-color: var(--ct-ink); background: var(--ct-bg); font-weight: 800; }
+.segmentOn { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ct-bg)); font-weight: 800; }
 
 .pickList { display: flex; flex-direction: column; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
 .pickRow, .dirChoice {
@@ -171,7 +183,7 @@
   border-radius: var(--ct-radius-input);
   cursor: pointer;
 }
-.pickRowOn, .dirChoiceOn { border-color: var(--ct-ink); box-shadow: inset 0 0 0 1px var(--ct-ink); }
+.pickRowOn, .dirChoiceOn { border-color: var(--ctx-selected-edge, var(--ct-ink)); box-shadow: inset 0 0 0 1px var(--ctx-selected-edge, var(--ct-ink)); }
 .pickRow:focus-within, .dirChoice:focus-within { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .pickRadio { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .pickText { display: flex; flex-direction: column; min-width: 0; }

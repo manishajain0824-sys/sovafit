@@ -89,6 +89,51 @@ describe('buildHub', () => {
   });
 });
 
+describe('buildHub: a coach copy from "From your coach"', () => {
+  it('counts an unplanned log that links to a plan as a day the client added (Consistency keeps it)', () => {
+    const h = buildHub({
+      logs: [log('copy', '2026-11-05T10:00:00.000Z', null, true)],
+      muscles: {},
+      workouts: [],
+      assignments: [],
+      records: [],
+      awardPrs: [],
+      userId: 'u1',
+      timeZone: 'UTC',
+    });
+    expect(h.finished.map((f) => [f.logId, f.planned])).toEqual([['copy', false]]);
+    expect(addedDays(h)).toEqual(['2026-11-05']);
+  });
+});
+
+describe('buildHub: a swapped workout the client did', () => {
+  const swapLog = { logId: 'swap', replacesWorkoutId: 'w-planned', name: 'W', own: false, finishedAt: '2026-11-05T10:00:00.000Z' };
+  const plannedWorkout = { id: 'w-planned', clientId: 'u1', name: 'Upper A', scheduledOn: '2026-11-05', logs: [] };
+  const build = (swapLogs: (typeof swapLog)[]) =>
+    buildHub({
+      logs: [log('swap', '2026-11-05T10:00:00.000Z', null, false)],
+      muscles: {},
+      workouts: [plannedWorkout],
+      swapLogs,
+      assignments: [],
+      records: [],
+      awardPrs: [],
+      userId: 'u1',
+      timeZone: 'UTC',
+    });
+  it('counts as its planned workout done, never also as a workout the client added', () => {
+    const h = build([swapLog]);
+    expect(h.workouts[0]?.swap).toEqual({ name: 'W', logId: 'swap' });
+    expect(h.finished.map((f) => [f.logId, f.planned])).toEqual([['swap', true]]);
+    expect(addedDays(h)).toEqual([]);
+  });
+  it('a swap whose planned workout is not loaded stays a workout the client added', () => {
+    const h = build([{ ...swapLog, replacesWorkoutId: 'w-elsewhere' }]);
+    expect(h.workouts[0]?.swap).toBeUndefined();
+    expect(addedDays(h)).toEqual(['2026-11-05']);
+  });
+});
+
 describe('updatingRetryDelay', () => {
   it('asks again quickly at first, then once a minute', () => {
     expect([0, 1, 2, 5, 40].map(updatingRetryDelay)).toEqual([3000, 5000, 10_000, 60_000, 60_000]);

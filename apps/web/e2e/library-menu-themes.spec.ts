@@ -3,7 +3,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { COACH_STATE, WEB_URL } from './helpers';
 
 // Regression for "Library is not opening" (after the copper theme, PR #211): on an iPad (icon rail) and an iPhone
-// (bottom tabs), in the dark theme (the default) and in light, a tap on Library shows its three choices on screen,
+// (bottom tabs), in the dark theme (the default) and in light, a tap on Library shows its four choices on screen,
 // on top of the page, in readable colours, and a tap on one opens that page. Desktop is in library-nav.spec.ts.
 
 const SIZES = [
@@ -38,7 +38,7 @@ function contrastOf(el: Element): number {
 
 for (const theme of ['dark', 'light'] as const) {
   for (const { device, width, height } of SIZES) {
-    test(`${device} (${width}), ${theme}: a tap on Library shows the three choices, readable and on top, and one opens its page`, async ({ browser }) => {
+    test(`${device} (${width}), ${theme}: a tap on Library shows the five choices, readable and on top, and one opens its page`, async ({ browser }) => {
       const page = await touchPage(browser, { width, height }, theme);
       await page.goto('/home');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
@@ -48,7 +48,7 @@ for (const theme of ['dark', 'light'] as const) {
       const panel = phone ? page.getByRole('dialog', { name: 'Library' }) : page.getByRole('menu', { name: 'Library' });
       await expect(panel).toBeVisible();
       const choices = panel.getByRole(phone ? 'link' : 'menuitem');
-      await expect(choices).toHaveCount(3);
+      await expect(choices).toHaveCount(5);
 
       for (const choice of await choices.all()) {
         await expect(choice).toBeInViewport({ ratio: 1 });

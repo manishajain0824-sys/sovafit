@@ -1,9 +1,10 @@
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { clockLabel, timeOptions } from '@/lib/notification-settings-logic';
-import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -24,7 +25,7 @@ export function TimeOptionsSheet({
   onPick: (time: string) => void;
   onClose: () => void;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, sheetTitle } = useTheme();
   const selected = value ? value.slice(0, 5) : null;
   const index = Math.max(0, selected ? OPTIONS.indexOf(selected) : 0);
   return (
@@ -32,7 +33,7 @@ export function TimeOptionsSheet({
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex]}>
           <View style={[styles.header, { padding: space[4] }]}>
-            <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
+            <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header">
               {title}
             </Text>
             <CloseButton testID="time-options-close" onPress={onClose} />
@@ -66,7 +67,7 @@ export function TimeOptionsSheet({
 }
 
 const styles = StyleSheet.create({
-  sheet: { flex: 1, backgroundColor: palette.bg },
+  sheet: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },

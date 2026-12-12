@@ -1,7 +1,7 @@
 'use client';
 
 import type { ErrorCode } from '@caltracker/shared';
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BUILDER_SETS,
@@ -13,6 +13,7 @@ import {
   addChoiceOption,
   addSection,
   addRound,
+  addDrop,
   addSet,
   addStraightBlocks,
   blockMarks,
@@ -30,6 +31,7 @@ import {
   removeExercise,
   removeSection,
   rememberRests,
+  restOffForNewExercises,
   restoreRests,
   setExerciseRest,
   splitSuperset,
@@ -39,6 +41,7 @@ import {
   sectionRuns,
   editSet,
   addSubstitute,
+  addSubstituteDrop,
   addSubstituteSet,
   removeSubstitute,
   removeSubstituteSet,
@@ -57,8 +60,9 @@ import {
   withWeightBasis,
   applyReorder,
   reorderEntries,
+  type UnitsLike,
 } from '@caltracker/shared';
-import type { BlankExercise, ExercisePick, ExercisePrefs, ExerciseTone, IsoDate, RestMemory, Units } from '@caltracker/shared';
+import type { BlankExercise, ExercisePick, ExercisePrefs, ExerciseTone, IsoDate, RestMemory } from '@caltracker/shared';
 import { invalidateExerciseIndex } from '@/lib/exercise-index';
 import { exercisePrefs, saveWorkout, type SaveIssue, type SaveWorkoutOutcome } from '@/app/(coach)/workouts/actions';
 import { ReloadButton } from '@/components/reload-button';
@@ -69,16 +73,20 @@ import { failureCode } from '@/lib/action-errors';
 import { UndoToast } from '@/components/forms/undo-toast';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
+import { useWorkoutDraft } from '@/lib/use-workout-draft';
 import { AddSectionMenu } from './add-section-menu';
 import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
 import { ExercisePicker } from './exercise-picker';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
+import { backOrReplace } from '@/lib/history-back';
+import { setFlash } from '@/lib/flash';
 import { Icon } from './icons';
 import { MoreSheet, PhoneExerciseEditor, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
 import { ReorderDialog, type ReorderItem } from './reorder-dialog';
 import { SupersetBox, SupersetChip } from './superset-switch';
+import { restoreTop } from './keep-in-place';
 import { useKeyboardOffset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 
@@ -86,7 +94,7 @@ export type BuilderMode = 'library' | { clientName: string; date: IsoDate };
 
 type Props = {
   initial: WorkoutDoc;
-  units: Units;
+  units: UnitsLike;
   /** The coach's workspace (from requireCoach), for the exercise picker. */
   workspaceId: string;
   mode: BuilderMode;
@@ -116,6 +124,15 @@ type Props = {
   hideWideSave?: boolean;
   /** A client's workout: their open flags, shown under the title (FlagReminder, board AS10). */
   reminder?: ReactNode;
+  /**
+   * A client's workout on its own page: where the coach goes when finished (the client's Training tab). The main
+   * button is always there: "Save" while there are changes, else "Done" (goes back). On a phone it is the copper
+   * button at the end of the bottom bar, above the keyboard, and its Save also goes back there once saved (saying
+   * so); on iPad and desktop Save stays on the page (as in the Library) and then turns into Done.
+   */
+  doneHref?: string;
+  /** Whose page `doneHref` is (a client's id): its "Saved …" message is left for that client's page only. */
+  doneScope?: string;
 };
 
 type Picker =
@@ -131,8 +148,48 @@ const withPicks = (e: WorkoutDoc['blocks'][number]['exercises'][number], line: s
 const NO_PREFS: Record<string, ExercisePrefs> = {};
 /** The most exercises "+ Exercise" adds in one go (a workout holds up to 30 blocks). */
 const STRAIGHT_PICK_MAX = 10;
-/** The builder's width from which it shows two panes (keep in step with @container builder-layout in the CSS). */
-const WIDE_MIN = 1100;
+/**
+ * The builder's width from which it shows two panes (keep in step with @container builder-layout in the CSS): 1000 px,
+ * so an iPad in landscape gets them too (the builder is 1024 px on a 1180 px iPad, 1054 px on a 1366 px one), while an
+ * iPad in portrait (868 px) and a 1280 px laptop (968 px) keep the cards. Never inside a sheet (a program day, a
+ * client's workout): the coach keeps one column there, on desktop too (head coach, 8 Dec).
+ */
+const WIDE_MIN = 1000;
+/** Wide screens: how far below the right pane's top an exercise's card must start to count as the one being read. */
+const PANE_SPY_PX = 48;
+
+/**
+ * Wide screens: scrolls the right pane (on its own) to an exercise's card. While that smooth scroll runs, `lock` is
+ * set, so the pane's scroll handler doesn't pick the exercises it passes on the way.
+ */
+function scrollPaneTo(pane: HTMLElement | null, key: string, lock: RefObject<ReturnType<typeof setTimeout> | null>) {
+  const card = pane?.querySelector<HTMLElement>(`[data-pane-card="${CSS.escape(key)}"]`);
+  if (!pane || !card) return;
+  if (lock.current) clearTimeout(lock.current);
+  const unlock = () => {
+    if (lock.current) clearTimeout(lock.current);
+    lock.current = null;
+    pane.removeEventListener('scrollend', unlock);
+  };
+  // Until the smooth scroll has finished (or 1.5 s, for browsers without scrollend).
+  lock.current = setTimeout(unlock, 1500);
+  pane.addEventListener('scrollend', unlock, { once: true });
+  scrollWithin(pane, card, 'start', true);
+}
+
+/** Scrolls `container` (and only it, never the page) so `el` is at its top ('start') or just in sight ('nearest'). */
+function scrollWithin(container: HTMLElement, el: HTMLElement, block: 'start' | 'nearest', smooth: boolean) {
+  const c = container.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const pad = 8;
+  let delta = 0;
+  if (block === 'start') delta = r.top - c.top - pad;
+  else if (r.top < c.top + pad) delta = r.top - c.top - pad;
+  else if (r.bottom > c.bottom - pad) delta = Math.min(r.bottom - c.bottom + pad, r.top - c.top - pad);
+  if (Math.abs(delta) < 1) return;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  container.scrollTo({ top: container.scrollTop + delta, behavior: smooth && !still ? 'smooth' : 'auto' });
+}
 
 /**
  * A new library workout moves to /workouts/[id] after its first save, which mounts a fresh builder. This remembers
@@ -226,6 +283,8 @@ export function WorkoutBuilder({
   hideWideSave = false,
   reminder,
   pageTitle = false,
+  doneHref,
+  doneScope = '',
 }: Props) {
   const router = useRouter();
   // One rep count per set: an older range (10–12) shows, and saves, as its top number. Not an unsaved change by itself.
@@ -237,6 +296,8 @@ export function WorkoutBuilder({
   );
   const [errors, setErrors] = useState<Map<string, string[]>>(new Map());
   const [formError, setFormError] = useState<ErrorCode | null>(null);
+  // Why the database refused the save, when it is a known rule (shown under the general message).
+  const [formReason, setFormReason] = useState<string | null>(null);
   const [picker, setPicker] = useState<Picker | null>(null);
   // iPad portrait folds every card to one line and opens one at a time (wider screens ignore this). A card is a
   // block, or one exercise of a superset (keyed by the exercise's id).
@@ -277,6 +338,13 @@ export function WorkoutBuilder({
     return () => ro.disconnect();
   }, []);
   const dirty = useMemo(() => JSON.stringify(doc) !== savedJson, [doc, savedJson]);
+  // The workout as it is now, for a save that finishes after more typing (it then stays on the page).
+  const latestDoc = useRef(doc);
+  // The save under way came from the phone's bottom-bar Save on a client's workout (it closes the page once saved).
+  const leaveAfterSave = useRef(false);
+  useEffect(() => {
+    latestDoc.current = doc;
+  }, [doc]);
   // Unsaved changes survive a reload, a deploy's automatic one included (lib/page-draft.ts). Not inside a sheet (a
   // program day, a calendar day): it doesn't reopen after a reload, so there it keeps the reload message instead.
   const savedPrint = useMemo(() => (isNew && !everSaved ? 'new' : fingerprint(savedJson)), [isNew, everSaved, savedJson]);
@@ -291,6 +359,15 @@ export function WorkoutBuilder({
       setRestOff(restOffIn(d));
     },
     enabled: !embedded,
+  });
+  // A copy in this browser's storage (survives a closed tab and a save that keeps failing), offered back on reopen.
+  // Also inside a sheet (a program day), where the page draft above is off.
+  const localDraft = useWorkoutDraft<WorkoutDoc>({
+    workoutId: initial.id,
+    savedJson,
+    dirty,
+    doc,
+    parse: (raw) => (raw && typeof raw === 'object' && Array.isArray((raw as { blocks?: unknown }).blocks) ? (raw as WorkoutDoc) : null),
   });
   // The workspace's remembered choices per exercise: read with the page, then again after each save. A ref, not
   // state: the picker may hold an onPick from an earlier render.
@@ -326,7 +403,12 @@ export function WorkoutBuilder({
     const id = scrollToId.current;
     if (id === null || id !== openId) return;
     scrollToId.current = null;
-    // The card, or on an iPhone its row (the other layout is hidden).
+    // Wide screens: the right pane shows it (the left row follows). Otherwise the card, or on an iPhone its row (the
+    // other layout is hidden).
+    if (!embedded && layoutRef.current && layoutRef.current.getBoundingClientRect().width >= WIDE_MIN) {
+      scrollPaneTo(paneEditorRef.current, id, paneScrollLock);
+      return;
+    }
     const el = [...(builderRef.current?.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`) ?? [])].find(
       (x) => x.getClientRects().length > 0,
     );
@@ -336,7 +418,7 @@ export function WorkoutBuilder({
     // only scroll when it is out of sight.
     const narrow = window.matchMedia('(max-width: 899.98px)').matches;
     el.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: narrow ? 'start' : 'nearest' });
-  }, [openId]);
+  }, [openId, embedded]);
 
   // A page of its own: Back, links and closing the tab ask before losing unsaved changes. Inside a sheet (a program
   // day) the sheet asks instead, so only closing the tab is guarded here.
@@ -364,8 +446,27 @@ export function WorkoutBuilder({
   /** Puts the blanks back (unsaved again), unless the coach has changed the workout since. */
   const undoFill = (t: FillUndo) => setDoc((cur) => (cur === t.after || JSON.stringify(cur) === t.afterJson ? t.before : cur));
 
+  /** Back to `doneHref` (the client's Training tab): the guard's history entry off first; `message` shows there. */
+  function leave(message: string | null) {
+    if (!doneHref) return;
+    if (message) setFlash(doneScope, message);
+    void guard.release().then(() => backOrReplace(router, doneHref));
+  }
+
+  /** A Save button: `closes` when it is the phone's Save on a client's workout (back to Training once saved). */
+  function pressSave(closes: boolean) {
+    leaveAfterSave.current = closes;
+    save();
+  }
+
   function save() {
+    // Nothing to save: "Done" just goes back.
+    if (doneHref && !dirty && !pending) {
+      leave(null);
+      return;
+    }
     setFormError(null);
+    setFormReason(null);
     // Weight per side follows the equipment (board WB4): dumbbells and kettlebells per dumbbell, the rest total.
     const based = withWeightBasis(doc);
     // Fields to fix (a name, a bad tempo, an empty section) come first; the question only once they are fine.
@@ -448,10 +549,12 @@ export function WorkoutBuilder({
       if (outcome.ok) {
         invalidateExerciseIndex();
         setPrefsVersion((v) => v + 1);
+        localDraft.saved(outcome.id);
       }
       if (!outcome.ok) {
         setErrors(issuesByKey(snapshot, outcome.issues ?? []));
         setFormError(outcome.code);
+        setFormReason('reason' in outcome && outcome.reason ? outcome.reason : null);
         return;
       }
       setErrors(new Map());
@@ -462,7 +565,13 @@ export function WorkoutBuilder({
       const at = Date.now();
       setSavedAt(at);
       if (onSaved) onSaved(outcome.id);
-      else if (mode === 'library' && isNew) {
+      else if (doneHref && leaveAfterSave.current) {
+        // The phone's Save, saved: back to the client's Training tab, which says so. Not when it filled blank sets (the
+        // "Filled N sets · Undo" toast stays here, and the button says Done), with an Undo waiting for this save, or
+        // when the coach typed while it saved.
+        const typed = latestDoc.current !== snapshot && JSON.stringify(latestDoc.current) !== JSON.stringify(data);
+        if (filled === 0 && queuedUndo.current === null && !typed) leave(`Saved ${data.name}.`);
+      } else if (mode === 'library' && isNew) {
         lastNewSave = { id: outcome.id, at };
         // Saved, so nothing to guard: take the guard's history entry off first, then swap the address.
         void guard.release().then(() => router.replace(`/workouts/${outcome.id}`));
@@ -480,7 +589,7 @@ export function WorkoutBuilder({
     const exs = p?.kind === 'substitute' ? picked : picked.map((x) => applyExercisePrefs(x, prefs.current[x.id]));
     const [ex] = exs;
     if (!p || !ex) return;
-    change((d) => {
+    const op = (d: WorkoutDoc): WorkoutDoc => {
       switch (p.kind) {
         case 'straight':
           // Several picks: each becomes its own straight block, in the order they were picked.
@@ -494,20 +603,36 @@ export function WorkoutBuilder({
         case 'substitute':
           return addSubstitute(d, p.blockId, p.exId, ex, makeId);
       }
-    });
+    };
+    // #38: a new exercise starts with Rest off (the coach turns it on per exercise). A swap keeps its Rest, and a
+    // substitute follows its exercise. The ids are new only once the op has run, so it runs here, on this doc.
+    const next = op(doc);
+    const off = restOffForNewExercises(doc, next, restOff);
+    if (off !== restOff) setRestOff(off);
+    setDoc(keepRestOff(next, off));
   }
 
   // The Superset chip just pressed: it moves (into or out of a superset's box), so it gets focus back once the list
   // has changed.
   const refocusLink = useRef<string | null>(null);
-  useEffect(() => {
-    const label = refocusLink.current;
-    if (label === null) return;
-    refocusLink.current = null;
-    const chip = [...(builderRef.current?.querySelectorAll<HTMLElement>('[data-link-label]') ?? [])].find(
+  // Where that chip was on screen when pressed: its cards are drawn afresh (new ids), and the chip is put back at the
+  // same height, so the list (a program day's sheet) doesn't jump (coach report 2026-12-08). Before paint.
+  const linkTop = useRef<number | null>(null);
+  const chipNamed = (label: string) =>
+    [...(builderRef.current?.querySelectorAll<HTMLElement>('[data-link-label]') ?? [])].find(
       (el) => el.dataset.linkLabel === label && el.getClientRects().length > 0,
     );
-    if (chip && document.activeElement !== chip && (document.activeElement === null || document.activeElement === document.body)) chip.focus();
+  useLayoutEffect(() => {
+    const label = refocusLink.current;
+    const top = linkTop.current;
+    if (label === null) return;
+    refocusLink.current = null;
+    linkTop.current = null;
+    const chip = chipNamed(label);
+    if (!chip) return;
+    if (top !== null) restoreTop<HTMLElement>(chip, top, (n) => getComputedStyle(n).overflowY, document.scrollingElement);
+    // preventScroll: the chip is already where it was; focus must not scroll it again.
+    if (document.activeElement !== chip && (document.activeElement === null || document.activeElement === document.body)) chip.focus({ preventScroll: true });
   }, [doc]);
 
   // The rests a Superset switch changed when it went on, so turning it off again gives them back (see restoreRests).
@@ -522,6 +647,7 @@ export function WorkoutBuilder({
     // Nothing changed (blocked): drop the pending refocus, or a later unrelated change would steal focus.
     if (next === doc) {
       refocusLink.current = null;
+      linkTop.current = null;
       return;
     }
     if (splitting) next = restoreRests(doc, next, joinedRests.current);
@@ -556,6 +682,7 @@ export function WorkoutBuilder({
     onRemoveSet: (exId, setId) => change((d) => removeSet(d, blockId, exId, setId)),
     // Auto-fill (board WB1): set 1's values flow on to the later sets that still follow it.
     onUpdateSet: (exId, setId, patch) => change((d) => editSet(d, blockId, exId, setId, patch)),
+    onAddDrop: (exId, setId) => change((d) => addDrop(d, blockId, exId, setId, makeId)),
     onToggleMeasurement: (exId, m) => change((d) => toggleExerciseMeasurement(d, blockId, exId, m)),
     onToggleRest: (exId, on) => {
       const next = new Set(restOff);
@@ -577,6 +704,7 @@ export function WorkoutBuilder({
       onAddSet: () => change((d) => addSubstituteSet(d, blockId, exId, subId, makeId)),
       onRemoveSet: (setId) => change((d) => removeSubstituteSet(d, blockId, exId, subId, setId)),
       onUpdateSet: (setId, patch) => change((d) => updateSubstituteSet(d, blockId, exId, subId, setId, patch)),
+      onAddDrop: (setId) => change((d) => addSubstituteDrop(d, blockId, exId, subId, setId, makeId)),
     }),
   });
 
@@ -657,6 +785,7 @@ export function WorkoutBuilder({
                 : `Supersets hold up to ${MAX_SUPERSET_EXERCISES} exercises`,
             onToggle: () => {
               refocusLink.current = label;
+              linkTop.current = chipNamed(label)?.getBoundingClientRect().top ?? null;
               toggleLink(together ? (d) => splitSuperset(d, blockId, next.member!, makeId) : (d) => joinWithNext(d, blockId, makeId), together);
             },
           };
@@ -711,13 +840,13 @@ export function WorkoutBuilder({
   useLayoutEffect(() => {
     const el = layoutRef.current;
     if (!el) return;
-    const measure = () => setWide(el.getBoundingClientRect().width >= WIDE_MIN);
+    const measure = () => setWide(!embedded && el.getBoundingClientRect().width >= WIDE_MIN);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [embedded]);
   const [paneAt, setPaneAt] = useState(0);
   const openAt = cards.findIndex((c) => c.key === openId);
   const selectedAt = cards.length === 0 ? -1 : openAt >= 0 ? openAt : Math.min(paneAt, cards.length - 1);
@@ -726,9 +855,10 @@ export function WorkoutBuilder({
   // section move) keeps the same exercise in the right pane.
   if (wide && openAt < 0 && selectedAt >= 0) setOpenId(cards[selectedAt]!.key);
   const selectedKey = selectedAt >= 0 ? cards[selectedAt]!.key : null;
-  const selectedItem = selectedKey === null ? undefined : items.find((it) => it.kind === 'card' && it.card.key === selectedKey);
   const paneEditorRef = useRef<HTMLElement>(null);
   const paneListRef = useRef<HTMLElement>(null);
+  // While a click on a row scrolls the right pane, its own scrolling doesn't change the picked row.
+  const paneScrollLock = useRef<ReturnType<typeof setTimeout> | null>(null);
   // After the picked exercise is deleted from the right pane, focus goes to the row picked in its place.
   const focusRowNext = useRef(false);
   useEffect(() => {
@@ -736,6 +866,13 @@ export function WorkoutBuilder({
     focusRowNext.current = false;
     paneListRef.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(selectedKey)}"]`)?.focus();
   }, [selectedKey]);
+  // The picked row stays in sight in the left pane as the right pane scrolls past its exercises.
+  useEffect(() => {
+    const list = paneListRef.current;
+    if (!wide || !list || selectedKey === null) return;
+    const row = list.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(selectedKey)}"]`);
+    if (row) scrollWithin(list, row, 'nearest', false);
+  }, [wide, selectedKey]);
   const paneActions = (blockId: string): BlockActions => {
     const a = actionsFor(blockId);
     return {
@@ -750,15 +887,25 @@ export function WorkoutBuilder({
       },
     };
   };
+  /** Wide screens: the right pane scrolls (on its own) to the exercise's card. */
+  const showInPane = (key: string) => scrollPaneTo(paneEditorRef.current, key, paneScrollLock);
   const selectCard = (key: string) => {
     setOpenId(key);
-    // The page may be scrolled down a long exercise: show the new one from its top.
+    showInPane(key);
+  };
+  /** The right pane scrolled by the coach: the exercise at its top is the picked one (its row lights up). */
+  const onPaneScroll = () => {
     const pane = paneEditorRef.current;
-    const bar = saveBarRef.current;
-    if (pane && bar && pane.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) {
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: window.scrollY + pane.getBoundingClientRect().top - bar.getBoundingClientRect().bottom, behavior: still ? 'auto' : 'smooth' });
+    if (!pane || paneScrollLock.current) return;
+    const top = pane.getBoundingClientRect().top + PANE_SPY_PX;
+    let key: string | null = null;
+    for (const el of pane.querySelectorAll<HTMLElement>('[data-pane-card]')) {
+      if (el.getBoundingClientRect().top > top) break;
+      key = el.dataset.paneCard ?? null;
     }
+    // Scrolled to the very end: the last exercise, even when it is too short to reach the top.
+    if (pane.scrollTop > 0 && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2) key = cards[cards.length - 1]?.key ?? key;
+    if (key !== null && key !== openId) setOpenId(key);
   };
 
   const editingAt = editing === null ? -1 : cards.findIndex((c) => c.key === editing);
@@ -789,12 +936,23 @@ export function WorkoutBuilder({
    * A superset's exercises share one box in its colour, the "Superset" chip on the line between them; between two
    * separate exercises an outlined "Superset" chip joins them (approved Luis builder board, 29 Nov).
    */
-  const renderList = (renderCard: (item: CardItem) => ReactNode): ReactNode[] => {
+  const renderList = (renderCard: (item: CardItem) => ReactNode, pane = false): ReactNode[] => {
     const out: ReactNode[] = [];
+    // The right pane (wide screens) reads like the list: section names and superset boxes, but no switches (they are
+    // in the list beside it).
+    const chip = (link: Card['link']) => (pane || !link ? null : <SupersetChip link={link} />);
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
       if (item.kind === 'section') {
-        out.push(sectionHeader(item));
+        out.push(
+          pane ? (
+            <p key={`section-${item.section.id}`} className={styles.paneSection}>
+              {item.section.name}
+            </p>
+          ) : (
+            sectionHeader(item)
+          ),
+        );
         continue;
       }
       const block = item.card.block;
@@ -802,7 +960,7 @@ export function WorkoutBuilder({
         out.push(
           <Fragment key={item.card.key}>
             {renderCard(item)}
-            {item.card.link ? <SupersetChip link={item.card.link} /> : null}
+            {chip(item.card.link)}
           </Fragment>,
         );
         continue;
@@ -817,11 +975,11 @@ export function WorkoutBuilder({
             {members.map((m, k) => (
               <Fragment key={m.card.key}>
                 {renderCard(m)}
-                {k < members.length - 1 && m.card.link ? <SupersetChip link={m.card.link} /> : null}
+                {k < members.length - 1 ? (pane ? <div className={styles.paneDivider} aria-hidden="true" /> : chip(m.card.link)) : null}
               </Fragment>
             ))}
           </SupersetBox>
-          {last.card.link ? <SupersetChip link={last.card.link} /> : null}
+          {chip(last.card.link)}
         </Fragment>,
       );
     }
@@ -829,19 +987,25 @@ export function WorkoutBuilder({
   };
 
   // Save shows only while there is something to save (UI rules §8, no autosave). A program day's sheet keeps it.
-  const showSave = embedded || dirty || pending;
+  const showSave = embedded || dirty || pending || doneHref !== undefined;
+  // A client's workout with nothing to save: the button says Done (and goes back to the Training tab).
+  const doneOnly = doneHref !== undefined && !dirty && !pending;
   const TitleTag = pageTitle ? 'h1' : 'div';
   // A save that failed for a reason other than the fields (offline, server): "Couldn't save" and the button says Retry.
   const failed = dirty && !pending && formError !== null && formError !== 'workout_fields_invalid';
-  const saveButton = (label: string, className: string | undefined) => (
+  /** `closes`: the phone's bottom-bar Save on a client's workout, which goes back to the Training tab once saved. */
+  const saveButton = (label: string, className: string | undefined, variant?: 'secondary', closes = false) => (
     <Button
-      onClick={save}
+      {...(variant ? { variant } : {})}
+      onClick={() => pressSave(closes)}
       pending={pending}
       className={className}
-      aria-label={pending ? undefined : failed ? `Retry: ${saveLabel}` : saveLabel}
-      data-ph-capture-attribute-label={label}
+      aria-label={pending || doneOnly ? undefined : failed ? `Retry: ${saveLabel}` : saveLabel}
+      data-ph-capture-attribute-label={doneOnly ? `${label}_done` : label}
     >
-      {pending ? (
+      {doneOnly ? (
+        'Done'
+      ) : pending ? (
         'Saving…'
       ) : failed ? (
         <span>Retry</span>
@@ -882,7 +1046,7 @@ export function WorkoutBuilder({
 
       {/* The layout container: wide screens (see .panes) put the name and notes side by side, then show the list and
           one exercise side by side. */}
-      <div ref={layoutRef} className={styles.layout}>
+      <div ref={layoutRef} className={styles.layout} {...(embedded ? { 'data-embedded': '' } : {})}>
       <div className={styles.details}>
         {notesOpen || (doc.notes ?? '') !== '' || errors.has('notes') ? (
           <TextAreaField
@@ -939,29 +1103,37 @@ export function WorkoutBuilder({
               key={item.card.key}
               card={item.card}
               hasErrors={phoneCardHasErrors(item.card, errors)}
-              selected={selectedItem?.kind === 'card' && selectedItem.card.key === item.card.key}
+              selected={selectedKey === item.card.key}
               onOpen={() => selectCard(item.card.key)}
             />
           ))}
           {doc.blocks.length === 0 ? emptyState : null}
           {blockErrors}
         </section>
-        <section ref={paneEditorRef} aria-label="Selected exercise" className={styles.paneEditor}>
-          {!wide ? null : selectedItem?.kind === 'card' ? (
-            <BlockEditor
-              key={selectedItem.card.key}
-              pane
-              block={selectedItem.card.block}
-              {...(selectedItem.card.member !== undefined ? { member: selectedItem.card.member } : {})}
-              badge={selectedItem.card.badge}
-              sections={doc.sections}
-              units={units}
-              errors={errors}
-              actions={paneActions(selectedItem.card.block.id)}
-              restOff={restOff}
-              siblings={selectedItem.siblings}
-              onMoveTo={(to) => change((d) => moveBlock(d, selectedItem.card.block.id, to))}
-            />
+        {/* Every exercise's editor, one under the other: the coach scrolls through them (this pane scrolls on its own),
+            or clicks a row on the left to jump to one. */}
+        <section ref={paneEditorRef} aria-label="Exercise details" className={styles.paneEditor} onScroll={onPaneScroll}>
+          {!wide ? null : cards.length > 0 ? (
+            renderList(
+              (item) => (
+                <div key={item.card.key} className={styles.paneCard} data-pane-card={item.card.key}>
+                  <BlockEditor
+                    pane
+                    block={item.card.block}
+                    {...(item.card.member !== undefined ? { member: item.card.member } : {})}
+                    badge={item.card.badge}
+                    sections={doc.sections}
+                    units={units}
+                    errors={errors}
+                    actions={paneActions(item.card.block.id)}
+                    restOff={restOff}
+                    siblings={item.siblings}
+                    onMoveTo={(to) => change((d) => moveBlock(d, item.card.block.id, to))}
+                  />
+                </div>
+              ),
+              true,
+            )
           ) : (
             <p className={styles.caption}>Add an exercise to start building this workout.</p>
           )}
@@ -1044,7 +1216,7 @@ export function WorkoutBuilder({
           <AddSectionMenu full={sectionsFull} popover onAdd={addSectionNamed} />
         </span>
         <Button
-          variant="create"
+          variant="big"
           className={cx(styles.addExercise, styles.barAdd)}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1053,14 +1225,44 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
-        {showSave ? saveButton('workout_save', cx(styles.saveButton, hideWideSave && styles.saveHidden)) : null}
+        {/* Done (nothing to save) is an outline here, beside the copper "+ Exercise"; on a phone it is the copper one. */}
+        {showSave ? saveButton('workout_save', cx(styles.saveButton, hideWideSave && styles.saveHidden), doneOnly ? 'secondary' : undefined) : null}
         {(errors.get('general') ?? []).map((m) => (
           <ErrorText key={m} code="workout_fields_invalid" safe={false}>
           {m}
         </ErrorText>
         ))}
         {formError ? <ErrorText code={formError} /> : null}
+        {formError && formReason ? (
+          <ErrorText code={formError} safe={false}>
+            {formReason}
+          </ErrorText>
+        ) : null}
         {formError === 'stale_deploy' ? <ReloadButton className={styles.smallButton} askFirst={embedded} /> : null}
+        {localDraft.offer ? (
+          <p role="status" className={styles.caption} data-testid="local-draft-offer" data-ph-safe="">
+            {localDraft.offer.changedSince
+              ? 'Unsaved changes from an earlier visit were found, but this workout was saved since. Restoring replaces what is on screen.'
+              : 'Unsaved changes from an earlier visit were found.'}{' '}
+            <button
+              type="button"
+              className={styles.smallButton}
+              onClick={() =>
+                localDraft.restore((d) => {
+                  setDoc(d);
+                  setRestOff(restOffIn(d));
+                })
+              }
+              data-ph-capture-attribute-label="workout_draft_restore"
+              data-ph-safe=""
+            >
+              Restore unsaved changes
+            </button>{' '}
+            <button type="button" className={styles.smallButton} onClick={localDraft.discard} data-ph-capture-attribute-label="workout_draft_discard" data-ph-safe="">
+              Discard
+            </button>
+          </p>
+        ) : null}
         <RestoredNote
           draft={draft}
           onDiscard={() => {
@@ -1072,8 +1274,9 @@ export function WorkoutBuilder({
       </div>
 
       {/* iPhone's bottom bar: More, "+ Exercise" and (while there's something to save) Save in thumb reach. On its own
-          page that's the kit's PhoneActionBar; inside a program day's sheet (which has its own Save) a plain bar that
-          sticks to the bottom of the sheet, so nothing is pinned to the page behind it. */}
+          page that's the kit's PhoneActionBar; inside a sheet (a program day, a client's workout) a plain bar at the
+          bottom of the sheet, so nothing is pinned to the page behind it. A sheet's one Save is in its own top bar
+          (head coach, 8 Dec: never two Saves on screen). */}
       {embedded ? (
         <div className={styles.phoneBar} data-embedded="">
         <button type="button" className={styles.moreButtonBig} aria-haspopup="dialog" onClick={() => setMoreOpen(true)} data-ph-capture-attribute-label="workout_more">
@@ -1081,7 +1284,7 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="create"
+          variant="big"
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1098,7 +1301,8 @@ export function WorkoutBuilder({
           More
         </button>
         <Button
-          variant="create"
+          // A client's workout: Save / Done is the one copper button.
+          variant={doneHref ? 'secondary' : 'big'}
           className={styles.addExercise}
           disabled={full}
           onClick={() => setPicker({ kind: 'straight' })}
@@ -1107,7 +1311,7 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
-          {showSave ? saveButton('workout_save_phone', styles.phoneSave) : null}
+          {showSave ? saveButton('workout_save_phone', styles.phoneSave, undefined, doneHref !== undefined) : null}
         </PhoneActionBar>
       )}
 

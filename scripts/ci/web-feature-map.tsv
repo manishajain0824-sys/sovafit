@@ -1,0 +1,8 @@
+# Feature map for the web e2e selection (scripts/ci/select-web-specs.sh). Tab-separated:
+#   feature <TAB> source globs (space separated, repo-relative, a trailing /* covers everything below) <TAB> route prefixes <TAB> web e2e specs
+# A feature is listed only if it is a LEAF: nothing outside its sources imports from them, and every web e2e spec that
+# visits one of its routes is in the spec list. scripts/ci/check-web-feature-map.mjs proves both on every `check` run, so
+# a new importer or a new spec that visits the route fails CI until this file is updated. Anything not listed here runs the
+# whole web suite (fail closed). Shared components, the client page, auth, billing, security, lib/** are never listed.
+meals	apps/web/src/app/(coach)/meals/*	meals	coach-meals.spec.ts coach-signin-security.spec.ts iphone.spec.ts ipad-bell.spec.ts phone-dialogs.spec.ts search-box.spec.ts ui-audit.spec.ts branding.spec.ts food.spec.ts library-menu-themes.spec.ts phone-food.spec.ts phone-nav.spec.ts phone-tables.spec.ts
+public-site	apps/web/src/app/marketing/contact/* apps/web/src/app/marketing/features/* apps/web/src/app/marketing/gyms/* apps/web/src/app/marketing/pricing/* apps/web/src/app/marketing/privacy/* apps/web/src/app/marketing/refund/* apps/web/src/app/marketing/terms/* apps/web/src/app/(legal)/*	privacy terms features pricing gyms contact refund	legal.spec.ts public-site.spec.ts safe-area.spec.ts branding.spec.ts phone-dialogs.spec.ts phone-nav.spec.ts phone-quick-fixes-c.spec.ts

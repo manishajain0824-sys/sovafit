@@ -4,11 +4,13 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   METRIC_RANGE_LABELS,
   addDays,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   diffDays,
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
+  isAppleHealthOnlyKey,
   metricEntryMeta,
   metricSummary,
   metricToDisplay,
@@ -37,7 +39,11 @@ const RANGE_DAYS = { '3m': 91, '1y': 365, all: null } as const;
 type Entry = MetricEntry<MetricTileKey>;
 type Editing = { entry: Entry | null };
 
-/** A metric's page: latest value and change, chart, entries (Edit / Delete… on the coach's own, printout on scans). */
+/**
+ * A metric's page: latest value and change, chart, entries. The coach edits any typed-in value (theirs or the
+ * client's) and deletes any Metrics value, an Apple Health one too (Delete only: a re-sync would undo an edit); scan
+ * values open their printout instead. A removed client's page is read-only.
+ */
 export function MetricDetail({
   back,
   client,
@@ -49,7 +55,7 @@ export function MetricDetail({
 }: {
   back: ReactNode;
   client: { id: string; firstName: string };
-  /** A built-in metric or the coach's own. */
+  /** A built-in metric or a custom one (the coach's or the client's). */
   metric: AnyMetricDefinition;
   units: Units;
   entries: Entry[];
@@ -71,10 +77,14 @@ export function MetricDetail({
     .filter((e) => from === null || e.measuredOn >= from)
     .sort((a, b) => (a.measuredOn !== b.measuredOn ? (a.measuredOn < b.measuredOn ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
   const editable = (e: Entry) => !readOnly && canEditMetricEntry(e, 'coach');
+  const deletable = (e: Entry) => !readOnly && canDeleteMetricEntry(e, 'coach');
+  // Steps, sleep and the other Apple Health readings come only from the client's import: nothing to log by hand.
+  const loggable = !readOnly && !isAppleHealthOnlyKey(metricKey);
 
   useSheetOnLoad((id) => {
     if (readOnly) return false;
     if (id === 'log-metric') {
+      if (!loggable) return false;
       setEditing({ entry: null });
       return true;
     }
@@ -112,7 +122,7 @@ export function MetricDetail({
       <PageHeader
         title={def.longLabel}
         action={
-          readOnly ? undefined : (
+          !loggable ? undefined : (
             <Button variant="create" size="compact" onClick={() => setEditing({ entry: null })} aria-label={`Log ${word}`}>
               + Log
             </Button>
@@ -148,7 +158,8 @@ export function MetricDetail({
         </p>
       ) : (
         <LineChart
-          key={range}
+          resetKey={range}
+          xDomain={from !== null ? [diffDays(EPOCH, from), diffDays(EPOCH, today)] : points[0] ? [points[0].x, diffDays(EPOCH, today)] : undefined}
           title={`${def.label}, ${over}`}
           points={points}
           summary={chartSummary}
@@ -180,12 +191,12 @@ export function MetricDetail({
                     ) : undefined
                   }
                   more={
-                    editable(e) ? (
+                    editable(e) || deletable(e) ? (
                       <MoreMenu
                         label={`More for ${value} on ${when}`}
                         items={[
-                          { label: 'Edit entry', onSelect: () => setEditing({ entry: e }) },
-                          { label: 'Delete entry…', danger: true, onSelect: () => setDeleting(e) },
+                          ...(editable(e) ? [{ label: 'Edit entry', onSelect: () => setEditing({ entry: e }) }] : []),
+                          ...(deletable(e) ? [{ label: 'Delete entry…', danger: true, onSelect: () => setDeleting(e) }] : []),
                         ]}
                       />
                     ) : undefined

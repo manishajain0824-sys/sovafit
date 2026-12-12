@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   METRIC_RANGES,
+  canDeleteMetricEntry,
   canEditMetricEntry,
   metricDailyEntries,
   metricSummary,
@@ -84,6 +85,17 @@ describe('metricDailyEntries', () => {
     expect(daily.map((e) => e.value)).toEqual([80]);
   });
 
+  it('prefers a value someone entered over a Health Connect import of the same day', () => {
+    const daily = metricDailyEntries(
+      [
+        entry({ source: 'manual', enteredBy: 'client', value: 81, createdAt: '2026-11-01T09:00:00Z' }),
+        entry({ source: 'health_connect', value: 79, measuredAt: '2026-11-01T22:00:00Z', createdAt: '2026-11-02T01:00:00Z' }),
+      ],
+      'weight_kg',
+    );
+    expect(daily.map((e) => e.value)).toEqual([81]);
+  });
+
   it('orders Apple Health samples of one day by their measured time', () => {
     const daily = metricDailyEntries(
       [
@@ -133,19 +145,62 @@ describe('metricSummary', () => {
     expect(s.change).toBe(0.2);
   });
 
+  it("leaves today's partial daily total (steps, sleep) out of the change, but keeps its point", () => {
+    const steps = [
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: '2026-11-17', value: 10000 }),
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: '2026-11-18', value: 12500 }),
+      entry({ metricKey: 'steps_count', source: 'apple_health', measuredOn: today, value: 3000 }),
+    ];
+    const s = metricSummary(steps, 'steps_count', '3m', today);
+    expect(s.partialToday).toBe(true);
+    expect(s.change).toBe(2500);
+    expect(s.latest?.value).toBe(3000);
+    expect(s.points.at(-1)).toEqual({ date: today, value: 3000 });
+    // Only yesterday and today: no complete pair, so no change.
+    expect(metricSummary(steps.slice(1), 'steps_count', '3m', today).change).toBe(null);
+    // Before today's value arrives, the change runs to the latest day as usual.
+    expect(metricSummary(steps.slice(0, 2), 'steps_count', '3m', today)).toMatchObject({ change: 2500, partialToday: false });
+  });
+
+  it("still compares today's value of a metric that is not a daily total", () => {
+    const s = metricSummary([entry({ measuredOn: '2026-11-01', value: 80 }), entry({ measuredOn: today, value: 79 })], 'weight_kg', '3m', today);
+    expect(s).toMatchObject({ change: -1, partialToday: false });
+  });
+
   it('gives every card in catalogue order, empty ones included', () => {
     const all = metricsSummary(entries, '3m', today);
     expect(all.map((s) => s.key)).toEqual([...METRIC_KEYS]);
-    expect(all[3]).toEqual({ key: 'vo2_max', latest: null, change: null, changeFrom: null, points: [] });
+    expect(all[3]).toEqual({ key: 'vo2_max', latest: null, change: null, changeFrom: null, partialToday: false, points: [] });
   });
 });
 
 describe('canEditMetricEntry', () => {
-  it('lets each side edit only its own manual Metrics entries', () => {
-    expect(canEditMetricEntry(entry({ enteredBy: 'client' }), 'client')).toBe(true);
-    expect(canEditMetricEntry(entry({ enteredBy: 'client' }), 'coach')).toBe(false);
-    expect(canEditMetricEntry(entry({ enteredBy: 'coach' }), 'coach')).toBe(true);
-    expect(canEditMetricEntry(entry({ source: 'apple_health' }), 'client')).toBe(false);
-    expect(canEditMetricEntry(entry({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' }), 'coach')).toBe(false);
+  const clientManual = entry({ enteredBy: 'client' });
+  const coachManual = entry({ enteredBy: 'coach' });
+  const clientAppleHealth = entry({ source: 'apple_health', enteredBy: 'client' });
+  const scanValue = entry({ origin: 'body_measurements', source: 'inbody_scan', enteredBy: 'coach' });
+
+  it('the client edits only their own manual Metrics entries', () => {
+    expect(canEditMetricEntry(clientManual, 'client')).toBe(true);
+    expect(canEditMetricEntry(coachManual, 'client')).toBe(false);
+    expect(canEditMetricEntry(clientAppleHealth, 'client')).toBe(false);
+  });
+
+  it('the coach may edit any manual Metrics entry, not Apple Health or scans', () => {
+    expect(canEditMetricEntry(clientManual, 'coach')).toBe(true);
+    expect(canEditMetricEntry(coachManual, 'coach')).toBe(true);
+    expect(canEditMetricEntry(clientAppleHealth, 'coach')).toBe(false);
+    expect(canEditMetricEntry(scanValue, 'coach')).toBe(false);
+  });
+
+  it('canDeleteMetricEntry', () => {
+    expect(canDeleteMetricEntry(clientAppleHealth, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(clientAppleHealth, 'client')).toBe(true);
+    expect(canDeleteMetricEntry(clientManual, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(coachManual, 'coach')).toBe(true);
+    expect(canDeleteMetricEntry(clientManual, 'client')).toBe(true);
+    expect(canDeleteMetricEntry(coachManual, 'client')).toBe(false);
+    expect(canDeleteMetricEntry(scanValue, 'coach')).toBe(false);
+    expect(canDeleteMetricEntry(entry({ origin: 'body_measurements', source: 'manual', enteredBy: 'client' }), 'client')).toBe(false);
   });
 });

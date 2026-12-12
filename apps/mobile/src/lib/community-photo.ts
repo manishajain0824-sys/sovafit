@@ -7,7 +7,12 @@ import { COMMUNITY_PHOTO_MAX_EDGE, COMMUNITY_THUMB_MAX_EDGE, fitLongEdge, type C
 
 export type PreparedPhoto = { id: string; fullUri: string; thumbUri: string; ext: CommunityPhotoExt; width: number; height: number };
 
-export class PhotoError extends Error {}
+import { reportError } from './error-reporting';
+
+/** Named, so an error report's type says which photo step failed (the message is never sent). */
+export class PhotoError extends Error {
+  override name = 'PhotoError';
+}
 
 async function render(uri: string, size: { width: number; height: number }, format: SaveFormat, compress: number) {
   const ref = await ImageManipulator.manipulate(uri).resize(size).renderAsync();
@@ -37,7 +42,8 @@ export async function preparePhoto(source: { uri: string; width: number; height:
       0.7,
     );
     return { id: randomUUID(), fullUri: full.uri, thumbUri: thumb.uri, ext: full.ext, ...size };
-  } catch {
+  } catch (e) {
+    reportError('photo', e, { step: 'prepare' });
     throw new PhotoError('Couldn’t prepare that photo. Please try another.');
   }
 }

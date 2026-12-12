@@ -27,7 +27,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--ct-fill);
+  background: var(--ctx-avatar, var(--ct-fill));
+  box-shadow: var(--ctx-avatar-ring, none);
   color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
@@ -66,9 +67,13 @@
 }
 .barIconButton:hover, .barIconButton[aria-expanded='true'] { background: var(--ct-surface); }
 /* Message is an outlined round button; from tablet width it also says "Message". */
-.barMessage { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line); }
+.barMessage { background: var(--ctx-button-bg, transparent); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-quiet-edge, var(--ct-line)); }
 .barMessageText { display: none; }
 .menuWrap { position: relative; }
+/* The header bell: 8 px from Message, as beside the main button on other page headers (the row's own gap is 4 px).
+   Desktop has its bell in the sidebar, so the slot goes too. */
+.barBell { display: inline-flex; margin-right: var(--ct-space-1); }
+@media (min-width: 1200px) { .barBell { display: none; } }
 .barMenu.barMenu { min-width: 13rem; z-index: 25; }
 .menuDanger { color: var(--ct-error); font-weight: var(--ct-weight-section-heading); }
 @media (min-width: 600px) {
@@ -163,7 +168,13 @@
   .tabList .tab { justify-content: center; min-width: var(--ct-tap-min); padding: 0 var(--ct-space-2); }
   .tabLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@media (max-width: 599.98px) {
+/* iPad portrait: with Nutrition (eight tabs) "Documents" also shows as "Docs", so the row still fits at 820 px and no
+   arrow covers a tab. */
+@media (min-width: 600px) and (max-width: 1023.98px) {
+  .tabLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tabs { position: relative; }
+}
+@media (max-width: 1023.98px) {
   /* "Docs" on screen only: the empty alt text after "/" keeps it out of the link's name. */
   /* The first line is for browsers without alt text in content (Safari before 17.4); the second wins where supported. */
   .tab[data-short]::before { content: attr(data-short); content: attr(data-short) / ''; }
@@ -183,7 +194,8 @@
 .tab:hover { color: var(--ct-text); }
 .tab:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -2px; }
 /* The open tab (TH10): text colour, bold, a copper underline. */
-.tabCurrent { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+/* Dark refresh: the open tab's label in light copper. */
+.tabCurrent { color: var(--ctx-tab-label, var(--ct-text)); font-weight: var(--ct-weight-button); }
 .tabCurrent::after {
   content: '';
   position: absolute;
@@ -192,9 +204,9 @@
   bottom: 0;
   height: 3px;
   border-radius: 2px;
-  background: var(--ct-brand);
+  background: var(--ctx-on-page-mark, var(--ct-brand));
 }
-/* iPad (QN5 board): all seven tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
+/* iPad (QN5 board): all eight tabs in one row, so no arrows cover a tab. Tighter padding, no gap. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .tabs .tabList { gap: 0; }
   .tabList .tab { padding: 0 var(--ct-space-2); }
@@ -252,11 +264,23 @@
   background:
     radial-gradient(110% 90% at 100% 0%, var(--ct-hero-glow) 0%, transparent 62%),
     linear-gradient(160deg, var(--ct-hero-start), var(--ct-hero-end));
+  /* Light refresh (lib/light-refresh.ts): the hero colours go white, so it is the elevated white card. */
+  box-shadow: var(--ctx-lift-elevated, none);
 }
 .todayLoading { min-height: 150px; background: var(--ct-card); }
 .todayTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+/* The status chip and the workout's ⋯ menu, at the top right; the ⋯ (44 px) is pulled into the padding so the row
+   keeps its height. */
+.todayTopEnd { display: inline-flex; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
+.todayMenu { position: relative; display: flex; flex: none; margin: -14px -12px -14px 0; }
 .todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
+/* Nothing planned today: the Last / Next lines open their workout (#4); a full 44 px row, underlined on hover. */
+.nearLink { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.nearLink:hover, .nearLink:focus-visible { color: var(--ct-ink); text-decoration-color: currentColor; }
+/* "Client swapped to Upper B" under a swapped workout's name (Swap today's workout). */
+.todaySwap { margin: var(--ct-space-1) 0 0; font-size: 15px; font-weight: 500; color: var(--ct-text); overflow-wrap: anywhere; }
 .todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
+.todayActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
 .todayLive { color: var(--ct-text); }
 .liveLabel { display: inline-flex; align-items: center; gap: 6px; }
 .liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
@@ -266,7 +290,7 @@
 .liveTrack { height: 6px; max-width: 360px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
 .liveFill { display: block; height: 100%; border-radius: inherit; background: var(--ct-meter); }
 /* iPhone: the main button runs the card's width, in thumb reach. */
-@media (max-width: 599.98px) { .todayAction { align-self: stretch; } }
+@media (max-width: 599.98px) { .todayAction { align-self: stretch; } .todayActions > * { flex: 1 1 auto; } }
 
 /* ---------- Overview ---------- */
 .grid { display: grid; gap: var(--ct-space-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -344,7 +368,7 @@
   text-align: left;
   cursor: pointer;
 }
-.metric[aria-pressed='true'] { background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+.metric[aria-pressed='true'] { background: var(--ctx-selected-bg, var(--ct-card)); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ctx-selected-edge, var(--ct-text)); }
 .metric:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .metricLabel { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .metricValue { white-space: nowrap; font-family: var(--ct-family-big-number); font-size: 20px; font-weight: var(--ct-weight-big-number); font-variant-numeric: lining-nums tabular-nums; }
@@ -355,7 +379,9 @@
   padding: 0 var(--ct-space-3);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-fill);
+  /* Dark refresh: a bordered dark field like the other selects. */
+  background: var(--ctx-input-field, var(--ct-fill));
+  box-shadow: var(--ctx-field-ring, none);
   color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-caption);
@@ -411,42 +437,24 @@
 .status { margin: 0; min-height: 1.25em; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .chart { min-width: 0; }
 
-/* ---------- Training tab: the buttons and the programs line above the calendar ---------- */
-.programs { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
-.programsSummary {
-  display: flex;
-  align-items: center;
-  gap: var(--ct-space-2-5);
-  width: 100%;
-  min-height: 48px;
-  padding: var(--ct-space-1) var(--ct-space-2) var(--ct-space-1) var(--ct-space-3-5);
-  border: 0;
-  border-radius: var(--ct-radius-button);
-  background: var(--ct-card);
-  color: var(--ct-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.programsSummary:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-.programsText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.programsCount { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); }
-.programsNames { overflow: hidden; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); text-overflow: ellipsis; white-space: nowrap; }
-.programsChevron { display: inline-flex; flex: none; transition: transform 0.15s ease; }
-.programsSummary[aria-expanded='true'] .programsChevron { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .programsChevron { transition: none; } }
-.programsList { display: flex; flex-direction: column; margin: 0; padding: 0 var(--ct-space-1) 0 var(--ct-space-3); list-style: none; }
-.programsList[hidden] { display: none; }
+/* ---------- Training tab: the buttons above the calendar ---------- */
+/* See program (#41): a small button, with its ⋯ (one program) or its picker (more) right under it. */
+.seeProgram { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-1); }
+.programsPicker.programsPicker { left: 0; right: auto; width: max-content; min-width: 16rem; max-width: min(28rem, calc(100vw - 2rem)); }
+.programsPicker[hidden] { display: none; }
+/* The rows' links reach out to the row edges (assignmentLink): keep their text off the picker's edge. */
+.programsPicker .programRow { padding-left: var(--ct-space-2); }
 .programRow { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; border-top: 1px solid var(--ct-divider); }
 .programRow:first-child { border-top: 0; }
-@media (min-width: 600px) {
-  .programs { max-width: 720px; }
-}
 @media (max-width: 599.98px) {
   .trainingHead.trainingHead { gap: 0; }
   .trainingTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .trainingActions.trainingActions { flex-wrap: nowrap; width: 100%; gap: var(--ct-space-2-5); margin-left: 0; }
   .trainingActions.trainingActions > * { flex: 1 1 0; min-width: 0; min-height: var(--ct-button-compact-height); padding-inline: var(--ct-space-2-5); }
+  /* See program gets its own line on a phone (three buttons don't fit 390 px): full width, its ⋯ at the end. */
+  .trainingActions.trainingActions:has(> .seeProgram) { flex-wrap: wrap; row-gap: var(--ct-space-2); }
+  .trainingActions.trainingActions > .seeProgram { flex: 1 0 100%; padding-inline: 0; }
+  .seeProgram > :first-child { flex: 1 1 auto; }
   /* Empty until something saves; then "Saving…" takes one line. */
   .trainingStatus.trainingStatus { min-height: 0; }
 }
@@ -478,6 +486,7 @@
   border: 0;
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
   color: var(--ct-text);
   font: inherit;
   text-align: left;
@@ -498,8 +507,13 @@
   padding: var(--ct-space-3) var(--ct-space-3-5);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift, none);
 }
 .lastNextDone { background: var(--ct-success-bg); }
+/* The label row with the workout's ⋯ (44 px tap target) pulled into the card's padding, so the row stays one line tall. */
+.lastNextHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-1); }
+/* 44 - 2 × 15 = 14 px of the row: never taller than the label, so the cards keep their height. */
+.lastNextMenu { position: relative; display: flex; flex: none; margin: -15px -10px -15px 0; }
 .lastNextLabel { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .lastNextDone .lastNextLabel, .lastNextDone .lastNextMeta { color: var(--ct-text); }
 .lastNextDate { display: flex; align-items: center; margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
@@ -511,7 +525,12 @@
 .lastNextMissedNote { margin: 0; color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 /* The button sits at the bottom of the card, so View and Open line up. */
 .lastNextButton.lastNextButton { width: 100%; margin-top: auto; }
+/* View and Log, half width each (#45); a lone View fills the row. */
+.lastNextButtons { display: flex; gap: var(--ct-space-2); width: 100%; margin-top: auto; }
+.lastNextButtons > .lastNextButton.lastNextButton { flex: 1 1 0; min-width: 0; margin-top: 0; }
 .lastNextChip.lastNextChip { align-self: flex-start; margin: 0; }
+/* A pending swap's chip with its "Client swapped to B" line under it. */
+.lastNextStatus { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ct-space-1); margin: 0; }
 .lastNextCard > p:last-of-type { margin-bottom: var(--ct-space-2); }
 
 /* The calendar and what belongs to it (empty state, programs): no box of its own, so the page's spacing is unchanged;

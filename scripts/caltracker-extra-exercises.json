@@ -564,7 +564,7 @@
     "primaryMuscles": ["hamstrings"],
     "secondaryMuscles": ["glutes", "lower back"],
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "instructions": [
       "Stand on one leg holding a weight, standing knee slightly bent.",
       "Hinge at the hip, reaching the weight down as the free leg goes back, hips level.",
@@ -582,7 +582,7 @@
     "primaryMuscles": ["quadriceps"],
     "secondaryMuscles": ["glutes"],
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "instructions": [
       "Stand with your heels on a small plate or wedge, holding a weight at your chest.",
       "Squat down between your legs, keeping the chest up and knees over the toes.",
@@ -780,7 +780,7 @@
     "primaryMuscles": ["chest"],
     "secondaryMuscles": ["shoulders"],
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "instructions": [
       "Lie on your back holding a light dumbbell straight up over your shoulder.",
       "Keep the elbow straight and punch the weight towards the ceiling, lifting the shoulder blade off the floor.",
@@ -852,7 +852,7 @@
     "primaryMuscles": ["shoulders"],
     "secondaryMuscles": [],
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "instructions": [
       "Lie on your side with the top elbow bent to 90 degrees and tucked against your side.",
       "Holding a light dumbbell, rotate the forearm up towards the ceiling, keeping the elbow in place.",
@@ -870,7 +870,7 @@
     "primaryMuscles": ["shoulders"],
     "secondaryMuscles": ["chest", "triceps"],
     "category": "strength",
-    "trackingType": "reps",
+    "trackingType": "weight_reps",
     "instructions": [
       "Kneel on one knee holding the end of a landmine bar at your shoulder on the same side as the down knee.",
       "Press the bar up and forward until the arm is straight, letting the shoulder blade move forward.",

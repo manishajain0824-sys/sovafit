@@ -130,8 +130,12 @@ export type Database = {
       app_config: {
         Row: {
           admin_db_two_step: boolean
+          android_latest_build: number | null
+          android_min_build: number | null
+          android_update_url: string | null
           billing_enabled: boolean
           billing_enforced: boolean
+          billing_lock_min_build: number | null
           coach_db_two_step: boolean
           id: boolean
           ios_latest_build: number
@@ -145,8 +149,12 @@ export type Database = {
         }
         Insert: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_lock_min_build?: number | null
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -160,8 +168,12 @@ export type Database = {
         }
         Update: {
           admin_db_two_step?: boolean
+          android_latest_build?: number | null
+          android_min_build?: number | null
+          android_update_url?: string | null
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_lock_min_build?: number | null
           coach_db_two_step?: boolean
           id?: boolean
           ios_latest_build?: number
@@ -1016,6 +1028,8 @@ export type Database = {
         Row: {
           client_id: string
           created_at: string
+          edited_by: string | null
+          edited_by_role: string | null
           entered_by: string | null
           entered_by_role: string
           external_id: string | null
@@ -1031,6 +1045,8 @@ export type Database = {
         Insert: {
           client_id: string
           created_at?: string
+          edited_by?: string | null
+          edited_by_role?: string | null
           entered_by?: string | null
           entered_by_role: string
           external_id?: string | null
@@ -1046,6 +1062,8 @@ export type Database = {
         Update: {
           client_id?: string
           created_at?: string
+          edited_by?: string | null
+          edited_by_role?: string | null
           entered_by?: string | null
           entered_by_role?: string
           external_id?: string | null
@@ -1527,6 +1545,44 @@ export type Database = {
           },
         ]
       }
+      client_metric_prefs: {
+        Row: {
+          client_id: string
+          hidden: string[]
+          required: string[]
+          tile_order: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          hidden?: string[]
+          required?: string[]
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          hidden?: string[]
+          required?: string[]
+          tile_order?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_metric_prefs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_notes: {
         Row: {
           body: string
@@ -1696,6 +1752,7 @@ export type Database = {
           created_by: string | null
           due_on: string | null
           id: string
+          kind: string
           note: string
           repeat: string
           title: string
@@ -1708,6 +1765,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
           title: string
@@ -1720,6 +1778,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           id?: string
+          kind?: string
           note?: string
           repeat?: string
           title?: string
@@ -1762,6 +1821,50 @@ export type Database = {
           workspace_name?: string
         }
         Relationships: []
+      }
+      coach_home_prefs: {
+        Row: {
+          coach_id: string
+          collapsed: string[]
+          hidden: string[]
+          period: Database["public"]["Enums"]["coach_home_period"]
+          period_from: string | null
+          period_to: string | null
+          section_order: string[]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id?: string
+          collapsed?: string[]
+          hidden?: string[]
+          period?: Database["public"]["Enums"]["coach_home_period"]
+          period_from?: string | null
+          period_to?: string | null
+          section_order?: string[]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          collapsed?: string[]
+          hidden?: string[]
+          period?: Database["public"]["Enums"]["coach_home_period"]
+          period_from?: string | null
+          period_to?: string | null
+          section_order?: string[]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_home_prefs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       coach_meals: {
         Row: {
@@ -1824,6 +1927,103 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "coach_meals_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coach_notifications: {
+        Row: {
+          body_metric_id: string | null
+          client_id: string
+          created_at: string
+          goal_change_id: string | null
+          id: string
+          kind: string
+          log_id: string | null
+          measurement_id: string | null
+          metric_key: string | null
+          read_at: string | null
+          recipient_id: string
+          swap_name: string | null
+          value: number | null
+          workout_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          body_metric_id?: string | null
+          client_id: string
+          created_at?: string
+          goal_change_id?: string | null
+          id?: string
+          kind: string
+          log_id?: string | null
+          measurement_id?: string | null
+          metric_key?: string | null
+          read_at?: string | null
+          recipient_id: string
+          swap_name?: string | null
+          value?: number | null
+          workout_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          body_metric_id?: string | null
+          client_id?: string
+          created_at?: string
+          goal_change_id?: string | null
+          id?: string
+          kind?: string
+          log_id?: string | null
+          measurement_id?: string | null
+          metric_key?: string | null
+          read_at?: string | null
+          recipient_id?: string
+          swap_name?: string | null
+          value?: number | null
+          workout_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_notifications_body_metric_id_fkey"
+            columns: ["body_metric_id"]
+            isOneToOne: false
+            referencedRelation: "body_metrics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_goal_change_id_fkey"
+            columns: ["goal_change_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_goal_changes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_log_id_fkey"
+            columns: ["log_id"]
+            isOneToOne: false
+            referencedRelation: "workout_logs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_measurement_id_fkey"
+            columns: ["measurement_id"]
+            isOneToOne: false
+            referencedRelation: "body_measurements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -2067,6 +2267,267 @@ export type Database = {
         }
         Relationships: []
       }
+      coaching_features: {
+        Row: {
+          description: string
+          icon_key: string
+          id: string
+          package_id: string
+          position: number
+          title: string
+          workspace_id: string
+        }
+        Insert: {
+          description?: string
+          icon_key: string
+          id?: string
+          package_id: string
+          position: number
+          title: string
+          workspace_id: string
+        }
+        Update: {
+          description?: string
+          icon_key?: string
+          id?: string
+          package_id?: string
+          position?: number
+          title?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_features_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_features_workspace_id_package_id_fkey"
+            columns: ["workspace_id", "package_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_packages"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_packages: {
+        Row: {
+          emphasis: string
+          icon_key: string
+          id: string
+          includes_label: string
+          name: string
+          position: number
+          presentation_id: string
+          subtitle: string
+          workspace_id: string
+        }
+        Insert: {
+          emphasis?: string
+          icon_key: string
+          id?: string
+          includes_label?: string
+          name: string
+          position: number
+          presentation_id: string
+          subtitle?: string
+          workspace_id: string
+        }
+        Update: {
+          emphasis?: string
+          icon_key?: string
+          id?: string
+          includes_label?: string
+          name?: string
+          position?: number
+          presentation_id?: string
+          subtitle?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_packages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_packages_workspace_id_presentation_id_fkey"
+            columns: ["workspace_id", "presentation_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_presentations"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_presentations: {
+        Row: {
+          accent: string
+          brand_name: string
+          contact_text: string
+          contact_url: string | null
+          created_at: string
+          created_by: string | null
+          cta_label: string
+          currency: string
+          deleted_at: string | null
+          footer_title: string
+          headline: string
+          id: string
+          logo_path: string | null
+          revision: number
+          status: string
+          subheading: string
+          updated_at: string
+          use_coach_photo: boolean
+          workspace_id: string
+        }
+        Insert: {
+          accent?: string
+          brand_name?: string
+          contact_text?: string
+          contact_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta_label?: string
+          currency?: string
+          deleted_at?: string | null
+          footer_title?: string
+          headline?: string
+          id?: string
+          logo_path?: string | null
+          revision?: number
+          status?: string
+          subheading?: string
+          updated_at?: string
+          use_coach_photo?: boolean
+          workspace_id: string
+        }
+        Update: {
+          accent?: string
+          brand_name?: string
+          contact_text?: string
+          contact_url?: string | null
+          created_at?: string
+          created_by?: string | null
+          cta_label?: string
+          currency?: string
+          deleted_at?: string | null
+          footer_title?: string
+          headline?: string
+          id?: string
+          logo_path?: string | null
+          revision?: number
+          status?: string
+          subheading?: string
+          updated_at?: string
+          use_coach_photo?: boolean
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_presentations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coaching_prices: {
+        Row: {
+          option_id: string
+          package_id: string
+          price_cents: number
+          sessions_per_week: number
+          workspace_id: string
+        }
+        Insert: {
+          option_id: string
+          package_id: string
+          price_cents: number
+          sessions_per_week: number
+          workspace_id: string
+        }
+        Update: {
+          option_id?: string
+          package_id?: string
+          price_cents?: number
+          sessions_per_week?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_prices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_prices_workspace_id_option_id_fkey"
+            columns: ["workspace_id", "option_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_training_options"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "coaching_prices_workspace_id_package_id_fkey"
+            columns: ["workspace_id", "package_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_packages"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
+      coaching_training_options: {
+        Row: {
+          code: string
+          id: string
+          label: string
+          people: number
+          position: number
+          presentation_id: string
+          workspace_id: string
+        }
+        Insert: {
+          code: string
+          id?: string
+          label: string
+          people?: number
+          position: number
+          presentation_id: string
+          workspace_id: string
+        }
+        Update: {
+          code?: string
+          id?: string
+          label?: string
+          people?: number
+          position?: number
+          presentation_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coaching_training_options_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coaching_training_options_workspace_id_presentation_id_fkey"
+            columns: ["workspace_id", "presentation_id"]
+            isOneToOne: false
+            referencedRelation: "coaching_presentations"
+            referencedColumns: ["workspace_id", "id"]
+          },
+        ]
+      }
       communities: {
         Row: {
           activity_at: string
@@ -2137,7 +2598,11 @@ export type Database = {
           body: string
           community_id: string
           created_at: string
+          deleted_at: string | null
+          edited_at: string | null
           id: string
+          mention_user_id: string | null
+          parent_id: string | null
           post_id: string
           workspace_id: string
         }
@@ -2146,7 +2611,11 @@ export type Database = {
           body: string
           community_id: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id: string
           workspace_id: string
         }
@@ -2155,7 +2624,11 @@ export type Database = {
           body?: string
           community_id?: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
+          mention_user_id?: string | null
+          parent_id?: string | null
           post_id?: string
           workspace_id?: string
         }
@@ -2179,6 +2652,27 @@ export type Database = {
             columns: ["community_id"]
             isOneToOne: false
             referencedRelation: "communities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "community_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_mention_user_id_fkey"
+            columns: ["mention_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_comments_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "community_comments"
             referencedColumns: ["id"]
           },
           {
@@ -2731,7 +3225,10 @@ export type Database = {
       custom_metrics: {
         Row: {
           archived_at: string | null
+          client_id: string | null
           created_at: string
+          created_by: string | null
+          created_by_role: string
           decimals: number
           id: string
           kind: string
@@ -2743,7 +3240,10 @@ export type Database = {
         }
         Insert: {
           archived_at?: string | null
+          client_id?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_role?: string
           decimals?: number
           id?: string
           kind?: string
@@ -2755,7 +3255,10 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          client_id?: string | null
           created_at?: string
+          created_by?: string | null
+          created_by_role?: string
           decimals?: number
           id?: string
           kind?: string
@@ -2899,16 +3402,19 @@ export type Database = {
           category: string | null
           created_at: string | null
           created_by: string | null
+          default_rows: number | null
           equipment: string | null
           external_id: string | null
           id: string
           image_paths: string[]
           instructions: string[]
           name: string
+          per_side: string | null
           primary_muscles: string[]
           secondary_muscles: string[]
           source: string
           tracking_type: Database["public"]["Enums"]["tracking_type"]
+          tracking_type_v2: Database["public"]["Enums"]["tracking_type"] | null
           workspace_id: string | null
           youtube_url: string | null
         }
@@ -2916,16 +3422,19 @@ export type Database = {
           category?: string | null
           created_at?: string | null
           created_by?: string | null
+          default_rows?: number | null
           equipment?: string | null
           external_id?: string | null
           id?: string
           image_paths?: string[]
           instructions?: string[]
           name: string
+          per_side?: string | null
           primary_muscles?: string[]
           secondary_muscles?: string[]
           source: string
           tracking_type: Database["public"]["Enums"]["tracking_type"]
+          tracking_type_v2?: Database["public"]["Enums"]["tracking_type"] | null
           workspace_id?: string | null
           youtube_url?: string | null
         }
@@ -2933,16 +3442,19 @@ export type Database = {
           category?: string | null
           created_at?: string | null
           created_by?: string | null
+          default_rows?: number | null
           equipment?: string | null
           external_id?: string | null
           id?: string
           image_paths?: string[]
           instructions?: string[]
           name?: string
+          per_side?: string | null
           primary_muscles?: string[]
           secondary_muscles?: string[]
           source?: string
           tracking_type?: Database["public"]["Enums"]["tracking_type"]
+          tracking_type_v2?: Database["public"]["Enums"]["tracking_type"] | null
           workspace_id?: string | null
           youtube_url?: string | null
         }
@@ -3035,6 +3547,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      health_checks: {
+        Row: {
+          baseline: number | null
+          check_key: string
+          detail: Json
+          id: number
+          manual: boolean
+          run_at: string
+          status: string
+          value: number | null
+        }
+        Insert: {
+          baseline?: number | null
+          check_key: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at: string
+          status: string
+          value?: number | null
+        }
+        Update: {
+          baseline?: number | null
+          check_key?: string
+          detail?: Json
+          id?: never
+          manual?: boolean
+          run_at?: string
+          status?: string
+          value?: number | null
+        }
+        Relationships: []
       }
       live_sync_tombstones: {
         Row: {
@@ -3217,6 +3762,8 @@ export type Database = {
         Row: {
           actual_distance_m: number | null
           actual_duration_s: number | null
+          actual_incline_pct: number | null
+          actual_level: number | null
           actual_reps: number | null
           actual_weight_kg: number | null
           client_id: string
@@ -3230,6 +3777,8 @@ export type Database = {
           set_type: Database["public"]["Enums"]["set_type"]
           target_distance_m: number | null
           target_duration_s: number | null
+          target_incline_pct: number | null
+          target_level: number | null
           target_reps_max: number | null
           target_reps_min: number | null
           target_weight_kg: number | null
@@ -3240,6 +3789,8 @@ export type Database = {
         Insert: {
           actual_distance_m?: number | null
           actual_duration_s?: number | null
+          actual_incline_pct?: number | null
+          actual_level?: number | null
           actual_reps?: number | null
           actual_weight_kg?: number | null
           client_id: string
@@ -3253,6 +3804,8 @@ export type Database = {
           set_type?: Database["public"]["Enums"]["set_type"]
           target_distance_m?: number | null
           target_duration_s?: number | null
+          target_incline_pct?: number | null
+          target_level?: number | null
           target_reps_max?: number | null
           target_reps_min?: number | null
           target_weight_kg?: number | null
@@ -3263,6 +3816,8 @@ export type Database = {
         Update: {
           actual_distance_m?: number | null
           actual_duration_s?: number | null
+          actual_incline_pct?: number | null
+          actual_level?: number | null
           actual_reps?: number | null
           actual_weight_kg?: number | null
           client_id?: string
@@ -3276,6 +3831,8 @@ export type Database = {
           set_type?: Database["public"]["Enums"]["set_type"]
           target_distance_m?: number | null
           target_duration_s?: number | null
+          target_incline_pct?: number | null
+          target_level?: number | null
           target_reps_max?: number | null
           target_reps_min?: number | null
           target_weight_kg?: number | null
@@ -3487,12 +4044,211 @@ export type Database = {
         }
         Relationships: []
       }
+      nutrition_calculations: {
+        Row: {
+          activity: string
+          activity_factor: number
+          age: number | null
+          bmr: number
+          body_fat_pct: number | null
+          calories: number
+          carbs_g: number
+          client_id: string
+          created_at: string
+          created_by: string | null
+          direction: string
+          fat_g: number
+          final_calories: number
+          final_carbs_g: number
+          final_fat_g: number
+          final_protein_g: number
+          height_cm: number | null
+          id: string
+          lean_mass_kg: number | null
+          measurement_id: string | null
+          method: string
+          minimum_calories: number
+          preset: string
+          protein_g: number
+          rate_lb_week: number
+          sent: boolean
+          sex: string
+          tdee: number
+          weight_kg: number
+          workspace_id: string
+        }
+        Insert: {
+          activity: string
+          activity_factor: number
+          age?: number | null
+          bmr: number
+          body_fat_pct?: number | null
+          calories: number
+          carbs_g: number
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          direction: string
+          fat_g: number
+          final_calories: number
+          final_carbs_g: number
+          final_fat_g: number
+          final_protein_g: number
+          height_cm?: number | null
+          id?: string
+          lean_mass_kg?: number | null
+          measurement_id?: string | null
+          method: string
+          minimum_calories: number
+          preset: string
+          protein_g: number
+          rate_lb_week: number
+          sent?: boolean
+          sex: string
+          tdee: number
+          weight_kg: number
+          workspace_id: string
+        }
+        Update: {
+          activity?: string
+          activity_factor?: number
+          age?: number | null
+          bmr?: number
+          body_fat_pct?: number | null
+          calories?: number
+          carbs_g?: number
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          direction?: string
+          fat_g?: number
+          final_calories?: number
+          final_carbs_g?: number
+          final_fat_g?: number
+          final_protein_g?: number
+          height_cm?: number | null
+          id?: string
+          lean_mass_kg?: number | null
+          measurement_id?: string | null
+          method?: string
+          minimum_calories?: number
+          preset?: string
+          protein_g?: number
+          rate_lb_week?: number
+          sent?: boolean
+          sex?: string
+          tdee?: number
+          weight_kg?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_calculations_measurement_id_fkey"
+            columns: ["measurement_id"]
+            isOneToOne: false
+            referencedRelation: "body_measurements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nutrition_calculations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nutrition_goal_changes: {
+        Row: {
+          calculation_id: string | null
+          changed_by: string | null
+          changed_by_role: string
+          client_id: string
+          created_at: string
+          id: string
+          kind: string
+          new_calories: number | null
+          new_carbs_g: number | null
+          new_fat_g: number | null
+          new_protein_g: number | null
+          note: string
+          old_calories: number | null
+          old_carbs_g: number | null
+          old_fat_g: number | null
+          old_protein_g: number | null
+          review: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          calculation_id?: string | null
+          changed_by?: string | null
+          changed_by_role: string
+          client_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          new_calories?: number | null
+          new_carbs_g?: number | null
+          new_fat_g?: number | null
+          new_protein_g?: number | null
+          note?: string
+          old_calories?: number | null
+          old_carbs_g?: number | null
+          old_fat_g?: number | null
+          old_protein_g?: number | null
+          review?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          calculation_id?: string | null
+          changed_by?: string | null
+          changed_by_role?: string
+          client_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          new_calories?: number | null
+          new_carbs_g?: number | null
+          new_fat_g?: number | null
+          new_protein_g?: number | null
+          note?: string
+          old_calories?: number | null
+          old_carbs_g?: number | null
+          old_fat_g?: number | null
+          old_protein_g?: number | null
+          review?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_goal_changes_calculation_id_fkey"
+            columns: ["calculation_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_calculations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "nutrition_goal_changes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nutrition_targets: {
         Row: {
           calories: number | null
           carbs_g: number | null
           client_id: string
           fat_g: number | null
+          min_calories: number | null
           protein_g: number | null
           updated_at: string
           updated_by: string | null
@@ -3503,6 +4259,7 @@ export type Database = {
           carbs_g?: number | null
           client_id: string
           fat_g?: number | null
+          min_calories?: number | null
           protein_g?: number | null
           updated_at?: string
           updated_by?: string | null
@@ -3513,6 +4270,7 @@ export type Database = {
           carbs_g?: number | null
           client_id?: string
           fat_g?: number | null
+          min_calories?: number | null
           protein_g?: number | null
           updated_at?: string
           updated_by?: string | null
@@ -3656,15 +4414,123 @@ export type Database = {
           },
         ]
       }
+      planned_swaps: {
+        Row: {
+          client_id: string
+          created_at: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at: string
+          workout_id: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at?: string
+          workout_id: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          name?: string
+          source_id?: string
+          source_kind?: string
+          updated_at?: string
+          workout_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planned_swaps_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: true
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planned_swaps_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      privacy_prefs: {
+        Row: {
+          share_usage: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          share_usage?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          share_usage?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profile_cards: {
+        Row: {
+          bio: string
+          shelf: string[]
+          show_bio: boolean
+          show_member_since: boolean
+          show_shelf: boolean
+          show_stickers: boolean
+          show_streak: boolean
+          show_workouts: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          bio?: string
+          shelf?: string[]
+          show_bio?: boolean
+          show_member_since?: boolean
+          show_shelf?: boolean
+          show_stickers?: boolean
+          show_streak?: boolean
+          show_workouts?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_path: string | null
           bio: string
           created_at: string | null
+          date_of_birth: string | null
+          distance_unit: string | null
           first_name: string
           full_name: string
           id: string
           last_name: string
+          sex: string | null
           time_zone: string
           units: string
           updated_at: string | null
@@ -3673,10 +4539,13 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
+          distance_unit?: string | null
           first_name?: string
           full_name?: string
           id: string
           last_name?: string
+          sex?: string | null
           time_zone?: string
           units?: string
           updated_at?: string | null
@@ -3685,10 +4554,13 @@ export type Database = {
           avatar_path?: string | null
           bio?: string
           created_at?: string | null
+          date_of_birth?: string | null
+          distance_unit?: string | null
           first_name?: string
           full_name?: string
           id?: string
           last_name?: string
+          sex?: string | null
           time_zone?: string
           units?: string
           updated_at?: string | null
@@ -3769,6 +4641,64 @@ export type Database = {
           xact?: unknown
         }
         Relationships: []
+      }
+      program_workout_alternates: {
+        Row: {
+          created_at: string
+          day: number
+          id: string
+          position: number
+          program_id: string
+          updated_at: string
+          week: number
+          workout_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: number
+          id?: string
+          position?: number
+          program_id: string
+          updated_at?: string
+          week: number
+          workout_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: number
+          id?: string
+          position?: number
+          program_id?: string
+          updated_at?: string
+          week?: number
+          workout_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "program_workout_alternates_program_id_fkey"
+            columns: ["program_id"]
+            isOneToOne: false
+            referencedRelation: "programs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "program_workout_alternates_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "program_workout_alternates_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       program_workouts: {
         Row: {
@@ -4055,18 +4985,27 @@ export type Database = {
           apns_jwt: string | null
           apns_jwt_issued_at: string | null
           apns_key_id: string | null
+          fcm_access_token: string | null
+          fcm_key_id: string | null
+          fcm_token_expires_at: string | null
           id: number
         }
         Insert: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Update: {
           apns_jwt?: string | null
           apns_jwt_issued_at?: string | null
           apns_key_id?: string | null
+          fcm_access_token?: string | null
+          fcm_key_id?: string | null
+          fcm_token_expires_at?: string | null
           id?: number
         }
         Relationships: []
@@ -4117,6 +5056,35 @@ export type Database = {
             foreignKeyName: "referrals_referrer_workspace_fkey"
             columns: ["referrer_workspace"]
             isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      scan_field_settings: {
+        Row: {
+          fields: string[]
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          fields: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          fields?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scan_field_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
@@ -4361,6 +5329,7 @@ export type Database = {
           corrected_by: string | null
           created_at: string
           finished_at: string | null
+          hand_back_requested_at: string | null
           id: string
           last_activity_at: string
           logged_by: string | null
@@ -4383,6 +5352,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
           logged_by?: string | null
@@ -4405,6 +5375,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
           logged_by?: string | null
@@ -4437,6 +5408,35 @@ export type Database = {
           },
         ]
       }
+      workout_section_types: {
+        Row: {
+          hidden: string[]
+          names: string[]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          hidden?: string[]
+          names: string[]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          hidden?: string[]
+          names?: string[]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workout_section_types_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_sets: {
         Row: {
           auto_filled: boolean
@@ -4449,6 +5449,8 @@ export type Database = {
           set_type: Database["public"]["Enums"]["set_type"]
           target_distance_m: number | null
           target_duration_s: number | null
+          target_incline_pct: number | null
+          target_level: number | null
           target_reps_max: number | null
           target_reps_min: number | null
           target_weight_kg: number | null
@@ -4469,6 +5471,8 @@ export type Database = {
           set_type?: Database["public"]["Enums"]["set_type"]
           target_distance_m?: number | null
           target_duration_s?: number | null
+          target_incline_pct?: number | null
+          target_level?: number | null
           target_reps_max?: number | null
           target_reps_min?: number | null
           target_weight_kg?: number | null
@@ -4489,6 +5493,8 @@ export type Database = {
           set_type?: Database["public"]["Enums"]["set_type"]
           target_distance_m?: number | null
           target_duration_s?: number | null
+          target_incline_pct?: number | null
+          target_level?: number | null
           target_reps_max?: number | null
           target_reps_min?: number | null
           target_weight_kg?: number | null
@@ -4791,6 +5797,7 @@ export type Database = {
           id: string
           is_test: boolean
           name: string
+          new_clients_can_swap: boolean
         }
         Insert: {
           badge_style?: string
@@ -4798,6 +5805,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           name: string
+          new_clients_can_swap?: boolean
         }
         Update: {
           badge_style?: string
@@ -4805,6 +5813,7 @@ export type Database = {
           id?: string
           is_test?: boolean
           name?: string
+          new_clients_can_swap?: boolean
         }
         Relationships: []
       }
@@ -5027,6 +6036,7 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_health_latest: { Args: never; Returns: Json }
       admin_invite_log: {
         Args: { p_limit?: number; p_user_id?: string }
         Returns: {
@@ -5132,6 +6142,7 @@ export type Database = {
         Args: { p_admin_id: string; p_details: Json; p_user_id: string }
         Returns: Json
       }
+      admin_run_health_check: { Args: never; Returns: Json }
       admin_send_test_push: { Args: { p_user_id: string }; Returns: string }
       admin_set_admin: {
         Args: {
@@ -5141,6 +6152,7 @@ export type Database = {
         Returns: string
       }
       admin_view_as_snapshot: { Args: { p_user_id: string }; Returns: Json }
+      analytics_internal: { Args: never; Returns: boolean }
       apply_award: { Args: { p_log_id: string; p_result: Json }; Returns: Json }
       assessment_attaching: { Args: never; Returns: boolean }
       assessment_write_allowed: { Args: never; Returns: boolean }
@@ -5174,7 +6186,35 @@ export type Database = {
         Returns: string
       }
       award_inputs: { Args: { p_log_id: string }; Returns: Json }
+      billing_client_activity: {
+        Args: { p_ws: string }
+        Returns: {
+          client_id: string
+          last_active_at: string
+        }[]
+      }
+      billing_enforce_dry_run: {
+        Args: never
+        Returns: {
+          active_clients: number
+          client_limit: number
+          open_invites: number
+          status: Database["public"]["Enums"]["billing_status"]
+          workspace_id: string
+          workspace_name: string
+          would_pause: string[]
+          would_pause_names: string[]
+        }[]
+      }
+      billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
+      birth_dates: {
+        Args: { p_people: string[] }
+        Returns: {
+          date_of_birth: string
+          person_id: string
+        }[]
+      }
       build_community_card: {
         Args: { p_author_id: string; p_card: Json; p_workspace_id: string }
         Returns: Json
@@ -5183,6 +6223,7 @@ export type Database = {
         Args: { p_name: string; p_write: boolean }
         Returns: boolean
       }
+      can_access_coaching_logo: { Args: { p_name: string }; Returns: boolean }
       can_access_exercise_override_photo: {
         Args: { p_action: string; p_name: string }
         Returns: boolean
@@ -5260,6 +6301,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
       client_today: {
         Args: { p_client: string; p_workspace: string }
         Returns: string
@@ -5267,6 +6309,23 @@ export type Database = {
       client_zone: {
         Args: { p_client: string; p_workspace: string }
         Returns: string
+      }
+      coach_home_overview: {
+        Args: {
+          p_from: string
+          p_to: string
+          p_tz: string
+          p_workspace: string
+        }
+        Returns: {
+          active_clients: number
+          done_workouts: number
+          due_workouts: number
+          forms_returned: number
+          forms_sent: number
+          new_prs: number
+          paused_clients: number
+        }[]
       }
       coach_last_results: {
         Args: { p_client_id: string; p_exercise_ids: string[] }
@@ -5396,6 +6455,7 @@ export type Database = {
         Returns: string
       }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
+      delete_my_metric: { Args: { p_id: string }; Returns: number }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
         Args: { p_assessment: string }
@@ -5405,6 +6465,10 @@ export type Database = {
       document_path_workspace: { Args: { name: string }; Returns: string }
       duplicate_program: {
         Args: { p_name: string; p_new_id: string; p_program_id: string }
+        Returns: string
+      }
+      edit_community_comment: {
+        Args: { p_body: string; p_comment_id: string }
         Returns: string
       }
       exercise_usable_in: { Args: { ex: string; ws: string }; Returns: boolean }
@@ -5447,6 +6511,10 @@ export type Database = {
       get_or_create_conversation: {
         Args: { p_client_id: string }
         Returns: string
+      }
+      get_profile_card: {
+        Args: { p_community_id: string; p_user_id: string }
+        Returns: Json
       }
       give_back_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }
@@ -5501,6 +6569,8 @@ export type Database = {
         Returns: {
           actual_distance_m: number
           actual_duration_s: number
+          actual_incline_pct: number
+          actual_level: number
           actual_reps: number
           actual_weight_kg: number
           exercise_id: string
@@ -5527,6 +6597,10 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      mark_coach_notifications_read: {
+        Args: { p_client?: string; p_ids?: string[]; p_workspace?: string }
+        Returns: number
+      }
       mark_community_notifications_read: { Args: never; Returns: undefined }
       mark_conversation_read: {
         Args: { p_conversation_id: string }
@@ -5534,6 +6608,12 @@ export type Database = {
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
+      move_invite_email: {
+        Args: { p_email: string; p_invite_id: string }
+        Returns: undefined
+      }
+      my_access: { Args: never; Returns: Json }
+      my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
         Args: { p_workspace_id: string }
@@ -5551,8 +6631,11 @@ export type Database = {
           type: string
         }[]
       }
+      my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
+      my_locked_workspaces: { Args: never; Returns: string[] }
+      my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
       my_pending_invite: {
         Args: never
         Returns: {
@@ -5580,6 +6663,13 @@ export type Database = {
       preview_community_card: {
         Args: { p_card: Json; p_community_id: string }
         Returns: Json
+      }
+      profile_sexes: {
+        Args: { p_people: string[] }
+        Returns: {
+          person_id: string
+          sex: string
+        }[]
       }
       progression_history: {
         Args: { p_exercise_ids: string[]; p_workout_id: string }
@@ -5612,6 +6702,8 @@ export type Database = {
       push_user_context: {
         Args: { p_user_ids: string[] }
         Returns: {
+          android_builds: number[]
+          android_tokens: string[]
           badge: number
           builds: number[]
           prefs: Json
@@ -5641,6 +6733,7 @@ export type Database = {
         Args: {
           p_app_build?: number
           p_app_version: string
+          p_platform?: string
           p_secret?: string
           p_token: string
         }
@@ -5658,6 +6751,10 @@ export type Database = {
         Args: { p_first_name: string; p_invite_id: string; p_last_name: string }
         Returns: undefined
       }
+      replace_analytics_internal_hashes: {
+        Args: { p_hashes: string[] }
+        Returns: number
+      }
       report_community_content: {
         Args: {
           p_comment_id?: string
@@ -5667,10 +6764,13 @@ export type Database = {
         }
         Returns: string
       }
+      request_workout_hand_back: { Args: { p_log_id: string }; Returns: Json }
       reserve_invite_seat: {
         Args: {
+          p_cas?: boolean
           p_created_by?: string
           p_email: string
+          p_expect_sent_at?: string
           p_expires_at: string
           p_first_name?: string
           p_last_name?: string
@@ -5685,6 +6785,10 @@ export type Database = {
       }
       restore_community_member: {
         Args: { p_community_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      review_nutrition_goal_change: {
+        Args: { p_action: string; p_change_id: string }
         Returns: undefined
       }
       save_assessment_picks: {
@@ -5712,6 +6816,22 @@ export type Database = {
         Returns: number
       }
       save_body_measurement: { Args: { p: Json }; Returns: string }
+      save_coach_home_prefs: {
+        Args: {
+          p_collapsed: string[]
+          p_from?: string
+          p_hidden: string[]
+          p_order: string[]
+          p_period: Database["public"]["Enums"]["coach_home_period"]
+          p_to?: string
+          p_workspace: string
+        }
+        Returns: undefined
+      }
+      save_coaching_presentation: {
+        Args: { p_doc: Json; p_expected_revision: number; p_workspace: string }
+        Returns: number
+      }
       save_corrective_exercise: {
         Args: {
           p_direction: string
@@ -5747,11 +6867,30 @@ export type Database = {
         }
         Returns: string
       }
+      save_my_metric_prefs: {
+        Args: { p_hidden: string[]; p_order: string[]; p_workspace: string }
+        Returns: Json
+      }
+      save_nutrition_calculation: {
+        Args: {
+          p_calc: Json
+          p_client_id: string
+          p_goal: Json
+          p_note?: string
+          p_send: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
       }
       save_workout_log: { Args: { p_doc: Json }; Returns: Json }
+      save_workout_section_types: {
+        Args: { p_hidden: string[]; p_names: string[]; p_workspace: string }
+        Returns: undefined
+      }
       scan_path_client: { Args: { name: string }; Returns: string }
       scan_path_workspace: { Args: { name: string }; Returns: string }
       schedule_workout: {
@@ -5762,6 +6901,14 @@ export type Database = {
           p_workout_id: string
         }
         Returns: string
+      }
+      section_type_names_valid: {
+        Args: { p_names: string[] }
+        Returns: boolean
+      }
+      set_client_required_metrics: {
+        Args: { p_client: string; p_required: string[]; p_workspace: string }
+        Returns: undefined
       }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
@@ -5785,6 +6932,17 @@ export type Database = {
         Args: { p_flag_id: string; p_healed: boolean; p_on: string }
         Returns: undefined
       }
+      set_my_nutrition_goal: {
+        Args: {
+          p_calories: number
+          p_carbs_g: number
+          p_fat_g: number
+          p_note?: string
+          p_protein_g: number
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       set_nutrition_targets: {
         Args: {
           p_calories: number
@@ -5796,6 +6954,39 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_planned_swap: {
+        Args: {
+          p_source_id: string
+          p_source_kind: string
+          p_workout_id: string
+        }
+        Returns: {
+          client_id: string
+          created_at: string
+          name: string
+          source_id: string
+          source_kind: string
+          updated_at: string
+          workout_id: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "planned_swaps"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      set_program_day_alternates: {
+        Args: {
+          p_day: number
+          p_every_week?: boolean
+          p_program_id: string
+          p_week: number
+          p_workout_ids: string[]
+        }
+        Returns: number
+      }
       set_program_slot_workout: {
         Args: { p_slot_id: string; p_workout_id: string }
         Returns: boolean
@@ -5804,7 +6995,17 @@ export type Database = {
         Args: { p_program_id: string; p_weeks: number }
         Returns: number
       }
+      set_required_metrics_for_all: {
+        Args: { p_required: string[]; p_workspace: string }
+        Returns: number
+      }
+      set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
+      set_workout_swap_for_all: {
+        Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
+        Returns: number
+      }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
+      show_custom_metric_for_all: { Args: { p_id: string }; Returns: undefined }
       signup_check_code: {
         Args: { p_code_hash: string; p_id: string }
         Returns: Json
@@ -5866,8 +7067,37 @@ export type Database = {
           name: string
         }[]
       }
+      swap_alternate_workout: {
+        Args: { p_alternate_id: string; p_workout_id: string }
+        Returns: Json
+      }
+      swap_alternates: {
+        Args: { p_workout_ids: string[] }
+        Returns: {
+          alternate_id: string
+          exercise_count: number
+          name: string
+          position: number
+          workout_id: string
+        }[]
+      }
+      swap_client_workout: {
+        Args: { p_library_id: string; p_workout_id: string }
+        Returns: string
+      }
+      swap_workout_days: {
+        Args: { p_day_a: string; p_day_b: string }
+        Returns: {
+          scheduled_on: string
+          workout_id: string
+        }[]
+      }
       sync_apple_health_metrics: {
         Args: { p_samples: Json; p_workspace_id: string }
+        Returns: number
+      }
+      sync_health_metrics: {
+        Args: { p_samples: Json; p_source: string; p_workspace_id: string }
         Returns: number
       }
       take_invite_quota: {
@@ -5886,6 +7116,10 @@ export type Database = {
       unclaim_trial_email: {
         Args: { p_about: string; p_kind: string; p_workspace: string }
         Returns: undefined
+      }
+      unread_notification_client_ids: {
+        Args: { p_workspace?: string }
+        Returns: string[]
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
@@ -5912,6 +7146,7 @@ export type Database = {
         | "comped"
       billing_tier: "free" | "solo" | "pro" | "studio"
       block_kind: "straight" | "superset" | "choice"
+      coach_home_period: "7d" | "30d" | "custom"
       log_status: "in_progress" | "completed" | "discarded"
       member_role: "owner" | "staff" | "client"
       set_type: "normal" | "warmup" | "drop"
@@ -5924,6 +7159,10 @@ export type Database = {
         | "weight"
         | "reps_time"
         | "weight_reps_time"
+        | "cardio"
+        | "cardio_incline"
+        | "cardio_level"
+        | "weight_distance"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -6068,6 +7307,7 @@ export const Constants = {
       ],
       billing_tier: ["free", "solo", "pro", "studio"],
       block_kind: ["straight", "superset", "choice"],
+      coach_home_period: ["7d", "30d", "custom"],
       log_status: ["in_progress", "completed", "discarded"],
       member_role: ["owner", "staff", "client"],
       set_type: ["normal", "warmup", "drop"],
@@ -6080,6 +7320,10 @@ export const Constants = {
         "weight",
         "reps_time",
         "weight_reps_time",
+        "cardio",
+        "cardio_incline",
+        "cardio_level",
+        "weight_distance",
       ],
     },
   },

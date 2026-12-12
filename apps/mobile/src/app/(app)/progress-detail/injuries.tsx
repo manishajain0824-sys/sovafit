@@ -5,6 +5,7 @@ import { tapTarget } from '@caltracker/design-tokens';
 import {
   flagAddedBy,
   flagPins,
+  openFlagAt,
   flagTitle,
   formatPlainDayMonth,
   openFlagsNewestFirst,
@@ -125,6 +126,10 @@ export default function InjuriesScreen() {
             hint="Adds an injury where you tap"
             onTap={(hit) => {
               setStatus(null);
+              // A spot already on the map opens that flag (or says so, for the coach's), never a second one.
+              const there = hit ? openFlagAt(open, hit.id, hit.side) : null;
+              if (there?.addedByMe) return setSheet({ start: null, editing: there });
+              if (there) return setStatus(`${flagTitle(there)} is already on your map (${flagAddedBy(there, coachFirstName)}).`);
               setSheet({ start: hit ? { region: hit.id, side: hit.side } : null, editing: null });
             }}
           />
@@ -182,6 +187,7 @@ export default function InjuriesScreen() {
         coachFirstName={coachFirstName}
         start={sheet?.start ?? null}
         editing={sheet?.editing ?? null}
+        existing={all}
         onClose={() => setSheet(null)}
         onSaved={(message) => {
           setStatus(message);

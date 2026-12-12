@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import {
+  SUBSCRIPTION_HREF,
   InviteInput,
   codeForMessage,
   formatFullName,
@@ -16,7 +17,9 @@ import {
   type IsoDate,
 } from '@caltracker/shared';
 import { formatShortDay } from '@/components/calendar/format';
-import { AdaptiveDialog, Button, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
+import { PendingInvites, type PendingInvite } from '@/components/billing/pending-invites';
+import billingStyles from '@/components/billing/billing.module.css';
+import { AdaptiveDialog, Button, ButtonLink, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { InvitePlanStep, useInvitePlan, type LibraryWorkout, type Program } from './invite-plan-step';
 import { failureCode } from '@/lib/action-errors';
 import { useBrowserToday } from '@/lib/local-today';
@@ -69,7 +72,42 @@ export type SavedForm = { id: string; name: string; personName: string | null; c
 export const INVITE_CLOSED_EVENT = 'caltracker:invite-closed';
 
 /** "+ Invite client" and its window. */
-export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints; savedForms?: SavedForm[] }) {
+/** Coach billing step 4: seats on the coach's plan. `left` null = nothing is limited (billing not enforced, or comped). */
+const NO_LIMIT: InviteSeats = { left: null, limit: null, active: 0, invites: [] };
+
+/**
+ * The seats line at the top of the invite window (mockups §6): "3 seats left", or at the limit the block with Upgrade
+ * and the pending invites to cancel. Nothing while billing is not enforced.
+ */
+function SeatsNote({ seats }: { seats: InviteSeats }) {
+  if (seats.left === null || seats.limit === null) return null;
+  if (seats.left > 0) {
+    return (
+      <p className={styles.caption} data-ph-safe="">
+        {`${seats.left} ${seats.left === 1 ? 'seat' : 'seats'} left on your plan (${seats.limit} clients).`}
+      </p>
+    );
+  }
+  const pending = seats.invites.length;
+  return (
+    <div className={billingStyles.notice} role="status" data-invite-limit="">
+      <p data-ph-safe="">
+        <strong>{`You've used ${seats.limit} of ${seats.limit} seats.`}</strong>{' '}
+        {`${seats.active} ${seats.active === 1 ? 'client' : 'clients'}${pending > 0 ? ` and ${pending} pending ${pending === 1 ? 'invite' : 'invites'}` : ''}. Upgrade or cancel a pending invite to free a seat.`}
+      </p>
+      <div className={billingStyles.noticeActions}>
+        <ButtonLink href={SUBSCRIPTION_HREF} variant="secondary" size="compact" phSafe>
+          Upgrade
+        </ButtonLink>
+      </div>
+      <PendingInvites invites={seats.invites} idPrefix="invite-limit" />
+    </div>
+  );
+}
+
+export type InviteSeats = { left: number | null; limit: number | null; active: number; invites: PendingInvite[] };
+
+export function InviteClientButton(props: { coachName: string; library: LibraryWorkout[]; programs: Program[]; hints: PickerHints; savedForms?: SavedForm[]; seats?: InviteSeats }) {
   const [open, setOpen] = useState(false);
   // A fresh window (empty form) each time it opens.
   const [round, setRound] = useState(0);
@@ -84,7 +122,7 @@ export function InviteClientButton(props: { coachName: string; library: LibraryW
     <>
       {/* The page's one copper button (UI rules §2.1). On a phone it reads "+ Invite". */}
       <Button
-        variant="create"
+        variant="big"
         className={styles.inviteButton}
         aria-label="Invite client"
         data-ph-capture-attribute-label="invite_open"
@@ -117,6 +155,7 @@ function InviteDialog({
   programs,
   hints,
   savedForms = [],
+  seats = NO_LIMIT,
   onClose,
 }: {
   coachName: string;
@@ -124,8 +163,10 @@ function InviteDialog({
   programs: Program[];
   hints: PickerHints;
   savedForms?: SavedForm[];
+  seats?: InviteSeats;
   onClose: () => void;
 }) {
+  const full = seats.left === 0;
   const ref = useRef<AdaptiveDialogHandle>(null);
   const formId = useId();
   const completeInvite = useAnalyticsTask('invite_client');
@@ -172,7 +213,7 @@ function InviteDialog({
         ) : tab === 'one' ? (
           <>
             <Button variant="secondary" onClick={close} disabled={pending} data-ph-capture-attribute-label="invite_cancel" data-ph-safe="">Cancel</Button>
-            <Button type="submit" form={formId} pending={pending} data-ph-capture-attribute-label="invite_send" data-ph-safe="">{pending ? 'Sending…' : 'Send invite'}</Button>
+            <Button type="submit" form={formId} pending={pending} disabled={full} disabledReason={full ? 'No seats left on your plan' : undefined} data-ph-capture-attribute-label="invite_send" data-ph-safe="">{pending ? 'Sending…' : 'Send invite'}</Button>
           </>
         ) : undefined
       }
@@ -182,6 +223,7 @@ function InviteDialog({
           <SentView sent={sent} />
         ) : (
           <>
+            <SeatsNote seats={seats} />
             <div role="tablist" aria-label="How many" className={styles.segmented}>
               {(['one', 'csv'] as const).map((t) => (
                 <button
@@ -201,7 +243,7 @@ function InviteDialog({
               ))}
             </div>
             <div role="tabpanel" id="invite-panel-one" aria-labelledby="invite-tab-one" hidden={tab !== 'one'} className={styles.tabPanel}>
-              <OneClientForm
+              {full ? null : <OneClientForm
                 key={form}
                 formId={formId}
                 today={today}
@@ -217,10 +259,10 @@ function InviteDialog({
                   track('invite_sent');
                   setSent(s);
                 }}
-              />
+              />}
             </div>
             <div role="tabpanel" id="invite-panel-csv" aria-labelledby="invite-tab-csv" hidden={tab !== 'csv'} className={styles.tabPanel}>
-              <CsvUpload />
+              <CsvUpload seatsLeft={seats.left} />
             </div>
           </>
         )}

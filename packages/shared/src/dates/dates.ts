@@ -106,6 +106,13 @@ function zonedFormatter(timeZone?: string): Intl.DateTimeFormat {
  * locale data (Hermes, React Native's engine, has little; Node and Safari spell months differently).
  */
 export function zonedParts(instant: string | number | Date, timeZone?: string): ZonedParts {
+  // UTC needs no Intl: the web server renders in UTC, and formatToParts is slow enough there (Workers) that a page
+  // with many dates spent most of its CPU in it. Same numbers, and an invalid instant still throws a RangeError.
+  if (timeZone === 'UTC' || timeZone === 'Etc/UTC') {
+    const d = instant instanceof Date ? instant : new Date(instant);
+    if (Number.isNaN(d.getTime())) throw new RangeError('Invalid time value');
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() };
+  }
   const parts = zonedFormatter(timeZone).formatToParts(instant instanceof Date ? instant : new Date(instant));
   const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value ?? 0);
   return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour') % 24, minute: get('minute'), second: get('second') };

@@ -1,4 +1,4 @@
-import type { PersonalBestRow } from '../awards/bests';
+import { bestsNewestFirst, type PersonalBestRow } from '../awards/bests';
 import { liftsByExercise } from '../awards/prs';
 import { formatShortDate } from '../body/series';
 import type { StrengthPoint } from '../awards/strength-series';
@@ -43,11 +43,17 @@ export type StrengthRange = (typeof STRENGTH_RANGES)[number];
 export const STRENGTH_RANGE_LABELS: Record<StrengthRange, string> = { '1m': '1 mo', '3m': '3 mo', all: 'All' };
 const RANGE_DAYS: Record<StrengthRange, number | null> = { '1m': 30, '3m': MOST_TRAINED_DAYS, all: null };
 
-export function pointsInRange<P extends { date: IsoDate }>(points: readonly P[], range: StrengthRange, today: IsoDate): P[] {
+/** The dates a range covers, or null for all time. The chart's x-axis spans this window, so 1 mo and 3 mo look
+ * different even when every session is recent. */
+export function rangeWindow(range: StrengthRange, today: IsoDate): { from: IsoDate; to: IsoDate } | null {
   const days = RANGE_DAYS[range];
-  if (days === null) return [...points];
-  const from = addDays(today, -days);
-  return points.filter((p) => p.date >= from);
+  return days === null ? null : { from: addDays(today, -days), to: today };
+}
+
+export function pointsInRange<P extends { date: IsoDate }>(points: readonly P[], range: StrengthRange, today: IsoDate): P[] {
+  const window = rangeWindow(range, today);
+  if (window === null) return [...points];
+  return points.filter((p) => p.date >= window.from);
 }
 
 /** The change between two stored weights as shown: from the rounded display values, so it matches the numbers. */
@@ -190,8 +196,8 @@ export function bestsList(
   today: IsoDate,
   timeZone: string,
 ): { exerciseId: string; name: string; detail: string; value: string; when: string }[] {
-  return [...rows]
-    .sort((a, b) => b.achievedAt.localeCompare(a.achievedAt) || a.name.localeCompare(b.name))
+  // The same order as the coach site's Personal bests card (bestsNewestFirst), so web and phone agree.
+  return bestsNewestFirst(rows)
     .map((r) => {
       const detail =
         r.weightKg !== null ? (r.e1rmKg !== null ? `Heaviest · est. max ${formatWeight(r.e1rmKg, units)}` : 'Heaviest') : 'Est. max';

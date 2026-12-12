@@ -1,5 +1,6 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
+import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
   autoFinish,
   completedSetCount,
@@ -16,11 +17,10 @@ import {
   REMINDER_DELAY_MS,
   skippedSetCount,
   withoutUntouchedAdded,
-  parseClock,
+  parseClock, parseIncline, parseLevel,
   shouldAutoFinish,
   startLogFromWorkout,
   type LogStatus,
-  type Units,
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
@@ -117,23 +117,48 @@ export function logChange(prev: WorkoutLogDoc | null, next: WorkoutLogDoc | null
   return { ended: next, clearTimers: true, banner: autoFinishNote(next) };
 }
 
-export type ActualField = 'reps' | 'weight' | 'duration' | 'distance';
+export type ActualField = 'reps' | 'weight' | 'duration' | 'distance' | 'incline' | 'level';
 
 /**
  * What the client typed into an actual box, as a number in the box's own unit (lb or kg, km or mi, seconds).
  * Blank is null (no value); anything that can't be saved is undefined, and the box keeps the last saved value.
  */
 export function parseActualInput(text: string, field: ActualField): number | null | undefined {
+  // A set box's comma is the decimal mark ("80,5" is 80.5; the iPhone's decimal pad only shows one where it is). A
+  // comma before exactly three digits ("1,250") could be either: refused, never guessed (readTyped says why). More
+  // than one separator ("1,200.5", "1.200,5") fails the checks below. Not #211's typedNumberText: no set needs a
+  // thousands group, and reading one silently saves 1250 kg for a meant 1.25.
+  if (ambiguousComma(text)) return undefined;
   const t = text.trim().replace(',', '.');
   if (t === '') return null;
   if (field === 'duration') {
     const s = parseClock(t);
     return s === null || Number.isNaN(s) || s > 86400 ? undefined : s;
   }
+  // A minus, a letter or an "e" (the iPad's numbers keyboard has them all) fails the checks below.
+  // Treadmill incline: 0-40 %, one decimal. Machine level: a whole number, 0-100.
+  if (field === 'incline') {
+    const p = parseIncline(t);
+    return p === null || Number.isNaN(p) ? undefined : p;
+  }
+  if (field === 'level') {
+    const l = parseLevel(t);
+    return l === null || Number.isNaN(l) ? undefined : l;
+  }
   if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return undefined;
   const v = Number(t);
   if (field === 'reps') return Number.isInteger(v) && v <= 1000 ? v : undefined;
   return v <= (field === 'weight' ? 2000 : 1000) ? v : undefined;
+}
+
+/**
+ * "1,250": a comma before exactly three digits, which reads as 1.25 or as 1250. The two readings, for the hint
+ * ("Type 1250 or 1.25"), or null for any other text.
+ */
+export function ambiguousComma(text: string): { whole: string; decimal: string } | null {
+  const m = /^(\d+),(\d{3})$/.exec(text.trim());
+  if (!m) return null;
+  return { whole: `${m[1]}${m[2]}`.replace(/^0+(?=\d)/, ''), decimal: String(Number(`${m[1]}.${m[2]}`)) };
 }
 
 export type WorkoutStatus = { kind: 'done'; logId: string; durationS: number } | { kind: 'in_progress'; logId: string };
@@ -187,7 +212,7 @@ export function keepEnded(ended: WorkoutLogDoc | null, doc: WorkoutLogDoc | null
 export type SummaryLines = { duration: string; volume: string | null; sets: string };
 
 /** The summary's lines in the client's units. Volume is left out when nothing weighted was lifted. */
-export function summaryLines(log: WorkoutLogDoc, units: Units): SummaryLines {
+export function summaryLines(log: WorkoutLogDoc, units: UnitsLike): SummaryLines {
   const kg = logVolumeKg(log);
   const n = completedSetCount(log);
   return {
@@ -198,19 +223,18 @@ export function summaryLines(log: WorkoutLogDoc, units: Units): SummaryLines {
 }
 
 /**
- * The summary's line under the name (approved Summary board): "17 of 19 sets · 2 skipped · 46 min · 5,320 kg lifted",
- * sets by the shared rule (a pick-one group nobody chose counts as its smallest option). An exercise added for this
- * session and never started is left out (shared withoutUntouchedAdded): it was never in the plan.
+ * The summary's line under the name: "17 of 19 sets · 2 skipped · 46 min", sets by the shared rule (a pick-one group
+ * nobody chose counts as its smallest option). An exercise added for this session and never started is left out
+ * (shared withoutUntouchedAdded): it was never in the plan. The weight lifted shows once, in the progress recap's
+ * Total Load card (head coach #46), not here.
  */
-export function summaryHeadline(log: WorkoutLogDoc, units: Units): string {
+export function summaryHeadline(log: WorkoutLogDoc): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
-  const kg = logVolumeKg(log);
   return [
     `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
     skipped > 0 ? `${skipped} skipped` : null,
     formatLogDuration(logDurationS(log)),
-    kg > 0 ? formatLogVolume(kg, units) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -224,23 +248,37 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
 }
 
 /**
- * "Leg Extension: 2 of 3 sets", "Plank: skipped", for the summary's Changes from the plan. An added exercise never
- * started isn't skipped (it was never planned): it shows only as "+ Added …".
+ * Planned exercises not finished, for the summary's Changes from the plan: "Leg Extension · 2 of 3 sets" (part done)
+ * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added.
  */
-export function unfinishedLines(log: WorkoutLogDoc): string[] {
-  const out: string[] = [];
+export function unfinishedLines(log: WorkoutLogDoc): PlanChangeItem[] {
+  const out: PlanChangeItem[] = [];
   for (const b of withoutUntouchedAdded(log).blocks) {
     if (needsPick(b)) {
-      out.push(`${b.exercises.map((e) => e.exerciseName).join(' or ')}: skipped`);
+      out.push({ kind: 'skipped', name: b.exercises.map((e) => e.exerciseName).join(' or ') });
       continue;
     }
     for (const { exercise } of liveExercises(b)) {
       const done = exercise.sets.filter((x) => x.completedAt !== null).length;
       if (done === exercise.sets.length) continue;
-      out.push(done === 0 ? `${exercise.exerciseName}: skipped` : `${exercise.exerciseName}: ${done} of ${exercise.sets.length} sets`);
+      out.push(
+        done === 0
+          ? { kind: 'skipped', name: exercise.exerciseName }
+          : { kind: 'partial', name: exercise.exerciseName, detail: `${done} of ${exercise.sets.length} sets` },
+      );
     }
   }
   return out;
+}
+
+/**
+ * The heading over the summary's changes box. A planned workout: "Changes from the plan". One with no planned workout
+ * (an extra one, or a swap) has no plan to change: "Sets you skipped" when the box only lists unfinished sets, else
+ * "Changes" (Fable review of #99).
+ */
+export function changesHeading(log: Pick<WorkoutLogDoc, 'workoutId'>, planChangeCount: number): string {
+  if (log.workoutId !== null) return 'Changes from the plan';
+  return planChangeCount > 0 ? 'Changes' : 'Sets you skipped';
 }
 
 export type ReopenFrom = { kind: 'local' } | { kind: 'fetch' } | { kind: 'blocked'; name: string };
@@ -315,7 +353,18 @@ export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
 /* ---------- Single active logger (coach-logging.ts) ---------- */
 
 /** What workout_log_logger says about one of the client's logs. */
-export type LoggerState = { status: LogStatus; heldByOther: boolean; canReclaim: boolean; lastActivityAt: string };
+export type LoggerState = {
+  status: LogStatus;
+  heldByOther: boolean;
+  canReclaim: boolean;
+  lastActivityAt: string;
+  /** The coach holding it (first name), when a coach does. */
+  coachFirstName: string | null;
+  /** The client already asked the coach to hand it back (request_workout_hand_back). */
+  handBackAsked: boolean;
+  /** Seconds until the client may ask again (the server's clock, so a wrong phone clock can't matter); 0 = may ask. */
+  handBackWaitSeconds: number;
+};
 
 const LOG_STATUS_VALUES: readonly LogStatus[] = ['in_progress', 'completed', 'discarded'];
 
@@ -329,6 +378,9 @@ export function parseLoggerState(data: unknown): LoggerState | null {
     heldByOther: r.heldByOther,
     canReclaim: r.canReclaim === true,
     lastActivityAt: typeof r.lastActivityAt === 'string' ? r.lastActivityAt : '',
+    coachFirstName: typeof r.coachFirstName === 'string' && r.coachFirstName.trim() ? r.coachFirstName.trim() : null,
+    handBackAsked: r.handBackAsked === true,
+    handBackWaitSeconds: typeof r.handBackWaitSeconds === 'number' && r.handBackWaitSeconds > 0 ? Math.ceil(r.handBackWaitSeconds) : 0,
   };
 }
 

@@ -163,7 +163,7 @@ describe('logRowToDoc', () => {
     expect(got).toMatchObject({ trackingType: 'reps_time', eachSide: true, tempo: '3-1-X-0' });
   });
 
-  it('ignores an override on a distance exercise', () => {
+  it('reads an override on a distance exercise, so the phone logger shows the picked columns', () => {
     const ex = row.log_blocks.find((b) => b.position === 1)!.log_exercises[0]!;
     const withOpts = {
       ...row,
@@ -171,7 +171,7 @@ describe('logRowToDoc', () => {
         b.position !== 1 ? b : { ...b, log_exercises: b.log_exercises.map((e) => (e.id !== ex.id ? e : { ...e, tracking_type: 'time' as const, exercises: { name: 'Run', tracking_type: 'distance' as const } })) },
       ),
     };
-    expect(logRowToDoc(withOpts).blocks[1]!.exercises.find((e) => e.id === ex.id)!.trackingType).toBe('distance');
+    expect(logRowToDoc(withOpts).blocks[1]!.exercises.find((e) => e.id === ex.id)!.trackingType).toBe('time');
   });
 
   it('selects the new log exercise columns', () => {
@@ -270,7 +270,9 @@ describe('logRowToDoc', () => {
       'log_blocks(',
       'log_exercises(',
       // log_exercises links to exercises twice (the exercise and the one it was swapped from).
-      'exercises!log_exercises_exercise_id_fkey(name, tracking_type)',
+      'exercises!log_exercises_exercise_id_fkey(name, tracking_type, tracking_type_v2, per_side)',
+      'target_incline_pct',
+      'actual_incline_pct',
       'log_sets(',
       'planned_workout_exercise_id',
       'swapped_from_exercise_id',

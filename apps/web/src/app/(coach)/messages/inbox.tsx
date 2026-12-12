@@ -10,6 +10,7 @@ import { badgeText, filterInbox, type InboxRow } from './model';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
 import styles from './messages.module.css';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 /** Today shows the time; any other day shows its short label ("Yesterday", "Mon 2 Nov"). */
 function RowTime({ iso, now }: { iso: string; now: string }) {
@@ -49,7 +50,6 @@ export function MessagesShell({
   const [now, refreshNow] = useNow();
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const joined = useRef(false);
   const refresh = useCallback(() => {
     refreshNow();
     router.refresh();
@@ -70,11 +70,10 @@ export function MessagesShell({
     ],
     {
       onChange: soon,
-      // The first join is the page load itself; later ones are reconnects, which may have missed events.
-      onReady: () => {
-        if (joined.current) refresh();
-        joined.current = true;
-      },
+      // Every join refetches, the first one too: a message sent between the server render and the join was never
+      // pushed, so its row kept the old preview until the next change while the unread badge (which refetches on
+      // every join) already counted it (messages.spec.ts:130). Rejoins after a drop refetch for the same reason.
+      onReady: refresh,
     },
   );
   useOnWake(refresh);
@@ -94,6 +93,10 @@ export function MessagesShell({
             <button type="button" className={styles.toggle} aria-pressed={unreadOnly} onClick={() => setUnreadOnly((v) => !v)}>
               Unread{unreadCount > 0 ? ` ${unreadCount}` : ''}
             </button>
+            {/* iPhone and iPad: the bell, at the end of the title row (desktop has it in the menu). */}
+            <span className={styles.bellSlot}>
+              <NotificationBell placement="phone" />
+            </span>
           </div>
           <SearchBox label="Search clients" value={query} onChange={setQuery} />
         </div>

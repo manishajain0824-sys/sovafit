@@ -4,6 +4,12 @@ import { TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
 import { BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
+import { MAX_INCLINE_PCT, MAX_LEVEL } from '../workouts/cardio';
+
+/** Incline % (cardio_incline only). Optional: logs from before cardio, and older builds' saves, have no key. */
+const InclinePct = z.number().min(0).max(MAX_INCLINE_PCT).nullable().optional();
+/** Machine level (cardio_level only), optional like incline. */
+const Level = z.number().int().min(0).max(MAX_LEVEL).nullable().optional();
 
 /** The most pages (blocks: an exercise, a superset or a pick-one group) one log holds (the server refuses more). */
 export const MAX_LOG_BLOCKS = 30;
@@ -22,6 +28,8 @@ export const LogSetTarget = z.object({
   weightKg: z.number().min(0).max(1000).nullable(),
   durationS: z.number().int().min(1).max(86400).nullable(),
   distanceM: z.number().gt(0).max(1_000_000).nullable(),
+  inclinePct: InclinePct,
+  level: Level,
   toFailure: z.boolean(),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
 });
@@ -35,6 +43,8 @@ export const LogSetDoc = z.object({
   actualWeightKg: z.number().min(0).max(1000).nullable(),
   actualDurationS: z.number().int().min(0).max(86400).nullable(),
   actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+  actualInclinePct: InclinePct,
+  actualLevel: Level,
   completedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type LogSetDoc = z.infer<typeof LogSetDoc>;
@@ -87,6 +97,8 @@ export const LogSwapSnapshot = z.object({
         actualWeightKg: z.number().min(0).max(1000).nullable(),
         actualDurationS: z.number().int().min(0).max(86400).nullable(),
         actualDistanceM: z.number().min(0).max(1_000_000).nullable(),
+        actualInclinePct: InclinePct,
+        actualLevel: Level,
       }),
     )
     .max(30),
@@ -115,10 +127,12 @@ export const LogExerciseDoc = z.object({
   eachSide: z.boolean().optional(),
   /**
    * The plan's Weight per side, snapshotted like eachSide: the weights are the plates on each side ("60 lb / side").
-   * Never converted to a total; PRs and progress compare the per-side numbers. Optional like eachSide.
+   * PRs and progress compare the per-side numbers as entered; the total weight lifted doubles them (logs/volume.ts). Optional like eachSide.
    */
   weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
+  /** The library's per-side wording ("REPS / LEG"), a display field read with the log (never saved). */
+  perSide: z.enum(['side', 'leg']).nullable().optional(),
   sets: z.array(LogSetDoc).min(1).max(30),
   /** Logs saved before substitutes have neither. */
   substituteId: z.uuid().nullable().default(null),

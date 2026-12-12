@@ -78,10 +78,19 @@ export async function fillSignIn(page: Page, email: string, password: string) {
   ]).catch(() => undefined);
 }
 
+/**
+ * On Home, drawn. Home is a shell page: the browser checks the session after the address is already /home, so a test
+ * that goes on straight away (clears cookies, opens another page) can race that check's own redirect.
+ */
+export async function expectHome(page: Page) {
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
 /** Signs in through the real sign-in form (the setup project, and specs that test signing in itself). */
 export async function signInThroughForm(page: Page, email = COACH_EMAIL, password = 'demo-password-123') {
   await fillSignIn(page, email, password);
-  await expect(page).toHaveURL(/\/home$/);
+  await expectHome(page);
 }
 
 /**
@@ -228,6 +237,16 @@ export function programCell(page: Page, week: number, day: number): Locator {
  */
 export function listRow(list: Locator, name: string): Locator {
   return list.getByRole('listitem').filter({ has: list.page().getByText(name, { exact: true }) });
+}
+
+/**
+ * A client page (Overview, Training) listens for changes and, the first time it joins, reads its data once more
+ * (LiveRefresh); that reload re-renders the page and closes a ⋯ menu or a pop-up opened meanwhile, and can move the
+ * scroll. Waits until the page is listening and that first reload is on screen, so what a test opens next stays open.
+ */
+export async function clientPageSettled(page: Page): Promise<void> {
+  await expect(page.locator('[data-live="live"]')).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator('[data-reloads]:not([data-reloads="0"])')).toBeAttached({ timeout: 15_000 });
 }
 
 /** The program page's settings (Auto progression, Live Sync, name, weeks) fold away below the plan: open them. */
@@ -503,6 +522,8 @@ export async function proveEmail(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: 'Check it’s you' })).toBeVisible();
   const since = Date.now() - 2000;
   await page.getByRole('button', { name: 'Email me a code' }).click();
+  // The code form posts (never a GET that puts the code in the address) and is ready.
+  await expect(page.locator('form[method="post"][data-hydrated]').filter({ has: page.getByLabel('Code from the email') })).toBeVisible();
   await page.getByLabel('Code from the email').fill(await emailCodeFor(email, since));
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Secure your account' })).toBeVisible();

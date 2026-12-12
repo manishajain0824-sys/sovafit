@@ -1,3 +1,4 @@
+import type { UnitsLike } from '@caltracker/shared';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import {
   AccessibilityInfo,
@@ -15,34 +16,33 @@ import {
   useWindowDimensions,
   type AccessibilityActionEvent,
   type GestureResponderEvent,
-  type KeyboardTypeOptions,
 } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { clockTyping, type ActualPatch, type StepField, type Units } from '@caltracker/shared';
+import { clockTyping, formatClock, parseClock, type ActualPatch, type StepField } from '@caltracker/shared';
+import { TimeWheelSheet } from '@/components/log-v2/time-wheel-sheet';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
-import { invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
+import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { revealDelta } from '@/lib/keyboard-reveal';
+import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
+import { setKeyboardProps } from '@/lib/set-keyboard';
+import { pressIsTap, type Point } from '@/lib/tap-or-swipe';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
+import { rowBoxes, rowNumberSize, tightHeading, tightHeadingSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, plannedText, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, plannedText, pressedOpacity, smallPrimary } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
-const KEYBOARD: Record<StepField, KeyboardTypeOptions> = {
-  weight: 'decimal-pad',
-  reps: 'number-pad',
-  // The number pad (b11 review); the colon goes in by itself as digits are typed (clockTyping).
-  duration: 'number-pad',
-  distance: 'decimal-pad',
-};
+/** iPad: the docked numbers keyboard, not the small floating pad (setKeyboardProps). */
+const IS_PAD = Platform.OS === 'ios' && Platform.isPad;
 
-const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance' };
+const SPOKEN: Record<StepField, string> = { weight: 'weight', reps: 'reps', duration: 'time', distance: 'distance', incline: 'incline', level: 'level' };
 
 /**
  * Numbers grow with the phone's text size up to this much; beyond it they would no longer fit their box. The cap was
@@ -53,6 +53,32 @@ const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const NARROW_BOX = 84;
 /** A narrow box (a superset row or an iPhone SE): the number one step smaller (24 → 20) so "132.5" still fits whole. */
 const NARROW_STEP = 4;
+/**
+ * The number size for every box on a row (rowNumberSize): the layout's size (a step smaller in a narrow box), smaller
+ * for the whole row only when one of its numbers would not fit at the phone's text size. Undefined until the first box
+ * has been measured: the box then uses the layout's size as before.
+ */
+export function useRowNumberSize(
+  cells: readonly Pick<CellModel, 'value' | 'placeholder' | 'field'>[],
+  boxWidth: number,
+  boxes: { perRow: number; tight: boolean } | null = null,
+): number | undefined {
+  const layout = useLogLayout();
+  const { fontScale } = useWindowDimensions();
+  if (boxWidth <= 0) return undefined;
+  const base = boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number;
+  // Classic rows (rowBoxes): each row's boxes in turn, the time box wider, all with the tighter padding.
+  // Every row of a table has the same boxes, so the first row's shares apply to each row in turn.
+  const shares = boxes ? rowBoxes(cells.slice(0, boxes.perRow).map((x) => x.field)).flex : null;
+  const flex = shares && boxes ? cells.map((_, i) => shares[i % boxes.perRow] ?? 1) : undefined;
+  return rowNumberSize(
+    cells.map((c) => c.value || c.placeholder),
+    boxWidth,
+    base,
+    Math.min(fontScale, MAX_FONT_SCALE),
+    { ...(flex ? { flex } : {}), ...(boxes?.tight ? { pad: TIGHT_BOX_PAD } : {}) },
+  );
+}
 
 /**
  * The number boxes of the open workout, in page order, so the bar above the number pad can move between them (‹ ›).
@@ -139,6 +165,18 @@ export class FieldNav {
     this.reveal();
   }
   /**
+   * Forgets the focused box now (logger v2: a move to another step hides the step that holds it, so its blur no longer
+   * reaches here and the outline would otherwise stay).
+   */
+  forget(): void {
+    if (this.blurTimer) clearTimeout(this.blurTimer);
+    this.blurTimer = null;
+    if (this.current === null && this.currentSet === null) return;
+    this.current = null;
+    this.currentSet = null;
+    this.listeners.forEach((l) => l());
+  }
+  /**
    * Leaving a box: forgotten a moment later, unless another box takes the focus meanwhile (moving from one box to the
    * next blurs the first just before focusing the second), so the outline and the bar don't flicker.
    */
@@ -179,6 +217,14 @@ export class FieldNav {
       });
     });
   }
+  /**
+   * Scrolls a page so a rect (window y and height) ends above `bottom` (the pinned Next button), when it doesn't
+   * already: the superset table's current round on open.
+   */
+  revealRect(page: number, y: number, h: number, bottom: number): void {
+    const scroller = this.scrollers.get(page);
+    if (scroller && y + h > bottom) scroller.scrollBy(y + h - bottom);
+  }
   /** The first box of the next set on the same page (the row after the focused one), if any. */
   private nextRow(here: Field): Field | null {
     let best: Field | null = null;
@@ -192,9 +238,7 @@ export class FieldNav {
   neighbour(delta: -1 | 1): (() => void) | null {
     const here = this.current ? this.fields.get(this.current) : undefined;
     if (!here) return null;
-    const same = [...this.fields.values()].filter((f) => f.page === here.page).sort((a, b) => a.order - b.order);
-    const i = same.findIndex((f) => f.order === here.order);
-    return same[i + delta]?.focus ?? null;
+    return fieldNeighbour(this.fields.values(), here, delta)?.focus ?? null;
   }
   subscribe = (l: () => void) => {
     this.listeners.add(l);
@@ -217,6 +261,11 @@ export type RowSwipeHost = {
   opened: (close: { current: () => void }) => void;
   /** A rightward swipe on a closed row: the page swipe it would have been (back a page). */
   pageBack: () => void;
+  /**
+   * Optional (logger v2): a finger went down on a row, `openHere` when it is the row whose Delete is open. Lets the
+   * page close an open Delete when the touch lands anywhere else.
+   */
+  touched?: (openHere: boolean) => void;
 };
 export const RowSwipeContext = createContext<RowSwipeHost | null>(null);
 
@@ -257,9 +306,6 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   const { logText: text, space, radius } = useTheme();
   const win = useWindowDimensions();
   const screen = Dimensions.get('screen');
-  // The keyboard's frame is in screen points: only a full-screen app (not iPad Split View or Stage Manager) can place
-  // the bar against it. Otherwise there is no bar; the keyboard's own hide key still closes it.
-  const fullScreen = Math.round(win.width) === Math.round(screen.width) && Math.round(win.height) === Math.round(screen.height);
   const keyboardTop = useSyncExternalStore(nav.subscribeKeyboard, nav.keyboard);
   // Where the logging screen's bottom edge is in the window (the bar is drawn inside it).
   const layer = useRef<ComponentRef<typeof View>>(null);
@@ -267,9 +313,12 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
   const current = useSyncExternalStore(nav.subscribe, nav.snapshot);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const show = Keyboard.addListener('keyboardWillChangeFrame', (e) => nav.keyboardAt(e.endCoordinates.screenY));
-    const hide = Keyboard.addListener('keyboardWillHide', () => nav.keyboardAt(null));
+    // Android has no keyboardWill* events: its Did* events still give the keypad's top, so the page makes room and
+    // scrolls the focused row clear (the Android emulator check, 1 Dec 2026: a new drop-set row sat under the keypad),
+    // and the same bar sits on it (Android = iPhone; Android plan A6). Android's own ✓ key still closes the keypad too.
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillChangeFrame' : 'keyboardDidShow', (e) => nav.keyboardAt(e.endCoordinates.screenY));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => nav.keyboardAt(null));
     return () => {
       show.remove();
       hide.remove();
@@ -277,8 +326,9 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
     };
   }, [nav]);
   const measure = () => layer.current?.measureInWindow((_x, y, _w, h) => setLayerBottom(y + h));
-  const show =
-    Platform.OS === 'ios' && fullScreen && keyboardTop !== null && layerBottom !== null && keyboardTop < layerBottom && current !== null;
+  // The keyboard's frame is in screen points: only a full-screen app (not iPad Split View, Stage Manager or Android
+  // split screen) can place the bar against it. Otherwise there is no bar; the keyboard's own hide key still closes it.
+  const show = keyboardBarShown({ os: Platform.OS, window: win, screen, keyboardTop, layerBottom, focused: current !== null });
   const prev = show ? nav.neighbour(-1) : null;
   const next = show ? nav.neighbour(1) : null;
   return (
@@ -286,8 +336,8 @@ export const KeyboardBar = memo(function KeyboardBar({ nav }: { nav: FieldNav })
       {show && layerBottom !== null && keyboardTop !== null ? (
         <View testID="keyboard-bar" style={[styles.bar, { bottom: layerBottom - keyboardTop, paddingHorizontal: space[2.5] }]}>
           {/* iOS 26's keypad has a see-through strip above its keys: fill it, so no row shows between the bar and the
-              keys (design review, dark mode). */}
-          <View pointerEvents="none" style={styles.barUnder} />
+              keys (design review, dark mode). Android's keypad is opaque from its top edge. */}
+          {Platform.OS === 'ios' ? <View pointerEvents="none" style={styles.barUnder} /> : null}
           <Divider edge="top" />
           <Pressable
             testID="keyboard-prev"
@@ -342,7 +392,7 @@ export type TableHandlers = {
   onDelete: (row: RowModel) => void;
   /** VoiceOver's "Add drop set" action (and the set menu's): a drop after this set, the cursor in its reps. */
   onAddDrop: (row: RowModel) => void;
-  /** The row's ··· or a long press: the set menu (Add drop set, Delete set). Only for a set that has either. */
+  /** The row's ··· (no long press: a press held in a box opened it, coach report 2026-12-08): the set menu (Add drop set, Delete set). Only for a set that has either. */
   onRowMenu: (row: RowModel) => void;
   /** The W / D / F tag: what it means. */
   onTag: (row: RowModel) => void;
@@ -357,12 +407,13 @@ export type TableHandlers = {
 const WORD_HINTS: Record<string, string> = {
   max: 'As many reps as you can, to failure.',
   '+ unit': 'Weight added to your body, optional.',
+  BW: 'Bodyweight. Type a number to add weight, optional.',
 };
 
 /** A pre-fill that is a number the box can hold ("60", "1:30"), not a word hint like "max". */
 const NUMERIC = /^[\d.,:]+$/;
 
-function Cell({
+export function Cell({
   cell,
   row,
   who,
@@ -375,11 +426,15 @@ function Cell({
   readOnly,
   nav,
   onType,
+  fontSize,
+  numberSize,
+  flex = 1,
+  tight = false,
 }: {
   cell: CellModel;
   row: RowModel;
   who: string;
-  units: Units;
+  units: UnitsLike;
   testID: string;
   /** Where the unit goes: 'none' (the column heading says it), 'inside' the box, or 'below' it. The row decides. */
   unitAt: 'none' | 'inside' | 'below';
@@ -392,21 +447,38 @@ function Cell({
   /** Its page and place on the page, for ‹ › on the keyboard bar. */
   nav: { page: number; order: number } | null;
   onType: (patch: ActualPatch) => void;
+  /** The superset table: the number's size, worked out from its column's width (tableNumberSize), and a slimmer box. */
+  fontSize?: (shown: string) => number;
+  /** The row's one number size (useRowNumberSize); undefined: the layout's size. */
+  numberSize?: number | undefined;
+  /** Its share of the row (rowBoxes: a cardio row's time box is 1.5); 1 when not given. */
+  flex?: number | undefined;
+  /** 2 pt padding instead of 4 (a classic row of three or more boxes). */
+  tight?: boolean | undefined;
 }) {
-  const { logText: text, space, radius } = useTheme();
+  const { logText: text, space, radius, caret } = useTheme();
   const layout = useLogLayout();
   const [boxWidth, setBoxWidth] = useState(0);
   const [draft, setDraft] = useState(cell.value);
   const [focused, setFocused] = useState(false);
+  // A time box opens the 3-wheel picker (Luis #54) instead of the number pad.
+  const [wheelOpen, setWheelOpen] = useState(false);
   const [invalid, setInvalid] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
+  /** Where the finger went down on the box: a press that ends a sideways swipe away is not a tap (Android). */
+  const pressStart = useRef<Point | null>(null);
   /** The stored value when the box was focused: what an unreadable draft goes back to (nothing half-typed is kept). */
   const atFocus = useRef(cell.value);
   const restoreFocusValue = () => {
     if (cell.value === atFocus.current) return;
     const back = readTyped(cell.field, atFocus.current, units, row.done);
     if (back.kind === 'ok') onType(back.patch);
+  };
+  const commitWheel = (clock: string) => {
+    const read = readTyped('duration', clock, units, row.done);
+    if (read.kind === 'ok') onType(read.patch);
+    setWheelOpen(false);
   };
   const fields = useContext(FieldNavContext);
   const editable = !disabled && !readOnly;
@@ -428,17 +500,22 @@ function Cell({
   }, [fields, nav?.page, nav?.order, editable, testID, row.setId, cell.field]);
   /** The greyed suggestion, when it is a number the box can take as its own (not "max"). */
   const suggestion = draft === '' && !row.done && NUMERIC.test(cell.placeholder) ? cell.placeholder : null;
-  const label = `${who}${SPOKEN[cell.field]}${cell.field === 'reps' ? '' : ` in ${cell.unit}`}`;
+  // "level" is its own unit ("level in level" would read twice); "%" is read as a word.
+  const spokenUnit = cell.field === 'reps' || cell.field === 'level' ? '' : cell.field === 'incline' ? ' in percent' : ` in ${cell.unit}`;
+  const label = `${who}${SPOKEN[cell.field]}${spokenUnit}`;
   // Read only, a set still to come shows the plan in grey (approved LG5 board), never "–" when there is one.
-  const shown = draft || (row.done ? '' : cell.placeholder) || '–';
-  // The weight's unit is in the column header ("LB EACH" / "LB", build 13), so its boxes show bare numbers; VoiceOver
-  // still hears the unit (label above).
-  const showUnit = cell.field !== 'weight';
+  const shown = draft || cellPlaceholder(cell, row.done) || '–';
+  // A straight page's weight unit is in its column header ("LB EACH" / "LB", build 13; unitAt 'none'). A superset row
+  // has no header, so its weight box carries "lb" / "kg" like the reps box carries "reps" (owner, 30 Nov), except
+  // while the box has no number at all ("–"). VoiceOver hears the unit either way (label above).
+  const showUnit = cell.field !== 'weight' || shown !== '–';
   const inside = unitAt === 'inside' && showUnit;
+  // Logger v2's added weight: "+" before a number (never before the faint "BW").
+  const withPrefix = cell.prefix !== undefined && NUMERIC.test(shown);
   const below = unitAt === 'below' && showUnit;
   const boxStyle = [
     styles.input,
-    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: space[1] },
+    { minHeight: layout.box, borderRadius: radius.input, paddingHorizontal: fontSize || tight ? 2 : space[1] },
     row.done && styles.inputDone,
     readOnly && styles.inputReadOnly,
     focused && styles.inputFocused,
@@ -446,13 +523,15 @@ function Cell({
   ];
   const field = (
     <TextInput
+      selectionColor={caret}
       ref={input}
       testID={testID}
       value={draft}
       editable={editable}
       accessibilityState={{ disabled: disabled || readOnly }}
-      keyboardType={KEYBOARD[cell.field]}
-      // No return key type on a number pad: React Native would add its own Done row above the keypad (see KeyboardBar).
+      // iPhone: the number pad and no return key type (React Native would add its own Done row above the keypad; see
+      // KeyboardBar). iPad: the docked numbers keyboard, whose return key closes it.
+      {...setKeyboardProps(cell.field, IS_PAD)}
       // The box's Pressable takes every touch and focuses this box: the box under the finger when it went down, even
       // if the list moved before it lifted (approved LG2 board: a tap focuses exactly the tapped box).
       pointerEvents="none"
@@ -460,9 +539,14 @@ function Cell({
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
-      placeholder={row.done ? '' : cell.placeholder || '–'}
+      placeholder={cellPlaceholder(cell, row.done) || (row.done ? '' : '–')}
       placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
+        if (cell.field === 'duration') {
+          input.current?.blur();
+          setWheelOpen(true);
+          return;
+        }
         setFocused(true);
         atFocus.current = cell.value;
         fields?.focused(testID);
@@ -505,7 +589,11 @@ function Cell({
       style={[
         text('sectionHeading'),
         styles.number,
-        { fontSize: boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number },
+        {
+          fontSize: fontSize
+            ? fontSize(draft || cell.placeholder)
+            : (numberSize ?? (boxWidth > 0 && boxWidth < NARROW_BOX ? layout.number - NARROW_STEP : layout.number)),
+        },
         styles.inputInner,
         { minHeight: layout.box - 2 * borderWidth.secondaryButton, textAlign: inside ? 'right' : 'center' },
       ]}
@@ -514,7 +602,7 @@ function Cell({
   return (
     <View
       ref={box}
-      style={[styles.cell, { gap: space[1] / 2 }]}
+      style={[styles.cell, flex !== 1 && { flex }, { gap: space[1] / 2 }]}
       onLayout={(e) => {
         setBoxWidth(e.nativeEvent.layout.width);
         onWidth?.(e.nativeEvent.layout.width);
@@ -526,10 +614,23 @@ function Cell({
         testID={`box-${testID}`}
         accessible={false}
         disabled={!editable}
-        onPress={() => input.current?.focus()}
+        onPressIn={(e) => {
+          pressStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        }}
+        onPress={(e) => {
+          // Android: a sideways swipe that started on the box (row Delete, step change) doesn't focus it.
+          if (!pressIsTap(Platform.OS, pressStart.current, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })) return;
+          input.current?.focus();
+        }}
         style={[boxStyle, styles.boxRow]}
       >
-        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth, layout.number) } : styles.fill}>
+        {withPrefix ? (
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} importantForAccessibility="no" accessibilityElementsHidden style={[text('sectionHeading'), styles.number, { fontSize: layout.number }, draft === '' && { color: plannedText }]}>
+            {cell.prefix}
+          </Text>
+        ) : null}
+        {/* With a "+" before it the number hugs its text, so "+25" stays together in the middle of the box. */}
+        <View style={inside ? { width: numberBoxWidth({ value: shown, unit: cell.unit, weight: cell.field === 'weight' }, boxWidth, layout.number) } : withPrefix ? undefined : styles.fill}>
           {field}
         </View>
         {inside ? (
@@ -544,6 +645,17 @@ function Cell({
           </Text>
         ) : null}
       </Pressable>
+      {wheelOpen ? (
+        <TimeWheelSheet
+          visible
+          title="Set time"
+          seconds={[cell.value, cell.placeholder].map((t) => parseClock(t)).find((n): n is number => typeof n === 'number' && Number.isFinite(n)) ?? null}
+          confirmLabel="Set time"
+          onClose={() => setWheelOpen(false)}
+          onClear={row.done ? undefined : () => commitWheel('')}
+          onConfirm={(sec) => commitWheel(formatClock(sec))}
+        />
+      ) : null}
       {invalid !== null ? (
         <Text testID={`invalid-${testID}`} accessibilityLiveRegion="polite" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.invalidText]}>
           {invalid}
@@ -583,7 +695,7 @@ type RowProps = {
   showMore?: boolean;
   /** "A2 Curl, ": the exercise, for screen readers, on a superset where rows of several exercises sit together. */
   exerciseLabel: string | null;
-  units: Units;
+  units: UnitsLike;
   disabled?: boolean;
   /** The coach logs this workout: the row shows the coach's numbers and can't be changed. */
   readOnly?: boolean;
@@ -595,6 +707,10 @@ type RowProps = {
   page?: number;
   order?: number;
   handlers: TableHandlers;
+  /** The table's one number size for every row (useRowNumberSize over all its rows); undefined: the row works it out. */
+  numberSize?: number | undefined;
+  /** Tells the table how wide a box is, for numberSize. */
+  onBoxWidth?: ((width: number) => void) | undefined;
 };
 
 /**
@@ -619,6 +735,8 @@ function SetRowLineView({
   page,
   order = 0,
   handlers,
+  numberSize: tableNumberSize,
+  onBoxWidth,
 }: RowProps) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
@@ -657,6 +775,9 @@ function SetRowLineView({
     if (boxWidth > 0) insidePrev.current = inside;
     unitAt = inside ? 'inside' : 'below';
   }
+  const boxes = rowBoxes(row.cells.map((c) => c.field));
+  const ownNumberSize = useRowNumberSize(row.cells, boxWidth, { perRow: row.cells.length, tight: boxes.tight });
+  const numberSize = tableNumberSize ?? ownNumberSize;
   const locked = disabled || readOnly;
   const setWords = row.name.charAt(0).toLowerCase() + row.name.slice(1);
   const who = `${exerciseLabel ? `${exerciseLabel}, ` : ''}${row.name}, `;
@@ -692,7 +813,7 @@ function SetRowLineView({
       ) : null}
       <Animated.View style={[{ transform: [{ translateX: swipe.x }], borderRadius: radius.input }, swipe.revealed && (surface === 'card' ? styles.onCard : styles.onPage)]}>
     {/* Not one element for VoiceOver (accessible false): the boxes and ✓ stay separate. */}
-    <Pressable accessible={false} onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined} onPress={swipe.open ? swipe.close : undefined}>
+    <Pressable accessible={false} onPress={swipe.open ? swipe.close : undefined}>
       <View
         testID={`set-${id}`}
         accessibilityActions={actions.length > 0 ? actions : undefined}
@@ -756,7 +877,19 @@ function SetRowLineView({
             testID={`actual-${cell.field}-${id}`}
             unitAt={unitAt}
             faded={faded}
-            onWidth={ci === 0 && unitBelow ? setBoxWidth : undefined}
+            onWidth={
+              ci === 0
+                ? (w) => {
+                    // The width of a 1-wide box (the first may be the wider time box).
+                    const unit = w / (boxes.flex[0] ?? 1);
+                    setBoxWidth(unit);
+                    onBoxWidth?.(unit);
+                  }
+                : undefined
+            }
+            numberSize={numberSize}
+            flex={boxes.flex[ci]}
+            tight={boxes.tight}
             disabled={disabled}
             readOnly={readOnly}
             nav={page === undefined ? null : { page, order: order * 10 + ci }}
@@ -822,7 +955,7 @@ function SetRowLineView({
  * The row's swipe (built-in PanResponder + Animated, no new native module): left reveals "Delete set"; past half way
  * (or a quick flick) it stays open, else it slides back. A row that can't be deleted gives a little, then springs back.
  */
-function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void) {
+export function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void) {
   const host = useContext(RowSwipeContext);
   const reduceMotion = useReduceMotion();
   const x = useRef(new Animated.Value(0)).current;
@@ -919,6 +1052,7 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
             state.current.startY = e.nativeEvent.pageY;
             state.current.swiping = false;
             state.current.wasOpen = state.current.open;
+            host?.touched?.(state.current.open);
             hold(true);
           }
         : undefined,
@@ -929,6 +1063,13 @@ function useRowSwipe(enabled: boolean, deletable: boolean, onDelete: () => void)
             const dx = e.nativeEvent.pageX - state.current.startX;
             const dy = e.nativeEvent.pageY - state.current.startY;
             if (!state.current.swiping && !state.current.wasOpen && dx > PAGE_BACK_DISTANCE && dx > Math.abs(dy) * 1.5) host?.pageBack();
+            // A host that tracks touches (logger v2): a tap on an open row (its boxes included) closes its Delete,
+            // unless the tap was Delete itself (that deletes, and the row is no longer open by then).
+            if (host?.touched && state.current.wasOpen && !state.current.swiping && Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+              setTimeout(() => {
+                if (state.current.open) closeRef.current();
+              }, 0);
+            }
           }
         : undefined,
       onTouchCancel: enabled ? () => hold(false) : undefined,
@@ -967,6 +1108,8 @@ export const SetRowLine = memo(
     a.showLast === b.showLast &&
     a.page === b.page &&
     a.order === b.order &&
+    a.numberSize === b.numberSize &&
+    a.onBoxWidth === b.onBoxWidth &&
     sameCells(a.row.cells, b.row.cells),
 );
 
@@ -1000,10 +1143,12 @@ export function SetTable({
   drop,
   onDrop,
   showMore = true,
+  addTitle = '+ Add set',
+  tagHeading = 'SET',
 }: {
   rows: RowModel[];
   idKey: string;
-  units: Units;
+  units: UnitsLike;
   /** The page it is on (for ‹ › on the keyboard bar). */
   page: number;
   disabled?: boolean;
@@ -1016,54 +1161,98 @@ export function SetTable({
   onDrop: (afterSetId: string) => void;
   /** Each row's ··· (off read only). */
   showMore?: boolean;
+  /** "+ Add set", or "+ Add interval" for cardio (rowWords). */
+  addTitle?: string;
+  /** The first column's heading: "SET", or "#" for cardio. */
+  tagHeading?: string;
 }) {
   const { logText: text, space, radius } = useTheme();
   const layout = useLogLayout();
   const box = layout.box;
   const { fontScale } = useWindowDimensions();
   const headings = rows[0]?.cells.map((c) => c.heading) ?? [];
+  // One number size for every row of the exercise, so rows never differ (a long weight on one set shrinks them all).
+  const [cellWidth, setCellWidth] = useState(0);
+  const perRow = rows[0]?.cells.length ?? 0;
+  const headingBoxes = rowBoxes(rows[0]?.cells.map((c) => c.field) ?? []);
+  const numberSize = useRowNumberSize(
+    rows.flatMap((r) => r.cells),
+    cellWidth,
+    { perRow, tight: headingBoxes.tight },
+  );
+  // A row of three or more boxes: two short heading lines ("DIST" over "MI"), all one size (tightHeadingSize).
+  const captionSize = text('caption').fontSize ?? 12;
+  const shownHeadings = headingBoxes.tight ? headings.map(tightHeading) : headings;
+  const headingSize = headingBoxes.tight
+    ? tightHeadingSize(
+        shownHeadings,
+        headingBoxes.flex.map((f) => cellWidth * f),
+        captionSize,
+        Math.min(fontScale, MAX_FONT_SCALE),
+      )
+    : null;
   // No LAST TIME column without a last time (approved LT1 board).
   const showLast = useShowLastColumn(showMore) && rows.some((r) => r.last !== null);
   return (
     <View style={[styles.table, { borderRadius: radius.card, padding: space[2], gap: space[1] }]}>
       <View style={[styles.row, styles.rowFrame, { gap: space[2], paddingHorizontal: space[2] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.tag, { width: tagColumnWidth(fontScale) }, styles.headingText]}>
-          SET
+          {tagHeading}
         </Text>
         {showLast ? (
           <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.lastCol, { width: lastColumnWidth(layout, fontScale, MAX_FONT_SCALE) }, styles.headingText]}>
             LAST TIME
           </Text>
         ) : null}
-        {headings.map((h) => (
-          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board).
-          <Text key={h} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.cell, styles.centre, styles.headingText]}>
-            {h}
+        {headings.map((h, hi) => (
+          // One line ("LB EACH" shrinks a little rather than wrap, as on the LG3 board). As wide as its boxes
+          // (rowBoxes); a row of three or more boxes has two short lines at one size for all (headingSize).
+          <Text
+            key={h}
+            numberOfLines={headingSize === null ? 1 : 2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            accessibilityLabel={h}
+            style={[
+              text('caption'),
+              styles.cell,
+              (headingBoxes.flex[hi] ?? 1) !== 1 && { flex: headingBoxes.flex[hi] },
+              styles.centre,
+              styles.headingText,
+              headingSize !== null && { fontSize: headingSize },
+            ]}
+          >
+            {shownHeadings[hi]}
           </Text>
         ))}
         <View style={[styles.tickSpace, { width: box }]} />
         {showMore ? <View style={[styles.moreSpace, { marginLeft: MORE_GAP }]} /> : null}
       </View>
       {rows.map((row, i) => (
-        <SetRowLine
-          key={row.setId}
-          row={row}
-          idKey={idKey}
-          unitBelow={false}
-          exerciseLabel={null}
-          units={units}
-          disabled={disabled}
-          readOnly={readOnly}
-          recent={row.setId === recentSetId}
-          showLast={showLast}
-          showMore={showMore}
-          page={page}
-          order={i}
-          handlers={handlers}
-        />
+        <View key={row.setId}>
+          <SetRowLine
+            row={row}
+            idKey={idKey}
+            unitBelow={false}
+            exerciseLabel={null}
+            units={units}
+            disabled={disabled}
+            readOnly={readOnly}
+            recent={row.setId === recentSetId}
+            showLast={showLast}
+            showMore={showMore}
+            page={page}
+            order={i}
+            handlers={handlers}
+            numberSize={numberSize}
+            onBoxWidth={setCellWidth}
+          />
+          <SpeedCaption row={row} idKey={idKey} />
+        </View>
       ))}
       {onAddSet ? (
-        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle="+ Add set" onAdd={onAddSet} drop={drop} onDrop={onDrop} />
+        <SetActions idKey={idKey} addTestID={`add-set-${idKey}`} addTitle={addTitle} onAdd={onAddSet} drop={drop} onDrop={onDrop} />
       ) : null}
     </View>
   );
@@ -1089,6 +1278,14 @@ export function SetActions({
   onDrop: (afterSetId: string) => void;
 }) {
   const { logText: text } = useTheme();
+  // Cardio: no drop sets, so only "+ Add interval".
+  if (drop.kind === 'none') {
+    return (
+      <View style={styles.actions}>
+        <AddSetButton testID={addTestID} onPress={onAdd} title={addTitle} />
+      </View>
+    );
+  }
   const off = drop.kind === 'off';
   const line = drop.kind === 'ready' ? drop.hint : drop.reason;
   return (
@@ -1112,6 +1309,25 @@ export function SetActions({
         {line}
       </Text>
     </View>
+  );
+}
+
+/**
+ * Cardio: the session's average speed and pace under its row ("6.4 km/h · 9:22 /km"), worked out from its time and
+ * distance (typed, or the pre-fill). Read only and small; nothing until both are filled.
+ */
+export function SpeedCaption({ row, idKey }: { row: Pick<RowModel, 'speed' | 'setIndex'>; idKey: string }) {
+  const { logText: text } = useTheme();
+  if (!row.speed) return null;
+  return (
+    <Text
+      testID={`speed-${idKey}-${row.setIndex}`}
+      accessibilityLabel={`Average ${row.speed.spoken}`}
+      maxFontSizeMultiplier={MAX_FONT_SCALE}
+      style={[text('caption'), styles.speed]}
+    >
+      {row.speed.text}
+    </Text>
   );
 }
 
@@ -1155,7 +1371,7 @@ const styles = StyleSheet.create({
   input: {
     // TH6: 54 pt boxes (the logging size) with 24 pt bold numbers.
     minHeight: tapTarget.logging,
-    backgroundColor: palette.card,
+    backgroundColor: inputFill,
     borderWidth: borderWidth.secondaryButton,
     borderColor: palette.line,
     color: palette.text,
@@ -1203,6 +1419,8 @@ const styles = StyleSheet.create({
   // Disabled = the same button at 50% (UI rules §4.2): still focusable, says why.
   actionOff: { opacity: 0.5 },
   actionHint: { color: palette.text2, textAlign: 'center' },
+  // The cardio speed caption: muted, right under the row's numbers.
+  speed: { color: palette.text2, textAlign: 'center', marginTop: 2 },
   // The row's swipe: the red "Delete set" sits behind it, clipped inside the row's own rounded box.
   swipeBox: { overflow: 'hidden' },
   behind: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: palette.error, alignItems: 'flex-end', justifyContent: 'center' },
@@ -1222,5 +1440,5 @@ const styles = StyleSheet.create({
   barUnder: { position: 'absolute', left: 0, right: 0, top: KEYBOARD_BAR_HEIGHT, height: KEYPAD_GLASS, backgroundColor: palette.card },
   barArrow: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   barOff: { opacity: 0.3 },
-  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.primary },
+  barDone: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: smallPrimary },
 });

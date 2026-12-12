@@ -1,0 +1,58 @@
+name: Staging fixtures
+
+# Keeps the STAGING test data that device and web checks rely on topped up (scripts/staging-fixtures.sql): a coach-made
+# custom metric, a metric value logged by the coach and one by the test client (Dana K.), and an unstarted workout with
+# a treadmill on Dana's today and tomorrow. Adds only what is missing; never changes or deletes other data. Runs after
+# every successful staging deploy, once a day, and on demand. See docs/runbooks/environments.md, "Test fixtures".
+#
+# Staging only: scripts/staging-fixtures.sh refuses every project but ebyatnchismchxdlgjnl, and production by name; the
+# step below also refuses before running it. Uses the staging Environment's STAGING_* secrets, no third-party actions.
+on:
+  workflow_run:
+    workflows: ["Deploy staging"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '0 10 * * *' # 10:00 UTC = 15:30 IST, daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-fixtures
+  cancel-in-progress: false
+
+env:
+  PRODUCTION_SUPABASE_REF: vfjnnofocxbpnhwpvkva
+
+jobs:
+  top-up:
+    # After Deploy staging only when it succeeded (a seed run counts too: it is harmless to top up after it).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    steps:
+      - name: Check the run targets the staging project
+        env:
+          REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
+          HAS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1 See docs/runbooks/environments.md."; exit 1; }
+          [ "$REF" != "$PRODUCTION_SUPABASE_REF" ] || fail "STAGING_SUPABASE_PROJECT_REF is the PRODUCTION project. Refusing."
+          [ "$REF" = "ebyatnchismchxdlgjnl" ] || fail "STAGING_SUPABASE_PROJECT_REF is not the staging project."
+          [ "$HAS_TOKEN" = "true" ] || fail "STAGING_SUPABASE_ACCESS_TOKEN is not set in the staging Environment."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: true
+
+      - name: Top up and verify the fixtures
+        env:
+          STAGING_SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
+          STAGING_SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN }}
+        run: bash scripts/staging-fixtures.sh

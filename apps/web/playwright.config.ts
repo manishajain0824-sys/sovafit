@@ -1,6 +1,10 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
+import { quarantinePattern } from './e2e/quarantine';
 
 const isCI = Boolean(process.env.CI);
+// CI writes a blob report per shard (the e2e-report job merges them); the quarantine run also writes JSON for its summary.
+const ciReporters: ReporterDescription[] = [['list'], ['blob']];
+if (process.env.E2E_QUARANTINE === 'only') ciReporters.push(['json']);
 // Web app port. 3000 locally; the self-hosted CI runner sets E2E_WEB_PORT so it never clashes with a developer's server.
 const port = process.env.E2E_WEB_PORT ?? '3000';
 const baseURL = `http://localhost:${port}`;
@@ -11,18 +15,29 @@ export default defineConfig({
   fullyParallel: true,
   // Locally: two workers. More than that exhausts the local auth container's outgoing ports on a Mac (each auth request
   // opens a new database connection, which then sits in TIME_WAIT), and sign-ins fail with "Database error". CI runs
-  // on GitHub-hosted Linux, shards the suite over 4 jobs (each with its own Supabase) and signs in once per run, so it
+  // on GitHub-hosted Linux, shards the suite over 8 jobs (each with its own Supabase) and signs in once per run, so it
   // can use E2E_WORKERS (set in .github/workflows/ci.yml).
   workers: Number(process.env.E2E_WORKERS ?? 2),
   forbidOnly: isCI,
+  // Known-flaky tests (e2e/quarantine.ts): E2E_QUARANTINE=skip leaves them out, =only runs just them.
+  ...(process.env.E2E_QUARANTINE === 'skip' && { grepInvert: quarantinePattern }),
+  ...(process.env.E2E_QUARANTINE === 'only' && { grep: quarantinePattern }),
   retries: isCI ? 1 : 0,
-  // CI writes a blob report per shard; the e2e-report job merges them into one HTML report.
-  reporter: isCI ? [['list'], ['blob']] : 'list',
+  reporter: isCI ? ciReporters : 'list',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     // Signs the demo coach in once and saves the session for signInAsCoach() (e2e/helpers.ts).
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
+    // A few race-prone client page tests again, with the browser's database reads ~300 ms late (e2e/slow-db.ts): the
+    // coach shell pages read in the browser, so a late read landing under the next tap shows up here every time.
+    {
+      name: 'slow-db',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+      testMatch: ['phone-client-page.spec.ts', 'phone-quick-b.spec.ts', 'screen-state.spec.ts'],
+      grep: /stays clear of the stuck bar and of the toast|a workout deleted since is not "moved back"|without the Navigation API/,
+    },
   ],
   webServer: [
     {

@@ -1,6 +1,6 @@
 // What the Progress tab shows for strength. Presentation only (no network, no React), so it is unit tested.
 // The maths (estimated 1RM, warm-ups, best set) comes from @caltracker/shared.
-import { addDays, diffDays, formatWeight, heaviestChart, shortDate, type HeaviestSession, type LoadStyle, type StrengthPoint, type Units } from '@caltracker/shared';
+import { addDays, diffDays, formatWeight, heaviestChart, rangeWindow, shortDate, type HeaviestSession, type LoadStyle, type StrengthPoint, type StrengthRange, type Units } from '@caltracker/shared';
 import type { ChartPoint } from '@/components/charts/line-chart';
 
 export type StrengthExercise = { exerciseId: string; name: string; points: StrengthPoint[] };
@@ -30,10 +30,20 @@ const EPOCH = '2000-01-01';
  * Chart points and texts for one exercise's sessions in the range, in the client's units: the heaviest weight per
  * session (the headline, product owner 2026-11-19), each point's readout also naming the estimated 1-rep max.
  */
-export function chartModel(name: string, sessions: readonly HeaviestSession[], style: LoadStyle, units: Units, today: string) {
+export function chartModel(name: string, sessions: readonly HeaviestSession[], style: LoadStyle, units: Units, today: string, range: StrengthRange = 'all') {
   const chart = heaviestChart(name, sessions, units, style, today);
+  const points = chart.points.map<ChartPoint>((p) => ({ x: diffDays(EPOCH, p.date), y: p.heaviestKg, label: p.label }));
+  // 1 mo / 3 mo span their whole window (empty lead-in before the first session); All runs from the first session
+  // to today.
+  const window = rangeWindow(range, today);
+  const xDomain: [number, number] | undefined = window
+    ? [diffDays(EPOCH, window.from), diffDays(EPOCH, window.to)]
+    : points.length > 0
+      ? [points[0].x, diffDays(EPOCH, today)]
+      : undefined;
   return {
-    points: chart.points.map<ChartPoint>((p) => ({ x: diffDays(EPOCH, p.date), y: p.heaviestKg, label: p.label })),
+    points,
+    xDomain,
     summary: chart.summary,
     yLabel: (y: number) => formatWeight(y, units),
     xLabel: (x: number) => shortDate(addDays(EPOCH, x)),

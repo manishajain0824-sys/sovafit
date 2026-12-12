@@ -137,6 +137,7 @@
   border: var(--ct-border-width-card) solid var(--ct-border);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
+  box-shadow: var(--ctx-lift-soft, none);
 }
 .searchLabel { display: flex; flex-direction: column; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
 .libraryList {
@@ -186,8 +187,13 @@
 /* The week labels stay in view when the grid scrolls sideways. */
 .grid .weekHead { position: sticky; left: 0; z-index: 1; background: var(--ct-bg); }
 .addWeekRow { display: flex; }
-/* "Copy week" wraps onto two lines in the narrow week column, so the seven days keep their width. */
+/* "Copy week" wraps onto two lines in the narrow week column, so the seven days keep their width (iPad portrait). */
 .grid .weekHead .smallButton { white-space: normal; line-height: 1.15; padding: var(--ct-space-1) var(--ct-space-2); }
+/* On a wide screen the week column is about 120 px, so "Copy week" and "Planner ›" each stay on one line. */
+@media (min-width: 1366px) {
+  .grid .weekHead { width: 7.5rem; }
+  .grid .weekHead .smallButton { white-space: nowrap; }
+}
 
 .cell {
   display: flex;
@@ -201,6 +207,59 @@
 }
 .cellOver { box-shadow: inset 0 0 0 2px var(--ct-ink); background: var(--ct-info-bg); }
 .chips { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
+/* Workout swap: a day's alternate, a dashed "OR" pill under its workouts (mockup luis-dec8/swap.html). */
+.altPill {
+  padding: 3px var(--ct-space-2);
+  border: 1.5px dashed var(--ct-primary);
+  border-radius: var(--ct-radius-input);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  line-height: 1.25;
+  color: var(--ct-ink);
+  overflow-wrap: anywhere;
+}
+.altOr { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-copper-text); }
+/* The summary's alternates panel. */
+.altPanel { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-top: var(--ct-space-4); padding: var(--ct-space-3) 0 var(--ct-space-4); border-top: 1px solid var(--ct-border); }
+.altPanel > p { overflow-wrap: anywhere; }
+.altPanel h3 { margin: 0; }
+.altList { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; }
+.altRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: var(--ct-tap-min);
+  padding: 0 0 0 var(--ct-space-3);
+  border: 1.5px dashed var(--ct-primary);
+  border-radius: var(--ct-radius-input);
+}
+.altName { flex: 1; min-width: 0; font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.altRemove {
+  flex: none;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  background: none;
+  color: var(--ct-ink-muted);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.altAdd {
+  min-height: var(--ct-tap-min);
+  border: 1.5px dashed var(--ct-border);
+  border-radius: var(--ct-radius-input);
+  background: none;
+  color: var(--ct-copper-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.altAdd:disabled { opacity: 0.5; cursor: default; }
+.altPick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.altSelect { flex: 1 1 200px; min-height: var(--ct-tap-min); border: 1px solid var(--ct-border); border-radius: var(--ct-radius-input); background: var(--ct-card); color: var(--ct-ink); font: inherit; padding: 0 var(--ct-space-2); }
+.altEvery { display: flex; align-items: center; gap: var(--ct-space-2); font-size: var(--ct-size-body); }
+.altEvery input { width: 16px; height: 16px; accent-color: var(--ct-primary); }
 
 /* Text on a pastel fill is always ink. The name (drag handle, tap = summary) and ⋯ sit side by side, never on top of
    each other. */
@@ -288,8 +347,8 @@
   list-style: none;
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
-  box-shadow: var(--ct-shadow-sticker);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 .menuItem {
   width: 100%;
@@ -333,7 +392,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.weekTab[aria-selected='true'] { border-color: var(--ct-ink); background: var(--ct-bg); font-weight: var(--ct-weight-button); }
+.weekTab[aria-selected='true'] { border-color: var(--ctx-selected-edge, var(--ct-ink)); background: var(--ctx-selected-bg, var(--ct-bg)); font-weight: var(--ct-weight-button); }
 .weekActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .dayList { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .dayRow {
@@ -386,9 +445,9 @@
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 0;
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
   color: var(--ct-ink);
-  box-shadow: var(--ct-shadow-sticker);
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
 
 /* ---------- Dialogs ---------- */
@@ -398,7 +457,8 @@
   padding: var(--ct-space-6);
   border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .dialog::backdrop { background: var(--ct-scrim); }
@@ -442,7 +502,7 @@
   cursor: pointer;
 }
 /* On = the selected fill (ink / ivory), rulebook §2.4. */
-.switch[aria-checked='true'] { background: var(--ct-selected); color: var(--ct-on-selected); }
+.switch[aria-checked='true'] { background: var(--ctx-switch-on, var(--ct-selected)); color: var(--ct-on-selected); }
 .switch:disabled { opacity: 0.6; cursor: progress; }
 
 /* ---------- Day "+" picker: New workout ---------- */
@@ -547,7 +607,8 @@
   padding: var(--ct-space-4) var(--ct-space-6) 0;
   border: 0;
   border-radius: var(--ct-radius-card) var(--ct-radius-card) 0 0;
-  background: var(--ct-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, none);
   color: var(--ct-ink);
 }
 .sheet::backdrop { background: var(--ct-scrim); }
@@ -584,7 +645,9 @@
     max-width: none;
     height: 100dvh;
     margin: 0;
-    padding: var(--ct-space-3) var(--ct-space-4) 0;
+    /* Full screen: clear of the status bar and a notch in a home-screen app (0 in Safari). */
+    padding: calc(var(--ct-space-3) + env(safe-area-inset-top)) calc(var(--ct-space-4) + env(safe-area-inset-right)) 0
+      calc(var(--ct-space-4) + env(safe-area-inset-left));
     border-radius: 0;
   }
 }
@@ -614,4 +677,34 @@
   .gridScroll, .addWeekRow { display: none; }
   /* The drag-from-Library panel is a mouse aid: on a phone each day's "+" picks a workout instead. */
   .workspace > .library { display: none; }
+}
+
+/* "Planner ›" under "Copy week": that week's days side by side in Library > Planner (board luis-dec8). */
+.plannerLink { display: flex; width: fit-content; align-items: center; margin-top: var(--ct-space-1); text-decoration: none; }
+
+/* Compact phone calendar (request #24, board luis-dec8 §3): each day is one row, "DAY 1 · workout · +", instead of a
+   tall card, so a whole week fits on one screen: rows 44 px (the minimum tap height), the workout chip and "+" each a
+   full-row target. A day with two workouts grows. */
+@media (max-width: 599.98px) {
+  .dayList { gap: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); overflow: hidden; }
+  .dayRow {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--ct-space-2);
+    min-height: var(--ct-tap-min);
+    padding: 0 var(--ct-space-1) 0 var(--ct-space-3);
+    border-radius: 0;
+    background: transparent;
+  }
+  .dayRow .chips { gap: 2px; }
+  /* One line per workout so the row stays compact; the full name is the chip's title and accessible name. */
+  .dayRow .chipName { display: block; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+  .dayRow .chipHandle, .dayRow .chipMenuButton, .dayRow .addButton { min-height: var(--ct-tap-min); }
+  .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+  /* The head's two parts become the row's ends: the day first, "+" last; the workouts (or Rest) fill the middle. */
+  .dayRowHead { display: contents; }
+  .dayRowName { order: 0; flex: none; width: 3.25rem; }
+  .dayRow .chips { order: 1; flex: 1 1 auto; min-width: 0; margin-right: 0; }
+  .dayRow .rest { order: 1; flex: 1 1 auto; padding: 0; font-size: var(--ct-size-body); }
+  .dayRow .addButton { order: 2; flex: none; width: var(--ct-tap-min); }
 }

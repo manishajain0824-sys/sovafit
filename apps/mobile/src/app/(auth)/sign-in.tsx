@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { LegalLinks } from '@/components/legal-links';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
@@ -55,6 +55,8 @@ export default function SignIn() {
         autoCorrect={false}
         keyboardType="email-address"
         textContentType="none"
+        // Android only: lets Google Password Manager fill the email (iOS keeps textContentType "none" as before).
+        autoComplete={Platform.OS === 'android' ? 'email' : undefined}
         returnKeyType="next"
         enterKeyHint="next"
         submitBehavior="submit"
@@ -78,6 +80,7 @@ export default function SignIn() {
         autoCapitalize="none"
         autoCorrect={false}
         textContentType="none"
+        autoComplete={Platform.OS === 'android' ? 'current-password' : undefined}
         returnKeyType="go"
         enterKeyHint="go"
         onSubmitEditing={() => void submit()}

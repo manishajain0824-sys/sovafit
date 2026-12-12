@@ -18,6 +18,24 @@ export const TASK_REPEATS = ['none', 'daily', 'weekly'] as const;
 export type TaskRepeat = (typeof TASK_REPEATS)[number];
 export const TASK_REPEAT_LABELS: Record<TaskRepeat, string> = { none: 'None', daily: 'Daily', weekly: 'Weekly' };
 
+/**
+ * What a task asks for. 'general' is a to-do the client ticks done. 'inbody_scan' leads to the InBody scan form in the
+ * app: saving the scan completes the task (save_body_measurement, migration 20261205300000_client_inbody_scan.sql).
+ */
+export const TASK_KINDS = ['general', 'inbody_scan'] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+export const TASK_KIND_LABELS: Record<TaskKind, string> = { general: 'To-do', inbody_scan: 'InBody scan' };
+/** The title a new InBody scan task starts with on the coach's form. */
+export const INBODY_TASK_TITLE = 'InBody scan';
+
+/**
+ * Whether tapping the task opens the InBody scan form: only a task the coach made an InBody scan task (Type › InBody
+ * scan). Old to-dos titled just "InBody scan" became one in migration 20261205300000; any other to-do keeps its tick.
+ */
+export function taskOpensScan(task: Pick<ClientTask, 'kind'>): boolean {
+  return task.kind === 'inbody_scan';
+}
+
 export const TASK_TITLE_MAX_LENGTH = 200;
 export const TASK_NOTE_MAX_LENGTH = 1000;
 /** How many clients one "Assign task" may go to at once ("+ Client"). */
@@ -37,6 +55,7 @@ export type ClientTask = {
   note: string;
   dueOn: IsoDate | null;
   repeat: TaskRepeat;
+  kind: TaskKind;
   createdBy: string | null;
   createdAt: string;
   completions: readonly TaskCompletion[];
@@ -212,10 +231,11 @@ export function taskDoneText(doneAt: string, today: IsoDate, { withTime, timeZon
   return withTime ? `Done ${dayText}, ${formatTimeOfDay(doneAt, timeZone)}` : `Done ${dayText}`;
 }
 
-export type TaskInput = { title: string; note: string; dueOn: IsoDate | null; repeat: string };
+/** kind: left out (an older page) means a to-do. */
+export type TaskInput = { title: string; note: string; dueOn: IsoDate | null; repeat: string; kind?: string };
 export type TaskCheck =
-  | { ok: true; value: { title: string; note: string; due_on: IsoDate | null; repeat: TaskRepeat } }
-  | { ok: false; field: 'title' | 'note' | 'dueOn' | 'repeat'; error: string };
+  | { ok: true; value: { title: string; note: string; due_on: IsoDate | null; repeat: TaskRepeat; kind: TaskKind } }
+  | { ok: false; field: 'title' | 'note' | 'dueOn' | 'repeat' | 'kind'; error: string };
 
 /**
  * Checks the "New task" / "Edit task" form (TK2): a task (required, up to 200 characters), an optional note, an
@@ -232,7 +252,9 @@ export function validateTask(input: TaskInput, today: IsoDate): TaskCheck {
   let dueOn = input.dueOn === null || input.dueOn === '' ? null : input.dueOn;
   if (dueOn !== null && (!isIso(dueOn) || dueOn < '2000-01-01' || dueOn > '2100-12-31')) return { ok: false, field: 'dueOn', error: 'Pick a valid date.' };
   if (repeat !== 'none' && dueOn === null) dueOn = today;
-  return { ok: true, value: { title, note, due_on: dueOn, repeat } };
+  const kind = input.kind ?? 'general';
+  if (!(TASK_KINDS as readonly string[]).includes(kind)) return { ok: false, field: 'kind', error: 'Pick To-do or InBody scan.' };
+  return { ok: true, value: { title, note, due_on: dueOn, repeat, kind: kind as TaskKind } };
 }
 
 /** The "Due" chips of TK2: None, Today, Tomorrow, or a picked date. */
@@ -245,7 +267,7 @@ export function dueChoiceOf(dueOn: IsoDate | null, today: IsoDate): DueChoice {
 }
 
 /** The columns both apps read, with the task's completions embedded. */
-export const TASK_SELECT = 'id, client_id, title, note, due_on, repeat, created_by, created_at, client_task_completions(occurred_on, completed_at, completed_by)';
+export const TASK_SELECT = 'id, client_id, title, note, due_on, repeat, kind, created_by, created_at, client_task_completions(occurred_on, completed_at, completed_by)';
 
 export type TaskRow = {
   id: string;
@@ -254,6 +276,8 @@ export type TaskRow = {
   note: string;
   due_on: string | null;
   repeat: string;
+  /** Missing on a row read before task types existed (an older select): a to-do. */
+  kind?: string | null;
   created_by: string | null;
   created_at: string;
   client_task_completions: readonly { occurred_on: string | null; completed_at: string; completed_by: string | null }[] | null;
@@ -268,6 +292,7 @@ export function rowToTask(r: TaskRow): ClientTask {
     note: r.note,
     dueOn: r.due_on,
     repeat: (TASK_REPEATS as readonly string[]).includes(r.repeat) ? (r.repeat as TaskRepeat) : 'none',
+    kind: r.kind === 'inbody_scan' ? 'inbody_scan' : 'general',
     createdBy: r.created_by,
     createdAt: r.created_at,
     completions: (r.client_task_completions ?? []).map((c) => ({ occurredOn: c.occurred_on, completedAt: c.completed_at, completedBy: c.completed_by })),

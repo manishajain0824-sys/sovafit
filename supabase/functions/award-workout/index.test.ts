@@ -170,9 +170,17 @@ type OneStickerConfig = {
   ios_min_build?: number;
   sticker_set2_min_build?: number | null;
 };
+// The app_config row is shared by every test in this file and by other test files, so a write can meet a transient
+// error (a lock, a dropped connection) or a concurrent writer: retry a few times instead of failing the test.
 async function setOneSticker(values: OneStickerConfig) {
-  const { error } = await admin.from('app_config').update(values).eq('id', true);
-  if (error) throw error;
+  let last: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { error } = await admin.from('app_config').update(values).eq('id', true);
+    if (!error) return;
+    last = error;
+    await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+  }
+  throw last;
 }
 const setOneStickerFrom = (value: string | null) => setOneSticker({ one_sticker_from: value });
 
@@ -203,8 +211,12 @@ function t(name: string, fn: () => Promise<void>, opts: { oneStickerFrom?: strin
       try {
         await fn();
       } finally {
-        await setOneSticker(before);
-        await cleanup();
+        // Put the row back first and always, even if cleanup fails, so one test never leaks config into the next.
+        try {
+          await setOneSticker(before);
+        } finally {
+          await cleanup();
+        }
       }
     },
   });
@@ -219,13 +231,13 @@ t('a reps-only exercise the coach set to weight and reps counts its volume and P
   assertEquals((await records(client.id)).length > 0, true, 'heaviest / e1RM records are kept');
 });
 
-t('a weight-and-reps exercise the coach set to reps only counts no weight × reps', async () => {
+t('a weight-and-reps exercise the coach set to reps only counts its added weight in the volume, but keeps no PR', async () => {
   const { ws, exerciseId } = await makeWorkspace('weight_reps');
   const client = await addClient(ws);
   const { logId } = await makeLog(ws, client.id, exerciseId, five(60), { trackingType: 'reps' });
   const award = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
-  assertEquals(award.volumeKg, 0);
-  assertEquals(await records(client.id), []);
+  assertEquals(award.volumeKg, 3000, 'added weight x reps counts for a bodyweight reps exercise (shared setLiftedKg)');
+  assertEquals(await records(client.id), [], 'but no lifting PR: records still need weight and reps');
 });
 
 t('a caller with no valid JWT or secret gets 401', async () => {

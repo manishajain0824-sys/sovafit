@@ -17,14 +17,14 @@ export const INJURIES_HREF = '/progress-detail/injuries' as const;
  * add sheet up.
  */
 export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | null; loading: boolean }) {
-  const { text, space, radius, colors } = useTheme();
+  const { text, space, radius, colors, lift } = useTheme();
   const router = useRouter();
   const open = openFlagsNewestFirst(flags ?? []);
   const { shown, more } = youCardChips(flags ?? []);
   const summary = open.length === 0 ? (loading ? 'Loading' : 'Nothing flagged') : open.map(flagTitle).join(', ');
 
   return (
-    <View testID="you-flags-card" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[2] }]}>
+    <View testID="you-flags-card" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[2] }, lift()]}>
       <Pressable
         testID="you-flags-open"
         accessibilityRole="button"

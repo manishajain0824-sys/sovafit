@@ -5,7 +5,8 @@ import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { HeartTile, SwitchRow } from '@/components/metrics/parts';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
-import { APPLE_HEALTH_METRICS, APPLE_HEALTH_NOTES, ASK_FAILED, appleHealthStatus } from '@/lib/apple-health-logic';
+import { ASK_FAILED, appleHealthStatus } from '@/lib/apple-health-logic';
+import { HEALTH } from '@/lib/health-source';
 import { useAppleHealth } from '@/lib/apple-health-sync';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { palette } from '@/theme/theme';
@@ -15,7 +16,8 @@ import { Divider } from '@/components/ui/divider';
 const REMOVE_FAILED = 'Could not remove the imported readings. Check your connection and try again.';
 
 /**
- * Settings › Apple Health: connect (the same explainer as on Metrics), or once connected the sync status, a switch per
+ * Settings › Apple Health (Settings › Health Connect on Android: the same screen, HEALTH's metrics and words; turning
+ * off also points to Health Connect, where access itself is removed): connect (the same explainer as on Metrics), or once connected the sync status, a switch per
  * metric, Sync now and Turn off (optionally removing what was brought in). iOS never says if reading was refused, so
  * "no readings found" points to iPhone Settings.
  */
@@ -29,7 +31,11 @@ export default function AppleHealthScreen() {
   const state = health.state;
 
   function turnOff() {
-    Alert.alert('Turn off Apple Health?', 'New readings stop coming in. Readings already brought in stay, unless you remove them too.', [
+    const body =
+      HEALTH.id === 'apple_health'
+        ? 'New readings stop coming in. Readings already brought in stay, unless you remove them too.'
+        : 'New readings stop coming in. Readings already brought in stay, unless you remove them too. To also remove Sovafit’s access, open Health Connect › App permissions › Sovafit.';
+    Alert.alert(`Turn off ${HEALTH.name}?`, body, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Turn off', onPress: () => void off(false) },
       { text: 'Turn off and remove data', style: 'destructive', onPress: () => void off(true) },
@@ -46,7 +52,7 @@ export default function AppleHealthScreen() {
   }
 
   function removeImported() {
-    Alert.alert('Remove imported readings?', 'This deletes every reading brought in from Apple Health. Nothing in Apple Health changes.', [
+    Alert.alert('Remove imported readings?', `This deletes every reading brought in from ${HEALTH.name}. Nothing in ${HEALTH.name} changes.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove readings',
@@ -77,13 +83,13 @@ export default function AppleHealthScreen() {
         <View style={[styles.row, { gap: space[2] }]}>
           <BackButton testID="apple-health-back" fallback="/today" />
           <Text style={text('screenTitle')} accessibilityRole="header">
-            Apple Health
+            {HEALTH.name}
           </Text>
         </View>
 
         {!health.available ? (
           <Text style={text('body')} testID="apple-health-unavailable">
-            Apple Health isn’t available on this device. You can still log your numbers in You › Metrics.
+            {`${HEALTH.name} isn’t available on this device. You can still log your numbers in You › Metrics.`}
           </Text>
         ) : !state ? null : !state.enabled ? (
           <>
@@ -103,34 +109,40 @@ export default function AppleHealthScreen() {
             </View>
             {noData ? (
               <View style={[styles.note, { borderRadius: radius.card - 2, padding: space[3.5], gap: space[2] }]} testID="apple-health-no-data">
-                <Text style={text('body')}>
-                  Nothing came in from Apple Health yet. If you didn’t allow access, open iPhone Settings › Health › Data Access & Devices › Sovafit and
-                  turn on the numbers you want.
-                </Text>
-                <TextButton testID="apple-health-settings" title="Open iPhone Settings" onPress={() => void Linking.openSettings()} />
+                <Text style={text('body')}>{HEALTH.noData}</Text>
+                <TextButton
+                  testID="apple-health-settings"
+                  title={HEALTH.openSettingsLabel}
+                  onPress={() => (HEALTH.openSettings ? HEALTH.openSettings() : void Linking.openSettings())}
+                />
               </View>
             ) : null}
             <View>
               <Divider edge="top" />
-              {APPLE_HEALTH_METRICS.map((m) => (
+              {HEALTH.metrics.map((m) => (
                 <SwitchRow
                   key={m}
                   testID={`health-switch-${m}`}
                   label={METRIC_CATALOGUE[m].label}
-                  note={APPLE_HEALTH_NOTES[m]}
+                  note={HEALTH.notes[m]}
                   on={state.types[m]}
                   onToggle={() => {
                     setError(null);
-                    health.setMetric(m, !state.types[m]).catch((e: unknown) => setError(e instanceof Error ? e.message : ASK_FAILED));
+                    health
+                      .setMetric(m, !state.types[m])
+                      .catch((e: unknown) => setError(e instanceof Error && e.message !== ASK_FAILED ? e.message : HEALTH.askFailed));
                   }}
                 />
               ))}
-              <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled onToggle={() => undefined} last />
+              <SwitchRow testID="health-switch-smm_kg" label="Muscle mass" note="Comes from InBody scans only" on={false} disabled unavailableLabel="InBody only" onToggle={() => undefined} last />
             </View>
-            <Text style={text('caption')}>Only these numbers are read. Nothing is written to Apple Health.</Text>
+            <Text style={text('caption')}>{`Only these numbers are read. Nothing is written to ${HEALTH.name}.`}</Text>
             {error ? <ErrorText code="metric_delete_failed">{error}</ErrorText> : null}
             <Button variant="secondary" testID="apple-health-sync" title="Sync now" onPress={() => void syncNow()} busy={busy} />
-            <TextButton testID="apple-health-off" title="Turn off Apple Health" onPress={turnOff} />
+            <TextButton testID="apple-health-off" title={`Turn off ${HEALTH.name}`} onPress={turnOff} />
+            {HEALTH.openSettings ? (
+              <TextButton testID="apple-health-open-app" title={HEALTH.openSettingsLabel} onPress={() => HEALTH.openSettings?.()} />
+            ) : null}
           </>
         )}
         {error && !state?.enabled ? <ErrorText code="metric_delete_failed">{error}</ErrorText> : null}

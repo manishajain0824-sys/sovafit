@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { loadUnreadTotal } from './messages/data';
 import { useBrowserSupabase, useChanges, useOnWake } from './messages/use-realtime';
 import { NavLink } from './nav-link';
@@ -43,8 +43,14 @@ export function useUnreadTotal(userId: string, workspaceId: string, initial: num
   return count;
 }
 
-/** The unread total, shared by the Messages item and the phone tab bar (provided by CoachSidebar). */
+/** The unread total, shared by the Messages item, the phone tab bar and Home's Messages icon (UnreadTotalProvider). */
 export const UnreadTotalContext = createContext(0);
+
+/** Keeps the unread total for the whole coach chrome and its page (one Realtime subscription for all of them). */
+export function UnreadTotalProvider({ userId, workspaceId, initial, children }: { userId: string; workspaceId: string; initial: number; children: ReactNode }) {
+  const unread = useUnreadTotal(userId, workspaceId, initial);
+  return <UnreadTotalContext.Provider value={unread}>{children}</UnreadTotalContext.Provider>;
+}
 
 /** The Messages menu item with the unread total. `className` hides it from the phone's More sheet (it is a tab there). */
 export function MessagesNavLink({ className }: { className?: string | undefined }) {

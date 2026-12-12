@@ -79,6 +79,36 @@ test('pricing calculator: plans, yearly prices and the India override', async ({
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/features?region=in');
 });
 
+// Legal review (29 Nov 2026): no popularity badge, no GST or payment claims until SITE_GST_REGISTERED /
+// SITE_CHECKOUT_LIVE are set (unset in playwright.config.ts), and only claims the product backs up.
+test('copy makes only claims that are true today', async ({ page }) => {
+  await preview(page);
+  const banned = [
+    /Most coaches/,
+    /GST/,
+    /Pay by card|UPI AutoPay|processed securely|Cancel any time from Settings|Change plans from Settings|Upgrades start right away/,
+    /Works offline/,
+    /every feature in every plan|Everything is in every plan|no locked features/i,
+    /nothing is ever deleted/i,
+    /never your notes/,
+  ];
+  for (const path of ['/', '/pricing', '/features', '/gyms', '/signup']) {
+    for (const region of ['us', 'in']) {
+      await page.goto(`${SITE}${path}?region=${region}`);
+      // Includes closed FAQ answers.
+      const text = await page.locator('body').textContent();
+      for (const re of banned) expect(text, `${path}?region=${region}`).not.toMatch(re);
+    }
+  }
+  await page.goto(`${SITE}/pricing?region=in`);
+  await expect(page.getByText('Paid plans open soon. Start free today.')).toBeVisible();
+  await expect(page.getByText('Nothing is deleted if you change plans')).toBeVisible();
+  await page.goto(`${SITE}/`);
+  await expect(page.getByText('Log without signal')).toBeVisible();
+  await page.goto(`${SITE}/features`);
+  await expect(page.getByText(/doesn’t diagnose or replace medical advice/)).toBeVisible();
+});
+
 test('forms: request access, contact and gym plans have labelled fields; Log in goes to the coach site', async ({ page }) => {
   await preview(page);
   await page.goto(`${SITE}/signup`);

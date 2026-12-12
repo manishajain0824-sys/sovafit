@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { PROGRAM_WEEKS_MAX, ProgramInput, WorkoutDoc, codeForMessage, copyName, duplicateWorkoutDoc } from '@caltracker/shared';
 import type { Database } from '@caltracker/shared';
-import { fail, type ActionFailure } from '@/lib/action-result';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
 import { loadWorkoutDoc } from '@/lib/workouts';
 import type { SaveWorkoutOutcome } from '../workouts/actions';
+import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { copyDaySuffix } from './[id]/grid-ids';
@@ -59,7 +60,7 @@ export async function updateProgram(id: string, input: ProgramInput): Promise<Up
     .update({ name: parsed.data.name, description: parsed.data.description })
     .eq('id', id)
     .eq('workspace_id', workspaceId);
-  if (error) return fail('program_details_save_failed', 'action:programs.updateProgram');
+  if (error) return failFor(error, 'program_details_save_failed', 'action:programs.updateProgram');
 
   // set_program_weeks deletes slots past the new end and changes weeks in one transaction.
   let removedSlots = 0;
@@ -83,7 +84,7 @@ export async function deleteProgram(id: string): Promise<{ ok: true } | ActionFa
   const supabase = await createServerSupabase();
   // Slots go with it (on delete cascade). Clients who were assigned it keep their calendar copies.
   const { data, error } = await supabase.from('programs').delete().eq('id', id).eq('workspace_id', workspaceId).select('id');
-  if (error) return fail('program_delete_failed', 'action:programs.deleteProgram');
+  if (error) return failFor(error, 'program_delete_failed', 'action:programs.deleteProgram');
   if (data.length === 0) return fail('program_already_deleted', 'action:programs.deleteProgram');
   revalidatePath('/programs');
   return { ok: true };
@@ -208,6 +209,45 @@ export async function moveProgramWorkout(input: { id: string; week: number; day:
   if (data.length === 0) throw new Error('Slot not found');
 }
 
+/** Most alternates one day can have (set_program_day_alternates refuses more; ALTERNATES_MAX in [id]/alternates.ts). */
+const ALTERNATES_MAX = 10;
+
+/**
+ * Workout swap: replaces the alternates of a program day (the library workouts a client may do instead), or of that day
+ * in every week (`everyWeek`), in one call. Throws on failure: the panel has already shown the change and rolls it back.
+ */
+export async function setProgramDayAlternates(input: {
+  programId: string;
+  week: number;
+  day: number;
+  workoutIds: string[];
+  everyWeek: boolean;
+}): Promise<void> {
+  await requireCoach();
+  const { programId, week, day, workoutIds, everyWeek } = input;
+  if (
+    !isUuid(programId) ||
+    !isInt(week, 1, PROGRAM_WEEKS_MAX) ||
+    !isInt(day, 1, 7) ||
+    !Array.isArray(workoutIds) ||
+    workoutIds.length > ALTERNATES_MAX ||
+    !workoutIds.every(isUuid) ||
+    typeof everyWeek !== 'boolean'
+  ) {
+    throw new Error('Invalid alternates');
+  }
+  const supabase = await createServerSupabase();
+  // RLS keeps it to this workspace's programs and library workouts (42501 otherwise).
+  const { error } = await supabase.rpc('set_program_day_alternates', {
+    p_program_id: programId,
+    p_week: week,
+    p_day: day,
+    p_workout_ids: workoutIds,
+    p_every_week: everyWeek,
+  });
+  if (error) throw new Error(`Could not save the alternates: ${error.message}`);
+}
+
 export async function removeProgramWorkout(id: string): Promise<void> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(id)) throw new Error('Invalid slot');
@@ -243,7 +283,7 @@ export async function duplicateProgram(id: string): Promise<DuplicateProgramOutc
     p_program_id: id,
     p_name: copyName(program.name),
   });
-  if (error) return fail('program_copy_failed', 'action:programs.duplicateProgram');
+  if (error) return failFor(error, 'program_copy_failed', 'action:programs.duplicateProgram');
   revalidatePath('/programs');
   return { ok: true, id: newId };
 }
@@ -320,7 +360,7 @@ export async function setProgramLiveSync(id: string, on: boolean): Promise<LiveS
     .eq('id', id)
     .eq('workspace_id', workspaceId)
     .select('id');
-  if (error) return fail('live_sync_save_failed', 'action:programs.setProgramLiveSync');
+  if (error) return failFor(error, 'live_sync_save_failed', 'action:programs.setProgramLiveSync');
   if (data.length === 0) return fail('program_deleted', 'action:programs.setProgramLiveSync');
   const state = await loadLiveSync(supabase, workspaceId, id);
   if (!state) return fail('program_deleted', 'action:programs.setProgramLiveSync');
@@ -351,7 +391,7 @@ export async function setProgramAutoProgression(id: string, on: boolean): Promis
     .eq('id', id)
     .eq('workspace_id', workspaceId)
     .select('auto_progression');
-  if (error) return fail('auto_progression_save_failed', 'action:programs.setProgramAutoProgression');
+  if (error) return failFor(error, 'auto_progression_save_failed', 'action:programs.setProgramAutoProgression');
   const row = data[0];
   if (!row) return fail('program_deleted', 'action:programs.setProgramAutoProgression');
   return { ok: true, on: row.auto_progression };
@@ -439,7 +479,7 @@ export async function saveSlotCopy(input: { slotId: string; doc: unknown }): Pro
   copy.name = copyName(parsed.data.name, 100, copyDaySuffix(slot.week, slot.day));
   const { data: id, error } = await supabase.rpc('save_workout', { p_workspace_id: workspaceId, p_doc: copy });
   if (error) {
-    if (error.code === '23514') return fail('workout_invalid', 'action:programs.saveSlotCopy');
+    if (error.code === '23514') return fail(workoutCheckCode(error.message), 'action:programs.saveSlotCopy');
     return fail('workout_save_failed', 'action:programs.saveSlotCopy');
   }
   const { data: moved, error: moveError } = await supabase.rpc('set_program_slot_workout', {

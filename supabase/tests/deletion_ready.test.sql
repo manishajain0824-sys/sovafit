@@ -27,7 +27,8 @@ select is(
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
-    'body_metrics(client_id)>auth.users:c', 'body_metrics(entered_by)>auth.users:n',
+    'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
+    'body_metrics(entered_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
@@ -35,13 +36,16 @@ select is(
     'client_goals(client_id)>auth.users:c',
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
+    'client_metric_prefs(client_id)>auth.users:c', 'client_metric_prefs(updated_by)>auth.users:n',
     'client_notes(client_id)>auth.users:c', 'client_notes(created_by)>auth.users:n',
     'client_settings(user_id)>auth.users:c',
     'client_stats(client_id)>auth.users:c',
     'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
+    'coach_home_prefs(coach_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
+    'coach_notifications(client_id)>auth.users:c', 'coach_notifications(recipient_id)>auth.users:c',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
     'coach_passkeys(user_id)>auth.users:c', 'coach_recovery_codes(user_id)>auth.users:c', 'coach_secure_sessions(user_id)>auth.users:c',
     'coach_security(user_id)>auth.users:c', 'coach_security_events(user_id)>auth.users:c',
@@ -49,8 +53,10 @@ select is(
     -- normalised email, no user id, so one person can't collect a second trial).
     'coach_signups(user_id)>auth.users:c',
     'coach_trusted_devices(user_id)>auth.users:c',
+    'coaching_presentations(created_by)>auth.users:n',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
+    'community_comments(mention_user_id)>profiles:n',
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',
     'community_notifications(actor_id)>auth.users:c', 'community_notifications(recipient_id)>auth.users:c',
     'community_posts(author_id)>profiles:c', 'community_posts(pinned_by)>auth.users:n',
@@ -60,6 +66,7 @@ select is(
     'conversation_reads(user_id)>auth.users:c',
     'conversations(client_id)>auth.users:c',
     'corrective_exercises(created_by)>auth.users:n',
+    'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
@@ -68,15 +75,22 @@ select is(
     'messages(sender_id)>auth.users:c',
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
+    'nutrition_calculations(client_id)>auth.users:c', 'nutrition_calculations(created_by)>auth.users:n',
+    'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
+    'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
     'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',
+    'planned_swaps(client_id)>auth.users:c',
+    'privacy_prefs(user_id)>auth.users:c',
+    'profile_cards(user_id)>auth.users:c',
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
     'programs(created_by)>auth.users:n',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
+    'scan_field_settings(updated_by)>auth.users:n',
     'sticker_awards(client_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
     'workout_logs(client_id)>auth.users:c', 'workout_logs(corrected_by)>auth.users:n',
@@ -114,7 +128,7 @@ select is(
 -- Every bucket is handled by storage_objects_for_user (client folders) or holds only coach library files
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
+  array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
         'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
@@ -165,6 +179,8 @@ select :'coach', :'ws', t.id from public.form_templates t where t.workspace_id =
 -- A pin under Vic's id too (a user column the delete must clear; written as the owner, whatever Vic's role).
 insert into public.form_pins (coach_id, workspace_id, template_id)
 select :'vic', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
+-- A Home layout under Vic's id too (coach_home_prefs; written as the owner, whatever Vic's role).
+insert into public.coach_home_prefs (coach_id, workspace_id) values (:'vic', :'ws');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
@@ -202,9 +218,25 @@ insert into public.body_metrics (workspace_id, client_id, metric_key, value, mea
 values (:'ws', :'vic', 'vo2_max', 40, current_date, 'manual', 'coach', :'coach', null),
        (:'ws', :'vic', 'waist_cm', 80, current_date, 'manual', 'client', :'vic', null),
        (:'ws', :'vic', 'weight_kg', 80, current_date, 'apple_health', 'client', :'vic', 'hk-vic-1');
+-- Kay's value whose last-editor column holds Vic (a user column the delete must clear).
+insert into public.body_metrics (workspace_id, client_id, metric_key, value, measured_on, source, entered_by_role, entered_by,
+  edited_by, edited_by_role)
+values (:'ws', :'kay', 'waist_cm', 70, current_date, 'manual', 'coach', :'coach', :'vic', 'coach');
+-- The coach's bell line about Vic's typed waist value (coach_notifications: goes with Vic).
+insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, body_metric_id)
+select :'ws', :'coach', :'vic', 'metric_logged', 'waist_cm', 80, b.id
+from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_cm';
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
+insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
+  (:'ws', :'kay', '{}', :'vic');
+-- The workspace's InBody field choice, last saved under Vic's id (a user column the delete must clear).
+insert into public.scan_field_settings (workspace_id, fields, updated_by) values (:'ws', array['weight_kg'], :'vic');
+-- Vic's own custom metric (client-made, one-client), and a coach's all-client metric whose creator column holds Vic.
+insert into public.custom_metrics (workspace_id, client_id, name, min, max, created_by_role, created_by)
+values (:'ws', :'vic', 'Vic hips', 1, 300, 'client', :'vic'), (:'ws', null, 'Shared hips', 1, 300, 'coach', :'vic');
 select gen_random_uuid() as doc_file \gset
 insert into public.client_documents (workspace_id, client_id, name, storage_path, content_type, size_bytes, uploaded_by)
 values (:'ws', :'vic', 'InBody', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf', 'application/pdf', 100, :'coach');
@@ -213,6 +245,8 @@ insert into public.client_limitations (workspace_id, client_id, body) values (:'
 insert into public.client_flags (workspace_id, client_id, region, side, type, note, created_by) values (:'ws', :'vic', 'knee', 'L', 'pain', 'Knee', :'coach');
 insert into public.client_notes (workspace_id, client_id, body, created_by) values (:'ws', :'vic', 'Note', :'coach');
 insert into public.client_settings (workspace_id, user_id, allow_workout_swap) values (:'ws', :'vic', true);
+insert into public.planned_swaps (workout_id, workspace_id, client_id, source_kind, source_id, name)
+values (:'vic_workout', :'ws', :'vic', 'coach', gen_random_uuid(), 'DR Swap');
 insert into public.client_tasks (workspace_id, client_id, title, created_by) values (:'ws', :'vic', 'Task', :'coach') returning id as vic_task \gset
 insert into public.client_task_completions (task_id, workspace_id, client_id) values (:'vic_task', :'ws', :'vic');
 insert into public.client_forms (workspace_id, client_id, template_id)
@@ -248,6 +282,9 @@ insert into public.nutrition_targets (workspace_id, client_id, calories, updated
 -- Push: a device, preferences and a sent notification.
 insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic');
 insert into public.notification_prefs (user_id) values (:'vic');
+-- Privacy: Vic switched usage statistics off.
+insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
+insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
 -- Kay's own things, which must all survive.
