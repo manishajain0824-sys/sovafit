@@ -209,6 +209,10 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `04-save-prompt-${tagName}.png`);
       await page.getByRole('dialog', { name: /Save changes to/ }).getByRole('button', { name: 'Keep editing' }).click();
 
+      await page.goto(`/planner?program=${pId}&week=2&scope=full`);
+      await expect(page.getByText(/Full program, 8 weeks/).first()).toBeVisible();
+      await shot(page, `09-full-program-${tagName}.png`, true);
+
       await page.goto(`/programs/${pId}?week=2`);
       await expect(page.getByRole('heading', { level: 1, name: 'Hypertrophy + Conditioning' })).toBeVisible();
       await shot(page, `05-program-${tagName}.png`);

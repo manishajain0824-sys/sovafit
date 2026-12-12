@@ -35,7 +35,7 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
   const peak = Math.max(1, ...rows.map((g) => g.volume.total));
   const t = totals.sets;
   const workingShare = t.total > 0 ? t.working / t.total : 0;
-  const perWeek = analytics.scope === 'full' ? ' per week' : '';
+  const average = analytics.scope === 'full';
 
   return (
     <section className={styles.overview} aria-labelledby="planner-overview-h">
@@ -63,7 +63,7 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
 
       <div className={styles.body}>
         <div className={styles.volume}>
-          <h3 className={styles.subtitle}>Weekly Volume{perWeek ? ' (average)' : ''}</h3>
+          <h3 className={styles.subtitle}>Weekly Volume{average ? ' (average per week)' : ''}</h3>
           {rows.length === 0 ? (
             <p className={styles.empty}>No sets on a muscle group yet.</p>
           ) : (
@@ -100,7 +100,7 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
         </div>
 
         <figure className={styles.ringBox}>
-          <svg viewBox="0 0 100 100" className={styles.ring} role="img" aria-label={`${setsLine(t)}${perWeek}`}>
+          <svg viewBox="0 0 100 100" className={styles.ring} role="img" aria-label={setsLine(t)}>
             <circle cx="50" cy="50" r={RING_R} className={styles.ringTrack} />
             <circle
               cx="50"
@@ -113,7 +113,7 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
           </svg>
           <figcaption className={styles.ringText}>
             <strong data-testid="ov-ring-total">{fmtSets(t.total)}</strong>
-            <span>sets{perWeek}</span>
+            <span>sets</span>
             <span className={styles.ringSub} data-testid="ov-ring-working">{fmtSets(t.working)} working</span>
           </figcaption>
         </figure>
