@@ -157,6 +157,71 @@ test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overvi
   await expect(saveAll).toHaveAttribute('aria-disabled', 'true');
 });
 
+test('toolbar: an edit made while Save Changes is saving another workout stays unsaved with the newer content, and nothing is sent twice', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Race A ${unique()}`;
+  const b = `Plan Race B ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  await expect(column(page, a)).toBeVisible();
+  for (const name of [a, b]) {
+    const editor = await editSetsReps(column(page, name), '3', '10');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  // Hold the first save open so B can be edited while A is saving.
+  let posts = 0;
+  await page.route('**/planner*', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      posts += 1;
+      if (posts === 1) await new Promise((r) => setTimeout(r, 2500));
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(saveBar(page).getByText('Saving…').first()).toBeVisible();
+  const editor = await editSetsReps(column(page, b), '4', '15');
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Saved/ })).toBeVisible({ timeout: 15000 });
+  // B was edited after the click: its newer content is what's saved, nothing was dropped, and each workout was sent once.
+  await expect.poll(async () => (await setsOf(bId)).map((x) => x.target_reps_min)).toEqual([15, 15, 15, 15]);
+  await expect.poll(async () => (await setsOf(aId)).map((x) => x.target_reps_min)).toEqual([10, 10, 10]);
+  expect(posts).toBe(2);
+  await expect(saveBar(page)).toHaveCount(0);
+});
+
+test('toolbar: Save Changes reports a partial failure and keeps the failed workout unsaved', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Fail A ${unique()}`;
+  const b = `Plan Fail B ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  for (const name of [a, b]) {
+    const editor = await editSetsReps(column(page, name), '3', '10');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  let posts = 0;
+  await page.route('**/planner*', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      posts += 1;
+      if (posts === 2) return route.abort();
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved 1 of 2, 1 failed.' })).toBeVisible();
+  await expect(saveBar(page).getByText('Not saved yet')).toHaveCount(1);
+  await expect.poll(async () => (await setsOf(aId)).map((x) => x.target_reps_min)).toEqual([10, 10, 10]);
+  expect((await setsOf(bId)).map((x) => x.target_reps_min)).toEqual([8, 8]);
+});
+
 test('toolbar: Save Changes in a program week asks the program/Library question for each changed workout', async ({ page }) => {
   const ws = await demoWorkspace(admin);
   const a = `Plan SaveAll A ${unique()}`;

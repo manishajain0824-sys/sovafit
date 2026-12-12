@@ -13,6 +13,11 @@ export function nextToAsk(queue: readonly string[], dirty: readonly string[]): {
   return { ask: live[0] ?? null, rest: live.slice(1) };
 }
 
+/** The status line after a Library Save Changes: all saved, or how many failed. */
+export function saveAllMessage(saved: number, tried: number): string {
+  return saved === tried ? `Saved ${tried} workouts in the Library.` : `Saved ${saved} of ${tried}, ${tried - saved} failed. The rest are still unsaved.`;
+}
+
 /** "Analytics": brings Program Overview into view and moves focus to its heading. */
 export function jumpToOverview() {
   const h = document.getElementById('planner-overview-h');

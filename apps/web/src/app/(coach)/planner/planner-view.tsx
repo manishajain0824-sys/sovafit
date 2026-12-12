@@ -34,7 +34,7 @@ import { addProgramWorkout } from '../programs/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
 import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
-import { OptionsMenu, jumpToOverview, nextToAsk } from './planner-toolbar';
+import { OptionsMenu, jumpToOverview, nextToAsk, saveAllMessage } from './planner-toolbar';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
 
@@ -155,9 +155,15 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
     startNav(() => router.replace(to, { scroll: false }));
   }
 
-  async function save(workoutId: string, scope: Scope) {
-    const doc = state.drafts[workoutId];
-    if (!doc || isSaving(state, workoutId)) return;
+  // The latest drafts, for a Save Changes loop that outlives the render it started in (edits made meanwhile count).
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  async function save(workoutId: string, scope: Scope): Promise<boolean> {
+    const doc = stateRef.current.drafts[workoutId];
+    if (!doc || isSaving(stateRef.current, workoutId)) return false;
     if (editing?.workoutId === workoutId) setEditing(null);
     dispatch({ type: 'saveStart', id: workoutId });
     setStatus('Saving…');
@@ -182,6 +188,7 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
     }
     setStatus(message);
     if (ok) startNav(() => router.refresh());
+    return ok;
   }
 
   function onSave(workoutId: string) {
@@ -205,8 +212,16 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
       return;
     }
     void (async () => {
-      for (const id of todo) await save(id, 'library');
-      if (todo.length > 1) setStatus(`Saved ${todo.length} workouts in the Library.`);
+      let saved = 0;
+      let tried = 0;
+      for (const id of todo) {
+        // Skip one that was discarded, is already saving, or was saved meanwhile; an edit made since the click is saved as it is now.
+        const cur = stateRef.current;
+        if (cur.drafts[id] === undefined || isSaving(cur, id)) continue;
+        tried += 1;
+        if (await save(id, 'library')) saved += 1;
+      }
+      if (tried > 1 || saved < tried) setStatus(saveAllMessage(saved, tried));
     })();
   }
   // The question on screen: the next changed workout in the Save Changes queue (it moves on once that one is saved), else the one asked by its own Save.

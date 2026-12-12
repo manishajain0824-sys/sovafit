@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { OptionsMenu, nextToAsk } from './planner-toolbar';
+import { OptionsMenu, nextToAsk, saveAllMessage } from './planner-toolbar';
 
 describe('nextToAsk (Save Changes in a program week)', () => {
   it('asks the first changed workout and keeps the rest queued, in order', () => {
@@ -21,5 +21,13 @@ describe('OptionsMenu', () => {
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('menuitemcheckbox');
+  });
+});
+
+describe('saveAllMessage', () => {
+  it('says all saved, or how many failed', () => {
+    expect(saveAllMessage(3, 3)).toBe('Saved 3 workouts in the Library.');
+    expect(saveAllMessage(1, 2)).toBe('Saved 1 of 2, 1 failed. The rest are still unsaved.');
+    expect(saveAllMessage(0, 2)).toContain('Saved 0 of 2, 2 failed');
   });
 });
