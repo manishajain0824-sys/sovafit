@@ -151,7 +151,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columns, state.drafts, docs, muscleTable, mode, programScope, program, slots, week]);
   const fullProgram = mode === 'program' && programScope === 'full' && program !== null;
-  const scopeLabel = program && mode === 'program' ? (fullProgram ? `Full program, ${program.weeks} weeks (average per week)` : `Week ${week} of ${program.weeks}`) : 'Picked workouts';
+  const scopeLabel = program && mode === 'program' ? (fullProgram ? `Full program, ${program.weeks} weeks` : `Week ${week} of ${program.weeks}`) : 'Picked workouts';
 
   function go(to: string) {
     setEditing(null);

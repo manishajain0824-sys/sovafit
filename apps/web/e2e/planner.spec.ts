@@ -205,7 +205,8 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   await expect(overview.getByText(/Full program, 3 weeks/)).toBeVisible();
   // The tiles total all 4 workouts of the program (volume is the per-week average); the columns still show only week 1.
   await expect(overview.getByTestId('ov-workouts')).toHaveText('4');
-  await expect(overview.getByText('Weekly Volume (average)')).toBeVisible();
+  await expect(overview.getByText('Weekly Volume (average per week)')).toBeVisible();
+  await expect(overview.getByText('sets per week')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: a })).toBeVisible();
 
   // Next week keeps the scope.
