@@ -24,6 +24,18 @@ function render(docs: WorkoutDoc[], scope: 'picked' | 'week' = 'picked', label =
   return renderToStaticMarkup(<ProgramOverview analytics={analytics} scopeLabel={label} />);
 }
 
+describe('ProgramOverview full program', () => {
+  it('labels only the volume as an average; the tiles and ring are program totals', () => {
+    const d = doc([ex('bench', [set('normal'), set('normal'), set('normal')])]);
+    const analytics = programAnalytics({ scope: 'full', docs: [{ doc: d, occurrences: 4 }], exerciseMuscles: muscles, weeks: 4 });
+    const html = renderToStaticMarkup(<ProgramOverview analytics={analytics} scopeLabel="Full program, 4 weeks" />);
+    expect(html).toContain('Weekly Volume (average per week)');
+    expect(html).toMatch(/data-testid="ov-sets">12</);
+    expect(html).not.toContain('sets per week');
+    expect(html).not.toContain('(average)');
+  });
+});
+
 describe('ProgramOverview', () => {
   it('shows the tiles, scope chip, primary-only volume with all sets, and the ring', () => {
     const html = render([doc([ex('bench', [set('warmup'), set('normal'), set('normal')]), ex('squat', [set('normal')])])], 'week', 'Week 3 of 12');

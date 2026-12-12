@@ -4,10 +4,11 @@ import { PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadWorkoutDoc } from '@/lib/workouts';
+import { loadWorkoutDocs } from '@/lib/workouts';
 import { LibraryTabs } from '../library-tabs';
 import { PlannerView, type PlannerProgram, type PlannerSlot } from './planner-view';
 import styles from './planner.module.css';
+import { parseScope } from './scope';
 
 export const metadata: Metadata = { title: 'Planner' };
 
@@ -16,6 +17,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PICKED_MAX = 6;
 // Same cap as the workout library page.
 const LIBRARY_LIMIT = 200;
+/** Full Program: at most 7 days x 12 workouts a day per week (the slot query is also bounded by weeks). */
+const SLOTS_PER_WEEK_MAX = 84;
+/** Exercise ids per muscles query, so the URL stays short. */
+const MUSCLE_CHUNK = 150;
 
 type SearchParams = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
@@ -43,24 +48,29 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
 
   const docs: Record<string, WorkoutDoc> = {};
   async function loadDocs(ids: string[]) {
-    const loaded = await Promise.all(ids.map((id) => loadWorkoutDoc(supabase, id)));
+    const loaded = await loadWorkoutDocs(supabase, ids);
     for (const l of loaded) if (l && l.clientId === null) docs[l.doc.id] = l.doc;
   }
 
   let picked: string[] = [];
   let slots: PlannerSlot[] = [];
   let week = 1;
+  const scope = program ? parseScope(one(params.scope)) : 'week';
   const otherPrograms: Record<string, number> = {};
   if (program) {
     week = Math.min(Math.max(1, Number.parseInt(one(params.week), 10) || 1), program.weeks);
-    const res = await supabase
+    // Full Program reads every week in one bounded query; the unique workouts then load in one more.
+    let q = supabase
       .from('program_workouts')
       .select('id, week, day, position, workout_id, workouts(name)')
       .eq('program_id', program.id)
-      .eq('workspace_id', workspaceId)
-      .eq('week', week)
+      .eq('workspace_id', workspaceId);
+    if (scope === 'week') q = q.eq('week', week);
+    const res = await q
+      .order('week')
       .order('day')
-      .order('position');
+      .order('position')
+      .limit(scope === 'full' ? program.weeks * SLOTS_PER_WEEK_MAX : SLOTS_PER_WEEK_MAX);
     if (res.error) throw new Error(`Could not load the program's workouts: ${res.error.message}`);
     slots = res.data.map((s) => ({ id: s.id, week: s.week, day: s.day, position: s.position, workoutId: s.workout_id, workoutName: s.workouts?.name ?? '' }));
     const ids = [...new Set(slots.map((s) => s.workoutId))];
@@ -89,8 +99,8 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
   // Muscles of every exercise in the shown workouts (one select), for Program Overview.
   const exerciseIds = [...new Set(Object.values(docs).flatMap((d) => d.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))))];
   const exerciseMuscles: Record<string, ExerciseMuscles> = {};
-  if (exerciseIds.length > 0) {
-    const ex = await supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', exerciseIds);
+  for (let i = 0; i < exerciseIds.length; i += MUSCLE_CHUNK) {
+    const ex = await supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', exerciseIds.slice(i, i + MUSCLE_CHUNK));
     if (ex.error) throw new Error(`Could not load the exercises' muscles: ${ex.error.message}`);
     for (const e of ex.data) exerciseMuscles[e.id] = { primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] };
   }
@@ -109,6 +119,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
         programs={programs.data}
         program={program}
         week={week}
+        scope={scope}
         slots={slots}
         picked={picked}
         docs={docs}
