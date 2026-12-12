@@ -32,8 +32,9 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
-import { MuscleCoverage } from './muscle-coverage';
+import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
 import { ProgramOverview } from './program-overview';
+import { OptionsMenu, jumpToOverview, nextToAsk } from './planner-toolbar';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
 
@@ -84,6 +85,9 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   const [markRepeats, setMarkRepeats] = useState(true);
   const [showLoad, setShowLoad] = useState(true);
   const [adding, setAdding] = useState<number | null>(null);
+  // Save Changes in a program week: the changed workouts still to be asked about, one Save question each.
+  const [askQueue, setAskQueue] = useState<string[]>([]);
+  const [anatomy, setAnatomy] = useAnatomyPref();
   // Missing muscle -> library: the group being filled, the exercise picked for it, and the card edited last (the default target).
   const [fillGroup, setFillGroup] = useState<CoverageGroupId | null>(null);
   const [fillPick, setFillPick] = useState<ExercisePick | null>(null);
@@ -188,6 +192,26 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
     else void save(workoutId, 'library');
   }
 
+  const savingAny = dirtyIds.some((id) => isSaving(state, id));
+
+  // Save Changes: every changed workout. A program week asks the scope question for each in turn (the same prompt as
+  // the per-workout Save); picked workouts are Library workouts, so they save straight away.
+  function onSaveAll() {
+    const todo = dirtyIds.filter((id) => !isSaving(state, id));
+    if (todo.length === 0) return;
+    setEditing(null);
+    if (mode === 'program' && program) {
+      setAskQueue(todo);
+      return;
+    }
+    void (async () => {
+      for (const id of todo) await save(id, 'library');
+      if (todo.length > 1) setStatus(`Saved ${todo.length} workouts in the Library.`);
+    })();
+  }
+  // The question on screen: the next changed workout in the Save Changes queue (it moves on once that one is saved), else the one asked by its own Save.
+  const prompt = (askQueue.length ? nextToAsk(askQueue, dirtyIds).ask : null) ?? asking;
+
   async function addToDay(day: number, workoutId: string) {
     if (!program) return;
     setAdding(null);
@@ -250,18 +274,24 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
           <ProgramControls programs={programs} program={program} week={week} onGo={go} />
         )}
         <div className={styles.toggles}>
-          <button type="button" className={styles.toggle} aria-pressed={markRepeats} onClick={() => setMarkRepeats((v) => !v)}>
-            <span className={styles.toggleDot} aria-hidden="true" />
-            Mark repeats
-          </button>
-          <button type="button" className={styles.toggle} aria-pressed={showLoad} onClick={() => setShowLoad((v) => !v)}>
-            Show load
-          </button>
+          <Button variant="secondary" size="compact" onClick={jumpToOverview} data-ph-capture-attribute-label="planner_analytics">
+            Analytics
+          </Button>
+          <OptionsMenu
+            options={[
+              { key: 'repeats', label: 'Mark repeats', on: markRepeats, toggle: () => setMarkRepeats((v) => !v) },
+              { key: 'load', label: 'Show load', on: showLoad, toggle: () => setShowLoad((v) => !v) },
+              { key: 'anatomy', label: 'Show anatomy', on: anatomy, toggle: () => setAnatomy(!anatomy) },
+            ]}
+          />
           {mode === 'picked' && picked.length > 0 ? (
             <Button variant="secondary" size="compact" onClick={() => go('/planner')}>
               Clear all
             </Button>
           ) : null}
+          <Button size="compact" disabled={dirtyIds.length === 0 || savingAny} onClick={onSaveAll} data-ph-capture-attribute-label="planner_save_all">
+            {savingAny ? 'Saving…' : 'Save Changes'}
+          </Button>
         </div>
       </div>
       <p role="status" className={styles.status}>
@@ -392,14 +422,18 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
         </AdaptiveDialog>
       ) : null}
 
-      {asking && program ? (
+      {prompt && program ? (
         <SavePrompt
-          name={docOf(asking)?.name ?? ''}
+          name={docOf(prompt)?.name ?? ''}
           programName={program.name}
-          otherPrograms={otherPrograms[asking] ?? 0}
-          saving={isSaving(state, asking)}
-          onClose={() => !isSaving(state, asking) && setAsking(null)}
-          onChoose={(scope) => void save(asking, scope)}
+          otherPrograms={otherPrograms[prompt] ?? 0}
+          saving={isSaving(state, prompt)}
+          onClose={() => {
+            if (isSaving(state, prompt)) return;
+            setAsking(null);
+            setAskQueue([]);
+          }}
+          onChoose={(scope) => void save(prompt, scope).then(() => setAskQueue((q) => q.filter((id) => id !== prompt)))}
         />
       ) : null}
     </div>
