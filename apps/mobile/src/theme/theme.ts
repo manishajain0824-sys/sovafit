@@ -12,7 +12,7 @@ export type Device = 'phone' | 'tablet';
  * use `useTheme().colors`, which re-renders on a theme change.
  */
 export const palette = Object.fromEntries(
-  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k], REFRESH_LIGHT[k], REFRESH_DARK[k])]),
+  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k])]),
 ) as Record<ColorToken, ColorValue>;
 
 // ---- Light- and dark-theme refresh colours (light-refresh.ts, dark-refresh.ts) -----------------------------------
