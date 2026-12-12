@@ -380,8 +380,7 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   const overview = page.getByRole('region', { name: 'Program Overview' });
   await expect(overview.getByText('Week 1 of 3')).toBeVisible();
   // The Program header card: progress is the week's share of the program.
-  await expect(page.getByRole('progressbar', { name: 'Program progress' })).toHaveAttribute('aria-valuenow', '33.3');
-  await expect(page.getByText('33.3% complete')).toBeVisible();
+  await expect(page.getByRole('img', { name: '33.3% complete' })).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
 
   await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full Program' }).click();

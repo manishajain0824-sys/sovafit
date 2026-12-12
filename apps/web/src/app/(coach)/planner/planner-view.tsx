@@ -43,6 +43,7 @@ import { saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary } from './actio
 import { ActionMenu } from './action-menu';
 import { MusclesDialog } from './muscles-dialog';
 import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
+import { ProgressRing } from '@/components/program-progression/ring';
 import { ProgramOverview } from './program-overview';
 import { OptionsMenu, jumpToOverview, nextToAsk, saveAllMessage } from './planner-toolbar';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
@@ -342,7 +343,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
           </div>
         )}
       </section>
-      <div role="group" aria-label="Analytics scope" className={cx(styles.seg, styles.tabs)}>
+      <div role="group" aria-label={mode === 'program' && program ? 'Analytics scope' : 'Planner sections'} className={cx(styles.seg, styles.tabs)}>
         {mode === 'program' && program ? (
           <>
             <Link
@@ -704,7 +705,6 @@ function ProgramControls({ programs, program, week, scope, onGo }: { programs: P
               <b className={styles.weekLabel}>
                 Week {week} of {program.weeks}
               </b>
-              <span className={styles.pct}>{pct}% complete</span>
             </span>
             <Button
               variant="secondary"
@@ -716,10 +716,10 @@ function ProgramControls({ programs, program, week, scope, onGo }: { programs: P
               ›
             </Button>
           </div>
-          <div className={styles.progress} role="progressbar" aria-label="Program progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <span className={styles.progressFill} style={{ width: `${pct}%` }} />
-          </div>
-          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact">
+          <ProgressRing percent={pct} size={56} label={`${pct}% complete`}>
+            <span className={styles.ringPct}>{Math.round(pct)}%</span>
+          </ProgressRing>
+          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact" className={styles.backLink}>
             Back to program
           </ButtonLink>
         </>
@@ -804,7 +804,7 @@ function WorkoutColumn({
   const limit = showAll || editing ? Infinity : ROWS_SHOWN;
   const starts = col.sections.map((_, i) => col.sections.slice(0, i).reduce((n, x) => n + x.rows.length, 0));
   return (
-    <section className={cx(styles.column, dirty && styles.columnDirty)} aria-labelledby={titleId} aria-busy={locked || undefined}>
+    <section className={styles.column} aria-labelledby={titleId} aria-busy={locked || undefined}>
       <header className={styles.columnHead}>
         {column.day !== null ? <span className={styles.dayLabel}>Day {column.day}</span> : null}
         {renaming !== null ? (
