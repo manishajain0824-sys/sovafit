@@ -22,7 +22,7 @@ const SCREENS: Screen[] = [
   { name: 'home', path: () => '/home', ready: (p) => p.getByRole('heading', { level: 1, name: /Maya/ }), viewports: ALL_VIEWPORTS },
   { name: 'clients', path: () => '/clients', ready: text('Ana Silva'), viewports: ALL_VIEWPORTS },
   { name: 'client-overview', path: (ids) => `/clients/${ids.clients.ana}`, ready: text('Ana Silva'), viewports: ALL_VIEWPORTS },
-  { name: 'program-progression', path: (ids) => `/clients/${ids.clients.chloe}/progression`, ready: text('Program Timeline'), viewports: ALL_VIEWPORTS },
+  { name: 'program-progression', coach: 'logger', path: (ids, viewport) => `/clients/${ids.loggers[viewport].clientId}/progression`, ready: text('Program Timeline'), viewports: ALL_VIEWPORTS },
   {
     name: 'calendar-month',
     path: (ids) => `/clients/${ids.clients.ana}/training?view=month&from=2025-11-01`,
