@@ -7,6 +7,7 @@ import { BodyMetricsCard, HighlightsCard, ProfileCard, TrainingCard, UpdatesCard
 import { GoalCard, NotesCard } from './editors';
 import { FlagsCard } from '@/components/flags/flags-card';
 import { TasksCard } from '@/components/tasks/tasks-card';
+import { ProgramProgressionCard } from '@/components/program-progression/program-card';
 import { TodayCard } from './today-card';
 import { useNowMinute } from './use-now';
 import { InjuryChip } from '../injury-chip';
@@ -42,6 +43,7 @@ export function OverviewView({ data, clientName, units, coachId, readOnly }: { d
       </div>
       <aside className={`${styles.column} ${styles.side}`} aria-label="About this client">
         <ProfileCard data={data} />
+        <ProgramProgressionCard clientId={data.clientId} runs={data.programRuns} today={today} />
         <GoalCard clientId={data.clientId} firstName={data.firstName} goal={data.goal} today={today} readOnly={readOnly} />
         <FlagsCard clientId={data.clientId} clientName={clientName} flags={data.flags} readOnly={readOnly} today={today} className={styles.flagsFirst} />
         <NotesCard clientId={data.clientId} notes={data.notes} readOnly={readOnly} />
