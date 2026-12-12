@@ -1,8 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { WorkoutDoc, baseWorkoutName, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
-import { fail } from '@/lib/action-result';
+import { WorkoutDoc, baseWorkoutName, cleanMuscleEdit, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
+import { fail, type ActionFailure } from '@/lib/action-result';
 import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -90,16 +90,29 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
     const here = slots.data.filter((s) => s.program_id === input.programId).map((s) => s.id);
     if (here.length === 0) return fail('program_day_gone', WHERE);
 
+    // A rename made in the Planner (the draft's name differs from the saved one) goes to the program's copy, named by
+    // the same convention ("<new name> (<program>)"); the Library workout keeps its own name.
+    let nameTaken = false;
+    const renamed = doc.name.trim() !== current.data.name;
+    const ownName = renamed && !isProgramCopy(doc.name, programName) ? programCopyName(doc.name, programName) : renamed ? doc.name : current.data.name;
+
+    // A renamed own copy keeps its row only when the new name is free; otherwise it is saved as a new, uniquely named copy.
+    if (renamed && ownName !== current.data.name) {
+      const clash = await supabase.from('workouts').select('id').eq('workspace_id', workspaceId).is('client_id', null).eq('name', ownName).neq('id', doc.id).limit(1);
+      if (clash.error) return fail('workout_save_failed', WHERE);
+      if (clash.data && clash.data.length > 0) nameTaken = true;
+    }
+
     // 1. Already this program's own copy: save in place.
-    if (await isOwnCopy(supabase, workspaceId, input.programId, programName, { id: doc.id, name: current.data.name })) {
-      const saved = await saveWorkout({ ...doc, name: current.data.name });
+    if (!nameTaken && await isOwnCopy(supabase, workspaceId, input.programId, programName, { id: doc.id, name: current.data.name })) {
+      const saved = await saveWorkout({ ...doc, name: ownName });
       if (!saved.ok) return saved;
       revalidatePath(`/programs/${input.programId}`);
-      return { ok: true, id: saved.id, name: current.data.name, days: here.length };
+      return { ok: true, id: saved.id, name: ownName, days: here.length };
     }
 
     // 2. The program's existing copy of this workout, or 3. a new, uniquely named one.
-    const base = baseWorkoutName(current.data.name, programName);
+    const base = baseWorkoutName(renamed ? doc.name : current.data.name, programName);
     const names = Array.from({ length: COPY_NAMES_MAX }, (_, i) => programCopyName(base, programName, i + 1));
     const taken = await supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).in('name', names);
     if (taken.error) return fail('workout_save_failed', WHERE);
@@ -111,7 +124,8 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
         target = { id: crypto.randomUUID(), name, reused: false };
         break;
       }
-      const own = holders.length === 1 && holders[0]!.id !== doc.id && (await isOwnCopy(supabase, workspaceId, input.programId, programName, holders[0]!)) ? holders[0]! : null;
+      // A renamed workout never takes over another workout's copy: it always gets a new, uniquely named one.
+      const own = !renamed && holders.length === 1 && holders[0]!.id !== doc.id && (await isOwnCopy(supabase, workspaceId, input.programId, programName, holders[0]!)) ? holders[0]! : null;
       if (own) {
         target = { id: own.id, name: own.name, reused: true };
         break;
@@ -143,4 +157,56 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
   } catch {
     return fail('workout_save_failed', WHERE);
   }
+}
+
+const MUSCLES_WHERE = 'action:planner.saveExerciseMuscles';
+
+/**
+ * The Planner's "Muscles…" editor: sets an exercise's primary and secondary muscles for the whole workspace (owner
+ * decision, 11 Dec). A built-in exercise is not the coach's to change, so the answer goes on this workspace's
+ * exercise_overrides row (readers use it before the built-in tags); a custom exercise of this workspace is updated
+ * itself. The workspace comes from requireCoach, never from the browser; RLS (is_coach_of) is the second lock. Names
+ * are cleaned to the library's (cleanMuscleEdit) and the database check allows nothing else.
+ */
+export async function saveExerciseMuscles(
+  exerciseId: string,
+  edit: { primary: readonly string[]; secondary: readonly string[] },
+): Promise<{ ok: true; primary: string[]; secondary: string[] } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (typeof exerciseId !== 'string' || !UUID.test(exerciseId) || !Array.isArray(edit?.primary) || !Array.isArray(edit?.secondary)) {
+    return fail('request_invalid', MUSCLES_WHERE);
+  }
+  const { primary, secondary } = cleanMuscleEdit(edit);
+  const supabase = await createServerSupabase();
+  const found = await supabase.from('exercises').select('id, source, workspace_id').eq('id', exerciseId).maybeSingle();
+  if (found.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+  const ex = found.data;
+  if (!ex || (ex.source === 'custom' && ex.workspace_id !== workspaceId)) return fail('exercise_not_found', MUSCLES_WHERE);
+
+  if (ex.source === 'custom') {
+    const res = await supabase
+      .from('exercises')
+      .update({ primary_muscles: primary, secondary_muscles: secondary })
+      .eq('id', exerciseId)
+      .eq('workspace_id', workspaceId)
+      .eq('source', 'custom')
+      .select('id');
+    if (res.error || res.data.length === 0) return fail('exercise_save_failed', MUSCLES_WHERE);
+  } else {
+    const updated = await supabase
+      .from('exercise_overrides')
+      .update({ primary_muscles: primary, secondary_muscles: secondary })
+      .eq('workspace_id', workspaceId)
+      .eq('exercise_id', exerciseId)
+      .select('exercise_id');
+    if (updated.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+    if (updated.data.length === 0) {
+      const inserted = await supabase
+        .from('exercise_overrides')
+        .insert({ workspace_id: workspaceId, exercise_id: exerciseId, primary_muscles: primary, secondary_muscles: secondary });
+      if (inserted.error) return fail('exercise_save_failed', MUSCLES_WHERE);
+    }
+  }
+  revalidatePath('/planner');
+  return { ok: true, primary, secondary };
 }

@@ -2,11 +2,25 @@ import type { OutboxGroup } from './group';
 
 export type PushText = { title: string; body: string };
 
+/** The coach's newest message of a conversation, read by the sender at send time (never stored in the outbox). */
+export type MessagePreview = { text: string; photos: number };
+
+export const MESSAGE_PREVIEW_MAX = 140;
+
+/** One line for a lock screen: newlines collapsed, cut at MESSAGE_PREVIEW_MAX with an ellipsis; a photo-only message gets a label. */
+export function messagePreviewBody(p: MessagePreview): string {
+  const text = p.text.replace(/\s+/g, ' ').trim();
+  if (text === '') return p.photos > 1 ? 'Sent photos' : 'Sent a photo';
+  const chars = [...text];
+  return chars.length > MESSAGE_PREVIEW_MAX ? `${chars.slice(0, MESSAGE_PREVIEW_MAX - 1).join('').trimEnd()}…` : text;
+}
+
 /**
- * Lock-screen text: who and what, never the content (no message, comment or meal text, no body data or weights).
+ * Lock-screen text: who and what. Messages show their text (the newest one when grouped) when the sender passes a
+ * `preview`; every other type never carries content (no comment or meal text, no body data or weights).
  * The coach is named by first name, or "your coach" when the name is empty.
  */
-export function pushText(group: OutboxGroup): PushText {
+export function pushText(group: OutboxGroup, preview?: MessagePreview): PushText {
   const coach = (group.type === 'daily_reminder' ? '' : group.data.actorName).trim();
   const Coach = coach || 'Your coach';
   const coachLower = coach || 'your coach';
@@ -24,7 +38,9 @@ export function pushText(group: OutboxGroup): PushText {
     case 'message':
       return {
         title: `Message from ${coachLower}`,
-        body: group.count > 1 ? `${Coach} sent you ${group.count} messages.` : `${Coach} sent you a message.`,
+        body: preview
+          ? group.count > 1 ? `${Coach} sent ${group.count} messages. Latest: ${messagePreviewBody(preview)}` : messagePreviewBody(preview)
+          : group.count > 1 ? `${Coach} sent you ${group.count} messages.` : `${Coach} sent you a message.`,
       };
     case 'workout_comment':
       return { title: 'Comment on your workout', body: `${Coach} commented on ${group.data.workoutName}.` };

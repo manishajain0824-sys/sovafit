@@ -193,6 +193,13 @@ for (const theme of ['light', 'dark'] as const) {
       await editor.getByLabel('Reps').fill('5');
       await editor.getByLabel(/^Load/).fill('90');
       await shot(page, `02-edit-in-place-${tagName}.png`);
+      // Toolbar: Analytics, Options (open, with its three toggles) and Save Changes once something is changed.
+      await editor.getByRole('button', { name: 'Done' }).click();
+      await page.getByRole('button', { name: 'Options' }).click();
+      await expect(page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' })).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, `09-toolbar-options-${tagName}.png`);
+      await page.keyboard.press('Escape');
 
       await page.goto(`/planner?program=${pId}&week=2`);
       await expect(page.getByText('Week 2 of 8').first()).toBeVisible();
@@ -209,6 +216,17 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `04-save-prompt-${tagName}.png`);
       await page.getByRole('dialog', { name: /Save changes to/ }).getByRole('button', { name: 'Keep editing' }).click();
 
+      // Muscle detail card in a program week: exercises grouped under "Day N · workout".
+      await page.goto(`/planner?program=${pId}&week=2`);
+      const weekCov = page.getByRole('region', { name: 'Muscle Coverage' });
+      await weekCov.getByTestId('cov-quads').click();
+      await expect(weekCov.getByTestId('cov-popover')).toContainText('Day 1');
+      await weekCov.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-week-${tagName}.png` });
+
+      await page.goto(`/planner?program=${pId}&week=2&scope=full`);
+      await expect(page.getByText(/Full program, 8 weeks/).first()).toBeVisible();
+      await shot(page, `09-full-program-${tagName}.png`, true);
+
       await page.goto(`/programs/${pId}?week=2`);
       await expect(page.getByRole('heading', { level: 1, name: 'Hypertrophy + Conditioning' })).toBeVisible();
       await shot(page, `05-program-${tagName}.png`);
@@ -219,15 +237,94 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Program Overview' })).toBeVisible();
       await coverage.getByTestId('cov-quads').click();
       await shot(page, `06-overview-coverage-${tagName}.png`, true);
-      await coverage.getByTestId('cov-toggle').click();
+      await coverage.getByTestId('cov-popover').scrollIntoViewIfNeeded();
+      await coverage.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-picked-${tagName}.png` });
+      await page.getByRole('button', { name: 'Options' }).click();
+      await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' }).click();
+      await page.keyboard.press('Escape');
       await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
       await shot(page, `07-coverage-anatomy-hidden-${tagName}.png`, true);
-      await coverage.getByTestId('cov-toggle').click();
+      await page.getByRole('button', { name: 'Options' }).click();
+      await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' }).click();
+      await page.keyboard.press('Escape');
       const missing = coverage.getByTestId('cov-missing').getByRole('button', { name: /^Add an exercise for/ }).first();
       await missing.click();
       await expect(page.getByRole('dialog', { name: /Add an exercise for/ })).toBeVisible();
       await shot(page, `08-missing-to-library-${tagName}.png`);
+      // Card and row actions: a row's ⋮ menu, then the card menu with its first section collapsed.
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      const card = column(page, names[0]!);
+      await card.getByRole('button', { name: /^Bench Press actions$/ }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await shot(page, `09-row-menu-${tagName}.png`);
+      await page.keyboard.press('Escape');
+      await card.getByRole('button', { name: /^Warm-up/i }).click();
+      await expect(card.getByRole('button', { name: /^Warm-up/i })).toHaveAttribute('aria-expanded', 'false');
+      await card.getByRole('button', { name: `${names[0]} actions` }).click();
+      await shot(page, `10-card-menu-${tagName}.png`);
+      await page.keyboard.press('Escape');
       await page.context().close();
+    });
+  }
+}
+
+// The Muscles… editor (iPad and phone, Light and Dark): opened from an exercise's in-place edit, then saved.
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [820, 390]) {
+    test(`muscles editor ${width} ${theme}`, async ({ browser }) => {
+      test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
+      test.setTimeout(120_000);
+      const { ids } = await seedShots();
+      const names = Object.keys(DEMO);
+      const page = await themedPage(browser, width, width > 600 ? 1000 : 844, theme);
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      const first = column(page, names[0]!);
+      await first.getByRole('button', { name: /^Bench Press,/ }).click();
+      await shot(page, `09-muscles-menu-${width}-${theme}.png`);
+      await first.getByRole('button', { name: 'Muscles…' }).click();
+      const dialog = page.getByRole('dialog', { name: /Muscles: Bench Press/ });
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('group', { name: 'Secondary muscles' }).getByRole('button', { name: 'Forearms' }).click();
+      await shot(page, `10-muscles-editor-${width}-${theme}.png`);
+      await page.context().close();
+    });
+  }
+}
+
+// Round 2 (Anatomy and Show rest days switches, compact Coverage lists): one set of named shots per size and theme.
+for (const theme of ['light', 'dark'] as const) {
+  for (const width of [820, 390]) {
+    test(`polish 2 shots ${width} ${theme}`, async ({ browser }) => {
+      test.skip(!SHOTS, 'Only with PLANNER_SHOTS');
+      test.setTimeout(120_000);
+      const { ids, pId } = await seedShots();
+      const page = await themedPage(browser, width, width > 600 ? 900 : 844, theme);
+      const tag = `${width}-${theme}`;
+      const coverage = page.getByRole('region', { name: 'Muscle Coverage' });
+      const week = page.getByRole('region', { name: 'Week 1' });
+      // Program week: rest days ON (thin "Day N · Rest" cards), the Options menu open with both switches, rest days OFF.
+      await page.goto(`/planner?program=${pId}&week=1`);
+      await expect(week.getByRole('region', { name: 'Rest' })).toHaveCount(4);
+      await shot(page, `polish2-program-week-rest-days-ON-${tag}.png`);
+      await page.getByRole('button', { name: 'Options' }).click();
+      const options = page.getByRole('group', { name: 'Options' });
+      await expect(options.getByRole('switch', { name: 'Anatomy' })).toBeVisible();
+      await expect(options.getByRole('switch', { name: 'Show rest days' })).toBeVisible();
+      await shot(page, `polish2-options-menu-open-anatomy-and-rest-days-${tag}.png`);
+      await options.getByRole('switch', { name: 'Show rest days' }).click();
+      await page.keyboard.press('Escape');
+      await expect(week.getByRole('region', { name: 'Rest' })).toHaveCount(0);
+      await shot(page, `polish2-program-week-rest-days-OFF-${tag}.png`);
+      // Muscle Coverage: Anatomy ON (figures + compact two-column Targeted / Missing lists), then OFF.
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      await expect(coverage.getByTestId('cov-figures')).toBeVisible();
+      await coverage.scrollIntoViewIfNeeded();
+      await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
+      await coverage.screenshot({ path: `${SHOTS}/polish2-coverage-anatomy-ON-compact-lists-${tag}.png` });
+      await coverage.getByTestId('cov-toggle').click();
+      await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
+      await expect(coverage.getByTestId('cov-toggle')).toHaveAttribute('aria-checked', 'false');
+      await coverage.screenshot({ path: `${SHOTS}/polish2-coverage-anatomy-OFF-${tag}.png` });
     });
   }
 }

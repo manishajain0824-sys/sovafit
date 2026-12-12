@@ -9,7 +9,9 @@ name: Review record
 #     scripts/review-record-eval.sh for the exact conditions);
 #   - if the PR touches a risky path, some record with scope=full or scope=security and verdict=approve names the
 #     head or one of its ancestors (fix rounds after it can then be approved with scope=scoped).
-# Anything that cannot be verified (an API or fetch error) fails closed.
+# No record for the head yet (and nothing to carry) posts `pending` ("Waiting for a Review-Record"): it blocks the
+# merge train like a failure but is not a red check. Fix-first, a bad or refused record, and anything that cannot be
+# verified (an API or fetch error) post `failure` (fail closed).
 #
 # workflow_run (after review-record-trigger.yml, which receives the PR events) and issue_comment both run THIS
 # file from main, and check out scripts/ as they are on main, so a PR cannot edit the check that judges it.
@@ -203,4 +205,4 @@ jobs:
           args=("$head" "$base" "$file")
           [ -s "$members" ] && args+=("$members")
           result=$(bash scripts/review-record-eval.sh "${args[@]}") || unverified "evaluation error"
-          case "${result%% *}" in success | failure) report "${result%% *}" "${result#* }" ;; *) unverified "evaluation output" ;; esac
+          case "${result%% *}" in success | pending | failure) report "${result%% *}" "${result#* }" ;; *) unverified "evaluation output" ;; esac
