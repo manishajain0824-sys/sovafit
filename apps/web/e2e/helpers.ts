@@ -249,6 +249,22 @@ export async function clientPageSettled(page: Page): Promise<void> {
   await expect(page.locator('[data-reloads]:not([data-reloads="0"])')).toBeAttached({ timeout: 15_000 });
 }
 
+/**
+ * Opens a ⋯ menu. A click may scroll its button into view first (and again, if a sticky bar covers it), and the browser
+ * delivers that scroll event a frame later, after the click has opened the menu: a scroll closes the menu (it is fixed,
+ * so it would drift). Put the button mid-screen and let that scroll event land before clicking, so the click doesn't scroll.
+ */
+export async function openOptions(button: Locator): Promise<void> {
+  await button.evaluate(
+    (el) =>
+      new Promise<void>((done) => {
+        el.scrollIntoView({ block: 'center' });
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+  await button.click();
+}
+
 /** The program page's settings (Auto progression, Live Sync, name, weeks) fold away below the plan: open them. */
 export async function openProgramSettings(page: Page): Promise<void> {
   const toggle = page.getByRole('button', { name: /Program settings/ });
