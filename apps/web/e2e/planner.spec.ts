@@ -22,7 +22,7 @@ const squat = (scope: Locator) => scope.getByRole('button', { name: /^Barbell Sq
 /** Flip one checkbox item of the toolbar Options menu, then close the menu. */
 async function toggleOption(page: Page, name: string) {
   await page.getByRole('button', { name: 'Options' }).click();
-  await page.getByRole('menuitemcheckbox', { name }).click();
+  await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name, exact: true }).click();
   await page.keyboard.press('Escape');
 }
 const saveBar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
@@ -124,16 +124,19 @@ test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overvi
   const optionsButton = page.getByRole('button', { name: 'Options' });
   await optionsButton.click();
   await expect(optionsButton).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Mark repeats', 'Show load', 'Show anatomy']) await expect(page.getByRole('menuitemcheckbox', { name })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('menuitemcheckbox', { name: 'Show load' }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Show load' })).toHaveAttribute('aria-checked', 'false');
+  const optionsGroup = page.getByRole('group', { name: 'Options' });
+  for (const name of ['Mark repeats', 'Show load', 'Anatomy']) await expect(optionsGroup.getByRole('switch', { name, exact: true })).toHaveAttribute('aria-checked', 'true');
+  await optionsGroup.getByRole('switch', { name: 'Show load' }).click();
+  await expect(optionsGroup.getByRole('switch', { name: 'Show load' })).toHaveAttribute('aria-checked', 'false');
+  // The label stays put while it is flipped.
+  await expect(optionsGroup.getByRole('switch', { name: 'Show load' })).toHaveText('Show load');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Options' })).toHaveCount(0);
   await expect(optionsButton).toBeFocused();
   // A tap outside closes it too.
   await optionsButton.click();
   await page.getByRole('heading', { level: 1, name: 'Planner' }).click();
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Options' })).toHaveCount(0);
 
   // Save Changes is off until something changed.
   const saveAll = page.getByRole('button', { name: 'Save Changes' });
@@ -291,6 +294,12 @@ test('program week: the save asks every time, "Only this program" copies for the
   await page.getByRole('link', { name: 'Open week 1 in Planner' }).click();
   await expect(page).toHaveURL(new RegExp(`/planner\\?program=${pId}&week=1`));
   await expect(page.getByText('Week 1 of 2').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(5);
+
+  // Show rest days (default on) hides and restores the slim rest cards.
+  await toggleOption(page, 'Show rest days');
+  await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(0);
+  await toggleOption(page, 'Show rest days');
   await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(5);
 
   // The same workout on Day 1 and Day 3: one edit shows in both.
@@ -465,20 +474,22 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
 
   // Hide Anatomy: figures gone, lists stay, the choice is remembered.
   await cov.getByTestId('cov-toggle').click();
-  await expect(cov.getByTestId('cov-toggle')).toHaveText('Show anatomy');
+  await expect(cov.getByTestId('cov-toggle')).toHaveAttribute('role', 'switch');
+  await expect(cov.getByTestId('cov-toggle')).toHaveAttribute('aria-checked', 'false');
+  await expect(cov.getByTestId('cov-toggle')).toHaveText('Anatomy');
   await expect(cov.getByTestId('cov-figures')).toHaveCount(0);
   await expect(cov.getByTestId('cov-missing')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('cov-figures')).toHaveCount(0);
   await page.getByRole('button', { name: 'Options' }).click();
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' })).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
   // The visible toggle and the Options entry share one state.
   await page.getByTestId('cov-toggle').click();
   await expect(page.getByTestId('cov-figures')).toBeVisible();
-  await toggleOption(page, 'Show anatomy');
+  await toggleOption(page, 'Anatomy');
   await expect(page.getByTestId('cov-figures')).toHaveCount(0);
-  await toggleOption(page, 'Show anatomy');
+  await toggleOption(page, 'Anatomy');
   await expect(page.getByTestId('cov-figures')).toBeVisible();
 
   // Missing -> library filtered by that muscle, then the pick lands in the (only) workout and Chest becomes targeted.

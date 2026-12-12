@@ -99,6 +99,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   const [status, setStatus] = useState('');
   const [markRepeats, setMarkRepeats] = useState(true);
   const [showLoad, setShowLoad] = useState(true);
+  const [showRest, setShowRest] = useState(true);
   const [adding, setAdding] = useState<number | null>(null);
   // Save Changes in a program week: the changed workouts still to be asked about, one Save question each.
   const [askQueue, setAskQueue] = useState<string[]>([]);
@@ -160,8 +161,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   // "Day N" of each workout in the shown week, for the muscle detail card's group headers.
   const dayOf = (workoutId: string) => {
     if (mode !== 'program' || programScope === 'full') return null;
-    const c = columns.find((x) => x.workoutId === workoutId && x.day !== null);
-    return c ? `Day ${c.day}` : null;
+    const days = columns.filter((x) => x.workoutId === workoutId && x.day !== null).map((x) => `Day ${x.day}`);
+    return days.length ? days.join(', ') : null;
   };
 
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
@@ -377,7 +378,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             options={[
               { key: 'repeats', label: 'Mark repeats', on: markRepeats, toggle: () => setMarkRepeats((v) => !v) },
               { key: 'load', label: 'Show load', on: showLoad, toggle: () => setShowLoad((v) => !v) },
-              { key: 'anatomy', label: 'Show anatomy', on: anatomy, toggle: () => setAnatomy(!anatomy) },
+              { key: 'anatomy', label: 'Anatomy', on: anatomy, toggle: () => setAnatomy(!anatomy) },
+              ...(mode === 'program' ? [{ key: 'rest', label: 'Show rest days', on: showRest, toggle: () => setShowRest((v) => !v) }] : []),
             ]}
           />
           {mode === 'picked' && picked.length > 0 ? (
@@ -404,7 +406,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
         </p>
       ) : (
         <CardStrip label={mode === 'program' ? `Week ${week}` : 'Picked workouts'}>
-          {columns.map((c) =>
+          {columns.filter((c) => showRest || c.workoutId !== null).map((c) =>
             c.workoutId === null ? (
               <RestColumn
                 key={c.key}

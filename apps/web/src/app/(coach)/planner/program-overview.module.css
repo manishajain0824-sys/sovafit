@@ -22,7 +22,7 @@
 .barValue { font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: right; font-variant-numeric: tabular-nums; }
 .more { align-self: flex-start; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-3); border: 0; background: transparent; color: var(--ct-brand); font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.keyWorking, .keyOther { display: inline-block; width: 10px; height: 8px; border-radius: 50%; }
+.keyWorking, .keyOther { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 .keyWorking { background: var(--ct-brand); }
 .keyOther { background: var(--ct-text2); opacity: 0.5; margin-left: var(--ct-space-2); }
 .empty { margin: 0; color: var(--ct-text2); }
