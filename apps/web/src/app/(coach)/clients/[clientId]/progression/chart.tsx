@@ -12,13 +12,12 @@ const T = 20;
 const B = 36;
 
 const shown = (kg: number, units: Units) => Math.round(fromKg(kg, units) * 10) / 10;
-/** Nice axis bounds: whole steps around the data so the lines never sit on the frame. */
+/** Nice axis bounds: whole steps around the data, the span a multiple of 4 steps so the 5 ticks land on whole numbers. */
 function bounds(values: number[], step: number): [number, number] {
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const a = Math.floor(lo / step) * step - step;
-  const b = Math.ceil(hi / step) * step + step;
-  return [Math.max(a, 0), b];
+  const lo = Math.max(Math.floor(Math.min(...values) / step) * step - step, 0);
+  const hi = Math.ceil(Math.max(...values) / step) * step + step;
+  const quarters = Math.max(Math.ceil((hi - lo) / step / 4), 1);
+  return [lo, lo + quarters * 4 * step];
 }
 
 /**
@@ -69,6 +68,8 @@ export function ProgressionChart({ exercises, weeks, currentWeek, units }: { exe
     e.preventDefault();
     setPicked(pts[Math.min(Math.max(to, 0), pts.length - 1)]!.week);
   }
+  // A phone has no room for every week's label: every other one.
+  const labelEvery = (W - L - R) / weeks < 34 ? 2 : 1;
   const tipLeft = `${(x(active.week) / W) * 100}%`;
 
   return (
@@ -112,7 +113,7 @@ export function ProgressionChart({ exercises, weeks, currentWeek, units }: { exe
               <text x={W - R + 8} y={yR(rTicks[i]!) + 4} className={styles.axis} textAnchor="start">{rTicks[i]}</text>
             </g>
           ))}
-          {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
+          {Array.from({ length: weeks }, (_, i) => i + 1).filter((w) => w % labelEvery === 1 % labelEvery).map((w) => (
             <text key={w} x={x(w)} y={H - 12} className={w === currentWeek ? styles.axisNow : styles.axis} textAnchor="middle">W{w}</text>
           ))}
           <line x1={x(active.week)} x2={x(active.week)} y1={T} y2={H - B} className={styles.cursor} />
