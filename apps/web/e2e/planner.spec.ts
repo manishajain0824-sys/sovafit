@@ -157,7 +157,7 @@ test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overvi
   await expect(saveAll).toHaveAttribute('aria-disabled', 'true');
 });
 
-test('toolbar: an edit made while Save Changes is saving another workout stays unsaved with the newer content, and nothing is sent twice', async ({ page }) => {
+test('toolbar: an edit made while Save Changes is saving another workout is saved as edited (not dropped), and nothing is sent twice', async ({ page }) => {
   const ws = await demoWorkspace(admin);
   const a = `Plan Race A ${unique()}`;
   const b = `Plan Race B ${unique()}`;
