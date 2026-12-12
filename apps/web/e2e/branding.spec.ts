@@ -277,7 +277,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(41, 39, 37)'); // card, dark theme
+  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(35, 37, 39)'); // card, dark theme
 
   // New-exercise form.
   await page.goto('/exercises/new');
