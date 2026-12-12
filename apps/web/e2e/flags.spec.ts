@@ -135,6 +135,8 @@ for (const { size, use } of SIZES) {
 
       // Tap the neck on the front figure: New flag opens on Neck, in the centre.
       // The figure is one button; a tap on it names the body part under the finger.
+      // Scroll first: with the Program progression card above it, the figure can sit below the fold on a desktop.
+      await card.locator('svg[data-view="front"]').scrollIntoViewIfNeeded();
       const neck = await card.locator('svg[data-view="front"] [data-region="neck.R"]').boundingBox();
       if (use.hasTouch) await page.touchscreen.tap(neck!.x + neck!.width / 2, neck!.y + neck!.height / 2);
       else await page.mouse.click(neck!.x + neck!.width / 2, neck!.y + neck!.height / 2);
