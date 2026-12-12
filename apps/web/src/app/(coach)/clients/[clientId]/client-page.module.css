@@ -280,6 +280,7 @@
 /* "Client swapped to Upper B" under a swapped workout's name (Swap today's workout). */
 .todaySwap { margin: var(--ct-space-1) 0 0; font-size: 15px; font-weight: 500; color: var(--ct-text); overflow-wrap: anywhere; }
 .todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
+.todayActions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
 .todayLive { color: var(--ct-text); }
 .liveLabel { display: inline-flex; align-items: center; gap: 6px; }
 .liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
@@ -289,7 +290,7 @@
 .liveTrack { height: 6px; max-width: 360px; border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-text) 12%, transparent); overflow: hidden; }
 .liveFill { display: block; height: 100%; border-radius: inherit; background: var(--ct-meter); }
 /* iPhone: the main button runs the card's width, in thumb reach. */
-@media (max-width: 599.98px) { .todayAction { align-self: stretch; } }
+@media (max-width: 599.98px) { .todayAction { align-self: stretch; } .todayActions > * { flex: 1 1 auto; } }
 
 /* ---------- Overview ---------- */
 .grid { display: grid; gap: var(--ct-space-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
