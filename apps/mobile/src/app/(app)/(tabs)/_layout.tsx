@@ -19,12 +19,11 @@ export const unstable_settings = { initialRouteName: 'today' };
 // 2026-11-23 theme (TH2): Today, Workouts, Community, Food, Progress (renamed You in build 14). The Coach tab is gone: the chat bubble at the top
 // of Today opens the Coach screen (app/(app)/coach), and Community is a tab of its own.
 export default function TabsLayout() {
-  const { colors, refresh, darkRefresh, lift } = useTheme();
-  // Light-theme refresh: the selected tab's icon is bright orange (a graphic, 3.4 : 1) and its label burnt orange
-  // (copperText, 5.6 : 1); the bar sits on the card colour with a hairline and a faint upward shadow.
-  // Dark-theme refresh: the selected icon is copper (brand, a graphic) and its label light copper (copperText, 6.3 : 1);
-  // the bar sits on the darkest surface (#0D0D0C) with a hairline.
-  const iconColor = (focused: boolean, color: ColorValue) => (refresh && focused ? colors.primary : darkRefresh && focused ? colors.brand : color);
+  const { colors, scheme, lift } = useTheme();
+  const dark = scheme === 'dark';
+  // Dual theme (DT-3), both themes always: the selected icon is the accent mark (Dark copper brand, Light Slate primary) and
+  // its label the accent text; the bar is the tonal step in Dark and the card colour with a hairline and faint shadow in Light.
+  const iconColor = (focused: boolean, color: ColorValue) => (focused ? (dark ? colors.brand : colors.primary) : color);
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
   const unread = useUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
@@ -37,7 +36,7 @@ export default function TabsLayout() {
         tabBarShowLabel: true,
         // Phones without a home indicator (iPhone SE) get no bottom inset, and iOS's 49 pt bar cut the labels off under
         // the 34 pt icon pill: give it room there.
-        tabBarStyle: [{ backgroundColor: refresh ? colors.card : darkRefresh ? REFRESH_EXTRA_DARK.tabBar : colors.bg, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar],
+        tabBarStyle: [{ backgroundColor: dark ? REFRESH_EXTRA_DARK.tabBar : colors.card, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar],
         // Caption size: bold labels, the active one heavier. Colour comes from the tint.
         tabBarLabel: ({ focused, color, children }) => (
           // Labels stop growing at 1.4× so the five always fit (iOS's own tab bar does the same); the screen reader
@@ -57,7 +56,7 @@ export default function TabsLayout() {
           tabBarButtonTestID: 'tab-today',
           tabBarIcon: ({ focused, color }) => <TabIcon name="today" focused={focused} color={iconColor(focused, color)} />,
           tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-          tabBarBadgeStyle: { backgroundColor: refresh ? colors.copperText : colors.primary, color: colors.onPrimary },
+          tabBarBadgeStyle: { backgroundColor: dark ? colors.primary : colors.copperText, color: colors.onPrimary },
         }}
       />
       <Tabs.Screen
