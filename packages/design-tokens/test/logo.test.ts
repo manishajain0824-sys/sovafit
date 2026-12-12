@@ -85,8 +85,8 @@ describe('logo: the Sova owl', () => {
     }
   });
 
-  it('the dark lockup is the copper owl (brand) with the ivory wordmark', () => {
-    expect(colors.dark.logoMark).toBe(colors.dark.brand);
-    expect(asset('logo-lockup-dark.svg')).toContain(`"${colors.dark.brand}"`);
+  it('the dark lockup is the secondary-copper owl (logo unchanged by the dual theme) with the ivory wordmark', () => {
+    expect(colors.dark.logoMark).toBe('#B8734F');
+    expect(asset('logo-lockup-dark.svg')).toContain(`"${colors.dark.logoMark}"`);
   });
 });

@@ -145,7 +145,7 @@
 /* Status pills (TH8): Not started is plain, Live is copper on a warm tint, Done is sage with a tick. */
 .pill { flex: none; padding: 3px var(--ct-space-2-5); border-radius: var(--ct-radius-pill); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
 .pill-idle { background: var(--ct-fill); color: var(--ct-text2); }
-.pill-live { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); }
+.pill-live { background: var(--ct-selected-tint); color: var(--ct-text); }
 .pill-done { background: var(--ct-success-bg); color: var(--ct-success-text); }
 /* A swap chosen but not done yet (Swap today's workout): the info tint, as on the Training tab. */
 .pill-info { background: var(--ct-info-bg); color: var(--ct-info); }
