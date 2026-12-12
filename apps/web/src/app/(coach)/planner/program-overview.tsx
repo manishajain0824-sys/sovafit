@@ -40,7 +40,7 @@ export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramA
   return (
     <section className={styles.overview} aria-labelledby="planner-overview-h">
       <header className={styles.head}>
-        <h2 id="planner-overview-h" className={styles.title}>
+        <h2 id="planner-overview-h" className={styles.title} tabIndex={-1}>
           Program Overview
         </h2>
         <ScopeChip label={scopeLabel} />

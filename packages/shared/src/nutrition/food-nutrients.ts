@@ -1,0 +1,251 @@
+/**
+ * N2 food maths (plan: sovafit-ops/plans/nutrition/n2-plan.md). Pure functions, no storage, no UI.
+ * Grams are canonical: every food stores nutrients per 100 g and a list of serving options ({label, grams}).
+ * The SQL port used by save_recipe / add_meal_items must match these results (rounding included).
+ */
+
+import { KG_PER_LB } from '../units/units';
+
+export const GRAMS_PER_OZ = 28.349523125;
+export const GRAMS_PER_LB = KG_PER_LB * 1000;
+
+export type FoodSource = 'usda' | 'off' | 'custom' | 'recipe';
+export const FOOD_SOURCES: readonly FoodSource[] = ['usda', 'off', 'custom', 'recipe'];
+
+/** The five numbers every logged item keeps (kcal, protein, carbs, fat, fiber). */
+export type CoreNutrients = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
+export const CORE_KEYS: readonly (keyof CoreNutrients)[] = ['kcal', 'protein', 'carbs', 'fat', 'fiber'];
+
+/** Per 100 g (or per serving for a recipe total). `micros` holds the curated extra keys, numbers only. */
+export type Nutrients = CoreNutrients & {
+  sugar: number;
+  satFat: number;
+  /** mg */
+  sodium: number;
+  micros: Record<string, number>;
+};
+
+export type ServingOption = { label: string; grams: number };
+
+/** What a saved copy of a food keeps; never edited, a change makes a new snapshot. */
+export type FoodSnapshot = {
+  name: string;
+  brand: string | null;
+  source: FoodSource;
+  per100g: Nutrients;
+  servings: ServingOption[];
+};
+
+export const MAX_SERVING_OPTIONS = 20;
+export const MAX_RECIPE_INGREDIENTS = 60;
+
+/** Micronutrients in the order owners look for them (owner feedback 11 Dec): the first four are columns, the rest live in `micros`. */
+export const MICRONUTRIENTS = [
+  { key: 'fiber', label: 'Fiber', unit: 'g' },
+  { key: 'sugar', label: 'Sugar', unit: 'g' },
+  { key: 'satFat', label: 'Saturated fat', unit: 'g' },
+  { key: 'sodium', label: 'Sodium', unit: 'mg' },
+  { key: 'potassium', label: 'Potassium', unit: 'mg' },
+  { key: 'calcium', label: 'Calcium', unit: 'mg' },
+  { key: 'iron', label: 'Iron', unit: 'mg' },
+  { key: 'vitaminC', label: 'Vitamin C', unit: 'mg' },
+  { key: 'vitaminD', label: 'Vitamin D', unit: 'mcg' },
+  { key: 'cholesterol', label: 'Cholesterol', unit: 'mg' },
+] as const;
+export type MicronutrientKey = (typeof MICRONUTRIENTS)[number]['key'];
+
+const COLUMN_MICROS: readonly string[] = ['fiber', 'sugar', 'satFat', 'sodium'];
+
+const finite = (n: number): number => (Number.isFinite(n) && n > 0 ? n : 0);
+const round = (n: number, dp: number): number => {
+  const f = 10 ** dp;
+  return Math.round(n * f) / f;
+};
+
+export function emptyNutrients(): Nutrients {
+  return { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} };
+}
+
+/** One micronutrient value (0 when the food has no data for it). */
+export function microValue(n: Nutrients, key: string): number {
+  if (COLUMN_MICROS.includes(key)) return n[key as 'fiber' | 'sugar' | 'satFat' | 'sodium'];
+  return n.micros[key] ?? 0;
+}
+
+/** The micronutrient rows to show, in owner order; rows with no data are left out unless `all`. */
+export function microRows(n: Nutrients, all = false): { key: MicronutrientKey; label: string; unit: string; value: number }[] {
+  return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key) })).filter((r) => all || r.value > 0);
+}
+
+/** Nutrients for `grams` of a food that lists them per 100 g. kcal whole, other values to 1 decimal (micros 2). */
+export function scaleNutrients(per100g: Nutrients, grams: number): Nutrients {
+  const f = finite(grams) / 100;
+  const micros: Record<string, number> = {};
+  for (const [k, v] of Object.entries(per100g.micros)) micros[k] = round(finite(v) * f, 2);
+  return {
+    kcal: Math.round(finite(per100g.kcal) * f),
+    protein: round(finite(per100g.protein) * f, 1),
+    carbs: round(finite(per100g.carbs) * f, 1),
+    fat: round(finite(per100g.fat) * f, 1),
+    fiber: round(finite(per100g.fiber) * f, 1),
+    sugar: round(finite(per100g.sugar) * f, 1),
+    satFat: round(finite(per100g.satFat) * f, 1),
+    sodium: round(finite(per100g.sodium) * f, 1),
+    micros,
+  };
+}
+
+/** The core five of a scaled amount: what a logged meal item copies. */
+export function coreOf(n: CoreNutrients): CoreNutrients {
+  return { kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber };
+}
+
+/** Grams for `quantity` of a serving option (0.25 steps are fine); never negative. */
+export function gramsForServing(option: ServingOption, quantity: number): number {
+  return round(finite(option.grams) * finite(quantity), 1);
+}
+
+/** Nutrients for `quantity` servings of one option of a snapshot. */
+export function nutrientsForServings(food: FoodSnapshot, option: ServingOption, quantity: number): Nutrients {
+  return scaleNutrients(food.per100g, gramsForServing(option, quantity));
+}
+
+export type HouseholdUnit = 'g' | 'kg' | 'oz' | 'lb';
+export const HOUSEHOLD_UNITS: readonly HouseholdUnit[] = ['g', 'kg', 'oz', 'lb'];
+const GRAMS_PER_UNIT: Record<HouseholdUnit, number> = { g: 1, kg: 1000, oz: GRAMS_PER_OZ, lb: GRAMS_PER_LB };
+
+export function toGrams(amount: number, unit: HouseholdUnit): number {
+  return round(finite(amount) * GRAMS_PER_UNIT[unit], 2);
+}
+
+export function fromGrams(grams: number, unit: HouseholdUnit): number {
+  return round(finite(grams) / GRAMS_PER_UNIT[unit], 2);
+}
+
+/** Picker options for a food: its own servings first, then 100 g, g and oz (grams per one unit). Deduplicated by label. */
+export function servingChoices(servings: readonly ServingOption[]): ServingOption[] {
+  const out: ServingOption[] = [];
+  const seen = new Set<string>();
+  const add = (o: ServingOption) => {
+    const k = o.label.trim().toLowerCase();
+    if (!k || seen.has(k) || !(o.grams > 0)) return;
+    seen.add(k);
+    out.push({ label: o.label.trim(), grams: o.grams });
+  };
+  servings.slice(0, MAX_SERVING_OPTIONS).forEach(add);
+  add({ label: '100 g', grams: 100 });
+  add({ label: 'g', grams: 1 });
+  add({ label: 'oz', grams: round(GRAMS_PER_OZ, 2) });
+  return out;
+}
+
+export type RecipeIngredient = { snapshot: FoodSnapshot; grams: number };
+
+export type RecipeTotals = {
+  /** everything in the recipe */
+  total: Nutrients;
+  /** one serving (total / yieldServings) */
+  perServing: Nutrients;
+  /** ingredient grams, or the cooked weight when given */
+  totalGrams: number;
+  gramsPerServing: number;
+};
+
+function divide(n: Nutrients, by: number): Nutrients {
+  const micros: Record<string, number> = {};
+  for (const [k, v] of Object.entries(n.micros)) micros[k] = round(v / by, 2);
+  return {
+    kcal: Math.round(n.kcal / by),
+    protein: round(n.protein / by, 1),
+    carbs: round(n.carbs / by, 1),
+    fat: round(n.fat / by, 1),
+    fiber: round(n.fiber / by, 1),
+    sugar: round(n.sugar / by, 1),
+    satFat: round(n.satFat / by, 1),
+    sodium: round(n.sodium / by, 1),
+    micros,
+  };
+}
+
+/**
+ * Totals for a recipe. Ingredient amounts are scaled from unrounded sums so rounding never piles up.
+ * `cookedWeightG` (optional) replaces the raw ingredient weight for grams per serving, as cooking changes weight.
+ * `yieldServings` below 1 (or not a number) counts as 1.
+ */
+export function recipeTotals(ingredients: readonly RecipeIngredient[], yieldServings: number, cookedWeightG?: number | null): RecipeTotals {
+  const sum = emptyNutrients();
+  let rawGrams = 0;
+  for (const ing of ingredients.slice(0, MAX_RECIPE_INGREDIENTS)) {
+    const g = finite(ing.grams);
+    const f = g / 100;
+    const p = ing.snapshot.per100g;
+    sum.kcal += finite(p.kcal) * f;
+    sum.protein += finite(p.protein) * f;
+    sum.carbs += finite(p.carbs) * f;
+    sum.fat += finite(p.fat) * f;
+    sum.fiber += finite(p.fiber) * f;
+    sum.sugar += finite(p.sugar) * f;
+    sum.satFat += finite(p.satFat) * f;
+    sum.sodium += finite(p.sodium) * f;
+    for (const [k, v] of Object.entries(p.micros)) sum.micros[k] = (sum.micros[k] ?? 0) + finite(v) * f;
+    rawGrams += g;
+  }
+  const servings = yieldServings >= 1 ? yieldServings : 1;
+  const totalGrams = round(cookedWeightG && cookedWeightG > 0 ? cookedWeightG : rawGrams, 1);
+  const total = divide(sum, 1);
+  return { total, perServing: divide(sum, servings), totalGrams, gramsPerServing: round(totalGrams / servings, 1) };
+}
+
+/** A recipe as a food: per-100g nutrients of the finished dish plus "1 serving" (and "1 recipe") options. */
+export function recipeSnapshot(name: string, ingredients: readonly RecipeIngredient[], yieldServings: number, cookedWeightG?: number | null): FoodSnapshot {
+  const t = recipeTotals(ingredients, yieldServings, cookedWeightG);
+  const per100g = emptyNutrients();
+  if (t.totalGrams > 0) {
+    const f = 100 / t.totalGrams;
+    // Finer than scaleNutrients (kcal to 0.1) so one serving still matches the per-serving totals.
+    for (const k of ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'satFat', 'sodium'] as const) per100g[k] = round(t.total[k] * f, 2);
+    for (const [k, v] of Object.entries(t.total.micros)) per100g.micros[k] = round(v * f, 3);
+  }
+  return { name, brand: null, source: 'recipe', per100g, servings: [{ label: '1 serving', grams: t.gramsPerServing }] };
+}
+
+/** Grams for a number of servings of a recipe the client chose (0.25 steps), with the grams of one serving for display. */
+export function recipeServingGrams(gramsPerServing: number, servings: number): { gramsPerServing: number; grams: number } {
+  return { gramsPerServing: round(finite(gramsPerServing), 1), grams: round(finite(gramsPerServing) * finite(servings), 1) };
+}
+
+/**
+ * The meal preselected on the "Add to" card when a food is added (owner mockup: Breakfast until 10:30, Lunch to 15:00,
+ * Dinner 17:00–22:00, else Snack). Only a suggestion at add time, never used to label stored meals: unnamed meals are
+ * labelled by mealTypeForMinutes (food/meal-type.ts), whose Breakfast runs until 11:00. The 30-minute difference is an
+ * open owner question.
+ */
+export type DefaultMeal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+export const DEFAULT_MEALS: readonly DefaultMeal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+
+export function suggestedMealForMinutes(minutes: number): DefaultMeal {
+  const day = 24 * 60;
+  const m = ((Math.floor(minutes) % day) + day) % day;
+  if (m >= 4 * 60 && m < 10 * 60 + 30) return 'Breakfast';
+  if (m >= 10 * 60 + 30 && m < 15 * 60) return 'Lunch';
+  if (m >= 17 * 60 && m < 22 * 60) return 'Dinner';
+  return 'Snack';
+}
+
+export function suggestedMealForDate(date: Date): DefaultMeal {
+  return suggestedMealForMinutes(date.getHours() * 60 + date.getMinutes());
+}
+
+/** Most recently used first. Items never used go last, keeping their original order (stable). */
+export function sortByRecency<T>(items: readonly T[], usedAt: (item: T) => string | number | Date | null | undefined): T[] {
+  const t = (item: T): number => {
+    const v = usedAt(item);
+    if (v === null || v === undefined) return -Infinity;
+    const n = v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v);
+    return Number.isNaN(n) ? -Infinity : n;
+  };
+  return items
+    .map((item, i) => ({ item, i, t: t(item) }))
+    .sort((a, b) => (a.t === b.t ? a.i - b.i : b.t > a.t ? 1 : -1))
+    .map((x) => x.item);
+}

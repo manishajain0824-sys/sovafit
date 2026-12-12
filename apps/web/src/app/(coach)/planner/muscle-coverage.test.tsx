@@ -26,9 +26,9 @@ describe('MuscleCoverage', () => {
     expect(html.match(/data-testid="cov-add-/g)).toHaveLength(12);
   });
 
-  it('shows the figures and Hide Anatomy by default, with the scope chip', () => {
+  it('shows the figures by default (the toggle lives in the toolbar Options menu), with the scope chip', () => {
     expect(html).toContain('data-testid="cov-figures"');
-    expect(html).toContain('Hide Anatomy');
+    expect(html).not.toContain('cov-toggle');
     expect(html).toContain('Picked workouts');
     expect(html).toContain('aria-label="Front of body"');
     expect(html).toContain('aria-label="Back of body"');
