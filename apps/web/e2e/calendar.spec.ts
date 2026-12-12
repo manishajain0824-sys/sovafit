@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatPlainDay, formatPlainDayMonth } from '@caltracker/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { clientPageSettled, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
+import { clientPageSettled, openOptions, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
 import { seedLibraryWorkout, seedProgram } from './assign-helpers';
 
 /** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
@@ -250,7 +250,7 @@ test("editing the library workout leaves the client's copy alone, and the other 
 
   // The client's copy still says 60.
   await page.goto(calendarUrl(monthOf(monday), me));
-  await day(page, monday).getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
+  await openOptions(day(page, monday).getByRole('button', { name: `Options for ${workout}`, exact: true }));
   await day(page, monday).getByRole('menuitem', { name: 'Edit' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${me}/workouts/[0-9a-f-]{36}$`));
   await expect(page.getByText(`${meName}'s workout for`, { exact: false })).toBeVisible();
@@ -329,7 +329,7 @@ test('move one item with "Move to…", drag another, then delete one', async ({ 
   await addFromLibrary(page, d(12), second);
 
   // Move to… (the keyboard path).
-  await day(page, d(10)).getByRole('button', { name: `Options for ${first}`, exact: true }).click();
+  await openOptions(day(page, d(10)).getByRole('button', { name: `Options for ${first}`, exact: true }));
   await day(page, d(10)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${first}` });
   // Single workouts go on today or later.
@@ -357,7 +357,7 @@ test('move one item with "Move to…", drag another, then delete one', async ({ 
   await expect(item(page, d(12), second)).toHaveCount(0);
 
   // Delete (asks first).
-  await day(page, d(15)).getByRole('button', { name: `Options for ${first}`, exact: true }).click();
+  await openOptions(day(page, d(15)).getByRole('button', { name: `Options for ${first}`, exact: true }));
   await day(page, d(15)).getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: `Delete ${first}?` });
   await confirm.getByRole('button', { name: 'Delete workout' }).click();
@@ -403,7 +403,7 @@ test('remove a program from the calendar from today on', async ({ page }) => {
 
   // Remove from calendar is in the program's ⋯: beside See program (one program) or in its picker (more).
   const panel = (await openSeeProgram(page)) ?? page.locator('main');
-  await panel.getByRole('button', { name: `Options for ${program}`, exact: true }).click();
+  await openOptions(panel.getByRole('button', { name: `Options for ${program}`, exact: true }));
   await panel.getByRole('menuitem', { name: 'Remove from calendar' }).click();
   const confirm = page.getByRole('dialog', { name: `Remove ${program} from the calendar?` });
   await expect(confirm.getByText(`Removes 2 upcoming workouts from ${fmt(today, true)}. Past workouts stay.`)).toBeVisible();
@@ -694,7 +694,7 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   const cell = day(page, pastDate);
   await expect(cell.getByText(workout, { exact: true })).toBeVisible();
   await expect(item(page, pastDate, workout)).toHaveCount(0);
-  await cell.getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
+  await openOptions(cell.getByRole('button', { name: `Options for ${workout}`, exact: true }));
   const menu = cell.getByRole('menu', { name: `Options for ${workout}` });
   // A missed workout can still be logged with the client (coach session logging), or edited.
   await expect(menu.getByRole('menuitem')).toHaveText(['Log session', 'Edit', 'Move to another day', 'Swap…', 'Copy to…', 'Save to Library', 'Delete']);
@@ -831,7 +831,7 @@ test('Undo after moving the added workout: if the delete fails, it stays on the 
   const second = `${month}-12`;
   await page.goto(calendarUrl(month));
   await addFromLibrary(page, first, workout);
-  await day(page, first).getByRole('button', { name: `Options for ${workout}`, exact: true }).click();
+  await openOptions(day(page, first).getByRole('button', { name: `Options for ${workout}`, exact: true }));
   await day(page, first).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${workout}` });
   await (await dateField(move)).fill(second);
@@ -875,7 +875,7 @@ test('a sectioned workout opened from the calendar shows its section headings', 
   });
   seededIds.push(id);
   await page.goto(calendarUrl(monthOf(today)));
-  await day(page, today).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await openOptions(day(page, today).getByRole('button', { name: `Options for ${name}`, exact: true }));
   await day(page, today).getByRole('menuitem', { name: 'Edit' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/workouts/${id}$`));
   // In the builder each section heading is its name box.
@@ -976,7 +976,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
     const cell = day(page, pastDate);
     await expect(cell.getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toBeVisible();
     await expect(cell.getByRole('listitem').filter({ hasText: done }).getByText('Missed')).toHaveCount(0);
-    await cell.getByRole('button', { name: `Options for ${missed}`, exact: true }).click();
+    await openOptions(cell.getByRole('button', { name: `Options for ${missed}`, exact: true }));
     await cell.getByRole('menuitem', { name: 'Move to another day' }).click();
     const dialog = page.getByRole('dialog', { name: `Move ${missed}` });
     await expect((await dateField(dialog))).toHaveAttribute('min', today);
@@ -995,7 +995,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
 
     // The done one: View log, Edit results (its logged numbers), Delete; no move, and no editing its plan.
     await page.goto(calendarUrl(monthOf(pastDate)));
-    await day(page, pastDate).getByRole('button', { name: `Options for ${done}`, exact: true }).click();
+    await openOptions(day(page, pastDate).getByRole('button', { name: `Options for ${done}`, exact: true }));
     const menu = day(page, pastDate).getByRole('menu', { name: `Options for ${done}` });
     await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
     await menu.getByRole('menuitem', { name: 'View log' }).click();
@@ -1023,7 +1023,7 @@ test('a done workout on today or later has no Move and is not draggable; the ser
     // The name is plain text (nothing to drag), and the menu offers View log, Edit results and Delete: no Move, and
     // its plan isn't edited (the log was done against it).
     await expect(item(page, today, name)).toHaveCount(0);
-    await cell.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await openOptions(cell.getByRole('button', { name: `Options for ${name}`, exact: true }));
     await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   } finally {
     await admin.from('workout_logs').delete().eq('id', logId);
