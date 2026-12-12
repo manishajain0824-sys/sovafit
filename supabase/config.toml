@@ -446,3 +446,9 @@ import_map = "./functions/deno.json"
 [functions.billing-trial]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+# Food search for the phone and the coach web: the signed-in user's JWT (checked again in the function with auth.getUser).
+# Needs the FDC_API_KEY secret for USDA (docs/runbooks/food-search.md); barcode lookups through Open Food Facts need no key.
+[functions.food-search]
+verify_jwt = true
+import_map = "./functions/deno.json"

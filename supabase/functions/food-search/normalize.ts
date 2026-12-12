@@ -1,0 +1,215 @@
+import type { FoodSnapshot, Nutrients, ServingOption } from '@caltracker/shared';
+
+// Turns USDA FoodData Central and Open Food Facts records into the shared snapshot shape (per 100 g). Anything that
+// would not pass public.cache_external_food (numbers out of range, no name) is dropped here, so a bad upstream record
+// never reaches the database. Pure functions: no network, no storage.
+
+export const MAX_NAME = 120;
+export const MAX_BRAND = 80;
+const MAX_LABEL = 40;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp;
+
+function text(v: unknown, max: number): string | null {
+  if (typeof v !== 'string') return null;
+  // Collapse whitespace and control characters, then cut to the column limit.
+  const s = v.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, max).trim();
+  return s.length > 0 ? s : null;
+}
+
+/** One brand, from a free-text list ("Nestle, Maggi"): the first entry. */
+const brandOf = (v: unknown) => text(typeof v === 'string' ? v.split(',')[0] : v, MAX_BRAND);
+
+const within = (n: number | null, lo: number, hi: number): n is number => n !== null && n >= lo && n <= hi;
+
+export type Core = { kcal: number; protein: number; carbs: number; fat: number };
+
+function build(
+  name: string | null,
+  brand: string | null,
+  source: 'usda' | 'off',
+  v: { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null; sugar: number | null; satFat: number | null; sodium: number | null },
+  micros: Record<string, number | null>,
+  servings: ServingOption[],
+): FoodSnapshot | null {
+  if (!name || !within(v.kcal, 0, 1000)) return null;
+  const protein = v.protein ?? 0;
+  const carbs = v.carbs ?? 0;
+  const fat = v.fat ?? 0;
+  if (!within(protein, 0, 100) || !within(carbs, 0, 100) || !within(fat, 0, 100)) return null;
+  const opt = (n: number | null, hi: number) => (within(n, 0, hi) ? n : 0);
+  const cleanMicros: Record<string, number> = {};
+  for (const [k, n] of Object.entries(micros)) if (within(n, 0, 1_000_000)) cleanMicros[k] = round(n, 2);
+  const per100g: Nutrients = {
+    kcal: round(v.kcal, 1),
+    protein: round(protein, 2),
+    carbs: round(carbs, 2),
+    fat: round(fat, 2),
+    fiber: round(opt(v.fiber, 100), 2),
+    sugar: round(opt(v.sugar, 100), 2),
+    satFat: round(opt(v.satFat, 100), 2),
+    sodium: round(opt(v.sodium, 40000), 1),
+    micros: cleanMicros,
+  };
+  return { name, brand, source, per100g, servings: servings.slice(0, 20) };
+}
+
+function serving(label: unknown, grams: unknown): ServingOption | null {
+  const l = text(label, MAX_LABEL);
+  const g = num(grams);
+  return l && g !== null && g > 0 && g <= 5000 ? { label: l, grams: round(g, 2) } : null;
+}
+
+// --- USDA -------------------------------------------------------------------------------------------------------
+
+// Nutrient ids in FoodData Central. 1008 is energy in kcal; Foundation foods may only carry the Atwater ids.
+const FDC_ENERGY = [1008, 2047, 2048];
+const FDC = {
+  protein: 1003, fat: 1004, carbs: 1005, fiber: 1079, sugar: 2000, sugarAlt: 1063, satFat: 1258, sodium: 1093,
+  potassium: 1092, calcium: 1087, iron: 1089, vitaminC: 1162, vitaminD: 1114, cholesterol: 1253,
+} as const;
+
+/** id → amount per 100 g, from either shape (search: {nutrientId, value}; detail: {nutrient: {id, unitName}, amount}). */
+function fdcAmounts(list: unknown): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!Array.isArray(list)) return out;
+  for (const n of list.slice(0, 200)) {
+    if (!isObj(n)) continue;
+    const nut = isObj(n.nutrient) ? n.nutrient : null;
+    const id = num(nut ? nut.id : n.nutrientId);
+    const unit = String((nut ? nut.unitName : n.unitName) ?? '').toLowerCase();
+    const amount = num(nut ? n.amount : n.value);
+    if (id === null || amount === null) continue;
+    // Energy in kJ would be read as kcal: keep only kcal rows for the energy ids.
+    if (FDC_ENERGY.includes(id) && unit !== 'kcal') continue;
+    if (!out.has(id)) out.set(id, amount);
+  }
+  return out;
+}
+
+function fdcServings(f: Record<string, unknown>): ServingOption[] {
+  const out: ServingOption[] = [];
+  const size = num(f.servingSize);
+  const unit = String(f.servingSizeUnit ?? '').toLowerCase();
+  if (size !== null && (unit === 'g' || unit === 'grm' || unit === 'ml' || unit === 'mlt')) {
+    // Branded foods: the label serving. Millilitres count as grams (water-like), a common approximation.
+    const label = text(f.householdServingFullText, MAX_LABEL - 12);
+    const s = serving(label ? `${label} (${round(size, 1)} g)` : `${round(size, 1)} g`, size);
+    if (s) out.push(s);
+  }
+  if (Array.isArray(f.foodPortions)) {
+    for (const p of f.foodPortions.slice(0, 30)) {
+      if (!isObj(p)) continue;
+      const amount = num(p.amount) ?? 1;
+      const mod = text(p.modifier, 30) ?? (isObj(p.measureUnit) ? text(p.measureUnit.name, 30) : null);
+      if (!mod || mod === 'undetermined') continue;
+      const s = serving(`${round(amount, 2)} ${mod}`, p.gramWeight);
+      if (s && !out.some((o) => o.label === s.label)) out.push(s);
+    }
+  }
+  return out;
+}
+
+/** A USDA food (from /food/{id} or one search hit) as a snapshot; null when it is unusable. */
+export function usdaSnapshot(f: unknown): FoodSnapshot | null {
+  if (!isObj(f)) return null;
+  const a = fdcAmounts(f.foodNutrients);
+  const energy = FDC_ENERGY.map((id) => a.get(id)).find((v) => v !== undefined) ?? null;
+  const g = (id: number) => a.get(id) ?? null;
+  return build(
+    text(f.description, MAX_NAME),
+    text(f.brandName, MAX_BRAND) ?? text(f.brandOwner, MAX_BRAND),
+    'usda',
+    {
+      kcal: energy, protein: g(FDC.protein), carbs: g(FDC.carbs), fat: g(FDC.fat), fiber: g(FDC.fiber),
+      sugar: g(FDC.sugar) ?? g(FDC.sugarAlt), satFat: g(FDC.satFat), sodium: g(FDC.sodium),
+    },
+    {
+      potassium: g(FDC.potassium), calcium: g(FDC.calcium), iron: g(FDC.iron), vitaminC: g(FDC.vitaminC),
+      vitaminD: g(FDC.vitaminD), cholesterol: g(FDC.cholesterol),
+    },
+    fdcServings(f),
+  );
+}
+
+/** FDC id as a safe digit string, or null. */
+export function usdaId(f: unknown): string | null {
+  const id = isObj(f) ? num(f.fdcId) : null;
+  return id !== null && Number.isInteger(id) && id > 0 && id < 1e12 ? String(id) : null;
+}
+
+export type SearchHit = { fdc_id: string; name: string; brand: string | null; kcal: number; protein: number; carbs: number; fat: number };
+
+/** The trimmed list for the phone: at most `max` hits, ~100 bytes each. Unusable records are skipped. */
+export function usdaSearchHits(body: unknown, max = 25): { hits: SearchHit[]; total: number } {
+  if (!isObj(body) || !Array.isArray(body.foods)) return { hits: [], total: 0 };
+  const hits: SearchHit[] = [];
+  for (const f of body.foods.slice(0, max)) {
+    const id = usdaId(f);
+    const s = usdaSnapshot(f);
+    if (!id || !s) continue;
+    hits.push({ fdc_id: id, name: s.name, brand: s.brand, kcal: s.per100g.kcal, protein: s.per100g.protein, carbs: s.per100g.carbs, fat: s.per100g.fat });
+  }
+  const total = num(body.totalHits);
+  return { hits, total: total !== null && total >= 0 ? Math.floor(total) : hits.length };
+}
+
+/** From a Branded search: the hit whose gtinUpc is this barcode (leading zeros ignored), as a usda food. */
+export function usdaBarcodeMatch(body: unknown, code: string): { id: string; snapshot: FoodSnapshot } | null {
+  if (!isObj(body) || !Array.isArray(body.foods)) return null;
+  const strip = (s: string) => s.replace(/^0+/, '');
+  for (const f of body.foods.slice(0, 25)) {
+    if (!isObj(f) || typeof f.gtinUpc !== 'string' || strip(f.gtinUpc) !== strip(code)) continue;
+    const id = usdaId(f);
+    const snapshot = usdaSnapshot(f);
+    if (id && snapshot) return { id, snapshot };
+  }
+  return null;
+}
+
+// --- Open Food Facts --------------------------------------------------------------------------------------------
+
+/** The fields requested from OFF; keeps the response small. */
+export const OFF_FIELDS = 'code,product_name,brands,nutriments,serving_size,serving_quantity';
+
+/** An OFF product (the `product` of /api/v2/product/{code}) as a snapshot; null when it has no name or no energy. */
+export function offSnapshot(p: unknown): FoodSnapshot | null {
+  if (!isObj(p)) return null;
+  const n = isObj(p.nutriments) ? p.nutriments : {};
+  const v = (k: string) => num(n[`${k}_100g`]);
+  const kj = v('energy');
+  const kcal = v('energy-kcal') ?? (kj !== null ? kj / 4.184 : null);
+  const scale = (x: number | null, f: number) => (x === null ? null : x * f);
+  const servings: ServingOption[] = [];
+  const q = num(p.serving_quantity) ?? (typeof p.serving_quantity === 'string' ? Number(p.serving_quantity) : null);
+  const label = text(p.serving_size, MAX_LABEL);
+  const s = q !== null && Number.isFinite(q) ? serving(label ?? `${round(q, 1)} g`, q) : null;
+  if (s) servings.push(s);
+  return build(
+    text(p.product_name, MAX_NAME),
+    brandOf(p.brands),
+    'off',
+    {
+      kcal, protein: v('proteins'), carbs: v('carbohydrates'), fat: v('fat'), fiber: v('fiber'), sugar: v('sugars'),
+      satFat: v('saturated-fat'), sodium: scale(v('sodium'), 1000),
+    },
+    {
+      // OFF lists these in grams per 100 g: mg = ×1000, mcg = ×1,000,000.
+      potassium: scale(v('potassium'), 1000), calcium: scale(v('calcium'), 1000), iron: scale(v('iron'), 1000),
+      vitaminC: scale(v('vitamin-c'), 1000), vitaminD: scale(v('vitamin-d'), 1e6), cholesterol: scale(v('cholesterol'), 1000),
+    },
+    servings,
+  );
+}
+
+/** The payload cache_external_food expects (snake_case food fields + kind and source_id). */
+export function cachePayload(kind: 'usda' | 'off', sourceId: string, s: FoodSnapshot, fetchedAt: string) {
+  const n = s.per100g;
+  return {
+    kind, source_id: sourceId, fetched_at: fetchedAt, name: s.name, brand: s.brand,
+    kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber, sugar: n.sugar, sat_fat: n.satFat,
+    sodium: n.sodium, micros: n.micros, servings: s.servings,
+  };
+}
