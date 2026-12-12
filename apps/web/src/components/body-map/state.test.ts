@@ -54,4 +54,12 @@ describe('body map state mapping', () => {
     expect(flagNumbersOn(flags, 'knee', 'L')).toEqual([1, 2]);
     expect(flagNumbersOn(flags, 'knee', 'R')).toEqual([2, 3]);
   });
+
+  it('paints the Planner coverage states: covered (green, outline and tick), missing (red); assessment states unchanged', () => {
+    expect(paintFor('covered')).toMatchObject({ fill: 'covered', outline: true, tick: true, words: 'covered' });
+    expect(paintFor('missing')).toMatchObject({ fill: 'missing', outline: false, tick: false, words: 'missing' });
+    expect(paintFor('over')).toEqual({ fill: 'over', outline: false, tick: false, words: 'possibly overactive' });
+    expect(paintFor('normal')).toEqual({ fill: 'normal', outline: true, tick: true, words: 'normal' });
+    expect(regionLabel('quads', 'L', 'missing')).toBe('Left quad, missing');
+  });
 });
