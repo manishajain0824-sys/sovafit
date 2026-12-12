@@ -3,7 +3,7 @@ import { parsePushData } from '../../src/push/data';
 import type { ServerPushType } from '../../src/push/data';
 import { groupOutbox } from '../../src/push/group';
 import type { OutboxGroup, OutboxRowInput } from '../../src/push/group';
-import { pushText } from '../../src/push/text';
+import { messagePreviewBody, pushText } from '../../src/push/text';
 
 const U = '00000000-0000-4000-8000-000000000001';
 const W = '11111111-1111-4111-8111-111111111111';
@@ -103,5 +103,33 @@ describe('pushText', () => {
     const fullMessageData = { actorName: 'Luca', conversationId: C, body: 'Your weigh-in was 82 kg', weightKg: 82 };
     expect(Object.keys(parsePushData('message', fullMessageData)!)).toEqual(['actorName', 'conversationId']);
     expect(JSON.stringify(pushText(one('message', fullMessageData)))).not.toContain('82');
+  });
+
+  describe('message preview', () => {
+    const C1 = { actorName: 'Luca', conversationId: C };
+    it('shows the text as the body', () => {
+      expect(pushText(one('message', C1), { text: 'Great job today!', photos: 0 })).toEqual({
+        title: 'Message from Luca',
+        body: 'Great job today!',
+      });
+    });
+    it('collapses newlines and trims', () => expect(messagePreviewBody({ text: '  a\n\n b\t c ', photos: 0 })).toBe('a b c'));
+    it('truncates long text with an ellipsis', () => {
+      const out = messagePreviewBody({ text: 'x'.repeat(300), photos: 0 });
+      expect([...out]).toHaveLength(140);
+      expect(out.endsWith('…')).toBe(true);
+      expect(messagePreviewBody({ text: 'y'.repeat(140), photos: 0 })).toBe('y'.repeat(140));
+    });
+    it('labels photo-only messages', () => {
+      expect(messagePreviewBody({ text: ' ', photos: 1 })).toBe('Sent a photo');
+      expect(messagePreviewBody({ text: '', photos: 3 })).toBe('Sent photos');
+    });
+    it('grouped: count plus the latest text', () => {
+      expect(pushText(msgs(3), { text: 'See you Monday', photos: 0 }).body).toBe('Luca sent 3 messages. Latest: See you Monday');
+    });
+    it('without a preview keeps the generic text', () => expect(pushText(one('message', C1)).body).toBe('Luca sent you a message.'));
+    it('other types ignore a preview', () => {
+      expect(pushText(one('food_targets', { actorName: 'Luca' }), { text: 'secret', photos: 0 }).body).not.toContain('secret');
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   routeFor,
   safeTimeZone,
   tokensFor,
+  type MessagePreview,
   type OutboxRowInput,
   type PushData,
   type PushPrefs,
@@ -87,6 +88,8 @@ export function planBatch(
   rows: readonly SenderRow[],
   ctx: ReadonlyMap<string, UserContext>,
   now: Date,
+  /** Newest coach message per conversation id, read by the sender at send time (messages only). */
+  previews: ReadonlyMap<string, MessagePreview> = new Map(),
 ): { results: FinishResult[]; sends: PlannedSend[] } {
   const results: FinishResult[] = [];
   const sends: PlannedSend[] = [];
@@ -146,7 +149,8 @@ export function planBatch(
       all('no_device');
       continue;
     }
-    const text = pushText(group);
+    const preview = group.type === 'message' ? previews.get(group.data.conversationId) : undefined;
+    const text = pushText(group, preview);
     sends.push({
       ids: group.ids,
       groupKey: group.groupKey,

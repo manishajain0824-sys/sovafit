@@ -70,7 +70,16 @@ export function fcmMessage(token: string, p: FcmPayload): Record<string, unknown
         priority: 'HIGH',
         // A newer notification of the same group replaces the earlier one, like APNs apns-collapse-id.
         collapse_key: p.collapseId,
-        notification: { channel_id: p.channelId, tag: p.collapseId, icon: FCM_ICON, color: FCM_COLOR, sound: 'default' },
+        notification: {
+          channel_id: p.channelId,
+          tag: p.collapseId,
+          icon: FCM_ICON,
+          color: FCM_COLOR,
+          sound: 'default',
+          // Message text is hidden on a secure lock screen. FCM v1 has no publicVersion field, so Android shows its own
+          // generic text there.
+          ...(p.type === 'message' ? { visibility: 'PRIVATE' } : {}),
+        },
       },
     },
   };

@@ -266,3 +266,11 @@ Deno.test('android: minimum builds apply to Android devices the same way', () =>
   const { sends } = planBatch([r], ctx({ tokens: [], androidTokens: [FCM_A, FCM_B], androidBuilds: [10, 9] }), noon);
   assertEquals(sends.map((s) => s.androidTokens), [[FCM_A]]);
 });
+
+Deno.test('a message send shows the preview text when the sender read one', () => {
+  const r = row();
+  const previews = new Map([[(r.data as { conversationId: string }).conversationId, { text: 'See you at 6', photos: 0 }]]);
+  const { sends } = planBatch([r], ctx(), noon, previews);
+  assertEquals(sends[0]!.payload.body, 'See you at 6');
+  assertEquals(sends[0]!.payload.title, 'Message from Luca');
+});

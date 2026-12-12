@@ -1,16 +1,16 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { DEFAULT_PUSH_PREFS, withType, type PushPrefs } from '@caltracker/shared';
 import { NotificationsOffBanner } from '@/components/push/notifications-off-banner';
 import { ChevronIcon } from '@/components/settings/icons';
 import { TimeOptionsSheet } from '@/components/settings/time-options-sheet';
-import { ErrorText, Screen } from '@/components/ui';
+import { ErrorText, Screen, TextButton } from '@/components/ui';
 import { clockLabel, notificationsPaused, prefsEditable, prefsNote, settingsSections, type SettingsRow, type TimeField } from '@/lib/notification-settings-logic';
 import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
-import { DEVICE } from '@/lib/platform-copy';
+import { DEVICE, SETTINGS_APP } from '@/lib/platform-copy';
 import { usePush } from '@/lib/use-push';
 import { inkSwitchKnob, inkSwitchTrack, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -99,9 +99,16 @@ export default function NotificationsSettingsScreen() {
         </View>
       ))}
 
-      <Text style={[text('caption'), { paddingHorizontal: space[1] }]}>
-        Lock-screen alerts say who and what, never the message itself.
-      </Text>
+      {Platform.OS === 'ios' ? (
+        <View style={{ gap: space[1], paddingHorizontal: space[1] }}>
+          <Text style={text('caption')} testID="notifications-previews-note">
+            To hide message text on the lock screen, set Show Previews to When Unlocked in iOS Settings {'>'} Notifications {'>'} Sovafit.
+          </Text>
+          <View style={styles.start}>
+            <TextButton testID="notifications-previews-open-settings" title={`Open ${SETTINGS_APP}`} onPress={() => void Linking.openSettings()} />
+          </View>
+        </View>
+      ) : null}
 
       <TimeOptionsSheet
         title={editing ? TIME_TITLES[editing] : ''}
@@ -184,6 +191,7 @@ const TRACK_H = 32;
 const KNOB = 22;
 
 const styles = StyleSheet.create({
+  start: { alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   back: {

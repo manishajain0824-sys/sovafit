@@ -85,7 +85,14 @@ export function createApnsClient(
           'apns-collapse-id': p.collapseId,
         },
         body: JSON.stringify({
-          aps: { alert: { title: p.title, body: p.body }, badge: p.badge, sound: 'default', 'thread-id': p.type },
+          aps: {
+            alert: { title: p.title, body: p.body },
+            badge: p.badge,
+            sound: 'default',
+            'thread-id': p.type,
+            // The app registers this category with a placeholder body for when iOS hides previews.
+            ...(p.type === 'message' ? { category: 'message' } : {}),
+          },
           route: p.route,
           type: p.type,
         }),
