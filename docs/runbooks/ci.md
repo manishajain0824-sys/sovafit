@@ -75,6 +75,8 @@ one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when revi
 
 ## Shard weights (web e2e)
 
+In the e2e, admin and visual jobs `supabase start` runs in the background (`scripts/ci-supabase-bg.sh`) while packages and browsers install; the job waits for it before writing env files. Its ~100 s is mostly image pulls; caching the images (~9 GB unpacked) would cost about as much to restore and crowd the 10 GB cache.
+
 Playwright cuts the ordered test list into 8 contiguous slices whose sizes follow `PWTEST_SHARD_WEIGHTS` in `e2e.yml` (only for the full suite on 8 shards). Dec 10 measurement (2 full runs, 972 tests): a shard job is about 209 s fixed (Supabase start ~100 s, install and build ~90 s, test startup ~19 s) plus the tests' summed time divided by 4 workers; shard 1 also runs the quarantined tests (+114 s). The old weights left shard 8 at ~2000 worker-seconds against ~1430 on average (modelled 703 s; observed 685-725 s). The new weights equalise the modelled job time at ~570 s (-130 s on the slowest shard). Re-fit after a large change in the suite: take per-test durations from the `End-to-end tests` logs of a full run and cut the ordered list so each slice has equal modelled time.
 
 Evaluated and not done: **12 shards** would model at ~450 s (-120 s more) but adds 4 jobs per run; queueing already averaged 121 s (max 316 s) when two runs overlapped on Dec 10 (15 jobs against the 20 concurrent-job free limit), so it can lose more than it gains. Revisit if runs rarely overlap (batching PRs). **Supabase image caching**: the image pull is ~53 s of the 100 s start; restoring and loading a ~1.3 GB cache costs about the same.
