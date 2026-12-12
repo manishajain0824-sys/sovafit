@@ -24,6 +24,7 @@ import {
 } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
 import { addProgramWorkout } from '../programs/actions';
 import { saveOnlyThisProgram, saveToLibrary } from './actions';
@@ -97,6 +98,31 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
   const repeats = repeatedExerciseIds(shownDocs);
   const dirtyIds = [...new Set(columns.map((c) => c.workoutId).filter((id): id is string => id !== null && state.drafts[id] !== undefined))];
 
+  // Exercises added or swapped in a draft are not in the server's muscle table: fetch theirs once.
+  const [fetchedMuscles, setFetchedMuscles] = useState<Record<string, ExerciseMuscles>>({});
+  const muscleTable = useMemo(() => ({ ...exerciseMuscles, ...fetchedMuscles }), [exerciseMuscles, fetchedMuscles]);
+  const unknownIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const d of Object.values(state.drafts)) for (const b of d.blocks) for (const e of b.exercises) if (!(e.exerciseId in muscleTable)) ids.add(e.exerciseId);
+    return [...ids].sort();
+  }, [state.drafts, muscleTable]);
+  const unknownKey = unknownIds.join(',');
+  useEffect(() => {
+    if (!unknownKey) return;
+    let live = true;
+    void createBrowserSupabase()
+      .from('exercises')
+      .select('id, primary_muscles, secondary_muscles')
+      .in('id', unknownKey.split(','))
+      .then(({ data }) => {
+        if (!live || !data) return;
+        setFetchedMuscles((cur) => ({ ...cur, ...Object.fromEntries(data.map((e) => [e.id, { primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] }])) }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [unknownKey]);
+
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
   const analytics = useMemo(() => {
     const times = new Map<string, number>();
@@ -105,10 +131,10 @@ export function PlannerView({ mode, library, programs, program, week, slots, pic
       const d = docOf(id);
       return d ? [{ doc: d, occurrences }] : [];
     });
-    return programAnalytics({ scope: mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles });
+    return programAnalytics({ scope: mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles: muscleTable });
     // docOf only reads state.drafts and docs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns, state.drafts, docs, exerciseMuscles, mode]);
+  }, [columns, state.drafts, docs, muscleTable, mode]);
   const scopeLabel = mode === 'program' && program ? `Week ${week} of ${program.weeks}` : 'Picked workouts';
 
   function go(to: string) {
