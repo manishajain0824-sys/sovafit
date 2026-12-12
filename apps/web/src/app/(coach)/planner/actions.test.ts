@@ -123,6 +123,25 @@ describe('saveOnlyThisProgram ("Only this program")', () => {
     for (const c of calls.filter((x) => x.table !== '')) expect(c.filters.workspace_id).toBe(WS);
   });
 
+  it('a rename goes to the program copy; the Library workout keeps its name', async () => {
+    const d = { ...doc(), name: 'Push Day' };
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Push Day (Block 1)' });
+    const [saved] = saves();
+    expect(saved!.p_doc.id).not.toBe(d.id);
+    expect(saved!.p_doc.name).toBe('Push Day (Block 1)');
+    expect(saves().some((x) => x.p_doc.id === d.id)).toBe(false);
+  });
+
+  it('a rename of this program’s own copy renames the copy in place', async () => {
+    const d = { ...doc(), name: 'Push Day' };
+    respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toEqual({ ok: true, id: d.id, name: 'Push Day (Block 1)', days: 1 });
+    expect(saves()[0]!.p_doc.name).toBe('Push Day (Block 1)');
+  });
+
   it('saves this program’s own copy in place the second time', async () => {
     const d = doc();
     respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });

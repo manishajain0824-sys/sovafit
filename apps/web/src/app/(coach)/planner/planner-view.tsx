@@ -699,7 +699,7 @@ function WorkoutColumn({
           label={`${doc.name} actions`}
           items={[
             { label: 'Rename', disabled: locked, onSelect: () => setRenaming(doc.name) },
-            { label: 'Duplicate workout', disabled: locked || dirty, onSelect: onDuplicate },
+            { label: dirty ? 'Duplicate workout (save or discard changes first)' : 'Duplicate workout', disabled: locked || dirty, onSelect: onDuplicate },
             ...(col.sections.some((s) => s.name)
               ? [closed.size > 0 ? { label: 'Expand all sections', onSelect: () => setClosed(new Set()) } : { label: 'Collapse all sections', onSelect: () => setClosed(new Set(col.sections.filter((s) => s.name).map((s) => s.key))) }]
               : []),
