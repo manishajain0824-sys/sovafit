@@ -8,11 +8,13 @@ import {
   coverageGroupRegions,
   type BodyView,
   type CoverageGroupId,
+  type CoverageHit,
   type ProgramAnalytics,
 } from '@caltracker/shared';
 import { BodyMap } from '@/components/body-map/body-map';
 import type { RegionStates } from '@/components/body-map/state';
 import { cx } from '@/components/ui/cx';
+import { PlannerSwitch } from './planner-switch';
 import { ScopeChip } from './program-overview';
 import styles from './muscle-coverage.module.css';
 
@@ -55,6 +57,17 @@ export function coverageStates(analytics: ProgramAnalytics): RegionStates {
   return states;
 }
 
+/** A muscle's exercises grouped by workout (first seen first), Primary before Secondary inside each. Nothing is dropped. */
+export function groupByWorkout(hits: CoverageHit[]) {
+  const groups = new Map<string, { workoutId: string; workoutName: string; hits: CoverageHit[] }>();
+  for (const h of hits) {
+    const g = groups.get(h.workoutId) ?? { workoutId: h.workoutId, workoutName: h.workoutName, hits: [] };
+    g.hits.push(h);
+    groups.set(h.workoutId, g);
+  }
+  return [...groups.values()].map((g) => ({ ...g, hits: [...g.hits.filter((h) => h.role === 'primary'), ...g.hits.filter((h) => h.role !== 'primary')] }));
+}
+
 const VIEWS: { view: BodyView; label: string }[] = [
   { view: 'front', label: 'Front of body' },
   { view: 'back', label: 'Back of body' },
@@ -62,21 +75,24 @@ const VIEWS: { view: BodyView; label: string }[] = [
 
 /**
  * Muscle Coverage: front and back figures (green = at least one exercise targets it, red = none), a Targeted and a
- * Missing list from the same analytics result, a Show / Hide Anatomy toggle, and the exercises behind a selected
+ * Missing list from the same analytics result, an Anatomy switch, and the exercises behind a selected
  * region. A Missing row offers a shortcut to the exercise library for that muscle.
  */
 export function MuscleCoverage({
   analytics,
   scopeLabel,
   onAddFor,
+  dayOf,
 }: {
   analytics: ProgramAnalytics;
   scopeLabel: string;
   /** Missing -> library: open the picker for this group. */
   onAddFor: (group: CoverageGroupId) => void;
+  /** "Day 3" for a workout on a day of the shown week; null when it has none (picked workouts, full program). */
+  dayOf?: (workoutId: string) => string | null;
 }) {
   // The server and first client render agree (shown); the saved choice applies right after hydration.
-  const anatomy = useAnatomyPref()[0];
+  const [anatomy, setAnatomy] = useAnatomyPref();
   const [selected, setSelected] = useState<CoverageGroupId | null>(null);
 
   const states = coverageStates(analytics);
@@ -115,7 +131,7 @@ export function MuscleCoverage({
             data-testid={`cov-add-${id}`}
             onClick={() => onAddFor(id)}
           >
-            Add exercise
+            + Add
           </button>
         ) : null}
       </li>
@@ -128,6 +144,7 @@ export function MuscleCoverage({
         <h2 id="planner-coverage-h" className={styles.title}>
           Muscle Coverage
         </h2>
+        <PlannerSwitch label="Anatomy" on={anatomy} onToggle={() => setAnatomy(!anatomy)} testId="cov-toggle" />
         <ScopeChip label={scopeLabel} />
       </header>
 
@@ -185,7 +202,8 @@ export function MuscleCoverage({
       {sel ? (
         <div className={styles.popover} role="region" aria-label={`${COVERAGE_GROUP_NAMES[sel.id]} exercises`} data-testid="cov-popover">
           <div className={styles.popHead}>
-            <strong>{COVERAGE_GROUP_NAMES[sel.id]}</strong>
+            <strong className={styles.popTitle}>{COVERAGE_GROUP_NAMES[sel.id]}</strong>
+            <span className={styles.popCount}>{sel.hits.length} {sel.hits.length === 1 ? 'exercise' : 'exercises'}</span>
             <button type="button" className={styles.popClose} aria-label="Close" onClick={() => setSelected(null)}>
               ✕
             </button>
@@ -193,13 +211,29 @@ export function MuscleCoverage({
           {sel.hits.length === 0 ? (
             <p className={styles.empty}>No exercise targets this yet.</p>
           ) : (
-            <ul className={styles.popList}>
-              {sel.hits.map((h) => (
-                <li key={`${h.workoutId}-${h.exerciseId}`}>
-                  <span>{h.workoutName}</span> · <strong>{h.exerciseName}</strong> · <span className={styles.role}>{h.role}</span>
-                </li>
-              ))}
-            </ul>
+            <div className={styles.days}>
+              {groupByWorkout(sel.hits).map((g) => {
+                const day = dayOf?.(g.workoutId) ?? null;
+                return (
+                  <section key={g.workoutId} className={styles.day} aria-label={day ? `${day}, ${g.workoutName}` : g.workoutName}>
+                    <h4 className={styles.dayHead}>
+                      <strong>{day ?? g.workoutName}</strong>
+                      {day ? <span className={styles.dayName}> · {g.workoutName}</span> : null}
+                    </h4>
+                    <ul className={styles.popList}>
+                      {g.hits.map((h) => (
+                        <li key={h.exerciseId} className={styles.hit}>
+                          <span className={styles.hitName}>{h.exerciseName}</span>
+                          <span className={styles.role} data-role={h.role}>
+                            {h.role}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           )}
         </div>
       ) : null}

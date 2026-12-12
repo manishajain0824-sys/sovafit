@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui';
+import { PlannerSwitch } from './planner-switch';
 import styles from './planner.module.css';
 
 /**
@@ -28,7 +29,7 @@ export function jumpToOverview() {
 
 export type ToolbarOption = { key: string; label: string; on: boolean; toggle: () => void };
 
-/** Options menu: each item is a checkbox (Mark repeats, Show load, Show anatomy). Escape or a tap outside closes it. */
+/** Options menu: each item is a switch (Mark repeats, Show load, Anatomy, Show rest days). Escape or a tap outside closes it. */
 export function OptionsMenu({ options }: { options: ToolbarOption[] }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -36,7 +37,7 @@ export function OptionsMenu({ options }: { options: ToolbarOption[] }) {
 
   useEffect(() => {
     if (!open) return;
-    rootRef.current?.querySelector<HTMLElement>('[role="menuitemcheckbox"]')?.focus();
+    rootRef.current?.querySelector<HTMLElement>('[role="switch"]')?.focus();
     const onDown = (e: MouseEvent | TouchEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -56,7 +57,7 @@ export function OptionsMenu({ options }: { options: ToolbarOption[] }) {
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]') ?? [])];
+    const items = [...(rootRef.current?.querySelectorAll<HTMLElement>('[role="switch"]') ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();
     items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
@@ -64,18 +65,13 @@ export function OptionsMenu({ options }: { options: ToolbarOption[] }) {
 
   return (
     <div className={styles.options} ref={rootRef} onKeyDown={onKeyDown}>
-      <Button variant="secondary" size="compact" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen((v) => !v)} data-ph-capture-attribute-label="planner_options">
+      <Button variant="secondary" size="compact" aria-haspopup="true" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen((v) => !v)} data-ph-capture-attribute-label="planner_options">
         Options
       </Button>
       {open ? (
-        <div id={menuId} role="menu" aria-label="Options" className={styles.optionsMenu}>
+        <div id={menuId} role="group" aria-label="Options" className={styles.optionsMenu}>
           {options.map((o) => (
-            <button key={o.key} type="button" role="menuitemcheckbox" aria-checked={o.on} className={styles.optionsItem} onClick={o.toggle}>
-              <span className={styles.optionsCheck} aria-hidden="true">
-                {o.on ? '✓' : ''}
-              </span>
-              {o.label}
-            </button>
+            <PlannerSwitch key={o.key} label={o.label} on={o.on} onToggle={o.toggle} className={styles.optionsItem} />
           ))}
         </div>
       ) : null}

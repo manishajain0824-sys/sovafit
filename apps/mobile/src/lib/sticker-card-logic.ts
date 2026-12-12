@@ -489,6 +489,14 @@ export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
   return card.info.map((p) => p.text).join('');
 }
 
+/** The feed card's "i" is about 23 pt; this grows its tap area to at least 44 x 44. */
+export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
+
+/** What the card's "i" explains: the card's title and its info line. */
+export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'>): { title: string; body: string } {
+  return { title: card.title, body: cardInfoText(card) };
+}
+
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {
   const badge = card.badge ? card.badge.lines.join(' ') : null;
   return badge ? badge.charAt(0) + badge.slice(1).toLowerCase() : null;

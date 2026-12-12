@@ -10,6 +10,7 @@ import { setStillTrainingEnabled } from './log-notifications';
 import { loadPrefs, savePrefs } from './notification-prefs';
 import type { PrefsSource } from './notification-settings-logic';
 import { onPushTapped, onTokenChanged, osPermission, registerDevice, requestPushPermission, setBadge, type PushPermission } from './push';
+import { ensurePushCategories } from './push-categories';
 import { ensurePushChannels } from './push-channels';
 import { chatInStack } from './coach-nav';
 import { badgeTotal, openPushTarget, tapTarget, unreadCommentCount } from './push-logic';
@@ -76,6 +77,8 @@ export function PushProvider({ children }: { children: ReactNode }) {
   // Android: the notification channels exist before anything can ask for permission or show a push (no-op on iOS).
   useEffect(() => {
     void ensurePushChannels();
+    // iOS: the 'message' category with its hidden-preview placeholder (no-op on Android).
+    void ensurePushCategories();
   }, []);
 
   const refreshPermission = useCallback(() => {
