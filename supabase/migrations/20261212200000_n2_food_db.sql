@@ -72,15 +72,23 @@ alter table public.foods add constraint foods_current_version_fk
   foreign key (current_version_id) references public.food_versions (id);
 create index foods_current_version_idx on public.foods (current_version_id);
 
--- Versions never change. Updates are always refused; a delete is allowed only as part of a cascade (pg_trigger_depth > 0),
+-- Versions never change. Updates are refused (except the account-deletion set-null of created_by); a delete is allowed only as part of a cascade (pg_trigger_depth > 0),
 -- so removing a workspace or account still works. Nobody has a delete grant anyway.
 create function public.food_versions_immutable() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'UPDATE' or pg_trigger_depth() = 1 then
-    raise exception 'A food version cannot be changed.' using errcode = '42501';
+  if tg_op = 'DELETE' then
+    if pg_trigger_depth() = 1 then
+      raise exception 'A food version cannot be changed.' using errcode = '42501';
+    end if;
+    return old;
   end if;
-  return old;
+  -- The one allowed update: created_by set to null by the cascade when the author's account is deleted.
+  if pg_trigger_depth() > 1 and new.created_by is null
+     and to_jsonb(new) - 'created_by' = to_jsonb(old) - 'created_by' then
+    return new;
+  end if;
+  raise exception 'A food version cannot be changed.' using errcode = '42501';
 end;
 $$;
 create trigger food_versions_immutable before update or delete on public.food_versions

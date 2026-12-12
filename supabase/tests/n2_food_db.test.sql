@@ -1,5 +1,5 @@
 begin;
-select plan(71);
+select plan(83);
 
 -- N2 food database (20261212200000_n2_food_db.sql). Workspace A: coach A, clients A1 and A2. Workspace B: coach B, client B1.
 select tests.create_user('n2-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -182,10 +182,35 @@ select tests.act_as(:'coach_a');
 select is((select count(*)::int from public.meal_items), 1, 'the coach reads the workspace''s items');
 select throws_ok(format($$select public.delete_meal_item(%L)$$, (select id from public.meal_items limit 1)), '42501', null, 'a coach cannot delete a client''s item');
 
+-- Other client / workspace cannot change or delete A1's items (A1's meal is still there here).
+select set_config('app.item', (select id::text from public.meal_items limit 1), true);
+select tests.act_as(:'a2');
+select throws_ok(format($$select public.update_meal_item(%L, 3)$$, current_setting('app.item')), '42501', null, 'A2 cannot update A1''s item');
+select throws_ok(format($$select public.delete_meal_item(%L)$$, current_setting('app.item')), '42501', null, 'A2 cannot delete A1''s item');
+select tests.act_as(:'b1');
+select throws_ok(format($$select public.update_meal_item(%L, 3)$$, current_setting('app.item')), '42501', null, 'B1 cannot update A1''s item');
+select throws_ok(format($$select public.delete_meal_item(%L)$$, current_setting('app.item')), '42501', null, 'B1 cannot delete A1''s item');
+
 -- Deleting the meal removes its items; deleting the workspace works with versions in use.
 select tests.act_as(:'a1');
 delete from public.meals where id = :'m1';
 select is((select count(*)::int from public.meal_items where meal_id = :'m1'), 0, 'deleting a meal removes its items');
+-- An item that points at a coach pantry version, then the account and workspace go.
+select tests.act_as(:'a2');
+select lives_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', (select current_version_id from public.foods where name = 'Coach shake'), 'serving_label', 'scoop', 'quantity', 2))::jsonb)$$, :'m_a2'),
+  'A2 logs the pantry food');
+select is((select calories from public.meals where id = :'m_a2'), 72::numeric, 'and the meal total is the item (60 g at 120 kcal per 100 g)') ;
+-- Account deletion: users who own versions can be deleted; the snapshots keep their content.
+reset role;
+select set_config('app.a1v2', (select current_version_id::text from public.foods where id = current_setting('app.a1food')::uuid), true);
+select set_config('app.pv', (select current_version_id::text from public.foods where id = current_setting('app.pantry')::uuid), true);
+select lives_ok(format($$delete from auth.users where id = %L$$, :'a1'), 'a client who owns custom foods can be deleted');
+select is((select kcal from public.food_versions where id = current_setting('app.a1v2')::uuid), 260.0, 'the version keeps its content');
+select is((select created_by from public.food_versions where id = current_setting('app.a1v2')::uuid), null, 'created_by is cleared');
+select lives_ok(format($$delete from auth.users where id = %L$$, :'coach_a'), 'a coach who owns pantry foods can be deleted');
+select is((select name from public.food_versions where id = current_setting('app.pv')::uuid), 'Coach shake', 'the pantry version survives');
+select throws_ok(format($$update public.food_versions set kcal = 1 where id = %L$$, current_setting('app.pv')), '42501', null, 'versions are still immutable');
+
 reset role;
 select lives_ok(format($$delete from public.workspaces where id = %L$$, :'ws_a'), 'a workspace with custom foods and versions can be deleted');
 
