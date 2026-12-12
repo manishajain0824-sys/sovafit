@@ -171,7 +171,7 @@ test('program week: the save asks every time, "Only this program" copies for the
   await expect(page.getByRole('region', { name: 'Week 2' }).getByRole('region', { name: 'Rest' })).toHaveCount(7);
 });
 
-test('phone: the program calendar is one compact row per day, and the Planner shows two columns without sideways scroll', async ({ page }) => {
+test('phone: the program calendar is one compact row per day, and the Planner cards keep their width while the strip scrolls (not the page)', async ({ page }) => {
   const ws = await demoWorkspace(admin);
   const a = `Plan Phone ${unique()}`;
   const p = `Plan Phone Block ${unique()}`;
@@ -202,6 +202,23 @@ test('phone: the program calendar is one compact row per day, and the Planner sh
   await page.goto(`/programs/${pId}`);
 
   await page.getByRole('link', { name: 'Open week 1 in Planner' }).click();
-  await expect(page.getByRole('region', { name: 'Week 1' })).toBeVisible();
+  const week = page.getByRole('region', { name: 'Week 1' });
+  await expect(week).toBeVisible();
+  await noSidewaysScroll(page);
+  // Cards never shrink below the minimum width; the strip itself scrolls, with buttons for it, so the next card peeks out.
+  const widths = await week.getByRole('region').filter({ hasNot: page.getByRole('button', { name: /^Add a workout to Day/ }) }).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(widths.length).toBe(1);
+  for (const w of widths) expect(w).toBeGreaterThanOrEqual(240);
+  // Rest days are slim tabs between the workout cards, not full cards.
+  const rest = await week.getByRole('region', { name: 'Rest' }).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(rest.length).toBe(6);
+  for (const w of rest) expect(w).toBeLessThanOrEqual(60);
+  expect(await week.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Show next workouts' })).toBeVisible();
+  const arrow = (await page.getByRole('button', { name: 'Show next workouts' }).boundingBox())!;
+  expect(arrow.width).toBeGreaterThanOrEqual(44);
+  expect(arrow.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole('button', { name: 'Show next workouts' }).click();
+  await expect.poll(() => week.evaluate((e) => e.scrollLeft)).toBeGreaterThan(0);
   await noSidewaysScroll(page);
 });
