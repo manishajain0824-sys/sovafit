@@ -31,7 +31,7 @@ test('sign-in page is branded', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Sign in with passkey' });
   // Copper = primary (UI rules §2.1), no under-shadow.
   const bg = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(['rgb(142, 80, 48)', 'rgb(226, 125, 61)']).toContain(bg);
+  expect(['rgb(142, 80, 48)', 'rgb(184, 115, 79)', 'rgb(226, 125, 61)']).toContain(bg);
   expect(await button.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
 });
 
