@@ -18,9 +18,9 @@ describe('nextToAsk (Save Changes in a program week)', () => {
 describe('OptionsMenu', () => {
   it('is a closed menu button until opened', () => {
     const html = renderToStaticMarkup(<OptionsMenu options={[{ key: 'x', label: 'Mark repeats', on: true, toggle: () => {} }]} />);
-    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-haspopup="true"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain('menuitemcheckbox');
+    expect(html).not.toContain('role="switch"');
   });
 });
 

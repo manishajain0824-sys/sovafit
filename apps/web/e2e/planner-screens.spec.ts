@@ -196,7 +196,7 @@ for (const theme of ['light', 'dark'] as const) {
       // Toolbar: Analytics, Options (open, with its three toggles) and Save Changes once something is changed.
       await editor.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('button', { name: 'Options' }).click();
-      await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' })).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
       await shot(page, `09-toolbar-options-${tagName}.png`);
       await page.keyboard.press('Escape');
@@ -240,12 +240,12 @@ for (const theme of ['light', 'dark'] as const) {
       await coverage.getByTestId('cov-popover').scrollIntoViewIfNeeded();
       await coverage.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-picked-${tagName}.png` });
       await page.getByRole('button', { name: 'Options' }).click();
-      await page.getByRole('menuitemcheckbox', { name: 'Show anatomy' }).click();
+      await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' }).click();
       await page.keyboard.press('Escape');
       await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
       await shot(page, `07-coverage-anatomy-hidden-${tagName}.png`, true);
       await page.getByRole('button', { name: 'Options' }).click();
-      await page.getByRole('menuitemcheckbox', { name: 'Show anatomy' }).click();
+      await page.getByRole('group', { name: 'Options' }).getByRole('switch', { name: 'Anatomy' }).click();
       await page.keyboard.press('Escape');
       const missing = coverage.getByTestId('cov-missing').getByRole('button', { name: /^Add an exercise for/ }).first();
       await missing.click();

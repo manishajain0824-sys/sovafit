@@ -108,11 +108,10 @@
   border: 1px solid var(--ct-border); border-radius: var(--ct-radius-input); background: var(--ct-card); box-shadow: 0 0 0 1px var(--ct-divider), 0 12px 28px -12px var(--ct-scrim);
 }
 .optionsItem {
-  display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); padding: 0 var(--ct-space-3);
-  border: 0; border-radius: var(--ct-radius-input); background: transparent; color: var(--ct-text); font: inherit; text-align: left; cursor: pointer;
+  width: 100%; justify-content: space-between; padding: 0 var(--ct-space-3);
+  border-radius: var(--ct-radius-input); font-size: var(--ct-size-body);
 }
 .optionsItem:hover, .optionsItem:focus-visible { background: var(--ct-fill); }
-.optionsCheck { flex: none; width: 1.2em; color: var(--ct-brand); font-weight: var(--ct-weight-button); }
 
 .status { margin: 0; min-height: 1.2em; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .status:empty { display: none; }
