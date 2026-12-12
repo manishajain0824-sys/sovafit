@@ -86,7 +86,7 @@ type ButtonProps = {
  * (they fade instead when Reduce Motion is on).
  */
 export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false }: ButtonProps) {
-  const { text, logText, device, radius, lift, bigLabel, darkRefresh, colors } = useTheme();
+  const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
   const off = disabled || busy;
@@ -100,6 +100,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const muted = off && !photoPill;
   const offColors = disabledButtonColors(colors);
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
+  // The pressed fill is deep, so its label is white (Obsidian on Deep Copper is only 2.8 : 1).
+  const shownLabel = (pressed: boolean) => (pressed && !off && variant !== 'secondary' ? colors.onPressed : labelColor);
 
   return (
     <Pressable
@@ -130,20 +132,19 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
               variant === 'secondary' && !photoPill && !muted && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               photoPill && styles.photoPill,
-              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is muted (above).
-              darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
-              face === COPPER_FACE && pressed && !off && styles.copperPressed,
+              // Pressed: the fill deepens (Dark Deep Copper, Light darker Deep Slate) and the label turns white; disabled is muted (above).
+              variant !== 'secondary' && pressed && !off && styles.pressedFill,
               muted && { backgroundColor: offColors.fill, borderWidth: DISABLED_OUTLINE_WIDTH, borderColor: offColors.outline },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
             {icon ? (
               <View style={styles.withIcon}>
-                <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
                 {icon}
               </View>
             ) : (
-              <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
             )}
           </View>
         </>
@@ -192,7 +193,6 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   photoPill: { backgroundColor: photoColors.pillFill, borderWidth: 1, borderColor: photoColors.pillEdge },
   pressedFill: { backgroundColor: primaryPressed },
-  copperPressed: { backgroundColor: copperButton.pressed },
   centre: { textAlign: 'center' },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   disabled: { opacity: 0.7 },

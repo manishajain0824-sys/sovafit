@@ -6,21 +6,22 @@ import { logTextStyle, textStyle } from './typography';
 const L = REFRESH_LIGHT;
 const X = REFRESH_EXTRA;
 
-describe('light-theme refresh palette (approved mockup, 3 Dec 2026)', () => {
+describe('light-theme palette: Sumi Moonstone + Slate Blue (owner 12 Dec, DT-1)', () => {
   it('uses the approved values', () => {
-    expect(L.bg).toBe('#F1E7DC');
-    expect(L.card).toBe('#FFFCF7');
+    expect(L.bg).toBe('#F0F0ED');
+    expect(L.card).toBe('#FFFFFF');
     expect(X.elevated).toBe('#FFFFFF');
-    expect(L.primary).toBe('#D96828');
-    expect(L.brand).toBe('#D96828');
-    expect(L.copperText).toBe('#A84920');
-    expect(L.text).toBe('#171717');
-    expect(L.text2).toBe('#71665D');
-    expect(L.divider).toBe('#E5D7C9');
-    expect(X.feature).toBe('#191A19');
-    expect(X.outline).toBe('#8A7E73');
-    expect(X.track).toBe('#E2CFBD');
-    expect(X.heroDate).toBe('#5C524A');
+    expect(L.primary).toBe('#4E6275');
+    expect(L.brand).toBe('#687D91');
+    expect(L.copperText).toBe('#4E6275');
+    expect(L.text).toBe('#292D32');
+    expect(L.text2).toBe('#41464B');
+    expect(L.text3).toBe('#63676C');
+    expect(L.divider).toBe('#DCE2E6');
+    expect(L.line).toBe('#7E8A96');
+    expect(X.feature).toBe('#292D32');
+    expect(X.outline).toBe('#7E8A96');
+    expect(X.track).toBe('#DCE2E6');
   });
 
   it('keeps the aliases on their roles (border = divider, ink = text, surface = fill…)', () => {
@@ -35,9 +36,9 @@ describe('light-theme refresh palette (approved mockup, 3 Dec 2026)', () => {
     for (const k of ['success', 'successText', 'error', 'warning', 'info', 'exercise1', 'exercise2'] as ColorToken[]) expect(L[k]).toBe(colors.light[k]);
   });
 
-  it('does not touch the shared tokens the coach website reads', () => {
-    expect(colors.light.bg).toBe('#F3E9DE');
-    expect(colors.light.primary).toBe('#8E5030');
+  it('is the shared token set (the coach website reads the same)', () => {
+    expect(colors.light.bg).toBe(L.bg);
+    expect(colors.light.primary).toBe(L.primary);
   });
 
   // The mockup's contrast table (WCAG 2.2: 4.5 : 1 text, 3 : 1 large text, icons, bars and outlines).
@@ -49,15 +50,15 @@ describe('light-theme refresh palette (approved mockup, 3 Dec 2026)', () => {
     ['secondary on page', L.text2, L.bg, 4.5],
     ['secondary on chip fill', L.text2, L.fill, 4.5],
     ['text on chip fill', L.text, L.fill, 4.5],
-    ['burnt on card', L.copperText, L.card, 4.5],
-    ['burnt on page', L.copperText, L.bg, 4.5],
-    ['burnt on white', L.copperText, X.elevated, 4.5],
+    ['Deep Slate on card', L.copperText, L.card, 4.5],
+    ['Deep Slate on page', L.copperText, L.bg, 4.5],
+    ['Deep Slate on white', L.copperText, X.elevated, 4.5],
     ['white on burnt (small buttons)', '#FFFFFF', X.smallPrimary, 4.5],
-    ['white on orange (19 pt bold labels only)', L.onPrimary, L.primary, 3],
-    ['orange icons on card', L.primary, L.card, 3],
+    ['white on Deep Slate (primary buttons)', L.onPrimary, L.primary, 4.5],
+    ['slate marks on card', L.brand, L.card, 3],
     ['cream on charcoal', X.onFeature, X.feature, 4.5],
     ['muted on charcoal', X.onFeature2, X.feature, 4.5],
-    ['light orange on charcoal', X.orangeOnFeature, X.feature, 4.5],
+    ['light slate on charcoal', X.orangeOnFeature, X.feature, 4.5],
     ['done on white', L.successText, X.elevated, 4.5],
     ['done on card', L.successText, L.card, 4.5],
     ['date over the sky photo', X.heroDate, L.bg, 4.5],
@@ -70,15 +71,15 @@ describe('light-theme refresh palette (approved mockup, 3 Dec 2026)', () => {
     expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(min);
   });
 
-  it('orange is never text: bright orange fails 4.5 : 1 on the card, so text uses copperText', () => {
-    expect(contrastRatio(L.primary, L.card)).toBeLessThan(4.5);
+  it('Slate #687D91 is marks only: it fails 4.5 : 1 as text on the page, so words use Deep Slate', () => {
+    expect(contrastRatio(L.brand, L.bg)).toBeLessThan(4.5);
   });
 });
 
 describe('gate off (and Dark) look exactly as before', () => {
   it('no lift: the view gets no border or shadow', () => {
     for (const k of ['card', 'elevated', 'feature', 'button', 'tabBar', 'outline', 'segment'] as const) expect(liftStyle(k, false)).toBeNull();
-    expect(liftStyle('card', true)).toMatchObject({ borderWidth: 1, borderColor: '#E5D7C9' });
+    expect(liftStyle('card', true)).toMatchObject({ borderWidth: 1, borderColor: '#DCE2E6' });
   });
 
   it('type roles are unchanged unless the refresh is on; on, only bigNumber moves to the bold sans', () => {

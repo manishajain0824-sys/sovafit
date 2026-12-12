@@ -9,7 +9,7 @@ import { colors, type ColorToken } from '@caltracker/design-tokens';
 // on, <html data-look="refresh"> switches the CSS below on, and a coach who never picked an appearance gets Match my
 // device instead of Dark. The browser remembers the answer in the ct-look cookie so the next page is painted right
 // from its first byte (root layout, worker.ts); it is only a paint hint, cleared as soon as the answer is no.
-// - LIGHT_REFRESH_EVERYONE = true gives it to every coach: a one-line web deploy.
+// - LIGHT_REFRESH_EVERYONE = false gives it to every coach: a one-line web deploy.
 
 /** Every coach gets the refreshed light theme (not only internal accounts). Flip to true to roll it out. */
 export const LIGHT_REFRESH_EVERYONE = false;
@@ -39,32 +39,11 @@ export function lookCookie(on: boolean): string {
 
 // ---- The palette (light only) ---------------------------------------------------------------------------------------
 
-/** Theme roles whose light value changes (contrast table in the mockup). Everything else keeps today's value. */
-const ROLES: Partial<Record<ColorToken, string>> = {
-  bg: '#F1E7DC',
-  card: '#FFFCF7',
-  fill: '#F3E8DC',
-  text2: '#71665D',
-  // Every orange word: burnt orange (5.6 : 1 on the card, 4.7 on the page).
-  copperText: '#A84920',
-  // 16 px buttons, badges: burnt orange with a white label (5.8 : 1). The one big button per page is --ctx-primary-big.
-  primary: '#A84920',
-  // Bright orange: bars, dots, outlines and chart lines on cards. Never text (3.4 : 1).
-  brand: '#D96828',
-  meter: '#D96828',
-  divider: '#E5D7C9',
-  selected: '#191A19',
-  onSelected: '#FFFCF7',
-  mine: '#F6E3D3',
-  // The copper hero gradients go flat white (the client Today card is the elevated white card).
-  heroStart: '#FFFFFF',
-  heroEnd: '#FFFFFF',
-  heroGlow: '#FFFFFF',
-  // Home's photo card joins the charcoal feature colour; its button is the page's big orange button.
-  photoCard: '#191A19',
-  photoPrimary: '#D96828',
-  onPhotoPrimary: '#FFFFFF',
-};
+/**
+ * DT-1 (dual theme, owner 12 Dec): the shared tokens in @caltracker/design-tokens ARE the new Light (Sumi Moonstone) now,
+ * so the refresh overrides no theme role any more. Kept as an (empty) map until DT-6 deletes the refresh files.
+ */
+const ROLES: Partial<Record<ColorToken, string>> = {};
 
 /** Older names that follow a role (as colors.ts resolves them). */
 const ALIASES: Partial<Record<ColorToken, ColorToken>> = {
@@ -85,8 +64,8 @@ export const REFRESH_TOKENS: Partial<Record<ColorToken, string>> = Object.fromEn
   }),
 );
 
-const BROWN = '74, 48, 24';
-const DIVIDER = ROLES.divider;
+const BROWN = '41, 45, 50';
+const DIVIDER = colors.light.divider;
 
 /**
  * New web-only values (`--ctx-*`), defined ONLY while the refresh is on in Light. Every use in the CSS modules reads
@@ -101,7 +80,7 @@ export const REFRESH_EXTRA: Record<string, string> = {
   'lift-elevated': `inset 0 0 0 1px ${DIVIDER}, 0 1px 2px rgba(${BROWN}, 0.06), 0 12px 26px -12px rgba(${BROWN}, 0.22)`,
   elevated: '#FFFFFF',
   /** Metrics tiles (bordered, transparent today) move onto the card colour. */
-  tile: ROLES.card!,
+  tile: colors.light.card,
   /** Metric rows on a phone: lifted cards with a gap instead of ruled rows. */
   'metric-gap': '12px',
   'metric-rule': '0 solid transparent',
@@ -115,31 +94,31 @@ export const REFRESH_EXTRA: Record<string, string> = {
   /** Initials circles that sit on the page (sidebar Profile, the client page header): white with a hairline ring. */
   avatar: '#FFFFFF',
   'avatar-ring': `inset 0 0 0 1px ${DIVIDER}`,
-  /** The page's one big button: bright orange, 19 px bold label (white on it is 3.5 : 1, large text only). */
-  'primary-big': '#D96828',
+  /** The page's one big button: Deep Slate (white label 6.3 : 1), 19 px bold label. */
+  'primary-big': colors.light.primary,
   'size-big-button': '19px',
   'weight-big-button': '800',
   /** The charcoal feature card (Training now). */
-  feature: '#191A19',
-  'on-feature': '#FFFCF7',
-  'on-feature2': '#B5ABA1',
-  'feature-shadow': '0 2px 4px rgba(25, 26, 25, 0.1), 0 12px 24px -14px rgba(25, 26, 25, 0.3)',
-  'feature-ring': 'inset 0 0 0 1.5px rgba(255, 252, 247, 0.55)',
-  'feature-track': 'rgba(255, 252, 247, 0.16)',
-  'feature-avatar': '#2C2B29',
-  /** Selected nav item: a white chip, a bright-orange icon (3.5 : 1) and a burnt-orange bar on the page (4.7 : 1). */
+  feature: '#292D32',
+  'on-feature': '#F0F0ED',
+  'on-feature2': '#B9BEC2',
+  'feature-shadow': '0 2px 4px rgba(41, 45, 50, 0.1), 0 12px 24px -14px rgba(41, 45, 50, 0.3)',
+  'feature-ring': 'inset 0 0 0 1.5px rgba(240, 240, 237, 0.55)',
+  'feature-track': 'rgba(240, 240, 237, 0.16)',
+  'feature-avatar': '#3A3F45',
+  /** Selected nav item: a white chip, a Slate icon (4.3 : 1) and a Deep Slate bar on the page (5.5 : 1). */
   'nav-current': '#FFFFFF',
   'nav-current-shadow': `0 1px 2px rgba(${BROWN}, 0.05), 0 6px 16px -8px rgba(${BROWN}, 0.14)`,
-  'nav-icon': '#D96828',
-  /** Bars and underlines that sit on the page (nav bar, open tab): burnt orange. */
-  'on-page-mark': '#A84920',
-  /** The phone tab bar sits on the card colour, so its bright-orange icon and bar reach 3.4 : 1. */
-  'tab-bar': ROLES.card!,
+  'nav-icon': colors.light.brand,
+  /** Bars and underlines that sit on the page (nav bar, open tab): Deep Slate. */
+  'on-page-mark': colors.light.accentText,
+  /** The phone tab bar sits on the card colour. */
+  'tab-bar': colors.light.card,
   'tab-bar-shadow': `0 -6px 18px -12px rgba(${BROWN}, 0.18)`,
   /** "Training now" as a word on Clients (was the error red, which read like "Missed"). */
-  'live-word': '#A84920',
+  'live-word': colors.light.accentText,
   /** The Live chip's text on its tint (5.0 : 1; burnt orange is only 4.5 there). */
-  'live-chip': '#9E431C',
+  'live-chip': colors.light.accentText,
   /** Numbers: bold sans instead of the serif. */
   'number-family': 'var(--ct-font-sans), system-ui, sans-serif',
   'number-weight': '700',

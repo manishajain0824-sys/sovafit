@@ -1,6 +1,6 @@
 import { colors, type ThemeName } from './colors';
 import { borderWidth, buttonBase, buttonCompactHeight, buttonMinHeight, focusRing, pressDepth, radius, shadow, space, tapTarget } from './scale';
-import { copper, edge, elevation, glow, iconBadge, surface } from './look';
+import { copper, coverage, edge, elevation, glow, iconBadge, iconBadgeTint, status, surface } from './look';
 import { typeScale } from './typography';
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
@@ -57,7 +57,9 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
   vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
   vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
   for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
-  vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadge.tint};`);
+  vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadgeTint[t]};`);
+  for (const [name, tone] of Object.entries<{ bg: string; fg: string }>(status[t])) vars.push(`--ct-status-${name}-bg:${tone.bg};`, `--ct-status-${name}-fg:${tone.fg};`);
+  vars.push(`--ct-coverage-covered:${coverage[t].covered};`, `--ct-coverage-missing:${coverage[t].missing};`);
   for (const [k, v] of Object.entries(typeScale)) {
     const role = kebab(k);
     vars.push(`--ct-size-${role}:${v.size.web}px;`);

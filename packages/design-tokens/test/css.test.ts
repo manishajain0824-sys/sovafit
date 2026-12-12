@@ -8,9 +8,9 @@ describe('toCssVariables', () => {
     expect(css.endsWith('}')).toBe(true);
   });
   it('emits colour, radius, size and shadow variables', () => {
-    expect(css).toContain('--ct-bg:#F3E9DE;');
-    expect(css).toContain('--ct-primary:#8E5030;');
-    expect(css).toContain('--ct-ink-muted:#5F5750;');
+    expect(css).toContain('--ct-bg:#F0F0ED;');
+    expect(css).toContain('--ct-primary:#4E6275;');
+    expect(css).toContain('--ct-ink-muted:#41464B;');
     expect(css).not.toContain('--ct-lime');
     expect(css).toContain('--ct-radius-card:20px;');
     expect(css).toContain('--ct-space-2-5:10px;');
@@ -34,7 +34,7 @@ describe('toCssVariables shape tokens', () => {
     expect(css).toContain('--ct-button-compact-height:44px;');
   });
   it('emits the UI-rules additions: strong border, 32/40/48 spacing and the focus ring', () => {
-    expect(css).toContain('--ct-border-strong:#857A71;');
+    expect(css).toContain('--ct-border-strong:#7E8A96;');
     expect(css).toContain('--ct-space-8:32px;');
     expect(css).toContain('--ct-space-10:40px;');
     expect(css).toContain('--ct-space-12:48px;');
@@ -66,10 +66,10 @@ describe('toThemedCssVariables', () => {
   const css = toThemedCssVariables();
   it('starts with the light base and adds dark for data-theme="dark" and for "system" on a dark computer', () => {
     expect(css.startsWith(toCssVariables('light'))).toBe(true);
-    expect(css).toContain(':root[data-theme="dark"]{--ct-bg:#171717;');
-    expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-theme="system"]{--ct-bg:#171717;');
-    expect(css).toContain('--ct-primary:#B8734F;');
-    expect(css).toContain('--ct-on-primary:#171717;');
+    expect(css).toContain(':root[data-theme="dark"]{--ct-bg:#17191B;');
+    expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-theme="system"]{--ct-bg:#17191B;');
+    expect(css).toContain('--ct-primary:#E27D3D;');
+    expect(css).toContain('--ct-on-primary:#17191B;');
   });
   it('gives titles the serif and body the sans', () => {
     expect(css).toContain('--ct-family-screen-title:var(--ct-font-serif),Georgia,serif;');

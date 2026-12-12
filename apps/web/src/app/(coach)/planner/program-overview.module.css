@@ -1,0 +1,37 @@
+/* Program Overview (Planner). Colours, radii and sizes only via var(--ct-*). */
+.overview { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+.title { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
+.subtitle { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
+.chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--ct-space-3); border: 1px solid var(--ct-brand); border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-brand) 16%, transparent); color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-2-5); }
+.tile { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
+.tileValue { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
+.tileLabel { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+
+.body { display: flex; flex-wrap: wrap; gap: var(--ct-space-4); align-items: flex-start; }
+.volume { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.barRow { display: grid; grid-template-columns: minmax(84px, 140px) 1fr 3ch; align-items: center; gap: var(--ct-space-2-5); }
+.barName { font-size: var(--ct-size-caption); color: var(--ct-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { display: flex; height: 10px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); overflow: hidden; }
+.fillWorking { background: var(--ct-brand); }
+.fillOther { background: var(--ct-text2); opacity: 0.5; }
+.barValue { font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: right; font-variant-numeric: tabular-nums; }
+.more { align-self: flex-start; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-3); border: 0; background: transparent; color: var(--ct-brand); font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.keyWorking, .keyOther { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.keyWorking { background: var(--ct-brand); }
+.keyOther { background: var(--ct-text2); opacity: 0.5; margin-left: var(--ct-space-2); }
+.empty { margin: 0; color: var(--ct-text2); }
+
+.ringBox { position: relative; margin: 0; width: 150px; height: 150px; flex: none; }
+.ring { width: 100%; height: 100%; }
+.ringTrack { fill: none; stroke: var(--ct-fill); stroke-width: 9; }
+.ringArc { fill: none; stroke: var(--ct-brand); stroke-width: 9; stroke-linecap: round; }
+.ringText { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.ringText strong { font-size: var(--ct-size-section-heading); color: var(--ct-text); }
+.ringSub { color: var(--ct-text); }
+
+@media (max-width: 520px) { .ringBox { margin: 0 auto; } }
