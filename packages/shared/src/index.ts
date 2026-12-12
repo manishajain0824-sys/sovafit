@@ -360,6 +360,7 @@ export {
   programWeekDays,
 } from './workouts/planner';
 export type { PlannerColumn, PlannerRow, PlannerSection, RepsInput } from './workouts/planner';
+export { duplicateRow, moveRowToDoc, renameDoc, shiftRow } from './workouts/planner-actions';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
 export { AssignProgramInput, PROGRAM_WEEKS_MAX, ProgramInput, ScheduleWorkoutInput } from './programs/schema';

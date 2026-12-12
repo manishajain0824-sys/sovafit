@@ -227,6 +227,18 @@ for (const theme of ['light', 'dark'] as const) {
       await missing.click();
       await expect(page.getByRole('dialog', { name: /Add an exercise for/ })).toBeVisible();
       await shot(page, `08-missing-to-library-${tagName}.png`);
+      // Card and row actions: a row's ⋮ menu, then the card menu with its first section collapsed.
+      await page.goto(`/planner?w=${ids.join(',')}`);
+      const card = column(page, names[0]!);
+      await card.getByRole('button', { name: /^Bench Press actions$/ }).click();
+      await expect(page.getByRole('menu')).toBeVisible();
+      await shot(page, `09-row-menu-${tagName}.png`);
+      await page.keyboard.press('Escape');
+      await card.getByRole('button', { name: /^Warm-up/i }).click();
+      await expect(card.getByRole('button', { name: /^Warm-up/i })).toHaveAttribute('aria-expanded', 'false');
+      await card.getByRole('button', { name: `${names[0]} actions` }).click();
+      await shot(page, `10-card-menu-${tagName}.png`);
+      await page.keyboard.press('Escape');
       await page.context().close();
     });
   }
