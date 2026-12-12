@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { prefsFromRow, pushChannelFor, type PushPrefsRow, type ServerPushType } from '@caltracker/shared';
+import { prefsFromRow, type MessagePreview, pushChannelFor, type PushPrefsRow, type ServerPushType } from '@caltracker/shared';
 import { apnsConfigFromEnv, createApnsClient, type ApnsConfig, type JwtStore } from './apns.ts';
 import { createFcmClient, fcmConfigFromEnv, type FcmEnv, type FcmTokenStore, type PushResult } from './fcm.ts';
 import {
@@ -160,10 +160,43 @@ async function pool<T>(items: readonly T[], size: number, fn: (item: T) => Promi
   await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
 }
 
+/**
+ * The newest message the coach sent into each conversation of the claimed 'message' rows (text and photo count), so
+ * the lock screen can show it. Read at send time, never stored or logged. A failed read just means the generic text.
+ */
+async function messagePreviews(admin: SupabaseClient, rows: readonly SenderRow[]): Promise<Map<string, MessagePreview>> {
+  const wanted = new Map<string, string>();
+  for (const r of rows) {
+    if (r.type !== 'message') continue;
+    const conversationId = (r.data as { conversationId?: unknown } | null)?.conversationId;
+    if (typeof conversationId === 'string') wanted.set(conversationId, r.userId);
+  }
+  const out = new Map<string, MessagePreview>();
+  await pool([...wanted], 8, async ([conversationId, userId]) => {
+    const { data, error } = await admin
+      .from('messages')
+      .select('body, image_paths')
+      .eq('conversation_id', conversationId)
+      .neq('sender_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error) {
+      logFailure('message preview', { message: error.message });
+      return;
+    }
+    const m = (data ?? [])[0] as { body: string | null; image_paths: string[] | null } | undefined;
+    if (m) out.set(conversationId, { text: m.body ?? '', photos: m.image_paths?.length ?? 0 });
+  });
+  return out;
+}
+
 /** One group's outcome from its devices' answers. */
 function groupOutcome(send: PlannedSend, answers: PushResult[], now: Date): Omit<FinishResult, 'id'> {
   const { title, body } = send.payload;
-  if (answers.some((a) => a.kind === 'ok')) return { outcome: 'sent', title, body };
+  // A message's text is never stored in push_outbox: the generic body would be a lie, so none is kept.
+  if (answers.some((a) => a.kind === 'ok')) {
+    return send.payload.type === 'message' ? { outcome: 'sent', title } : { outcome: 'sent', title, body };
+  }
   if (answers.every((a) => a.kind === 'invalid_token')) return { outcome: 'no_device' };
   const reasons = [...new Set(answers.filter((a) => a.kind !== 'ok').map((a) => ('reason' in a ? a.reason : '')))];
   const error = reasons.join('; ');
@@ -227,7 +260,8 @@ export function createHandler({
     );
 
     const at = now();
-    const { results: planned, sends } = planBatch(rows, ctx, at);
+    const previews = await messagePreviews(admin, rows);
+    const { results: planned, sends } = planBatch(rows, ctx, at, previews);
     const apnsClient = cfg ? createApnsClient({ cfg, store: senderStateStore(admin), fetch: fetchFn, now }) : null;
     const fcmClient = fcm.kind === 'ok' ? createFcmClient({ cfg: fcm.cfg, store: fcmTokenStore(admin), fetch: fetchFn, now }) : null;
     const all: FinishResult[] = [];
