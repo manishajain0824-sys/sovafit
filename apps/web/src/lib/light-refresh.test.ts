@@ -40,18 +40,14 @@ describe('light refresh CSS', () => {
     expect(css).not.toContain('data-theme="dark"');
   });
 
-  it('carries the approved palette, aliases included', () => {
-    expect(css).toContain('--ct-bg:#F1E7DC;');
-    expect(css).toContain('--ct-surface-sidebar:#F1E7DC;');
-    expect(css).toContain('--ct-card:#FFFCF7;');
-    expect(css).toContain('--ct-primary:#A84920;');
-    expect(css).toContain('--ct-copper-text:#A84920;');
-    expect(css).toContain('--ct-brand:#D96828;');
-    expect(css).toContain('--ct-ink-muted:#71665D;');
-    expect(css).toContain('--ct-border:#E5D7C9;');
-    expect(css).toContain('--ctx-primary-big:#D96828;');
+  it('carries the Moonstone palette (the theme roles themselves are the shared tokens now, so only the --ctx hooks differ)', () => {
+    expect(REFRESH_TOKENS).toEqual({});
+    expect(colors.light.bg).toBe('#F0F0ED');
+    expect(colors.light.card).toBe('#FFFFFF');
+    expect(colors.light.primary).toBe('#4E6275');
+    expect(css).toContain('--ctx-primary-big:#4E6275;');
     expect(css).toContain('--ctx-elevated:#FFFFFF;');
-    expect(css).toContain('--ctx-feature:#191A19;');
+    expect(css).toContain('--ctx-feature:#292D32;');
   });
 
   it('keeps Done green and every other unchanged token out', () => {
@@ -61,8 +57,7 @@ describe('light refresh CSS', () => {
     for (const [k, v] of Object.entries(REFRESH_TOKENS)) expect(v).not.toBe(colors.light[k as keyof typeof colors.light]);
   });
 
-  it('never changes the shared token values the client app reads', () => {
-    expect(colors.light.bg).toBe('#F3E9DE');
-    expect(colors.light.primary).toBe('#8E5030');
+  it('overrides no shared theme token (DT-1: the refresh is the shared palette)', () => {
+    expect(Object.keys(REFRESH_TOKENS)).toHaveLength(0);
   });
 });

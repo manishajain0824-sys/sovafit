@@ -44,36 +44,28 @@ describe('dark refresh CSS', () => {
     expect(css).not.toContain('prefers-color-scheme: light');
   });
 
-  it('carries the approved palette', () => {
-    expect(css).toContain('--ct-bg:#121211;');
-    expect(css).toContain('--ct-card:#201E1C;');
-    expect(css).toContain('--ct-text2:#A99D91;');
-    expect(css).toContain('--ct-ink-muted:#A99D91;');
-    expect(css).toContain('--ct-divider:#39332E;');
-    expect(css).toContain('--ct-border:#39332E;');
-    expect(css).toContain('--ct-line:#7A6E63;');
-    expect(css).toContain('--ct-primary:#9A5835;');
-    expect(css).toContain('--ct-on-primary:#F3E9DE;');
-    expect(css).toContain('--ct-selected:#3A2A20;');
-    expect(css).toContain('--ctx-elevated:#292522;');
-    expect(css).toContain('--ctx-primary-big:#9A5835;');
+  it('carries the Sumi Copper palette (the theme roles themselves are the shared tokens now, so only the --ctx hooks differ)', () => {
+    expect(DARK_REFRESH_TOKENS).toEqual({});
+    expect(colors.dark.bg).toBe('#17191B');
+    expect(colors.dark.card).toBe('#232527');
+    expect(colors.dark.primary).toBe('#E27D3D');
+    expect(colors.dark.onPrimary).toBe('#17191B');
+    expect(css).toContain('--ctx-elevated:#2C2E30;');
+    expect(css).toContain('--ctx-primary-big:#E27D3D;');
     expect(css).toContain('--ctx-primary-pressed:#8E5030;');
-    expect(css).toContain('--ctx-selected-ring:inset 0 0 0 1px #B8734F;');
+    expect(css).toContain('--ctx-selected-ring:inset 0 0 0 1px #E27D3D;');
   });
 
   it('keeps the sidebar and its edge as two tokens (sidebar, phone tab bar)', () => {
-    expect(DARK_SIDEBAR).toBe('#0F0F0E');
-    expect(DARK_SIDEBAR_EDGE).toBe('#2A2622');
+    expect(DARK_SIDEBAR).toBe('#1D1F21');
+    expect(DARK_SIDEBAR_EDGE).toBe('#2C2E30');
     expect(DARK_REFRESH_EXTRA.sidebar).toBe(DARK_SIDEBAR);
     expect(DARK_REFRESH_EXTRA['tab-bar']).toBe(DARK_SIDEBAR);
     expect(DARK_REFRESH_EXTRA['sidebar-edge']).toBe(DARK_SIDEBAR_EDGE);
     expect(DARK_REFRESH_EXTRA['tab-bar-edge']).toBe(DARK_SIDEBAR_EDGE);
   });
 
-  it('keeps Done green, the warning and missed colours, copper words and every unchanged token out', () => {
-    for (const k of ['success', 'successText', 'warning', 'error', 'copperText', 'brand', 'text'] as const) {
-      expect(DARK_REFRESH_TOKENS[k]).toBeUndefined();
-    }
+  it('overrides no shared theme token (DT-1: the refresh is the shared palette)', () => {
     for (const [k, v] of Object.entries(DARK_REFRESH_TOKENS)) expect(v).not.toBe(colors.dark[k as keyof typeof colors.dark]);
   });
 
@@ -81,17 +73,14 @@ describe('dark refresh CSS', () => {
     expect(css).not.toMatch(/gradient|blur\(|backdrop/);
   });
 
-  it('leaves the light refresh and the shared tokens the client app reads alone', () => {
+  it('leaves the light refresh alone', () => {
     expect(lightRefreshCss()).not.toContain('data-theme="dark"');
-    expect(colors.dark.bg).toBe('#171717');
-    expect(colors.dark.primary).toBe('#B8734F');
-    expect(colors.dark.card).toBe('#292725');
   });
 
-  it('browser bar: the refreshed dark page colour only while the dark look is on', () => {
-    expect(themeChrome('dark', false, true).themeColor).toBe('#121211');
-    expect(themeChrome('dark', true, false).themeColor).toBe('#171717');
-    expect(themeChrome('dark').themeColor).toBe('#171717');
+  it('browser bar: Obsidian with or without the dark look', () => {
+    expect(themeChrome('dark', false, true).themeColor).toBe('#17191B');
+    expect(themeChrome('dark', true, false).themeColor).toBe('#17191B');
+    expect(themeChrome('dark').themeColor).toBe('#17191B');
   });
 });
 

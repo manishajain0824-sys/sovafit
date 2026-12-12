@@ -1,16 +1,17 @@
-// The one shared look (docs/plans design-system-unification, owner decisions 10 Dec 2026): copper marks, warm hairline
-// edges, soft lift, one page glow, status colours muted into the palette. Values are the ones the progress recap (#297)
-// and the refreshed lift already draw, moved here so every screen and the kit read one source. Plain strings: React
-// Native shadows, SVG and CSS custom properties all take them.
+// The one shared look (dual theme, owner 12 Dec 2026: Dark Sumi Copper + Light Sumi Moonstone): soft card lift, tonal Dark / hairline
+// Light edges, status colours apart from brand. Plain strings: React Native shadows, SVG and CSS custom properties all take them.
 
-/** Brand copper: MARKS only (bars, lines, icons, edges, underline). Words use `copperText` (#A84920 Light, light copper on Dark). */
+/**
+ * Secondary copper (#B8734F): MARKS only (secondary bars, edges, the logo). The primary accent is `brand` / `accentText`
+ * in colors.ts (Dark #E27D3D, Light Slate Blue). Words never use this one on cards or inputs (4.1 / 3.6 : 1).
+ */
 export const copper = '#B8734F';
 
-/** Card lift: a 1 px edge plus a soft, low shadow. Never a glow, never on floating buttons. */
+/** Card lift: a soft, low shadow (owner 12 Dec: keep the card pop). Light is tinted cool (Sumi #292D32), Dark black. */
 export const elevation = {
   light: {
-    card: '0px 1px 2px rgba(74, 48, 24, 0.04), 0px 8px 18px -12px rgba(74, 48, 24, 0.12)',
-    feature: '0px 2px 4px rgba(25, 26, 25, 0.08), 0px 12px 24px -16px rgba(25, 26, 25, 0.26)',
+    card: '0px 1px 2px rgba(41, 45, 50, 0.05), 0px 8px 18px -12px rgba(41, 45, 50, 0.16)',
+    feature: '0px 2px 4px rgba(41, 45, 50, 0.1), 0px 12px 24px -16px rgba(41, 45, 50, 0.3)',
   },
   dark: {
     card: '0px 1px 2px rgba(0, 0, 0, 0.24), 0px 8px 20px -14px rgba(0, 0, 0, 0.47)',
@@ -18,53 +19,72 @@ export const elevation = {
   },
 } as const;
 
-/** 1 px card edges: the warm hairline, the feature card's copper edge, and a selected card's copper edge (1.5 px). */
+/**
+ * Card edges. Dark cards are separated by tone, not borders (hairline transparent); Light cards carry the Silver Mist
+ * hairline (card vs page is only 1.14 : 1). `copper` is the feature card's accent edge (Dark copper, Light slate);
+ * `selected` is the selected card's 1.5 px edge.
+ */
 export const edge = {
-  light: { hairline: 'rgba(184, 115, 79, 0.24)', copper: 'rgba(184, 115, 79, 0.6)', selected: copper },
-  dark: { hairline: '#39332E', copper: 'rgba(184, 115, 79, 0.7)', selected: copper },
+  light: { hairline: '#DCE2E6', copper: 'rgba(104, 125, 145, 0.6)', selected: '#687D91' },
+  dark: { hairline: 'transparent', copper: 'rgba(226, 125, 61, 0.5)', selected: '#E27D3D' },
   width: 1,
   selectedWidth: 1.5,
 } as const;
 
-/** Card fills the kit draws (the refreshed look): page, standard card, feature card, inset tile, chip, selected tint. */
+/** Card fills the kit draws: page, standard card, feature card, inset tile, chip, selected tint. */
 export const surface = {
-  light: { page: '#F1E7DC', card: '#FFFCF7', feature: '#1F1C1A', inset: '#F3E8DC', chip: '#EFE5DA', selected: '#F3E3D6' },
-  dark: { page: '#121211', card: '#201E1C', feature: '#302A26', inset: '#2A2622', chip: '#332E2A', selected: '#3A2A20' },
+  light: { page: '#F0F0ED', card: '#FFFFFF', feature: '#292D32', inset: '#F6F6F4', chip: '#EDEFF1', selected: '#E6EBEF' },
+  dark: { page: '#17191B', card: '#232527', feature: '#2C2E30', inset: '#2C2E30', chip: '#2C2E30', selected: '#42332B' },
 } as const;
 
-/** The ONE soft radial copper glow per screen, in the page's top-right corner. */
+/** No page glow in the dual theme (opacity 0): kept so the kit's glow layer stays a no-op instead of being deleted. */
 export const glow = {
-  light: { color: '#D98A5A', opacity: 0.3 },
-  dark: { color: copper, opacity: 0.22 },
+  light: { color: '#687D91', opacity: 0 },
+  dark: { color: '#E27D3D', opacity: 0 },
 } as const;
 
 /** The 40 px rounded-square badge that leads icon cards (icon 22, line 1.75), and the 20 px inline icon. */
-export const iconBadge = { size: 40, radius: 12, icon: 22, stroke: 1.75, inline: 20, tint: 'rgba(184, 115, 79, 0.14)' } as const;
+export const iconBadge = { size: 40, radius: 12, icon: 22, stroke: 1.75, inline: 20, tint: 'rgba(226, 125, 61, 0.14)' } as const;
+/** The badge tint per theme: copper on Dark, Slate on Light. */
+export const iconBadgeTint = { light: 'rgba(104, 125, 145, 0.16)', dark: 'rgba(226, 125, 61, 0.14)' } as const;
 
 type Tone = { bg: string; fg: string };
 /**
- * Muted status colours. `up`/`down`/`same`/`first`: the recap's progress pills (a step back is coral, never alarm red).
- * Pills are for cards (>= 1.15 : 1 off the card colour); on the bare Light page they are faint, so put them in a card.
- * `done`/`partial`/`none`: adherence (all done / some / none). Every fg is >= 4.5 : 1 on its bg (test/look.test.ts).
+ * Functional status colours, separate from brand (copper is not success, slate is not failure). `good`/`bad`/`neutral`/
+ * `partial` are the DT-1 names; the recap's `up`/`down`/`same`/`first` map onto them (a step up is sage, a step back
+ * coral, never blue), and `done`/`partial`/`none` are adherence. Every fg is >= 4.5 : 1 on its bg (test/look.test.ts).
+ * Pills are for cards (>= 1.15 : 1 off the card colour).
  */
 export const status = {
   light: {
-    up: { bg: '#DCE6F2', fg: '#1E3A5C' },
-    down: { bg: '#F5D9CF', fg: '#7C2F1E' },
-    same: { bg: '#EFE5DA', fg: '#4F463F' },
-    first: { bg: '#F3E3D6', fg: '#8E4423' },
-    done: { bg: '#DFE8D6', fg: '#2F5130' },
-    partial: { bg: '#F6E2C8', fg: '#7A4A12' },
-    none: { bg: '#E9E1D8', fg: '#5F5750' },
+    good: { bg: '#DDEBE1', fg: '#2F6F43' },
+    bad: { bg: '#F4DFDA', fg: '#8E3524' },
+    neutral: { bg: '#E6EBEF', fg: '#41464B' },
+    partial: { bg: '#F1E8D3', fg: '#6E4A0E' },
+    up: { bg: '#DDEBE1', fg: '#2F6F43' },
+    down: { bg: '#F4DFDA', fg: '#8E3524' },
+    same: { bg: '#E6EBEF', fg: '#41464B' },
+    first: { bg: '#E6EBEF', fg: '#3F5061' },
+    done: { bg: '#DDEBE1', fg: '#2F6F43' },
+    none: { bg: '#E9ECEE', fg: '#41464B' },
   },
   dark: {
-    up: { bg: '#253444', fg: '#BCD3EE' },
-    down: { bg: '#43271F', fg: '#F1B8A6' },
-    same: { bg: '#332E2A', fg: '#D9CEC3' },
-    first: { bg: '#3A2A20', fg: '#D49A73' },
-    done: { bg: '#27342A', fg: '#B5D3AE' },
-    partial: { bg: '#3D2E1C', fg: '#E8BC85' },
-    none: { bg: '#332E2A', fg: '#BDB1A5' },
+    good: { bg: '#2A3A2F', fg: '#8CCBA3' },
+    bad: { bg: '#3E2C2E', fg: '#F0A397' },
+    neutral: { bg: '#34373A', fg: '#C9C2BB' },
+    partial: { bg: '#3A3325', fg: '#E3C58A' },
+    up: { bg: '#2A3A2F', fg: '#8CCBA3' },
+    down: { bg: '#3E2C2E', fg: '#F0A397' },
+    same: { bg: '#34373A', fg: '#C9C2BB' },
+    first: { bg: '#4A382E', fg: '#E8A06A' },
+    done: { bg: '#2A3A2F', fg: '#8CCBA3' },
+    none: { bg: '#34373A', fg: '#C9C2BB' },
   },
 } as const satisfies Record<'light' | 'dark', Record<string, Tone>>;
 export type StatusTone = keyof (typeof status)['light'];
+
+/** Planner muscle coverage: functional green (covered) / red (missing, also hatched), not brand colours. Keep in cards. */
+export const coverage = {
+  light: { covered: '#397146', missing: '#A8432F' },
+  dark: { covered: '#72B87C', missing: '#E07A6A' },
+} as const;

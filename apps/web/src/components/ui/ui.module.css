@@ -258,12 +258,18 @@
 .authScope .secondary { background: var(--ct-fill); }
 .authScope .secondary:hover:not([aria-disabled='true']) { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
 
+/* Pressed main buttons (both themes, DT-1): the deeper pressed fill and a white label (Obsidian on Deep Copper is 2.8 : 1). */
+.primary:active:not([aria-disabled='true']),
+.finish:active:not([aria-disabled='true']),
+.create:active:not([aria-disabled='true']),
+.big:active:not([aria-disabled='true']) { background: var(--ct-primary-pressed); color: var(--ct-on-pressed); }
+
 /* Dark refresh (lib/dark-refresh.ts), only under its switch so no page's own button colours change elsewhere: pressed
    main buttons turn deep copper; a disabled one is a muted chip at full strength, not half-strength copper. */
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:active:not([aria-disabled='true']),
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .finish:active:not([aria-disabled='true']),
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .create:active:not([aria-disabled='true']),
-:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+:global(:root[data-look-dark='refresh'][data-theme='dark']) .big:active:not([aria-disabled='true']) { background: var(--ct-primary-pressed); color: var(--ct-on-pressed); }
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .primary[aria-disabled='true'],
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .primary:disabled,
 :global(:root[data-look-dark='refresh'][data-theme='dark']) .finish[aria-disabled='true'],
@@ -276,7 +282,7 @@
   :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:active:not([aria-disabled='true']),
   :global(:root[data-look-dark='refresh'][data-theme='system']) .finish:active:not([aria-disabled='true']),
   :global(:root[data-look-dark='refresh'][data-theme='system']) .create:active:not([aria-disabled='true']),
-  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:active:not([aria-disabled='true']) { background: var(--ctx-primary-pressed); }
+  :global(:root[data-look-dark='refresh'][data-theme='system']) .big:active:not([aria-disabled='true']) { background: var(--ct-primary-pressed); color: var(--ct-on-pressed); }
   :global(:root[data-look-dark='refresh'][data-theme='system']) .primary[aria-disabled='true'],
   :global(:root[data-look-dark='refresh'][data-theme='system']) .primary:disabled,
   :global(:root[data-look-dark='refresh'][data-theme='system']) .finish[aria-disabled='true'],
