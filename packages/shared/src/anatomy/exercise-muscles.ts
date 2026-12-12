@@ -1,5 +1,6 @@
 import { MUSCLE_IDS } from './muscles';
 import type { MuscleId } from './muscles';
+import type { MuscleChip } from '../exercises/search';
 
 /**
  * The Planner's muscle-coverage taxonomy (owner decision, 11 Dec 2026): the coarser groups of the target design, not
@@ -111,3 +112,26 @@ export function coverageGroupsOf(muscles: readonly string[]): CoverageGroupId[] 
   }
   return COVERAGE_GROUP_IDS.filter((g) => found.has(g));
 }
+
+/** The anatomy regions (body-map shapes) that make up a group, in MUSCLE_IDS order. */
+export function coverageGroupRegions(group: CoverageGroupId): MuscleId[] {
+  return MUSCLE_IDS.filter((id) => BY_MUSCLE_ID[id] === group);
+}
+
+/** The exercise picker's muscle chip that finds exercises for a group (the picker's chips are coarser than the groups). */
+export const COVERAGE_GROUP_CHIP: Readonly<Record<CoverageGroupId, MuscleChip>> = {
+  chest: 'Chest',
+  back: 'Back',
+  shoulders: 'Shoulders',
+  traps: 'Back',
+  biceps: 'Arms',
+  triceps: 'Arms',
+  forearms: 'Arms',
+  core: 'Core',
+  lower_back: 'Back',
+  glutes: 'Glutes',
+  quads: 'Legs',
+  hamstrings: 'Legs',
+  hips: 'Legs',
+  calves: 'Legs',
+};

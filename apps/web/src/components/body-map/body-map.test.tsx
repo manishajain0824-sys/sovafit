@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { BodyMap, BodyMapLegend, parseRegionKey } from './body-map';
 
 describe('BodyMap', () => {
+  it('paints coverage states with token colours only (no hex)', () => {
+    const html = renderToStaticMarkup(<BodyMap view="front" label="Front" states={{ quads: 'covered', chest: 'missing' }} />);
+    expect(html).toMatch(/fill="color-mix\(in srgb, var\(--ct-success\)[^"]*"[^>]*data-region="quads.L" data-state="covered"/);
+    expect(html).toMatch(/fill="color-mix\(in srgb, var\(--ct-error\)[^"]*"[^>]*data-region="chest.L" data-state="missing"/);
+    expect(html).not.toMatch(/fill="#/);
+  });
+
   it('draws a picture (no buttons) when nothing can be picked, with states and pins', () => {
     const html = renderToStaticMarkup(
       <BodyMap view="back" label="Back of body" states={{ 'glute_medius.L': 'under', 'calves.R': 'over', 'lats.L': 'normal' }} pins={[{ key: 'k', label: '2', x: 79, y: 293 }]} />,
