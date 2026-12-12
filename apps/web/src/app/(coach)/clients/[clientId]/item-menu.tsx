@@ -17,6 +17,10 @@ import type { CalendarEntry } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useBackLayer } from '@/lib/open-layer';
 
+/** Scroll events this soon after the menu opens are the browser settling, not the user scrolling away. */
+export const MENU_SCROLL_GRACE_MS = 150;
+/** The button moving less than this (px) is not a scroll away. */
+export const MENU_SCROLL_TOLERANCE_PX = 4;
 
 /**
  * One item's options. Today's or a missed workout gets `sessionHref` ("Log session"). A done workout gets `logHref`
@@ -90,10 +94,20 @@ export function ItemMenu({
     menu.style.right = place.placement === 'fixed' ? `${place.right}px` : '';
   }, [open]);
 
-  // A fixed menu would stay put while the page scrolls under it, so scrolling closes it.
+  // A fixed menu would stay put while the page scrolls under it, so a scroll that moves its button closes it. Not
+  // every scroll: the browser's own scroll-into-view right after the tap, momentum and the iOS address bar collapsing
+  // fire scroll events too, and must not make the menu vanish. So scrolls in the first 150 ms are ignored, and later
+  // ones count only when the button has moved from where it was at open.
   useEffect(() => {
-    if (!open || menuRef.current?.dataset.placement !== 'fixed') return;
-    const close = () => setOpen(false);
+    const button = buttonRef.current;
+    if (!open || !button || menuRef.current?.dataset.placement !== 'fixed') return;
+    const from = button.getBoundingClientRect();
+    const openedAt = Date.now();
+    const close = () => {
+      if (Date.now() - openedAt < MENU_SCROLL_GRACE_MS) return;
+      const now = button.getBoundingClientRect();
+      if (Math.abs(now.top - from.top) > MENU_SCROLL_TOLERANCE_PX || Math.abs(now.left - from.left) > MENU_SCROLL_TOLERANCE_PX) setOpen(false);
+    };
     window.addEventListener('scroll', close, { capture: true, passive: true });
     return () => window.removeEventListener('scroll', close, { capture: true });
   }, [open]);

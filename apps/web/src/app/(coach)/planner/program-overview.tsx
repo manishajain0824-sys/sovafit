@@ -1,0 +1,123 @@
+'use client';
+
+import { useState } from 'react';
+import { COVERAGE_GROUP_NAMES, type ProgramAnalytics, type SetSplit } from '@caltracker/shared';
+import styles from './program-overview.module.css';
+
+/** Groups shown before "+N more". */
+export const VOLUME_ROWS_SHOWN = 6;
+
+/** Sets are whole numbers except in a full program, where they are a per-week average. */
+export const fmtSets = (n: number) => (Number.isInteger(n) ? String(n) : (Math.round(n * 10) / 10).toFixed(1));
+
+/** "57 sets · 48 working": the total, then the share that is working (the rest is warm-up, cool-down or cardio/timed). */
+export const setsLine = (s: SetSplit) => `${fmtSets(s.total)} sets · ${fmtSets(s.working)} working`;
+
+/** The scope chip's words ("Picked workouts", "Week 3 of 12"). One scope at a time, never mixed. */
+export function ScopeChip({ label }: { label: string }) {
+  return (
+    <span className={styles.chip} data-testid="planner-scope">
+      {label}
+    </span>
+  );
+}
+
+const RING_R = 42;
+const RING_C = 2 * Math.PI * RING_R;
+
+/** Program Overview: tiles, Weekly Volume per muscle group (primary muscles, all sets), and the total-sets ring. */
+export function ProgramOverview({ analytics, scopeLabel }: { analytics: ProgramAnalytics; scopeLabel: string }) {
+  const [all, setAll] = useState(false);
+  const { totals } = analytics;
+  const rows = analytics.groups.filter((g) => g.volume.total > 0).sort((a, b) => b.volume.total - a.volume.total);
+  const shown = all ? rows : rows.slice(0, VOLUME_ROWS_SHOWN);
+  const more = rows.length - shown.length;
+  const peak = Math.max(1, ...rows.map((g) => g.volume.total));
+  const t = totals.sets;
+  const workingShare = t.total > 0 ? t.working / t.total : 0;
+  const perWeek = analytics.scope === 'full' ? ' per week' : '';
+
+  return (
+    <section className={styles.overview} aria-labelledby="planner-overview-h">
+      <header className={styles.head}>
+        <h2 id="planner-overview-h" className={styles.title}>
+          Program Overview
+        </h2>
+        <ScopeChip label={scopeLabel} />
+      </header>
+
+      <div className={styles.tiles}>
+        <div className={styles.tile}>
+          <span className={styles.tileValue} data-testid="ov-workouts">{totals.workouts}</span>
+          <span className={styles.tileLabel}>Workouts</span>
+        </div>
+        <div className={styles.tile}>
+          <span className={styles.tileValue} data-testid="ov-exercises">{totals.exercises}</span>
+          <span className={styles.tileLabel}>Exercises</span>
+        </div>
+        <div className={styles.tile}>
+          <span className={styles.tileValue} data-testid="ov-sets">{fmtSets(t.total)}</span>
+          <span className={styles.tileLabel}>Total sets</span>
+        </div>
+      </div>
+
+      <div className={styles.body}>
+        <div className={styles.volume}>
+          <h3 className={styles.subtitle}>Weekly Volume{perWeek ? ' (average)' : ''}</h3>
+          {rows.length === 0 ? (
+            <p className={styles.empty}>No sets on a muscle group yet.</p>
+          ) : (
+            <ul className={styles.bars} aria-label="Sets per muscle group">
+              {shown.map((g) => {
+                const working = g.volume.working;
+                const other = g.volume.total - working;
+                return (
+                  <li key={g.id} className={styles.barRow} data-testid={`vol-${g.id}`}>
+                    <span className={styles.barName}>{COVERAGE_GROUP_NAMES[g.id]}</span>
+                    <span
+                      className={styles.track}
+                      role="img"
+                      aria-label={`${COVERAGE_GROUP_NAMES[g.id]}: ${fmtSets(g.volume.total)} sets, ${fmtSets(working)} working, ${fmtSets(other)} warm-up or other`}
+                    >
+                      <span className={styles.fillWorking} style={{ width: `${(working / peak) * 100}%` }} />
+                      <span className={styles.fillOther} style={{ width: `${(other / peak) * 100}%` }} />
+                    </span>
+                    <span className={styles.barValue}>{fmtSets(g.volume.total)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {more > 0 || all ? (
+            <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll((v) => !v)}>
+              {all ? 'Show fewer' : `+${more} more`}
+            </button>
+          ) : null}
+          <p className={styles.legend}>
+            <span className={styles.keyWorking} aria-hidden="true" /> Working
+            <span className={styles.keyOther} aria-hidden="true" /> Warm-up, cool-down, cardio
+          </p>
+        </div>
+
+        <figure className={styles.ringBox}>
+          <svg viewBox="0 0 100 100" className={styles.ring} role="img" aria-label={`${setsLine(t)}${perWeek}`}>
+            <circle cx="50" cy="50" r={RING_R} className={styles.ringTrack} />
+            <circle
+              cx="50"
+              cy="50"
+              r={RING_R}
+              className={styles.ringArc}
+              strokeDasharray={`${workingShare * RING_C} ${RING_C}`}
+              transform="rotate(-90 50 50)"
+            />
+          </svg>
+          <figcaption className={styles.ringText}>
+            <strong data-testid="ov-ring-total">{fmtSets(t.total)}</strong>
+            <span>sets{perWeek}</span>
+            <span className={styles.ringSub} data-testid="ov-ring-working">{fmtSets(t.working)} working</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  );
+}
