@@ -1,0 +1,60 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { programAnalytics, type WorkoutDoc } from '@caltracker/shared';
+import { ProgramOverview, fmtSets, setsLine } from './program-overview';
+
+const set = (setType: 'normal' | 'warmup') => ({ id: crypto.randomUUID(), setType }) as unknown as WorkoutDoc['blocks'][number]['exercises'][number]['sets'][number];
+const ex = (id: string, sets: ReturnType<typeof set>[]) =>
+  ({ exerciseId: id, exerciseName: id, trackingType: 'weight_reps', sets }) as unknown as WorkoutDoc['blocks'][number]['exercises'][number];
+const doc = (exs: ReturnType<typeof ex>[]) =>
+  ({
+    id: 'w1',
+    name: 'Push',
+    sections: [],
+    blocks: exs.map((e, i) => ({ id: `b${i}`, sectionId: null, kind: 'single', exercises: [e] })),
+  }) as unknown as WorkoutDoc;
+
+const muscles: Record<string, { primary: string[]; secondary: string[] }> = {
+  bench: { primary: ['chest'], secondary: ['triceps'] },
+  squat: { primary: ['quadriceps'], secondary: [] },
+};
+
+function render(docs: WorkoutDoc[], scope: 'picked' | 'week' = 'picked', label = 'Picked workouts') {
+  const analytics = programAnalytics({ scope, docs: docs.map((d) => ({ doc: d, occurrences: 1 })), exerciseMuscles: muscles });
+  return renderToStaticMarkup(<ProgramOverview analytics={analytics} scopeLabel={label} />);
+}
+
+describe('ProgramOverview', () => {
+  it('shows the tiles, scope chip, primary-only volume with all sets, and the ring', () => {
+    const html = render([doc([ex('bench', [set('warmup'), set('normal'), set('normal')]), ex('squat', [set('normal')])])], 'week', 'Week 3 of 12');
+    expect(html).toContain('Week 3 of 12');
+    expect(html).toMatch(/data-testid="ov-workouts">1</);
+    expect(html).toMatch(/data-testid="ov-exercises">2</);
+    expect(html).toMatch(/data-testid="ov-sets">4</);
+    // Chest: 3 sets (the warm-up counts), 2 working. Triceps is secondary only: no volume row.
+    expect(html).toMatch(/data-testid="vol-chest"[\s\S]*?>3<\/span>/);
+    expect(html).toContain('3 sets, 2 working, 1 warm-up or other');
+    expect(html).not.toContain('vol-triceps');
+    expect(html).toMatch(/data-testid="ov-ring-working">3 working/);
+  });
+
+  it('collapses to "+N more" past six groups', () => {
+    const all = ['chest', 'lats', 'shoulders', 'traps', 'biceps', 'triceps', 'forearms', 'glutes'];
+    const m = Object.fromEntries(all.map((g) => [g, { primary: [g], secondary: [] }]));
+    const d = doc(all.map((g) => ex(g, [set('normal')])));
+    const analytics = programAnalytics({ scope: 'picked', docs: [{ doc: d, occurrences: 1 }], exerciseMuscles: m });
+    const html = renderToStaticMarkup(<ProgramOverview analytics={analytics} scopeLabel="Picked workouts" />);
+    expect(html.match(/data-testid="vol-/g)).toHaveLength(6);
+    expect(html).toContain('+2 more');
+  });
+
+  it('says so when no muscle group has sets', () => {
+    expect(render([doc([])])).toContain('No sets on a muscle group yet.');
+  });
+
+  it('formats sets as whole numbers or one decimal (full-program averages)', () => {
+    expect(fmtSets(6)).toBe('6');
+    expect(fmtSets(4.5)).toBe('4.5');
+    expect(setsLine({ total: 57, working: 48, warmUp: 9, nonResistance: 0 })).toBe('57 sets · 48 working');
+  });
+});

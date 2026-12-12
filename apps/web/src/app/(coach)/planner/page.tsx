@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { WorkoutDoc } from '@caltracker/shared';
+import type { ExerciseMuscles, WorkoutDoc } from '@caltracker/shared';
 import { PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { requireCoach } from '@/lib/auth';
@@ -86,6 +86,15 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
     }
   }
 
+  // Muscles of every exercise in the shown workouts (one select), for Program Overview.
+  const exerciseIds = [...new Set(Object.values(docs).flatMap((d) => d.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))))];
+  const exerciseMuscles: Record<string, ExerciseMuscles> = {};
+  if (exerciseIds.length > 0) {
+    const ex = await supabase.from('exercises').select('id, primary_muscles, secondary_muscles').in('id', exerciseIds);
+    if (ex.error) throw new Error(`Could not load the exercises' muscles: ${ex.error.message}`);
+    for (const e of ex.data) exerciseMuscles[e.id] = { primary: e.primary_muscles ?? [], secondary: e.secondary_muscles ?? [] };
+  }
+
   return (
     <div className={styles.page}>
       <PageHeader
@@ -103,6 +112,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
         slots={slots}
         picked={picked}
         docs={docs}
+        exerciseMuscles={exerciseMuscles}
         otherPrograms={otherPrograms}
         units={units}
         workspaceId={workspaceId}
