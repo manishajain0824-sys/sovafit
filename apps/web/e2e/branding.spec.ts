@@ -23,7 +23,7 @@ test('sign-in page is branded', async ({ page }) => {
   const primary = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--ct-primary').trim(),
   );
-  expect(['#8E5030', '#B8734F']).toContain(primary);
+  expect(['#8E5030', '#B8734F', '#E27D3D']).toContain(primary);
 
   const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
   expect(bodyFont).toContain('Bricolage');
@@ -31,7 +31,7 @@ test('sign-in page is branded', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Sign in with passkey' });
   // Copper = primary (UI rules §2.1), no under-shadow.
   const bg = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(['rgb(142, 80, 48)', 'rgb(184, 115, 79)']).toContain(bg);
+  expect(['rgb(142, 80, 48)', 'rgb(226, 125, 61)']).toContain(bg);
   expect(await button.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
 });
 
@@ -113,9 +113,9 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(clients).toHaveAttribute('aria-current', 'page');
   // Dark is the coach site's default (TH8): the current item is the raised fill, ivory text, a copper icon.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(clients).toHaveCSS('background-color', 'rgb(51, 48, 45)');
-  await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
-  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(212, 154, 115)');
+  await expect(clients).toHaveCSS('background-color', 'rgb(44, 46, 48)');
+  await expect(clients).toHaveCSS('color', 'rgb(219, 198, 180)');
+  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(226, 125, 61)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
@@ -266,7 +266,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await group.getByRole('button', { name: 'Time', exact: true }).click();
   await expect(page).toHaveURL(/tracking=time/);
   await expect(page.getByRole('group', { name: 'Tracking type' }).getByRole('button', { name: 'Time', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(184, 115, 79)'); // create = copper primary (rulebook §2.1), dark theme
+  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(226, 125, 61)'); // create = copper primary (rulebook §2.1), dark theme
   expect((await page.getByLabel('Search exercises').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Detail page, reached from the preview.

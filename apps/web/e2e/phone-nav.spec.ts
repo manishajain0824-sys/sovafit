@@ -10,7 +10,7 @@ const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 // Assessments is the first tile (AS1).
 const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
 // The current tab (TH8, dark is the coach site's default): copper text and icon, a brand bar along the top.
-const COPPER_TEXT = 'rgb(212, 154, 115)';
+const COPPER_TEXT = 'rgb(226, 125, 61)';
 // A seeded demo client (supabase/seed.sql).
 const CLIENT_ID = '00000000-0000-4000-8000-0000000000c2';
 
@@ -293,7 +293,7 @@ test.describe('the Messages tab shows the unread count', () => {
     const count = Number(/(\d+) unread/.exec(label)![1]);
     expect(count).toBeGreaterThanOrEqual(1);
     expect(badge).toBe(count > 99 ? '99+' : String(count));
-    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(184, 115, 79)');
+    await expect(messages.locator('[data-tab-badge]')).toHaveCSS('background-color', 'rgb(226, 125, 61)');
   });
 });
 

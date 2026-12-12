@@ -4,13 +4,13 @@ import { signInAsCoach } from './helpers';
 // Profile › Appearance (TH7): the coach site starts Dark; Match my device / Light / Dark applies at once and is kept
 // for this browser in a cookie, so the server writes <html data-theme> into the first HTML (no flash on load).
 
-const BG = { dark: 'rgb(23, 23, 23)', light: 'rgb(243, 233, 222)' };
+const BG = { dark: 'rgb(23, 25, 27)', light: 'rgb(240, 240, 237)' };
 
 test('the coach site is dark by default, and the server HTML already says so', async ({ page }) => {
   await signInAsCoach(page);
   const html = await (await page.request.get('/home')).text();
   expect(html).toMatch(/<html[^>]*data-theme="dark"/);
-  expect(html).toContain('name="theme-color" content="#171717"');
+  expect(html).toContain('name="theme-color" content="#17191B"');
   await page.goto('/home');
   await expect(page.locator('body')).toHaveCSS('background-color', BG.dark);
 });
