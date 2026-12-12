@@ -1360,3 +1360,42 @@ export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meanin
 export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
 export type { ProfileSex } from './profile/sex';
 export * from './coaching-plans/index';
+export {
+  CORE_KEYS,
+  DEFAULT_MEALS,
+  FOOD_SOURCES,
+  GRAMS_PER_LB,
+  GRAMS_PER_OZ,
+  HOUSEHOLD_UNITS,
+  MAX_RECIPE_INGREDIENTS,
+  MAX_SERVING_OPTIONS,
+  MICRONUTRIENTS,
+  coreOf,
+  defaultMealForDate,
+  defaultMealForMinutes,
+  emptyNutrients,
+  fromGrams,
+  gramsForServing,
+  microRows,
+  microValue,
+  nutrientsForServings,
+  recipeServingGrams,
+  recipeSnapshot,
+  recipeTotals,
+  scaleNutrients,
+  servingChoices,
+  sortByRecency,
+  toGrams,
+} from './nutrition/food-nutrients';
+export type {
+  CoreNutrients,
+  DefaultMeal,
+  FoodSnapshot,
+  FoodSource,
+  HouseholdUnit,
+  MicronutrientKey,
+  Nutrients,
+  RecipeIngredient,
+  RecipeTotals,
+  ServingOption,
+} from './nutrition/food-nutrients';
