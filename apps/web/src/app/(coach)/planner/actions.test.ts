@@ -15,6 +15,7 @@ function query(table: string): unknown {
     delete: () => ((call.op = 'delete'), builder),
     eq: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     in: (col: string, v: unknown) => ((call.filters[col] = v), builder),
+    neq: (col: string, v: unknown) => ((call.filters[`${col}!`] = v), builder),
     is: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     order: () => builder,
     limit: () => builder,
@@ -85,8 +86,8 @@ function world(w: World) {
       return { data: name === undefined || f.workspace_id !== WS ? null : { id: f.id, name } };
     }
     if (call.table === 'workouts' && call.op === 'select') {
-      const names = f.name as string[];
-      return { data: Object.entries(w.workouts).filter(([, name]) => names.includes(name)).map(([id, name]) => ({ id, name })) };
+      const names = ([] as string[]).concat(f.name as string | string[]);
+      return { data: Object.entries(w.workouts).filter(([id, name]) => names.includes(name) && id !== f['id!']).map(([id, name]) => ({ id, name })) };
     }
     if (call.rpc === 'save_workout') return w.saveError ? { error: w.saveError } : { data: (call.payload as { p_doc: { id: string } }).p_doc.id };
     if (call.rpc === 'set_program_slot_workout') {
@@ -121,6 +122,52 @@ describe('saveOnlyThisProgram ("Only this program")', () => {
     expect(moves().some((m) => m.p_slot_id === SLOT_OTHER)).toBe(false);
     // Every table read is held to the coach's workspace.
     for (const c of calls.filter((x) => x.table !== '')) expect(c.filters.workspace_id).toBe(WS);
+  });
+
+  it('a rename goes to the program copy; the Library workout keeps its name', async () => {
+    const d = { ...doc(), name: 'Push Day' };
+    respond = world({ workouts: { [d.id]: 'Upper A' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Push Day (Block 1)' });
+    const [saved] = saves();
+    expect(saved!.p_doc.id).not.toBe(d.id);
+    expect(saved!.p_doc.name).toBe('Push Day (Block 1)');
+    expect(saves().some((x) => x.p_doc.id === d.id)).toBe(false);
+  });
+
+  it('a rename to a name whose program copy exists makes a new copy; the other copy is untouched', async () => {
+    const d = { ...doc(), name: 'Lower B' };
+    respond = world({
+      workouts: { [d.id]: 'Upper A', [OLD_COPY]: 'Lower B (Block 1)' },
+      slots: [
+        { id: SLOT_A, program_id: PROGRAM, workout_id: d.id },
+        { id: SLOT_B, program_id: PROGRAM, workout_id: OLD_COPY },
+      ],
+    });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Lower B (Block 1 2)' });
+    expect(saves().map((x) => x.p_doc.id)).not.toContain(OLD_COPY);
+    expect(moves().map((m) => m.p_slot_id)).toEqual([SLOT_A]);
+  });
+
+  it('renaming this program’s own copy to a taken name makes a new copy instead', async () => {
+    const d = { ...doc(), name: 'Lower B' };
+    respond = world({
+      workouts: { [d.id]: 'Upper A (Block 1)', [OLD_COPY]: 'Lower B (Block 1)' },
+      slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }],
+    });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toMatchObject({ ok: true, name: 'Lower B (Block 1 2)' });
+    expect(saves().map((x) => x.p_doc.id)).not.toContain(d.id);
+    expect(saves().map((x) => x.p_doc.id)).not.toContain(OLD_COPY);
+  });
+
+  it('a rename of this program’s own copy renames the copy in place', async () => {
+    const d = { ...doc(), name: 'Push Day' };
+    respond = world({ workouts: { [d.id]: 'Upper A (Block 1)' }, slots: [{ id: SLOT_A, program_id: PROGRAM, workout_id: d.id }] });
+    const out = await saveOnlyThisProgram({ programId: PROGRAM, doc: d });
+    expect(out).toEqual({ ok: true, id: d.id, name: 'Push Day (Block 1)', days: 1 });
+    expect(saves()[0]!.p_doc.name).toBe('Push Day (Block 1)');
   });
 
   it('saves this program’s own copy in place the second time', async () => {

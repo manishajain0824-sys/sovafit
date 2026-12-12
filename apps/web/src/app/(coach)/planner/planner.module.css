@@ -156,21 +156,6 @@
 .dayLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ct-text2); }
 .columnTitle { margin: 0; padding-right: var(--ct-space-8); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); line-height: 1.25; overflow-wrap: anywhere; }
 .meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.remove {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: var(--ct-tap-min);
-  height: var(--ct-tap-min);
-  border: 0;
-  border-radius: var(--ct-radius-input);
-  background: transparent;
-  color: var(--ct-text2);
-  font: inherit;
-  font-size: var(--ct-size-section-heading);
-  cursor: pointer;
-}
-.remove:hover { color: var(--ct-text); }
 
 .sectionLabel {
   padding: var(--ct-space-1) var(--ct-space-3) 2px;
@@ -344,3 +329,70 @@
   .sectionLabel { padding-left: var(--ct-space-2); }
   /* The column being edited widens, so sets × reps, load and ✓ stay on one row and Swap is in reach. */
 }
+
+/* ---------- Card and row actions (⋮ menus, rename, collapsible sections, details) ---------- */
+.menuButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-section-heading);
+  cursor: pointer;
+}
+.menuButton:hover, .menuButton[aria-expanded='true'] { color: var(--ct-text); }
+.rowMenuButton { position: static; flex: 0 0 auto; align-self: stretch; height: auto; min-height: var(--ct-tap-min); }
+.menu {
+  position: fixed;
+  z-index: 40;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ct-space-1);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  box-shadow: 0 0 0 1px var(--ct-divider), 0 8px 24px color-mix(in srgb, var(--ct-scrim) 40%, transparent);
+}
+.menuItem {
+  min-height: 44px;
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem:hover:not(:disabled), .menuItem:focus-visible { background: var(--ct-fill); }
+.menuItem:disabled { color: var(--ct-text2); opacity: 0.5; cursor: default; }
+.menuDanger { color: var(--ct-error); }
+.rowLine { display: flex; align-items: stretch; }
+.rowLine > .rowButton { flex: 1 1 auto; min-width: 0; }
+.rowDetails { margin: 0; padding: 0 var(--ct-space-3) var(--ct-space-2); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.sectionToggle {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  align-items: center;
+  padding: var(--ct-space-1) var(--ct-space-3);
+  border: 0;
+  border-top: 1px solid var(--ct-divider);
+  background: var(--ct-fill);
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.renameBox { display: flex; gap: var(--ct-space-1); padding-right: var(--ct-space-8); }
+.renameInput { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 var(--ct-space-2); border: 1px solid var(--ct-divider); border-radius: var(--ct-radius-input); background: var(--ct-bg); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); }

@@ -90,16 +90,29 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
     const here = slots.data.filter((s) => s.program_id === input.programId).map((s) => s.id);
     if (here.length === 0) return fail('program_day_gone', WHERE);
 
+    // A rename made in the Planner (the draft's name differs from the saved one) goes to the program's copy, named by
+    // the same convention ("<new name> (<program>)"); the Library workout keeps its own name.
+    let nameTaken = false;
+    const renamed = doc.name.trim() !== current.data.name;
+    const ownName = renamed && !isProgramCopy(doc.name, programName) ? programCopyName(doc.name, programName) : renamed ? doc.name : current.data.name;
+
+    // A renamed own copy keeps its row only when the new name is free; otherwise it is saved as a new, uniquely named copy.
+    if (renamed && ownName !== current.data.name) {
+      const clash = await supabase.from('workouts').select('id').eq('workspace_id', workspaceId).is('client_id', null).eq('name', ownName).neq('id', doc.id).limit(1);
+      if (clash.error) return fail('workout_save_failed', WHERE);
+      if (clash.data && clash.data.length > 0) nameTaken = true;
+    }
+
     // 1. Already this program's own copy: save in place.
-    if (await isOwnCopy(supabase, workspaceId, input.programId, programName, { id: doc.id, name: current.data.name })) {
-      const saved = await saveWorkout({ ...doc, name: current.data.name });
+    if (!nameTaken && await isOwnCopy(supabase, workspaceId, input.programId, programName, { id: doc.id, name: current.data.name })) {
+      const saved = await saveWorkout({ ...doc, name: ownName });
       if (!saved.ok) return saved;
       revalidatePath(`/programs/${input.programId}`);
-      return { ok: true, id: saved.id, name: current.data.name, days: here.length };
+      return { ok: true, id: saved.id, name: ownName, days: here.length };
     }
 
     // 2. The program's existing copy of this workout, or 3. a new, uniquely named one.
-    const base = baseWorkoutName(current.data.name, programName);
+    const base = baseWorkoutName(renamed ? doc.name : current.data.name, programName);
     const names = Array.from({ length: COPY_NAMES_MAX }, (_, i) => programCopyName(base, programName, i + 1));
     const taken = await supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).in('name', names);
     if (taken.error) return fail('workout_save_failed', WHERE);
@@ -111,7 +124,8 @@ export async function saveOnlyThisProgram(input: { programId: string; doc: unkno
         target = { id: crypto.randomUUID(), name, reused: false };
         break;
       }
-      const own = holders.length === 1 && holders[0]!.id !== doc.id && (await isOwnCopy(supabase, workspaceId, input.programId, programName, holders[0]!)) ? holders[0]! : null;
+      // A renamed workout never takes over another workout's copy: it always gets a new, uniquely named one.
+      const own = !renamed && holders.length === 1 && holders[0]!.id !== doc.id && (await isOwnCopy(supabase, workspaceId, input.programId, programName, holders[0]!)) ? holders[0]! : null;
       if (own) {
         target = { id: own.id, name: own.name, reused: true };
         break;
