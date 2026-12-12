@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carouselFrame, carouselPage, galleryFrame } from './photo-carousel';
+import { carouselFrame, carouselPage, galleryFrame, galleryIsCarousel, galleryPageCount, counterOnCardPage, infoSheetNext, CARD_MIN_HEIGHT } from './photo-carousel';
 
 describe('carouselFrame', () => {
   it('follows the first photo inside the range', () => {
@@ -33,10 +33,43 @@ describe('galleryFrame', () => {
     expect(galleryFrame(imgs, 300)).toEqual({ width: 300, height: 375 });
   });
   it('grows to fit the card and never crops it', () => {
-    expect(galleryFrame([{ width: 1600, height: 1200 }], 300, 260)).toEqual({ width: 300, height: 260 });
-    expect(galleryFrame([{ width: 1000, height: 1000 }], 300, 120)).toEqual({ width: 300, height: 300 });
+    expect(galleryFrame([{ width: 1600, height: 1200 }], 300, 260, true)).toEqual({ width: 300, height: 260 });
+    expect(galleryFrame([{ width: 1000, height: 1000 }], 300, 120, true)).toEqual({ width: 300, height: 300 });
   });
   it('falls back to a square with nothing to measure', () => {
     expect(galleryFrame([], 200)).toEqual({ width: 200, height: 200 });
+  });
+});
+
+describe('card + photos pages', () => {
+  const ph = { width: 1000, height: 1000 };
+  it('counts the card as a page', () => {
+    expect(galleryPageCount(true, 2)).toBe(3);
+    expect(galleryPageCount(true, 1)).toBe(2);
+    expect(galleryPageCount(false, 2)).toBe(2);
+  });
+  it('swipes for card + 1 photo, card + photos and 2+ photos; not for a card alone or one photo', () => {
+    expect(galleryIsCarousel(true, 1)).toBe(true);
+    expect(galleryIsCarousel(true, 2)).toBe(true);
+    expect(galleryIsCarousel(false, 2)).toBe(true);
+    expect(galleryIsCarousel(true, 0)).toBe(false);
+    expect(galleryIsCarousel(false, 1)).toBe(false);
+  });
+  it('page index runs over the card too (card + 1 photo has pages 0 and 1)', () => {
+    expect(carouselPage(300, 300, galleryPageCount(true, 1))).toBe(1);
+    expect(carouselPage(900, 300, galleryPageCount(true, 1))).toBe(1);
+  });
+  it('does not start at zero height before the card is measured', () => {
+    expect(galleryFrame([{ width: 3000, height: 600 }], 300, 0, true).height).toBe(CARD_MIN_HEIGHT);
+    expect(galleryFrame([ph], 300, 0, false).height).toBe(300);
+  });
+  it('puts the counter bottom-right only on the card page', () => {
+    expect(counterOnCardPage(true, 0)).toBe(true);
+    expect(counterOnCardPage(true, 1)).toBe(false);
+    expect(counterOnCardPage(false, 0)).toBe(false);
+  });
+  it('opens the info sheet on tap and closes it on dismiss', () => {
+    expect(infoSheetNext(false, 'open')).toBe(true);
+    expect(infoSheetNext(true, 'dismiss')).toBe(false);
   });
 });

@@ -25,8 +25,26 @@ export function galleryFrame(
   images: { width: number; height: number }[],
   width: number,
   cardHeight = 0,
+  hasCard = false,
 ): { width: number; height: number } {
   const frames = images.map((img) => carouselFrame(img, width));
-  const h = Math.max(1, Math.ceil(cardHeight) || 0, ...frames.map((f) => f.height));
-  return { width: Math.max(1, Math.round(width)), height: images.length === 0 && !cardHeight ? Math.max(1, Math.round(width)) : h };
+  // Before the card is measured, a card page gets a typical card height so the frame does not jump on first layout.
+  const card = hasCard ? Math.max(Math.ceil(cardHeight) || 0, CARD_MIN_HEIGHT) : 0;
+  const h = Math.max(1, card, ...frames.map((f) => f.height));
+  return { width: Math.max(1, Math.round(width)), height: images.length === 0 && !card ? Math.max(1, Math.round(width)) : h };
 }
+
+/** A feed sticker card is about 250 pt tall; the frame never starts shorter than this when a card page is present. */
+export const CARD_MIN_HEIGHT = 240;
+
+/** Pages in a post's gallery: the card (if any) plus its photos. */
+export const galleryPageCount = (hasCard: boolean, photos: number): number => photos + (hasCard ? 1 : 0);
+
+/** A swipeable gallery is shown for 2 or more pages with at least one photo; a card alone or one photo alone is not swiped. */
+export const galleryIsCarousel = (hasCard: boolean, photos: number): boolean => photos > 0 && galleryPageCount(hasCard, photos) > 1;
+
+/** Where the "1/3" pill sits: bottom-right on the card page (top-right holds the LANDMARK badge), top-right on photos. */
+export const counterOnCardPage = (hasCard: boolean, page: number): boolean => hasCard && page === 0;
+
+/** The info sheet is open only after a tap on the "i" and closes on any dismissal. */
+export const infoSheetNext = (_open: boolean, action: 'open' | 'dismiss'): boolean => action === 'open';

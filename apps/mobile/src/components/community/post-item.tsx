@@ -23,6 +23,7 @@ import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type Previe
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
+import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
 import { CardView, LinkedText } from './parts';
 import { useReactions } from './reactions';
@@ -282,7 +283,7 @@ export function PostItem({
       {post.card && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
       {post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
-          {post.images.length > 1 || post.card ? (
+          {galleryIsCarousel(!!post.card, post.images.length) ? (
             // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
             <PhotoCarousel
               images={post.images}

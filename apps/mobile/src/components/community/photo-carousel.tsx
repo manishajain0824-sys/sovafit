@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, 
 import { photoDisplaySize } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { useReduceMotion } from '@/components/ui';
-import { carouselPage, galleryFrame } from '@/lib/photo-carousel';
+import { carouselPage, counterOnCardPage, galleryFrame, galleryPageCount } from '@/lib/photo-carousel';
 import { onPhoto, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -33,9 +33,9 @@ export function PhotoCarousel({
   const scroll = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);
   const [cardHeight, setCardHeight] = useState(0);
-  const frame = galleryFrame(images, width, card ? cardHeight : 0);
+  const frame = galleryFrame(images, width, cardHeight, !!card);
   const offset = card ? 1 : 0;
-  const count = images.length + offset;
+  const count = galleryPageCount(!!card, images.length);
 
   const go = (to: number) => {
     const next = Math.min(count - 1, Math.max(0, to));
@@ -70,8 +70,9 @@ export function PhotoCarousel({
           {card ? (
             <View
               style={[{ width: frame.width, height: frame.height }, styles.page]}
-              accessible
-              accessibilityLabel={`Page 1 of ${count}. Post card.`}
+              // Not itself accessible: on iOS that would group the card and hide its "About this card" button.
+              // The page position is read from the carousel's value ("Page 1 of N").
+              accessible={false}
               testID="post-card-page"
             >
               <View style={{ width: '100%' }} onLayout={(e) => setCardHeight(e.nativeEvent.layout.height)}>
@@ -97,7 +98,7 @@ export function PhotoCarousel({
             </Pressable>
           ))}
         </ScrollView>
-        <View style={[styles.badge, { top: space[2], right: space[2], backgroundColor: onPhoto.shade }]} pointerEvents="none" testID="post-photo-badge">
+        <View style={[styles.badge, counterOnCardPage(!!card, page) ? { bottom: space[2] } : { top: space[2] }, { right: space[2], backgroundColor: onPhoto.shade }]} pointerEvents="none" testID="post-photo-badge">
           <Text style={[text('caption'), { color: onPhoto.text }]}>{`${page + 1}/${count}`}</Text>
         </View>
       </View>

@@ -6,6 +6,7 @@ import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracke
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
+import { infoSheetNext } from '@/lib/photo-carousel';
 import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
 import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
 import { palette } from '@/theme/theme';
@@ -89,9 +90,9 @@ function StickerWithInfo({ data }: { data: NonNullable<ReturnType<typeof feedSti
   const info = cardInfoSheet(data);
   return (
     <>
-      <FeedStickerCard data={data} onInfo={() => setOpen(true)} />
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.scrim} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="Close" testID="card-info-scrim">
+      <FeedStickerCard data={data} onInfo={() => setOpen((o) => infoSheetNext(o, 'open'))} />
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen((o) => infoSheetNext(o, 'dismiss'))}>
+        <Pressable style={styles.scrim} onPress={() => setOpen((o) => infoSheetNext(o, 'dismiss'))} accessibilityRole="button" accessibilityLabel="Close" testID="card-info-scrim">
           <View
             style={{ backgroundColor: palette.card, borderRadius: radius.card, padding: space[6], gap: space[2], marginHorizontal: space[6] }}
             accessibilityViewIsModal
