@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import {
@@ -129,6 +129,17 @@ export default function MealScreen() {
   // Foods added by search: the database sums them into the meal's numbers, so the four boxes give way to the list.
   const [itemCount, setItemCount] = useState(0);
   const hasItems = itemCount > 0;
+  // The last food removed: the boxes start again from the meal's zeros, not the numbers it had before the foods.
+  const hadItems = useRef(false);
+  useEffect(() => {
+    if (itemCount > 0) hadItems.current = true;
+    else if (hadItems.current) {
+      hadItems.current = false;
+      const zeros = toMacroText({ calories: 0, protein: 0, carbs: 0, fat: 0 });
+      setMacroText(zeros);
+      setStart((s) => JSON.stringify({ ...(JSON.parse(s) as object), macros: zeros }));
+    }
+  }, [itemCount]);
 
   if (!food) return null;
   if (params.id && !before) {

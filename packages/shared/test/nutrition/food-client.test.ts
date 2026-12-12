@@ -103,3 +103,17 @@ describe('foodErrorMessage', () => {
     expect(foodErrorMessage(undefined)).toMatch(/try again/);
   });
 });
+
+describe('serving and empty-meal rules', () => {
+  it('refuses a serving under 1 g and a serving name with no grams', () => {
+    const base = { ...emptyCustomFoodForm(), name: 'x', kcal: '1', protein: '0', carbs: '0', fat: '0' };
+    expect('errors' in customFoodPayload({ ...base, servingGrams: '0.5' }, 'ws')).toBe(true);
+    const r = customFoodPayload({ ...base, servingLabel: '1 bar' }, 'ws');
+    expect('errors' in r && r.errors.join(' ')).toMatch(/grams in one serving/);
+  });
+  it('reuses an empty leftover meal but not a photo or typed meal', () => {
+    const type = () => 'Lunch';
+    expect(pickTargetMeal('Lunch', [{ id: 'e', eatenAt: 'x', hasItems: false, empty: true }], type)?.id).toBe('e');
+    expect(pickTargetMeal('Lunch', [{ id: 'p', eatenAt: 'x', hasItems: false, empty: false }], type)).toBeNull();
+  });
+});

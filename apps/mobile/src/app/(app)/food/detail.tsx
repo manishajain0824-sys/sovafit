@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import {
   IsoDateSchema,
@@ -59,13 +59,16 @@ export default function FoodDetailScreen() {
 
   const [cardOpen, setCardOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A second tap before the first add returns is ignored (state would still read false until the next render).
+  const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
   async function add(type: DefaultMeal) {
-    if (!item || !serving || quantity === null || !me || !workspaceId || busy) return;
+    if (!item || !serving || quantity === null || !me || !workspaceId || adding.current) return;
+    adding.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -84,6 +87,7 @@ export default function FoodDetailScreen() {
       setCardOpen(false);
       setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     } finally {
+      adding.current = false;
       setBusy(false);
     }
   }

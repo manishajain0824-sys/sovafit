@@ -12,6 +12,7 @@ import {
   type LoggableFood,
   type MealRef,
 } from '@caltracker/shared';
+import { MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -67,13 +68,12 @@ export async function openFood(fdcId: string): Promise<LoggableFood> {
   return food;
 }
 
-const VERSION_COLUMNS = 'id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, micros, servings';
 
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
     .from('foods')
-    .select(`id, kind, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`)
+    .select(MY_FOODS_SELECT)
     .eq('kind', 'custom')
     .eq('workspace_id', workspaceId)
     .is('deleted_at', null)
@@ -92,7 +92,7 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
 export async function fetchRecentFoods(userId: string, workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
     .from('meal_items')
-    .select(`food_version_id, created_at, food_versions(${VERSION_COLUMNS}, foods(kind))`)
+    .select(RECENT_FOODS_SELECT)
     .eq('client_id', userId)
     .eq('workspace_id', workspaceId)
     .not('food_version_id', 'is', null)
@@ -155,10 +155,19 @@ export async function fetchMealItems(mealIds: string[]): Promise<Record<string, 
 
 /** The meals of a day with whether each already holds items (for choosing where an added food goes). */
 export async function fetchMealRefs(userId: string, workspaceId: string, day: IsoDate): Promise<MealRef[]> {
-  const { data, error } = await supabase.from('meals').select('id, eaten_at').eq('client_id', userId).eq('workspace_id', workspaceId).eq('eaten_on', day);
+  const { data, error } = await supabase
+    .from('meals')
+    .select('id, eaten_at, name, note, calories, protein_g, carbs_g, fat_g, photo_path')
+    .eq('client_id', userId)
+    .eq('workspace_id', workspaceId)
+    .eq('eaten_on', day);
   if (error) throw toError(error);
   const items = await fetchMealItems(data.map((m) => m.id));
-  return data.map((m) => ({ id: m.id, eatenAt: m.eaten_at, hasItems: (items[m.id]?.length ?? 0) > 0 }));
+  return data.map((m) => {
+    const hasItems = (items[m.id]?.length ?? 0) > 0;
+    const zero = [m.calories, m.protein_g, m.carbs_g, m.fat_g].every((n) => n === null || Number(n) === 0);
+    return { id: m.id, eatenAt: m.eaten_at, hasItems, empty: !hasItems && zero && !m.photo_path && !m.name && m.note === '' };
+  });
 }
 
 export type NewItem = { versionId: string; servingLabel: string; quantity: number };

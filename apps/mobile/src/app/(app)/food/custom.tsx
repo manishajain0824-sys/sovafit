@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { customFoodPayload, emptyCustomFoodForm, foodErrorMessage, type CustomFoodForm } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
@@ -43,14 +43,16 @@ export default function CustomFoodScreen() {
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
 
   async function save() {
-    if (!workspace || busy) return;
+    if (!workspace || saving.current) return;
     const r = customFoodPayload(form, workspace.workspaceId);
     if ('errors' in r) {
       setProblems(r.errors);
       return;
     }
+    saving.current = true;
     setBusy(true);
     setProblems([]);
     try {
@@ -59,6 +61,7 @@ export default function CustomFoodScreen() {
     } catch (e) {
       setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

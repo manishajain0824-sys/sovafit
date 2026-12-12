@@ -166,14 +166,15 @@ export const amountText = (q: number): string => String(Math.round(q * 100) / 10
 
 // ---- Which meal an item goes to ------------------------------------------------------------------------------------
 
-export type MealRef = { id: string; eatenAt: string; hasItems: boolean };
+/** `empty`: no items, no photo, no name or note and no numbers above 0 (what a half-made meal leaves behind). */
+export type MealRef = { id: string; eatenAt: string; hasItems: boolean; empty?: boolean };
 
 /**
  * The meal an added food joins: an existing meal of that type on the day that already holds items (a photo or typed
- * meal would lose its numbers to the item sum, so those are never reused). `typeOf` names a meal's type from its time.
+ * meal would lose its numbers to the item sum, so those are never reused; an empty leftover meal is). `typeOf` names a meal's type from its time.
  */
 export function pickTargetMeal<M extends MealRef>(type: DefaultMeal, meals: readonly M[], typeOf: (eatenAt: string) => string): M | null {
-  return meals.find((m) => m.hasItems && typeOf(m.eatenAt) === type) ?? null;
+  return meals.find((m) => (m.hasItems || m.empty === true) && typeOf(m.eatenAt) === type) ?? null;
 }
 
 export const isDefaultMeal = (v: unknown): v is DefaultMeal => typeof v === 'string' && (DEFAULT_MEALS as readonly string[]).includes(v);
@@ -239,10 +240,11 @@ export function customFoodPayload(
     else food[keyOf[f.key] as string] = n;
   }
   const g = form.servingGrams.trim().replace(',', '.');
+  if (g === '' && form.servingLabel.trim() !== '') errors.push('Add the grams in one serving, or clear the serving name.');
   if (g !== '') {
     const grams = Number(g);
     const label = form.servingLabel.trim() || '1 serving';
-    if (!Number.isFinite(grams) || grams <= 0 || grams > 5000) errors.push('A serving is between 1 and 5000 grams.');
+    if (!Number.isFinite(grams) || grams < 1 || grams > 5000) errors.push('A serving is between 1 and 5000 grams.');
     else if (label.length > 40) errors.push('Keep the serving name to 40 characters.');
     else food.servings = [{ label, grams }];
   }
