@@ -186,8 +186,7 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India{' '}
-            <Ph>[pending CA: whether Indian GST applies, or the sale is a zero-rated export under a LUT]</Ph>; you are
+            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India. We don’t charge GST to clients outside India; you are
             responsible for any taxes that apply where you are. We email a receipt{' '}
             <Ph>[pending CA: or a tax invoice, once GST-registered]</Ph> for every payment.
           </li>

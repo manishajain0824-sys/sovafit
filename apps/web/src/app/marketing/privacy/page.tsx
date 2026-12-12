@@ -328,8 +328,9 @@ const SECTIONS: LegalSection[] = [
             Kept for 3 years.
           </li>
           <li>
-            <b>Payment records:</b> as long as Indian tax and accounting law requires{' '}
-            <Ph>[period: pending CA, about 6 to 8 years]</Ph>, even after an account is deleted.
+            <b>Billing, invoice and transaction records:</b> 6 years, because Indian tax and accounting law requires us to keep
+            them, even after an account is deleted. This applies only to these records; the rest of your data is handled as
+            described above and is deleted when you ask or delete your account.
           </li>
           <li>
             <b>Notifications waiting to be sent:</b> 30 days. <b>Scrambled connection codes</b> used for limits: about 2
