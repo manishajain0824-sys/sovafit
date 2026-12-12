@@ -464,7 +464,8 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await expect(cov.getByTestId('cov-popover')).toContainText('Barbell Squat');
 
   // Hide Anatomy: figures gone, lists stay, the choice is remembered.
-  await toggleOption(page, 'Show anatomy');
+  await cov.getByTestId('cov-toggle').click();
+  await expect(cov.getByTestId('cov-toggle')).toHaveText('Show anatomy');
   await expect(cov.getByTestId('cov-figures')).toHaveCount(0);
   await expect(cov.getByTestId('cov-missing')).toBeVisible();
   await page.reload();
@@ -472,6 +473,11 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await page.getByRole('button', { name: 'Options' }).click();
   await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
+  // The visible toggle and the Options entry share one state.
+  await page.getByTestId('cov-toggle').click();
+  await expect(page.getByTestId('cov-figures')).toBeVisible();
+  await toggleOption(page, 'Show anatomy');
+  await expect(page.getByTestId('cov-figures')).toHaveCount(0);
   await toggleOption(page, 'Show anatomy');
   await expect(page.getByTestId('cov-figures')).toBeVisible();
 
@@ -619,4 +625,43 @@ test('program week: renaming a card and choosing "Only this program" names the p
   expect(lib!.name).toBe(w);
   const { data: slots } = await admin.from('program_workouts').select('workout_id').eq('program_id', pId);
   expect(slots!.map((s) => s.workout_id)).toEqual([copy!.id]);
+});
+
+test('a 12-exercise day scrolls inside its card (title stays in view), and the analytics stay compact below', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const name = `Plan Long ${unique()}`;
+  created.workouts.push(name);
+  const id = await seedLibraryWorkout(admin, ws, name);
+  const { data: ex } = await admin.from('exercises').select('id').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single();
+  for (let p = 1; p < 12; p++) {
+    const b = await admin.from('workout_blocks').insert({ workout_id: id, workspace_id: ws, position: p }).select('id').single();
+    const e = await admin.from('workout_exercises').insert({ block_id: b.data!.id, workout_id: id, workspace_id: ws, position: 0, exercise_id: ex!.id }).select('id').single();
+    await admin.from('workout_sets').insert([0, 1].map((position) => ({ workout_exercise_id: e.data!.id, workout_id: id, workspace_id: ws, position, target_reps_min: 8, target_reps_max: 8, target_weight_kg: 20 })));
+  }
+  await signInAsCoach(page);
+  for (const vp of [{ width: 820, height: 700 }, { width: 390, height: 640 }]) {
+    await page.setViewportSize(vp);
+    await page.goto(`/planner?w=${id}`);
+    const card = column(page, name);
+    await expect(squat(card)).toHaveCount(12);
+    // Owner screenshots (PLANNER_SHOTS=<dir>): the long day, Light and Dark, with the analytics below it.
+    if (process.env.PLANNER_SHOTS) {
+      for (const theme of ['light', 'dark']) {
+        await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
+        await page.reload();
+        await expect(squat(card)).toHaveCount(12);
+        await page.screenshot({ path: `${process.env.PLANNER_SHOTS}/10-long-day-${vp.width}-${theme}.png`, fullPage: true });
+      }
+    }
+    const box = await card.evaluate((e) => ({ scroll: e.scrollHeight, client: e.clientHeight }));
+    expect(box.scroll).toBeGreaterThan(box.client);
+    expect(box.client).toBeLessThanOrEqual(vp.height * 0.8);
+    await squat(card).last().scrollIntoViewIfNeeded();
+    await expect(squat(card).last()).toBeInViewport();
+    const [head, cardBox] = await Promise.all([card.getByRole('heading', { name }).boundingBox(), card.boundingBox()]);
+    expect(head!.y - cardBox!.y).toBeLessThan(60); // the title is still at the card's top after scrolling inside it
+    // The anatomy toggle is on the Muscle Coverage header.
+    await expect(page.getByRole('region', { name: 'Muscle Coverage' }).getByTestId('cov-toggle')).toBeVisible();
+    await noSidewaysScroll(page);
+  }
 });
