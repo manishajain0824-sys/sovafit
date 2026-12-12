@@ -193,6 +193,13 @@ for (const theme of ['light', 'dark'] as const) {
       await editor.getByLabel('Reps').fill('5');
       await editor.getByLabel(/^Load/).fill('90');
       await shot(page, `02-edit-in-place-${tagName}.png`);
+      // Toolbar: Analytics, Options (open, with its three toggles) and Save Changes once something is changed.
+      await editor.getByRole('button', { name: 'Done' }).click();
+      await page.getByRole('button', { name: 'Options' }).click();
+      await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, `09-toolbar-options-${tagName}.png`);
+      await page.keyboard.press('Escape');
 
       await page.goto(`/planner?program=${pId}&week=2`);
       await expect(page.getByText('Week 2 of 8').first()).toBeVisible();
@@ -219,10 +226,14 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Program Overview' })).toBeVisible();
       await coverage.getByTestId('cov-quads').click();
       await shot(page, `06-overview-coverage-${tagName}.png`, true);
-      await coverage.getByTestId('cov-toggle').click();
+      await page.getByRole('button', { name: 'Options' }).click();
+      await page.getByRole('menuitemcheckbox', { name: 'Show anatomy' }).click();
+      await page.keyboard.press('Escape');
       await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
       await shot(page, `07-coverage-anatomy-hidden-${tagName}.png`, true);
-      await coverage.getByTestId('cov-toggle').click();
+      await page.getByRole('button', { name: 'Options' }).click();
+      await page.getByRole('menuitemcheckbox', { name: 'Show anatomy' }).click();
+      await page.keyboard.press('Escape');
       const missing = coverage.getByTestId('cov-missing').getByRole('button', { name: /^Add an exercise for/ }).first();
       await missing.click();
       await expect(page.getByRole('dialog', { name: /Add an exercise for/ })).toBeVisible();

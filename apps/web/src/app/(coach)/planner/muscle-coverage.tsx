@@ -39,6 +39,10 @@ function writeAnatomyPref(on: boolean) {
   }
   for (const l of listeners) l();
 }
+/** The Show / Hide Anatomy choice and its setter (the toolbar's Options menu). The server and first client render agree (shown). */
+export function useAnatomyPref(): [boolean, (on: boolean) => void] {
+  return [useSyncExternalStore(subscribe, anatomyNow, () => true), writeAnatomyPref];
+}
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => void listeners.delete(l);
@@ -72,9 +76,8 @@ export function MuscleCoverage({
   onAddFor: (group: CoverageGroupId) => void;
 }) {
   // The server and first client render agree (shown); the saved choice applies right after hydration.
-  const anatomy = useSyncExternalStore(subscribe, anatomyNow, () => true);
+  const anatomy = useAnatomyPref()[0];
   const [selected, setSelected] = useState<CoverageGroupId | null>(null);
-  const toggle = () => writeAnatomyPref(!anatomy);
 
   const states = coverageStates(analytics);
   const byId = new Map(analytics.groups.map((g) => [g.id, g]));
@@ -126,9 +129,6 @@ export function MuscleCoverage({
           Muscle Coverage
         </h2>
         <ScopeChip label={scopeLabel} />
-        <button type="button" className={styles.toggle} aria-pressed={anatomy} onClick={toggle} data-testid="cov-toggle">
-          {anatomy ? 'Hide Anatomy' : 'Show Anatomy'}
-        </button>
       </header>
 
       <div className={cx(styles.body, !anatomy && styles.noAnatomy)}>

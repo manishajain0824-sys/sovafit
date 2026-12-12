@@ -19,6 +19,12 @@ const column = (page: Page, name: string) => page.getByRole('region', { name: /P
 const dayColumn = (page: Page, workout: string, nth = 0) =>
   page.getByRole('region', { name: /Week \d+/ }).getByRole('region', { name: workout }).nth(nth);
 const squat = (scope: Locator) => scope.getByRole('button', { name: /^Barbell Squat,/ });
+/** Flip one checkbox item of the toolbar Options menu, then close the menu. */
+async function toggleOption(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Options' }).click();
+  await page.getByRole('menuitemcheckbox', { name }).click();
+  await page.keyboard.press('Escape');
+}
 const saveBar = (page: Page) => page.getByRole('region', { name: 'Unsaved changes' });
 
 /** Sets × reps of one exercise, edited in place. */
@@ -63,9 +69,9 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   // Both have Barbell Squat: marked as a repeat in each column.
   await expect(squat(column(page, a))).toHaveAccessibleName(/2 × 8/);
   await expect(squat(column(page, a))).toHaveAccessibleName(/also in another column/);
-  await page.getByRole('button', { name: 'Mark repeats' }).click();
+  await toggleOption(page, 'Mark repeats');
   await expect(squat(column(page, a))).not.toHaveAccessibleName(/also in another column/);
-  await page.getByRole('button', { name: 'Mark repeats' }).click();
+  await toggleOption(page, 'Mark repeats');
 
   const editor = await editSetsReps(column(page, a), '0', '10');
   await editor.getByRole('button', { name: 'Done' }).click();
@@ -99,6 +105,171 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   await page.getByRole('menuitem', { name: 'Remove from view' }).click();
   await expect(column(page, b)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`w=${aId}$`));
+});
+
+test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overview, Save Changes saves every changed workout', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Bar A ${unique()}`;
+  const b = `Plan Bar B ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  await expect(column(page, a)).toBeVisible();
+
+  // The toggles live in Options (not loose in the toolbar); Escape closes the menu and returns focus to its button.
+  await expect(page.getByRole('button', { name: 'Mark repeats' })).toHaveCount(0);
+  const optionsButton = page.getByRole('button', { name: 'Options' });
+  await optionsButton.click();
+  await expect(optionsButton).toHaveAttribute('aria-expanded', 'true');
+  for (const name of ['Mark repeats', 'Show load', 'Show anatomy']) await expect(page.getByRole('menuitemcheckbox', { name })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('menuitemcheckbox', { name: 'Show load' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Show load' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(optionsButton).toBeFocused();
+  // A tap outside closes it too.
+  await optionsButton.click();
+  await page.getByRole('heading', { level: 1, name: 'Planner' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // Save Changes is off until something changed.
+  const saveAll = page.getByRole('button', { name: 'Save Changes' });
+  await expect(saveAll).toHaveAttribute('aria-disabled', 'true');
+
+  // Analytics brings Program Overview into view.
+  await page.getByRole('button', { name: 'Analytics' }).click();
+  await expect(page.getByRole('heading', { name: 'Program Overview' })).toBeFocused();
+
+  // Two changed workouts, one Save Changes: both land in the Library.
+  for (const [name, reps] of [[a, '10'], [b, '12']] as const) {
+    const editor = await editSetsReps(column(page, name), '3', reps);
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  await expect(saveBar(page).getByText('Not saved yet')).toHaveCount(2);
+  await expect(saveAll).not.toHaveAttribute('aria-disabled', 'true');
+  await saveAll.click();
+  await expect(saveBar(page)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Saved 2 workouts in the Library.' })).toBeVisible();
+  await expect.poll(async () => (await setsOf(aId)).map((s) => s.target_reps_min)).toEqual([10, 10, 10]);
+  await expect.poll(async () => (await setsOf(bId)).map((s) => s.target_reps_min)).toEqual([12, 12, 12]);
+  await expect(saveAll).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('toolbar: an edit made while Save Changes is saving another workout is saved as edited (not dropped), and nothing is sent twice', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Race A ${unique()}`;
+  const b = `Plan Race B ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  await expect(column(page, a)).toBeVisible();
+  for (const name of [a, b]) {
+    const editor = await editSetsReps(column(page, name), '3', '10');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  // Hold the first save open so B can be edited while A is saving.
+  let posts = 0;
+  await page.route('**/planner*', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      posts += 1;
+      if (posts === 1) await new Promise((r) => setTimeout(r, 2500));
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(saveBar(page).getByText('Saving…').first()).toBeVisible();
+  const editor = await editSetsReps(column(page, b), '4', '15');
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Saved/ })).toBeVisible({ timeout: 15000 });
+  // B was edited after the click: its newer content is what's saved, nothing was dropped, and each workout was sent once.
+  await expect.poll(async () => (await setsOf(bId)).map((x) => x.target_reps_min)).toEqual([15, 15, 15, 15]);
+  await expect.poll(async () => (await setsOf(aId)).map((x) => x.target_reps_min)).toEqual([10, 10, 10]);
+  expect(posts).toBe(2);
+  await expect(saveBar(page)).toHaveCount(0);
+});
+
+test('toolbar: Save Changes reports a partial failure and keeps the failed workout unsaved', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan Fail A ${unique()}`;
+  const b = `Plan Fail B ${unique()}`;
+  created.workouts.push(a, b);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?w=${aId},${bId}`);
+  for (const name of [a, b]) {
+    const editor = await editSetsReps(column(page, name), '3', '10');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  let posts = 0;
+  await page.route('**/planner*', async (route) => {
+    if (route.request().method() === 'POST' && route.request().headers()['next-action']) {
+      posts += 1;
+      if (posts === 2) return route.abort();
+    }
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved 1 of 2, 1 failed.' })).toBeVisible();
+  await expect(saveBar(page).getByText('Not saved yet')).toHaveCount(1);
+  await expect.poll(async () => (await setsOf(aId)).map((x) => x.target_reps_min)).toEqual([10, 10, 10]);
+  expect((await setsOf(bId)).map((x) => x.target_reps_min)).toEqual([8, 8]);
+});
+
+test('toolbar: Save Changes in a program week asks the program/Library question for each changed workout', async ({ page }) => {
+  const ws = await demoWorkspace(admin);
+  const a = `Plan SaveAll A ${unique()}`;
+  const b = `Plan SaveAll B ${unique()}`;
+  const p = `Plan SaveAll Block ${unique()}`;
+  created.workouts.push(a, b);
+  created.programs.push(p);
+  const aId = await seedLibraryWorkout(admin, ws, a);
+  const bId = await seedLibraryWorkout(admin, ws, b);
+  const pId = await seedProgram(admin, ws, p, 1, [
+    { week: 1, day: 1, workoutId: aId },
+    { week: 1, day: 2, workoutId: bId },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signInAsCoach(page);
+  await page.goto(`/planner?program=${pId}&week=1`);
+  for (const name of [a, b]) {
+    const editor = await editSetsReps(dayColumn(page, name), '3', '12');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  await expect(saveBar(page).getByText('Not saved yet')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+
+  // First workout: this program only.
+  const askA = page.getByRole('dialog', { name: `Save changes to “${a}”?` });
+  await expect(askA.getByRole('button', { name: /Only this program/ })).toBeFocused();
+  await askA.getByRole('button', { name: /Only this program/ }).click();
+  // Second workout: also the Library.
+  const askB = page.getByRole('dialog', { name: `Save changes to “${b}”?` });
+  await expect(askB.getByRole('button', { name: /Also update the Library workout/ })).toBeVisible();
+  await askB.getByRole('button', { name: /Also update the Library workout/ }).click();
+  await expect(saveBar(page)).toHaveCount(0);
+  await expect.poll(async () => (await setsOf(bId)).map((s) => s.target_reps_min)).toEqual([12, 12, 12]);
+  // A: the Library workout is untouched (the program got a copy); B: updated in place.
+  expect((await setsOf(aId)).map((s) => s.target_reps_min)).toEqual([8, 8]);
+  const { data: copy } = await admin.from('workouts').select('id').eq('name', `${a} (${p})`).is('client_id', null).single();
+  expect((await setsOf(copy!.id)).map((s) => s.target_reps_min)).toEqual([12, 12, 12]);
+
+  // Cancelling a question drops the rest of the queue (nothing else is saved).
+  for (const name of [`${a} (${p})`, b]) {
+    const editor = await editSetsReps(dayColumn(page, name), '4', '6');
+    await editor.getByRole('button', { name: 'Done' }).click();
+  }
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  await page.getByRole('dialog', { name: /Save changes to/ }).getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(saveBar(page).getByText('Not saved yet')).toHaveCount(2);
 });
 
 test('program week: the save asks every time, "Only this program" copies for the program, "Also update" saves the Library workout', async ({ page }) => {
@@ -252,13 +423,15 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await expect(cov.getByTestId('cov-popover')).toContainText('Barbell Squat');
 
   // Hide Anatomy: figures gone, lists stay, the choice is remembered.
-  await cov.getByTestId('cov-toggle').click();
+  await toggleOption(page, 'Show anatomy');
   await expect(cov.getByTestId('cov-figures')).toHaveCount(0);
   await expect(cov.getByTestId('cov-missing')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Muscle Coverage' }).getByTestId('cov-toggle')).toHaveText('Show Anatomy');
   await expect(page.getByTestId('cov-figures')).toHaveCount(0);
-  await page.getByTestId('cov-toggle').click();
+  await page.getByRole('button', { name: 'Options' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Show anatomy' })).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
+  await toggleOption(page, 'Show anatomy');
   await expect(page.getByTestId('cov-figures')).toBeVisible();
 
   // Missing -> library filtered by that muscle, then the pick lands in the (only) workout and Chest becomes targeted.
