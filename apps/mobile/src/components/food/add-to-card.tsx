@@ -28,7 +28,9 @@ export function AddToCard({
   const { lift } = useTheme();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="add-to-backdrop">
+      <View style={styles.backdrop}>
+        {/* The scrim is a sibling behind the card (not its parent), so VoiceOver reaches the meal rows. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="add-to-backdrop" />
         <View style={[styles.card, lift()]} accessibilityViewIsModal>
           <Text style={[foodText.heading, styles.title]} accessibilityRole="header">
             Add to
@@ -51,7 +53,7 @@ export function AddToCard({
             </Pressable>
           ))}
         </View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }

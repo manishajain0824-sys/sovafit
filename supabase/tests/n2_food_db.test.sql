@@ -1,5 +1,5 @@
 begin;
-select plan(83);
+select plan(95);
 
 -- N2 food database (20261212200000_n2_food_db.sql). Workspace A: coach A, clients A1 and A2. Workspace B: coach B, client B1.
 select tests.create_user('n2-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -200,6 +200,32 @@ select tests.act_as(:'a2');
 select lives_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', (select current_version_id from public.foods where name = 'Coach shake'), 'serving_label', 'scoop', 'quantity', 2))::jsonb)$$, :'m_a2'),
   'A2 logs the pantry food');
 select is((select calories from public.meals where id = :'m_a2'), 72::numeric, 'and the meal total is the item (60 g at 120 kcal per 100 g)') ;
+-- add_food_to_new_meal: one transaction for the meal and its items
+select tests.act_as(:'a1');
+select gen_random_uuid() as m_new, gen_random_uuid() as m_empty, gen_random_uuid() as m_bad \gset
+select is(public.add_food_to_new_meal(:'m_new', :'ws_a', now(), current_date,
+  json_build_array(json_build_object('food_version_id', current_setting('app.oats'), 'serving_label', '1 cup', 'quantity', 1))::jsonb),
+  :'m_new'::uuid, 'creates the meal and returns its id');
+select is((select count(*)::int from public.meal_items where meal_id = :'m_new'), 1, 'the item is in the new meal');
+select is((select calories from public.meals where id = :'m_new'), 308::numeric, 'new meal calories come from the items via the trigger');
+select lives_ok(format($$select public.add_food_to_new_meal(%L, %L, now(), current_date, json_build_array(json_build_object('food_version_id', %L, 'serving_label', '1 cup', 'quantity', 1))::jsonb)$$,
+  :'m_new', :'ws_a', current_setting('app.oats')), 'a repeat with the same id reuses the own meal');
+select is((select count(*)::int from public.meal_items where meal_id = :'m_new'), 2, 'the repeat added to the same meal');
+select throws_ok(format($$select public.add_food_to_new_meal(%L, %L, now(), current_date, '[]'::jsonb)$$, :'m_empty', :'ws_a'),
+  '22023', null, 'empty items are refused');
+select throws_ok(format($$select public.add_food_to_new_meal(%L, %L, now(), current_date, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'nope', 'quantity', 1))::jsonb)$$,
+  :'m_bad', :'ws_a', current_setting('app.oats')), '22023', null, 'a bad serving is refused');
+select is((select count(*)::int from public.meals where id in (:'m_empty', :'m_bad')), 0, 'a refusal leaves no empty meal');
+select throws_ok(format($$select public.add_food_to_new_meal(%L, %L, now(), current_date, json_build_array(json_build_object('food_version_id', %L, 'serving_label', '1 cup', 'quantity', 1))::jsonb)$$,
+  :'m_a2', :'ws_a', current_setting('app.oats')), '42501', null, 'another client''s meal is blocked');
+select throws_ok(format($$select public.add_food_to_new_meal(gen_random_uuid(), %L, now(), current_date, json_build_array(json_build_object('food_version_id', %L, 'serving_label', '1 cup', 'quantity', 1))::jsonb)$$,
+  :'ws_b', current_setting('app.oats')), '42501', null, 'a workspace the caller is not a client of is blocked');
+reset role;
+select ok(not has_function_privilege('anon', 'public.add_food_to_new_meal(uuid, uuid, timestamptz, date, jsonb)', 'execute')
+  and has_function_privilege('authenticated', 'public.add_food_to_new_meal(uuid, uuid, timestamptz, date, jsonb)', 'execute'),
+  'anon cannot call add_food_to_new_meal, signed-in users can');
+select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.add_food_to_new_meal(uuid, uuid, timestamptz, date, jsonb)'::regprocedure),
+  'add_food_to_new_meal is security definer with an empty search_path');
 -- Account deletion: users who own versions can be deleted; the snapshots keep their content.
 reset role;
 select set_config('app.a1v2', (select current_version_id::text from public.foods where id = current_setting('app.a1food')::uuid), true);
@@ -211,7 +237,6 @@ select lives_ok(format($$delete from auth.users where id = %L$$, :'coach_a'), 'a
 select is((select name from public.food_versions where id = current_setting('app.pv')::uuid), 'Coach shake', 'the pantry version survives');
 select throws_ok(format($$update public.food_versions set kcal = 1 where id = %L$$, current_setting('app.pv')), '42501', null, 'versions are still immutable');
 
-reset role;
 select lives_ok(format($$delete from public.workspaces where id = %L$$, :'ws_a'), 'a workspace with custom foods and versions can be deleted');
 
 select * from finish();

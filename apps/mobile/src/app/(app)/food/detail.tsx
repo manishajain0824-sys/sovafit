@@ -123,6 +123,11 @@ export default function FoodDetailScreen() {
         </View>
       ) : (
         <>
+          {error ? (
+            <ErrorText testID="food-add-error" code="food_add_failed">
+              {error}
+            </ErrorText>
+          ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
           <View style={[styles.card, lift()]}>
             <Text style={font(800, 34)} testID="food-kcal">
@@ -153,7 +158,7 @@ export default function FoodDetailScreen() {
                 <Fragment key={r.key}>
                   <View style={styles.microRow}>
                     <Text style={font(500, 15)}>{r.label}</Text>
-                    <Text style={font(700, 15)}>{`${r.value} ${r.unit}`}</Text>
+                    <Text style={font(700, 15)}>{r.known ? `${r.value} ${r.unit}` : '—'}</Text>
                   </View>
                   <View style={styles.divider} />
                 </Fragment>
@@ -161,11 +166,6 @@ export default function FoodDetailScreen() {
             </View>
           ) : null}
           {item.attribution ? <Text style={[font(500, 12), foodText.muted]}>{item.attribution}</Text> : null}
-          {error ? (
-            <ErrorText testID="food-add-error" code="food_add_failed">
-              {error}
-            </ErrorText>
-          ) : null}
         </>
       )}
       <AddToCard visible={cardOpen} suggested={suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />

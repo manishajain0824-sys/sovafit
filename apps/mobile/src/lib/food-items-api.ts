@@ -173,32 +173,29 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
 export type NewItem = { versionId: string; servingLabel: string; quantity: number };
 
 /**
- * Adds a food to a meal. With `existingMealId` it joins that meal; otherwise a new meal is made first (all four
- * numbers 0, the database sums the items into it) and removed again if the items are refused.
+ * Adds a food to a meal. With `existingMealId` it joins that meal; otherwise one server call makes the meal and its
+ * item in a single transaction (all four numbers start at 0, the database sums the items into it), so a dropped
+ * connection can never leave an empty meal behind.
  */
 export async function addFoodToMeal(
   target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
   item: NewItem,
 ): Promise<string> {
-  let mealId: string;
-  let created = false;
-  if ('mealId' in target) mealId = target.mealId;
-  else {
-    mealId = randomUUID();
-    const { error } = await supabase
-      .from('meals')
-      .insert({ id: mealId, workspace_id: target.workspaceId, eaten_at: target.eatenAt, eaten_on: target.eatenOn, name: null, note: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+  const items = [{ food_version_id: item.versionId, serving_label: item.servingLabel, quantity: item.quantity }];
+  if ('mealId' in target) {
+    const { error } = await supabase.rpc('add_meal_items', { p_meal_id: target.mealId, p_items: items });
     if (error) throw toError(error);
-    created = true;
+    return target.mealId;
   }
-  const { error } = await supabase.rpc('add_meal_items', {
+  const mealId = randomUUID();
+  const { error } = await supabase.rpc('add_food_to_new_meal', {
     p_meal_id: mealId,
-    p_items: [{ food_version_id: item.versionId, serving_label: item.servingLabel, quantity: item.quantity }],
+    p_workspace_id: target.workspaceId,
+    p_eaten_at: target.eatenAt,
+    p_eaten_on: target.eatenOn,
+    p_items: items,
   });
-  if (error) {
-    if (created) await supabase.from('meals').delete().eq('id', mealId);
-    throw toError(error);
-  }
+  if (error) throw toError(error);
   return mealId;
 }
 

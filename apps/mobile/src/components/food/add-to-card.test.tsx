@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags here.
-vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: { tile: 14 } }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ lift: () => null }) }));
@@ -43,5 +43,11 @@ describe('AddToCard', () => {
   it('ignores taps while an add is running', () => {
     const rows = tree({ disabled: true }).filter((e) => e.props.testID === 'add-to-Lunch');
     expect(rows[0]?.props.disabled).toBe(true);
+  });
+
+  it('keeps the meal rows out of the backdrop button (VoiceOver would hide them)', () => {
+    const backdrop = tree().find((e) => e.props.testID === 'add-to-backdrop');
+    expect(backdrop?.props.children).toBeUndefined();
+    expect(backdrop?.props.onPress).toBeTypeOf('function');
   });
 });

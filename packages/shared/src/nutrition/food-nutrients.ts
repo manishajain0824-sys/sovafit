@@ -73,8 +73,14 @@ export function microValue(n: Nutrients, key: string): number {
 }
 
 /** The micronutrient rows to show, in owner order; rows with no data are left out unless `all`. */
-export function microRows(n: Nutrients, all = false): { key: MicronutrientKey; label: string; unit: string; value: number }[] {
-  return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key) })).filter((r) => all || r.value > 0);
+export function microRows(
+  n: Nutrients,
+  all = false,
+): { key: MicronutrientKey; label: string; unit: string; value: number; known: boolean }[] {
+  // `known` is false when the source gave no number for it (shown as a dash, not "0 mg"); the four column values always have one.
+  return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key), known: COLUMN_MICROS.includes(m.key) || m.key in n.micros })).filter(
+    (r) => all || r.value > 0,
+  );
 }
 
 /** Nutrients for `grams` of a food that lists them per 100 g. kcal whole, other values to 1 decimal (micros 2). */

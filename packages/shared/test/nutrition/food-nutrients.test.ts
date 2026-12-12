@@ -113,6 +113,12 @@ describe('micronutrient order', () => {
     expect(microRows(oats).map((r) => r.key)).toEqual(['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'iron']);
     expect(microRows(oats, true)).toHaveLength(10);
   });
+  it('microRows marks missing micros as unknown (no 0 mg)', () => {
+    const rows = microRows(oats, true);
+    expect(rows.find((r) => r.key === 'potassium')?.known).toBe(true);
+    expect(rows.find((r) => r.key === 'calcium')?.known).toBe(false);
+    expect(rows.find((r) => r.key === 'sodium')?.known).toBe(true);
+  });
 });
 
 describe('suggestedMeal', () => {
