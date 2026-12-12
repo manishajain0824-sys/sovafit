@@ -264,8 +264,9 @@ test('Muscle Coverage: lists, anatomy toggle, region popover, and Missing -> lib
   await page.getByTestId('cov-add-chest').click();
   const picker = page.getByRole('dialog', { name: /Add an exercise for Chest/ });
   await expect(picker).toBeVisible();
-  await picker.getByRole('button', { name: /Bench Press/ }).first().click();
-  await picker.getByRole('button', { name: /^Add/ }).click();
+  // The Chest chip is already on: any listed exercise targets Chest.
+  await picker.getByRole('option').first().click();
+  await picker.getByRole('button', { name: 'Add to workout', exact: true }).click();
   await expect(page.getByTestId('cov-targeted').getByTestId('cov-chest')).toBeVisible();
   await expect(page.getByTestId('cov-missing').getByTestId('cov-chest')).toHaveCount(0);
   await expect(saveBar(page).getByText('Not saved yet')).toBeVisible();
