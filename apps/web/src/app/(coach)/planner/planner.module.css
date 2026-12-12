@@ -76,12 +76,38 @@
 .match:hover { background: var(--ct-fill); }
 .noMatch { padding: var(--ct-space-3); color: var(--ct-text2); }
 
-.programControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
-.select { max-width: 280px; }
+.programCard { padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); box-shadow: inset 0 0 0 1px var(--ct-divider); }
+.programControls, .pickedHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3) var(--ct-space-4); }
+.programText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cardEyebrow { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.programName { font-size: var(--ct-size-section-heading); }
+.select {
+  max-width: 320px;
+  width: 100%;
+  appearance: none;
+  padding-right: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* A caret drawn from tokens, 14px in from the right edge (the native one sits against the border). */
+  background-image: linear-gradient(45deg, transparent 50%, var(--ct-text2) 50%), linear-gradient(135deg, var(--ct-text2) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
 .weekStep { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
+.weekText { display: flex; flex-direction: column; align-items: center; min-width: 7.5rem; }
 .weekLabel { white-space: nowrap; }
+.ringPct { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.backLink { margin-left: auto; white-space: nowrap; }
+.pickedHead .add { flex: 1 1 240px; }
+.tabs { display: flex; width: 100%; }
+.tabs .tabItem { flex: 1 1 0; justify-content: center; }
+.tabButton { background: transparent; font: inherit; font-weight: var(--ct-weight-section-heading); cursor: pointer; }
+.count { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.saveState { min-width: 4.5rem; padding-left: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
 
-.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin-left: auto; }
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -160,13 +186,13 @@
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
   box-shadow: inset 0 0 0 1px var(--ct-divider);
+  border-top: 3px solid var(--ct-brand);
   /* A long day (12+ exercises) scrolls inside its card, with the title kept in view. */
   max-height: min(78vh, 760px);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.columnDirty { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); }
 .column[aria-busy] .rowButton { cursor: progress; }
 .columnHead { position: sticky; top: 0; z-index: 2; background: var(--ct-card);  display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2-5) var(--ct-space-3) var(--ct-space-2); }
 .dayLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ct-text2); }
@@ -416,3 +442,11 @@
 /* Program Overview + Muscle Coverage: compact, secondary to the workout days; side by side from iPad landscape. */
 .analytics { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; }
 @media (min-width: 1000px) { .analytics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* "+N more exercises": the rest of a long day opens in place. */
+.moreToggle {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3); border: 0; border-top: 1px solid var(--ct-divider); background: transparent;
+  color: var(--ct-text2); font: inherit; font-size: var(--ct-size-caption); text-align: left; cursor: pointer;
+}
+.moreToggle:hover { color: var(--ct-text); }
