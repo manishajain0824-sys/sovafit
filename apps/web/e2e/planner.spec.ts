@@ -118,7 +118,7 @@ test('program week: the save asks every time, "Only this program" copies for the
   await page.goto(`/programs/${pId}`);
   await page.getByRole('link', { name: 'Open week 1 in Planner' }).click();
   await expect(page).toHaveURL(new RegExp(`/planner\\?program=${pId}&week=1`));
-  await expect(page.getByText('Week 1 of 2')).toBeVisible();
+  await expect(page.getByText('Week 1 of 2').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Week 1' }).getByRole('region', { name: 'Rest' })).toHaveCount(5);
 
   // The same workout on Day 1 and Day 3: one edit shows in both.
@@ -174,7 +174,7 @@ test('program week: the save asks every time, "Only this program" copies for the
   await expect.poll(async () => (await admin.from('program_workouts').select('workout_id').eq('program_id', pId).eq('day', 2)).data).toEqual([{ workout_id: wId }]);
 
   await page.getByRole('button', { name: 'Next week' }).click();
-  await expect(page.getByText('Week 2 of 2')).toBeVisible();
+  await expect(page.getByText('Week 2 of 2').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Week 2' }).getByRole('region', { name: 'Rest' })).toHaveCount(7);
 });
 
