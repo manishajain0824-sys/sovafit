@@ -90,7 +90,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
     <div className={styles.page}>
       <PageHeader
         title="Planner"
-        subtitle={<span className={styles.intro}>Put workouts side by side to compare while you plan.</span>}
+        subtitle={<span className={styles.intro}>Build, organize, and optimize your training programs.</span>}
         action={<NotificationBell placement="phone" />}
       />
       <LibraryTabs current="/planner" />
