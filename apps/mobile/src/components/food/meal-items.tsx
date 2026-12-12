@@ -1,0 +1,108 @@
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { amountText, foodErrorMessage, stepAmount } from '@caltracker/shared';
+import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { ErrorText } from '@/components/ui';
+import { font, foodText } from './food-type';
+
+const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
+
+/** "1.5 × 1 cup · 120 g" */
+export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${i.servingLabel} · ${Math.round(i.grams)} g`;
+
+/**
+ * The foods on a meal: name, amount, calories, a − / + (0.25 steps) and a delete. Each change goes to the server at once
+ * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
+ * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
+ */
+export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onItems?: (n: number) => void; onChanged?: () => void }) {
+  const [items, setItems] = useState<MealItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const all = await fetchMealItems([mealId]);
+      const list = all[mealId] ?? [];
+      setItems(list);
+      onItems?.(list.length);
+    } catch (e) {
+      setItems((v) => v ?? []);
+      setError(errorText(e));
+    }
+  }, [mealId, onItems]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function run(id: string, change: () => Promise<void>) {
+    if (busyId) return;
+    setBusyId(id);
+    setError(null);
+    try {
+      await change();
+      await load();
+      onChanged?.();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function confirmDelete(i: MealItem) {
+    Alert.alert(`Remove ${i.name}?`, undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void run(i.id, () => deleteMealItem(i.id)) },
+    ]);
+  }
+
+  if (items === null) return <ActivityIndicator color={palette.text2} testID="meal-items-loading" />;
+  if (items.length === 0 && !error) return null;
+  return (
+    <View style={styles.wrap} testID="meal-items">
+      <Text style={foodText.overline} accessibilityRole="header">
+        Foods
+      </Text>
+      {items.map((i) => (
+        <Fragment key={i.id}>
+        <View style={styles.row} testID={`meal-item-${i.name}`}>
+          <View style={styles.flex}>
+            <Text style={font(700, 16)} numberOfLines={2}>
+              {i.name}
+            </Text>
+            <Text style={[font(500, 13), foodText.muted]}>{itemAmountLabel(i)}</Text>
+            <Text style={font(700, 13)}>{`${i.kcal} kcal`}</Text>
+          </View>
+          <Round label={`Less ${i.name}`} testID={`item-less-${i.name}`} disabled={busyId !== null || i.quantity <= 0.25} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, -1), i.servingLabel))} text="−" />
+          <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, 1), i.servingLabel))} text="+" />
+          <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
+        </View>
+        <View style={styles.divider} />
+        </Fragment>
+      ))}
+      {error ? (
+        <ErrorText testID="meal-items-error" code="meal_item_failed">
+          {error}
+        </ErrorText>
+      ) : null}
+    </View>
+  );
+}
+
+function Round({ text, label, onPress, disabled, testID }: { text: string; label: string; onPress: () => void; disabled: boolean; testID: string }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} testID={testID} style={({ pressed }) => [styles.round, (pressed || disabled) && { opacity: pressedOpacity }]}>
+      <Text style={font(800, 18)}>{text}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: 8 },
+  flex: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64 },
+  divider: { height: 1, backgroundColor: palette.divider },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+});

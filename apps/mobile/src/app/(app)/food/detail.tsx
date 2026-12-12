@@ -1,0 +1,182 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import {
+  IsoDateSchema,
+  foodErrorMessage,
+  localToday,
+  microRows,
+  nutrientsForServings,
+  parseAmount,
+  servingChoices,
+  suggestedMealForDate,
+  amountText,
+  type DefaultMeal,
+  type LoggableFood,
+} from '@caltracker/shared';
+import { AddToCard } from '@/components/food/add-to-card';
+import { AmountPicker } from '@/components/food/amount-picker';
+import { font, foodText } from '@/components/food/food-type';
+import { Button, ErrorText, Screen } from '@/components/ui';
+import { CloseButton } from '@/components/ui/nav-buttons';
+import { addFoodToDay } from '@/lib/add-food-flow';
+import { FoodCallError, addFoodToMeal, fetchMealRefs, openFood } from '@/lib/food-items-api';
+import { getPickedFood } from '@/lib/food-pick';
+import { useSession } from '@/lib/session';
+import { useFood } from '@/lib/use-food';
+import { palette, radius } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+/**
+ * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. One "Add to" button opens
+ * the Breakfast / Lunch / Dinner / Snack card (time of day preselected); picking adds the food and shows the meal.
+ * Opened with a picked food (My foods, Recents) or `?fdcId=` (a USDA hit, opened and saved on the server first).
+ */
+export default function FoodDetailScreen() {
+  const router = useRouter();
+  const { lift } = useTheme();
+  const food = useFood();
+  const { session, workspace } = useSession();
+  const params = useLocalSearchParams<{ fdcId?: string; day?: string }>();
+  const [today] = useState(() => localToday());
+  const day = IsoDateSchema.safeParse(params.day).success && params.day && params.day <= today ? params.day : today;
+
+  const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    if (!params.fdcId) return;
+    setLoadError(null);
+    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)));
+  }, [params.fdcId]);
+  useEffect(load, [load]);
+
+  const choices = useMemo(() => (item ? servingChoices(item.snapshot.servings) : []), [item]);
+  const [servingLabel, setServingLabel] = useState<string | null>(null);
+  const serving = choices.find((c) => c.label === servingLabel) ?? choices[0] ?? null;
+  const [quantityText, setQuantityText] = useState(amountText(1));
+  const quantity = parseAmount(quantityText);
+  const shown = item && serving && quantity !== null ? nutrientsForServings(item.snapshot, serving, quantity) : null;
+
+  const [cardOpen, setCardOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const me = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+
+  async function add(type: DefaultMeal) {
+    if (!item || !serving || quantity === null || !me || !workspaceId || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const mealId = await addFoodToDay(
+        { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
+        type,
+        day,
+        { versionId: item.versionId, servingLabel: serving.label, quantity },
+      );
+      setCardOpen(false);
+      await food?.loadDay(day);
+      // Back to Food, then the meal it went to (the next screen is the meal view).
+      router.dismissAll();
+      router.push({ pathname: '/food/meal', params: { id: mealId } });
+    } catch (e) {
+      setCardOpen(false);
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = item?.snapshot.name ?? 'Food';
+  const canAdd = !!item && !!serving && quantity !== null && !busy;
+  return (
+    <Screen
+      inSheet
+      header={
+        <View style={styles.header}>
+          <Text style={[font(800, 22), styles.flex]} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+          <CloseButton testID="food-detail-close" onPress={() => router.back()} />
+        </View>
+      }
+      footer={
+        <Button title={busy ? 'Adding…' : 'Add to'} onPress={() => setCardOpen(true)} disabled={!canAdd} testID="food-add-to" />
+      }
+    >
+      {loadError ? (
+        <View style={styles.center}>
+          <ErrorText testID="food-detail-error" code="food_open_failed">
+            {loadError}
+          </ErrorText>
+          <Button title="Try again" onPress={load} testID="food-detail-retry" />
+        </View>
+      ) : !item || !serving ? (
+        <View style={styles.center} testID="food-detail-loading">
+          <ActivityIndicator color={palette.text2} />
+          <Text style={[font(500, 14), foodText.muted]}>Opening food…</Text>
+        </View>
+      ) : (
+        <>
+          {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
+          <View style={[styles.card, lift()]}>
+            <Text style={font(800, 34)} testID="food-kcal">
+              {shown ? `${shown.kcal} kcal` : '— kcal'}
+            </Text>
+            <View style={styles.macros}>
+              {(
+                [
+                  ['Protein', shown?.protein],
+                  ['Carbs', shown?.carbs],
+                  ['Fat', shown?.fat],
+                ] as const
+              ).map(([label, v]) => (
+                <View key={label} style={styles.macro}>
+                  <Text style={font(800, 18)}>{v === undefined ? '—' : `${v} g`}</Text>
+                  <Text style={[font(500, 13), foodText.muted]}>{label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <AmountPicker choices={choices} serving={serving} onServing={(s) => setServingLabel(s.label)} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+          {shown ? (
+            <View style={styles.micros} testID="food-micros">
+              <Text style={foodText.overline} accessibilityRole="header">
+                Nutrition
+              </Text>
+              {microRows(shown, true).map((r) => (
+                <Fragment key={r.key}>
+                  <View style={styles.microRow}>
+                    <Text style={font(500, 15)}>{r.label}</Text>
+                    <Text style={font(700, 15)}>{`${r.value} ${r.unit}`}</Text>
+                  </View>
+                  <View style={styles.divider} />
+                </Fragment>
+              ))}
+            </View>
+          ) : null}
+          {item.attribution ? <Text style={[font(500, 12), foodText.muted]}>{item.attribution}</Text> : null}
+          {error ? (
+            <ErrorText testID="food-add-error" code="food_add_failed">
+              {error}
+            </ErrorText>
+          ) : null}
+        </>
+      )}
+      <AddToCard visible={cardOpen} suggested={suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
+  card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 12 },
+  macros: { flexDirection: 'row', gap: 24 },
+  macro: { gap: 2 },
+  micros: { gap: 6 },
+  microRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  divider: { height: 1, backgroundColor: palette.divider },
+});

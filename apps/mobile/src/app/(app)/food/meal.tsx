@@ -18,6 +18,7 @@ import {
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { MoreIcon } from '@/components/food/icons';
+import { MealItems } from '@/components/food/meal-items';
 import { WhenLine } from '@/components/food/when-picker';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { MenuSheet } from '@/components/ui/menu-sheet';
@@ -125,6 +126,9 @@ export default function MealScreen() {
   // ×, swipe-down and Back ask "Discard changes?" while something was changed.
   const guard = useDiscardGuard(dirty);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Foods added by search: the database sums them into the meal's numbers, so the four boxes give way to the list.
+  const [itemCount, setItemCount] = useState(0);
+  const hasItems = itemCount > 0;
 
   if (!food) return null;
   if (params.id && !before) {
@@ -183,7 +187,7 @@ export default function MealScreen() {
 
   function save() {
     if (!food) return;
-    const all = [...parsed.errors, ...mealProblems({ macros: parsed.macros, hasPhoto, name, note })];
+    const all = [...parsed.errors, ...mealProblems({ macros: parsed.macros, hasPhoto: hasPhoto || hasItems, name, note })];
     setProblems(all);
     if (all.length > 0) return;
     const choice: PhotoChoice = picked ? { kind: 'new', local: picked.local, width: picked.width, height: picked.height } : stored ? { kind: 'keep' } : { kind: 'none' };
@@ -291,6 +295,13 @@ export default function MealScreen() {
         </View>
       </View>
 
+      {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} /> : null}
+      {hasItems ? (
+        <Text style={[font(500, 13), foodText.muted]} testID="meal-items-total">
+          {`Total ${before?.macros.calories ?? 0} kcal, from the foods above`}
+        </Text>
+      ) : (
+        <>
       <View style={styles.grid}>
         {MACRO_KEYS.map((k) => (
           <View key={k} style={[styles.field, styles.cell]}>
@@ -326,6 +337,8 @@ export default function MealScreen() {
         </Text>
       ) : null}
       <Text style={[font(500, 13), foodText.muted]}>Fill in what you know</Text>
+        </>
+      )}
 
       <View style={styles.field}>
         <Text style={font(700, 15)}>{`Note for ${food?.coachName ?? 'your coach'} (optional)`}</Text>

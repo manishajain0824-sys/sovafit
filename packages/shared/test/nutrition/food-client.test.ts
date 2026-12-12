@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import {
+  customFoodPayload,
+  emptyCustomFoodForm,
+  foodErrorMessage,
+  foodFromVersionRow,
+  parseAmount,
+  parseOpenedFood,
+  parseSearchHits,
+  pickTargetMeal,
+  stepAmount,
+} from '../../src/nutrition/food-client';
+
+const V = '11111111-1111-4111-8111-111111111111';
+
+describe('parseSearchHits', () => {
+  it('keeps usable hits and skips the rest', () => {
+    const hits = parseSearchHits({ hits: [{ fdc_id: 123, name: ' Oats ', brand: '', kcal: 380, protein: 13, carbs: 67, fat: 7 }, { fdc_id: 'x', name: 'Bad' }, { fdc_id: 5, name: '' }, null] });
+    expect(hits).toEqual([{ fdcId: '123', name: 'Oats', brand: null, kcal: 380, protein: 13, carbs: 67, fat: 7 }]);
+  });
+  it('is empty for anything else', () => {
+    expect(parseSearchHits(null)).toEqual([]);
+    expect(parseSearchHits({ hits: 'no' })).toEqual([]);
+  });
+});
+
+describe('parseOpenedFood', () => {
+  const body = { food: { source: 'usda', source_id: '1', version_id: V, snapshot: { name: 'Oats', brand: null, per100g: { kcal: 380, protein: 13, carbs: 67, fat: 7, fiber: 10, micros: { iron: 4, bad: 'x' } }, servings: [{ label: '1 cup', grams: 80 }, { label: '', grams: 3 }] } } };
+  it('reads a food', () => {
+    const f = parseOpenedFood(body);
+    expect(f?.versionId).toBe(V);
+    expect(f?.snapshot.per100g.micros).toEqual({ iron: 4 });
+    expect(f?.snapshot.servings).toEqual([{ label: '1 cup', grams: 80 }]);
+  });
+  it('refuses a missing version id or snapshot', () => {
+    expect(parseOpenedFood({ food: { ...body.food, version_id: 'nope' } })).toBeNull();
+    expect(parseOpenedFood({ food: { version_id: V } })).toBeNull();
+    expect(parseOpenedFood(undefined)).toBeNull();
+  });
+});
+
+describe('foodFromVersionRow', () => {
+  it('maps columns, numeric strings and kind', () => {
+    const f = foodFromVersionRow({ id: V, food_id: 'f', name: 'Mine', brand: null, kcal: '100.5', protein_g: 1, carbs_g: 2, fat_g: 3, fiber_g: 4, sugar_g: 5, sat_fat_g: 6, sodium_mg: 7, micros: { iron: 1 }, servings: [{ label: 'bar', grams: 40 }] }, 'custom');
+    expect(f.snapshot.per100g.kcal).toBe(100.5);
+    expect(f.snapshot.per100g.satFat).toBe(6);
+    expect(f.foodId).toBe('f');
+    expect(f.source).toBe('custom');
+  });
+});
+
+describe('amount', () => {
+  it('steps by 0.25 and stays in range', () => {
+    expect(stepAmount(1, 1)).toBe(1.25);
+    expect(stepAmount(0.25, -1)).toBe(0.25);
+    expect(stepAmount(10000, 1)).toBe(10000);
+    expect(stepAmount(NaN, 1)).toBe(0.25);
+  });
+  it('parses typed amounts', () => {
+    expect(parseAmount('1,5')).toBe(1.5);
+    expect(parseAmount('0')).toBeNull();
+    expect(parseAmount('abc')).toBeNull();
+    expect(parseAmount('20000')).toBeNull();
+  });
+});
+
+describe('meal choice', () => {
+  const type = (t: string) => (t < '11' ? 'Breakfast' : 'Lunch');
+  const meals = [{ id: 'a', eatenAt: '08', hasItems: false }, { id: 'b', eatenAt: '09', hasItems: true }];
+  it('reuses only a meal that already has items', () => {
+    expect(pickTargetMeal('Breakfast', meals, type)?.id).toBe('b');
+    expect(pickTargetMeal('Lunch', meals, type)).toBeNull();
+  });
+});
+
+describe('customFoodPayload', () => {
+  const ok = { ...emptyCustomFoodForm(), name: ' Bar ', kcal: '400', protein: '10', carbs: '50', fat: '15', servingGrams: '40' };
+  it('builds the payload', () => {
+    const r = customFoodPayload(ok, 'ws');
+    expect(r).toEqual({ food: { workspace_id: 'ws', name: 'Bar', kcal: 400, protein: 10, carbs: 50, fat: 15, servings: [{ label: '1 serving', grams: 40 }] } });
+  });
+  it('adds the id when editing', () => {
+    expect(customFoodPayload(ok, 'ws', 'fid')).toMatchObject({ food: { id: 'fid' } });
+  });
+  it('lists problems', () => {
+    const r = customFoodPayload({ ...emptyCustomFoodForm(), carbs: '120', protein: '-1' }, 'ws');
+    expect('errors' in r && r.errors.join(' ')).toMatch(/name/);
+    expect('errors' in r && r.errors.join(' ')).toMatch(/Calories is needed/);
+    expect('errors' in r && r.errors.join(' ')).toMatch(/Protein must be/);
+    expect('errors' in r && r.errors.join(' ')).toMatch(/Carbs must be/);
+  });
+  it('refuses more than 100 g of macros in 100 g', () => {
+    const r = customFoodPayload({ ...ok, protein: '50', carbs: '50', fat: '50' }, 'ws');
+    expect('errors' in r).toBe(true);
+  });
+});
+
+describe('foodErrorMessage', () => {
+  it('speaks plainly', () => {
+    expect(foodErrorMessage('54000')).toMatch(/30 foods/);
+    expect(foodErrorMessage('PT429')).toMatch(/Too many/);
+    expect(foodErrorMessage('x', true)).toMatch(/No signal/);
+    expect(foodErrorMessage(undefined)).toMatch(/try again/);
+  });
+});

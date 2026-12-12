@@ -1,0 +1,211 @@
+// Server calls for N2 foods on a meal (PR 4): the food-search function and the #382 functions add_meal_items,
+// update_meal_item, delete_meal_item and save_custom_food. All of them need a signal: nothing here is queued.
+// Rules and numbers live in packages/shared (nutrition/food-client.ts); this file only talks to the server.
+import { randomUUID } from 'expo-crypto';
+import {
+  foodFromVersionRow,
+  parseOpenedFood,
+  parseSearchHits,
+  type FoodHit,
+  type FoodVersionRow,
+  type IsoDate,
+  type LoggableFood,
+  type MealRef,
+} from '@caltracker/shared';
+import { isNetworkFailure } from './network-failure';
+import { supabase } from './supabase';
+
+/** A food call that failed: `code` is the Postgres or function code, `offline` when there was no signal. */
+export class FoodCallError extends Error {
+  constructor(
+    readonly code: string | null,
+    readonly offline: boolean,
+  ) {
+    super(code ?? (offline ? 'offline' : 'failed'));
+  }
+}
+
+function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e));
+}
+
+/** The function's own error code (its body is `{ error: 'food_search_busy' }`), else the HTTP status. */
+async function functionCode(error: unknown): Promise<string | null> {
+  const ctx = (error as { context?: unknown } | null)?.context;
+  if (ctx instanceof Response) {
+    try {
+      const body: unknown = await ctx.clone().json();
+      const code = (body as { error?: unknown } | null)?.error;
+      if (typeof code === 'string') return code;
+    } catch {
+      // not JSON
+    }
+    return String(ctx.status);
+  }
+  return null;
+}
+
+async function callSearch(body: Record<string, unknown>): Promise<unknown> {
+  const res = await supabase.functions.invoke<unknown>('food-search', { body });
+  const error: unknown = res.error;
+  if (error) {
+    const code = await functionCode(error);
+    throw new FoodCallError(code, code === null && isNetworkFailure(error));
+  }
+  return res.data;
+}
+
+/** USDA foods matching a name (2 to 60 characters). */
+export async function searchFoods(q: string): Promise<FoodHit[]> {
+  return parseSearchHits(await callSearch({ action: 'search', q: q.trim() }));
+}
+
+/** One USDA food, saved on the server (so it has a version to log). */
+export async function openFood(fdcId: string): Promise<LoggableFood> {
+  const food = parseOpenedFood(await callSearch({ action: 'open', fdcId: Number(fdcId) }));
+  if (!food) throw new FoodCallError('upstream_unavailable', false);
+  return food;
+}
+
+const VERSION_COLUMNS = 'id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, micros, servings';
+
+/** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
+export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
+  const { data, error } = await supabase
+    .from('foods')
+    .select(`id, kind, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`)
+    .eq('kind', 'custom')
+    .eq('workspace_id', workspaceId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) throw toError(error);
+  const out: LoggableFood[] = [];
+  for (const row of data) {
+    const v = row.food_versions as unknown as FoodVersionRow | null;
+    if (v) out.push(foodFromVersionRow(v, 'custom'));
+  }
+  return out;
+}
+
+/** Foods the client logged lately (most recent first, each food once), from their own items. */
+export async function fetchRecentFoods(userId: string, workspaceId: string): Promise<LoggableFood[]> {
+  const { data, error } = await supabase
+    .from('meal_items')
+    .select(`food_version_id, created_at, food_versions(${VERSION_COLUMNS}, foods(kind))`)
+    .eq('client_id', userId)
+    .eq('workspace_id', workspaceId)
+    .not('food_version_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(60);
+  if (error) throw toError(error);
+  const seen = new Set<string>();
+  const out: LoggableFood[] = [];
+  for (const row of data) {
+    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' } | null }) | null;
+    if (!v || seen.has(v.food_id)) continue;
+    seen.add(v.food_id);
+    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda'));
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+export type MealItem = {
+  id: string;
+  mealId: string;
+  name: string;
+  brand: string | null;
+  servingLabel: string;
+  quantity: number;
+  grams: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  versionId: string | null;
+};
+
+const ITEM_COLUMNS = 'id, meal_id, name, brand, serving_label, quantity, grams, kcal, protein_g, carbs_g, fat_g, food_version_id, position';
+
+/** Items of the given meals, in order, grouped by meal id. */
+export async function fetchMealItems(mealIds: string[]): Promise<Record<string, MealItem[]>> {
+  if (mealIds.length === 0) return {};
+  const { data, error } = await supabase.from('meal_items').select(ITEM_COLUMNS).in('meal_id', mealIds).order('position');
+  if (error) throw toError(error);
+  const out: Record<string, MealItem[]> = {};
+  for (const r of data) {
+    (out[r.meal_id] ??= []).push({
+      id: r.id,
+      mealId: r.meal_id,
+      name: r.name,
+      brand: r.brand,
+      servingLabel: r.serving_label,
+      quantity: Number(r.quantity),
+      grams: Number(r.grams),
+      kcal: Number(r.kcal),
+      protein: Number(r.protein_g),
+      carbs: Number(r.carbs_g),
+      fat: Number(r.fat_g),
+      versionId: r.food_version_id,
+    });
+  }
+  return out;
+}
+
+/** The meals of a day with whether each already holds items (for choosing where an added food goes). */
+export async function fetchMealRefs(userId: string, workspaceId: string, day: IsoDate): Promise<MealRef[]> {
+  const { data, error } = await supabase.from('meals').select('id, eaten_at').eq('client_id', userId).eq('workspace_id', workspaceId).eq('eaten_on', day);
+  if (error) throw toError(error);
+  const items = await fetchMealItems(data.map((m) => m.id));
+  return data.map((m) => ({ id: m.id, eatenAt: m.eaten_at, hasItems: (items[m.id]?.length ?? 0) > 0 }));
+}
+
+export type NewItem = { versionId: string; servingLabel: string; quantity: number };
+
+/**
+ * Adds a food to a meal. With `existingMealId` it joins that meal; otherwise a new meal is made first (all four
+ * numbers 0, the database sums the items into it) and removed again if the items are refused.
+ */
+export async function addFoodToMeal(
+  target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
+  item: NewItem,
+): Promise<string> {
+  let mealId: string;
+  let created = false;
+  if ('mealId' in target) mealId = target.mealId;
+  else {
+    mealId = randomUUID();
+    const { error } = await supabase
+      .from('meals')
+      .insert({ id: mealId, workspace_id: target.workspaceId, eaten_at: target.eatenAt, eaten_on: target.eatenOn, name: null, note: '', calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 });
+    if (error) throw toError(error);
+    created = true;
+  }
+  const { error } = await supabase.rpc('add_meal_items', {
+    p_meal_id: mealId,
+    p_items: [{ food_version_id: item.versionId, serving_label: item.servingLabel, quantity: item.quantity }],
+  });
+  if (error) {
+    if (created) await supabase.from('meals').delete().eq('id', mealId);
+    throw toError(error);
+  }
+  return mealId;
+}
+
+export async function updateMealItem(itemId: string, quantity: number, servingLabel: string): Promise<void> {
+  const { error } = await supabase.rpc('update_meal_item', { p_item_id: itemId, p_quantity: quantity, p_serving_label: servingLabel });
+  if (error) throw toError(error);
+}
+
+export async function deleteMealItem(itemId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_meal_item', { p_item_id: itemId });
+  if (error) throw toError(error);
+}
+
+/** Saves a custom food (payload from customFoodPayload) and returns its current version id. */
+export async function saveCustomFood(food: Record<string, unknown>): Promise<string> {
+  const { data, error } = await supabase.rpc('save_custom_food', { p_food: food as never });
+  if (error) throw toError(error);
+  return data;
+}
