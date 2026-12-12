@@ -78,7 +78,7 @@ describe('review-record-eval.sh', () => {
 
   it('fails with no records, and with fix-first as the newest record', () => {
     const h = onPr({ 'c.txt': 'c\n' });
-    expect(run(h, [])).toMatch(/^failure No Review-Record comment yet/);
+    expect(run(h, [])).toMatch(/^pending Waiting for a Review-Record: none yet/);
     expect(run(h, [rec(h), rec(h, 'fix-first')])).toMatch(/^failure Newest record: fix-first/);
   });
 
@@ -109,7 +109,7 @@ describe('review-record-eval.sh', () => {
     const approved = onPr({ 'c.txt': 'c\n' });
     onMain({ 'd.txt': 'd\n' });
     const merged = updateFromMain({ 'c.txt': 'sneaky\n' });
-    expect(run(merged, [rec(approved)])).toMatch(/^failure No Review-Record for head .*hand edits/);
+    expect(run(merged, [rec(approved)])).toMatch(/^pending Waiting for a Review-Record for head .*hand edits/);
   });
 
   it('does not carry a conflict resolution', () => {
@@ -140,7 +140,7 @@ describe('review-record-eval.sh', () => {
     git('merge', '-q', '--no-edit', '--no-ff', 'foo');
     const merged = git('rev-parse', 'HEAD');
     // Against main (where the check always looks) the second parent is not on main.
-    expect(run(merged, [rec(approved)])).toMatch(/^failure .*not on main/);
+    expect(run(merged, [rec(approved)])).toMatch(/^pending .*not on main/);
     // With the PR retargeted at foo, nothing is evaluated at all, and the exact head's own record does not help.
     expect(run(merged, [rec(approved)], 'foo')).toMatch(/^failure PR base is foo, not main/);
     expect(run(merged, [rec(merged)], 'foo')).toMatch(/^failure PR base is foo, not main/);
@@ -158,13 +158,13 @@ describe('review-record-eval.sh', () => {
     git('merge', '-q', '--no-edit', '--no-ff', ...sides);
     const octopus = git('rev-parse', 'HEAD');
     expect(git('rev-list', '--no-walk', '--parents', octopus).split(' ')).toHaveLength(4);
-    expect(run(octopus, [rec(approved)])).toMatch(/^failure .*not a two-parent merge/);
+    expect(run(octopus, [rec(approved)])).toMatch(/^pending .*not a two-parent merge/);
   });
 
   it('does not carry an ordinary commit on top of an approved head', () => {
     const approved = onPr({ 'c.txt': 'c\n' });
     const next = onPr({ 'c.txt': 'changed\n' });
-    expect(run(next, [rec(approved)])).toMatch(/^failure No Review-Record for head .*not a two-parent merge/);
+    expect(run(next, [rec(approved)])).toMatch(/^pending Waiting for a Review-Record for head .*not a two-parent merge/);
   });
 
   it('does not carry an update that adds a risky path', () => {
@@ -172,7 +172,7 @@ describe('review-record-eval.sh', () => {
     onMain({ 'd.txt': 'd\n' });
     const merged = updateFromMain({ 'supabase/migrations/1_x.sql': 'select 1;\n' });
     // Hand edits already block it; the risky-path rule is the second line of defence.
-    expect(run(merged, [rec(approved)])).toMatch(/^failure/);
+    expect(run(merged, [rec(approved)])).toMatch(/^pending/);
   });
 
   it('still needs a full or security record for a risky PR, which an ancestor can give', () => {
@@ -330,7 +330,7 @@ describe('review-record-eval.sh', () => {
     it('does nothing without a members file (old behaviour: no record, no carry)', () => {
       const ms = two();
       const h = batch(ms);
-      expect(run(h, approvals(ms))).toMatch(/^failure No Review-Record for head/);
+      expect(run(h, approvals(ms))).toMatch(/^pending Waiting for a Review-Record for head/);
     });
 
     it('lets the head own record win over the carry', () => {
@@ -474,7 +474,7 @@ describe('review-record-eval.sh', () => {
     const approved = onPr({ '.gitattributes': 'b.txt merge=union\n', 'b.txt': 'pr\n' });
     onMain({ 'b.txt': 'main\n' });
     const merged = updateFromMain(); // git merge here honours the union attribute, so it "merges cleanly"
-    expect(run(merged, [rec(approved)])).toMatch(/^failure .*conflicts/);
+    expect(run(merged, [rec(approved)])).toMatch(/^pending .*conflicts/);
   });
 
   it('fails closed on a head that was never fetched', () => {

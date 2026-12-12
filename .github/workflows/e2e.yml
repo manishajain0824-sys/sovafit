@@ -53,6 +53,7 @@ jobs:
     name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     if: inputs.full && inputs.web
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
     strategy:
@@ -190,6 +191,7 @@ jobs:
   admin-e2e:
     if: inputs.full && inputs.admin
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -274,6 +276,7 @@ jobs:
     name: visual regression
     if: inputs.full && inputs.visual
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -342,6 +345,7 @@ jobs:
     needs: [e2e-shard, admin-e2e, visual]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -377,6 +381,22 @@ jobs:
         if: inputs.full && inputs.web
         working-directory: apps/web
         run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
+      # Warning only: a test that failed and then passed on retry still passes the shard, so it is counted here.
+      - name: Report flaky tests (warning only)
+        if: inputs.full && inputs.web
+        working-directory: apps/web
+        run: |
+          flaky=$(PLAYWRIGHT_JSON_OUTPUT_NAME=merged.json pnpm exec playwright merge-reports --reporter json ./all-blob-reports > /dev/null 2>&1 \
+            && jq -r '.stats.flaky // 0' merged.json 2> /dev/null) || flaky=""
+          if [ -z "$flaky" ]; then
+            echo "Flaky test count unavailable (merged JSON report not readable)." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$flaky" -gt 0 ]; then
+            echo "::warning::$flaky flaky e2e test(s) passed only on retry. See the playwright-report artifact."
+            echo "### Flaky e2e tests: $flaky (passed only on retry)" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.. | objects | select(has("tests")) | .title as $t | .tests[]? | select(.status == "flaky") | "- \(.projectName // "") \($t)"' merged.json >> "$GITHUB_STEP_SUMMARY" || true
+          else
+            echo "Flaky e2e tests: 0" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.full && inputs.web
         with:
