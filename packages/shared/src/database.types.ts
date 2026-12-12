@@ -7330,6 +7330,10 @@ export type Database = {
         Args: { p_samples: Json; p_source: string; p_workspace_id: string }
         Returns: number
       }
+      take_food_search_quota: {
+        Args: { p_upstream: string; p_user_id: string }
+        Returns: boolean
+      }
       take_invite_quota: {
         Args: { p_email: string; p_workspace_id: string }
         Returns: undefined
