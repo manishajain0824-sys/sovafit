@@ -27,7 +27,7 @@ const INFO_K = 0.88;
  * With `onInfo` the "i" is a button (44 pt hit area) and the picture part of the card is the one VoiceOver image, so the button stays reachable.
  * The shiny sheen is left out: a moving band on every shiny post in a scrolling list is too much.
  */
-export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo }: { data: StickerCardData; testID?: string; onInfo?: () => void }) {
+export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo, bare }: { data: StickerCardData; testID?: string; onInfo?: () => void; bare?: boolean }) {
   // Drawn from the first frame at a good guess, then at the measured size: the art never waits on (or is lost to) a layout event.
   const { width: windowWidth } = useWindowDimensions();
   const [measured, setMeasured] = useState(0);
@@ -38,7 +38,7 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo }: 
       accessible={!onInfo}
       accessibilityRole={onInfo ? undefined : 'image'}
       accessibilityLabel={onInfo ? undefined : data.label}
-      style={[styles.card, { borderRadius: radius.card, paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
+      style={[styles.card, bare ? styles.bare : { borderRadius: radius.card }, { paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[3] }]}
     >
       <View accessible={!!onInfo} accessibilityRole={onInfo ? 'image' : undefined} accessibilityLabel={onInfo ? data.label : undefined}>
       {data.badge ? <Badge lines={data.badge.lines} gold={data.badge.gold} k={BADGE_K} /> : null}
@@ -112,6 +112,8 @@ export function FeedStickerCard({ data, testID = 'feed-sticker-card', onInfo }: 
 
 const styles = StyleSheet.create({
   card: { backgroundColor: C.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: C.edge },
+  // On a gallery page that supplies the colour edge to edge: no card edge, corners or fill of its own.
+  bare: { backgroundColor: 'transparent', borderWidth: 0 },
   artRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   artBox: { width: ART_SHARE, maxWidth: ART_MAX, aspectRatio: 1 },
   ink: { color: C.ink },

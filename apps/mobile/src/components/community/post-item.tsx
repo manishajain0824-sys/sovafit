@@ -25,7 +25,7 @@ import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
 import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
-import { CardView, LinkedText } from './parts';
+import { CardView, LinkedText, cardFill } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
 import type { CardPerson } from './profile-card-sheet';
@@ -287,7 +287,9 @@ export function PostItem({
             // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
             <PhotoCarousel
               images={post.images}
-              card={post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : undefined}
+              card={post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} bare /> : undefined}
+              cardFill={post.card ? cardFill(post.card, ctx.units, post.authorName) : undefined}
+              onPressCard={detail ? undefined : onOpenComments}
               width={photoBox.maxWidth}
               photoUrls={photoUrls}
               onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}
