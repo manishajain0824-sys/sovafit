@@ -1028,6 +1028,8 @@ export {
   selectFeedback,
 } from './food/day-feedback';
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText } from './food/day-feedback';
+export { DAY_STATUS_LABELS, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
 export { CONSISTENCY_WEEKS, consistencyTile, consistencyWeeks, monthCalendar, plannedDoneCount, plannedDonePercent } from './progress/consistency';
