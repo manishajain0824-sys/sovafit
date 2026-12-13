@@ -1400,3 +1400,20 @@ export type {
   RecipeTotals,
   ServingOption,
 } from './nutrition/food-nutrients';
+export {
+  AMOUNT_MAX,
+  AMOUNT_STEP,
+  amountText,
+  customFoodPayload,
+  emptyCustomFoodForm,
+  foodErrorMessage,
+  foodFromVersionRow,
+  isDefaultMeal,
+  isUuid,
+  parseAmount,
+  parseOpenedFood,
+  parseSearchHits,
+  pickTargetMeal,
+  stepAmount,
+} from './nutrition/food-client';
+export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
