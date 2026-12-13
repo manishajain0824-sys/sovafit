@@ -60,6 +60,7 @@ select is(
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
     'save_workout_log',            -- the caller logging their own workout as a client
+    'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
     'set_share_usage',             -- the caller's own usage-statistics switch
     'shares_workspace_with',       -- yes/no about one given person; no data
     'unregister_push_device'       -- the caller's own device
