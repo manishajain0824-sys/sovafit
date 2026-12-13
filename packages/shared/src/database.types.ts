@@ -3481,7 +3481,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           fat_g: number
-          fiber_g: number
+          fiber_g: number | null
           food_id: string
           id: string
           kcal: number
@@ -3489,11 +3489,11 @@ export type Database = {
           micros: Json
           name: string
           protein_g: number
-          sat_fat_g: number
+          sat_fat_g: number | null
           servings: Json
-          sodium_mg: number
+          sodium_mg: number | null
           source_fetched_at: string | null
-          sugar_g: number
+          sugar_g: number | null
         }
         Insert: {
           brand?: string | null
@@ -3501,7 +3501,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fat_g: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_id: string
           id?: string
           kcal: number
@@ -3509,11 +3509,11 @@ export type Database = {
           micros?: Json
           name: string
           protein_g: number
-          sat_fat_g?: number
+          sat_fat_g?: number | null
           servings?: Json
-          sodium_mg?: number
+          sodium_mg?: number | null
           source_fetched_at?: string | null
-          sugar_g?: number
+          sugar_g?: number | null
         }
         Update: {
           brand?: string | null
@@ -3521,7 +3521,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           fat_g?: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_id?: string
           id?: string
           kcal?: number
@@ -3529,11 +3529,11 @@ export type Database = {
           micros?: Json
           name?: string
           protein_g?: number
-          sat_fat_g?: number
+          sat_fat_g?: number | null
           servings?: Json
-          sodium_mg?: number
+          sodium_mg?: number | null
           source_fetched_at?: string | null
-          sugar_g?: number
+          sugar_g?: number | null
         }
         Relationships: [
           {
