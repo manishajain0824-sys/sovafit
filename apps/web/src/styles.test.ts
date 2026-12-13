@@ -16,7 +16,14 @@ const PENDING_RESTYLE: string[] = [];
 // The Coaching Plans presentation (app/(coach-shell)/plans/plans-stage.module.css) is always the owner-approved matte charcoal
 // and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
 // scoped to its stage.
-const OWN_PALETTE = ['components/site/site.module.css', 'components/ui/auth-shell.module.css', 'app/(coach-shell)/plans/plans-stage.module.css'];
+// The Weekly plan editor (N3) holds the owner-specified Training / Rest greens (4 hex values, Dark and Light, white text), which are not
+// palette tokens; everything else in it uses var(--ct-*).
+const OWN_PALETTE = [
+  'components/site/site.module.css',
+  'components/ui/auth-shell.module.css',
+  'app/(coach-shell)/plans/plans-stage.module.css',
+  'app/(coach)/clients/[clientId]/nutrition-tab/week-plan.module.css',
+];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
 const srcDir = fileURLToPath(new URL('.', import.meta.url));
