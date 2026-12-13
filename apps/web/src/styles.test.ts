@@ -16,13 +16,10 @@ const PENDING_RESTYLE: string[] = [];
 // The Coaching Plans presentation (app/(coach-shell)/plans/plans-stage.module.css) is always the owner-approved matte charcoal
 // and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
 // scoped to its stage.
-// The Weekly plan editor (N3) holds the owner-specified Training / Rest greens (4 hex values, Dark and Light, white text), which are not
-// palette tokens; everything else in it uses var(--ct-*).
 const OWN_PALETTE = [
   'components/site/site.module.css',
   'components/ui/auth-shell.module.css',
   'app/(coach-shell)/plans/plans-stage.module.css',
-  'app/(coach)/clients/[clientId]/nutrition-tab/week-plan.module.css',
 ];
 
 const RAW_COLOUR = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
@@ -31,7 +28,11 @@ const cssFiles = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
   .filter((f) => f.endsWith('.css'))
   .map((f) => relative(srcDir, join(srcDir, f)).split('\\').join('/'))
   .sort();
-const hasRawColour = (file: string) => RAW_COLOUR.test(readFileSync(join(srcDir, file), 'utf8'));
+// Only these literals are allowed, and only in the Weekly plan editor (N3): the owner's Training / Rest greens (Dark, Light) and their white text.
+const ALLOWED_LITERALS: Record<string, RegExp> = {
+  'app/(coach)/clients/[clientId]/nutrition-tab/week-plan.module.css': /#(?:2b7449|1d5236|276a41|133823|fff)\b/gi,
+};
+const hasRawColour = (file: string) => RAW_COLOUR.test(readFileSync(join(srcDir, file), 'utf8').replace(ALLOWED_LITERALS[file] ?? /$^/g, ''));
 
 describe('web CSS uses design tokens only', () => {
   it('finds the CSS files', () => {

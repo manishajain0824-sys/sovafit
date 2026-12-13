@@ -1,6 +1,6 @@
 /* Client profile > Nutrition > Weekly plan (N3, mockup v63). Colours, radii and sizes only via var(--ct-*), except the owner's
    Training / Rest greens (Dark #2B7449 / #1D5236, Light #276A41 / #133823, white text). Accent cards use ONLY the accent
-   (Dark copper #E27D3D, Light Deep Slate #4E6275 = --ct-accent-text): 3 px left bar, left gradient, icon tile. */
+   (Dark copper, Light Deep Slate = --ct-accent-text): 3 px left bar, left gradient, icon tile. */
 .card {
   --tr: #276a41;
   --re: #133823;
@@ -128,7 +128,7 @@
 .kStandard { background: var(--ct-fill); border-color: var(--ct-divider); color: var(--ct-text2); }
 
 /* Week preview: seven accent-card day tiles */
-.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--ct-space-2); }
+.days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-2); }
 .tile {
   position: relative;
   overflow: hidden;
@@ -206,5 +206,8 @@
 
 @media (max-width: 599.98px) {
   .cols3 { grid-template-columns: 1fr; }
-  .days { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table { min-width: 0; }
+  .table th, .table td { padding: 6px 3px; }
+  .table th { letter-spacing: 0; font-size: 10px; }
 }
