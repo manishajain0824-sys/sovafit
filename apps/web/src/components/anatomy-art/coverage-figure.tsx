@@ -1,9 +1,8 @@
 'use client';
 
 import { useId, type KeyboardEvent } from 'react';
-import { COVERAGE_GROUP_NAMES, type BodyView, type CoverageGroupId } from '@caltracker/shared';
+import { BACK_MUSCLE_PATHS, BODY_SILHOUETTES, COVERAGE_GROUP_NAMES, FRONT_MUSCLE_PATHS, MUSCLE_MAP_VIEWBOX, type BodyView, type CoverageGroupId, type MovekitMuscle } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
-import { BACK_MUSCLE_PATHS, BODY_SILHOUETTES, FRONT_MUSCLE_PATHS, MUSCLE_MAP_VIEWBOX, type MovekitMuscle } from './movekit-paths';
 import styles from './coverage-figure.module.css';
 
 /** What a group shows: covered (an exercise targets it) or missing. */

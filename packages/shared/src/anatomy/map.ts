@@ -1,4 +1,4 @@
-import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, hasPinAnchor, pinPoints, regionOnView, viewerLeftSide } from './figure';
+import { FIGURE_AREAS, FIGURE_HIT_PAD, FIGURE_MUSCLES, FIGURE_WIDTH, hasPinAnchor, pathBoxCentre, pinPoints, regionOnView, viewerLeftSide } from './figure';
 import { BODY_AREAS, MUSCLE_GROUPS, bodyRegion, type BodyAreaId, type BodyRegionId, type BodySide, type BodyView, type MuscleId } from './muscles';
 import { flagTitle } from './client-flags';
 import { FLAG_TYPE_LABELS, type ClientFlag } from './flags';
@@ -107,17 +107,25 @@ export function flagNumbersOn(flags: readonly Pick<ClientFlag, 'region' | 'side'
 
 type Point = { x: number; y: number };
 
-/** A shape's outline as points (its path's numbers in pairs, control points included: close enough for a tap). */
-const outlineCache = new Map<string, Point[]>();
-function outline(d: string): Point[] {
+/** A shape's outline as points per piece (its path's numbers in pairs, control points included: close enough for a tap). A region drawn in several pieces (the abs, the quads) is one shape. */
+const outlineCache = new Map<string, Point[][]>();
+function outline(d: string): Point[][] {
   const hit = outlineCache.get(d);
   if (hit) return hit;
-  const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-  const pts: Point[] = [];
-  for (let i = 0; i + 1 < n.length; i += 2) pts.push({ x: n[i]!, y: n[i + 1]! });
-  outlineCache.set(d, pts);
-  return pts;
+  const pieces = d
+    .split(/(?=M)/)
+    .map((part) => {
+      const n = (part.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+      const pts: Point[] = [];
+      for (let i = 0; i + 1 < n.length; i += 2) pts.push({ x: n[i]!, y: n[i + 1]! });
+      return pts;
+    })
+    .filter((pts) => pts.length > 0);
+  outlineCache.set(d, pieces);
+  return pieces;
 }
+const inShape = (p: Point, d: string) => outline(d).some((poly) => inside(p, poly));
+const shapeDistance = (p: Point, d: string) => Math.min(...outline(d).map((poly) => edgeDistance(p, poly)));
 
 function inside(p: Point, poly: readonly Point[]): boolean {
   let hit = false;
@@ -143,6 +151,15 @@ function edgeDistance(p: Point, poly: readonly Point[]): number {
   return best;
 }
 
+const padCentres = new Map<string, Point>();
+/** Is the point within a muscle's centre pad (FIGURE_HIT_PAD)? */
+function inPad(p: Point, view: BodyView, id: string, d: string): boolean {
+  const key = `${view}.${id}`;
+  let c = padCentres.get(key);
+  if (!c) padCentres.set(key, (c = pathBoxCentre(d)));
+  return Math.hypot(p.x - c.x, p.y - c.y) <= FIGURE_HIT_PAD;
+}
+
 /**
  * What a tap at `point` (figure units, the 200 × 420 drawing) lands on, as the coach website's map draws it: a joint
  * inside its circle first (they sit on top), then the muscle whose shape holds the point. A miss within `tolerance`
@@ -166,7 +183,7 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
   // Drawn later = on top, so look from the last shape back.
   for (let i = shapes.length - 1; i >= 0; i--) {
     const [id, d] = shapes[i]!;
-    if (inside(p, outline(d))) return { id, side: muscleSide(id), kind: 'muscle' };
+    if (inShape(p, d) || inPad(p, view, id, d)) return { id, side: muscleSide(id), kind: 'muscle' };
   }
   if (tolerance <= 0) return null;
   let best: { target: MapTarget; distance: number } | null = null;
@@ -178,7 +195,7 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
       consider({ id, side, kind: 'area' }, Math.hypot(p.x - a.x, p.y - a.y) - a.r);
     }
   }
-  for (const [id, d] of shapes) consider({ id, side: muscleSide(id), kind: 'muscle' }, edgeDistance(p, outline(d)));
+  for (const [id, d] of shapes) consider({ id, side: muscleSide(id), kind: 'muscle' }, shapeDistance(p, d));
   return (best as { target: MapTarget } | null)?.target ?? null;
 }
 

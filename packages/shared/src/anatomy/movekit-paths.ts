@@ -1,9 +1,10 @@
 /**
- * Body art for the Planner's Muscle Coverage: front and back silhouettes and one set of paths per muscle.
+ * Body art: front and back silhouettes and one set of paths per muscle. The single source for the Planner's Muscle
+ * Coverage figure and the body map (figure.ts, the flags and assessments map on the coach website and in the client app).
  *
  * Third-party artwork: the vector paths below are from movekit-dev/muscle-map (https://github.com/movekit-dev/muscle-map),
  * MIT licence, 'Original vector anatomy paths and code Copyright (c) 2026 MoveKit'. Copied in, not installed. The full
- * licence text is in apps/web/THIRD_PARTY_NOTICES.md. Keep this header and that file when the paths change.
+ * licence text is in apps/web/THIRD_PARTY_NOTICES.md and apps/mobile/THIRD_PARTY_NOTICES.md. Keep this header and that file when the paths change.
  *
  * Both views share the viewBox 0 0 240 520. Keys are MoveKit's muscle names; coverage-figure.tsx maps them to our groups.
  */

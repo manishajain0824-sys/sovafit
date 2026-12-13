@@ -1,9 +1,9 @@
 # Third-party notices
 
-## movekit-dev/muscle-map (body art in the Planner's Muscle Coverage)
+## movekit-dev/muscle-map (body art in the Planner's Muscle Coverage and the body map)
 
 Source: https://github.com/movekit-dev/muscle-map. The silhouette and muscle vector paths in
-`src/components/anatomy-art/movekit-paths.ts` are copied from it (no package installed).
+`packages/shared/src/anatomy/movekit-paths.ts` are copied from it (no package installed).
 
 ```
 MIT License

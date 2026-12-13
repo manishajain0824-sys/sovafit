@@ -1,8 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { COVERAGE_GROUP_IDS } from '@caltracker/shared';
+import { BACK_MUSCLE_PATHS, COVERAGE_GROUP_IDS, FRONT_MUSCLE_PATHS } from '@caltracker/shared';
 import { CoverageFigure, figureShapes, GROUP_OF_MUSCLE } from './coverage-figure';
-import { BACK_MUSCLE_PATHS, FRONT_MUSCLE_PATHS } from './movekit-paths';
 
 describe('CoverageFigure art', () => {
   it('draws every one of the 14 coverage groups on the front or the back', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClientFlag } from '@caltracker/shared';
+import { FIGURE_AREAS, type ClientFlag } from '@caltracker/shared';
 import { flagNumbersOn, flagPins, mapTargets, paintFor, regionKey, regionLabel, stateOf } from './state';
 
 describe('body map state mapping', () => {
@@ -44,7 +44,7 @@ describe('body map state mapping', () => {
     const front = flagPins(flags, 'front');
     expect(front.map((p) => p.label)).toEqual(['1', '3']);
     expect(front[0]!.x).toBe(100);
-    expect(front[1]).toMatchObject({ x: 121, y: 293 });
+    expect(front[1]).toMatchObject({ x: 200 - FIGURE_AREAS.knee.x, y: FIGURE_AREAS.knee.y });
     expect(flagPins([f('c', 'glute_medius', 'both')], 'back')).toHaveLength(2);
     expect(flagPins([f('c', 'glute_medius', 'both')], 'front')).toHaveLength(0);
   });
