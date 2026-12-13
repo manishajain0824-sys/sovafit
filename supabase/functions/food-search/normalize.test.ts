@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -74,4 +74,10 @@ Deno.test('usda: serving labels use portionDescription, never a numeric modifier
     { label: '50 g', grams: 50 },
     { label: '100 g', grams: 100 },
   ]);
+});
+
+Deno.test('normalizeQuery: trims, lowercases and collapses whitespace', () => {
+  assertEquals(normalizeQuery('  Diet   COKE \t'), 'diet coke');
+  assertEquals(normalizeQuery('Dal\n Makhani'), 'dal makhani');
+  assertEquals(normalizeQuery('rice'), 'rice');
 });

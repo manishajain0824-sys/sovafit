@@ -11,11 +11,14 @@ import {
   usdaId,
   usdaSearchHits,
   usdaSnapshot,
+  normalizeQuery,
 } from './normalize.ts';
 
 // Food search for the phone and the coach web (N2, plan: sovafit-ops/plans/nutrition/n2-plan.md). POST JSON, the
 // signed-in user's JWT (verify_jwt is on, and the user is checked again here). One of:
-//   { action: 'search', q, page? }   USDA FoodData Central search → { hits, total } (trimmed, not stored)
+//   { action: 'search', q, page? }   USDA FoodData Central search → { hits, total } (trimmed). The result is cached by the
+//                                    normalized term + page (no user id) for 7 days: a hit takes no quota and calls no
+//                                    USDA; when USDA is down an older cached copy still answers.
 //   { action: 'open', fdcId }        one USDA food → { food } with version_id (cached through cache_external_food)
 //   { action: 'barcode', code }      cache, then Open Food Facts, then USDA Branded → { food } | 404 not_found
 // food = { source: 'usda'|'off', source_id, version_id, snapshot, attribution? }.
@@ -32,6 +35,8 @@ const OFF_BASE = 'https://world.openfoodfacts.org/api/v2/product';
 const USER_AGENT = 'Sovafit/1.0 (support@sovafit.app)';
 /** A cached food older than this is fetched again (the cached copy still answers if the provider is down). */
 const FRESH_DAYS = { usda: 365, off: 90 } as const;
+/** A cached search is fresh this long; an older one only answers when USDA is down. */
+const SEARCH_FRESH_MS = 7 * 86_400_000;
 export const OFF_ATTRIBUTION = 'Data from Open Food Facts';
 
 const Request = z.discriminatedUnion('action', [
@@ -46,6 +51,8 @@ const Request = z.discriminatedUnion('action', [
 
 export type Cached = { versionId: string; fetchedAt: string | null; snapshot: FoodSnapshot };
 export type Upstream = 'fdc' | 'off';
+export type SearchResult = ReturnType<typeof usdaSearchHits>;
+export type CachedSearch = { result: SearchResult; fetchedAt: string };
 
 /** Everything the function needs from the database (service role). Injectable for tests. */
 export interface FoodStore {
@@ -54,6 +61,10 @@ export interface FoodStore {
   /** public.take_food_search_quota: false when a limit is reached. Throws when the check itself fails. */
   takeQuota(userId: string, upstream: Upstream): Promise<boolean>;
   findCached(kind: 'usda' | 'off', sourceId: string): Promise<Cached | null>;
+  /** public.get_food_search_cache: the cached result for a normalized term and page (any age), or null. */
+  getSearch(q: string, page: number): Promise<CachedSearch | null>;
+  /** public.put_food_search_cache. */
+  putSearch(q: string, page: number, result: SearchResult): Promise<void>;
   /** public.cache_external_food: returns the current version id. */
   cache(payload: ReturnType<typeof cachePayload>): Promise<string>;
 }
@@ -169,6 +180,27 @@ export function createHandler(deps: HandlerDeps) {
     return await fetchJson(`${FDC_BASE}${path}${qs ? `?${qs}` : ''}`, { 'x-api-key': deps.fdcApiKey }, f, timeoutMs);
   }
 
+  async function search(userId: string, rawQ: string, page: number) {
+    const q = normalizeQuery(rawQ);
+    // The cache is an optimisation: if it cannot be read or written, the search still works.
+    const cached = await store.getSearch(q, page).catch(() => null);
+    if (cached && clock() - Date.parse(cached.fetchedAt) < SEARCH_FRESH_MS) return json(cached.result);
+    try {
+      const body = await fdc(userId, '/foods/search', {
+        query: q,
+        pageSize: '25',
+        pageNumber: String(page),
+        dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
+      });
+      const result = usdaSearchHits(body);
+      await store.putSearch(q, page, result).catch(() => {});
+      return json(result);
+    } catch (e) {
+      if (cached && e instanceof UpstreamError) return json(cached.result);
+      throw e;
+    }
+  }
+
   async function cacheAndReply(kind: 'usda' | 'off', sourceId: string, snapshot: FoodSnapshot) {
     let versionId: string;
     try {
@@ -241,13 +273,7 @@ export function createHandler(deps: HandlerDeps) {
 
     try {
       if (input.action === 'search') {
-        const body = await fdc(userId, '/foods/search', {
-          query: input.q,
-          pageSize: '25',
-          pageNumber: String(input.page ?? 1),
-          dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
-        });
-        return json(usdaSearchHits(body));
+        return await search(userId, input.q, input.page ?? 1);
       }
       if (input.action === 'open') return await open(userId, String(input.fdcId));
       return await barcode(userId, input.code);
@@ -300,6 +326,18 @@ export function createStore(admin: SupabaseClient, caller: (authHeader: string) 
           servings: v.servings ?? [],
         },
       };
+    },
+    async getSearch(q, page) {
+      const { data, error } = await admin.rpc('get_food_search_cache', { p_q: q, p_page: page });
+      if (error) throw new Error('search_cache');
+      const row = Array.isArray(data) ? (data[0] as { response?: unknown; fetched_at?: unknown } | undefined) : undefined;
+      const r = row?.response as Partial<SearchResult> | undefined;
+      if (!row || typeof row.fetched_at !== 'string' || !r || !Array.isArray(r.hits) || typeof r.total !== 'number') return null;
+      return { result: { hits: r.hits, total: r.total }, fetchedAt: row.fetched_at };
+    },
+    async putSearch(q, page, result) {
+      const { error } = await admin.rpc('put_food_search_cache', { p_q: q, p_page: page, p_response: result });
+      if (error) throw new Error('search_cache');
     },
     async cache(payload) {
       const { data, error } = await admin.rpc('cache_external_food', { p_payload: payload });
