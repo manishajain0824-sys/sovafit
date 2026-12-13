@@ -237,6 +237,12 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Program Overview' })).toBeVisible();
       await coverage.getByTestId('cov-quads').click();
       await shot(page, `06-overview-coverage-${tagName}.png`, true);
+      if (width === 1440) {
+        await page.addStyleTag({ content: ':root { --cf-shade: none; }' });
+        await coverage.screenshot({ path: `${SHOTS}/anatomy-art-flat-${tagName}.png` });
+        await page.addStyleTag({ content: ':root { --cf-shade: block; }' });
+        await coverage.screenshot({ path: `${SHOTS}/anatomy-art-shaded-${tagName}.png` });
+      }
       await coverage.getByTestId('cov-popover').scrollIntoViewIfNeeded();
       await coverage.getByTestId('cov-popover').screenshot({ path: `${SHOTS}/11-muscle-detail-picked-${tagName}.png` });
       await page.getByRole('button', { name: 'Options' }).click();
@@ -321,6 +327,11 @@ for (const theme of ['light', 'dark'] as const) {
       await coverage.scrollIntoViewIfNeeded();
       await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' });
       await coverage.screenshot({ path: `${SHOTS}/polish2-coverage-anatomy-ON-compact-lists-${tag}.png` });
+      // The anatomy art's shading layer off (flat) for comparison, then back on.
+      await page.addStyleTag({ content: ':root { --cf-shade: none; }' });
+      await coverage.screenshot({ path: `${SHOTS}/anatomy-art-flat-${tag}.png` });
+      await page.addStyleTag({ content: ':root { --cf-shade: block; }' });
+      await coverage.screenshot({ path: `${SHOTS}/anatomy-art-shaded-${tag}.png` });
       await coverage.getByTestId('cov-toggle').click();
       await expect(coverage.getByTestId('cov-figures')).toHaveCount(0);
       await expect(coverage.getByTestId('cov-toggle')).toHaveAttribute('aria-checked', 'false');
