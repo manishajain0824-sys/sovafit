@@ -186,6 +186,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     supabase.from('nutrition_week_plans').select(PLAN_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
   ]);
+  if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
   if (planRows.error) throw new Error(`Could not load weekly plans: ${planRows.error.message}`);
   if (active.error) throw new Error(`Could not load goals: ${active.error.message}`);
   if (changes.error) throw new Error(`Could not load goal history: ${changes.error.message}`);

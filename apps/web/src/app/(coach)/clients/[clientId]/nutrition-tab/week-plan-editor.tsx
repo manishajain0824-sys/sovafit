@@ -11,6 +11,7 @@ import {
   MACROS,
   MACRO_LABEL,
   applyFix,
+  dayKcal,
   draftFromRow,
   draftToPlan,
   fixChoices,
@@ -96,7 +97,7 @@ export function WeekPlanEditor({
   };
 
   function apply(c: FixChoice) {
-    const out = applyFix(draft, c);
+    const out = applyFix(draft, c, base);
     if (out.changes.length === 0) return;
     const nextParsed = draftToPlan(out.draft, base);
     const next = nextParsed.ok ? previewOf(base, nextParsed.plan, week.monday, trainingDates, floor) : null;
@@ -271,7 +272,7 @@ export function WeekPlanEditor({
                   <h3 className={styles.sub}>
                     <KindChip kind="training" />
                   </h3>
-                  <span className={styles.note}>= {kcalText(kcalOfText(draft.training))}</span>
+                  <span className={styles.note}>= {kcalText(kcalOfText(base, draft.training))}</span>
                 </div>
                 {grid('training')}
               </div>
@@ -280,7 +281,7 @@ export function WeekPlanEditor({
                   <h3 className={styles.sub}>
                     <KindChip kind="rest" />
                   </h3>
-                  <span className={styles.note}>= {kcalText(kcalOfText(draft.rest))}</span>
+                  <span className={styles.note}>= {kcalText(kcalOfText(base, draft.rest))}</span>
                 </div>
                 {grid('rest')}
                 <p className={styles.note}>
@@ -408,7 +409,8 @@ export function WeekPlanEditor({
   );
 }
 
-const kcalOfText = (g: Record<Macro, string>) => Math.round(4 * (Number(g.protein) || 0) + 4 * (Number(g.carbs) || 0) + 9 * (Number(g.fat) || 0));
+const kcalOfText = (base: NutritionGoal, g: Record<Macro, string>) =>
+  dayKcal(base, { protein: Number(g.protein) || 0, carbs: Number(g.carbs) || 0, fat: Number(g.fat) || 0 });
 
 function Switch({ label, on, onChange, text }: { label: string; on: boolean; onChange: (v: boolean) => void; text: string }) {
   return (

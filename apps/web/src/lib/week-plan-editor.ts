@@ -63,7 +63,9 @@ export const floorFor = (minCalories: number | null): number => Math.max(DAY_FLO
 const text = (n: number): string => String(Math.round(n * 10) / 10);
 const macroText = (g: { protein: number; carbs: number; fat: number }): MacroText => ({ protein: text(g.protein), carbs: text(g.carbs), fat: text(g.fat) });
 const plus = (b: NutritionGoal, d: MacroGrams): MacroText => macroText({ protein: b.protein + d.protein, carbs: b.carbs + d.carbs, fat: b.fat + d.fat });
-const kcalOf = (g: { protein: number; carbs: number; fat: number }) => Math.round(4 * g.protein + 4 * g.carbs + 9 * g.fat);
+/** A training / rest day's kcal as the plan stores it: the base goal's kcal plus the kcal of the grams changed against the base. */
+export const dayKcal = (base: NutritionGoal, g: { protein: number; carbs: number; fat: number }) =>
+  Math.round(base.calories + 4 * (g.protein - base.protein) + 4 * (g.carbs - base.carbs) + 9 * (g.fat - base.fat));
 
 export function newDraft(base: NutritionGoal): Draft {
   return {
@@ -123,10 +125,8 @@ export function draftToPlan(d: Draft, base: NutritionGoal): PlanParse {
     if (!errors.protein && !errors.carbs && !errors.fat && MACROS.every((m) => extra[m] === 0)) errors.extra = 'Add some extra to at least one macro.';
     return Object.keys(errors).length ? { ok: false, errors } : { ok: true, plan: { pattern: 'zigzag', highDays: high, extra } };
   }
-  const goals = {} as Record<'training' | 'rest', NutritionGoal>;
   const deltas = {} as Record<'training' | 'rest', MacroGrams>;
   for (const kind of ['training', 'rest'] as const) {
-    const g = { calories: 0, protein: 0, carbs: 0, fat: 0 };
     const delta = {} as MacroGrams;
     for (const m of MACROS) {
       const v = parseGrams(d[kind][m]);
@@ -134,16 +134,13 @@ export function draftToPlan(d: Draft, base: NutritionGoal): PlanParse {
       const hi = round1(base[m] + WEEK_PLAN_MAX_GRAMS);
       if (v === null || v < lo || v > hi) errors[`${kind}_${m}`] = `${MACRO_LABEL[m]} can be ${groupNumber(lo)} to ${groupNumber(hi)} g (within ${WEEK_PLAN_MAX_GRAMS} g of the daily goal).`;
       else {
-        g[m] = v;
         delta[m] = round1(v - base[m]);
       }
     }
-    g.calories = kcalOf(g);
-    goals[kind] = g;
     deltas[kind] = delta;
   }
   if (Object.keys(errors).length) return { ok: false, errors };
-  return { ok: true, plan: { pattern: 'training_rest', train: deltas.training, rest: deltas.rest, overrides: { training: goals.training, rest: goals.rest } } };
+  return { ok: true, plan: { pattern: 'training_rest', train: deltas.training, rest: deltas.rest } };
 }
 
 export type Preview = {
@@ -253,12 +250,14 @@ export function fixChoices(draft: Draft, base: NutritionGoal, errors: readonly P
           recommended: false,
           option: o,
         });
-      } else if (o.kind === 'raise_override') {
+      } else if (o.kind === 'reduce_cut') {
+        // Training / rest days are grams against the base goal: lift each day under the floor with carbs.
+        const floorKcal = base.calories - o.maxCutKcal;
         out.push({
           id: 'raise_override',
-          title: `Raise to ${kcal(o.minKcal)}`,
-          effect: `Add carbs to each day under ${kcal(o.minKcal)}`,
-          result: `All days at least ${groupNumber(o.minKcal)}`,
+          title: `Raise to ${kcal(floorKcal)}`,
+          effect: `Add carbs to each day under ${kcal(floorKcal)}`,
+          result: `All days at least ${groupNumber(floorKcal)}`,
           recommended: true,
           option: o,
         });
@@ -278,7 +277,7 @@ export function fixChoices(draft: Draft, base: NutritionGoal, errors: readonly P
 }
 
 /** Applies one fix to a draft; `changes` is the "What changed" chips. Fixes that need another screen return the draft unchanged. */
-export function applyFix(draft: Draft, choice: FixChoice): { draft: Draft; changes: string[] } {
+export function applyFix(draft: Draft, choice: FixChoice, base: NutritionGoal): { draft: Draft; changes: string[] } {
   const o = choice.option;
   if (choice.id === 'reduce_extra' && o?.kind === 'reduce_extra') {
     const extra = scaledExtra(draft.extra, o.maxExtraKcal);
@@ -292,12 +291,13 @@ export function applyFix(draft: Draft, choice: FixChoice): { draft: Draft; chang
   if (choice.id === 'to_training_rest') {
     return { draft: { ...draft, pattern: 'training_rest' }, changes: ['Pattern → Training / rest'] };
   }
-  if (choice.id === 'raise_override' && o?.kind === 'raise_override') {
+  if (choice.id === 'raise_override' && o?.kind === 'reduce_cut') {
+    const minKcal = base.calories - o.maxCutKcal;
     const next = { ...draft, training: { ...draft.training }, rest: { ...draft.rest } };
     const changes: string[] = [];
     for (const kind of ['training', 'rest'] as const) {
       const g = { protein: Number(next[kind].protein) || 0, carbs: Number(next[kind].carbs) || 0, fat: Number(next[kind].fat) || 0 };
-      const short = o.minKcal - kcalOf(g);
+      const short = minKcal - dayKcal(base, g);
       if (short > 0) {
         const carbs = g.carbs + Math.ceil(short / 4);
         next[kind].carbs = String(carbs);

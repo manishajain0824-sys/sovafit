@@ -54,7 +54,7 @@ describe('draftToPlan', () => {
       plan: { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 60.5, fat: 10 } },
     });
   });
-  it('training / rest sends whole targets as overrides with grams against the base', () => {
+  it('training / rest saves grams against the base only (no fixed whole-day targets)', () => {
     const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '150', carbs: '160', fat: '60' } };
     const r = draftToPlan(d, base);
     expect(r).toEqual({
@@ -63,13 +63,26 @@ describe('draftToPlan', () => {
         pattern: 'training_rest',
         train: { protein: 0, carbs: 50, fat: 5 },
         rest: { protein: 0, carbs: -30, fat: 0 },
-        overrides: { training: { calories: 2145, protein: 150, carbs: 240, fat: 65 }, rest: { calories: 1780, protein: 150, carbs: 160, fat: 60 } },
       },
     });
   });
   it('training / rest macros must stay within 300 g of the daily goal', () => {
     const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '500', fat: '60' } };
     expect(draftToPlan(d, base)).toMatchObject({ ok: false, errors: { training_carbs: expect.stringContaining('490') as string } });
+  });
+});
+
+describe('base goal changes flow through a saved training / rest plan', () => {
+  it('days follow a new base goal because only grams against the base are stored', () => {
+    const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '150', carbs: '160', fat: '60' } };
+    const r = draftToPlan(d, base);
+    if (!r.ok) throw new Error('plan should be valid');
+    expect(r.plan).not.toHaveProperty('overrides');
+    const raised = { ...base, calories: base.calories + 200, carbs: base.carbs + 50 };
+    const days = previewOf(raised, r.plan, MON, new Set(['2026-12-07']), 1200).days;
+    expect(days[0]!.carbs).toBe(raised.carbs + 50);
+    expect(days[1]!.carbs).toBe(raised.carbs - 30);
+    expect(days[1]!.calories).toBe(raised.calories + 4 * -30);
   });
 });
 
@@ -113,7 +126,7 @@ describe('floor errors and their fixes', () => {
     const plan = (draftToPlan(draft, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
     const v = validateWeekPlan(lowBase, plan, 1200);
     const choice = fixChoices(draft, lowBase, v.errors).find((c) => c.id === 'reduce_extra')!;
-    const out = applyFix(draft, choice);
+    const out = applyFix(draft, choice, lowBase);
     expect(out.changes.length).toBeGreaterThan(0);
     const next = draftToPlan(out.draft, lowBase) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
     expect(validateWeekPlan(lowBase, next.plan, 1200).errors).toEqual([]);
@@ -125,16 +138,16 @@ describe('floor errors and their fixes', () => {
     const plan = (draftToPlan(fewer, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
     const v = validateWeekPlan(lowBase, plan, 1200);
     const choice = fixChoices(fewer, lowBase, v.errors).find((c) => c.id === 'fewer_high_days');
-    if (choice) expect(applyFix(fewer, choice).draft.highDays.length).toBeLessThan(3);
+    if (choice) expect(applyFix(fewer, choice, lowBase).draft.highDays.length).toBeLessThan(3);
   });
 
   it('training / rest under the floor: raise the day to the floor', () => {
-    const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '100', carbs: '100', fat: '40' } };
+    const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '100', carbs: '60', fat: '40' } };
     const plan = (draftToPlan(d, base) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
     const v = validateWeekPlan(base, plan, 1200);
-    expect(planIssueLines(v.errors)[0]).toBe('Rest day is 1,160 kcal, below the 1,200 kcal floor.');
+    expect(planIssueLines(v.errors)[0]).toBe('Rest day is 1,090 kcal, below the 1,200 kcal floor.');
     const choice = fixChoices(d, base, v.errors).find((c) => c.id === 'raise_override')!;
-    const out = applyFix(d, choice);
+    const out = applyFix(d, choice, base);
     const next = draftToPlan(out.draft, base) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
     expect(validateWeekPlan(base, next.plan, 1200).errors).toEqual([]);
   });
