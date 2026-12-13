@@ -1465,3 +1465,16 @@ export {
   stepAmount,
 } from './nutrition/food-client';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
+export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
+export type { RankableFood } from './food/region-rank';
+export {
+  REGION_HOUSEHOLD_UNITS,
+  formatMeasure,
+  formatMeasureQty,
+  householdServing,
+  householdUnitLabel,
+  householdUnitsFor,
+  measureGrams,
+} from './food/household-units';
+export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
