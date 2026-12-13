@@ -15,7 +15,11 @@ import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/the
 
 const SEARCH_DELAY_MS = 450;
 
-const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
+const SEARCH_FAILED = "Couldn't search foods. Please try again.";
+const errorText = (e: unknown) => {
+  const m = foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
+  return m.startsWith("Couldn't save") ? SEARCH_FAILED : m;
+};
 const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} per 100 g`;
 
 /**
