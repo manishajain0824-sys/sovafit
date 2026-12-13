@@ -82,7 +82,7 @@ export function DayKindChip({ kind, testID }: { kind: DayKind | null; testID?: s
   return (
     <View accessible accessibilityLabel={label} testID={testID} style={[styles.chip, { backgroundColor: colors.successBg, borderColor: colors.success }]}>
       <View style={[styles.kindMark, { backgroundColor: colors.success, borderRadius: training ? 2 : 4 }]} />
-      <Text style={[font(800, 12), { color: colors.successText }]} maxFontSizeMultiplier={1.4}>
+      <Text style={[font(800, 12), { color: colors.successText }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
         {training ? 'Training' : 'Rest'}
       </Text>
     </View>
@@ -246,7 +246,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
   todayRow: { borderLeftWidth: 3 },
   dow: { width: 36 },
-  chipCol: { width: 76 },
+  // Fits the widest chip ("Training") up to the chips' 1.4x text cap.
+  chipCol: { width: 104 },
   barWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   dashed: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
