@@ -122,3 +122,16 @@ export function regionServingHint(servings: readonly ServingOption[], regions: r
 export function orderRefFoods(foods: readonly RefFood[]): RefFood[] {
   return foods.map((f, i) => ({ f, i })).sort((a, b) => b.f.score - a.f.score || a.i - b.i).map((x) => x.f);
 }
+
+/**
+ * Drops USDA search hits that a ref food already covers (ref rows carry source_id 'usda:<fdcId>'): the ref row wins.
+ * Only the exact 'usda:<digits>' form counts, so 'taco:171077' never matches.
+ */
+export function dropUsdaDuplicates<H extends { fdcId: string }>(refs: readonly { sourceId: string }[], hits: readonly H[]): H[] {
+  const ids = new Set<string>();
+  for (const r of refs) {
+    const m = /^usda:(\d+)$/.exec(r.sourceId);
+    if (m) ids.add(m[1]!);
+  }
+  return ids.size === 0 ? [...hits] : hits.filter((h) => !ids.has(h.fdcId));
+}

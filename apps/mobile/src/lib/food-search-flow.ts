@@ -1,6 +1,7 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import type { FoodHit, RefFood } from '@caltracker/shared';
+import { servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import type { NewItem } from './food-items-api';
 
 export type SearchCallbacks = {
   /** Regional matches (possibly none). Called once, as soon as the local search answers. */
@@ -57,4 +58,33 @@ export const regionsKey = (regions: readonly string[] | null | undefined): strin
 /** Keeps the previous array when `next` holds the same codes, so refocusing the screen does not look like a change. */
 export function keepSameRegions<T extends readonly string[] | null | undefined>(prev: T, next: T): T {
   return regionsKey(prev) === regionsKey(next) ? prev : next;
+}
+
+/** The `q` route param ("Search foods for 'banana'" on Add a meal) as the starting text of the search box. */
+export function initialQuery(q: string | string[] | undefined): string {
+  const v = (Array.isArray(q) ? q[0] : q) ?? '';
+  return v.trim().slice(0, 100);
+}
+
+/** The day a quick add goes to: the day passed in, else the one chosen on Add a meal, else today; never a future day. */
+export function quickAddDay(param: string | undefined, targetDay: IsoDate | undefined, today: IsoDate, isDay: (s: string) => boolean): IsoDate {
+  const d = (param && isDay(param) ? param : targetDay);
+  return d && d <= today ? d : today;
+}
+
+/** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */
+export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null {
+  const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
+  return start.servingLabel ? { versionId: food.versionId, servingLabel: start.servingLabel, quantity: start.quantity, key } : null;
+}
+
+/** How long "Added … Undo" stays on screen. */
+export const UNDO_MS = 5000;
+
+/** Removes the exact item a quick add made (found by its add key); false when it was already gone. */
+export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> }, mealId: string, key: string): Promise<boolean> {
+  const id = await deps.findItemId(mealId, key);
+  if (!id) return false;
+  await deps.remove(id);
+  return true;
 }
