@@ -46,7 +46,7 @@ select lives_ok($$insert into public.foods (kind, source_id, name) values ('ref'
   'a global ref food (no region)');
 select throws_ok($$insert into public.foods (kind, source_id, name) values ('ref', 'sov-in:dal-tadka', 'Again')$$, '23505', null,
   'a ref source id is unique');
-select throws_ok($$insert into public.foods (kind, source_id, name) values ('ref', 'usda:123', 'x')$$, '23514', null,
+select throws_ok($$insert into public.foods (kind, source_id, name) values ('ref', 'off:123', 'x')$$, '23514', null,
   'a ref source id needs a known prefix');
 select throws_ok($$insert into public.foods (kind, source_id, name) values ('ref', 'taco:Bad Id', 'x')$$, '23514', null,
   'a ref source id is lower-case letters, digits and hyphens');
