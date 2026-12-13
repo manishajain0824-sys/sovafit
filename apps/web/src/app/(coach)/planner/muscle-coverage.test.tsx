@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COVERAGE_GROUP_IDS, programAnalytics, type WorkoutDoc } from '@caltracker/shared';
-import { ANATOMY_KEY, MuscleCoverage, coverageStates, groupByWorkout, readAnatomyPref } from './muscle-coverage';
+import { ANATOMY_KEY, MuscleCoverage, coverageGroupStates, groupByWorkout, readAnatomyPref } from './muscle-coverage';
 
 const doc = {
   id: 'w1',
@@ -39,11 +39,11 @@ describe('MuscleCoverage', () => {
   });
 
   it('paints covered and missing regions from the same result', () => {
-    const s = coverageStates(analytics);
+    const s = coverageGroupStates(analytics);
     expect(s.chest).toBe('covered');
     expect(s.triceps).toBe('covered');
     expect(s.quads).toBe('missing');
-    expect(s.glute_max).toBe('missing');
+    expect(s.glutes).toBe('missing');
   });
 });
 

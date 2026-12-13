@@ -3,16 +3,12 @@
 import { useState, useSyncExternalStore } from 'react';
 import {
   COVERAGE_GROUP_NAMES,
-  FIGURE_MUSCLES,
-  coverageGroupOf,
-  coverageGroupRegions,
   type BodyView,
   type CoverageGroupId,
   type CoverageHit,
   type ProgramAnalytics,
 } from '@caltracker/shared';
-import { BodyMap } from '@/components/body-map/body-map';
-import type { RegionStates } from '@/components/body-map/state';
+import { CoverageFigure, type GroupState } from '@/components/anatomy-art/coverage-figure';
 import { cx } from '@/components/ui/cx';
 import { PlannerSwitch } from './planner-switch';
 import { ScopeChip } from './program-overview';
@@ -50,10 +46,10 @@ function subscribe(l: () => void) {
   return () => void listeners.delete(l);
 }
 
-/** Per-region paint for the body map: every region of a targeted group covered, every other group's missing. */
-export function coverageStates(analytics: ProgramAnalytics): RegionStates {
-  const states: RegionStates = {};
-  for (const g of analytics.groups) for (const id of coverageGroupRegions(g.id)) states[id] = g.targeted ? 'covered' : 'missing';
+/** Per-group paint for the figure: every targeted group covered, every other group missing. */
+export function coverageGroupStates(analytics: ProgramAnalytics): Partial<Record<CoverageGroupId, GroupState>> {
+  const states: Partial<Record<CoverageGroupId, GroupState>> = {};
+  for (const g of analytics.groups) states[g.id] = g.targeted ? 'covered' : 'missing';
   return states;
 }
 
@@ -95,16 +91,10 @@ export function MuscleCoverage({
   const [anatomy, setAnatomy] = useAnatomyPref();
   const [selected, setSelected] = useState<CoverageGroupId | null>(null);
 
-  const states = coverageStates(analytics);
+  const states = coverageGroupStates(analytics);
   const byId = new Map(analytics.groups.map((g) => [g.id, g]));
   const sel = selected ? byId.get(selected) : undefined;
   const pick = (g: CoverageGroupId) => setSelected((cur) => (cur === g ? null : g));
-
-  const selectedOn = (view: BodyView) => {
-    if (!selected) return null;
-    const id = coverageGroupRegions(selected).find((r) => r in FIGURE_MUSCLES[view]);
-    return id ? { id, side: 'both' as const } : null;
-  };
 
   const row = (id: CoverageGroupId, missing: boolean) => {
     const g = byId.get(id)!;
@@ -153,18 +143,7 @@ export function MuscleCoverage({
           <div className={styles.figures} data-testid="cov-figures">
             {VIEWS.map(({ view, label }) => (
               <figure key={view} className={styles.figure}>
-                <BodyMap
-                  view={view}
-                  label={label}
-                  size="large"
-                  states={states}
-                  selected={selectedOn(view)}
-                  showSides={false}
-                  onSelect={(id) => {
-                    const g = coverageGroupOf(id);
-                    if (g) pick(g);
-                  }}
-                />
+                <CoverageFigure view={view} label={label} states={states} selected={selected} onPick={pick} />
                 <figcaption className={styles.figCaption}>{view === 'front' ? 'Front' : 'Back'}</figcaption>
               </figure>
             ))}
