@@ -3474,6 +3474,59 @@ export type Database = {
           },
         ]
       }
+      food_aliases: {
+        Row: {
+          alias: string
+          created_at: string
+          food_id: string
+          id: string
+          lang: string
+          norm: string | null
+        }
+        Insert: {
+          alias: string
+          created_at?: string
+          food_id: string
+          id?: string
+          lang: string
+          norm?: string | null
+        }
+        Update: {
+          alias?: string
+          created_at?: string
+          food_id?: string
+          id?: string
+          lang?: string
+          norm?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_aliases_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      food_region_prefs: {
+        Row: {
+          regions: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          regions: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          regions?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       food_versions: {
         Row: {
           brand: string | null
@@ -3556,6 +3609,7 @@ export type Database = {
           name: string
           owner_id: string | null
           owner_role: string | null
+          regions: string[] | null
           source_id: string | null
           workspace_id: string | null
         }
@@ -3569,6 +3623,7 @@ export type Database = {
           name: string
           owner_id?: string | null
           owner_role?: string | null
+          regions?: string[] | null
           source_id?: string | null
           workspace_id?: string | null
         }
@@ -3582,6 +3637,7 @@ export type Database = {
           name?: string
           owner_id?: string | null
           owner_role?: string | null
+          regions?: string[] | null
           source_id?: string | null
           workspace_id?: string | null
         }
@@ -7267,6 +7323,25 @@ export type Database = {
           p_workout_id: string
         }
         Returns: string
+      }
+      search_ref_foods: {
+        Args: { p_limit?: number; p_q: string; p_regions?: string[] }
+        Returns: {
+          brand: string
+          carbs_g: number
+          fat_g: number
+          fiber_g: number
+          food_id: string
+          kcal: number
+          matched: string
+          name: string
+          protein_g: number
+          regions: string[]
+          score: number
+          servings: Json
+          source_id: string
+          version_id: string
+        }[]
       }
       section_type_names_valid: {
         Args: { p_names: string[] }
