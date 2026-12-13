@@ -130,6 +130,21 @@ function rawTarget(base: NutritionGoal, plan: WeekPlan, date: IsoDate, isTrainin
   return { goal: goalOf(base), kind: 'standard' };
 }
 
+const finiteNonNeg = (n: number) => Number.isFinite(n) && n >= 0;
+const goalOk = (g: NutritionGoal) => finiteNonNeg(g.calories) && MACRO_GRAM_KEYS.every((k) => finiteNonNeg(g[k]));
+const gramsFinite = (g: MacroGrams) => MACRO_GRAM_KEYS.every((k) => Number.isFinite(g[k]));
+
+/** True when every number in the inputs is finite, and goals, overrides and zigzag extras are not negative. */
+export function weekPlanInputsOk(base: NutritionGoal, plan: WeekPlan, floorKcal: number = DAY_FLOOR_KCAL): boolean {
+  if (!goalOk(base) || !finiteNonNeg(floorKcal)) return false;
+  if (plan.pattern === 'zigzag') return plan.highDays.every(Number.isFinite) && gramsFinite(plan.extra) && MACRO_GRAM_KEYS.every((k) => plan.extra[k] >= 0);
+  if (plan.pattern === 'training_rest') {
+    const o = plan.overrides;
+    return gramsFinite(plan.train) && gramsFinite(plan.rest) && (!o?.training || goalOk(o.training)) && (!o?.rest || goalOk(o.rest));
+  }
+  return true;
+}
+
 /**
  * The macro targets for one date. `isTraining` = the client has a workout scheduled that day (only used by the
  * training / rest pattern). Under a plan, calories never go below `floorKcal` (floorApplied says it was lifted).
@@ -141,6 +156,7 @@ export function dayTargets(
   isTraining: boolean,
   floorKcal: number = DAY_FLOOR_KCAL,
 ): DayTarget {
+  if (!weekPlanInputsOk(base, plan, floorKcal)) throw new RangeError('dayTargets: inputs must be finite and not negative');
   const { goal, kind } = rawTarget(base, plan, date, isTraining);
   if (plan.pattern === 'linear' || goal.calories >= floorKcal) return { ...goal, kind, floorApplied: false };
   return { ...goal, calories: floorKcal, kind, floorApplied: true };
@@ -183,7 +199,7 @@ export type FixOption =
   /** Training / rest: an override target must be at least this. */
   | { kind: 'raise_override'; minKcal: number };
 
-export type PlanIssueCode = 'bad_high_days' | 'bad_grams' | 'floor_week_total' | 'floor_day' | 'macro_below_zero';
+export type PlanIssueCode = 'bad_high_days' | 'bad_grams' | 'floor_week_total' | 'floor_day' | 'macro_below_zero' | 'bad_number';
 export type PlanIssue = {
   code: PlanIssueCode;
   /** Day kind(s) that break the rule, when it is about a day. */
@@ -284,6 +300,10 @@ function validateTrainingRest(base: NutritionGoal, plan: TrainingRestPlan, floor
  */
 export function validateWeekPlan(base: NutritionGoal, plan: WeekPlan, floorKcal: number = DAY_FLOOR_KCAL, warnKcal?: number): PlanValidation {
   const out: PlanValidation = { errors: [], warnings: [] };
+  if (!weekPlanInputsOk(base, plan, floorKcal)) {
+    out.errors.push(issue('bad_number', floorKcal));
+    return out;
+  }
   if (plan.pattern === 'linear') return out;
   if (base.calories < floorKcal) {
     out.errors.push(

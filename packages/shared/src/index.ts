@@ -993,6 +993,7 @@ export {
   normalizeHighDays,
   trainingDaySet,
   validateWeekPlan,
+  weekPlanInputsOk,
   weekTargets,
   zigzagSplit,
 } from './food/week-plan';

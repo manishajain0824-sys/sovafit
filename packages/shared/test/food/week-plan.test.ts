@@ -165,3 +165,37 @@ describe('validateWeekPlan', () => {
     ]);
   });
 });
+
+describe('floor boundary', () => {
+  const lin = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: 0, fat: 0 } } as const;
+  it('exactly 1,200 is not lifted; 1,199 is lifted and flagged', () => {
+    expect(dayTargets({ ...base, calories: 1200 }, lin, MON, false)).toMatchObject({ calories: 1200, floorApplied: false });
+    expect(dayTargets({ ...base, calories: 1199 }, lin, MON, false)).toMatchObject({ calories: 1200, floorApplied: true });
+  });
+  it('validation: 1,200 passes, 1,199 fails', () => {
+    expect(validateWeekPlan({ ...base, calories: 1200 }, lin).errors).toEqual([]);
+    expect(validateWeekPlan({ ...base, calories: 1199 }, lin).errors[0]?.code).toBe('floor_day');
+  });
+});
+
+describe('bad numbers', () => {
+  const tr = (rest: number): TrainingRestPlan => ({ pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: rest, fat: 0 } });
+  it('dayTargets throws on NaN, Infinity and negative inputs instead of lifting to the floor', () => {
+    expect(() => dayTargets({ ...base, calories: NaN }, { pattern: 'linear' }, MON, false)).toThrow(RangeError);
+    expect(() => dayTargets({ ...base, protein: -1 }, { pattern: 'linear' }, MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, tr(NaN), MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, tr(Infinity), MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, zig([6], { protein: -5, carbs: 0, fat: 0 }), MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, zig([NaN]), MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, { ...tr(0), overrides: { rest: { calories: -1, protein: 0, carbs: 0, fat: 0 } } }, MON, false)).toThrow(RangeError);
+    expect(() => dayTargets(base, { pattern: 'linear' }, MON, false, NaN)).toThrow(RangeError);
+  });
+  it('validateWeekPlan returns bad_number for the same inputs, and a negative rest delta stays valid', () => {
+    expect(validateWeekPlan({ ...base, calories: Infinity }, zig([6])).errors[0]?.code).toBe('bad_number');
+    expect(validateWeekPlan(base, { pattern: 'linear' }, NaN).errors[0]?.code).toBe('bad_number');
+    expect(validateWeekPlan(base, tr(NaN)).errors[0]?.code).toBe('bad_number');
+    expect(validateWeekPlan(base, zig([6], { protein: NaN, carbs: 10, fat: 0 })).errors[0]?.code).toBe('bad_number');
+    expect(validateWeekPlan(base, { ...tr(0), overrides: { train: undefined, rest: { calories: NaN, protein: 1, carbs: 1, fat: 1 } } } as TrainingRestPlan).errors[0]?.code).toBe('bad_number');
+    expect(validateWeekPlan(base, tr(-40)).errors).toEqual([]);
+  });
+});
