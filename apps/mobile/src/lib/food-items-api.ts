@@ -127,10 +127,10 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
   const seen = new Set<string>();
   const out: LoggableFood[] = [];
   for (const row of data) {
-    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref' } | null }) | null;
+    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null }) | null;
     if (!v || seen.has(v.food_id)) continue;
     seen.add(v.food_id);
-    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda'));
+    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda', v.foods?.source_id));
     if (out.length >= 20) break;
   }
   return out;

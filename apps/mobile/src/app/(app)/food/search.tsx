@@ -9,7 +9,7 @@ import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { FoodCallError, fetchMyFoods, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
-import { runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
+import { regionsKey, runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
@@ -72,6 +72,7 @@ export default function SearchFoodScreen() {
 
   const { regions, suggest, save: saveRegions, dismissSuggest } = useFoodRegions(me);
   const suggested = suggestFoodRegion(suggest);
+  const [chipError, setChipError] = useState(false);
 
   const [refHits, setRefHits] = useState<RefFood[] | null>(null);
   const [hits, setHits] = useState<FoodHit[] | null>(null);
@@ -95,16 +96,24 @@ export default function SearchFoodScreen() {
       alive = false;
       clearTimeout(t);
     };
-  }, [term, searching, tick, regions]);
+    // `regions` is read through its joined key so a refocus does not re-search (USDA quota).
+  }, [term, searching, tick, regionsKey(regions)]);
 
   const lower = term.toLowerCase();
   const matchMine = useMemo(() => (mine ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [mine, searching, lower]);
   const matchRecent = useMemo(() => (recent ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [recent, searching, lower]);
 
   const answerChip = async (yes: boolean) => {
-    if (me) await markFoodRegionAsked(me);
-    if (yes && suggested) await saveRegions([suggested.code]);
-    else dismissSuggest();
+    setChipError(false);
+    if (yes && suggested) {
+      // A failed save keeps the chip so Yes can be tapped again.
+      if (await saveRegions([suggested.code])) {
+        if (me) await markFoodRegionAsked(me);
+      } else setChipError(true);
+    } else {
+      if (me) await markFoodRegionAsked(me);
+      dismissSuggest();
+    }
   };
   const day = params.day ? { day: params.day } : {};
   const open = (f: LoggableFood) => {
@@ -112,7 +121,7 @@ export default function SearchFoodScreen() {
     router.push({ pathname: '/food/detail', params: day });
   };
   const loaded = mine !== null && recent !== null;
-  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null, usdaError: searchError !== null, localCount: refHits?.length ?? 0, usdaCount: hits?.length ?? 0 });
+  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchRecent.length + matchMine.length, usdaCount: hits?.length ?? 0 });
 
   return (
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
@@ -149,6 +158,9 @@ export default function SearchFoodScreen() {
                 <Text style={font(700, 15)}>Not now</Text>
               </Pressable>
             </View>
+          ) : null}
+          {chipError ? (
+            <ErrorText testID="food-region-save-error" code="form_save_failed" />
           ) : null}
           <Pressable
             onPress={() => router.push({ pathname: '/food/custom', params: day })}
@@ -187,7 +199,7 @@ export default function SearchFoodScreen() {
               {state === 'error' ? (
                 <View style={styles.state}>
                   <ErrorText testID="food-search-error" code="food_search_failed">
-                    {searchError}
+                    {searchError ?? undefined}
                   </ErrorText>
                   <Pressable onPress={() => setTick((n) => n + 1)} accessibilityRole="button" accessibilityLabel="Try again" testID="food-search-retry" style={({ pressed }) => [styles.create, pressed && { opacity: pressedOpacity }]}>
                     <Text style={font(700, 15)}>Try again</Text>
@@ -198,7 +210,7 @@ export default function SearchFoodScreen() {
                   <ActivityIndicator color={palette.text2} />
                   <Text style={[font(500, 15), foodText.muted]}>Searching more…</Text>
                 </View>
-              ) : state === 'empty' && matchRecent.length === 0 && matchMine.length === 0 ? (
+              ) : state === 'empty' ? (
                 <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">
                   No foods match. Try another word, or create the food.
                 </Text>

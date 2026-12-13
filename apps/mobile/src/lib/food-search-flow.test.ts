@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FoodHit, RefFood } from '@caltracker/shared';
-import { runLocalFirstSearch, usdaState } from './food-search-flow';
+import { keepSameRegions, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -65,5 +65,25 @@ describe('usdaState', () => {
     expect(usdaState({ ...base, usdaDone: true, usdaCount: 2 })).toBe('results');
     expect(usdaState({ ...base, usdaDone: true })).toBe('empty');
     expect(usdaState({ ...base, usdaDone: true, localCount: 1 })).toBe('none');
+  });
+});
+
+describe('regions identity (refocus must not re-search)', () => {
+  it('same codes in a new array keep the old array and key', () => {
+    const a = ['IN', 'BR'];
+    expect(keepSameRegions(a, ['IN', 'BR'])).toBe(a);
+    expect(regionsKey(['IN', 'BR'])).toBe(regionsKey(a));
+  });
+  it('a real change, or null/undefined, is told apart', () => {
+    const a = ['IN'];
+    expect(keepSameRegions(a, ['BR'])).toEqual(['BR']);
+    expect(regionsKey(undefined)).not.toBe(regionsKey(null));
+    expect(keepSameRegions(null, null)).toBeNull();
+  });
+});
+
+describe('usdaState with recents and my foods counted as local', () => {
+  it('hides the USDA section when nothing came and local rows exist', () => {
+    expect(usdaState({ localDone: true, usdaDone: true, usdaError: false, localCount: 2, usdaCount: 0 })).toBe('none');
   });
 });

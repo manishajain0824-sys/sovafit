@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { fetchMyFoodRegions, saveMyFoodRegions } from './food-items-api';
 import { deviceRegion } from './device-region';
+import { keepSameRegions } from './food-search-flow';
 
 const askedKey = (userId: string) => `caltracker.foodRegionAsked.${userId}`;
 
@@ -36,7 +37,7 @@ export function useFoodRegions(userId: string | null) {
         try {
           const saved = await fetchMyFoodRegions(userId);
           if (!alive) return;
-          setRegions(saved);
+          setRegions((prev) => keepSameRegions(prev, saved));
           setSuggest(saved === null && !(await wasAsked(userId)) ? deviceRegion() : null);
         } catch {
           if (alive) setRegions((v) => (v === undefined ? null : v));

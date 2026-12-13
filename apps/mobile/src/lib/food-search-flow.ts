@@ -50,3 +50,11 @@ export function usdaState(p: SearchPhase): 'searching' | 'error' | 'results' | '
   if (p.usdaCount > 0) return 'results';
   return p.localCount === 0 ? 'empty' : 'none';
 }
+
+/** The regions as one stable string (so an effect only re-runs when the choice really changes, not on a new array with the same codes). */
+export const regionsKey = (regions: readonly string[] | null | undefined): string => (regions === undefined ? '?' : (regions ?? []).join(','));
+
+/** Keeps the previous array when `next` holds the same codes, so refocusing the screen does not look like a change. */
+export function keepSameRegions<T extends readonly string[] | null | undefined>(prev: T, next: T): T {
+  return regionsKey(prev) === regionsKey(next) ? prev : next;
+}
