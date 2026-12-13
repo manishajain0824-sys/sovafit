@@ -18,6 +18,14 @@
 
 set local lock_timeout = '5s';
 
+-- Stored results of private.food_norm now live in foods.name_norm and food_aliases.norm. A later migration that changes
+-- food_norm (its spelling map or steps) must recompute both in the same migration (a row update recomputes generated columns):
+--   update public.foods set name = name where kind = 'ref'; update public.food_aliases set alias = alias;
+-- (the alias update fails on unique (food_id, norm) if the new map makes two aliases of a food equal: remove one first).
+comment on function private.food_norm(text) is
+  'Stored in foods.name_norm and food_aliases.norm (generated). After changing this function, recompute both in the same '
+  'migration: update public.foods set name = name where kind = ''ref''; update public.food_aliases set alias = alias;';
+
 -- Rewrites foods once (generated column); foods holds only cached usda/off and custom rows today, so this is quick.
 alter table public.foods add column name_norm text
   generated always as (case when kind = 'ref' then private.food_norm(name) end) stored;
