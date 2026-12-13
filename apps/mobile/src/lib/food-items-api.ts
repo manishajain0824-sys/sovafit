@@ -5,12 +5,14 @@ import { randomUUID } from 'expo-crypto';
 import {
   foodFromVersionRow,
   parseOpenedFood,
+  parseRefRows,
   parseSearchHits,
   type FoodHit,
   type FoodVersionRow,
   type IsoDate,
   type LoggableFood,
   type MealRef,
+  type RefFood,
 } from '@caltracker/shared';
 import { MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
@@ -61,6 +63,29 @@ export async function searchFoods(q: string): Promise<FoodHit[]> {
   return parseSearchHits(await callSearch({ action: 'search', q: q.trim() }));
 }
 
+/** Regional (ref) foods for a name, best first; `regions` (country codes) only lifts matching ones, nothing is left out. Never touches USDA. */
+export async function searchRefFoods(q: string, regions: readonly string[] | null): Promise<RefFood[]> {
+  const { data, error } = await supabase.rpc('search_ref_foods', { p_q: q.trim(), p_regions: regions && regions.length > 0 ? [...regions] : undefined, p_limit: 12 });
+  if (error) throw toError(error);
+  return parseRefRows(data);
+}
+
+/** My food regions (country codes), or null when I never chose one. Only I can read this row. */
+export async function fetchMyFoodRegions(userId: string): Promise<string[] | null> {
+  const { data, error } = await supabase.from('food_region_prefs').select('regions').eq('user_id', userId).maybeSingle();
+  if (error) throw toError(error);
+  return data && data.regions.length > 0 ? data.regions : null;
+}
+
+/** Saves my food regions (1 to 3 country codes), or clears them with null. Called only when I tap Yes or change the setting. */
+export async function saveMyFoodRegions(userId: string, regions: readonly string[] | null): Promise<void> {
+  const { error } =
+    regions && regions.length > 0
+      ? await supabase.from('food_region_prefs').upsert({ user_id: userId, regions: [...regions], updated_at: new Date().toISOString() })
+      : await supabase.from('food_region_prefs').delete().eq('user_id', userId);
+  if (error) throw toError(error);
+}
+
 /** One USDA food, saved on the server (so it has a version to log). */
 export async function openFood(fdcId: string): Promise<LoggableFood> {
   const food = parseOpenedFood(await callSearch({ action: 'open', fdcId: Number(fdcId) }));
@@ -102,10 +127,10 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
   const seen = new Set<string>();
   const out: LoggableFood[] = [];
   for (const row of data) {
-    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' } | null }) | null;
+    const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null }) | null;
     if (!v || seen.has(v.food_id)) continue;
     seen.add(v.food_id);
-    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }));
+    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }, v.foods?.source_id));
     if (out.length >= 20) break;
   }
   return out;

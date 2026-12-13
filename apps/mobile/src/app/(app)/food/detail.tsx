@@ -15,6 +15,7 @@ import {
   startingAmount,
   type DefaultMeal,
   type LoggableFood,
+  foodSourceLine,
 } from '@caltracker/shared';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
@@ -197,7 +198,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           ) : null}
-          {item.attribution ? <Text style={[font(500, 12), foodText.muted]}>{item.attribution}</Text> : null}
+          {foodSourceLine(item.source, item.attribution) ? <Text style={[font(500, 12), foodText.muted]} testID="food-source">{foodSourceLine(item.source, item.attribution)}</Text> : null}
         </>
       )}
       <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
