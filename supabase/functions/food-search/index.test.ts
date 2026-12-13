@@ -1,6 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
 import type { FoodSnapshot } from '@caltracker/shared';
-import { MAX_BODY_BYTES, MAX_UPSTREAM_BYTES, createHandler, type Cached, type FoodStore, type Upstream } from './index.ts';
+import { MAX_BODY_BYTES, MAX_UPSTREAM_BYTES, createHandler, type Cached, type CachedSearch, type FoodStore, type Upstream } from './index.ts';
 
 // Handler tests with a fake store and a fake fetch: no network, no database.
 
@@ -23,8 +23,8 @@ const offBody = () => ({
   },
 });
 
-function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: boolean } = {}) {
-  const calls = { quota: [] as Upstream[], cached: [] as string[], cache: [] as unknown[] };
+function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: boolean; searchCached?: CachedSearch | null } = {}) {
+  const calls = { quota: [] as Upstream[], cached: [] as string[], cache: [] as unknown[], searchGet: [] as string[], searchPut: [] as unknown[] };
   const store: FoodStore = {
     authenticate: over.authenticate ?? ((h) => Promise.resolve(h === 'Bearer good' ? USER : null)),
     takeQuota: over.takeQuota ?? ((_u, up) => {
@@ -34,6 +34,14 @@ function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: 
     findCached: over.findCached ?? ((_k, id) => {
       calls.cached.push(id);
       return Promise.resolve(over.cached ?? null);
+    }),
+    getSearch: over.getSearch ?? ((q, page) => {
+      calls.searchGet.push(`${q}|${page}`);
+      return Promise.resolve(over.searchCached ?? null);
+    }),
+    putSearch: over.putSearch ?? ((q, page, result) => {
+      calls.searchPut.push({ q, page, result });
+      return Promise.resolve();
     }),
     cache: over.cache ?? ((p) => {
       calls.cache.push(p);
@@ -120,6 +128,71 @@ Deno.test('search: calls USDA with the key in a header, only the term leaves, re
   assert(!JSON.stringify([...seen.headers]).includes(USER));
   assertEquals(r.store.calls.quota, ['fdc']);
   assertEquals(r.store.calls.cache.length, 0);
+});
+
+const HITS = { hits: [{ fdc_id: '1', name: 'Rice, cooked', brand: null, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 }], total: 1 };
+const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
+
+Deno.test('search cache: a fresh hit answers with no quota and no upstream call', async () => {
+  const store = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(6) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json, HITS);
+  assertEquals(r.net.seen.length, 0);
+  assertEquals(store.calls.quota.length, 0);
+  assertEquals(store.calls.searchPut.length, 0);
+});
+
+Deno.test('search cache: a miss takes quota, calls USDA once and stores the trimmed result', async () => {
+  const store = fakeStore();
+  const r = await call({ action: 'search', q: 'chicken', page: 3 }, { store, route: () => ok({ totalHits: 5, foods: [usdaFood()] }) });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.net.seen.length, 1);
+  assertEquals(store.calls.quota, ['fdc']);
+  assertEquals(store.calls.searchGet, ['chicken|3']);
+  assertEquals(store.calls.searchPut, [{ q: 'chicken', page: 3, result: r.json }]);
+});
+
+Deno.test('search cache: an entry older than 7 days is fetched again and replaced', async () => {
+  const store = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(8) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: () => ok({ totalHits: 5, foods: [usdaFood()] }) });
+  assertEquals(r.net.seen.length, 1);
+  assertEquals(r.json.total, 5);
+  assertEquals(store.calls.searchPut.length, 1);
+});
+
+Deno.test('search cache: USDA down serves a stale entry; with none it is 502', async () => {
+  const down = () => new Response('', { status: 500 });
+  const store = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(40) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: down });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json, HITS);
+  assertEquals(store.calls.searchPut.length, 0);
+  const none = await call({ action: 'search', q: 'rice' }, { route: down });
+  assertEquals(none.res.status, 502);
+  assertEquals(none.json, { error: 'upstream_unavailable' });
+});
+
+Deno.test('search cache: a busy quota is still 429 even with a stale entry', async () => {
+  const store = fakeStore({ quota: false, searchCached: { result: HITS, fetchedAt: ago(40) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store });
+  assertEquals(r.res.status, 429);
+  assertEquals(r.json, { error: 'food_search_busy' });
+});
+
+Deno.test('search cache: the key is normalized (trim, lowercase, spaces collapsed) and holds no user id', async () => {
+  const store = fakeStore();
+  await call({ action: 'search', q: '  Diet   COKE ' }, { store, route: () => ok({ foods: [usdaFood()] }) });
+  assertEquals(store.calls.searchGet, ['diet coke|1']);
+  assertEquals((store.calls.searchPut[0] as { q: string }).q, 'diet coke');
+  assert(!JSON.stringify(store.calls.searchPut).includes(USER));
+});
+
+Deno.test('search cache: a broken cache (read and write fail) never breaks the search', async () => {
+  const store = fakeStore({ getSearch: () => Promise.reject(new Error('db')), putSearch: () => Promise.reject(new Error('db')) });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: () => ok({ foods: [usdaFood()] }) });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json.hits.length, 1);
 });
 
 Deno.test('rate limit: over the quota is 429 food_search_busy and nothing is fetched', async () => {

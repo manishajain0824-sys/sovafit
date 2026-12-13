@@ -1,0 +1,219 @@
+# Common food searches for scripts/warm-food-search.ts. One term per line.
+apple
+banana
+orange
+grapes
+mango
+papaya
+pineapple
+watermelon
+strawberry
+blueberry
+avocado
+tomato
+potato
+sweet potato
+onion
+carrot
+spinach
+broccoli
+cauliflower
+cucumber
+cabbage
+peas
+corn
+mushroom
+okra
+eggplant
+beetroot
+pumpkin
+garlic
+ginger
+chicken breast
+chicken thigh
+fried chicken
+grilled chicken
+turkey
+beef
+steak
+ground beef
+pork
+bacon
+ham
+sausage
+lamb
+mutton
+fish
+salmon
+tuna
+shrimp
+prawns
+sardines
+egg
+boiled egg
+scrambled eggs
+omelette
+egg white
+milk
+skim milk
+almond milk
+soy milk
+oat milk
+yogurt
+greek yogurt
+curd
+buttermilk
+lassi
+cheese
+cheddar cheese
+mozzarella
+cottage cheese
+paneer
+butter
+ghee
+cream
+ice cream
+rice
+white rice
+brown rice
+basmati rice
+fried rice
+jeera rice
+pasta
+spaghetti
+noodles
+instant noodles
+bread
+whole wheat bread
+white bread
+toast
+bagel
+croissant
+roti
+chapati
+paratha
+naan
+puri
+dosa
+masala dosa
+idli
+vada
+uttapam
+upma
+poha
+sambar
+rasam
+dal
+dal tadka
+dal makhani
+rajma
+chole
+chana
+moong dal
+toor dal
+masoor dal
+lentils
+chickpeas
+black beans
+kidney beans
+tofu
+tempeh
+palak paneer
+paneer tikka
+butter chicken
+chicken curry
+chicken tikka
+tandoori chicken
+biryani
+chicken biryani
+veg biryani
+pulao
+khichdi
+aloo gobi
+aloo paratha
+baingan bharta
+bhindi masala
+samosa
+pakora
+pav bhaji
+vada pav
+dhokla
+thepla
+kachori
+pani puri
+bhel puri
+gulab jamun
+jalebi
+rasgulla
+kheer
+halwa
+laddu
+chai
+masala chai
+tea
+green tea
+black tea
+coffee
+black coffee
+cappuccino
+latte
+espresso
+cold coffee
+orange juice
+apple juice
+coconut water
+lemonade
+smoothie
+diet coke
+coke
+coca cola
+pepsi
+sprite
+energy drink
+beer
+wine
+whiskey
+vodka
+protein shake
+whey protein
+oats
+oatmeal
+cornflakes
+granola
+muesli
+peanut butter
+almonds
+cashews
+walnuts
+peanuts
+pistachios
+raisins
+dates
+chia seeds
+flax seeds
+honey
+sugar
+jaggery
+olive oil
+coconut oil
+pizza
+burger
+cheeseburger
+french fries
+sandwich
+hot dog
+taco
+burrito
+sushi
+salad
+caesar salad
+soup
+chocolate
+dark chocolate
+cookies
+cake
+donut
+chips
+popcorn
+cracker
+hummus

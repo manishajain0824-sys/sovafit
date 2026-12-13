@@ -16,7 +16,13 @@ import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/the
 const SEARCH_DELAY_MS = 450;
 
 const SEARCH_FAILED = "Couldn't search foods. Please try again.";
+const SEARCH_BUSY = 'Lots of people searching. Try again in a minute.';
+const SEARCH_SLOW = 'The food database is slow. Try again.';
 const errorText = (e: unknown) => {
+  if (e instanceof FoodCallError && !e.offline) {
+    if (e.code === 'food_search_busy' || e.code === '429') return SEARCH_BUSY;
+    if (e.code === 'upstream_unavailable' || e.code === '502' || e.code === '504') return SEARCH_SLOW;
+  }
   const m = foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
   return m.startsWith("Couldn't save") ? SEARCH_FAILED : m;
 };

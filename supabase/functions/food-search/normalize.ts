@@ -217,3 +217,8 @@ export function cachePayload(kind: 'usda' | 'off', sourceId: string, s: FoodSnap
     sodium: n.sodium, micros: n.micros, servings: s.servings,
   };
 }
+
+/** The cache key for a search term: trimmed, lowercase, runs of whitespace collapsed to one space. */
+export function normalizeQuery(q: string): string {
+  return q.trim().toLowerCase().replace(/\s+/g, ' ');
+}
