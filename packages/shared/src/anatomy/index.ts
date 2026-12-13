@@ -19,17 +19,22 @@ export { calloutLayout, flagCalloutPins, flagLabel, flagLabelText, flagMapLabels
 export type { Callout, CalloutOptions, FlagLabel } from './map';
 export {
   FIGURE_AREAS,
-  FIGURE_HEAD,
+  FIGURE_BODY,
   FIGURE_HEIGHT,
+  FIGURE_HIT_PAD,
   FIGURE_MUSCLES,
-  FIGURE_SILHOUETTE,
+  FIGURE_NEUTRAL,
   FIGURE_WIDTH,
   isMirrored,
+  pathBoxCentre,
   pathCentre,
   pinPoints,
   regionOnView,
   viewerLeftSide,
 } from './figure';
+// MoveKit's body art (MIT): the one source of the map's drawing (figure.ts) and the Planner's coverage figure.
+export { BACK_MUSCLE_PATHS, BODY_SILHOUETTES, FRONT_MUSCLE_PATHS, MUSCLE_MAP_HEIGHT, MUSCLE_MAP_VIEWBOX, MUSCLE_MAP_WIDTH } from './movekit-paths';
+export type { BodySilhouette, MovekitMuscle, MovekitSide } from './movekit-paths';
 export {
   FLAG_NOTE_MAX_LENGTH,
   FLAG_SIDES,

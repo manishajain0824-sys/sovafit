@@ -3,10 +3,9 @@
 import { useId, type CSSProperties } from 'react';
 import { LOGO_LOCKUP, logoLockupSvg, logoUid } from '@caltracker/design-tokens';
 import {
-  FIGURE_HEAD,
+  FIGURE_BODY,
   FIGURE_HEIGHT,
   FIGURE_MUSCLES,
-  FIGURE_SILHOUETTE,
   FIGURE_WIDTH,
   flagPins,
   type BodyView,
@@ -1091,15 +1090,12 @@ function DemoFigure({ view }: { view: BodyView }) {
     <svg viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`} className={cx('fig')} aria-hidden="true">
       <defs>
         <clipPath id={clip}>
-          <path d={FIGURE_SILHOUETTE} />
-          <path d={FIGURE_SILHOUETTE} transform={MIRROR} />
+          <path d={FIGURE_BODY[view].body} />
         </clipPath>
       </defs>
-      <ellipse {...FIGURE_HEAD} className={cx('fhead')} />
-      <path d={FIGURE_SILHOUETTE} className={cx('fedge')} />
-      <path d={FIGURE_SILHOUETTE} className={cx('fedge')} transform={MIRROR} />
-      <path d={FIGURE_SILHOUETTE} className={cx('fskin')} />
-      <path d={FIGURE_SILHOUETTE} className={cx('fskin')} transform={MIRROR} />
+      <path d={FIGURE_BODY[view].head} className={cx('fhead')} />
+      <path d={FIGURE_BODY[view].body} className={cx('fedge')} />
+      <path d={FIGURE_BODY[view].body} className={cx('fskin')} />
       <g clipPath={`url(#${clip})`} className={cx('freg')}>
         {shapes.map((d) => (
           <path key={d} d={d} />

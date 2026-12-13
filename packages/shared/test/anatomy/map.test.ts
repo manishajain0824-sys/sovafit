@@ -30,7 +30,7 @@ describe('flag pins', () => {
     const front = flagPins(flags, 'front');
     expect(front.map((p) => p.label)).toEqual(['1', '3']);
     expect(front[0]!.x).toBe(100);
-    expect(front[1]).toMatchObject({ x: 121, y: 293 });
+    expect(front[1]).toMatchObject({ x: 200 - FIGURE_AREAS.knee.x, y: FIGURE_AREAS.knee.y });
     expect(flagPins([f('c', 'glute_medius', 'both')], 'back')).toHaveLength(2);
     expect(flagPins([f('c', 'glute_medius', 'both')], 'front')).toHaveLength(0);
   });
@@ -101,7 +101,7 @@ describe('hitTarget: what a tap lands on (figure units, 200 x 420)', () => {
 
   it('a near miss within the tolerance snaps to the closest region (44 pt targets on a small figure)', () => {
     // Just outside the figure, beside the right (viewer's left) forearm.
-    const nearForearm = { x: 30, y: 190 };
+    const nearForearm = { x: 21, y: 190 };
     expect(hitTarget('front', nearForearm, { areas: true, tolerance: 0 })).toBeNull();
     expect(hitTarget('front', nearForearm, { areas: true, tolerance: 14 })).toEqual({ id: 'forearms', side: 'R', kind: 'muscle' });
   });
@@ -355,11 +355,14 @@ describe('pinOrRegionAt (a tap on a drawn pin opens its own flag)', () => {
     }
   });
 
+  // A point on the adductors' shape (the groin side of the inner thigh), off the pin.
+  const INNER_THIGH = { x: 90.8, y: 219.5 };
+
   it('a tap off every pin is the body part under it; the old adductor spot still adds an adductor flag', () => {
     const [quadsR] = flagPins([{ id: 'q', region: 'quads', side: 'R' }], 'front');
-    expect(pinOrRegionAt('front', { x: 94.5, y: 237.2 }, [quadsR!], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
-    expect(hitTarget('front', { x: 94.5, y: 237.2 }, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
-    expect(pinOrRegionAt('front', { x: 94.5, y: 237.2 }, [], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    expect(pinOrRegionAt('front', INNER_THIGH, [quadsR!], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    expect(hitTarget('front', INNER_THIGH, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
+    expect(pinOrRegionAt('front', INNER_THIGH, [], RING, { areas: true })).toEqual({ id: 'adductors', side: 'R', kind: 'muscle' });
     // The adductor pin sits over the quads' shape: a tap on it is the adductor flag, not a new quads one.
     const [addR] = flagPins([{ id: 'a', region: 'adductors', side: 'R' }], 'front');
     expect(hitTarget('front', addR!, { areas: true })?.id).toBe('quads');

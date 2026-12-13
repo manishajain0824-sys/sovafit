@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { FIGURE_MUSCLES, pathBoxCentre } from '@caltracker/shared';
 import { BodyMap, BodyMapLegend, parseRegionKey } from './body-map';
 
 describe('BodyMap', () => {
@@ -81,5 +82,17 @@ describe('BodyMap', () => {
     expect(html).toContain('Possibly overactive');
     expect(html).toContain('Possibly underactive');
     expect(html).toContain('Normal');
+  });
+
+  it('gives every muscle radio a hit pad at its bounding-box centre, in both views', () => {
+    for (const view of ['front', 'back'] as const) {
+      const html = renderToStaticMarkup(<BodyMap view={view} label={view} onSelect={() => {}} areas />);
+      for (const [id, d] of Object.entries(FIGURE_MUSCLES[view])) {
+        const c = pathBoxCentre(d);
+        // The radio holds the shape and, right after it, its pad on the box centre.
+        const radio = new RegExp(`data-region="${id}[^"]*"[^>]*></path><circle cx="${c.x}" cy="${c.y}" r="4"`);
+        expect(html, `${view} ${id}`).toMatch(radio);
+      }
+    }
   });
 });
