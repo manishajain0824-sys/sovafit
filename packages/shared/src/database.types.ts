@@ -3527,6 +3527,27 @@ export type Database = {
         }
         Relationships: []
       }
+      food_search_cache: {
+        Row: {
+          fetched_at: string
+          page: number
+          q: string
+          response: Json
+        }
+        Insert: {
+          fetched_at?: string
+          page: number
+          q: string
+          response: Json
+        }
+        Update: {
+          fetched_at?: string
+          page?: number
+          q?: string
+          response?: Json
+        }
+        Relationships: []
+      }
       food_versions: {
         Row: {
           brand: string | null
@@ -6890,6 +6911,13 @@ export type Database = {
         Returns: undefined
       }
       form_doc_ok: { Args: { p_doc: Json }; Returns: boolean }
+      get_food_search_cache: {
+        Args: { p_page: number; p_q: string }
+        Returns: {
+          fetched_at: string
+          response: Json
+        }[]
+      }
       get_invite_preview: {
         Args: { token: string }
         Returns: {
@@ -7120,6 +7148,10 @@ export type Database = {
           tokens: string[]
           user_id: string
         }[]
+      }
+      put_food_search_cache: {
+        Args: { p_page: number; p_q: string; p_response: Json }
+        Returns: undefined
       }
       queue_live_sync: { Args: { p_program_id: string }; Returns: undefined }
       readable_people: { Args: never; Returns: string[] }
