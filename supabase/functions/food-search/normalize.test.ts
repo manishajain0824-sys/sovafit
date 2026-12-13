@@ -1,0 +1,56 @@
+import { assertEquals } from '@std/assert';
+import { offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+
+Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
+  const s = usdaSnapshot({
+    fdcId: 1, description: '  PROTEIN   BAR\n', brandOwner: 'Acme', servingSize: 45.5, servingSizeUnit: 'g', householdServingFullText: '1 bar',
+    foodNutrients: [
+      { nutrientId: 1008, value: 400, unitName: 'KCAL' }, { nutrientId: 1003, value: 20, unitName: 'G' }, { nutrientId: 1005, value: 40, unitName: 'G' },
+      { nutrientId: 1004, value: 15, unitName: 'G' }, { nutrientId: 1093, value: 300, unitName: 'MG' }, { nutrientId: 1092, value: 150, unitName: 'MG' },
+    ],
+  })!;
+  assertEquals([s.name, s.brand, s.source], ['PROTEIN BAR', 'Acme', 'usda']);
+  assertEquals([s.per100g.kcal, s.per100g.sodium, s.per100g.micros], [400, 300, { potassium: 150 }]);
+  assertEquals(s.servings, [{ label: '1 bar (45.5 g)', grams: 45.5 }]);
+});
+
+Deno.test('usda: Atwater energy is the fallback, kJ is never read as kcal, junk is null', () => {
+  const at = usdaSnapshot({ description: 'Egg', foodNutrients: [{ nutrient: { id: 2047, unitName: 'kcal' }, amount: 143 }] });
+  assertEquals(at?.per100g.kcal, 143);
+  assertEquals(usdaSnapshot({ description: 'Egg', foodNutrients: [{ nutrient: { id: 1008, unitName: 'kJ' }, amount: 600 }] }), null);
+  for (const j of [null, 'x', 5, [], {}, { description: '', foodNutrients: [] }]) assertEquals(usdaSnapshot(j), null);
+});
+
+Deno.test('usda: name and brand are cut to the database limits, huge nutrient lists are bounded', () => {
+  const s = usdaSnapshot({ description: 'n'.repeat(500), brandName: 'b'.repeat(500), foodNutrients: [{ nutrient: { id: 1008, unitName: 'kcal' }, amount: 1 }] })!;
+  assertEquals([s.name.length, s.brand?.length], [120, 80]);
+});
+
+Deno.test('usda search: skips bad hits, caps at 25, tolerates a missing total', () => {
+  const food = (i: number) => ({ fdcId: i, description: `F${i}`, foodNutrients: [{ nutrientId: 1008, value: 10, unitName: 'KCAL' }] });
+  const r = usdaSearchHits({ foods: [...Array.from({ length: 40 }, (_, i) => food(i + 1)), { fdcId: 'x' }] });
+  assertEquals([r.hits.length, r.total], [25, 25]);
+  assertEquals(usdaSearchHits('nope'), { hits: [], total: 0 });
+  assertEquals(usdaSearchHits({ foods: [{ fdcId: 1.5, description: 'x' }] }).hits, []);
+});
+
+Deno.test('usda barcode match ignores leading zeros and other codes', () => {
+  const f = { fdcId: 3, description: 'A', gtinUpc: '00012345678905', foodNutrients: [{ nutrientId: 1008, value: 1, unitName: 'KCAL' }] };
+  assertEquals(usdaBarcodeMatch({ foods: [f] }, '12345678905')?.id, '3');
+  assertEquals(usdaBarcodeMatch({ foods: [f] }, '12345678906'), null);
+});
+
+Deno.test('off: units are converted, kJ fallback, missing macros default to 0, no name or energy is null', () => {
+  const s = offSnapshot({
+    product_name: 'Bar', brands: ' Acme ,x', serving_quantity: '30',
+    nutriments: { 'energy_100g': 1255, proteins_100g: 10, 'vitamin-c_100g': 0.01, 'vitamin-d_100g': 0.000005, cholesterol_100g: 0.02, calcium_100g: 0.12 },
+  })!;
+  assertEquals(s.per100g.kcal, 300);
+  assertEquals([s.per100g.carbs, s.per100g.fat, s.brand], [0, 0, 'Acme']);
+  assertEquals(s.per100g.micros, { calcium: 120, vitaminC: 10, vitaminD: 5, cholesterol: 20 });
+  assertEquals(s.servings, [{ label: '30 g', grams: 30 }]);
+  assertEquals(offSnapshot({ product_name: 'x', nutriments: {} }), null);
+  assertEquals(offSnapshot({ nutriments: { 'energy-kcal_100g': 1 } }), null);
+  assertEquals(offSnapshot({ product_name: 'x', nutriments: { 'energy-kcal_100g': 5000 } }), null);
+  assertEquals(offSnapshot({ product_name: 'x', nutriments: { 'energy-kcal_100g': 100, fat_100g: 400 } }), null);
+});

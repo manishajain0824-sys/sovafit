@@ -43,11 +43,15 @@ import { saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary } from './actio
 import { ActionMenu } from './action-menu';
 import { MusclesDialog } from './muscles-dialog';
 import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
+import { ProgressRing } from '@/components/program-progression/ring';
 import { ProgramOverview } from './program-overview';
 import { OptionsMenu, jumpToOverview, nextToAsk, saveAllMessage } from './planner-toolbar';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
 import styles from './planner.module.css';
 import { slotOccurrences, type ProgramScope } from './scope';
+
+/** Exercises a day card shows before "+N more exercises". */
+const ROWS_SHOWN = 6;
 
 export type PlannerProgram = { id: string; name: string; weeks: number };
 export type PlannerSlot = { id: string; week: number; day: number; position: number; workoutId: string; workoutName: string };
@@ -99,6 +103,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   const [status, setStatus] = useState('');
   const [markRepeats, setMarkRepeats] = useState(true);
   const [showLoad, setShowLoad] = useState(true);
+  const [showRest, setShowRest] = useState(true);
   const [adding, setAdding] = useState<number | null>(null);
   // Save Changes in a program week: the changed workouts still to be asked about, one Save question each.
   const [askQueue, setAskQueue] = useState<string[]>([]);
@@ -160,8 +165,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   // "Day N" of each workout in the shown week, for the muscle detail card's group headers.
   const dayOf = (workoutId: string) => {
     if (mode !== 'program' || programScope === 'full') return null;
-    const c = columns.find((x) => x.workoutId === workoutId && x.day !== null);
-    return c ? `Day ${c.day}` : null;
+    const days = columns.filter((x) => x.workoutId === workoutId && x.day !== null).map((x) => `Day ${x.day}`);
+    return days.length ? days.join(', ') : null;
   };
 
   // Overview reads the drafts too, so unsaved edits show at once. A workout on two days counts twice in a week.
@@ -320,7 +325,51 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
 
   return (
     <div className={styles.view} aria-busy={navigating || undefined}>
+      <section className={styles.programCard} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'}>
+        {mode === 'program' ? (
+          <ProgramControls programs={programs} program={program} week={week} scope={programScope} onGo={go} />
+        ) : (
+          <div className={styles.pickedHead}>
+            <div className={styles.programText}>
+              <span className={styles.cardEyebrow}>Compare</span>
+              <b className={styles.programName}>Picked workouts</b>
+            </div>
+            <AddWorkout
+              library={library.filter((w) => !pickedSet.has(w.id))}
+              full={picked.length >= pickedMax}
+              fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
+              onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
+            />
+          </div>
+        )}
+      </section>
+      <div role="group" aria-label={mode === 'program' && program ? 'Analytics scope' : 'Planner sections'} className={cx(styles.seg, styles.tabs)}>
+        {mode === 'program' && program ? (
+          <>
+            <Link
+              href={href({ program: program.id, week: String(week) })}
+              className={cx(styles.segItem, styles.tabItem)}
+              aria-current={programScope === 'week' ? 'page' : undefined}
+              data-ph-capture-attribute-label="planner_scope_week"
+            >
+              This Week
+            </Link>
+            <Link
+              href={href({ program: program.id, week: String(week), scope: 'full' })}
+              className={cx(styles.segItem, styles.tabItem)}
+              aria-current={programScope === 'full' ? 'page' : undefined}
+              data-ph-capture-attribute-label="planner_scope_full"
+            >
+              Full Program
+            </Link>
+          </>
+        ) : null}
+        <button type="button" className={cx(styles.segItem, styles.tabItem, styles.tabButton)} onClick={jumpToOverview} data-ph-capture-attribute-label="planner_analytics">
+          Analytics
+        </button>
+      </div>
       <div className={styles.toolbar}>
+        <span className={styles.count}>{plural(columns.filter((c) => c.workoutId !== null).length, 'workout')}</span>
         <div role="group" aria-label="Planner view" className={styles.seg}>
           <Link
             href={href(picked.length ? { w: picked.join(',') } : {})}
@@ -328,7 +377,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             aria-current={mode === 'picked' ? 'page' : undefined}
             data-ph-capture-attribute-label="planner_mode_picked"
           >
-            Picked workouts
+            Picked
           </Link>
           <Link
             href={href(program ? { program: program.id, week: String(week) } : { mode: 'program' })}
@@ -336,48 +385,16 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             aria-current={mode === 'program' ? 'page' : undefined}
             data-ph-capture-attribute-label="planner_mode_program"
           >
-            Program week
+            Program
           </Link>
         </div>
-        {mode === 'picked' ? (
-          <AddWorkout
-            library={library.filter((w) => !pickedSet.has(w.id))}
-            full={picked.length >= pickedMax}
-            fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
-            onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
-          />
-        ) : (
-          <ProgramControls programs={programs} program={program} week={week} scope={programScope} onGo={go} />
-        )}
-        {mode === 'program' && program ? (
-          <div role="group" aria-label="Analytics scope" className={styles.seg}>
-            <Link
-              href={href({ program: program.id, week: String(week) })}
-              className={styles.segItem}
-              aria-current={programScope === 'week' ? 'page' : undefined}
-              data-ph-capture-attribute-label="planner_scope_week"
-            >
-              This week
-            </Link>
-            <Link
-              href={href({ program: program.id, week: String(week), scope: 'full' })}
-              className={styles.segItem}
-              aria-current={programScope === 'full' ? 'page' : undefined}
-              data-ph-capture-attribute-label="planner_scope_full"
-            >
-              Full program
-            </Link>
-          </div>
-        ) : null}
         <div className={styles.toggles}>
-          <Button variant="secondary" size="compact" onClick={jumpToOverview} data-ph-capture-attribute-label="planner_analytics">
-            Analytics
-          </Button>
           <OptionsMenu
             options={[
               { key: 'repeats', label: 'Mark repeats', on: markRepeats, toggle: () => setMarkRepeats((v) => !v) },
               { key: 'load', label: 'Show load', on: showLoad, toggle: () => setShowLoad((v) => !v) },
-              { key: 'anatomy', label: 'Show anatomy', on: anatomy, toggle: () => setAnatomy(!anatomy) },
+              { key: 'anatomy', label: 'Anatomy', on: anatomy, toggle: () => setAnatomy(!anatomy) },
+              ...(mode === 'program' ? [{ key: 'rest', label: 'Show rest days', on: showRest, toggle: () => setShowRest((v) => !v) }] : []),
             ]}
           />
           {mode === 'picked' && picked.length > 0 ? (
@@ -388,6 +405,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
           <Button size="compact" disabled={dirtyIds.length === 0 || savingAny} onClick={onSaveAll} data-ph-capture-attribute-label="planner_save_all">
             {savingAny ? 'Saving…' : 'Save Changes'}
           </Button>
+          <span className={cx(styles.saveState, dirtyIds.length > 0 && styles.unsaved)}>{dirtyIds.length > 0 ? 'Unsaved' : 'Saved'}</span>
         </div>
       </div>
       <p role="status" className={styles.status}>
@@ -404,7 +422,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
         </p>
       ) : (
         <CardStrip label={mode === 'program' ? `Week ${week}` : 'Picked workouts'}>
-          {columns.map((c) =>
+          {columns.filter((c) => showRest || c.workoutId !== null).map((c) =>
             c.workoutId === null ? (
               <RestColumn
                 key={c.key}
@@ -647,27 +665,30 @@ function AddWorkout({
   );
 }
 
-/** Program week: which program, ‹ Week N of M ›, and back to the program page. */
+/** The Program header card: which program, ‹ Week N of M › with the progress bar, and back to the program page. */
 function ProgramControls({ programs, program, week, scope, onGo }: { programs: PlannerProgram[]; program: PlannerProgram | null; week: number; scope: ProgramScope; onGo: (to: string) => void }) {
   const pickId = useId();
+  const pct = program ? Number(((week / program.weeks) * 100).toFixed(1)) : 0;
   return (
     <div className={styles.programControls}>
-      <label htmlFor={pickId} className={styles.visuallyHidden}>
-        Program
-      </label>
-      <select
-        id={pickId}
-        className={styles.select}
-        value={program?.id ?? ''}
-        onChange={(e) => onGo(e.target.value ? href({ program: e.target.value, week: '1' }) : href({ mode: 'program' }))}
-      >
-        <option value="">Pick a program…</option>
-        {programs.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <div className={styles.programText}>
+        <label htmlFor={pickId} className={styles.cardEyebrow}>
+          Program
+        </label>
+        <select
+          id={pickId}
+          className={styles.select}
+          value={program?.id ?? ''}
+          onChange={(e) => onGo(e.target.value ? href({ program: e.target.value, week: '1' }) : href({ mode: 'program' }))}
+        >
+          <option value="">Pick a program…</option>
+          {programs.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
       {program ? (
         <>
           <div className={styles.weekStep}>
@@ -680,9 +701,11 @@ function ProgramControls({ programs, program, week, scope, onGo }: { programs: P
             >
               ‹
             </Button>
-            <b className={styles.weekLabel}>
-              Week {week} of {program.weeks}
-            </b>
+            <span className={styles.weekText}>
+              <b className={styles.weekLabel}>
+                Week {week} of {program.weeks}
+              </b>
+            </span>
             <Button
               variant="secondary"
               size="compact"
@@ -693,7 +716,10 @@ function ProgramControls({ programs, program, week, scope, onGo }: { programs: P
               ›
             </Button>
           </div>
-          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact">
+          <ProgressRing percent={pct} size={56} label={`${pct}% complete`}>
+            <span className={styles.ringPct}>{Math.round(pct)}%</span>
+          </ProgressRing>
+          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact" className={styles.backLink}>
             Back to program
           </ButtonLink>
         </>
@@ -770,10 +796,15 @@ function WorkoutColumn({
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [details, setDetails] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   if (!doc) return null;
   const col = plannerColumn(doc, units);
+  const totalRows = col.sections.reduce((n, s) => n + s.rows.length, 0);
+  // A long day shows its first rows; "+N more exercises" opens the rest (an exercise being edited is never hidden).
+  const limit = showAll || editing ? Infinity : ROWS_SHOWN;
+  const starts = col.sections.map((_, i) => col.sections.slice(0, i).reduce((n, x) => n + x.rows.length, 0));
   return (
-    <section className={cx(styles.column, dirty && styles.columnDirty)} aria-labelledby={titleId} aria-busy={locked || undefined}>
+    <section className={styles.column} aria-labelledby={titleId} aria-busy={locked || undefined}>
       <header className={styles.columnHead}>
         {column.day !== null ? <span className={styles.dayLabel}>Day {column.day}</span> : null}
         {renaming !== null ? (
@@ -819,7 +850,11 @@ function WorkoutColumn({
           ]}
         />
       </header>
-      {col.sections.map((s) => (
+      {col.sections.map((s, si) => {
+        const first = starts[si]!;
+        if (first >= limit) return null;
+        const rows = s.rows.slice(0, Math.max(0, limit - first));
+        return (
         <div key={s.key} role="group" aria-label={s.name ?? undefined}>
           {s.name ? (
             <button
@@ -833,7 +868,7 @@ function WorkoutColumn({
             </button>
           ) : null}
           <ul className={styles.rows} hidden={s.name !== null && closed.has(s.key)}>
-            {s.rows.map((r) => {
+            {rows.map((r) => {
               const repeated = repeats?.has(r.exerciseId) ?? false;
               if (editing?.row.key === r.key && !locked) {
                 return (
@@ -895,7 +930,14 @@ function WorkoutColumn({
             })}
           </ul>
         </div>
-      ))}
+        );
+      })}
+      {totalRows > ROWS_SHOWN && !editing ? (
+        <button type="button" className={styles.moreToggle} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          <span>{showAll ? 'Show fewer exercises' : `+${totalRows - ROWS_SHOWN} more ${totalRows - ROWS_SHOWN === 1 ? 'exercise' : 'exercises'}`}</span>
+          <span aria-hidden="true">{showAll ? '▴' : '▾'}</span>
+        </button>
+      ) : null}
     </section>
   );
 }

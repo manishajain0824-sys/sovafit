@@ -1,0 +1,271 @@
+import { assert, assertEquals } from '@std/assert';
+import type { FoodSnapshot } from '@caltracker/shared';
+import { MAX_BODY_BYTES, MAX_UPSTREAM_BYTES, createHandler, type Cached, type FoodStore, type Upstream } from './index.ts';
+
+// Handler tests with a fake store and a fake fetch: no network, no database.
+
+const USER = '11111111-1111-1111-1111-111111111111';
+const NOW = Date.parse('2026-12-12T10:00:00Z');
+
+const usdaFood = (id = 171077) => ({
+  fdcId: id, description: 'Chicken breast, raw', dataType: 'SR Legacy',
+  foodNutrients: [
+    { nutrient: { id: 1008, unitName: 'kcal' }, amount: 120 }, { nutrient: { id: 1003, unitName: 'g' }, amount: 22.5 },
+    { nutrient: { id: 1005, unitName: 'g' }, amount: 0 }, { nutrient: { id: 1004, unitName: 'g' }, amount: 2.6 },
+  ],
+  foodPortions: [{ amount: 1, modifier: 'breast', gramWeight: 174 }],
+});
+const offBody = () => ({
+  status: 1,
+  product: {
+    product_name: 'Muesli', brands: 'Acme, Other', serving_size: '40 g', serving_quantity: 40,
+    nutriments: { 'energy-kcal_100g': 370, proteins_100g: 9, carbohydrates_100g: 62, fat_100g: 7, sodium_100g: 0.05 },
+  },
+});
+
+function fakeStore(over: Partial<FoodStore> & { cached?: Cached | null; quota?: boolean } = {}) {
+  const calls = { quota: [] as Upstream[], cached: [] as string[], cache: [] as unknown[] };
+  const store: FoodStore = {
+    authenticate: over.authenticate ?? ((h) => Promise.resolve(h === 'Bearer good' ? USER : null)),
+    takeQuota: over.takeQuota ?? ((_u, up) => {
+      calls.quota.push(up);
+      return Promise.resolve(over.quota ?? true);
+    }),
+    findCached: over.findCached ?? ((_k, id) => {
+      calls.cached.push(id);
+      return Promise.resolve(over.cached ?? null);
+    }),
+    cache: over.cache ?? ((p) => {
+      calls.cache.push(p);
+      return Promise.resolve('ver-1');
+    }),
+  };
+  return { store, calls };
+}
+
+type Route = (url: string) => Response | Promise<Response>;
+function fakeFetch(route: Route) {
+  const seen: { url: string; headers: Headers }[] = [];
+  const f = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    seen.push({ url, headers: new Headers(init?.headers) });
+    return Promise.resolve(route(url));
+  }) as typeof fetch;
+  return { f, seen };
+}
+const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+function call(body: unknown, opts: { auth?: string | null; method?: string; store?: ReturnType<typeof fakeStore>; route?: Route; key?: string | null; timeoutMs?: number } = {}) {
+  const s = opts.store ?? fakeStore();
+  const net = fakeFetch(opts.route ?? (() => ok({})));
+  const handler = createHandler({
+    store: s.store, fdcApiKey: opts.key === null ? undefined : (opts.key ?? 'test-key'), fetch: net.f, now: () => NOW, timeoutMs: opts.timeoutMs,
+  });
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (opts.auth !== null) headers.Authorization = opts.auth ?? 'Bearer good';
+  const req = new Request('http://x/food-search', { method: opts.method ?? 'POST', headers, body: opts.method === 'GET' ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
+  return handler(req).then(async (res) => ({ res, json: res.status === 204 ? null : await res.json(), net, store: s }));
+}
+
+Deno.test('auth: no header or a bad token is 401 and nothing is fetched', async () => {
+  for (const auth of [null, 'Basic x', 'Bearer bad']) {
+    const r = await call({ action: 'search', q: 'chicken' }, { auth });
+    assertEquals(r.res.status, 401);
+    assertEquals(r.net.seen.length, 0);
+    assertEquals(r.store.calls.quota.length, 0);
+  }
+});
+
+Deno.test('method: GET is 405, OPTIONS answers CORS', async () => {
+  assertEquals((await call({}, { method: 'GET' })).res.status, 405);
+  const o = await call({}, { method: 'OPTIONS' });
+  assertEquals(o.res.status, 204);
+});
+
+Deno.test('validation: malformed bodies and fields are 400, never fetched', async () => {
+  const bad: unknown[] = [
+    'not json', '[]', {}, { action: 'nope' }, { action: 'search' }, { action: 'search', q: 'a' }, { action: 'search', q: 'x'.repeat(61) },
+    { action: 'search', q: 'ok', page: 0 }, { action: 'search', q: 'ok', page: 21 }, { action: 'search', q: 'ok', extra: 1 },
+    { action: 'search', q: 'bad\u0000char' }, { action: 'open', fdcId: '171077' }, { action: 'open', fdcId: 1.5 }, { action: 'open', fdcId: -1 },
+    { action: 'barcode', code: '1234567' }, { action: 'barcode', code: '123456789012345' }, { action: 'barcode', code: '12345678a' },
+    { action: 'barcode', code: 'https://evil.test/x' }, { action: 'barcode', code: '../../x' },
+  ];
+  for (const b of bad) {
+    const r = await call(b);
+    assertEquals(r.res.status, 400, JSON.stringify(b));
+    assertEquals(r.net.seen.length, 0);
+  }
+});
+
+Deno.test('validation: an oversized body is 413', async () => {
+  const r = await call({ action: 'search', q: 'x'.repeat(MAX_BODY_BYTES) });
+  assertEquals(r.res.status, 413);
+  assertEquals(r.net.seen.length, 0);
+});
+
+Deno.test('search: calls USDA with the key in a header, only the term leaves, returns trimmed hits', async () => {
+  const r = await call({ action: 'search', q: ' chicken ', page: 2 }, {
+    route: () => ok({ totalHits: 99, foods: [usdaFood(), { fdcId: 5, description: 'No energy', foodNutrients: [] }, 'junk'] }),
+  });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json.total, 99);
+  assertEquals(r.json.hits, [{ fdc_id: '171077', name: 'Chicken breast, raw', brand: null, kcal: 120, protein: 22.5, carbs: 0, fat: 2.6 }]);
+  const seen = r.net.seen[0];
+  const u = new URL(seen.url);
+  assertEquals(u.origin + u.pathname, 'https://api.nal.usda.gov/fdc/v1/foods/search');
+  assertEquals(u.searchParams.get('query'), 'chicken');
+  assertEquals(u.searchParams.get('pageNumber'), '2');
+  assert(!seen.url.includes('test-key') && !seen.url.includes(USER));
+  assertEquals(seen.headers.get('x-api-key'), 'test-key');
+  assert(!JSON.stringify([...seen.headers]).includes(USER));
+  assertEquals(r.store.calls.quota, ['fdc']);
+  assertEquals(r.store.calls.cache.length, 0);
+});
+
+Deno.test('rate limit: over the quota is 429 food_search_busy and nothing is fetched', async () => {
+  for (const body of [{ action: 'search', q: 'rice' }, { action: 'open', fdcId: 1 }, { action: 'barcode', code: '12345678' }]) {
+    const r = await call(body, { store: fakeStore({ quota: false }) });
+    assertEquals(r.res.status, 429);
+    assertEquals(r.json, { error: 'food_search_busy' });
+    assertEquals(r.net.seen.length, 0);
+  }
+});
+
+Deno.test('rate limit: a failing quota check refuses (503) instead of calling out unmetered', async () => {
+  const r = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ takeQuota: () => Promise.reject(new Error('db')) }) });
+  assertEquals(r.res.status, 503);
+  assertEquals(r.net.seen.length, 0);
+});
+
+Deno.test('no FDC_API_KEY: search and open are 503 not_configured, barcode still uses Open Food Facts', async () => {
+  assertEquals((await call({ action: 'search', q: 'rice' }, { key: null })).json, { error: 'not_configured' });
+  assertEquals((await call({ action: 'open', fdcId: 1 }, { key: null })).res.status, 503);
+  const r = await call({ action: 'barcode', code: '12345678' }, { key: null, route: () => ok(offBody()) });
+  assertEquals(r.res.status, 200);
+});
+
+Deno.test('open: fetches, caches and returns the version id', async () => {
+  const r = await call({ action: 'open', fdcId: 171077 }, { route: () => ok(usdaFood()) });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json.food.version_id, 'ver-1');
+  assertEquals(r.json.food.source, 'usda');
+  assertEquals(r.json.food.snapshot.per100g.kcal, 120);
+  assertEquals(r.json.food.snapshot.servings, [{ label: '1 breast', grams: 174 }]);
+  const p = r.store.calls.cache[0] as Record<string, unknown>;
+  assertEquals([p.kind, p.source_id, p.kcal, p.sat_fat], ['usda', '171077', 120, 0]);
+});
+
+Deno.test('open: a fresh cached food costs no quota and no fetch', async () => {
+  const snap: FoodSnapshot = { name: 'X', brand: null, source: 'usda', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const store = fakeStore({ cached: { versionId: 'v9', fetchedAt: '2026-12-01T00:00:00Z', snapshot: snap } });
+  const r = await call({ action: 'open', fdcId: 5 }, { store, route: () => { throw new Error('should not fetch'); } });
+  assertEquals(r.json.food.version_id, 'v9');
+  assertEquals(r.net.seen.length, 0);
+  assertEquals(store.calls.quota.length, 0);
+});
+
+Deno.test('open: a stale cached food is served when USDA is down; the id in the answer must match', async () => {
+  const snap: FoodSnapshot = { name: 'Old', brand: null, source: 'usda', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const stale = { versionId: 'v8', fetchedAt: '2020-01-01T00:00:00Z', snapshot: snap };
+  const down = await call({ action: 'open', fdcId: 5 }, { store: fakeStore({ cached: stale }), route: () => new Response('x', { status: 503 }) });
+  assertEquals([down.res.status, down.json.food.version_id], [200, 'v8']);
+  const wrong = await call({ action: 'open', fdcId: 5 }, { route: () => ok(usdaFood(6)) });
+  assertEquals(wrong.res.status, 502);
+});
+
+Deno.test('upstream failures are 502 and leak nothing: 500, 429, bad json, wrong shape, timeout, network error', async () => {
+  const routes: Route[] = [
+    () => new Response('boom', { status: 500 }),
+    () => new Response('slow down', { status: 429 }),
+    () => new Response('<html>', { status: 200 }),
+    () => ok({ foods: 'nope' }),
+    () => { throw new TypeError('network'); },
+  ];
+  for (const route of routes) {
+    const r = await call({ action: 'open', fdcId: 7 }, { route });
+    assertEquals(r.res.status, 502);
+    assertEquals(r.json, { error: 'upstream_unavailable' });
+  }
+});
+
+Deno.test('upstream: a request that outlives the timeout is aborted and answers 502', async () => {
+  const store = fakeStore();
+  const handler = createHandler({
+    store: store.store, fdcApiKey: 'k', now: () => NOW, timeoutMs: 20,
+    fetch: ((_u: string, init?: RequestInit) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new DOMException('t', 'TimeoutError'))))) as unknown as typeof fetch,
+  });
+  const res = await handler(new Request('http://x', { method: 'POST', headers: { Authorization: 'Bearer good' }, body: JSON.stringify({ action: 'open', fdcId: 7 }) }));
+  assertEquals(res.status, 502);
+});
+
+Deno.test('upstream: an oversized response is refused (declared and streamed)', async () => {
+  const declared = await call({ action: 'open', fdcId: 7 }, { route: () => new Response('{}', { status: 200, headers: { 'content-length': String(MAX_UPSTREAM_BYTES + 1) } }) });
+  assertEquals(declared.res.status, 502);
+  const big = '{"a":"' + 'x'.repeat(MAX_UPSTREAM_BYTES + 10) + '"}';
+  const streamed = await call({ action: 'open', fdcId: 7 }, { route: () => new Response(big, { status: 200 }) });
+  assertEquals(streamed.res.status, 502);
+});
+
+Deno.test('upstream: out-of-range numbers never reach the cache', async () => {
+  const bad = { ...usdaFood(), foodNutrients: [{ nutrient: { id: 1008, unitName: 'kcal' }, amount: 99999 }] };
+  const r = await call({ action: 'open', fdcId: 171077 }, { route: () => ok(bad) });
+  assertEquals(r.res.status, 502);
+  assertEquals(r.store.calls.cache.length, 0);
+  const kj = { ...usdaFood(), foodNutrients: [{ nutrient: { id: 1008, unitName: 'kJ' }, amount: 500 }] };
+  assertEquals((await call({ action: 'open', fdcId: 171077 }, { route: () => ok(kj) })).res.status, 502);
+});
+
+Deno.test('cache failure is 502 cache_failed', async () => {
+  const r = await call({ action: 'open', fdcId: 171077 }, { route: () => ok(usdaFood()), store: fakeStore({ cache: () => Promise.reject(new Error('db')) }) });
+  assertEquals([r.res.status, r.json], [502, { error: 'cache_failed' }]);
+});
+
+Deno.test('barcode: Open Food Facts hit is cached with attribution and a fixed host', async () => {
+  const r = await call({ action: 'barcode', code: '8901234567890' }, { route: () => ok(offBody()) });
+  assertEquals(r.res.status, 200);
+  assertEquals(r.json.food.source, 'off');
+  assertEquals(r.json.food.attribution, 'Data from Open Food Facts');
+  assertEquals(r.json.food.snapshot.brand, 'Acme');
+  assertEquals(r.json.food.snapshot.per100g.sodium, 50);
+  assertEquals(r.json.food.snapshot.servings, [{ label: '40 g', grams: 40 }]);
+  const u = new URL(r.net.seen[0].url);
+  assertEquals([u.origin, u.pathname], ['https://world.openfoodfacts.org', '/api/v2/product/8901234567890']);
+  assertEquals(r.net.seen[0].headers.get('user-agent'), 'Sovafit/1.0 (support@sovafit.app)');
+  assertEquals(r.store.calls.quota, ['off']);
+});
+
+Deno.test('barcode: cached food answers without any call', async () => {
+  const snap: FoodSnapshot = { name: 'C', brand: null, source: 'off', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  const store = fakeStore({ cached: { versionId: 'v7', fetchedAt: '2026-12-10T00:00:00Z', snapshot: snap } });
+  const r = await call({ action: 'barcode', code: '12345678' }, { store, route: () => { throw new Error('no fetch'); } });
+  assertEquals([r.json.food.version_id, r.net.seen.length, store.calls.quota.length], ['v7', 0, 0]);
+});
+
+Deno.test('barcode: not in Open Food Facts falls back to USDA Branded (leading zeros ignored), else 404', async () => {
+  const branded = { ...usdaFood(999), gtinUpc: '012345678905', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' };
+  const route: Route = (u) => (u.includes('openfoodfacts') ? ok({ status: 0 }) : ok({ foods: [branded] }));
+  const r = await call({ action: 'barcode', code: '12345678905' }, { route });
+  assertEquals(r.res.status, 200);
+  assertEquals([r.json.food.source, r.json.food.source_id], ['usda', '999']);
+  assertEquals(r.json.food.attribution, undefined);
+  assertEquals(r.store.calls.quota, ['off', 'fdc']);
+  const none = await call({ action: 'barcode', code: '99999999' }, { route });
+  assertEquals([none.res.status, none.json], [404, { error: 'not_found' }]);
+  const noKey = await call({ action: 'barcode', code: '99999999' }, { route, key: null });
+  assertEquals(noKey.res.status, 404);
+});
+
+Deno.test('barcode: Open Food Facts 404 and failures both fall back; USDA down too is 502', async () => {
+  const miss = await call({ action: 'barcode', code: '12345678' }, { route: (u) => (u.includes('openfoodfacts') ? new Response('{}', { status: 404 }) : ok({ foods: [] })) });
+  assertEquals(miss.res.status, 404);
+  const down = await call({ action: 'barcode', code: '12345678' }, { route: () => new Response('x', { status: 500 }) });
+  assertEquals(down.res.status, 502);
+});
+
+Deno.test('barcode: Open Food Facts rate limit stops the lookup (no USDA fallback)', async () => {
+  let n = 0;
+  const store = fakeStore({ takeQuota: (_u, up) => Promise.resolve(((n++, up !== 'off'))) });
+  const r = await call({ action: 'barcode', code: '12345678' }, { store });
+  assertEquals(r.res.status, 429);
+});

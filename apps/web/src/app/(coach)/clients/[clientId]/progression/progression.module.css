@@ -44,9 +44,11 @@
 /* Chart */
 .chartCard { min-width: 0; }
 .chartBox { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
-.chartHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ct-space-3); }
-.exercisePick { min-width: min(100%, 240px); }
-.plot { position: relative; min-width: 0; padding-top: var(--ct-space-8); }
+.chartHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+.exercisePick { flex: 0 1 360px; min-width: min(100%, 240px); }
+.plot { position: relative; min-width: 0; }
+/* The readout chip has its own row above the drawing (never over the title or the plot); it still follows the chosen week. */
+.tipRow { position: relative; height: calc(var(--ct-size-body) * 1.6 + var(--ct-space-1) * 2); margin-bottom: var(--ct-space-1); }
 .svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .svg:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
 .grid { stroke: var(--ct-divider); stroke-width: 1; }
@@ -58,7 +60,7 @@
 .lineReps { stroke: var(--ct-chart-reps); }
 .dotWeight { fill: var(--ct-chart-weight); stroke: var(--ct-card); stroke-width: 2; }
 .dotReps { fill: var(--ct-chart-reps); stroke: var(--ct-card); stroke-width: 2; }
-.tip { position: absolute; top: 0; transform: translateX(-50%); display: inline-flex; flex-wrap: wrap; gap: var(--ct-space-1) var(--ct-space-2); max-width: 100%; padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); pointer-events: none; white-space: nowrap; }
+.tip { position: absolute; top: 0; transform: translateX(-50%); display: inline-flex; gap: var(--ct-space-1) var(--ct-space-2); max-width: 100%; padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); pointer-events: none; white-space: nowrap; }
 .tipWeek { color: var(--ct-ink-muted); }
 .tipWeight { color: var(--ct-chart-weight); }
 .tipReps { color: var(--ct-chart-reps); }
