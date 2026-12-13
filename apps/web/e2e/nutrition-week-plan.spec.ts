@@ -1,0 +1,122 @@
+import { expect, test, type Page } from '@playwright/test';
+import { serviceClient, signInAsCoach } from './helpers';
+
+// N3 coach web: the weekly plan editor on the client's Nutrition tab (create, edit, floor error with a fix). Each test seeds
+// its own client with a daily goal of 1,500 kcal (150 P / 150 C / 45 F), so Zigzag extras can push lower days under the floor.
+const admin = serviceClient();
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const created: string[] = [];
+let workspaceId: string;
+
+test.beforeAll(async () => {
+  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (ws.error) throw ws.error;
+  workspaceId = ws.data.id;
+});
+
+test.afterAll(async () => {
+  for (const id of created) await admin.auth.admin.deleteUser(id);
+});
+
+async function newClient(): Promise<string> {
+  const u = await admin.auth.admin.createUser({
+    email: `weekplan-${unique()}@example.com`,
+    password: 'client-password-123',
+    email_confirm: true,
+    user_metadata: { first_name: 'Wen', last_name: `Plan${unique()}` },
+  });
+  if (u.error) throw u.error;
+  created.push(u.data.user.id);
+  const m = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: u.data.user.id, role: 'client' });
+  if (m.error) throw m.error;
+  const t = await admin.from('nutrition_targets').insert({ workspace_id: workspaceId, client_id: u.data.user.id, calories: 1500, protein_g: 150, carbs_g: 150, fat_g: 45 });
+  if (t.error) throw t.error;
+  return u.data.user.id;
+}
+
+async function open(page: Page, clientId: string) {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signInAsCoach(page);
+  await page.goto(`/clients/${clientId}/nutrition`);
+  await expect(page.getByRole('heading', { name: 'Weekly plan' })).toBeVisible();
+}
+
+test('create a Zigzag plan: preview tiles, week total, save, then it is in the plan history', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  const group = page.getByRole('group', { name: 'Higher days' });
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await page.getByLabel('Carbs extra (g)').fill('20');
+  await page.getByLabel('Fat extra (g)').fill('5');
+  const tiles = page.locator('[data-week-preview] [data-day-kind]');
+  await expect(tiles).toHaveCount(7);
+  await expect(page.locator('[data-week-preview] [data-day-kind="higher"]')).toHaveCount(2);
+  await expect(page.locator('[data-floor-note]')).toContainText('met on all 7 days');
+  await expect(page.getByText('= 7 x the daily goal')).toBeVisible();
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  const row = await admin.from('nutrition_week_plans').select('pattern, high_days, extra_carbs_g, extra_fat_g').eq('client_id', id).single();
+  expect(row.data).toMatchObject({ pattern: 'zigzag', high_days: [6, 7], extra_carbs_g: 20, extra_fat_g: 5 });
+  await expect(page.getByRole('heading', { name: 'Plan history' })).toBeVisible();
+  await expect(page.getByText('Zigzag: Sat, Sun higher, +20 g carbs, +5 g fat')).toBeVisible();
+});
+
+test('edit a saved plan: change the higher days and save again', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  await page.getByLabel('Carbs extra (g)').fill('20');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await page.reload();
+  const group = page.getByRole('group', { name: 'Higher days' });
+  await expect(group.getByRole('checkbox', { name: /^Sat, higher/ })).toBeVisible();
+  await group.getByRole('checkbox', { name: /^Fri/ }).click();
+  await group.getByRole('checkbox', { name: /^Sun/ }).click();
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  const row = await admin.from('nutrition_week_plans').select('high_days').eq('client_id', id).single();
+  expect(row.data?.high_days).toEqual([5, 6]);
+});
+
+test('floor error: Save is blocked with the reason, Fix this clears it, Undo brings it back', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  const group = page.getByRole('group', { name: 'Higher days' });
+  await group.getByRole('checkbox', { name: /^Fri/ }).click();
+  await page.getByLabel('Carbs extra (g)').fill('120');
+  await page.getByLabel('Fat extra (g)').fill('40');
+  await expect(page.locator('[data-floor-error]')).toContainText('below the 1,200 kcal floor');
+  await expect(page.locator('[data-floor-note]')).toContainText('not met on');
+  await expect(page.locator('[data-week-preview]').getByText('Below floor').first()).toBeVisible();
+  const save = page.getByRole('button', { name: 'Save plan' });
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await save.click({ force: true });
+  expect((await admin.from('nutrition_week_plans').select('id').eq('client_id', id)).data).toEqual([]);
+
+  const fix = page.locator('[data-fix-this]');
+  await expect(fix).toContainText('Reduce extras');
+  await fix.getByRole('group', { name: /^Reduce extras/ }).getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('[data-floor-error]')).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Fixed: lowest day now' })).toBeVisible();
+  await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('[data-floor-error]')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Apply' }).first().click();
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+});
+
+test('Training / rest: a rest day under the floor is refused with a raise-to-floor fix', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Training / rest' }).click();
+  const restCarbs = page.getByLabel('Carbs (g)').nth(1);
+  await restCarbs.fill('10');
+  await expect(page.locator('[data-floor-error]')).toContainText('below the 1,200 kcal floor');
+  await page.getByRole('group', { name: /^Raise to 1,200 kcal/ }).getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('[data-floor-error]')).toHaveCount(0);
+});

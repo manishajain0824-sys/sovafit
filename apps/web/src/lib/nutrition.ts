@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ActivityLevel, BmrMethod, Database, GoalDirection, MacroPreset, NutritionGoal, Sex } from '@caltracker/shared';
+import { localToday, startOfWeek, addDays, type ActivityLevel, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
+import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import type { WeekPlanRow } from '@/lib/week-plan-editor';
 
 // N1 nutrition reads (migration 20261208700000): the macro calculator's prefill, the client's Nutrition tab (coach's
 // calculation vs active goal, goal history) and the bell's goal-change lines. All with the coach's own token: RLS keeps
@@ -121,7 +123,44 @@ export type NutritionTabData = {
   history: GoalHistoryRow[];
   /** The client edit waiting for the coach, if any. */
   pendingChangeId: string | null;
+  /** N3: every weekly plan the coach saved (newest first). None = Linear. */
+  plans: WeekPlanRow[];
+  /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
+  week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
 };
+
+const PLAN_COLUMNS =
+  'id, effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
+
+type PlanDbRow = Database['public']['Tables']['nutrition_week_plans']['Row'];
+const grams = (p: number | string | null, c: number | string | null, f: number | string | null) =>
+  p === null || c === null || f === null ? null : { protein: Number(p), carbs: Number(c), fat: Number(f) };
+const whole = (cal: number | string | null, p: number | string | null, c: number | string | null, f: number | string | null) =>
+  cal === null || p === null || c === null || f === null ? null : { calories: Number(cal), protein: Number(p), carbs: Number(c), fat: Number(f) };
+
+export function planRowOf(r: PlanDbRow, byName: string): WeekPlanRow {
+  return {
+    id: r.id,
+    effectiveFrom: r.effective_from,
+    pattern: r.pattern as WeekPlanRow['pattern'],
+    highDays: r.high_days,
+    extra: grams(r.extra_protein_g, r.extra_carbs_g, r.extra_fat_g),
+    train: grams(r.train_protein_g, r.train_carbs_g, r.train_fat_g),
+    rest: grams(r.rest_protein_g, r.rest_carbs_g, r.rest_fat_g),
+    trainingTarget: whole(r.training_calories, r.training_protein_g, r.training_carbs_g, r.training_fat_g),
+    restTarget: whole(r.rest_calories, r.rest_override_protein_g, r.rest_override_carbs_g, r.rest_override_fat_g),
+    hintsOn: r.hints_on,
+    positiveOn: r.positive_on,
+    note: r.note,
+    createdAt: r.created_at,
+    byName,
+  };
+}
+
+/** The plan in effect on `day`: the newest row starting on or before it. None = Linear. */
+export function planInEffect(plans: readonly WeekPlanRow[], day: IsoDate): WeekPlanRow | null {
+  return plans.filter((p) => p.effectiveFrom <= day).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0] ?? null;
+}
 
 type CalcEmbed = { method: string; direction: string; rate_lb_week: number };
 
@@ -133,7 +172,7 @@ const goalOf = (c: number | string | null, p: number | string | null, cb: number
 });
 
 export async function loadNutritionTab(supabase: Db, workspaceId: string, clientId: string): Promise<NutritionTabData> {
-  const [active, changes] = await Promise.all([
+  const [active, changes, planRows, profile] = await Promise.all([
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase
       .from('nutrition_goal_changes')
@@ -144,10 +183,26 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
       .eq('client_id', clientId)
       .order('created_at', { ascending: false })
       .limit(50),
+    supabase.from('nutrition_week_plans').select(PLAN_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
+    supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
   ]);
+  if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
+  if (planRows.error) throw new Error(`Could not load weekly plans: ${planRows.error.message}`);
   if (active.error) throw new Error(`Could not load goals: ${active.error.message}`);
   if (changes.error) throw new Error(`Could not load goal history: ${changes.error.message}`);
-  const people = [...new Set(changes.data.flatMap((c) => (c.changed_by ? [c.changed_by] : [])))];
+  const today = localToday(validTimeZone(profile.data?.time_zone) ?? undefined);
+  const monday = startOfWeek(today);
+  const workoutRows = await supabase
+    .from('workouts')
+    .select('scheduled_on, name')
+    .eq('workspace_id', workspaceId)
+    .eq('client_id', clientId)
+    .gte('scheduled_on', monday)
+    .lte('scheduled_on', addDays(monday, 6))
+    .order('scheduled_on');
+  if (workoutRows.error) throw new Error(`Could not load the week's workouts: ${workoutRows.error.message}`);
+  const planData = planRows.data as unknown as PlanDbRow[];
+  const people = [...new Set([...changes.data.flatMap((c) => (c.changed_by ? [c.changed_by] : [])), ...planData.flatMap((p) => (p.updated_by ? [p.updated_by] : []))])];
   const names = people.length > 0 ? await supabase.from('profiles').select('id, first_name, last_name').in('id', people) : { data: [], error: null };
   if (names.error) throw new Error(`Could not load names: ${names.error.message}`);
   const nameOf = new Map((names.data ?? []).map((p) => [p.id, `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim()]));
@@ -175,5 +230,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     coach: coachRow ? { ...coachRow.after, at: coachRow.createdAt, kind: coachRow.kind } : null,
     history,
     pendingChangeId: history.find((h) => h.kind === 'client_edit' && h.review === null)?.id ?? null,
+    plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
+    week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
   };
 }

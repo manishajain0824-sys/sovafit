@@ -1,0 +1,58 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { IsoDateSchema, WEEK_PATTERNS, type Database, type IsoDate, type WeekPlan } from '@caltracker/shared';
+import { type ActionFailure, fail, failFor } from '@/lib/action-result';
+import { requireCoach } from '@/lib/auth';
+import { createServerSupabase } from '@/lib/supabase/server';
+
+// N3: save the client's weekly pattern (migration 20261213100000). The workspace is always requireCoach()'s. The
+// database re-checks the floor (max(1,200, the coach's minimum)), the bounds and who may write; the client never can.
+
+type PlanJson = Database['public']['Functions']['save_nutrition_week_plan']['Args']['p_plan'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type SaveWeekPlanInput = {
+  clientId: string;
+  /** The day the plan starts: today in the client's time zone. Days before it keep the plan they had. */
+  effectiveFrom: IsoDate;
+  plan: WeekPlan;
+  hintsOn: boolean;
+  positiveOn: boolean;
+  note: string;
+};
+export type SaveWeekPlanOutcome = { ok: true; id: string } | ActionFailure;
+
+export async function saveWeekPlan(input: SaveWeekPlanInput): Promise<SaveWeekPlanOutcome> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:nutrition.saveWeekPlan';
+  const ok =
+    typeof input === 'object' && input !== null && typeof input.clientId === 'string' && UUID.test(input.clientId) &&
+    IsoDateSchema.safeParse(input.effectiveFrom).success &&
+    typeof input.plan === 'object' && input.plan !== null && WEEK_PATTERNS.includes(input.plan.pattern) &&
+    typeof input.hintsOn === 'boolean' && typeof input.positiveOn === 'boolean' &&
+    typeof input.note === 'string' && input.note.length <= 280;
+  if (!ok) return fail('week_plan_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('save_nutrition_week_plan', {
+    p_workspace_id: workspaceId,
+    p_client_id: input.clientId,
+    p_effective_from: input.effectiveFrom,
+    p_plan: input.plan as unknown as PlanJson,
+    p_hints_on: input.hintsOn,
+    p_positive_on: input.positiveOn,
+    p_note: input.note.trim(),
+  });
+  if (error || !data) {
+    const code =
+      error?.hint === 'below_floor' || error?.hint === 'macro_below_zero' ? 'week_plan_below_floor'
+      : error?.hint === 'no_base_goal' ? 'week_plan_no_goal'
+      : error?.code === '42501' ? 'targets_client_removed'
+      : error?.code === '22023' ? 'week_plan_invalid'
+      : 'week_plan_save_failed';
+    return failFor(error, code, where);
+  }
+  revalidatePath('/clients/[clientId]/nutrition', 'page');
+  revalidatePath('/clients/[clientId]/food', 'page');
+  return { ok: true, id: data };
+}
