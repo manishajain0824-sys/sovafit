@@ -1,4 +1,4 @@
-/* The body map (boards AS4 / AS9). Sizes are the figure's width; the height follows the 200 × 420 drawing. */
+/* The body map (boards AS4 / AS9). Sizes are the figure's width; the height follows the 200 × 420 drawing (MoveKit's figure, scaled into it). */
 .map { display: block; flex: none; height: auto; max-width: 100%; overflow: visible; }
 .small { width: 110px; }
 .medium { width: 170px; }
@@ -9,6 +9,8 @@
 .head { fill: var(--ct-map-skin); stroke: var(--ct-map-outline); stroke-width: 1.4; }
 .edge { fill: none; stroke: var(--ct-map-outline); stroke-width: 2.8; }
 .skin { fill: var(--ct-map-skin); }
+.neutral path { fill: var(--ct-map-region); stroke: var(--ct-bg); stroke-width: 1.6; stroke-linejoin: round; }
+.accent { fill: none; stroke: var(--ct-map-outline); stroke-width: 1.3; stroke-linecap: round; opacity: 0.5; pointer-events: none; }
 .region { stroke: var(--ct-bg); stroke-width: 1.6; stroke-linejoin: round; }
 .hit { cursor: pointer; }
 /* Focus: an ink outline drawn on the shape itself (an outline box around an SVG path is not reliable in Safari). */

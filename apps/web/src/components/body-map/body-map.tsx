@@ -3,10 +3,10 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   FIGURE_AREAS,
-  FIGURE_HEAD,
+  FIGURE_BODY,
   FIGURE_HEIGHT,
   FIGURE_MUSCLES,
-  FIGURE_SILHOUETTE,
+  FIGURE_NEUTRAL,
   FIGURE_WIDTH,
   isBodyRegionId,
   isMirrored,
@@ -93,6 +93,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   const svgRef = useRef<SVGSVGElement>(null);
   const left = viewerLeftSide(view);
   const shapes = FIGURE_MUSCLES[view];
+  const body = FIGURE_BODY[view];
   // Pins keep the same size on screen whatever the figure's size (drawing units per screen pixel).
   // Never below 1, so the number stays at least 12 px for the text-size rule.
   const k = Math.max(1, FIGURE_WIDTH / SIZE_PX[size]);
@@ -237,18 +238,26 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
           <rect width="2.6" height="5" fill="var(--ct-info)" />
         </pattern>
         <clipPath id={clipId}>
-          <path d={FIGURE_SILHOUETTE} />
-          <path d={FIGURE_SILHOUETTE} transform={MIRROR} />
+          <path d={body.body} />
         </clipPath>
       </defs>
       <g aria-hidden="true">
-        <ellipse {...FIGURE_HEAD} className={styles.head} />
-        <path d={FIGURE_SILHOUETTE} className={styles.edge} />
-        <path d={FIGURE_SILHOUETTE} className={styles.edge} transform={MIRROR} />
-        <path d={FIGURE_SILHOUETTE} className={styles.skin} />
-        <path d={FIGURE_SILHOUETTE} className={styles.skin} transform={MIRROR} />
+        <path d={body.head} className={styles.head} />
+        {body.ears.map((d) => (
+          <path key={d} d={d} className={styles.head} />
+        ))}
+        <path d={body.body} className={styles.edge} />
+        <path d={body.body} className={styles.skin} />
       </g>
       <g clipPath={`url(#${clipId})`}>
+        <g aria-hidden="true" className={styles.neutral}>
+          {FIGURE_NEUTRAL[view].map((d) => (
+            <g key={d}>
+              <path d={d} />
+              <path d={d} transform={MIRROR} />
+            </g>
+          ))}
+        </g>
         <g>{half(left)}</g>
         <g transform={MIRROR}>{half(left === 'L' ? 'R' : 'L')}</g>
         {normals}
@@ -268,6 +277,11 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
             )),
           )
         : null}
+      <g aria-hidden="true">
+        {body.accents.map((d) => (
+          <path key={d} d={d} className={styles.accent} />
+        ))}
+      </g>
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (

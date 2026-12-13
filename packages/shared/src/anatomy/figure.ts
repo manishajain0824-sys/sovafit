@@ -1,70 +1,118 @@
 import type { BodyAreaId, BodyRegionId, BodySide, BodyView, MuscleId } from './muscles';
 import { bodyRegion } from './muscles';
+import { BACK_MUSCLE_PATHS, BODY_SILHOUETTES, FRONT_MUSCLE_PATHS, MUSCLE_MAP_WIDTH, type MovekitMuscle } from './movekit-paths';
 
 /**
  * The body map's drawing, as plain data (SVG path strings in a 200 × 420 box), so the coach website and the client
- * app draw the same figure. From the approved AS4 / AS9 boards.
+ * app draw the same figure. The art is MoveKit's (movekit-paths.ts, MIT, see THIRD_PARTY_NOTICES.md), the one source
+ * of the paths: it is drawn in a 240 × 520 box and scaled here into the box the map code and its tap and pin maths
+ * were built on, so the figure changed and the map's coordinates did not.
  *
- * Every shape is drawn once for the viewer's left half (x < 100) and mirrored (x → 200 − x) for the other half. On
- * the front view the viewer's left is the client's RIGHT; on the back view it is the client's LEFT.
+ * Every shape is the viewer's left half (x < 100) and is mirrored (x → 200 − x) for the other half. On the front
+ * view the viewer's left is the client's RIGHT; on the back view it is the client's LEFT.
  */
 
 export const FIGURE_WIDTH = 200;
 export const FIGURE_HEIGHT = 420;
 
-/** The head: an ellipse above the body. */
-export const FIGURE_HEAD = { cx: 100, cy: 28, rx: 15, ry: 19 } as const;
+/** MoveKit's box → ours: uniform scale (a little under the full height, so the L / R letters fit below the feet), centred. */
+const SCALE = 0.77;
+const DX = FIGURE_WIDTH / 2 - (MUSCLE_MAP_WIDTH / 2) * SCALE;
 
-/** Half the body's outline (viewer's left); mirrored for the other half. Regions are clipped to it. */
-export const FIGURE_SILHOUETTE =
-  'M100.6,49 L93,49 C93,56 92,60 88,62 C80,65 70,66 62,70 C54,74 51,84 51,96 C50,112 49,126 48,140 C47,150 45,158 43,168 C41,182 39,196 37,212 C35,220 33,228 34,236 C36,240 41,240 43,236 C44,228 45,220 46,214 C49,200 53,186 56,172 C58,162 60,150 61,140 C62,128 64,118 66,108 C67,128 69,150 70,168 C68,180 66,192 65,206 C64,232 65,258 68,284 C68,292 67,300 67,310 C67,334 70,358 74,382 C74,390 70,396 68,402 C72,408 84,408 90,404 C90,396 88,388 88,380 C90,358 92,334 92,312 C92,300 92,292 93,286 C95,262 97,240 99,222 L100.6,222 Z';
+const round = (v: number) => String(+v.toFixed(2));
 
-const DELTS = 'M64,70 C56,73 52,82 52,96 C53,104 55,108 58,110 C60,100 63,92 68,86 C70,80 70,74 64,70 Z';
-const UPPER_ARM = 'M60,110 C64,110 65,116 65,126 C64,138 62,148 58,154 C53,152 50,142 50,130 C50,118 54,110 60,110 Z';
-const FOREARM = 'M46,158 C52,154 58,156 59,164 C57,180 52,196 46,214 C41,212 38,202 39,190 C40,176 43,166 46,158 Z';
+/** Scales a MoveKit path (absolute M, L, C, Q and Z only: every number pair is a point) into the figure's box. */
+function scalePath(d: string): string {
+  let i = 0;
+  return d.replace(/-?\d*\.?\d+/g, (n) => round(i++ % 2 === 0 ? parseFloat(n) * SCALE + DX : parseFloat(n) * SCALE));
+}
 
-/** Muscle shapes per view, viewer's left half, in drawing order. */
-export const FIGURE_MUSCLES: Record<BodyView, Partial<Record<MuscleId, string>>> = {
-  front: {
-    neck: 'M93.5,50 L99,50 L99,64 C96,64 93,63.5 89,62.5 C91.5,59 93,55 93.5,50 Z',
-    chest: 'M70,72 C80,68 92,68 99,70 L99,102 C90,106 78,106 68,100 C67,92 68,82 70,72 Z',
-    shoulders: DELTS,
-    biceps: UPPER_ARM,
-    forearms: FOREARM,
-    abs: 'M88.5,108 L99,108 L99,198 L91,198 C89,176 88.5,140 88.5,108 Z',
-    obliques: 'M71,106 C77,108 83,110 86,112 C86,138 87,166 87,186 C81,184 75,180 71,176 C72,156 72,130 71,106 Z',
-    tfl: 'M67,186 C71,184 75,188 76,196 C75,206 72,214 68,220 C66,210 65,196 67,186 Z',
-    hip_flexors: 'M78,190 C84,190 90,196 93,206 C93,212 92,216 90,218 C86,210 81,204 77,200 C77,196 77,193 78,190 Z',
-    quads: 'M70,222 C74,208 84,210 89,224 C91,246 88,270 84,286 C78,290 72,286 70,280 C67,262 67,240 70,222 Z',
-    adductors: 'M93,224 C96,219 99,218 99,220 L99,228 C98,244 94,262 89,274 C89,256 90,240 93,224 Z',
-    shins: 'M70,302 C73,297 77,298 78,304 C78,330 76,356 75,378 C72,376 71,356 70,336 C69,322 69,312 70,302 Z',
-    calves: 'M81,298 C88,295 93,306 92,326 C91,342 87,352 82,358 C79,340 78,316 81,298 Z',
-  },
-  back: {
-    neck: 'M93.5,49 L99,49 L99,52 L93.2,51.5 Z',
-    upper_traps: 'M93,51 C92,58 86,63 74,67 C82,70 92,74 99,78 L99,51 Z',
-    mid_lower_traps: 'M99,81 C92,78 84,75 77,72 C83,88 92,112 99,132 Z',
-    rotator_cuff: 'M76,76 C80,84 86,96 89,106 C82,103 76,100 70,97 C69,88 71,80 76,76 Z',
-    shoulders: DELTS,
-    triceps: UPPER_ARM,
-    forearms: FOREARM,
-    lats: 'M70,96 C77,100 88,118 96,136 C93,150 84,160 74,168 C71,148 69,122 70,96 Z',
-    lower_back: 'M91.5,140 L99,140 L99,192 L92.5,192 C90.5,174 90.5,156 91.5,140 Z',
-    glute_medius: 'M68,182 C76,176 87,180 92,190 C84,195 75,199 67,204 C66,196 66,188 68,182 Z',
-    glute_max: 'M69,208 C78,198 90,194 99,196 L99,236 C90,242 78,242 70,234 C67,226 67,216 69,208 Z',
-    hamstrings: 'M68,244 C78,248 90,248 97,242 C96,262 91,280 86,290 C80,292 74,288 72,282 C68,270 67,256 68,244 Z',
-    calves: 'M70,302 C76,294 86,294 90,304 C92,322 88,344 82,356 C76,352 72,342 70,330 C69,320 69,310 70,302 Z',
-  },
+const joined = (paths: readonly string[]) => scalePath(paths.join(' '));
+
+/** The whole body, both halves in one outline (so a region is clipped to it once), the head, ears and fine lines. */
+export const FIGURE_BODY: Record<BodyView, { body: string; head: string; ears: readonly string[]; accents: readonly string[] }> = {
+  front: scaleSilhouette('front'),
+  back: scaleSilhouette('back'),
 };
 
-/** Body areas (joints) on both views: a small round tap area, viewer's left half. */
+function scaleSilhouette(view: BodyView) {
+  const s = BODY_SILHOUETTES[view];
+  return { body: scalePath(s.body), head: scalePath(s.head), ears: s.ears.map(scalePath), accents: s.accents.map(scalePath) };
+}
+
+/** A MoveKit muscle's viewer's-left paths: the art lists every shape's left piece (x < 120) and its mirror twin. */
+const leftOf = (art: Partial<Record<MovekitMuscle, readonly string[]>>, name: MovekitMuscle, only?: readonly number[]): string[] => {
+  const all = art[name] ?? [];
+  return (only ?? all.map((_, i) => i)).map((i) => all[i]!).filter((d) => Math.max(...(d.match(/-?\d+(\.\d+)?/g) ?? ['0']).filter((_, k) => k % 2 === 0).map(Number)) <= 120);
+};
+
+/*
+ * MoveKit draws fewer muscles than the map has regions, so a few regions are cut from one of its shapes or drawn to
+ * its geometry (all in MoveKit's 240 × 520 box, viewer's left half):
+ * - upper and mid / lower traps: the back trapezius, cut along a line across the shoulders.
+ * - glute medius and max: the back glute, the upper-outer lobe and the rest.
+ * - hip flexors and TFL: not in MoveKit; a band down the front of the hip, and the outer hip, drawn over the oblique.
+ */
+const FRONT: Partial<Record<MuscleId, string>> = {
+  neck: joined(leftOf(FRONT_MUSCLE_PATHS, 'Neck')),
+  chest: joined(leftOf(FRONT_MUSCLE_PATHS, 'Chest')),
+  shoulders: joined(leftOf(FRONT_MUSCLE_PATHS, 'Shoulders')),
+  biceps: joined(leftOf(FRONT_MUSCLE_PATHS, 'Biceps')),
+  forearms: joined(leftOf(FRONT_MUSCLE_PATHS, 'Forearms')),
+  abs: joined(leftOf(FRONT_MUSCLE_PATHS, 'Core', [0, 2, 4, 6])),
+  obliques: joined(leftOf(FRONT_MUSCLE_PATHS, 'Core', [8])),
+  tfl: joined(['M75 232 C79.5 230 84 233 86 239 C86 246 84.5 252 82 258 C78 256 74.5 252 73.5 246 C73 241 73.5 236 75 232 Z']),
+  hip_flexors: joined(['M86 238 C91 236 96 240 100 246 C103 250 106 255 108 260 C105 259 101 258 99.5 259 C96 252 91 246 86 243 Z']),
+  adductors: joined(leftOf(FRONT_MUSCLE_PATHS, 'Adductors')),
+  quads: joined(leftOf(FRONT_MUSCLE_PATHS, 'Quadriceps')),
+  shins: joined(leftOf(FRONT_MUSCLE_PATHS, 'Tibialis')),
+  calves: joined(leftOf(FRONT_MUSCLE_PATHS, 'Calves')),
+};
+
+const BACK: Partial<Record<MuscleId, string>> = {
+  neck: joined(leftOf(BACK_MUSCLE_PATHS, 'Neck')),
+  upper_traps: joined(['M118.5 88 C114 88 109.5 88.5 106.5 89.5 C98 96 88 101 78.5 103.5 C92 108 106 108 118.5 106 Z']),
+  mid_lower_traps: joined(['M118.5 106 C106 108 92 108 78.5 103.5 C84 112 92 121.5 99.5 131 C105 145 111.5 165 118.5 182 Z']),
+  rotator_cuff: joined(leftOf(BACK_MUSCLE_PATHS, 'Back', [0])),
+  shoulders: joined(leftOf(BACK_MUSCLE_PATHS, 'Shoulders')),
+  lats: joined(leftOf(BACK_MUSCLE_PATHS, 'Back', [2])),
+  triceps: joined(leftOf(BACK_MUSCLE_PATHS, 'Triceps')),
+  forearms: joined(leftOf(BACK_MUSCLE_PATHS, 'Forearms')),
+  lower_back: joined(leftOf(BACK_MUSCLE_PATHS, 'Lower Back')),
+  glute_max: joined(['M72.6 258 C74 262 79 263 86 261 C97 255 104 245 106 233.5 C110 234.5 114.5 235.5 118.2 236.5 C118.4 246 118.4 260 118.2 274.5 C116.5 286.5 109.5 293.5 98.5 293.5 C85.5 293.5 76 287 73.5 274.5 C72.9 268 72.6 263 72.6 258 Z']),
+  glute_medius: joined(['M78 228.5 C88 229 98 231 106 233.5 C104 245 97 255 86 261 C79 263 74 262 72.6 258 C72.5 246 74.5 236 78 228.5 Z']),
+  hamstrings: joined(leftOf(BACK_MUSCLE_PATHS, 'Hamstrings')),
+  calves: joined(leftOf(BACK_MUSCLE_PATHS, 'Calves')),
+};
+
+/** Muscle shapes per view, viewer's left half, in drawing order (a later shape is drawn, and hit, on top of an earlier one). */
+export const FIGURE_MUSCLES: Record<BodyView, Partial<Record<MuscleId, string>>> = {
+  front: orderedLike(FRONT, ['neck', 'chest', 'shoulders', 'biceps', 'forearms', 'abs', 'obliques', 'adductors', 'quads', 'shins', 'calves', 'hip_flexors', 'tfl']),
+  back: orderedLike(BACK, ['neck', 'mid_lower_traps', 'upper_traps', 'rotator_cuff', 'lats', 'shoulders', 'triceps', 'forearms', 'lower_back', 'glute_max', 'glute_medius', 'hamstrings', 'calves']),
+};
+
+function orderedLike(shapes: Partial<Record<MuscleId, string>>, order: readonly MuscleId[]): Partial<Record<MuscleId, string>> {
+  return Object.fromEntries(order.map((id) => [id, shapes[id]!]));
+}
+
+/** MoveKit shapes that are no region (the front trapezius): drawn like a region at rest, but never tapped or pinned. */
+export const FIGURE_NEUTRAL: Record<BodyView, readonly string[]> = {
+  front: leftOf(FRONT_MUSCLE_PATHS, 'Trapezius').map(scalePath),
+  back: [],
+};
+
+/** A point in MoveKit's box, in ours. */
+const point = (x: number, y: number) => ({ x: +round(x * SCALE + DX), y: +round(y * SCALE) });
+const area = (x: number, y: number, r: number) => ({ ...point(x, y), r: +round(r * SCALE) });
+
+/** Body areas (joints) on both views: a small round tap area, viewer's left half, set on MoveKit's elbow, wrist, hip, knee, ankle and foot. */
 export const FIGURE_AREAS: Record<BodyAreaId, { x: number; y: number; r: number }> = {
-  elbow: { x: 57, y: 156, r: 7 },
-  wrist: { x: 43, y: 220, r: 6 },
-  hip: { x: 68, y: 202, r: 7 },
-  knee: { x: 79, y: 293, r: 8 },
-  ankle: { x: 79, y: 386, r: 7 },
-  foot: { x: 79, y: 402, r: 6 },
+  elbow: area(49, 204, 10),
+  wrist: area(30, 285, 9),
+  hip: area(78, 258, 10),
+  knee: area(93, 380, 12),
+  ankle: area(91, 479, 10),
+  foot: area(87, 498, 9),
 };
 
 /** The average of a path's points: where a pin or a tick sits on a region. */
@@ -87,8 +135,6 @@ export function pathCentre(d: string): { x: number; y: number } {
  *   The pin sits on the inner thigh instead, low enough to clear the groin, and far enough out that the phone's
  *   numbered ring (about 14.6 drawing units at the narrowest figure, 206 pt) stays off the midline.
  * - tfl: its average fell inside the hip's tap area, on top of a hip pin; the upper TFL keeps the two apart.
- * - back neck: its shape is a thin strip under the skull, so the pin sat on the head; it goes down onto the neck,
- *   level with the front view's neck pin.
  * - upper_traps: down and out a little, so its ring clears the (moved) back neck pin.
  * - mid_lower_traps: its average sat high and out, ringing into the rotator cuff's pin; between the shoulder blades,
  *   nearer the spine, is where the muscle is and keeps the two apart (and a Both pair apart across the spine).
@@ -98,13 +144,12 @@ export function pathCentre(d: string): { x: number; y: number } {
  */
 export const PIN_ANCHOR: Partial<Record<BodyView, Partial<Record<MuscleId, { x: number; y: number }>>>> = {
   front: {
-    adductors: { x: 85, y: 260 },
-    tfl: { x: 71, y: 190 },
+    adductors: point(95, 300),
+    tfl: point(79, 236),
   },
   back: {
-    neck: { x: 96, y: 57 },
-    upper_traps: { x: 85, y: 68 },
-    mid_lower_traps: { x: 91, y: 102 },
+    upper_traps: point(95, 99),
+    mid_lower_traps: point(107, 150),
   },
 };
 
