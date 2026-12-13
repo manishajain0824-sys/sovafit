@@ -1482,6 +1482,7 @@ export {
   toggleFoodRegion,
 } from './food/ref-food';
 export type { RefFood, RefFoodRow } from './food/ref-food';
+export { foodSourceLine, nameMatchScore, rankSearchResults, titleCaseIfShouting } from './food/search-rank';
 export {
   REGION_HOUSEHOLD_UNITS,
   formatMeasure,

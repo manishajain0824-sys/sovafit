@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { foodErrorMessage, orderRefFoods, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
+import { foodErrorMessage, orderRefFoods, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
@@ -120,6 +120,11 @@ export default function SearchFoodScreen() {
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: day });
   };
+  // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
+  const merged = useMemo(() => {
+    const items = [...(refHits ?? []).map((ref) => ({ ref, hit: null as FoodHit | null })), ...(hits ?? []).map((hit) => ({ ref: null as RefFood | null, hit }))];
+    return rankSearchResults(term, items, (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+  }, [refHits, hits, term]);
   const loaded = mine !== null && recent !== null;
   const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchRecent.length + matchMine.length, usdaCount: hits?.length ?? 0 });
 
@@ -180,22 +185,29 @@ export default function SearchFoodScreen() {
           {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
           {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
 
-          {searching && refHits !== null && refHits.length > 0 ? (
-            <Section title="Foods">
-              {refHits.map((f) => (
-                <Row
-                  key={f.versionId}
-                  testID={`food-ref-${f.snapshot.name}`}
-                  name={f.snapshot.name}
-                  meta={regionServingHint(f.snapshot.servings, f.regions)}
-                  line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)}
-                  onPress={() => open(f)}
-                />
-              ))}
-            </Section>
-          ) : null}
-          {searching && state !== 'none' ? (
-            <Section title="More from USDA">
+          {searching ? (
+            <View style={styles.section}>
+              {merged.map((m) =>
+                m.ref ? (
+                  <Row
+                    key={m.ref.versionId}
+                    testID={`food-ref-${m.ref.snapshot.name}`}
+                    name={m.ref.snapshot.name}
+                    meta={regionServingHint(m.ref.snapshot.servings, m.ref.regions)}
+                    line={macroLine(m.ref.snapshot.per100g.kcal, m.ref.snapshot.per100g.protein, m.ref.snapshot.per100g.carbs, m.ref.snapshot.per100g.fat)}
+                    onPress={() => open(m.ref!)}
+                  />
+                ) : (
+                  <Row
+                    key={m.hit!.fdcId}
+                    testID={`food-hit-${m.hit!.fdcId}`}
+                    name={titleCaseIfShouting(m.hit!.name)}
+                    meta={m.hit!.brand ? titleCaseIfShouting(m.hit!.brand) : null}
+                    line={macroLine(m.hit!.kcal, m.hit!.protein, m.hit!.carbs, m.hit!.fat)}
+                    onPress={() => router.push({ pathname: '/food/detail', params: { fdcId: m.hit!.fdcId, ...day } })}
+                  />
+                ),
+              )}
               {state === 'error' ? (
                 <View style={styles.state}>
                   <ErrorText testID="food-search-error" code="food_search_failed">
@@ -214,19 +226,8 @@ export default function SearchFoodScreen() {
                 <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">
                   No foods match. Try another word, or create the food.
                 </Text>
-              ) : (
-                (hits ?? []).map((h) => (
-                  <Row
-                    key={h.fdcId}
-                    testID={`food-hit-${h.fdcId}`}
-                    name={h.name}
-                    meta={h.brand}
-                    line={macroLine(h.kcal, h.protein, h.carbs, h.fat)}
-                    onPress={() => router.push({ pathname: '/food/detail', params: { fdcId: h.fdcId, ...day } })}
-                  />
-                ))
-              )}
-            </Section>
+              ) : null}
+            </View>
           ) : loaded && matchRecent.length === 0 && matchMine.length === 0 && !listError ? (
             <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-empty">
               Search for a food above, or create your own. Foods you log show up here.
