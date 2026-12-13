@@ -1,7 +1,7 @@
 -- Food search cache (20261213200000_food_search_cache.sql): only the service role may read or write it, through the two
 -- security-definer functions. anon and signed-in users can neither run them nor touch the table.
 begin;
-select plan(18);
+select plan(20);
 
 select tests.create_user('fc-a@t.local', 'Fc A') as ua \gset
 
@@ -52,6 +52,16 @@ select is((select (response ->> 'total')::int from public.get_food_search_cache(
 select throws_ok($$select public.put_food_search_cache(' Rice ', 1, '{"hits":[],"total":0}')$$, '22023', null, 'a key that is not normalized is refused');
 select throws_ok($$select public.put_food_search_cache('rice', 99, '{"hits":[],"total":0}')$$, '22023', null, 'a bad page is refused');
 reset role;
+
+-- ---------- Cleanup keeps entries for 180 days ----------
+insert into public.food_search_cache (q, page, response, fetched_at) values
+  ('old term', 1, '{"hits":[],"total":0}', now() - interval '181 days'),
+  ('mid term', 1, '{"hits":[],"total":0}', now() - interval '179 days');
+set local role service_role;
+select public.put_food_search_cache('new term', 1, '{"hits":[],"total":0}');
+reset role;
+select is((select count(*)::int from public.food_search_cache where q = 'old term'), 0, 'an entry untouched for 181 days is dropped');
+select is((select count(*)::int from public.food_search_cache where q = 'mid term'), 1, 'one of 179 days is kept');
 
 select * from finish();
 rollback;

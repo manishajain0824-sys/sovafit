@@ -17,7 +17,7 @@ import {
 // Food search for the phone and the coach web (N2, plan: sovafit-ops/plans/nutrition/n2-plan.md). POST JSON, the
 // signed-in user's JWT (verify_jwt is on, and the user is checked again here). One of:
 //   { action: 'search', q, page? }   USDA FoodData Central search → { hits, total } (trimmed). The result is cached by the
-//                                    normalized term + page (no user id) for 7 days: a hit takes no quota and calls no
+//                                    normalized term + page (no user id) for 90 days: a hit takes no quota and calls no
 //                                    USDA; when USDA is down an older cached copy still answers.
 //   { action: 'open', fdcId }        one USDA food → { food } with version_id (cached through cache_external_food)
 //   { action: 'barcode', code }      cache, then Open Food Facts, then USDA Branded → { food } | 404 not_found
@@ -29,14 +29,17 @@ import {
 
 export const MAX_BODY_BYTES = 2048;
 export const MAX_UPSTREAM_BYTES = 1024 * 1024;
-export const UPSTREAM_TIMEOUT_MS = 5000;
+export const UPSTREAM_TIMEOUT_MS = 8000;
+/** Pause before the one retry of a timeout, 429 or 5xx. */
+export const RETRY_PAUSE_MS = 400;
 const FDC_BASE = 'https://api.nal.usda.gov/fdc/v1';
 const OFF_BASE = 'https://world.openfoodfacts.org/api/v2/product';
 const USER_AGENT = 'Sovafit/1.0 (support@sovafit.app)';
 /** A cached food older than this is fetched again (the cached copy still answers if the provider is down). */
 const FRESH_DAYS = { usda: 365, off: 90 } as const;
-/** A cached search is fresh this long; an older one only answers when USDA is down. */
-const SEARCH_FRESH_MS = 7 * 86_400_000;
+/** A cached search is fresh this long (USDA data changes a few times a year); an older one only answers when USDA is down. */
+export const SEARCH_FRESH_DAYS = 90;
+const SEARCH_FRESH_MS = SEARCH_FRESH_DAYS * 86_400_000;
 export const OFF_ATTRIBUTION = 'Data from Open Food Facts';
 
 const Request = z.discriminatedUnion('action', [
@@ -76,6 +79,8 @@ export interface HandlerDeps {
   fetch?: typeof fetch;
   now?: () => number;
   timeoutMs?: number;
+  /** Pause before the one retry of an upstream timeout, 429 or 5xx. */
+  retryPauseMs?: number;
 }
 
 const CORS = {
@@ -96,22 +101,37 @@ function concat(chunks: Uint8Array[], total: number): Uint8Array {
   return bytes;
 }
 
-class UpstreamError extends Error {}
+class UpstreamError extends Error {
+  /** retryable: a timeout, 429 or 5xx (the same call may work a moment later). */
+  constructor(message: string, readonly retryable = false) {
+    super(message);
+  }
+}
 class NotFound extends Error {}
 
-/** GET json with a timeout, no redirects and a hard size cap. Throws UpstreamError on anything but a clean 200. */
-export async function fetchJson(url: string, headers: Record<string, string>, f: typeof fetch, timeoutMs: number): Promise<unknown> {
+/** One line per failed upstream attempt: the reason class and HTTP status only, never the query, user or key. */
+const logUpstream = (what: string) => console.log(`food-search upstream ${what}`);
+
+async function fetchOnce(url: string, headers: Record<string, string>, f: typeof fetch, timeoutMs: number): Promise<unknown> {
   let res: Response;
   try {
     res = await f(url, { headers: { accept: 'application/json', 'user-agent': USER_AGENT, ...headers }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
-  } catch {
-    throw new UpstreamError('request');
+  } catch (e) {
+    const timeout = e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    logUpstream(timeout ? 'reason=timeout' : 'reason=network');
+    throw new UpstreamError('request', timeout);
   }
   try {
     if (res.status === 404) throw new NotFound();
-    if (!res.ok || !res.body) throw new UpstreamError('status');
+    if (!res.ok || !res.body) {
+      logUpstream(`status=${res.status}`);
+      throw new UpstreamError('status', res.status === 429 || res.status >= 500);
+    }
     const declared = Number(res.headers.get('content-length') ?? 0);
-    if (declared > MAX_UPSTREAM_BYTES) throw new UpstreamError('size');
+    if (declared > MAX_UPSTREAM_BYTES) {
+      logUpstream('reason=size');
+      throw new UpstreamError('size');
+    }
     const reader = res.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
@@ -121,6 +141,7 @@ export async function fetchJson(url: string, headers: Record<string, string>, f:
       total += value.byteLength;
       if (total > MAX_UPSTREAM_BYTES) {
         await reader.cancel();
+        logUpstream('reason=size');
         throw new UpstreamError('size');
       }
       chunks.push(value);
@@ -128,10 +149,25 @@ export async function fetchJson(url: string, headers: Record<string, string>, f:
     return JSON.parse(new TextDecoder().decode(concat(chunks, total)));
   } catch (e) {
     if (e instanceof UpstreamError || e instanceof NotFound) throw e;
+    logUpstream('reason=body');
     throw new UpstreamError('body');
   } finally {
     // Free the connection when we stopped early.
     await res.body?.cancel().catch(() => {});
+  }
+}
+
+/**
+ * GET json with a timeout, no redirects and a hard size cap. Throws UpstreamError on anything but a clean 200.
+ * A timeout, 429 or 5xx is tried once more after a short pause (it takes no extra quota).
+ */
+export async function fetchJson(url: string, headers: Record<string, string>, f: typeof fetch, timeoutMs: number, retryPauseMs = RETRY_PAUSE_MS): Promise<unknown> {
+  try {
+    return await fetchOnce(url, headers, f, timeoutMs);
+  } catch (e) {
+    if (!(e instanceof UpstreamError) || !e.retryable) throw e;
+    await new Promise((r) => setTimeout(r, retryPauseMs));
+    return await fetchOnce(url, headers, f, timeoutMs);
   }
 }
 
@@ -164,6 +200,7 @@ export function createHandler(deps: HandlerDeps) {
   const f = deps.fetch ?? fetch;
   const clock = deps.now ?? Date.now;
   const timeoutMs = deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
+  const pause = deps.retryPauseMs ?? RETRY_PAUSE_MS;
 
   const isFresh = (c: Cached, kind: 'usda' | 'off') =>
     c.fetchedAt !== null && clock() - Date.parse(c.fetchedAt) < FRESH_DAYS[kind] * 86_400_000;
@@ -177,7 +214,7 @@ export function createHandler(deps: HandlerDeps) {
     if (!(await store.takeQuota(userId, 'fdc'))) throw new Error('busy');
     const qs = new URLSearchParams(params).toString();
     // The key goes in a header, never in the URL (URLs end up in logs).
-    return await fetchJson(`${FDC_BASE}${path}${qs ? `?${qs}` : ''}`, { 'x-api-key': deps.fdcApiKey }, f, timeoutMs);
+    return await fetchJson(`${FDC_BASE}${path}${qs ? `?${qs}` : ''}`, { 'x-api-key': deps.fdcApiKey }, f, timeoutMs, pause);
   }
 
   async function search(userId: string, rawQ: string, page: number) {
@@ -188,7 +225,7 @@ export function createHandler(deps: HandlerDeps) {
     try {
       const body = await fdc(userId, '/foods/search', {
         query: q,
-        pageSize: '25',
+        pageSize: '12',
         pageNumber: String(page),
         dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
       });
@@ -231,7 +268,7 @@ export function createHandler(deps: HandlerDeps) {
     try {
       try {
         if (!(await store.takeQuota(userId, 'off'))) throw new Error('busy');
-        const body = await fetchJson(`${OFF_BASE}/${code}?fields=${OFF_FIELDS}`, {}, f, timeoutMs);
+        const body = await fetchJson(`${OFF_BASE}/${code}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, pause);
         const product = typeof body === 'object' && body !== null ? (body as { status?: unknown; product?: unknown }) : {};
         const snap = product.status === 1 ? offSnapshot(product.product) : null;
         if (snap) return await cacheAndReply('off', code, snap);
