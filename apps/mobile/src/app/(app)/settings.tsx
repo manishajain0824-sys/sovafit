@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { formatBirthDate, profileSexRowValue, type DistanceUnit, type Units } from '@caltracker/shared';
+import { foodRegionsLabel, formatBirthDate, profileSexRowValue, type DistanceUnit, type Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
@@ -11,6 +11,7 @@ import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
 import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useMySex } from '@/lib/profile-sex-api';
+import { useFoodRegions } from '@/lib/use-food-regions';
 import { useAppleHealth } from '@/lib/apple-health-sync';
 import { HEALTH } from '@/lib/health-source';
 import { coachFirstName } from '@/lib/coach-tab';
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const email = session?.user.email ?? null;
+  const foodRegions = useFoodRegions(userId).regions;
   const coach = coachFirstName(useCoachProfile()?.name) ?? null;
   const name = useCachedLoad(
     userId,
@@ -116,6 +118,12 @@ export default function SettingsScreen() {
           label="Date of birth"
           value={dob === undefined ? null : dob ? formatBirthDate(dob) : 'Add'}
           onPress={() => router.push('/date-of-birth')}
+        />
+        <SettingsRow
+          testID="settings-food-region"
+          label="Food region"
+          value={foodRegions === undefined ? null : foodRegionsLabel(foodRegions)}
+          onPress={() => router.push('/food-region')}
         />
         <SettingsRow
           testID="settings-sex"

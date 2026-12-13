@@ -64,6 +64,7 @@ const KNOWN_NAMES = new Set([
   // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
   'caltracker.dobCardDismissed.',
   'caltracker.conversation.',
+  'caltracker.foodRegionAsked.',
   'caltracker.units.',
   'caltracker.distanceUnit.',
   'caltracker.notificationPrefs.',
@@ -127,6 +128,7 @@ const KNOWN_WRITERS = new Set([
   'lib/food-api.ts',
   'lib/workouts-api.ts',
   'lib/album-api.ts',
+  'lib/use-food-regions.ts',
   'lib/use-units.ts',
   'lib/today-api.ts',
   'lib/use-messages.tsx',

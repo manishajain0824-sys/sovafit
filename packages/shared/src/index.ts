@@ -1469,6 +1469,20 @@ export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
 export {
+  FOOD_REGIONS,
+  MAX_FOOD_REGIONS,
+  SOVAFIT_ESTIMATE_CREDIT,
+  TACO_CREDIT,
+  foodRegionsLabel,
+  orderRefFoods,
+  parseRefRows,
+  refAttribution,
+  regionServingHint,
+  suggestFoodRegion,
+  toggleFoodRegion,
+} from './food/ref-food';
+export type { RefFood, RefFoodRow } from './food/ref-food';
+export {
   REGION_HOUSEHOLD_UNITS,
   formatMeasure,
   formatMeasureQty,

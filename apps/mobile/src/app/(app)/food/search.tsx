@@ -2,18 +2,22 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { foodErrorMessage, type FoodHit, type LoggableFood } from '@caltracker/shared';
+import { foodErrorMessage, orderRefFoods, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, fetchMyFoods, fetchRecentFoods, searchFoods } from '@/lib/food-items-api';
+import { FoodCallError, fetchMyFoods, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
+import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
 const SEARCH_DELAY_MS = 450;
+// Regional foods are searched in our own database, so they start sooner than the USDA call.
+const LOCAL_DELAY_MS = 150;
 
 const SEARCH_FAILED = "Couldn't search foods. Please try again.";
 const SEARCH_BUSY = 'Lots of people searching. Try again in a minute.';
@@ -29,7 +33,8 @@ const errorText = (e: unknown) => {
 const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} per 100 g`;
 
 /**
- * Add food: a big search box (USDA by name), then the client's Recents (most recent first) and My foods (own foods and
+ * Add food: a big search box. Typing shows the client's own matches and regional foods at once, then USDA by name is added
+ * below when it arrives ("Searching more…" until then; USDA never holds back the rest). Without typing:  the client's Recents (most recent first) and My foods (own foods and
  * the coach's pantry). Tapping a row opens its detail; "Create a food" makes a custom one. Needs a signal; offline the
  * lists say so instead of looking empty.
  */
@@ -65,40 +70,49 @@ export default function SearchFoodScreen() {
   // Again whenever the screen comes back (a food was just created).
   useFocusEffect(loadLists);
 
+  const { regions, suggest, save: saveRegions, dismissSuggest } = useFoodRegions(me);
+  const suggested = suggestFoodRegion(suggest);
+
+  const [refHits, setRefHits] = useState<RefFood[] | null>(null);
   const [hits, setHits] = useState<FoodHit[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (!searching) {
-      setHits(null);
-      setSearchError(null);
-      return;
-    }
-    let alive = true;
+    setRefHits(null);
     setHits(null);
     setSearchError(null);
+    if (!searching) return;
+    let alive = true;
+    // USDA is never waited for: the regional rows show as soon as they answer, USDA rows are added below when they arrive.
     const t = setTimeout(() => {
-      searchFoods(term).then(
-        (h) => alive && setHits(h),
-        (e: unknown) => alive && setSearchError(errorText(e)),
+      void runLocalFirstSearch(
+        term,
+        { ref: (q) => searchRefFoods(q, regions ?? null).then(orderRefFoods), usda: searchFoods },
+        { onLocal: setRefHits, onUsda: setHits, onUsdaError: (e) => setSearchError(errorText(e)), alive: () => alive },
       );
-    }, SEARCH_DELAY_MS);
+    }, regions === undefined ? SEARCH_DELAY_MS : LOCAL_DELAY_MS);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [term, searching, tick]);
+  }, [term, searching, tick, regions]);
 
   const lower = term.toLowerCase();
   const matchMine = useMemo(() => (mine ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [mine, searching, lower]);
   const matchRecent = useMemo(() => (recent ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [recent, searching, lower]);
 
+  const answerChip = async (yes: boolean) => {
+    if (me) await markFoodRegionAsked(me);
+    if (yes && suggested) await saveRegions([suggested.code]);
+    else dismissSuggest();
+  };
   const day = params.day ? { day: params.day } : {};
   const open = (f: LoggableFood) => {
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: day });
   };
   const loaded = mine !== null && recent !== null;
+  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null, usdaError: searchError !== null, localCount: refHits?.length ?? 0, usdaCount: hits?.length ?? 0 });
 
   return (
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
@@ -125,6 +139,17 @@ export default function SearchFoodScreen() {
               style={[font(700, 17), styles.searchInput]}
             />
           </View>
+          {suggested ? (
+            <View style={styles.chip} testID="food-region-chip">
+              <Text style={[font(700, 15), styles.flex]}>Show {suggested.foods} foods first?</Text>
+              <Pressable onPress={() => void answerChip(true)} accessibilityRole="button" accessibilityLabel={`Yes, show ${suggested.foods} foods first`} testID="food-region-yes" style={({ pressed }) => [styles.chipYes, pressed && { opacity: pressedOpacity }]}>
+                <Text style={[font(800, 15), { color: palette.onSelected }]}>Yes</Text>
+              </Pressable>
+              <Pressable onPress={() => void answerChip(false)} accessibilityRole="button" accessibilityLabel="Not now" testID="food-region-no" style={({ pressed }) => [styles.chipNo, pressed && { opacity: pressedOpacity }]}>
+                <Text style={font(700, 15)}>Not now</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <Pressable
             onPress={() => router.push({ pathname: '/food/custom', params: day })}
             accessibilityRole="button"
@@ -143,9 +168,23 @@ export default function SearchFoodScreen() {
           {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
           {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
 
-          {searching ? (
-            <Section title="USDA foods">
-              {searchError ? (
+          {searching && refHits !== null && refHits.length > 0 ? (
+            <Section title="Foods">
+              {refHits.map((f) => (
+                <Row
+                  key={f.versionId}
+                  testID={`food-ref-${f.snapshot.name}`}
+                  name={f.snapshot.name}
+                  meta={regionServingHint(f.snapshot.servings, f.regions)}
+                  line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)}
+                  onPress={() => open(f)}
+                />
+              ))}
+            </Section>
+          ) : null}
+          {searching && state !== 'none' ? (
+            <Section title="More from USDA">
+              {state === 'error' ? (
                 <View style={styles.state}>
                   <ErrorText testID="food-search-error" code="food_search_failed">
                     {searchError}
@@ -154,16 +193,17 @@ export default function SearchFoodScreen() {
                     <Text style={font(700, 15)}>Try again</Text>
                   </Pressable>
                 </View>
-              ) : hits === null ? (
-                <View style={styles.state} testID="food-search-loading">
+              ) : state === 'searching' ? (
+                <View style={styles.more} testID="food-search-loading" accessibilityRole="progressbar" accessibilityLabel="Searching more">
                   <ActivityIndicator color={palette.text2} />
+                  <Text style={[font(500, 15), foodText.muted]}>Searching more…</Text>
                 </View>
-              ) : hits.length === 0 ? (
+              ) : state === 'empty' && matchRecent.length === 0 && matchMine.length === 0 ? (
                 <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">
                   No foods match. Try another word, or create the food.
                 </Text>
               ) : (
-                hits.map((h) => (
+                (hits ?? []).map((h) => (
                   <Row
                     key={h.fdcId}
                     testID={`food-hit-${h.fdcId}`}
@@ -240,4 +280,8 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: palette.divider },
   row: { minHeight: 56, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
+  more: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  chip: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card },
+  chipYes: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: palette.selected, alignItems: 'center', justifyContent: 'center' },
+  chipNo: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
 });

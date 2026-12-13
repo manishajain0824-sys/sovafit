@@ -120,7 +120,7 @@ export type FoodVersionRow = {
   servings: unknown;
 };
 
-export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | 'custom'): LoggableFood {
+export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | 'custom' | 'ref'): LoggableFood {
   const per100g: Nutrients = {
     ...emptyNutrients(),
     kcal: numOr(row.kcal),
