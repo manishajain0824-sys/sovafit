@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FoodHit, RefFood } from '@caltracker/shared';
-import { keepSameRegions, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
+import { initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -85,5 +85,35 @@ describe('regions identity (refocus must not re-search)', () => {
 describe('usdaState with recents and my foods counted as local', () => {
   it('hides the USDA section when nothing came and local rows exist', () => {
     expect(usdaState({ localDone: true, usdaDone: true, usdaError: false, localCount: 2, usdaCount: 0 })).toBe('none');
+  });
+});
+
+describe('initialQuery', () => {
+  it('reads the q param, trimmed; nothing when missing', () => {
+    expect(initialQuery(' banana ')).toBe('banana');
+    expect(initialQuery(['egg', 'x'])).toBe('egg');
+    expect(initialQuery(undefined)).toBe('');
+  });
+});
+
+describe('quickAddDay', () => {
+  const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
+  it('param, then the chosen day, then today; never the future', () => {
+    expect(quickAddDay('2026-12-10', '2026-12-09', '2026-12-13', isDay)).toBe('2026-12-10');
+    expect(quickAddDay(undefined, '2026-12-09', '2026-12-13', isDay)).toBe('2026-12-09');
+    expect(quickAddDay('junk', undefined, '2026-12-13', isDay)).toBe('2026-12-13');
+    expect(quickAddDay('2026-12-20', undefined, '2026-12-13', isDay)).toBe('2026-12-13');
+  });
+});
+
+describe('recentQuickAdd', () => {
+  const food = (last?: { servingLabel: string; quantity: number }): LoggableFood =>
+    ({ versionId: 'v1', source: 'usda', attribution: null, foodId: 'f', snapshot: { name: 'Banana', brand: null, source: 'usda', per100g: {} as never, servings: [{ label: '1 medium', grams: 118 }] }, ...(last ? { last } : {}) });
+  it('uses the last serving and amount, with the key', () => {
+    expect(recentQuickAdd(food({ servingLabel: '1 medium', quantity: 2 }), 'k1')).toEqual({ versionId: 'v1', servingLabel: '1 medium', quantity: 2, key: 'k1' });
+  });
+  it('no known last amount, or a serving that no longer exists: no quick add', () => {
+    expect(recentQuickAdd(food(), 'k')).toBeNull();
+    expect(recentQuickAdd(food({ servingLabel: 'gone', quantity: 1 }), 'k')).toBeNull();
   });
 });

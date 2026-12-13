@@ -33,6 +33,15 @@ describe('rankSearchResults', () => {
     expect(out).toEqual(['l', 'u']);
     expect(rank('rice pudding', [r('Rice pudding'), r('Rice, white', true)])).toEqual(['Rice pudding']);
   });
+  it('an exact name match ranks first even when branded; other branded stay below generics', () => {
+    const items = [
+      { name: 'Banana bread', local: false, branded: false },
+      { name: 'Banana', local: false, branded: true },
+      { name: 'Banana chips', local: false, branded: true },
+      { name: 'Banana, raw', local: false, branded: false },
+    ];
+    expect(rankSearchResults('banana', items, (x) => x).map((x) => x.name)).toEqual(['Banana', 'Banana, raw', 'Banana bread', 'Banana chips']);
+  });
   it('nameMatchScore tiers', () => {
     expect(nameMatchScore('dal', 'Dal')).toBe(4);
     expect(nameMatchScore('dal', 'Dal tadka')).toBe(3);
@@ -51,7 +60,7 @@ describe('foodSourceLine', () => {
   });
 });
 
-describe('generic above branded', () => {
+describe('generic above branded, except an exact name match', () => {
   type B = { name: string; local: boolean; branded: boolean };
   const b = (name: string, branded = false, local = false): B => ({ name, local, branded });
   const rb = (q: string, items: B[]) => rankSearchResults(q, items, (x) => x).map((x) => x.name);
@@ -63,11 +72,11 @@ describe('generic above branded', () => {
       'BANANA - BETTER\'N PEANUT BUTTER',
     ]);
   });
-  it('diet coke: a generic partial-free list keeps branded last', () => {
-    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Beverages, cola, diet coke', 'Diet Coke']);
+  it('diet coke: exact branded name first, then generics', () => {
+    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Diet Coke', 'Beverages, cola, diet coke']);
   });
-  it('chicken: generic first even against an exact branded name', () => {
-    expect(rb('chicken', [b('Chicken', true), b('Chicken, broilers, raw'), b('Chicken breast')])).toEqual(['Chicken breast', 'Chicken, broilers, raw', 'Chicken']);
+  it('chicken: an exact branded name ranks first (owner decision), other generics follow', () => {
+    expect(rb('chicken', [b('Chicken', true), b('Chicken, broilers, raw'), b('Chicken breast')])).toEqual(['Chicken', 'Chicken breast', 'Chicken, broilers, raw']);
   });
 });
 

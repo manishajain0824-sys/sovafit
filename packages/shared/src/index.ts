@@ -1475,6 +1475,7 @@ export {
   MAX_FOOD_REGIONS,
   SOVAFIT_ESTIMATE_CREDIT,
   TACO_CREDIT,
+  dropUsdaDuplicates,
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,

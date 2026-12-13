@@ -1,7 +1,7 @@
 // One merged, ranked list for Add food search (regional, USDA and branded together, no source headings).
 // Best first: exact name, name starts with the query, every query word found, then partial matches. For a query of two or
 // more words, results matching only some of the words are dropped ("diet coke" must not show "Roll, diet"); if that would
-// leave nothing, the best partial matches are shown instead. Generic foods always rank above branded; local (regional) rows stay ahead of USDA on equal scores.
+// leave nothing, the best partial matches are shown instead. An exact name match ranks first even when branded; otherwise generic foods rank above branded; local (regional) rows stay ahead of USDA on equal scores.
 import type { FoodSource } from '../nutrition/food-nutrients';
 import { foodNorm, foodTokens } from './food-norm';
 
@@ -42,10 +42,10 @@ export function rankSearchResults<T>(query: string, items: readonly T[], pick: (
   const multi = foodTokens(query).length > 1;
   const full = scored.filter((x) => x.s >= 2);
   const kept = multi && full.length > 0 ? full : scored;
-  // Generic foods always above branded ones; then best match; among prefix matches the shortest name ("Banana, raw") first.
+  // Exact name match first (even branded); then generic above branded; then best match; among prefix matches the shortest name ("Banana, raw") first.
   const byLen = (a: (typeof kept)[number], b: (typeof kept)[number]) => (a.s >= 3 && a.s === b.s ? a.len - b.len : 0);
   return kept
-    .sort((a, b) => Number(a.branded) - Number(b.branded) || b.s - a.s || byLen(a, b) || Number(b.local) - Number(a.local) || a.i - b.i)
+    .sort((a, b) => Number(b.s === 4) - Number(a.s === 4) || Number(a.branded) - Number(b.branded) || b.s - a.s || byLen(a, b) || Number(b.local) - Number(a.local) || a.i - b.i)
     .map((x) => x.item);
 }
 
