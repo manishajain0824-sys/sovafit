@@ -1,0 +1,11 @@
+// The PostgREST selects of the Add food lists. foods and food_versions have TWO foreign keys between them
+// (food_versions_food_id_fkey: a version's food; foods_current_version_fk: a food's current version), so every embed
+// between them must name its key or PostgREST answers PGRST201 (ambiguous). food-queries.db.test.ts runs both against
+// a real local database (FOOD_DB_URL set).
+export const VERSION_COLUMNS = 'id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, micros, servings';
+
+/** foods -> its current version (the foods_current_version_fk side). */
+export const MY_FOODS_SELECT = `id, kind, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
+
+/** meal_items -> the version used -> that version's food kind (the food_versions_food_id_fkey side). */
+export const RECENT_FOODS_SELECT = `food_version_id, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind))`;
