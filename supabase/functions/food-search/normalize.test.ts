@@ -54,3 +54,24 @@ Deno.test('off: units are converted, kJ fallback, missing macros default to 0, n
   assertEquals(offSnapshot({ product_name: 'x', nutriments: { 'energy-kcal_100g': 5000 } }), null);
   assertEquals(offSnapshot({ product_name: 'x', nutriments: { 'energy-kcal_100g': 100, fat_100g: 400 } }), null);
 });
+
+Deno.test('usda: serving labels use portionDescription, never a numeric modifier code', () => {
+  const nut = [{ nutrientId: 1008, value: 89, unitName: 'KCAL' }];
+  const s = usdaSnapshot({
+    fdcId: 2709224, description: 'Banana, raw', foodNutrients: nut,
+    foodPortions: [
+      { amount: 1, modifier: '10118', portionDescription: '1 cup, mashed', gramWeight: 225, measureUnit: { name: 'undetermined' } },
+      { amount: 1, modifier: '60343', portionDescription: 'Quantity not specified', gramWeight: 118 },
+      { amount: 1, modifier: 'cup', gramWeight: 240 },
+      { amount: 2, modifier: '90000', gramWeight: 50 },
+      { amount: 1, modifier: 'undetermined', gramWeight: 100 },
+    ],
+  })!;
+  assertEquals(s.servings, [
+    { label: '1 cup, mashed', grams: 225 },
+    { label: '118 g', grams: 118 },
+    { label: '1 cup', grams: 240 },
+    { label: '50 g', grams: 50 },
+    { label: '100 g', grams: 100 },
+  ]);
+});

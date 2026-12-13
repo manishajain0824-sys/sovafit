@@ -102,10 +102,14 @@ function fdcServings(f: Record<string, unknown>): ServingOption[] {
   if (Array.isArray(f.foodPortions)) {
     for (const p of f.foodPortions.slice(0, 30)) {
       if (!isObj(p)) continue;
-      const amount = num(p.amount) ?? 1;
+      const g = num(p.gramWeight);
+      // FNDDS/SR portions: modifier is often a numeric code ("10118"); the words are in portionDescription ("1 cup, mashed"),
+      // which already carries the amount. Otherwise "amount modifier"/unit name, else just the grams.
+      const desc = text(p.portionDescription, MAX_LABEL);
       const mod = text(p.modifier, 30) ?? (isObj(p.measureUnit) ? text(p.measureUnit.name, 30) : null);
-      if (!mod || mod === 'undetermined') continue;
-      const s = serving(`${round(amount, 2)} ${mod}`, p.gramWeight);
+      const words = (v: string | null) => (v && v !== 'undetermined' && !/^quantity not specified$/i.test(v) && !/^[\d\s.,-]+$/.test(v) ? v : null);
+      const label = words(desc) ?? (words(mod) ? `${round(num(p.amount) ?? 1, 2)} ${words(mod)}` : g !== null ? `${round(g, 1)} g` : null);
+      const s = serving(label, g);
       if (s && !out.some((o) => o.label === s.label)) out.push(s);
     }
   }
