@@ -63,11 +63,11 @@ function fakeFetch(route: Route) {
 }
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
-function call(body: unknown, opts: { auth?: string | null; method?: string; store?: ReturnType<typeof fakeStore>; route?: Route; key?: string | null; timeoutMs?: number } = {}) {
+function call(body: unknown, opts: { auth?: string | null; method?: string; store?: ReturnType<typeof fakeStore>; route?: Route; key?: string | null; timeoutMs?: number; now?: () => number } = {}) {
   const s = opts.store ?? fakeStore();
   const net = fakeFetch(opts.route ?? (() => ok({})));
   const handler = createHandler({
-    store: s.store, fdcApiKey: opts.key === null ? undefined : (opts.key ?? 'test-key'), fetch: net.f, now: () => NOW, timeoutMs: opts.timeoutMs, retryPauseMs: 0,
+    store: s.store, fdcApiKey: opts.key === null ? undefined : (opts.key ?? 'test-key'), fetch: net.f, now: opts.now ?? (() => NOW), timeoutMs: opts.timeoutMs, retryPauseMs: 0,
   });
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (opts.auth !== null) headers.Authorization = opts.auth ?? 'Bearer good';
@@ -421,4 +421,39 @@ Deno.test('upstream retry: a 400, 404 or bad body is not retried', async () => {
 Deno.test('search asks USDA for 12 results', async () => {
   const r = await call({ action: 'search', q: 'rice' }, { route: () => ok({ foods: [] }) });
   assertEquals(new URL(r.net.seen[0].url).searchParams.get('pageSize'), '12');
+});
+
+/** A clock that moves forward by `ms` each time the fake upstream is called (the call "took" that long). */
+function slowUpstream(ms: number, status: number) {
+  let t = 0;
+  return { now: () => NOW + t, route: () => { t += ms; return new Response('x', { status }); }, elapsed: () => t };
+}
+
+Deno.test('time budget: a retry starts only while at least 2 s of the 8 s remain', async () => {
+  const early = slowUpstream(3500, 503); // 4.5 s left after the first failure: retry
+  const a = await call({ action: 'search', q: 'rice' }, { now: early.now, route: early.route });
+  assertEquals(a.net.seen.length, 2);
+  assertEquals(a.res.status, 502);
+  const late = slowUpstream(6500, 503); // 1.5 s left: no retry
+  const b = await call({ action: 'search', q: 'rice' }, { now: late.now, route: late.route });
+  assertEquals(b.net.seen.length, 1);
+  assertEquals(b.res.status, 502);
+});
+
+Deno.test('time budget: a stale copy is served right after the first failed attempt, no retry', async () => {
+  const store = fakeStore({ searchCached: { result: HITS, fetchedAt: ago(120) } });
+  const r = await call({ action: 'search', q: 'rice' }, { store, route: () => new Response('x', { status: 503 }) });
+  assertEquals(r.net.seen.length, 1);
+  assertEquals(r.json, HITS);
+  const open = await call({ action: 'open', fdcId: 5 }, { store: fakeStore({ cached: { versionId: 'v', fetchedAt: ago(400), snapshot: { name: 'x' } as FoodSnapshot } }), route: () => new Response('x', { status: 503 }) });
+  assertEquals(open.net.seen.length, 1);
+  assertEquals(open.res.status, 200);
+});
+
+Deno.test('time budget: a barcode (Open Food Facts then USDA) shares one budget and never retries past it', async () => {
+  const slow = slowUpstream(6500, 503);
+  const r = await call({ action: 'barcode', code: '12345678' }, { now: slow.now, route: slow.route });
+  // OFF fails at 6.5 s (no retry, 1.5 s left), USDA gets one attempt only, then 502.
+  assertEquals(r.net.seen.length, 2);
+  assertEquals(r.res.status, 502);
 });

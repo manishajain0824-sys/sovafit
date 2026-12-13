@@ -14,6 +14,8 @@ import { useSession } from '@/lib/session';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
 const SEARCH_DELAY_MS = 450;
+/** A search still loading after this long says so (the server gives up after 8 s). */
+const SLOW_AFTER_MS = 3000;
 
 const SEARCH_FAILED = "Couldn't search foods. Please try again.";
 const SEARCH_BUSY = 'Lots of people searching. Try again in a minute.';
@@ -67,6 +69,7 @@ export default function SearchFoodScreen() {
 
   const [hits, setHits] = useState<FoodHit[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!searching) {
@@ -77,7 +80,10 @@ export default function SearchFoodScreen() {
     let alive = true;
     setHits(null);
     setSearchError(null);
+    setSlow(false);
+    let slowTimer: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
+      slowTimer = setTimeout(() => alive && setSlow(true), SLOW_AFTER_MS);
       searchFoods(term).then(
         (h) => alive && setHits(h),
         (e: unknown) => alive && setSearchError(errorText(e)),
@@ -86,6 +92,7 @@ export default function SearchFoodScreen() {
     return () => {
       alive = false;
       clearTimeout(t);
+      clearTimeout(slowTimer);
     };
   }, [term, searching, tick]);
 
@@ -157,6 +164,11 @@ export default function SearchFoodScreen() {
               ) : hits === null ? (
                 <View style={styles.state} testID="food-search-loading">
                   <ActivityIndicator color={palette.text2} />
+                  {slow ? (
+                    <Text style={[font(500, 15), foodText.muted]} testID="food-search-slow" accessibilityLiveRegion="polite">
+                      Still searching…
+                    </Text>
+                  ) : null}
                 </View>
               ) : hits.length === 0 ? (
                 <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">

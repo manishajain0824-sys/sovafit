@@ -29,7 +29,12 @@ import {
 
 export const MAX_BODY_BYTES = 2048;
 export const MAX_UPSTREAM_BYTES = 1024 * 1024;
-export const UPSTREAM_TIMEOUT_MS = 8000;
+/** One upstream attempt gives up after this. */
+export const UPSTREAM_TIMEOUT_MS = 4000;
+/** A whole request (first attempt, pause, retry, and for a barcode both providers) never takes longer than this. */
+export const TOTAL_BUDGET_MS = 8000;
+/** A retry only starts when at least this much of the budget is left. */
+export const MIN_RETRY_MS = 2000;
 /** Pause before the one retry of a timeout, 429 or 5xx. */
 export const RETRY_PAUSE_MS = 400;
 const FDC_BASE = 'https://api.nal.usda.gov/fdc/v1';
@@ -81,6 +86,8 @@ export interface HandlerDeps {
   timeoutMs?: number;
   /** Pause before the one retry of an upstream timeout, 429 or 5xx. */
   retryPauseMs?: number;
+  /** Total time one request may spend on upstream calls. */
+  budgetMs?: number;
 }
 
 const CORS = {
@@ -157,17 +164,23 @@ async function fetchOnce(url: string, headers: Record<string, string>, f: typeof
   }
 }
 
+/** The time left for one request: all its upstream attempts share `deadline`. `retry` is false when a stale copy can answer instead. */
+export type Budget = { now: () => number; deadline: number; retry: boolean; pauseMs: number };
+
 /**
  * GET json with a timeout, no redirects and a hard size cap. Throws UpstreamError on anything but a clean 200.
- * A timeout, 429 or 5xx is tried once more after a short pause (it takes no extra quota).
+ * A timeout, 429 or 5xx is tried once more after a short pause (it takes no extra quota), but only when the request's
+ * budget still has MIN_RETRY_MS left and no stale copy can answer instead. No attempt runs past the deadline.
  */
-export async function fetchJson(url: string, headers: Record<string, string>, f: typeof fetch, timeoutMs: number, retryPauseMs = RETRY_PAUSE_MS): Promise<unknown> {
+export async function fetchJson(url: string, headers: Record<string, string>, f: typeof fetch, attemptMs: number, budget: Budget): Promise<unknown> {
+  const left = () => budget.deadline - budget.now();
+  if (left() <= 0) throw new UpstreamError('budget');
   try {
-    return await fetchOnce(url, headers, f, timeoutMs);
+    return await fetchOnce(url, headers, f, Math.min(attemptMs, left()));
   } catch (e) {
-    if (!(e instanceof UpstreamError) || !e.retryable) throw e;
-    await new Promise((r) => setTimeout(r, retryPauseMs));
-    return await fetchOnce(url, headers, f, timeoutMs);
+    if (!(e instanceof UpstreamError) || !e.retryable || !budget.retry || left() - budget.pauseMs < MIN_RETRY_MS) throw e;
+    await new Promise((r) => setTimeout(r, budget.pauseMs));
+    return await fetchOnce(url, headers, f, Math.min(attemptMs, left()));
   }
 }
 
@@ -201,6 +214,7 @@ export function createHandler(deps: HandlerDeps) {
   const clock = deps.now ?? Date.now;
   const timeoutMs = deps.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
   const pause = deps.retryPauseMs ?? RETRY_PAUSE_MS;
+  const totalMs = deps.budgetMs ?? TOTAL_BUDGET_MS;
 
   const isFresh = (c: Cached, kind: 'usda' | 'off') =>
     c.fetchedAt !== null && clock() - Date.parse(c.fetchedAt) < FRESH_DAYS[kind] * 86_400_000;
@@ -209,12 +223,15 @@ export function createHandler(deps: HandlerDeps) {
     food: { source, source_id: sourceId, version_id: versionId, snapshot, ...(source === 'off' ? { attribution: OFF_ATTRIBUTION } : {}) },
   });
 
-  async function fdc(userId: string, path: string, params: Record<string, string>): Promise<unknown> {
+  /** A request's time budget; `retry` is false when a stale cached copy can answer after the first failure. */
+  const budgetFor = (retry: boolean): Budget => ({ now: clock, deadline: clock() + totalMs, retry, pauseMs: pause });
+
+  async function fdc(userId: string, path: string, params: Record<string, string>, budget: Budget): Promise<unknown> {
     if (!deps.fdcApiKey) throw new Error('not_configured');
     if (!(await store.takeQuota(userId, 'fdc'))) throw new Error('busy');
     const qs = new URLSearchParams(params).toString();
     // The key goes in a header, never in the URL (URLs end up in logs).
-    return await fetchJson(`${FDC_BASE}${path}${qs ? `?${qs}` : ''}`, { 'x-api-key': deps.fdcApiKey }, f, timeoutMs, pause);
+    return await fetchJson(`${FDC_BASE}${path}${qs ? `?${qs}` : ''}`, { 'x-api-key': deps.fdcApiKey }, f, timeoutMs, budget);
   }
 
   async function search(userId: string, rawQ: string, page: number) {
@@ -228,7 +245,7 @@ export function createHandler(deps: HandlerDeps) {
         pageSize: '12',
         pageNumber: String(page),
         dataType: 'Foundation,SR Legacy,Survey (FNDDS),Branded',
-      });
+      }, budgetFor(!cached));
       const result = usdaSearchHits(body);
       await store.putSearch(q, page, result).catch(() => {});
       return json(result);
@@ -252,7 +269,7 @@ export function createHandler(deps: HandlerDeps) {
     const cached = await store.findCached('usda', id);
     if (cached && isFresh(cached, 'usda')) return json(food('usda', id, cached.versionId, cached.snapshot));
     try {
-      const body = await fdc(userId, `/food/${id}`, { format: 'full' });
+      const body = await fdc(userId, `/food/${id}`, { format: 'full' }, budgetFor(!cached));
       const snap = usdaSnapshot(body);
       if (!snap || usdaId(body) !== id) throw new UpstreamError('shape');
       return await cacheAndReply('usda', id, snap);
@@ -265,10 +282,11 @@ export function createHandler(deps: HandlerDeps) {
   async function barcode(userId: string, code: string) {
     const cached = await store.findCached('off', code);
     if (cached && isFresh(cached, 'off')) return json({ ...food('off', code, cached.versionId, cached.snapshot) });
+    const budget = budgetFor(!cached);
     try {
       try {
         if (!(await store.takeQuota(userId, 'off'))) throw new Error('busy');
-        const body = await fetchJson(`${OFF_BASE}/${code}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, pause);
+        const body = await fetchJson(`${OFF_BASE}/${code}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, budget);
         const product = typeof body === 'object' && body !== null ? (body as { status?: unknown; product?: unknown }) : {};
         const snap = product.status === 1 ? offSnapshot(product.product) : null;
         if (snap) return await cacheAndReply('off', code, snap);
@@ -278,7 +296,7 @@ export function createHandler(deps: HandlerDeps) {
         if (e instanceof UpstreamError && cached) return json(food('off', code, cached.versionId, cached.snapshot));
       }
       if (!deps.fdcApiKey) return json({ error: 'not_found' }, 404);
-      const body = await fdc(userId, '/foods/search', { query: code, dataType: 'Branded', pageSize: '5' });
+      const body = await fdc(userId, '/foods/search', { query: code, dataType: 'Branded', pageSize: '5' }, budget);
       const match = usdaBarcodeMatch(body, code);
       if (!match) return json({ error: 'not_found' }, 404);
       return await cacheAndReply('usda', match.id, match.snapshot);
