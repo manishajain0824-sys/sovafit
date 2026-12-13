@@ -1,4 +1,5 @@
-// Search-text normaliser shared by the phone and web. A TypeScript twin of the planned SQL `private.food_norm` (same test table).
+// Search-text normaliser shared by the phone and web. A TypeScript twin of the SQL `private.food_norm` (20261213300000_regional_food_db.sql):
+// both run the fixture list in supabase/tests/food_norm.test.sql (test/food/food-norm-sql-twin.test.ts). Change both together.
 // Lowercase, accent fold (Portuguese ã ç é, Turkish ç ğ ö ş ü, İ/ı -> i), common Indian spelling variants through a small alias map,
 // Devanagari kept as written (matras are combining marks, so only the Latin accent range is folded), spaces trimmed and collapsed.
 
@@ -56,7 +57,8 @@ export function foodNorm(text: string | null | undefined): string {
   return folded
     .split(/\s+/)
     .filter(Boolean)
-    .map((w) => FOOD_SPELLING_ALIASES[w] ?? w)
+    // Own keys only: a plain lookup would turn 'constructor' or 'tostring' into Object.prototype members.
+    .map((w) => (Object.hasOwn(FOOD_SPELLING_ALIASES, w) ? FOOD_SPELLING_ALIASES[w]! : w))
     .join(' ');
 }
 

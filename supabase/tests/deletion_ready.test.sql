@@ -69,6 +69,7 @@ select is(
     'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
+    'food_region_prefs(user_id)>auth.users:c',
     'food_versions(created_by)>auth.users:n', 'foods(owner_id)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
     'form_templates(created_by)>auth.users:n',
@@ -287,6 +288,8 @@ insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic'
 insert into public.notification_prefs (user_id) values (:'vic');
 -- Privacy: Vic switched usage statistics off.
 insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
+-- Food region (regional food search order), Vic's own.
+insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
