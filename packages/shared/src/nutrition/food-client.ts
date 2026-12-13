@@ -12,6 +12,7 @@ import {
   type Nutrients,
   type ServingOption,
 } from './food-nutrients';
+import { refAttribution } from '../food/ref-food';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const numOr = (v: unknown, fallback = 0): number => {
@@ -122,7 +123,12 @@ export type FoodVersionRow = {
   servings: unknown;
 };
 
-export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | 'custom', last?: { servingLabel: string; quantity: number }): LoggableFood {
+export function foodFromVersionRow(
+  row: FoodVersionRow,
+  kind: 'usda' | 'off' | 'custom' | 'ref',
+  last?: { servingLabel: string; quantity: number },
+  sourceId?: string | null,
+): LoggableFood {
   const per100g: Nutrients = {
     ...emptyNutrients(),
     kcal: numOr(row.kcal),
@@ -143,7 +149,7 @@ export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | '
   return {
     versionId: row.id,
     source,
-    attribution: kind === 'off' ? 'Data from Open Food Facts' : null,
+    attribution: kind === 'off' ? 'Data from Open Food Facts' : kind === 'ref' && sourceId ? refAttribution(sourceId) : null,
     foodId: kind === 'custom' ? row.food_id : null,
     snapshot: { name: row.name, brand: row.brand, source, per100g, servings: parseServings(row.servings) },
     ...(last && last.quantity > 0 && last.servingLabel.trim() !== '' ? { last: { servingLabel: last.servingLabel.trim(), quantity: last.quantity } } : {}),
