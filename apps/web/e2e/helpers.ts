@@ -300,6 +300,36 @@ export async function createProgram(
   if (slots.length > 0) await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 }
 
+/**
+ * Waits until the page's own requests have been quiet for `quietMs`: no router fetch still in flight after an action
+ * (closing a pop-up, a server action's revalidate). Opening a pop-up while one is pending makes Next.js reload the
+ * whole page (an app race, reported in PR #197), which would take the pop-up away mid-test. Call it right after the
+ * action, so the fetch it starts is counted. (page.waitForLoadState('networkidle') can't do this: on a page that has
+ * already loaded it returns at once.)
+ */
+export async function settle(page: Page, quietMs = 500) {
+  let inFlight = 0;
+  let lastChange = Date.now();
+  const started = () => {
+    inFlight += 1;
+    lastChange = Date.now();
+  };
+  const ended = () => {
+    inFlight = Math.max(0, inFlight - 1);
+    lastChange = Date.now();
+  };
+  page.on('request', started);
+  page.on('requestfinished', ended);
+  page.on('requestfailed', ended);
+  try {
+    await expect.poll(() => inFlight === 0 && Date.now() - lastChange >= quietMs, { timeout: 15_000, intervals: [100] }).toBe(true);
+  } finally {
+    page.off('request', started);
+    page.off('requestfinished', ended);
+    page.off('requestfailed', ended);
+  }
+}
+
 export type SeedLogOptions = {
   workspaceId: string;
   clientId: string;
