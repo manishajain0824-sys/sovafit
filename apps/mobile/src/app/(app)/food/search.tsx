@@ -18,6 +18,8 @@ import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/the
 const SEARCH_DELAY_MS = 450;
 // Regional foods are searched in our own database, so they start sooner than the USDA call.
 const LOCAL_DELAY_MS = 150;
+/** A search still loading after this long says so (the server gives up after 8 s). */
+const SLOW_AFTER_MS = 3000;
 
 const SEARCH_FAILED = "Couldn't search foods. Please try again.";
 const SEARCH_BUSY = 'Lots of people searching. Try again in a minute.';
@@ -77,15 +79,19 @@ export default function SearchFoodScreen() {
   const [refHits, setRefHits] = useState<RefFood[] | null>(null);
   const [hits, setHits] = useState<FoodHit[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     setRefHits(null);
     setHits(null);
     setSearchError(null);
+    setSlow(false);
     if (!searching) return;
     let alive = true;
+    let slowTimer: ReturnType<typeof setTimeout> | undefined;
     // USDA is never waited for: the regional rows show as soon as they answer, USDA rows are added below when they arrive.
     const t = setTimeout(() => {
+      slowTimer = setTimeout(() => alive && setSlow(true), SLOW_AFTER_MS);
       void runLocalFirstSearch(
         term,
         { ref: (q) => searchRefFoods(q, regions ?? null).then(orderRefFoods), usda: searchFoods },
@@ -95,6 +101,7 @@ export default function SearchFoodScreen() {
     return () => {
       alive = false;
       clearTimeout(t);
+      clearTimeout(slowTimer);
     };
     // `regions` is read through its joined key so a refocus does not re-search (USDA quota).
   }, [term, searching, tick, regionsKey(regions)]);
@@ -220,7 +227,9 @@ export default function SearchFoodScreen() {
               ) : state === 'searching' ? (
                 <View style={styles.more} testID="food-search-loading" accessibilityRole="progressbar" accessibilityLabel="Searching more">
                   <ActivityIndicator color={palette.text2} />
-                  <Text style={[font(500, 15), foodText.muted]}>Searching more…</Text>
+                  <Text style={[font(500, 15), foodText.muted]} testID={slow ? 'food-search-slow' : undefined} accessibilityLiveRegion="polite">
+                    {slow ? 'Still searching…' : 'Searching more…'}
+                  </Text>
                 </View>
               ) : state === 'empty' ? (
                 <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-search-empty">

@@ -6,10 +6,12 @@ describe('warm-food-search', () => {
   it('skips comments and blanks, normalizes and de-duplicates', () => {
     expect(parseTerms('# hi\n\n  Diet   Coke \nrice\r\nRICE\nx\n')).toEqual(['diet coke', 'rice']);
   });
-  it('the seed list is 150+ valid unique terms and covers the staples', () => {
+  it('the seed list is about 1,000 valid unique branded terms and skips generic foods', () => {
     const text = readFileSync(new URL('../supabase/seed/popular-food-searches.txt', import.meta.url), 'utf8');
     const terms = parseTerms(text);
-    expect(terms.length).toBeGreaterThanOrEqual(150);
-    for (const t of ['roti', 'dal', 'paneer', 'rice', 'idli', 'dosa', 'chai', 'samosa', 'biryani', 'diet coke']) expect(terms).toContain(t);
+    expect(terms.length).toBeGreaterThanOrEqual(900);
+    expect(terms.length).toBeLessThanOrEqual(1200);
+    for (const t of ['diet coke', 'coke zero', 'red bull', 'oreo', 'maggi noodles']) expect(terms).toContain(t);
+    for (const t of ['banana', 'rice', 'roti', 'chicken breast']) expect(terms).not.toContain(t);
   });
 });
