@@ -1,7 +1,7 @@
 begin;
 select plan(31);
 
--- 20261213500000_food_name_norm.sql: foods.name_norm + trigram pre-filter in search_ref_foods (same results), usda:<fdcId> ref ids.
+-- 20261213700000_food_name_norm.sql: foods.name_norm + trigram pre-filter in search_ref_foods (same results), usda:<fdcId> ref ids.
 select tests.create_user('nn-a@t.local', 'Client NN') as a1 \gset
 select tests.create_user('nn-coach@t.local', 'Coach NN') as coach \gset
 select tests.create_workspace('NN', :'coach') as ws \gset
