@@ -178,6 +178,7 @@ export default function AddMealScreen() {
             {copies.length > 0 ? (
               <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
             ) : null}
+            <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => router.push({ pathname: '/food/search', params: { day: when.day } })} />
             <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
             <Pressable
               onPress={askPhoto}
