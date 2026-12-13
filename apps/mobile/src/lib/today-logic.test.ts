@@ -66,6 +66,15 @@ describe('community', () => {
     expect(postPreview(post({ body: '', images: [{ id: 'i', path: 'a.webp', thumbPath: 'a-thumb.webp', width: 1, height: 1 }] }), ctx).snippet).toBe('Shared a photo');
   });
 
+  it('reads a sticker post like the feed’s sticker card, not the workout sentence', () => {
+    const pb = STICKERS.find((s) => s.requirement?.kind === 'prs' && s.requirement.value === 10)!;
+    const card = { kind: 'workout' as const, logId: 'l', workoutName: 'Upper', finishedAt: null, exerciseCount: 5, setCount: 20, stickerKey: pb.key, multiple: 1, shiny: false, volumeKg: 4490, firstEarn: true };
+    const p = postPreview(post({ body: '', authorId: 'vk', authorName: 'Vaishali Kohli', card }), ctx);
+    expect(p.snippet).toContain('Vaishali');
+    expect(p.snippet).toContain('10 personal bests');
+    expect(p.snippet).not.toContain('lifted');
+  });
+
   it('uses the card sentence, about the poster, when the card has one', () => {
     const card = { kind: 'workout' as const, logId: 'l', workoutName: 'VK Upper', finishedAt: null, exerciseCount: 11, setCount: 10, stickerKey: 'cow', multiple: 1, shiny: false, volumeKg: 698.53 };
     expect(postPreview(post({ body: '', authorId: 'vk', authorName: 'Vera Kapoor', card }), ctx).snippet).toBe(
