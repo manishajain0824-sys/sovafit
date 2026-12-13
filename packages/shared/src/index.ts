@@ -1462,6 +1462,8 @@ export {
   parseOpenedFood,
   parseSearchHits,
   pickTargetMeal,
+  servingDisplay,
+  startingAmount,
   stepAmount,
 } from './nutrition/food-client';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';

@@ -1,6 +1,6 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { stepAmount, type ServingOption } from '@caltracker/shared';
+import { servingDisplay, stepAmount, type ServingOption } from '@caltracker/shared';
 import { chipOnEdge, chipOnFill, chipOnText, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { FoodInput } from './food-input';
 import { font, foodText } from './food-type';
@@ -39,12 +39,12 @@ export function AmountPicker({
               key={c.label}
               onPress={() => onServing(c)}
               accessibilityRole="button"
-              accessibilityLabel={`${c.label}, ${c.grams} grams`}
+              accessibilityLabel={`${servingDisplay(c.label)}, ${c.grams} grams`}
               accessibilityState={{ selected: on }}
               testID={`serving-${c.label}`}
               style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(700, 15), on && styles.chipOnText]}>{c.label}</Text>
+              <Text style={[font(700, 15), on && styles.chipOnText]}>{servingDisplay(c.label)}</Text>
             </Pressable>
           );
         })}
@@ -58,7 +58,7 @@ export function AmountPicker({
         </Pressable>
         <FoodInput
           testID="amount-input"
-          accessibilityLabel={`Amount of ${serving.label}`}
+          accessibilityLabel={`Amount of ${servingDisplay(serving.label)}`}
           value={quantityText}
           onChangeText={onQuantityText}
           {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}

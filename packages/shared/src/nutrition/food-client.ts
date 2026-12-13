@@ -52,6 +52,8 @@ export type LoggableFood = {
   attribution: string | null;
   /** The food's own id, for editing/deleting a custom food. Null for USDA / Open Food Facts. */
   foodId: string | null;
+  /** From Recents: the serving and amount it was last logged with (the detail screen starts there). */
+  last?: { servingLabel: string; quantity: number };
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,7 +122,7 @@ export type FoodVersionRow = {
   servings: unknown;
 };
 
-export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | 'custom'): LoggableFood {
+export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | 'custom', last?: { servingLabel: string; quantity: number }): LoggableFood {
   const per100g: Nutrients = {
     ...emptyNutrients(),
     kcal: numOr(row.kcal),
@@ -144,6 +146,7 @@ export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | '
     attribution: kind === 'off' ? 'Data from Open Food Facts' : null,
     foodId: kind === 'custom' ? row.food_id : null,
     snapshot: { name: row.name, brand: row.brand, source, per100g, servings: parseServings(row.servings) },
+    ...(last && last.quantity > 0 && last.servingLabel.trim() !== '' ? { last: { servingLabel: last.servingLabel.trim(), quantity: last.quantity } } : {}),
   };
 }
 
@@ -167,6 +170,27 @@ export function parseAmount(text: string): number | null {
 }
 
 export const amountText = (q: number): string => String(Math.round(q * 100) / 100);
+
+/**
+ * A serving label as people read it. FDC branded foods arrive as "74 GRM (74 g)" (unit codes GRM / MLT): shown as "74 g".
+ * Display only: the stored label stays as it is, because the server finds a serving by its label.
+ */
+export function servingDisplay(label: string): string {
+  const t = label
+    .trim()
+    .replace(/\bGRM\b/gi, 'g')
+    .replace(/\bMLT\b/gi, 'ml');
+  const m = /^(\d+(?:\.\d+)?)\s*(g|ml)\s*\(\s*(\d+(?:\.\d+)?)\s*(g|ml)\s*\)$/i.exec(t);
+  if (m && Number(m[1]) === Number(m[3]) && m[2]!.toLowerCase() === m[4]!.toLowerCase()) return `${m[1]} ${m[2]!.toLowerCase()}`;
+  return t;
+}
+
+/** The serving and amount the detail screen starts with: the last ones used when that serving still exists, else the first serving x 1. */
+export function startingAmount(choices: readonly { label: string }[], last?: { servingLabel: string; quantity: number }): { servingLabel: string | null; quantity: number } {
+  const hit = last ? choices.find((c) => c.label.toLowerCase() === last.servingLabel.toLowerCase()) : undefined;
+  if (last && hit) return { servingLabel: hit.label, quantity: last.quantity };
+  return { servingLabel: null, quantity: 1 };
+}
 
 // ---- Which meal an item goes to ------------------------------------------------------------------------------------
 

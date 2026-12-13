@@ -13,5 +13,6 @@ describe('itemAmountLabel', () => {
   it('says how much, in which serving, and the grams', () => {
     expect(itemAmountLabel({ quantity: 1.5, servingLabel: '1 cup', grams: 120.4 })).toBe('1.5 × 1 cup · 120 g');
     expect(itemAmountLabel({ quantity: 100, servingLabel: 'g', grams: 100 })).toBe('100 × g · 100 g');
+    expect(itemAmountLabel({ quantity: 1, servingLabel: '74 GRM (74 g)', grams: 74 })).toBe('1 × 74 g · 74 g');
   });
 });
