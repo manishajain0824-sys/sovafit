@@ -1,0 +1,307 @@
+// N3 weekly pattern: the coach's Linear / Zigzag / Training-rest plan turned into a target for each day. Pure, no
+// database. Every day keeps at least the floor kcal; a Zigzag week adds up to exactly 7 x the base daily goal.
+
+import { addDays, isoWeekday, startOfWeek, type IsoDate } from '../dates/dates';
+import { KCAL_PER_GRAM } from './food';
+import { MACRO_GRAM_KEYS, type MacroGrams, type NutritionGoal } from '../nutrition/macro-calculator';
+
+export const WEEK_PATTERNS = ['linear', 'zigzag', 'training_rest'] as const;
+export type WeekPattern = (typeof WEEK_PATTERNS)[number];
+export const WEEK_PATTERN_LABELS: Record<WeekPattern, string> = { linear: 'Linear', zigzag: 'Zigzag', training_rest: 'Training / rest' };
+
+/** Lowest kcal any planned day may have (the hard floor in the plan). */
+export const DAY_FLOOR_KCAL = 1200;
+export const ZIGZAG_MAX_HIGH_DAYS = 3;
+/** Most grams of one macro a coach may add on a higher day (zigzag) or add/cut per day kind (training / rest). */
+export const WEEK_PLAN_MAX_GRAMS = 300;
+/** A higher day more than this share above the base goal gets a warning (not an error). */
+export const HIGHER_DAY_WARN_SHARE = 0.5;
+
+export type IsoWeekday = ReturnType<typeof isoWeekday>;
+export type DayKind = 'standard' | 'higher' | 'lower' | 'training' | 'rest';
+export const DAY_KIND_LABELS: Record<DayKind, string> = {
+  standard: 'Linear day',
+  higher: 'Higher day',
+  lower: 'Lower day',
+  training: 'Training day',
+  rest: 'Rest day',
+};
+
+export type LinearPlan = { pattern: 'linear' };
+/** `extra` is the grams added on each higher day; the lower days give the same grams back between them. */
+export type ZigzagPlan = { pattern: 'zigzag'; highDays: readonly number[]; extra: MacroGrams };
+/** `train` and `rest` are grams added to (or cut from) the base; `overrides` replace a kind's target outright. */
+export type TrainingRestPlan = {
+  pattern: 'training_rest';
+  train: MacroGrams;
+  rest: MacroGrams;
+  overrides?: { training?: NutritionGoal; rest?: NutritionGoal };
+};
+export type WeekPlan = LinearPlan | ZigzagPlan | TrainingRestPlan;
+
+export type DayTarget = NutritionGoal & { kind: DayKind; floorApplied: boolean };
+export type WeekDayTarget = DayTarget & { date: IsoDate };
+export type WeekTargets = {
+  days: WeekDayTarget[];
+  totalCalories: number;
+  /** 7 x the base daily kcal. */
+  baseWeekCalories: number;
+  /** True when the week adds up to exactly 7 x the base kcal (always so for Linear and a valid Zigzag). */
+  balanced: boolean;
+};
+
+const WEEKDAYS: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
+const tenths = (g: number) => Math.round(g * 10);
+
+/** Kcal of a set of grams, whole kcal. */
+export function gramsKcal(g: MacroGrams): number {
+  return Math.round(g.protein * KCAL_PER_GRAM.protein + g.carbs * KCAL_PER_GRAM.carbs + g.fat * KCAL_PER_GRAM.fat);
+}
+
+/** Valid, sorted, de-duplicated ISO weekdays (1 = Mon ... 7 = Sun). */
+export function normalizeHighDays(days: readonly number[]): IsoWeekday[] {
+  return WEEKDAYS.filter((d) => days.includes(d));
+}
+
+/** Share `total` whole units over `n` slots; the first `total % n` slots get one more. Exact, non-negative total. */
+function share(total: number, n: number, i: number): number {
+  return Math.floor(total / n) + (i < total % n ? 1 : 0);
+}
+
+const goalOf = (g: NutritionGoal): NutritionGoal => ({ calories: g.calories, protein: g.protein, carbs: g.carbs, fat: g.fat });
+
+/**
+ * The target of each weekday for a zigzag plan. Higher days get base + extra; the lower days drop by the same total
+ * in equal shares, the remainder (0.1 g / 1 kcal steps) going to the earliest lower days (Monday first), so the
+ * week's kcal and grams are exactly 7 x base. With no valid higher day every day is the base.
+ */
+export function zigzagSplit(base: NutritionGoal, highDays: readonly number[], extra: MacroGrams): Record<IsoWeekday, NutritionGoal> {
+  const high = normalizeHighDays(highDays);
+  const low = WEEKDAYS.filter((d) => !high.includes(d));
+  const out = {} as Record<IsoWeekday, NutritionGoal>;
+  if (high.length === 0 || low.length === 0) {
+    for (const d of WEEKDAYS) out[d] = goalOf(base);
+    return out;
+  }
+  const add: MacroGrams = {
+    protein: Math.max(0, extra.protein),
+    carbs: Math.max(0, extra.carbs),
+    fat: Math.max(0, extra.fat),
+  };
+  const extraKcal = gramsKcal(add);
+  for (const d of high) {
+    out[d] = {
+      calories: base.calories + extraKcal,
+      protein: base.protein + add.protein,
+      carbs: base.carbs + add.carbs,
+      fat: base.fat + add.fat,
+    };
+  }
+  low.forEach((d, i) => {
+    const row = goalOf(base);
+    row.calories = base.calories - share(extraKcal * high.length, low.length, i);
+    for (const k of MACRO_GRAM_KEYS) row[k] = (tenths(base[k]) - share(tenths(add[k]) * high.length, low.length, i)) / 10;
+    out[d] = row;
+  });
+  return out;
+}
+
+function addGrams(base: NutritionGoal, delta: MacroGrams): NutritionGoal {
+  return {
+    calories: base.calories + gramsKcal(delta),
+    protein: base.protein + delta.protein,
+    carbs: base.carbs + delta.carbs,
+    fat: base.fat + delta.fat,
+  };
+}
+
+function rawTarget(base: NutritionGoal, plan: WeekPlan, date: IsoDate, isTraining: boolean): { goal: NutritionGoal; kind: DayKind } {
+  if (plan.pattern === 'zigzag') {
+    const wd = isoWeekday(date);
+    const high = normalizeHighDays(plan.highDays).includes(wd);
+    const split = zigzagSplit(base, plan.highDays, plan.extra);
+    const valid = normalizeHighDays(plan.highDays).length > 0 && normalizeHighDays(plan.highDays).length < 7;
+    return { goal: split[wd], kind: !valid ? 'standard' : high ? 'higher' : 'lower' };
+  }
+  if (plan.pattern === 'training_rest') {
+    const o = isTraining ? plan.overrides?.training : plan.overrides?.rest;
+    return { goal: o ? goalOf(o) : addGrams(base, isTraining ? plan.train : plan.rest), kind: isTraining ? 'training' : 'rest' };
+  }
+  return { goal: goalOf(base), kind: 'standard' };
+}
+
+/**
+ * The macro targets for one date. `isTraining` = the client has a workout scheduled that day (only used by the
+ * training / rest pattern). Under a plan, calories never go below `floorKcal` (floorApplied says it was lifted).
+ */
+export function dayTargets(
+  base: NutritionGoal,
+  plan: WeekPlan,
+  date: IsoDate,
+  isTraining: boolean,
+  floorKcal: number = DAY_FLOOR_KCAL,
+): DayTarget {
+  const { goal, kind } = rawTarget(base, plan, date, isTraining);
+  if (plan.pattern === 'linear' || goal.calories >= floorKcal) return { ...goal, kind, floorApplied: false };
+  return { ...goal, calories: floorKcal, kind, floorApplied: true };
+}
+
+/** The set of dates with a scheduled workout (program or one-off). */
+export function trainingDaySet(scheduledOn: readonly IsoDate[]): Set<IsoDate> {
+  return new Set(scheduledOn);
+}
+
+/** Mon-Sun targets for the week containing `date`, with the week total against 7 x base. */
+export function weekTargets(
+  base: NutritionGoal,
+  plan: WeekPlan,
+  date: IsoDate,
+  trainingDays: ReadonlySet<IsoDate>,
+  floorKcal: number = DAY_FLOOR_KCAL,
+): WeekTargets {
+  const monday = startOfWeek(date);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(monday, i);
+    return { date: d, ...dayTargets(base, plan, d, trainingDays.has(d), floorKcal) };
+  });
+  const totalCalories = days.reduce((s, d) => s + d.calories, 0);
+  const baseWeekCalories = base.calories * 7;
+  return { days, totalCalories, baseWeekCalories, balanced: totalCalories === baseWeekCalories };
+}
+
+// ---- validation: the floor-error cases, with the ways to fix them as data ----
+
+export type FixOption =
+  /** Zigzag: add at most this many kcal on each higher day (scale the grams down to fit). */
+  | { kind: 'reduce_extra'; maxExtraKcal: number }
+  /** Zigzag: use at most this many higher days. */
+  | { kind: 'fewer_high_days'; maxHighDays: number }
+  /** Raise the base daily goal to at least this. */
+  | { kind: 'raise_base'; minBaseKcal: number }
+  /** Training / rest: cut at most this many kcal from the base on a day kind. */
+  | { kind: 'reduce_cut'; maxCutKcal: number }
+  /** Training / rest: an override target must be at least this. */
+  | { kind: 'raise_override'; minKcal: number };
+
+export type PlanIssueCode = 'bad_high_days' | 'bad_grams' | 'floor_week_total' | 'floor_day' | 'macro_below_zero';
+export type PlanIssue = {
+  code: PlanIssueCode;
+  /** Day kind(s) that break the rule, when it is about a day. */
+  kinds: DayKind[];
+  /** The lowest kcal the plan gives (floor errors) or null. */
+  lowestKcal: number | null;
+  floorKcal: number;
+  options: FixOption[];
+};
+export type PlanWarningCode = 'higher_day_large' | 'under_min_kcal';
+export type PlanWarning = { code: PlanWarningCode; kcal: number };
+export type PlanValidation = { errors: PlanIssue[]; warnings: PlanWarning[] };
+
+const issue = (code: PlanIssueCode, floorKcal: number, extra: Partial<Omit<PlanIssue, 'code' | 'floorKcal'>> = {}): PlanIssue => ({
+  code,
+  kinds: [],
+  lowestKcal: null,
+  floorKcal,
+  options: [],
+  ...extra,
+});
+
+const gramsOutOfBounds = (g: MacroGrams, min: number) => MACRO_GRAM_KEYS.some((k) => !Number.isFinite(g[k]) || g[k] < min || g[k] > WEEK_PLAN_MAX_GRAMS);
+
+/** Lowest kcal a lower day gets when each of `n` higher days adds `extraKcal` (matches zigzagSplit's rounding). */
+const lowestLowerKcal = (baseKcal: number, extraKcal: number, n: number) => baseKcal - Math.ceil((extraKcal * n) / (7 - n));
+
+function validateZigzag(base: NutritionGoal, plan: ZigzagPlan, floorKcal: number, out: PlanValidation) {
+  const high = normalizeHighDays(plan.highDays);
+  if (high.length < 1 || high.length > ZIGZAG_MAX_HIGH_DAYS || high.length !== plan.highDays.length) {
+    out.errors.push(issue('bad_high_days', floorKcal));
+    return;
+  }
+  const bad = gramsOutOfBounds(plan.extra, 0) || MACRO_GRAM_KEYS.every((k) => plan.extra[k] === 0);
+  if (bad) {
+    out.errors.push(issue('bad_grams', floorKcal));
+    return;
+  }
+  const n = high.length;
+  const extraKcal = gramsKcal(plan.extra);
+  const split = zigzagSplit(base, high, plan.extra);
+  const lowDays = WEEKDAYS.filter((d) => !high.includes(d));
+  if (lowDays.some((d) => MACRO_GRAM_KEYS.some((k) => split[d][k] < 0))) {
+    out.errors.push(issue('macro_below_zero', floorKcal, { kinds: ['lower'] }));
+  }
+  const lowest = lowestLowerKcal(base.calories, extraKcal, n);
+  if (lowest < floorKcal) {
+    const options: FixOption[] = [];
+    const room = base.calories - floorKcal;
+    if (room > 0) options.push({ kind: 'reduce_extra', maxExtraKcal: Math.floor((room * (7 - n)) / n) });
+    for (let m = n - 1; m >= 1; m--) {
+      if (lowestLowerKcal(base.calories, extraKcal, m) >= floorKcal) {
+        options.push({ kind: 'fewer_high_days', maxHighDays: m });
+        break;
+      }
+    }
+    options.push({ kind: 'raise_base', minBaseKcal: floorKcal + Math.ceil((extraKcal * n) / (7 - n)) });
+    out.errors.push(issue('floor_week_total', floorKcal, { kinds: ['lower'], lowestKcal: lowest, options }));
+  }
+  if (extraKcal > base.calories * HIGHER_DAY_WARN_SHARE) out.warnings.push({ code: 'higher_day_large', kcal: base.calories + extraKcal });
+}
+
+function validateTrainingRest(base: NutritionGoal, plan: TrainingRestPlan, floorKcal: number, out: PlanValidation) {
+  if (gramsOutOfBounds(plan.train, -WEEK_PLAN_MAX_GRAMS) || gramsOutOfBounds(plan.rest, -WEEK_PLAN_MAX_GRAMS)) {
+    out.errors.push(issue('bad_grams', floorKcal));
+    return;
+  }
+  const kinds: { kind: DayKind; goal: NutritionGoal; override: NutritionGoal | undefined }[] = [
+    { kind: 'training', goal: addGrams(base, plan.train), override: plan.overrides?.training },
+    { kind: 'rest', goal: addGrams(base, plan.rest), override: plan.overrides?.rest },
+  ];
+  const under: DayKind[] = [];
+  const overrideUnder: DayKind[] = [];
+  let lowest = Infinity;
+  for (const { kind, goal, override } of kinds) {
+    const g = override ?? goal;
+    if (MACRO_GRAM_KEYS.some((k) => g[k] < 0)) out.errors.push(issue('macro_below_zero', floorKcal, { kinds: [kind] }));
+    if (g.calories < floorKcal) (override ? overrideUnder : under).push(kind);
+    lowest = Math.min(lowest, g.calories);
+  }
+  if (under.length > 0) {
+    const lowestDelta = Math.min(...kinds.filter((k) => under.includes(k.kind)).map((k) => k.goal.calories - base.calories));
+    const options: FixOption[] = [];
+    if (base.calories > floorKcal) options.push({ kind: 'reduce_cut', maxCutKcal: base.calories - floorKcal });
+    options.push({ kind: 'raise_base', minBaseKcal: floorKcal - lowestDelta });
+    out.errors.push(issue('floor_day', floorKcal, { kinds: under, lowestKcal: lowest, options }));
+  }
+  if (overrideUnder.length > 0) {
+    out.errors.push(
+      issue('floor_day', floorKcal, { kinds: overrideUnder, lowestKcal: lowest, options: [{ kind: 'raise_override', minKcal: floorKcal }] }),
+    );
+  }
+}
+
+/**
+ * Checks a plan against a base goal. Errors block saving (they carry the fix options as data); warnings do not.
+ * `warnKcal` (e.g. the calculator's MIN_KCAL for the client's sex) only adds a warning, like the N1 coach warning.
+ */
+export function validateWeekPlan(base: NutritionGoal, plan: WeekPlan, floorKcal: number = DAY_FLOOR_KCAL, warnKcal?: number): PlanValidation {
+  const out: PlanValidation = { errors: [], warnings: [] };
+  if (plan.pattern === 'linear') return out;
+  if (base.calories < floorKcal) {
+    out.errors.push(
+      issue('floor_day', floorKcal, { kinds: ['standard'], lowestKcal: base.calories, options: [{ kind: 'raise_base', minBaseKcal: floorKcal }] }),
+    );
+    return out;
+  }
+  if (plan.pattern === 'zigzag') validateZigzag(base, plan, floorKcal, out);
+  else validateTrainingRest(base, plan, floorKcal, out);
+  if (warnKcal !== undefined && out.errors.length === 0) {
+    const lowest =
+      plan.pattern === 'zigzag'
+        ? lowestLowerKcal(base.calories, gramsKcal(plan.extra), normalizeHighDays(plan.highDays).length)
+        : Math.min(
+            plan.overrides?.training?.calories ?? base.calories + gramsKcal(plan.train),
+            plan.overrides?.rest?.calories ?? base.calories + gramsKcal(plan.rest),
+          );
+    if (lowest < warnKcal) out.warnings.push({ code: 'under_min_kcal', kcal: lowest });
+  }
+  return out;
+}
