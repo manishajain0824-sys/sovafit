@@ -980,6 +980,54 @@ export {
   coachMealProblems,
   compactMacroLine,
 } from './food/coach-meals';
+export {
+  DAY_FLOOR_KCAL,
+  DAY_KIND_LABELS,
+  HIGHER_DAY_WARN_SHARE,
+  WEEK_PATTERNS,
+  WEEK_PATTERN_LABELS,
+  WEEK_PLAN_MAX_GRAMS,
+  ZIGZAG_MAX_HIGH_DAYS,
+  dayTargets,
+  gramsKcal,
+  normalizeHighDays,
+  trainingDaySet,
+  validateWeekPlan,
+  weekPlanInputsOk,
+  weekTargets,
+  zigzagSplit,
+} from './food/week-plan';
+export type {
+  DayKind,
+  DayTarget,
+  FixOption,
+  IsoWeekday,
+  LinearPlan,
+  PlanIssue,
+  PlanIssueCode,
+  PlanValidation,
+  PlanWarning,
+  PlanWarningCode,
+  TrainingRestPlan,
+  WeekDayTarget,
+  WeekPattern,
+  WeekPlan,
+  WeekTargets,
+  ZigzagPlan,
+} from './food/week-plan';
+export {
+  BANNED_WORDS,
+  HINT_MIN_LOGGED_DAYS,
+  ON_TRACK_KCAL,
+  ON_TRACK_SHARE,
+  WORDING_B,
+  allFeedbackTexts,
+  classifyDay,
+  findBannedWord,
+  onTrackWindow,
+  selectFeedback,
+} from './food/day-feedback';
+export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText } from './food/day-feedback';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
 export { CONSISTENCY_WEEKS, consistencyTile, consistencyWeeks, monthCalendar, plannedDoneCount, plannedDonePercent } from './progress/consistency';
@@ -1417,3 +1465,16 @@ export {
   stepAmount,
 } from './nutrition/food-client';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
+export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
+export type { RankableFood } from './food/region-rank';
+export {
+  REGION_HOUSEHOLD_UNITS,
+  formatMeasure,
+  formatMeasureQty,
+  householdServing,
+  householdUnitLabel,
+  householdUnitsFor,
+  measureGrams,
+} from './food/household-units';
+export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
