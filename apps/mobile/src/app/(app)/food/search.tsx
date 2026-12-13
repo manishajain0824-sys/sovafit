@@ -3,17 +3,17 @@ import { randomUUID } from 'expo-crypto';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { IsoDateSchema, dropUsdaDuplicates, foodErrorMessage, localToday, orderRefFoods, suggestedMealForDate, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
+import { IsoDateSchema, type IsoDate, dropUsdaDuplicates, foodErrorMessage, localToday, orderRefFoods, suggestedMealForDate, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, fetchMealRefs, fetchMyFoods, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
-import { initialQuery, quickAddDay, recentQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
+import { initialQuery, quickAddDay, recentQuickAdd, regionsKey, runLocalFirstSearch, undoQuickAdd, UNDO_MS, usdaState } from '@/lib/food-search-flow';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
@@ -157,7 +157,9 @@ export default function SearchFoodScreen() {
     return rankSearchResults(term, items, (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
   }, [refHits, hits, term]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
   const [addError, setAddError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const quickBusy = useRef(false);
@@ -173,19 +175,34 @@ export default function SearchFoodScreen() {
     quickBusy.current = true;
     setAddingId(f.versionId);
     setAddError(null);
+    clearTimeout(undoTimer.current);
     setAdded(null);
     const meal = target?.meal ?? suggestedMealForDate(new Date());
     const addDay = quickAddDay(params.day, target?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success);
     try {
-      await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
+      const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
       quickKeys.current.delete(f.versionId);
-      setAdded(`Added ${f.snapshot.name} to ${meal}.`);
+      setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay });
+      clearTimeout(undoTimer.current);
+      undoTimer.current = setTimeout(() => setAdded(null), UNDO_MS);
       void food?.loadDay(addDay);
     } catch (e) {
       setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     } finally {
       quickBusy.current = false;
       setAddingId(null);
+    }
+  }
+  async function undoAdd() {
+    const a = added;
+    if (!a) return;
+    clearTimeout(undoTimer.current);
+    setAdded(null);
+    try {
+      await undoQuickAdd({ findItemId: findItemIdByKey, remove: deleteMealItem }, a.mealId, a.key);
+      void food?.loadDay(a.day);
+    } catch (e) {
+      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     }
   }
   const loaded = mine !== null && recent !== null;
@@ -246,9 +263,14 @@ export default function SearchFoodScreen() {
           ) : null}
 
           {added ? (
-            <Text style={[font(700, 14), styles.added]} testID="food-quick-added" accessibilityLiveRegion="polite">
-              {added}
-            </Text>
+            <View style={styles.quiet} testID="food-quick-added">
+              <Text style={[font(700, 14), styles.flex]} accessibilityLiveRegion="polite">
+                {added.text}
+              </Text>
+              <Pressable onPress={() => void undoAdd()} accessibilityRole="button" accessibilityLabel="Undo" testID="food-quick-undo" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
+                <Text style={font(800, 14)}>Undo</Text>
+              </Pressable>
+            </View>
           ) : null}
           {addError ? (
             <ErrorText testID="food-quick-add-error" code="food_add_failed">
@@ -383,7 +405,6 @@ const styles = StyleSheet.create({
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
   quiet: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
   retry: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  added: { paddingVertical: 4 },
   plus: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   more: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },
   chip: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card },

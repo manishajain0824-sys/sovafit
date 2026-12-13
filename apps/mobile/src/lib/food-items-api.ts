@@ -230,6 +230,13 @@ export async function updateMealItem(itemId: string, quantity: number, servingLa
   if (error) throw toError(error);
 }
 
+/** The id of the item an add with this key made in that meal (null when it is gone), for undoing that exact add. */
+export async function findItemIdByKey(mealId: string, key: string): Promise<string | null> {
+  const { data, error } = await supabase.from('meal_items').select('id').eq('meal_id', mealId).eq('client_key', key).maybeSingle();
+  if (error) throw toError(error);
+  return data?.id ?? null;
+}
+
 export async function deleteMealItem(itemId: string): Promise<void> {
   const { error } = await supabase.rpc('delete_meal_item', { p_item_id: itemId });
   if (error) throw toError(error);

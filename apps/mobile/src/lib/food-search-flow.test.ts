@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -115,5 +115,20 @@ describe('recentQuickAdd', () => {
   it('no known last amount, or a serving that no longer exists: no quick add', () => {
     expect(recentQuickAdd(food(), 'k')).toBeNull();
     expect(recentQuickAdd(food({ servingLabel: 'gone', quantity: 1 }), 'k')).toBeNull();
+  });
+});
+
+describe('undoQuickAdd', () => {
+  it('removes the item that add key made', async () => {
+    const remove = vi.fn(() => Promise.resolve());
+    const findItemId = vi.fn(() => Promise.resolve('item-9'));
+    expect(await undoQuickAdd({ findItemId, remove }, 'meal-1', 'k1')).toBe(true);
+    expect(findItemId).toHaveBeenCalledWith('meal-1', 'k1');
+    expect(remove).toHaveBeenCalledWith('item-9');
+  });
+  it('removes nothing when the item is already gone', async () => {
+    const remove = vi.fn(() => Promise.resolve());
+    expect(await undoQuickAdd({ findItemId: () => Promise.resolve(null), remove }, 'm', 'k')).toBe(false);
+    expect(remove).not.toHaveBeenCalled();
   });
 });

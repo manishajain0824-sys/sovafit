@@ -77,3 +77,14 @@ export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null 
   const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
   return start.servingLabel ? { versionId: food.versionId, servingLabel: start.servingLabel, quantity: start.quantity, key } : null;
 }
+
+/** How long "Added … Undo" stays on screen. */
+export const UNDO_MS = 5000;
+
+/** Removes the exact item a quick add made (found by its add key); false when it was already gone. */
+export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> }, mealId: string, key: string): Promise<boolean> {
+  const id = await deps.findItemId(mealId, key);
+  if (!id) return false;
+  await deps.remove(id);
+  return true;
+}
