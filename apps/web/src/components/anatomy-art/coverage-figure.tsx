@@ -1,16 +1,16 @@
 'use client';
 
 import { useId, type KeyboardEvent } from 'react';
-import { COVERAGE_GROUP_NAMES, pathCentre, type BodyView, type CoverageGroupId } from '@caltracker/shared';
+import { COVERAGE_GROUP_NAMES, type BodyView, type CoverageGroupId } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import { BACK_MUSCLE_PATHS, BODY_SILHOUETTES, FRONT_MUSCLE_PATHS, MUSCLE_MAP_VIEWBOX, type MovekitMuscle } from './movekit-paths';
 import styles from './coverage-figure.module.css';
 
-/** What a group shows: covered (an exercise targets it) or missing. Covered also gets an outline and a tick (a second cue besides colour). */
+/** What a group shows: covered (an exercise targets it) or missing. */
 export type GroupState = 'covered' | 'missing';
 
 /**
- * MoveKit muscle -> our coverage group. Tibialis (the shin) belongs to no group: it is drawn neutral and is not a button.
+ * MoveKit muscle -> our coverage group. Tibialis (the shin) is part of Calves, so the whole lower leg is coloured.
  * Left and right are one shape set, so a group lights both sides.
  */
 export const GROUP_OF_MUSCLE: Readonly<Partial<Record<MovekitMuscle, CoverageGroupId>>> = {
@@ -29,6 +29,7 @@ export const GROUP_OF_MUSCLE: Readonly<Partial<Record<MovekitMuscle, CoverageGro
   Hamstrings: 'hamstrings',
   Adductors: 'hips',
   Calves: 'calves',
+  Tibialis: 'calves',
 };
 
 const ART: Record<BodyView, Readonly<Partial<Record<MovekitMuscle, readonly string[]>>>> = { front: FRONT_MUSCLE_PATHS, back: BACK_MUSCLE_PATHS };
@@ -126,12 +127,6 @@ export function CoverageFigure({
             {paths.map((d) => (
               <path key={d} d={d} fill={fillOf(state)} className={styles.muscle} />
             ))}
-            {state === 'covered'
-              ? paths.map((d) => {
-                  const c = pathCentre(d);
-                  return <path key={`t${d}`} d={`M${c.x - 3.2},${c.y} l2.2,2.4 l4.4,-5`} className={styles.tick} aria-hidden="true" />;
-                })
-              : null}
           </g>
         );
       })}
