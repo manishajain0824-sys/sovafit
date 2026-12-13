@@ -44,6 +44,7 @@ export function foodSearchScore(query: string, food: RankableFood, userRegions: 
   if (regions === null) return text;
   const own = cleanRegions(food.regions);
   const boost = own !== null && own.some((r) => regions.includes(r)) ? REGION_BOOST : 0;
+  if (boost === 0) return text;
   return text + boost + (SOURCE_WEIGHTS[food.source ?? ''] ?? 0);
 }
 

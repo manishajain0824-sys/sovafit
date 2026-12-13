@@ -47,6 +47,9 @@ describe('foodNorm', () => {
     expect(foodNorm('dale')).toBe('dale');
     expect(foodNorm('dalia')).toBe('dalia');
     expect(foodNorm('')).toBe('');
+    expect(foodNorm(null)).toBe('');
+    expect(foodNorm(undefined)).toBe('');
+    expect(foodNorm(5 as unknown as string)).toBe('');
   });
 });
 
@@ -66,9 +69,12 @@ describe('foodSearchScore', () => {
     expect(foodSearchScore('daal tadka', dal, null)).toBe(3);
     expect(foodSearchScore('दाल', dal, null)).toBe(2);
   });
+  it('returns null-region and non-matching-region scores as plain text score', () => {
+    expect(foodSearchScore('dal tadka', dal, ['BR'])).toBe(foodSearchScore('dal tadka', dal, null));
+  });
   it('adds region boost and source weight only for a matching region', () => {
     expect(foodSearchScore('dal tadka', dal, ['in'])).toBeCloseTo(3 + 0.5 + 0.2);
-    expect(foodSearchScore('dal tadka', dal, ['BR'])).toBeCloseTo(3.2);
+    expect(foodSearchScore('dal tadka', dal, ['BR'])).toBe(3);
     expect(foodSearchScore('mercimek', tr, ['TR'])).toBeCloseTo(2 + 0.5 + 0.1);
   });
 });

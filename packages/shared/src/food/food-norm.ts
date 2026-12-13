@@ -23,7 +23,6 @@ export const FOOD_SPELLING_ALIASES: Readonly<Record<string, string>> = {
   subzi: 'sabzi',
   sabzee: 'sabzi',
   parantha: 'paratha',
-  parotta: 'paratha',
   chapati: 'roti',
   chapatti: 'roti',
   phulka: 'roti',
@@ -35,15 +34,15 @@ export const FOOD_SPELLING_ALIASES: Readonly<Record<string, string>> = {
   idly: 'idli',
   dosai: 'dosa',
   dahi: 'dahi',
-  curd: 'dahi',
   chai: 'chai',
   chaay: 'chai',
 };
 
 const COMBINING_LATIN = /[̀-ͯ]/g;
 
-/** Lowercase + accent-fold + alias + whitespace/punctuation tidy. Empty or non-string-ish input gives ''. */
-export function foodNorm(text: string): string {
+/** Lowercase + accent-fold + alias + whitespace/punctuation tidy. Empty or null, undefined or non-string input gives ''. */
+export function foodNorm(text: string | null | undefined): string {
+  if (typeof text !== 'string') return '';
   // Turkish dotted/dotless i first: plain toLowerCase maps İ to i + a combining dot and leaves ı alone.
   const folded = text
     .normalize('NFC')
