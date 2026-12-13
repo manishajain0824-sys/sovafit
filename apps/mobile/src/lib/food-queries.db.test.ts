@@ -34,6 +34,26 @@ describe.skipIf(!url || !anon || !service)('Add food list queries on a real data
     expect(foodRow.error).toBeNull();
     expect((foodRow.data as unknown as { food_versions: { name: string } }).food_versions.name).toBe('Query test oats');
 
+    // The atomic add used by the app: a new meal and its item in one call; a refused call leaves no meal behind.
+    const me = created.data.user?.id as string;
+    const ws = await admin.from('workspaces').insert({ name: 'Food query test' }).select('id').single();
+    expect(ws.error).toBeNull();
+    const wsId = (ws.data as { id: string }).id;
+    expect((await admin.from('workspace_members').insert({ workspace_id: wsId, user_id: me, role: 'client' })).error).toBeNull();
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const goodItem = { food_version_id: cached.data as string, serving_label: 'g', quantity: 100 };
+    const mealId = crypto.randomUUID();
+    const made = await user.rpc('add_food_to_new_meal', { p_meal_id: mealId, p_workspace_id: wsId, p_eaten_at: now.toISOString(), p_eaten_on: today, p_items: [goodItem] });
+    expect(made.error).toBeNull();
+    expect(made.data).toBe(mealId);
+    const meal = await user.from('meals').select('calories').eq('id', mealId).single();
+    expect(Number((meal.data as { calories: number }).calories)).toBe(380);
+    const badId = crypto.randomUUID();
+    const refused = await user.rpc('add_food_to_new_meal', { p_meal_id: badId, p_workspace_id: wsId, p_eaten_at: now.toISOString(), p_eaten_on: today, p_items: [] });
+    expect(refused.error?.code).toBe('22023');
+    expect((await user.from('meals').select('id').eq('id', badId)).data).toEqual([]);
+
     // The old, ambiguous spelling is what failed.
     const ambiguous = await user.from('meal_items').select(`food_version_id, food_versions(${VERSION_COLUMNS}, foods(kind))`).limit(1);
     expect(ambiguous.error?.code).toBe('PGRST201');

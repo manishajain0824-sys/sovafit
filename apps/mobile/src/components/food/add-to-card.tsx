@@ -28,8 +28,10 @@ export function AddToCard({
   const { lift } = useTheme();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="add-to-backdrop">
-        <View style={[styles.card, lift()]} accessibilityViewIsModal>
+      <View style={styles.backdrop}>
+        {/* The scrim is a sibling behind the card (not its parent), so VoiceOver reaches the meal rows. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="add-to-backdrop" />
+        <View style={[styles.card, lift()]} accessibilityViewIsModal onAccessibilityEscape={onClose}>
           <Text style={[foodText.heading, styles.title]} accessibilityRole="header">
             Add to
           </Text>
@@ -50,8 +52,17 @@ export function AddToCard({
               <Text style={[font(700, 17), styles.flex]}>{m}</Text>
             </Pressable>
           ))}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            testID="add-to-close"
+            style={({ pressed }) => [styles.close, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(700, 15), foodText.muted]}>Close</Text>
+          </Pressable>
         </View>
-      </Pressable>
+      </View>
     </Modal>
   );
 }
@@ -62,6 +73,7 @@ const styles = StyleSheet.create({
   title: { paddingHorizontal: 8, paddingVertical: 6 },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: radius.tile, borderWidth: 1.5, borderColor: 'transparent' },
   suggested: { borderColor: palette.primary, backgroundColor: palette.surface },
+  close: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   glyph: { fontSize: 24 },
   flex: { flex: 1 },
 });

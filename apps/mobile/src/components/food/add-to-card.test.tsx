@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags here.
-vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: { tile: 14 } }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ lift: () => null }) }));
@@ -24,7 +24,7 @@ describe('AddToCard', () => {
     walk(AddToCard({ visible: true, suggested: 'Lunch', onPick: () => undefined, onClose: () => undefined, ...props }));
 
   it('offers the four meals, each with an icon', () => {
-    const rows = tree().filter((e) => String(e.props.testID ?? '').startsWith('add-to-') && e.props.testID !== 'add-to-backdrop');
+    const rows = tree().filter((e) => String(e.props.testID ?? '').startsWith('add-to-') && e.props.testID !== 'add-to-backdrop' && e.props.testID !== 'add-to-close');
     expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snack']);
     expect(Object.keys(MEAL_GLYPH)).toHaveLength(4);
   });
@@ -43,5 +43,20 @@ describe('AddToCard', () => {
   it('ignores taps while an add is running', () => {
     const rows = tree({ disabled: true }).filter((e) => e.props.testID === 'add-to-Lunch');
     expect(rows[0]?.props.disabled).toBe(true);
+  });
+
+  it('keeps the meal rows out of the backdrop button (VoiceOver would hide them)', () => {
+    const backdrop = tree().find((e) => e.props.testID === 'add-to-backdrop');
+    expect(backdrop?.props.children).toBeUndefined();
+    expect(backdrop?.props.onPress).toBeTypeOf('function');
+  });
+
+  it('can be dismissed inside the modal card (VoiceOver escape and a Close button)', () => {
+    const onClose = vi.fn();
+    const els = tree({ onClose });
+    const card = els.find((e) => (e.props as { accessibilityViewIsModal?: boolean }).accessibilityViewIsModal);
+    (card?.props as { onAccessibilityEscape?: () => void }).onAccessibilityEscape?.();
+    els.find((e) => e.props.testID === 'add-to-close')?.props.onPress?.();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

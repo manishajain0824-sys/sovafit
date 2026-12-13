@@ -6097,6 +6097,16 @@ export type Database = {
         Args: { p_client?: string; p_workspace: string }
         Returns: number
       }
+      add_food_to_new_meal: {
+        Args: {
+          p_eaten_at: string
+          p_eaten_on: string
+          p_items: Json
+          p_meal_id: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       add_meal_items: {
         Args: { p_items: Json; p_meal_id: string }
         Returns: string[]
