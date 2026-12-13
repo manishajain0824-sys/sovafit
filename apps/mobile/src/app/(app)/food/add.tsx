@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -11,6 +11,7 @@ import {
   mealSearchMeta,
   recentAndFrequentMeals,
   searchMeals,
+  type LoggableFood,
   type MealSearchItem,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
@@ -25,6 +26,11 @@ import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
+import { fetchRecentFoods } from '@/lib/food-items-api';
+import { setPickedFood } from '@/lib/food-pick';
+import { matchingRecentFoods } from '@/lib/food-logic';
+import { setFoodTarget, targetForWhen } from '@/lib/food-target';
+import { useSession } from '@/lib/session';
 import { copyItem, copyLabel, logNowLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
@@ -42,6 +48,7 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
 export default function AddMealScreen() {
   const router = useRouter();
   const food = useFood();
+  const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string }>();
   const [today] = useState(() => localToday());
   const startDay = IsoDateSchema.safeParse(params.day).success && params.day && params.day < today ? params.day : null;
@@ -63,6 +70,26 @@ export default function AddMealScreen() {
   const recent = useMemo(() => (food ? recentAndFrequentMeals(food.history, food.coachMeals, today) : []), [food, today]);
   const searching = query.trim() !== '';
   const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
+  // Foods the client logged before that match the typed name ("banana" finds Banana even though it is not a meal).
+  const [recentFoods, setRecentFoods] = useState<LoggableFood[]>([]);
+  const me = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!me || !workspaceId) return;
+      let alive = true;
+      fetchRecentFoods(me, workspaceId).then(
+        (r) => alive && setRecentFoods(r),
+        () => undefined, // the food search below still works; this list is only a shortcut
+      );
+      return () => {
+        alive = false;
+      };
+    }, [me, workspaceId]),
+  );
+  // The meal and day chosen here follow the food to its detail screen; gone when this sheet closes.
+  useEffect(() => () => setFoodTarget(null), []);
+  const foodMatches = useMemo(() => (searching ? matchingRecentFoods(recentFoods, query) : []), [searching, recentFoods, query]);
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
@@ -108,6 +135,17 @@ export default function AddMealScreen() {
   function logOne(item: MealSearchItem) {
     const kcal = item.macros.calories;
     void log([item], `Logged ${item.name}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`);
+  }
+
+  function openFoodSearch(q?: string) {
+    setFoodTarget(targetForWhen(when));
+    router.push({ pathname: '/food/search', params: { day: when.day, ...(q ? { q } : {}) } });
+  }
+
+  function openFood(f: LoggableFood) {
+    setFoodTarget(targetForWhen(when));
+    setPickedFood(f);
+    router.push({ pathname: '/food/detail', params: { day: when.day } });
   }
 
   function copy() {
@@ -178,7 +216,7 @@ export default function AddMealScreen() {
             {copies.length > 0 ? (
               <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
             ) : null}
-            <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => router.push({ pathname: '/food/search', params: { day: when.day } })} />
+            <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
             <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
             <Pressable
               onPress={askPhoto}
@@ -208,7 +246,7 @@ export default function AddMealScreen() {
           <View style={styles.divider} />
           {list.length === 0 ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID={searching ? 'meal-search-empty' : 'add-meal-none'}>
-              {searching ? 'No meals match. Tap New meal to type it in.' : 'No meals yet'}
+              {searching ? 'No meals match. Tap New meal to type it in, or search foods below.' : 'No meals yet'}
             </Text>
           ) : (
             list.map((m) => {
@@ -249,6 +287,35 @@ export default function AddMealScreen() {
               );
             })
           )}
+          {searching ? (
+            <>
+              {foodMatches.map((f) => (
+                <Fragment key={f.versionId}>
+                  <Pressable
+                    onPress={() => openFood(f)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${f.snapshot.name}, a food you logged before`}
+                    testID={`meal-food-${f.snapshot.name}`}
+                    style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}
+                  >
+                    <Text style={font(700, 16)}>{f.snapshot.name}</Text>
+                    <Text style={[font(500, 13), foodText.muted]}>{f.snapshot.brand ? `${f.snapshot.brand} · food` : 'Food'}</Text>
+                  </Pressable>
+                  <View style={[styles.divider, styles.rowDivider]} />
+                </Fragment>
+              ))}
+              <Pressable
+                onPress={() => openFoodSearch(query.trim())}
+                accessibilityRole="button"
+                accessibilityLabel={`Search foods for ${query.trim()}`}
+                testID="meal-search-foods"
+                ph-label="log_search_foods_from_meals"
+                style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}
+              >
+                <Text style={font(700, 16)}>{`Search foods for "${query.trim()}"`}</Text>
+              </Pressable>
+            </>
+          ) : null}
         </View>
       </ScrollView>
       <View style={[styles.column, styles.toast]} pointerEvents="box-none">
@@ -308,6 +375,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 16 },
+  foodRow: { minHeight: 60, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
   hint: { paddingHorizontal: 16, paddingTop: 8 },
   toast: { position: 'absolute', left: 0, right: 0, bottom: 30 },
 });

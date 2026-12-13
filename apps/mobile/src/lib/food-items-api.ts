@@ -105,7 +105,7 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
     const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' } | null }) | null;
     if (!v || seen.has(v.food_id)) continue;
     seen.add(v.food_id);
-    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda'));
+    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }));
     if (out.length >= 20) break;
   }
   return out;
@@ -170,7 +170,8 @@ export async function fetchMealRefs(userId: string, workspaceId: string, day: Is
   });
 }
 
-export type NewItem = { versionId: string; servingLabel: string; quantity: number };
+/** `key`: one uuid per add, kept across retries, so a repeat after a lost reply adds the food only once (meal_items.client_key). */
+export type NewItem = { versionId: string; servingLabel: string; quantity: number; key?: string };
 
 /**
  * Adds a food to a meal. With `existingMealId` it joins that meal; otherwise one server call makes the meal and its
@@ -181,7 +182,7 @@ export async function addFoodToMeal(
   target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
   item: NewItem,
 ): Promise<string> {
-  const items = [{ food_version_id: item.versionId, serving_label: item.servingLabel, quantity: item.quantity }];
+  const items = [{ food_version_id: item.versionId, serving_label: item.servingLabel, quantity: item.quantity, ...(item.key ? { client_key: item.key } : {}) }];
   if ('mealId' in target) {
     const { error } = await supabase.rpc('add_meal_items', { p_meal_id: target.mealId, p_items: items });
     if (error) throw toError(error);
