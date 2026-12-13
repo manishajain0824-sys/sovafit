@@ -112,10 +112,10 @@ export type FoodVersionRow = {
   protein_g: number | string;
   carbs_g: number | string;
   fat_g: number | string;
-  fiber_g: number | string;
-  sugar_g: number | string;
-  sat_fat_g: number | string;
-  sodium_mg: number | string;
+  fiber_g: number | string | null;
+  sugar_g: number | string | null;
+  sat_fat_g: number | string | null;
+  sodium_mg: number | string | null;
   micros: unknown;
   servings: unknown;
 };
@@ -132,6 +132,10 @@ export function foodFromVersionRow(row: FoodVersionRow, kind: 'usda' | 'off' | '
     satFat: numOr(row.sat_fat_g),
     sodium: numOr(row.sodium_mg),
   };
+  const blank = ([['fiber', row.fiber_g], ['sugar', row.sugar_g], ['satFat', row.sat_fat_g], ['sodium', row.sodium_mg]] as const)
+    .filter(([, v]) => v === null)
+    .map(([k]) => k);
+  if (blank.length > 0) per100g.unknown = blank;
   if (isObj(row.micros)) for (const [k, v] of Object.entries(row.micros)) if (typeof v === 'number' && Number.isFinite(v)) per100g.micros[k] = v;
   const source: FoodSource = kind;
   return {

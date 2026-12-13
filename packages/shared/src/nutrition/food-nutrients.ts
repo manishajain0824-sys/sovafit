@@ -23,7 +23,11 @@ export type Nutrients = CoreNutrients & {
   /** mg */
   sodium: number;
   micros: Record<string, number>;
+  /** Column values nobody entered (they count as 0 in sums, but are shown as a dash). */
+  unknown?: ColumnMicro[];
 };
+
+export type ColumnMicro = 'fiber' | 'sugar' | 'satFat' | 'sodium';
 
 export type ServingOption = { label: string; grams: number };
 
@@ -77,8 +81,8 @@ export function microRows(
   n: Nutrients,
   all = false,
 ): { key: MicronutrientKey; label: string; unit: string; value: number; known: boolean }[] {
-  // `known` is false when the source gave no number for it (shown as a dash, not "0 mg"); the four column values always have one.
-  return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key), known: COLUMN_MICROS.includes(m.key) || m.key in n.micros })).filter(
+  // `known` is false when the source gave no number for it (shown as a dash, not "0 mg").
+  return MICRONUTRIENTS.map((m) => ({ ...m, value: microValue(n, m.key), known: COLUMN_MICROS.includes(m.key) ? !n.unknown?.includes(m.key as ColumnMicro) : m.key in n.micros })).filter(
     (r) => all || r.value > 0,
   );
 }
@@ -98,6 +102,7 @@ export function scaleNutrients(per100g: Nutrients, grams: number): Nutrients {
     satFat: round(finite(per100g.satFat) * f, 1),
     sodium: round(finite(per100g.sodium) * f, 1),
     micros,
+    ...(per100g.unknown ? { unknown: per100g.unknown } : {}),
   };
 }
 

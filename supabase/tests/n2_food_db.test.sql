@@ -1,5 +1,5 @@
 begin;
-select plan(95);
+select plan(99);
 
 -- N2 food database (20261212200000_n2_food_db.sql). Workspace A: coach A, clients A1 and A2. Workspace B: coach B, client B1.
 select tests.create_user('n2-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -226,6 +226,19 @@ select ok(not has_function_privilege('anon', 'public.add_food_to_new_meal(uuid, 
   'anon cannot call add_food_to_new_meal, signed-in users can');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.add_food_to_new_meal(uuid, uuid, timestamptz, date, jsonb)'::regprocedure),
   'add_food_to_new_meal is security definer with an empty search_path');
+-- Blank micros stay unknown (null); a typed 0 stays 0; logging such a food counts its fiber as 0.
+select tests.act_as(:'a1');
+select gen_random_uuid() as m_blank \gset
+insert into public.meals (id, workspace_id, eaten_at, eaten_on, name, calories) values (:'m_blank', :'ws_a', now(), current_date, 'Blank', 0);
+select public.save_custom_food(jsonb_build_object('workspace_id', :'ws_a'::uuid, 'name', 'Blank micros', 'kcal', 100,
+  'protein', 1, 'carbs', 1, 'fat', 1, 'sugar', 0)) as v_blank \gset
+select ok((select fiber_g is null and sat_fat_g is null and sodium_mg is null from public.food_versions where id = :'v_blank'),
+  'blank micros are stored as null');
+select is((select sugar_g from public.food_versions where id = :'v_blank'), 0.00, 'a typed 0 is stored as 0');
+select lives_ok(format($$select public.add_meal_items(%L, jsonb_build_array(jsonb_build_object('food_version_id', %L, 'serving_label', '100 g', 'quantity', 1)))$$,
+  :'m_blank', :'v_blank'), 'a food with unknown fiber can be logged');
+select is((select fiber_g from public.meal_items where food_version_id = :'v_blank'), 0.0, 'its item counts 0 fiber');
+
 -- Account deletion: users who own versions can be deleted; the snapshots keep their content.
 reset role;
 select set_config('app.a1v2', (select current_version_id::text from public.foods where id = current_setting('app.a1food')::uuid), true);

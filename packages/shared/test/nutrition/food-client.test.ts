@@ -10,6 +10,7 @@ import {
   pickTargetMeal,
   stepAmount,
 } from '../../src/nutrition/food-client';
+import { microRows, scaleNutrients } from '../../src/nutrition/food-nutrients';
 
 const V = '11111111-1111-4111-8111-111111111111';
 
@@ -40,6 +41,15 @@ describe('parseOpenedFood', () => {
 });
 
 describe('foodFromVersionRow', () => {
+  it('shows a blank column value as unknown, also after scaling, and keeps a real 0', () => {
+    const food = foodFromVersionRow(
+      { id: V, food_id: V, name: 'Shake', brand: null, kcal: 100, protein_g: 1, carbs_g: 1, fat_g: 1, fiber_g: null, sugar_g: 0, sat_fat_g: null, sodium_mg: null, micros: {}, servings: [] },
+      'custom',
+    );
+    const rows = microRows(scaleNutrients(food.snapshot.per100g, 50), true);
+    expect(rows.slice(0, 4).map((r) => r.known)).toEqual([false, true, false, false]);
+  });
+
   it('maps columns, numeric strings and kind', () => {
     const f = foodFromVersionRow({ id: V, food_id: 'f', name: 'Mine', brand: null, kcal: '100.5', protein_g: 1, carbs_g: 2, fat_g: 3, fiber_g: 4, sugar_g: 5, sat_fat_g: 6, sodium_mg: 7, micros: { iron: 1 }, servings: [{ label: 'bar', grams: 40 }] }, 'custom');
     expect(f.snapshot.per100g.kcal).toBe(100.5);
