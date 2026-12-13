@@ -80,6 +80,8 @@ select is(
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
+    'nutrition_week_plans(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
     'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',

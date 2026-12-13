@@ -4505,6 +4505,120 @@ export type Database = {
           },
         ]
       }
+      nutrition_week_plans: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          extra_carbs_g: number | null
+          extra_fat_g: number | null
+          extra_protein_g: number | null
+          high_days: number[] | null
+          hints_on: boolean
+          id: string
+          note: string
+          pattern: string
+          positive_on: boolean
+          rest_calories: number | null
+          rest_carbs_g: number | null
+          rest_fat_g: number | null
+          rest_override_carbs_g: number | null
+          rest_override_fat_g: number | null
+          rest_override_protein_g: number | null
+          rest_protein_g: number | null
+          train_carbs_g: number | null
+          train_fat_g: number | null
+          train_protein_g: number | null
+          training_calories: number | null
+          training_carbs_g: number | null
+          training_fat_g: number | null
+          training_protein_g: number | null
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          effective_from: string
+          extra_carbs_g?: number | null
+          extra_fat_g?: number | null
+          extra_protein_g?: number | null
+          high_days?: number[] | null
+          hints_on?: boolean
+          id?: string
+          note?: string
+          pattern: string
+          positive_on?: boolean
+          rest_calories?: number | null
+          rest_carbs_g?: number | null
+          rest_fat_g?: number | null
+          rest_override_carbs_g?: number | null
+          rest_override_fat_g?: number | null
+          rest_override_protein_g?: number | null
+          rest_protein_g?: number | null
+          train_carbs_g?: number | null
+          train_fat_g?: number | null
+          train_protein_g?: number | null
+          training_calories?: number | null
+          training_carbs_g?: number | null
+          training_fat_g?: number | null
+          training_protein_g?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          extra_carbs_g?: number | null
+          extra_fat_g?: number | null
+          extra_protein_g?: number | null
+          high_days?: number[] | null
+          hints_on?: boolean
+          id?: string
+          note?: string
+          pattern?: string
+          positive_on?: boolean
+          rest_calories?: number | null
+          rest_carbs_g?: number | null
+          rest_fat_g?: number | null
+          rest_override_carbs_g?: number | null
+          rest_override_fat_g?: number | null
+          rest_override_protein_g?: number | null
+          rest_protein_g?: number | null
+          train_carbs_g?: number | null
+          train_fat_g?: number | null
+          train_protein_g?: number | null
+          training_calories?: number | null
+          training_carbs_g?: number | null
+          training_fat_g?: number | null
+          training_protein_g?: number | null
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_week_plans_base_fk"
+            columns: ["workspace_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_targets"
+            referencedColumns: ["workspace_id", "client_id"]
+          },
+          {
+            foreignKeyName: "nutrition_week_plans_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       past_clients: {
         Row: {
           email: string
@@ -7118,6 +7232,18 @@ export type Database = {
           p_goal: Json
           p_note?: string
           p_send: boolean
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      save_nutrition_week_plan: {
+        Args: {
+          p_client_id: string
+          p_effective_from: string
+          p_hints_on?: boolean
+          p_note?: string
+          p_plan: Json
+          p_positive_on?: boolean
           p_workspace_id: string
         }
         Returns: string
