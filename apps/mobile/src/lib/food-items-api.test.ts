@@ -19,6 +19,7 @@ vi.mock('./supabase', () => ({
 }));
 
 const { FoodCallError, addFoodToMeal } = await import('./food-items-api');
+const { RECENT_FOODS_SELECT } = await import('./food-queries');
 const item = { versionId: 'v', servingLabel: 'g', quantity: 100 };
 const fresh = { workspaceId: 'ws', eatenAt: '2026-12-12T12:00:00.000Z', eatenOn: '2026-12-12' as IsoDate };
 
@@ -47,6 +48,17 @@ describe('addFoodToMeal', () => {
     rpcError = { code: '42501', message: 'no' };
     await expect(addFoodToMeal({ mealId: 'm1' }, item)).rejects.toBeInstanceOf(FoodCallError);
     expect(calls).toEqual(['rpc add_meal_items']);
+  });
+  it('sends the key with the item, to either call, only when there is one', async () => {
+    await addFoodToMeal({ mealId: 'm1' }, { ...item, key: 'k-1' });
+    expect(lastArgs.p_items).toEqual([{ food_version_id: 'v', serving_label: 'g', quantity: 100, client_key: 'k-1' }]);
+    await addFoodToMeal(fresh, { ...item, key: 'k-2' });
+    expect(lastArgs.p_items).toEqual([{ food_version_id: 'v', serving_label: 'g', quantity: 100, client_key: 'k-2' }]);
+    await addFoodToMeal({ mealId: 'm1' }, item);
+    expect(lastArgs.p_items).toEqual([{ food_version_id: 'v', serving_label: 'g', quantity: 100 }]);
+  });
+  it('reads the last serving and amount of Recents', () => {
+    expect(RECENT_FOODS_SELECT).toContain('serving_label, quantity');
   });
   it('reports a refusal making the meal', async () => {
     rpcError = { code: '42501', message: 'no' };
