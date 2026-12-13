@@ -126,6 +126,8 @@ const KNOWN_WRITERS = new Set([
   'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
+  // N3 weekly plan copy: caltracker.food.<userId>.weekplan.<workspaceId> (forgotten on Sign out with the food prefix).
+  'lib/week-plan-api.ts',
   'lib/workouts-api.ts',
   'lib/album-api.ts',
   'lib/use-food-regions.ts',

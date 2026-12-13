@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { groupNumber, type KcalCard as KcalCardData } from '@caltracker/shared';
+import { groupNumber, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
 import { font } from './food-type';
+import { DayKindChip, dayKindNote } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
@@ -17,7 +18,18 @@ const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
  * set the targets. Light-theme refresh: the tab's charcoal feature card (dark refresh: the elevated charcoal with a copper hairline), the total in the bold sans (onFeature, onFeature2
  * and trackOnFeature are today's ink, secondary and sand when the refresh is off).
  */
-export function KcalCard({ card, coachName, source = null }: { card: KcalCardData; coachName: string | null; source?: GoalSource | null }) {
+export function KcalCard({
+  card,
+  coachName,
+  source = null,
+  kind = null,
+}: {
+  card: KcalCardData;
+  coachName: string | null;
+  source?: GoalSource | null;
+  /** N3: the day's kind in the coach's weekly plan (null = no plan: the card is exactly as before). */
+  kind?: DayKind | null;
+}) {
   const { restyled, lift } = useTheme();
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
@@ -32,6 +44,12 @@ export function KcalCard({ card, coachName, source = null }: { card: KcalCardDat
           {card.caption}
         </Text>
       </View>
+      {kind && kind !== 'standard' ? (
+        <View style={styles.kindRow} testID="food-day-kind">
+          <DayKindChip kind={kind} />
+          <Text style={[font(700, 13), styles.muted, styles.flex]}>{dayKindNote(kind)}</Text>
+        </View>
+      ) : null}
       {card.bars.map((b) => {
         const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
         return (
@@ -71,6 +89,7 @@ const styles = StyleSheet.create({
   bar: { gap: 4 },
   barHead: { flexDirection: 'row', alignItems: 'baseline' },
   flex: { flex: 1 },
+  kindRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   track: { height: 8, borderRadius: 4, backgroundColor: trackOnFeature, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
 });

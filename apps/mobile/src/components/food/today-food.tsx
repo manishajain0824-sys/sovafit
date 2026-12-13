@@ -14,7 +14,9 @@ export function TodayFood({ refreshKey }: { refreshKey: number }) {
     void loadDay?.(today);
   }, [loadDay, today, refreshKey]);
   const meals = food?.mealsOn(today);
-  const summary = useMemo(() => (meals ? todayFoodSummary(dailyTotals(meals.map((m) => m.macros)), food?.targets ?? null) : null), [meals, food?.targets]);
+  // N3: today's own target from the coach's weekly plan (the base targets when there is none).
+  const targets = food ? food.dayTarget(today).targets : null;
+  const summary = useMemo(() => (meals ? todayFoodSummary(dailyTotals(meals.map((m) => m.macros)), targets) : null), [meals, targets]);
   if (!summary) return null;
   return (
     <View style={{ gap: space[1] }} testID="today-food" accessible accessibilityLabel={`Food today: ${summary.calories}, ${summary.protein}`}>
