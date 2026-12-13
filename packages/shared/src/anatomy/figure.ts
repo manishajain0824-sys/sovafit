@@ -88,7 +88,7 @@ const BACK: Partial<Record<MuscleId, string>> = {
 /** Muscle shapes per view, viewer's left half, in drawing order (a later shape is drawn, and hit, on top of an earlier one). */
 export const FIGURE_MUSCLES: Record<BodyView, Partial<Record<MuscleId, string>>> = {
   front: orderedLike(FRONT, ['neck', 'chest', 'shoulders', 'biceps', 'forearms', 'abs', 'obliques', 'adductors', 'quads', 'shins', 'calves', 'hip_flexors', 'tfl']),
-  back: orderedLike(BACK, ['neck', 'mid_lower_traps', 'upper_traps', 'rotator_cuff', 'lats', 'shoulders', 'triceps', 'forearms', 'lower_back', 'glute_max', 'glute_medius', 'hamstrings', 'calves']),
+  back: orderedLike(BACK, ['neck', 'upper_traps', 'rotator_cuff', 'mid_lower_traps', 'lats', 'shoulders', 'triceps', 'forearms', 'lower_back', 'glute_max', 'glute_medius', 'hamstrings', 'calves']),
 };
 
 function orderedLike(shapes: Partial<Record<MuscleId, string>>, order: readonly MuscleId[]): Partial<Record<MuscleId, string>> {
@@ -128,6 +128,41 @@ export function pathCentre(d: string): { x: number; y: number } {
   }
   return c === 0 ? { x: 0, y: 0 } : { x: sx / c, y: sy / c };
 }
+
+/** The centre of a path's bounding box (curves sampled; what a browser's getBBox centres on, and so where a click on a shape lands). Absolute M / L / C / Z paths. */
+export function pathBoxCentre(d: string): { x: number; y: number } {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let cur = { x: 0, y: 0 };
+  for (const [, cmd, args] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) {
+    const n = (args ?? '').match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+    if (cmd === 'M' || cmd === 'L') {
+      for (let i = 0; i + 1 < n.length; i += 2) {
+        cur = { x: n[i]!, y: n[i + 1]! };
+        xs.push(cur.x);
+        ys.push(cur.y);
+      }
+    } else if (cmd === 'C') {
+      for (let i = 0; i + 5 < n.length; i += 6) {
+        const [x1, y1, x2, y2, x3, y3] = n.slice(i, i + 6) as [number, number, number, number, number, number];
+        for (let t = 0.05; t <= 1.0001; t += 0.05) {
+          const u = 1 - t;
+          xs.push(u * u * u * cur.x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3);
+          ys.push(u * u * u * cur.y + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3);
+        }
+        cur = { x: x3, y: y3 };
+      }
+    }
+  }
+  return xs.length === 0 ? { x: 0, y: 0 } : { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+
+/**
+ * Every muscle also answers a tap in a small round pad at its bounding-box centre (radius in drawing units), so a
+ * click that lands on the box centre (Playwright, a screen reader's activate) always reaches the muscle even where the
+ * shape is concave there (the calf, the abs) or another shape lies over it. Drawn and hit-tested like the shape.
+ */
+export const FIGURE_HIT_PAD = 4;
 
 /**
  * Where a muscle's pin sits when its shape's average point reads wrong (viewer's left half; mirrored like the shapes).

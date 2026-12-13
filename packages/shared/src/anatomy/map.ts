@@ -1,4 +1,4 @@
-import { FIGURE_AREAS, FIGURE_MUSCLES, FIGURE_WIDTH, hasPinAnchor, pinPoints, regionOnView, viewerLeftSide } from './figure';
+import { FIGURE_AREAS, FIGURE_HIT_PAD, FIGURE_MUSCLES, FIGURE_WIDTH, hasPinAnchor, pathBoxCentre, pinPoints, regionOnView, viewerLeftSide } from './figure';
 import { BODY_AREAS, MUSCLE_GROUPS, bodyRegion, type BodyAreaId, type BodyRegionId, type BodySide, type BodyView, type MuscleId } from './muscles';
 import { flagTitle } from './client-flags';
 import { FLAG_TYPE_LABELS, type ClientFlag } from './flags';
@@ -151,6 +151,15 @@ function edgeDistance(p: Point, poly: readonly Point[]): number {
   return best;
 }
 
+const padCentres = new Map<string, Point>();
+/** Is the point within a muscle's centre pad (FIGURE_HIT_PAD)? */
+function inPad(p: Point, view: BodyView, id: string, d: string): boolean {
+  const key = `${view}.${id}`;
+  let c = padCentres.get(key);
+  if (!c) padCentres.set(key, (c = pathBoxCentre(d)));
+  return Math.hypot(p.x - c.x, p.y - c.y) <= FIGURE_HIT_PAD;
+}
+
 /**
  * What a tap at `point` (figure units, the 200 × 420 drawing) lands on, as the coach website's map draws it: a joint
  * inside its circle first (they sit on top), then the muscle whose shape holds the point. A miss within `tolerance`
@@ -174,7 +183,7 @@ export function hitTarget(view: BodyView, point: Point, { areas = false, toleran
   // Drawn later = on top, so look from the last shape back.
   for (let i = shapes.length - 1; i >= 0; i--) {
     const [id, d] = shapes[i]!;
-    if (inShape(p, d)) return { id, side: muscleSide(id), kind: 'muscle' };
+    if (inShape(p, d) || inPad(p, view, id, d)) return { id, side: muscleSide(id), kind: 'muscle' };
   }
   if (tolerance <= 0) return null;
   let best: { target: MapTarget; distance: number } | null = null;

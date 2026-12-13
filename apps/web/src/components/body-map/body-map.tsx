@@ -1,13 +1,15 @@
 'use client';
 
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   FIGURE_AREAS,
   FIGURE_BODY,
   FIGURE_HEIGHT,
+  FIGURE_HIT_PAD,
   FIGURE_MUSCLES,
   FIGURE_NEUTRAL,
   FIGURE_WIDTH,
+  pathBoxCentre,
   isBodyRegionId,
   isMirrored,
   pathCentre,
@@ -174,16 +176,24 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       const oneSided = m === 'abs';
       const regionSide: RegionSide = oneSided ? 'none' : side;
       const primary = !oneSided || side === left;
-      return (
+      const shape = (
         <path
-          key={id}
           d={d}
           fill={fillOf(paintFor(stateOf(states, m, regionSide)).fill)}
           className={cx(styles.region, (interactive || tappable) && styles.hit)}
           data-region={regionKey(m, regionSide)}
           data-state={stateOf(states, m, regionSide)}
-          {...buttonProps(m, regionSide, primary)}
+          {...(primary && interactive ? {} : buttonProps(m, regionSide, primary))}
         />
+      );
+      if (!(primary && interactive)) return <Fragment key={id}>{shape}</Fragment>;
+      // The radio is the shape plus a pad at its box centre (FIGURE_HIT_PAD), so a click there lands on it even where the shape is concave.
+      const c = pathBoxCentre(d);
+      return (
+        <g key={id} {...buttonProps(m, regionSide, true)} className={styles.radio}>
+          {shape}
+          <circle cx={c.x} cy={c.y} r={FIGURE_HIT_PAD} className={styles.pad} />
+        </g>
       );
     });
   }
