@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { amountText, foodErrorMessage, stepAmount } from '@caltracker/shared';
+import { amountText, foodErrorMessage, servingDisplay, stepAmount } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
@@ -9,7 +9,7 @@ import { font, foodText } from './food-type';
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
 
 /** "1.5 × 1 cup · 120 g" */
-export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${i.servingLabel} · ${Math.round(i.grams)} g`;
+export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 'grams'>): string => `${amountText(i.quantity)} × ${servingDisplay(i.servingLabel)} · ${Math.round(i.grams)} g`;
 
 /**
  * The foods on a meal: name, amount, calories, a − / + (0.25 steps) and a delete. Each change goes to the server at once

@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -11,6 +12,7 @@ import {
   servingChoices,
   suggestedMealForDate,
   amountText,
+  startingAmount,
   type DefaultMeal,
   type LoggableFood,
   foodSourceLine,
@@ -20,17 +22,20 @@ import { AmountPicker } from '@/components/food/amount-picker';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { addFoodToDay } from '@/lib/add-food-flow';
+import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { FoodCallError, addFoodToMeal, fetchMealRefs, openFood } from '@/lib/food-items-api';
 import { getPickedFood } from '@/lib/food-pick';
+import { getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. One "Add to" button opens
- * the Breakfast / Lunch / Dinner / Snack card (time of day preselected); picking adds the food and shows the meal.
+ * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. Opened from Add a meal, the
+ * button reads "Add to Lunch" (the meal and day chosen there) and adds at once; otherwise "Add to" opens the Breakfast / Lunch /
+ * Dinner / Snack card (time of day preselected). Recents start at the serving and amount last used. A failed add says so
+ * and offers Try again; a repeat can't add the food twice (the add carries a key).
  * Opened with a picked food (My foods, Recents) or `?fdcId=` (a USDA hit, opened and saved on the server first).
  */
 export default function FoodDetailScreen() {
@@ -40,7 +45,10 @@ export default function FoodDetailScreen() {
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ fdcId?: string; day?: string }>();
   const [today] = useState(() => localToday());
-  const day = IsoDateSchema.safeParse(params.day).success && params.day && params.day <= today ? params.day : today;
+  // The meal and day picked on Add a meal (null when opened from anywhere else).
+  const [target] = useState(() => getFoodTarget());
+  const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
+  const day = dayParam && dayParam <= today ? dayParam : today;
 
   const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -55,6 +63,15 @@ export default function FoodDetailScreen() {
   const [servingLabel, setServingLabel] = useState<string | null>(null);
   const serving = choices.find((c) => c.label === servingLabel) ?? choices[0] ?? null;
   const [quantityText, setQuantityText] = useState(amountText(1));
+  // Recents open at the serving and amount last used (once, when the food is there).
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !item) return;
+    started.current = true;
+    const s = startingAmount(choices, item.last);
+    if (s.servingLabel) setServingLabel(s.servingLabel);
+    setQuantityText(amountText(s.quantity));
+  }, [item, choices]);
   const quantity = parseAmount(quantityText);
   const shown = item && serving && quantity !== null ? nutrientsForServings(item.snapshot, serving, quantity) : null;
 
@@ -63,6 +80,9 @@ export default function FoodDetailScreen() {
   // A second tap before the first add returns is ignored (state would still read false until the next render).
   const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  // One key per add, kept for Try again; a different serving or amount is a different add.
+  const addKey = useRef<{ for: string; key: string } | null>(null);
+  const lastType = useRef<DefaultMeal | null>(null);
 
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -70,14 +90,18 @@ export default function FoodDetailScreen() {
   async function add(type: DefaultMeal) {
     if (!item || !serving || quantity === null || !me || !workspaceId || adding.current) return;
     adding.current = true;
+    lastType.current = type;
     setBusy(true);
     setError(null);
+    const what = `${item.versionId}|${serving.label}|${quantity}`;
+    if (addKey.current?.for !== what) addKey.current = { for: what, key: randomUUID() };
     try {
-      const mealId = await addFoodToDay(
+      const mealId = await addFoodToDayWithRetry(
         { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
         type,
         day,
-        { versionId: item.versionId, servingLabel: serving.label, quantity },
+        { versionId: item.versionId, servingLabel: serving.label, quantity, key: addKey.current.key },
+        { isTransient: (e) => e instanceof FoodCallError && e.offline },
       );
       setCardOpen(false);
       await food?.loadDay(day);
@@ -107,7 +131,12 @@ export default function FoodDetailScreen() {
         </View>
       }
       footer={
-        <Button title={busy ? 'Adding…' : 'Add to'} onPress={() => setCardOpen(true)} disabled={!canAdd} testID="food-add-to" />
+        <Button
+          title={busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
+          onPress={() => (target ? void add(target.meal) : setCardOpen(true))}
+          disabled={!canAdd}
+          testID="food-add-to"
+        />
       }
     >
       {loadError ? (
@@ -125,9 +154,12 @@ export default function FoodDetailScreen() {
       ) : (
         <>
           {error ? (
-            <ErrorText testID="food-add-error" code="food_add_failed">
-              {error}
-            </ErrorText>
+            <View style={styles.errorRow}>
+              <ErrorText testID="food-add-error" code="food_add_failed">
+                {error}
+              </ErrorText>
+              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
+            </View>
           ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
           <View style={[styles.card, lift()]}>
@@ -169,7 +201,7 @@ export default function FoodDetailScreen() {
           {foodSourceLine(item.source, item.attribution) ? <Text style={[font(500, 12), foodText.muted]} testID="food-source">{foodSourceLine(item.source, item.attribution)}</Text> : null}
         </>
       )}
-      <AddToCard visible={cardOpen} suggested={suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
+      <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
     </Screen>
   );
 }
@@ -177,6 +209,7 @@ export default function FoodDetailScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
+  errorRow: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 12 },
   macros: { flexDirection: 'row', gap: 24 },

@@ -81,7 +81,7 @@ describe('regionServingHint', () => {
 describe('foodFromVersionRow keeps the TACO credit for a ref food (Recents)', () => {
   it('credits by source id', () => {
     const v = { id: 'v', food_id: 'f', name: 'Arroz', brand: null, kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, fiber_g: 1, sugar_g: null, sat_fat_g: null, sodium_mg: null, micros: {}, servings: [] };
-    expect(foodFromVersionRow(v, 'ref', 'taco:1').attribution).toBe(TACO_CREDIT);
-    expect(foodFromVersionRow(v, 'ref', null).attribution).toBeNull();
+    expect(foodFromVersionRow(v, 'ref', undefined, 'taco:1').attribution).toBe(TACO_CREDIT);
+    expect(foodFromVersionRow(v, 'ref', undefined, null).attribution).toBeNull();
   });
 });

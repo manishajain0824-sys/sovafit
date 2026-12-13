@@ -8,4 +8,4 @@ export const VERSION_COLUMNS = 'id, food_id, name, brand, kcal, protein_g, carbs
 export const MY_FOODS_SELECT = `id, kind, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
 
 /** meal_items -> the version used -> that version's food kind (the food_versions_food_id_fkey side). */
-export const RECENT_FOODS_SELECT = `food_version_id, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id))`;
+export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id))`;
