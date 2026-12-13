@@ -4069,6 +4069,7 @@ export type Database = {
           brand: string | null
           carbs_g: number
           client_id: string
+          client_key: string | null
           created_at: string
           fat_g: number
           fiber_g: number
@@ -4089,6 +4090,7 @@ export type Database = {
           brand?: string | null
           carbs_g: number
           client_id: string
+          client_key?: string | null
           created_at?: string
           fat_g: number
           fiber_g: number
@@ -4109,6 +4111,7 @@ export type Database = {
           brand?: string | null
           carbs_g?: number
           client_id?: string
+          client_key?: string | null
           created_at?: string
           fat_g?: number
           fiber_g?: number

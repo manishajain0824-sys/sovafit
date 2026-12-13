@@ -9,8 +9,8 @@ import { KG_PER_LB } from '../units/units';
 export const GRAMS_PER_OZ = 28.349523125;
 export const GRAMS_PER_LB = KG_PER_LB * 1000;
 
-export type FoodSource = 'usda' | 'off' | 'custom' | 'recipe';
-export const FOOD_SOURCES: readonly FoodSource[] = ['usda', 'off', 'custom', 'recipe'];
+export type FoodSource = 'usda' | 'off' | 'custom' | 'recipe' | 'ref';
+export const FOOD_SOURCES: readonly FoodSource[] = ['usda', 'off', 'custom', 'recipe', 'ref'];
 
 /** The five numbers every logged item keeps (kcal, protein, carbs, fat, fiber). */
 export type CoreNutrients = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };

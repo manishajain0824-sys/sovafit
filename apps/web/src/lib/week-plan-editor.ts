@@ -1,0 +1,326 @@
+import {
+  DAY_FLOOR_KCAL,
+  WEEK_PLAN_MAX_GRAMS,
+  ZIGZAG_MAX_HIGH_DAYS,
+  gramsKcal,
+  groupNumber,
+  normalizeHighDays,
+  weekTargets,
+  type DayKind,
+  type FixOption,
+  type IsoDate,
+  type MacroGrams,
+  type NutritionGoal,
+  type PlanIssue,
+  type WeekDayTarget,
+  type WeekPattern,
+  type WeekPlan,
+} from '@caltracker/shared';
+
+// N3 coach web: the weekly plan editor's pure logic. A draft (what the coach typed) becomes a WeekPlan for the
+// shared validateWeekPlan / weekTargets and for save_nutrition_week_plan; floor errors become fix choices as data.
+
+export type Macro = 'protein' | 'carbs' | 'fat';
+export const MACROS: readonly Macro[] = ['protein', 'carbs', 'fat'];
+export const MACRO_LABEL: Record<Macro, string> = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
+export type MacroText = Record<Macro, string>;
+
+/** A saved plan row, as the editor and the history list read it. */
+export type WeekPlanRow = {
+  id: string;
+  effectiveFrom: IsoDate;
+  pattern: WeekPattern;
+  highDays: number[] | null;
+  extra: MacroGrams | null;
+  train: MacroGrams | null;
+  rest: MacroGrams | null;
+  /** Whole-target overrides for a training / rest day, when the coach set one. */
+  trainingTarget: NutritionGoal | null;
+  restTarget: NutritionGoal | null;
+  hintsOn: boolean;
+  positiveOn: boolean;
+  note: string;
+  createdAt: string;
+  byName: string;
+};
+
+export type Draft = {
+  pattern: WeekPattern;
+  highDays: number[];
+  /** Zigzag: grams added on each higher day. */
+  extra: MacroText;
+  /** Training / rest: the whole macro target of each day kind. */
+  training: MacroText;
+  rest: MacroText;
+  note: string;
+  hintsOn: boolean;
+  positiveOn: boolean;
+};
+
+/** The lowest kcal any day may have: 1,200, or the coach's own higher minimum for this client. */
+export const floorFor = (minCalories: number | null): number => Math.max(DAY_FLOOR_KCAL, minCalories ?? 0);
+
+const text = (n: number): string => String(Math.round(n * 10) / 10);
+const macroText = (g: { protein: number; carbs: number; fat: number }): MacroText => ({ protein: text(g.protein), carbs: text(g.carbs), fat: text(g.fat) });
+const plus = (b: NutritionGoal, d: MacroGrams): MacroText => macroText({ protein: b.protein + d.protein, carbs: b.carbs + d.carbs, fat: b.fat + d.fat });
+/** A training / rest day's kcal as the plan stores it: the base goal's kcal plus the kcal of the grams changed against the base. */
+export const dayKcal = (base: NutritionGoal, g: { protein: number; carbs: number; fat: number }) =>
+  Math.round(base.calories + 4 * (g.protein - base.protein) + 4 * (g.carbs - base.carbs) + 9 * (g.fat - base.fat));
+
+export function newDraft(base: NutritionGoal): Draft {
+  return {
+    pattern: 'zigzag',
+    highDays: [6, 7],
+    extra: { protein: '0', carbs: '60', fat: '10' },
+    training: plus(base, { protein: 0, carbs: 40, fat: 0 }),
+    rest: plus(base, { protein: 0, carbs: -Math.min(40, Math.round(base.carbs)), fat: 0 }),
+    note: '',
+    hintsOn: false,
+    positiveOn: true,
+  };
+}
+
+export function planFromRow(r: WeekPlanRow): WeekPlan {
+  if (r.pattern === 'zigzag' && r.highDays && r.extra) return { pattern: 'zigzag', highDays: r.highDays, extra: r.extra };
+  if (r.pattern === 'training_rest' && r.train && r.rest) {
+    const overrides = { ...(r.trainingTarget ? { training: r.trainingTarget } : {}), ...(r.restTarget ? { rest: r.restTarget } : {}) };
+    return { pattern: 'training_rest', train: r.train, rest: r.rest, ...(Object.keys(overrides).length ? { overrides } : {}) };
+  }
+  return { pattern: 'linear' };
+}
+
+export function draftFromRow(r: WeekPlanRow, base: NutritionGoal): Draft {
+  const d = { ...newDraft(base), note: r.note, hintsOn: r.hintsOn, positiveOn: r.positiveOn, pattern: r.pattern };
+  if (r.pattern === 'zigzag' && r.highDays && r.extra) return { ...d, highDays: [...r.highDays], extra: macroText(r.extra) };
+  if (r.pattern === 'training_rest' && r.train && r.rest) {
+    return { ...d, training: r.trainingTarget ? macroText(r.trainingTarget) : plus(base, r.train), rest: r.restTarget ? macroText(r.restTarget) : plus(base, r.rest) };
+  }
+  return d;
+}
+
+export type DraftErrors = Partial<Record<'highDays' | 'extra' | 'protein' | 'carbs' | 'fat' | 'training_protein' | 'training_carbs' | 'training_fat' | 'rest_protein' | 'rest_carbs' | 'rest_fat', string>>;
+export type PlanParse = { ok: true; plan: WeekPlan } | { ok: false; errors: DraftErrors };
+
+/** A typed number: blank or letters = null; at most one decimal; never negative. */
+export function parseGrams(s: string): number | null {
+  const t = s.trim().replace(/^\+/, '');
+  if (!/^\d{1,4}(\.\d)?$/.test(t)) return null;
+  return Number(t);
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export function draftToPlan(d: Draft, base: NutritionGoal): PlanParse {
+  if (d.pattern === 'linear') return { ok: true, plan: { pattern: 'linear' } };
+  const errors: DraftErrors = {};
+  if (d.pattern === 'zigzag') {
+    const high = normalizeHighDays(d.highDays);
+    if (high.length < 1 || high.length > ZIGZAG_MAX_HIGH_DAYS) errors.highDays = 'Choose 1 to 3 higher days.';
+    const extra = {} as MacroGrams;
+    for (const m of MACROS) {
+      const v = parseGrams(d.extra[m]);
+      if (v === null || v > WEEK_PLAN_MAX_GRAMS) errors[m] = `${MACRO_LABEL[m]} extra can be 0 to ${WEEK_PLAN_MAX_GRAMS} g.`;
+      else extra[m] = v;
+    }
+    if (!errors.protein && !errors.carbs && !errors.fat && MACROS.every((m) => extra[m] === 0)) errors.extra = 'Add some extra to at least one macro.';
+    return Object.keys(errors).length ? { ok: false, errors } : { ok: true, plan: { pattern: 'zigzag', highDays: high, extra } };
+  }
+  const deltas = {} as Record<'training' | 'rest', MacroGrams>;
+  for (const kind of ['training', 'rest'] as const) {
+    const delta = {} as MacroGrams;
+    for (const m of MACROS) {
+      const v = parseGrams(d[kind][m]);
+      const lo = Math.max(0, round1(base[m] - WEEK_PLAN_MAX_GRAMS));
+      const hi = round1(base[m] + WEEK_PLAN_MAX_GRAMS);
+      if (v === null || v < lo || v > hi) errors[`${kind}_${m}`] = `${MACRO_LABEL[m]} can be ${groupNumber(lo)} to ${groupNumber(hi)} g (within ${WEEK_PLAN_MAX_GRAMS} g of the daily goal).`;
+      else {
+        delta[m] = round1(v - base[m]);
+      }
+    }
+    deltas[kind] = delta;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, plan: { pattern: 'training_rest', train: deltas.training, rest: deltas.rest } };
+}
+
+export type Preview = {
+  days: WeekDayTarget[];
+  total: number;
+  baseWeek: number;
+  /** Indexes (0 = Mon) of days under the floor. Shown with their real numbers, never lifted. */
+  belowFloor: number[];
+};
+
+/** The week from `monday` for a plan. The shared fn is called with no floor so a day under it keeps its real number. */
+export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, trainingDays: ReadonlySet<IsoDate>, floor: number): Preview {
+  const w = weekTargets(base, plan, monday, trainingDays, 0);
+  return {
+    days: w.days,
+    total: w.totalCalories,
+    baseWeek: w.baseWeekCalories,
+    belowFloor: w.days.flatMap((d, i) => (d.calories < floor ? [i] : [])),
+  };
+}
+
+const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
+const kcal = (n: number | null) => (n === null ? '' : `${groupNumber(Math.round(n))} kcal`);
+
+/** One plain line per floor error (the mockup's inline messages). Never raw database text. */
+export function planIssueLines(errors: readonly PlanIssue[]): string[] {
+  return errors.map((e) => {
+    const floor = `${kcal(e.floorKcal)} floor`;
+    const who = e.kinds[0] ?? 'standard';
+    switch (e.code) {
+      case 'floor_week_total':
+        return `Lower days would be ${kcal(e.lowestKcal)}, below the ${floor}. Lower the extras or raise the weekly average.`;
+      case 'floor_day':
+        return `${KIND_NAME[who]} is ${kcal(e.lowestKcal)}, below the ${floor}.`;
+      case 'macro_below_zero':
+        return `${KIND_NAME[who] ?? 'A day'} would go below 0 g of a macro. Lower the extras or the cut.`;
+      case 'bad_high_days':
+        return 'Choose 1 to 3 higher days.';
+      case 'bad_grams':
+        return `Each macro must be within ${WEEK_PLAN_MAX_GRAMS} g.`;
+      default:
+        return 'Check the numbers.';
+    }
+  });
+}
+
+export type FixId = 'reduce_extra' | 'fewer_high_days' | 'raise_base' | 'to_training_rest' | 'raise_override';
+export type FixChoice = {
+  id: FixId;
+  title: string;
+  effect: string;
+  /** What the week looks like after: "Lower days 1,208". Empty when it needs another screen. */
+  result: string;
+  recommended: boolean;
+  option?: FixOption;
+};
+
+function lowestKcal(base: NutritionGoal, draft: Draft): number | null {
+  const p = draftToPlan(draft, base);
+  if (!p.ok) return null;
+  const w = weekTargets(base, p.plan, '2026-01-05', new Set(), 0);
+  return Math.min(...w.days.map((d) => d.calories));
+}
+
+/** Scale the extras down (whole grams) so one higher day adds at most `maxKcal`. */
+function scaledExtra(extra: MacroText, maxKcal: number): MacroText {
+  const g = { protein: Number(extra.protein) || 0, carbs: Number(extra.carbs) || 0, fat: Number(extra.fat) || 0 };
+  const total = gramsKcal(g);
+  if (total <= maxKcal || total === 0) return extra;
+  const f = Math.max(0, maxKcal) / total;
+  return { protein: String(Math.floor(g.protein * f)), carbs: String(Math.floor(g.carbs * f)), fat: String(Math.floor(g.fat * f)) };
+}
+
+/** The ways to clear the floor errors, with the result of each. The first applicable `reduce_extra` / `raise_override` is recommended. */
+export function fixChoices(draft: Draft, base: NutritionGoal, errors: readonly PlanIssue[]): FixChoice[] {
+  const out: FixChoice[] = [];
+  for (const e of errors) {
+    for (const o of e.options) {
+      if (o.kind === 'reduce_extra') {
+        const next = { ...draft, extra: scaledExtra(draft.extra, o.maxExtraKcal) };
+        const low = lowestKcal(base, next);
+        out.push({
+          id: 'reduce_extra',
+          title: 'Reduce extras',
+          effect: `Add at most ${kcal(o.maxExtraKcal)} on each higher day`,
+          result: low === null ? '' : `Lower days ${groupNumber(low)}`,
+          recommended: true,
+          option: o,
+        });
+      } else if (o.kind === 'fewer_high_days') {
+        const next = { ...draft, highDays: normalizeHighDays(draft.highDays).slice(0, o.maxHighDays) };
+        const low = lowestKcal(base, next);
+        out.push({
+          id: 'fewer_high_days',
+          title: o.maxHighDays === 1 ? 'Use one higher day' : `Use ${o.maxHighDays} higher days`,
+          effect: `Keep ${o.maxHighDays} of your ${draft.highDays.length} higher days`,
+          result: low === null ? '' : `Lower days ${groupNumber(low)}`,
+          recommended: false,
+          option: o,
+        });
+      } else if (o.kind === 'raise_base') {
+        out.push({
+          id: 'raise_base',
+          title: 'Raise the daily goal',
+          effect: `Minimum that clears it: ${kcal(o.minBaseKcal)} a day (opens the calculator)`,
+          result: '',
+          recommended: false,
+          option: o,
+        });
+      } else if (o.kind === 'reduce_cut') {
+        // Training / rest days are grams against the base goal: lift each day under the floor with carbs.
+        const floorKcal = base.calories - o.maxCutKcal;
+        out.push({
+          id: 'raise_override',
+          title: `Raise to ${kcal(floorKcal)}`,
+          effect: `Add carbs to each day under ${kcal(floorKcal)}`,
+          result: `All days at least ${groupNumber(floorKcal)}`,
+          recommended: true,
+          option: o,
+        });
+      }
+    }
+  }
+  if (draft.pattern === 'zigzag' && out.length > 0) {
+    out.push({ id: 'to_training_rest', title: 'Switch to Training / rest', effect: "Targets follow the client's workout calendar", result: '', recommended: false });
+  }
+  // Only one recommended: the first.
+  let seen = false;
+  return out.map((c) => {
+    const rec = c.recommended && !seen;
+    if (rec) seen = true;
+    return { ...c, recommended: rec };
+  });
+}
+
+/** Applies one fix to a draft; `changes` is the "What changed" chips. Fixes that need another screen return the draft unchanged. */
+export function applyFix(draft: Draft, choice: FixChoice, base: NutritionGoal): { draft: Draft; changes: string[] } {
+  const o = choice.option;
+  if (choice.id === 'reduce_extra' && o?.kind === 'reduce_extra') {
+    const extra = scaledExtra(draft.extra, o.maxExtraKcal);
+    const changes = MACROS.filter((m) => extra[m] !== draft.extra[m]).map((m) => `${MACRO_LABEL[m]} +${draft.extra[m]} → +${extra[m]} g`);
+    return { draft: { ...draft, extra }, changes };
+  }
+  if (choice.id === 'fewer_high_days' && o?.kind === 'fewer_high_days') {
+    const high = normalizeHighDays(draft.highDays).slice(0, o.maxHighDays);
+    return { draft: { ...draft, highDays: high }, changes: [`Higher days ${draft.highDays.length} → ${high.length}`] };
+  }
+  if (choice.id === 'to_training_rest') {
+    return { draft: { ...draft, pattern: 'training_rest' }, changes: ['Pattern → Training / rest'] };
+  }
+  if (choice.id === 'raise_override' && o?.kind === 'reduce_cut') {
+    const minKcal = base.calories - o.maxCutKcal;
+    const next = { ...draft, training: { ...draft.training }, rest: { ...draft.rest } };
+    const changes: string[] = [];
+    for (const kind of ['training', 'rest'] as const) {
+      const g = { protein: Number(next[kind].protein) || 0, carbs: Number(next[kind].carbs) || 0, fat: Number(next[kind].fat) || 0 };
+      const short = minKcal - dayKcal(base, g);
+      if (short > 0) {
+        const carbs = g.carbs + Math.ceil(short / 4);
+        next[kind].carbs = String(carbs);
+        changes.push(`${kind === 'training' ? 'Training' : 'Rest'} day carbs ${g.carbs} → ${carbs} g`);
+      }
+    }
+    return { draft: next, changes };
+  }
+  return { draft, changes: [] };
+}
+
+const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** One line for the plan history: "Zigzag: Sat, Sun higher, +60 g carbs, +10 g fat". */
+export function planSummary(r: WeekPlanRow): string {
+  if (r.pattern === 'zigzag' && r.highDays && r.extra) {
+    const extra = MACROS.filter((m) => r.extra![m] > 0).map((m) => `+${r.extra![m]} g ${m}`);
+    return `Zigzag: ${normalizeHighDays(r.highDays).map((d) => WEEKDAY_SHORT[d - 1]).join(', ')} higher, ${extra.join(', ')}`;
+  }
+  if (r.pattern === 'training_rest') {
+    const t = r.trainingTarget ? `${groupNumber(r.trainingTarget.calories)} kcal` : null;
+    const rest = r.restTarget ? `${groupNumber(r.restTarget.calories)} kcal` : null;
+    return t && rest ? `Training / rest: training ${t}, rest ${rest}` : 'Training / rest';
+  }
+  return 'Linear: the same every day';
+}

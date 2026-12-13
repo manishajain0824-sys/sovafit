@@ -22,3 +22,27 @@ export async function addFoodToDay(deps: AddFoodDeps, type: DefaultMeal, day: Is
   const when = whenFor(type, day, now);
   return deps.add({ workspaceId: deps.workspaceId, eatenAt: mealInstant(when.day, when.minutes), eatenOn: when.day }, item);
 }
+
+/** Pause before the one automatic retry of an add that lost its connection. */
+export const ADD_RETRY_MS = 1500;
+
+/**
+ * addFoodToDay, tried once more after a dropped connection. Safe because the item carries a key (NewItem.key): when the
+ * first try reached the server but its reply was lost, the repeat finds the meal and the key and adds nothing.
+ * Any other failure (refused, not allowed, rate limit) is passed on at once.
+ */
+export async function addFoodToDayWithRetry(
+  deps: AddFoodDeps,
+  type: DefaultMeal,
+  day: IsoDate,
+  item: NewItem,
+  opts: { isTransient: (e: unknown) => boolean; wait?: (ms: number) => Promise<void> },
+): Promise<string> {
+  try {
+    return await addFoodToDay(deps, type, day, item);
+  } catch (e) {
+    if (!opts.isTransient(e)) throw e;
+    await (opts.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(ADD_RETRY_MS);
+    return addFoodToDay(deps, type, day, item);
+  }
+}
