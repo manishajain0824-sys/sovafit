@@ -137,6 +137,8 @@ export function nextSuggestion(
   prescription: Prescription,
   region: BodyRegion,
   units: Units,
+  /** True when an open flag holds increases (flag-hold.ts). */
+  holdUp = false,
 ): Suggestion | null {
   if (!countsWeightTimesReps(prescription.trackingType)) return null;
   if (working(prescription.sets).some((s) => s.weightKg !== null)) return null;
@@ -148,6 +150,7 @@ export function nextSuggestion(
   const from = onPlates(fromWeightKg, units);
 
   if (allAtTop(last, r)) {
+    if (holdUp) return null;
     const delta = STEP[units][region];
     return { change: 'up', fromWeightKg, weightKg: toKg(from + delta, units), delta };
   }
