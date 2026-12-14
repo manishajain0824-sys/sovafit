@@ -1,0 +1,109 @@
+key,source_id,name,kcal,protein_g,carbs_g,fat_g,fiber_g,sugar_g,sat_fat_g,sodium_mg
+toor,usda:172436,"Pigeon peas (red gram), mature seeds, raw",343,21.7,62.78,1.49,15,0,0.33,17
+chana,usda:173756,"Chickpeas (garbanzo beans, bengal gram), mature seeds, raw",378,20.47,62.95,6.04,12.2,10.7,0.6,24
+moong,usda:174256,"Mung beans, mature seeds, raw",347,23.86,62.62,1.15,16.3,6.6,0.35,15
+masoor,usda:172420,"Lentils, raw",352,24.63,63.35,1.06,10.7,2.03,0.15,6
+masoorpink,usda:174284,"Lentils, pink or red, raw",358,23.91,63.1,2.17,10.8,0,0.38,7
+urad,usda:174259,"Mungo beans, mature seeds, raw (black gram)",341,25.21,58.99,1.64,18.3,0,0.35,38
+rajma,usda:175193,"Beans, kidney, all types, mature seeds, raw",333,23.58,60.01,0.83,24.9,2.23,0.12,24
+lobia,usda:173758,"Cowpeas, common (blackeyes, crowder, southern), mature seeds, raw",336,23.52,60.03,1.26,10.6,6.9,0.33,16
+soy,usda:174270,"Soybeans, mature seeds, raw",446,36.49,30.16,19.94,9.3,7.33,2.88,2
+greenpeas,usda:170419,"Peas, green, raw",81,5.42,14.45,0.4,5.7,5.67,0.07,5
+atta,usda:168893,"Wheat flour, whole-grain (Includes foods for USDA's Food Distribution Program)",340,13.21,71.97,2.5,10.7,0.41,0.43,2
+maida,usda:168894,"Wheat flour, white, all-purpose, enriched, bleached",364,10.33,76.31,0.98,2.7,0.27,0.16,2
+rice,usda:168877,"Rice, white, long-grain, regular, raw, enriched",365,7.13,79.95,0.66,1.3,0.12,0.18,5
+brownrice,usda:169703,"Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)",367,7.54,76.25,3.2,3.6,0.66,0.59,5
+sooji,usda:168933,"Semolina, unenriched",360,12.68,72.83,1.05,3.9,0,0.15,1
+besan,usda:174288,Chickpea flour (besan),387,22.39,57.82,6.69,10.8,10.85,0.69,64
+ricefl,usda:169714,"Rice flour, white, unenriched",366,5.95,80.13,1.42,2.4,0.12,0.39,0
+oats,usda:2346396,"Oats, whole grain, rolled, old fashioned",381.6,13.5,68.66,5.89,0,0,0,0.7
+millet,usda:2512379,"Millet, whole grain",375.6,10.02,74.45,4.19,2.62,0,0,0
+jowar,usda:2512373,"Flour, sorghum",374.9,8.27,77.39,3.59,6.02,0,0,0
+makki,usda:790276,"Flour, corn, yellow, fine meal, enriched",364,6.2,80.8,1.74,4.3,1.04,0,0
+vermi,usda:2758998,"Pasta, dry, enriched, spaghetti",371.1,15.13,73.48,1.85,4.2,10.52,0.49,2.4
+bread,usda:325871,"Bread, white, commercially prepared",270,9.43,49.2,3.59,2.3,5.34,0.82,477
+tapioca,usda:169717,"Tapioca, pearl, dry",358,0.19,88.69,0.02,0.9,3.35,0.01,1
+milk,usda:322892,"Milk, whole, 3.25% milkfat, with added vitamin D",60,3.28,4.67,3.2,0,4.81,1.86,38
+curd,usda:2259793,"Yogurt, plain, whole milk",78,3.82,5.57,4.48,0,4.09,2.32,41.8
+paneer,cofid:12-495,"Cheese, paneer (UK CoFID 2021)",328,26,0.9,24.5,0,0.9,15.5,19
+cream,usda:170859,"Cream, fluid, heavy whipping",340,2.84,2.84,36.08,0,2.92,23.03,27
+ghee,usda:171314,"Butter, Clarified butter (ghee)",900,0,0,100,0,0,60,0
+butter,usda:173410,"Butter, salted",717,0.85,0.06,81.11,0,0.06,51.37,643
+buttermilk,usda:167697,"Milk, buttermilk, fluid, cultured, reduced fat",56,4.1,5.3,2,0,5.3,1.24,105
+mawa,recipe:usda:171280,"Khoa (mawa), recipe: buffalo milk 171280 boiled down to about 24% water",444,17.2,23.7,31.6,0,23.7,21.07,238
+condensed,usda:171275,"Milk, canned, condensed, sweetened",321,7.91,54.4,8.7,0,54.4,5.49,127
+cheese,usda:328637,"Cheese, cheddar",408,23.3,2.44,34,0,0.33,19.2,654
+oil,usda:172336,"Oil, canola",884,0,0,100,0,0,7.37,0
+coconutoil,usda:330458,"Oil, coconut",833,0,0.84,99.1,0,0,82.5,0
+groundnutoil,usda:171410,"Oil, peanut, salad or cooking",884,0,0,100,0,0,16.9,0
+sesameoil,usda:171016,"Oil, sesame, salad or cooking",884,0,0,100,0,0,14.2,0
+onion,usda:170000,"Onions, raw",40,1.1,9.34,0.1,1.7,4.24,0.04,4
+tomato,usda:170457,"Tomatoes, red, ripe, raw, year round average",18,0.88,3.89,0.2,1.2,2.63,0.03,5
+potato,usda:170028,"Potatoes, white, flesh and skin, raw",69,1.68,15.71,0.1,2.4,1.15,0.03,16
+cauli,usda:2685573,"Cauliflower, raw",27.6,1.64,4.72,0.24,1.95,0,0,20
+spinach,usda:168462,"Spinach, raw",23,2.86,3.63,0.39,2.2,0.42,0.06,79
+methi,cofid:13-243,"Fenugreek leaves, raw (UK CoFID 2021)",35,4.6,4.8,0.2,0,0,0,76
+calabash,usda:169232,"Gourd, white-flowered (calabash), raw (lauki)",14,0.62,3.39,0.02,0.5,0,0,2
+brinjal,usda:2685577,"Eggplant, raw",26.1,0.85,5.4,0.12,2.45,2.35,0,0.4
+okra,usda:169260,"Okra, raw",33,1.93,7.45,0.19,3.2,1.48,0.03,7
+cabbage,usda:169975,"Cabbage, raw",25,1.28,5.8,0.1,2.5,3.2,0.03,18
+carrot,usda:170393,"Carrots, raw",41,0.93,9.58,0.24,2.8,4.74,0.03,69
+beans,usda:2346400,"Beans, snap, green, raw",40,1.97,7.41,0.28,3.01,2.33,0,0
+capsicum,usda:170427,"Peppers, sweet, green, raw",20,0.86,4.64,0.17,1.7,2.4,0.06,3
+ginger,usda:169231,"Ginger root, raw",80,1.82,17.77,0.75,2,1.7,0.2,13
+garlic,usda:1104647,"Garlic, raw",143,6.62,28.2,0.38,2.7,0,0,0
+chili,usda:170497,"Peppers, hot chili, green, raw",40,2,9.46,0.2,1.5,5.1,0.02,7
+coconut,usda:170169,"Nuts, coconut meat, raw",354,3.33,15.23,33.49,9,6.23,29.7,20
+peanut,usda:172430,"Peanuts, all types, raw",567,25.8,16.13,49.24,8.5,4.72,6.28,18
+cashew,usda:2515374,"Nuts, cashew nuts, raw",564.7,17.44,36.29,38.86,4.1,0,0,4.8
+almond,usda:2346393,"Nuts, almonds, whole, raw",625.8,21.45,20.03,51.09,10.78,0,3.79,0
+sugar,usda:334247,"Sugars, granulated",385,0,99.6,0.32,0,99.8,0,1
+jaggery,usda:168833,"Sugars, brown",380,0.12,98.09,0,0,97.02,0,28
+salt,usda:173468,"Salt, table",0,0,0,0,0,0,0,38758
+cilantro,usda:169997,"Coriander (cilantro) leaves, raw",23,2.13,3.67,0.52,2.8,0.87,0.01,46
+tamarind,usda:167763,"Tamarinds, raw",239,2.8,62.5,0.6,5.1,38.8,0.27,28
+lemon,usda:167747,"Lemon juice, raw",22,0.35,6.9,0.24,0.3,2.52,0.04,1
+mustard,usda:170929,"Spices, mustard seed, ground",508,26.08,28.09,36.24,12.2,6.79,1.99,13
+cumin,usda:170923,"Spices, cumin seed",375,17.81,44.24,22.27,10.5,2.25,1.54,168
+turmeric,usda:172231,"Spices, turmeric, ground",312,9.68,67.14,3.25,22.7,3.21,1.84,27
+corianderseed,usda:170922,"Spices, coriander seed",298,12.37,54.99,17.77,41.9,0,0.99,35
+chilipowder,usda:171319,"Spices, chili powder",282,13.46,49.7,14.28,34.8,7.19,2.46,2867
+garammasala,usda:170924,"Spices, curry powder",325,14.29,55.83,14.01,53.2,2.76,1.65,52
+pepper,usda:170931,"Spices, pepper, black",251,10.39,63.95,3.26,25.3,0.64,1.39,20
+cardamom,usda:170919,"Spices, cardamom",311,10.76,68.47,6.7,28,0,0.68,18
+cinnamon,usda:171320,"Spices, cinnamon, ground",247,3.99,80.59,1.24,53.1,2.17,0.35,10
+clove,usda:171321,"Spices, cloves, ground",274,5.97,65.53,13,33.9,2.38,3.95,277
+fennel,usda:171323,"Spices, fennel seed",345,15.8,52.29,14.87,39.8,0,0.48,88
+fenugreek,usda:171324,"Spices, fenugreek seed",323,23,58.35,6.41,24.6,0,1.46,67
+sesame,usda:170150,"Seeds, sesame seeds, whole, dried",573,17.73,23.45,49.67,11.8,0.3,6.96,11
+raisin,usda:168165,"Raisins, dark, seedless (Includes foods for USDA's Food Distribution Program)",299,3.3,79.32,0.25,4.5,65.18,0.09,26
+banana,usda:173944,"Bananas, raw",89,1.09,22.84,0.33,2.6,12.23,0.11,1
+mango,usda:2710834,"Mango, Ataulfo, peeled, raw",78.5,0.69,17.4,0.68,1.29,11.1,0,0
+pumpkin,usda:168448,"Pumpkin, raw",26,1,6.5,0.1,0.5,2.76,0.05,1
+zucchini,usda:2685568,"Squash, summer, green, zucchini, includes skin, raw",19,0.98,3.27,0.21,0.75,0,0,0
+karela,usda:168393,"Balsam-pear (bitter gourd), pods, raw",17,1,3.7,0.17,2.8,0,0,5
+ridgegourd,usda:168414,"Gourd, dishcloth (towelgourd), raw",20,1.2,4.35,0.2,1.1,2.02,0.02,3
+beet,usda:2685576,"Beets, raw",44.6,1.69,8.79,0.3,3.12,5.1,0,111.6
+radish,usda:169276,"Radishes, raw",16,0.68,3.4,0.1,1.6,1.86,0.03,39
+mushroom,usda:1750347,"Mushrooms, white button",31.2,2.89,4.08,0.37,0,0,0,6.4
+corn,usda:2710826,"Corn, sweet, yellow and white kernels, fresh, raw",84.6,2.79,14.69,1.63,2.43,7.37,0,0
+sweetpotato,usda:168482,"Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)",86,1.57,20.12,0.05,3,4.18,0.02,55
+cucumber,usda:2709784,"Cucumber, raw",16,0.62,2.95,0.18,0.5,1.67,0.04,2
+taro,usda:168486,"Taro, cooked, without salt",142,0.52,34.6,0.11,5.1,0.49,0.02,15
+mustardgreens,usda:169256,"Mustard greens, raw",27,2.86,4.67,0.42,3.2,1.32,0.01,20
+tomatopuree,usda:169074,"Tomato sauce, canned, no salt added",24,1.2,5.31,0.3,1.5,3.56,0.04,11
+chickenbreast,usda:2646170,"Chicken, breast, boneless, skinless, raw",106,22.53,0,1.93,0,0,0.35,65.8
+chickenthigh,usda:2646171,"Chicken, thigh, boneless, skinless, raw",144.1,18.61,0,7.92,0,0,1.66,62.3
+goat,usda:175303,"Game meat, goat, raw",109,20.6,0,2.31,0,0,0.71,82
+fish,usda:2684442,"Fish, tilapia, farm raised, raw",94.7,19,0,2.48,0,0,0.65,93.7
+rohu,cofid:16-132,"Rohu, raw (UK CoFID 2021)",79,16.6,0,1.4,0,0,0.4,100
+shrimp,usda:2684443,"Crustaceans, shrimp, farm raised, raw",71.4,15.57,0.48,0.8,0,0,0,474.9
+egg,usda:171287,"Egg, whole, raw, fresh",143,12.56,0.72,9.51,0,0.37,3.13,142
+honey,usda:169640,Honey,304,0.3,82.4,0,0.2,82.12,0,4
+tea,usda:173227,"Beverages, tea, black, brewed, prepared with tap water",1,0,0.3,0,0,0,0,3
+coffee,usda:171890,"Beverages, coffee, brewed, prepared with tap water",1,0.12,0,0.02,0,0,0,2
+papad,usda:168106,Papad,371,25.56,59.87,3.25,18.6,0,1.08,1745
+saffron,usda:170934,"Spices, saffron",310,11.43,65.37,5.85,3.9,0,1.59,148
+pistachio,usda:2515379,"Nuts, pistachio nuts, raw",598,20.51,27.69,45.02,6.97,0,0,0
+soyflour,usda:1104766,"Flour, soy, full-fat",452,38.6,27.9,20.7,0,0,0,2
+coriandergreens,usda:169997,"Coriander (cilantro) leaves, raw",23,2.13,3.67,0.52,2.8,0.87,0.01,46
