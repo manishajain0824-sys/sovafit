@@ -292,6 +292,8 @@ export const ERROR_CODES = {
   document_save_failed: "Couldn't save the document. Please try again.",
   document_open_failed: "Couldn't open the document. Please try again.",
   document_gone: 'That document is gone. Reload the page to see the latest.',
+  progress_photo_open_failed: "Couldn't open the photos. Please try again.",
+  progress_photo_gone: 'Those photos are gone. Reload the page to see the latest.',
   document_rename_failed: "Couldn't rename the document.",
   document_share_client_removed: "This client was removed, so documents can't be shared with them.",
   document_share_failed: "Couldn't change sharing. Please try again.",
