@@ -67,7 +67,7 @@ describe('interaction', () => {
 
   it('the switch saves enabled with the default numbers, for all clients', async () => {
     const sw = host.querySelector<HTMLButtonElement>('[data-testid="switch-quiet_week"]')!;
-    await act(async () => sw.click());
+    await act(() => Promise.resolve(sw.click()));
     expect(save).toHaveBeenCalledWith({ clientId: null, key: 'quiet_week', enabled: true, params: { days: 5, push: false }, wording: null });
     expect(sw.getAttribute('aria-checked')).toBe('true');
   });
@@ -77,9 +77,9 @@ describe('interaction', () => {
     const edit = [...card.querySelectorAll('button')].find((b) => b.textContent === 'Edit message')!;
     act(() => edit.click());
     const body = card.querySelector<HTMLTextAreaElement>('textarea')!;
-    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    const set = (v: string) => Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(body, v); // eslint-disable-line @typescript-eslint/unbound-method -- React ignores a plain .value assignment
     act(() => {
-      set.call(body, 'Do not be lazy about it');
+      set('Do not be lazy about it');
       body.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const err = card.querySelector('[data-wording-error]')!;
@@ -93,7 +93,7 @@ describe('interaction', () => {
   it('a database refusal shows its message and keeps the switch as it was', async () => {
     save.mockResolvedValue({ ok: false, code: 'automation_save_failed' });
     const sw = host.querySelector<HTMLButtonElement>('[data-testid="switch-rescan"]')!;
-    await act(async () => sw.click());
+    await act(() => Promise.resolve(sw.click()));
     expect(sw.getAttribute('aria-checked')).toBe('false');
     expect(host.querySelector('[data-error-code="automation_save_failed"]')).not.toBeNull();
   });

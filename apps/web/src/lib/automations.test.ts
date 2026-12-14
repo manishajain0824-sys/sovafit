@@ -22,7 +22,7 @@ describe('catalogue matches the database', () => {
     const defaults: Record<string, Record<string, number | boolean>> = {};
     const fn = /function private\.automation_defaults[\s\S]*?\$\$;/.exec(SQL)![0];
     for (const m of fn.matchAll(/when '(\w+)' then '(\{[^']*\})'::jsonb/g)) {
-      if (m[1]! in specs) defaults[m[1]!] = JSON.parse(m[2]!);
+      if (m[1]! in specs) defaults[m[1]!] = JSON.parse(m[2]!) as Record<string, number | boolean>;
     }
     expect(AUTOMATIONS.map((a) => a.key).sort()).toEqual(Object.keys(specs).sort());
     for (const a of AUTOMATIONS) {

@@ -13,7 +13,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 // paused clients.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Json = Database['public']['Functions']['save_automation_setting']['Args']['p_params'];
+type Json = NonNullable<Database['public']['Functions']['save_automation_setting']['Args']['p_params']>;
 
 export type SaveAutomationInput = {
   /** null = all my clients (a separate message to each client, never a broadcast). */

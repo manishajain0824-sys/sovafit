@@ -117,7 +117,7 @@ function AutomationCard({
   const source = own ?? inherited;
   const [saved, setSaved] = useState({
     enabled: source?.enabled ?? false,
-    params: { ...defaultParams(spec), ...(source?.params ?? {}) } as AutomationParams,
+    params: { ...defaultParams(spec), ...(source?.params ?? {}) },
     wording: source?.wording ?? null,
     hasOwn: own !== null,
   });
