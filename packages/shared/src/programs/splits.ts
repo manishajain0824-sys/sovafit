@@ -36,12 +36,14 @@ export const SPLIT_TEMPLATES = {
 
 /** The template to start a draft from, or null when there is none for that many days (only 2, 3, 4 and 6). */
 export function pickSplit(days: number, experience: Experience, goal: SplitGoal): SplitTemplate | null {
+  // Anything but a known experienced level counts as a beginner.
+  const experienced = experience === 'intermediate' || experience === 'advanced';
   if (days === 2) return SPLIT_TEMPLATES.full_2;
   if (days === 3) {
-    if (experience === 'beginner') return SPLIT_TEMPLATES.full_3;
+    if (!experienced) return SPLIT_TEMPLATES.full_3;
     return experience === 'advanced' && goal === 'muscle' ? SPLIT_TEMPLATES.ppl_3 : SPLIT_TEMPLATES.ulf_3;
   }
   if (days === 4) return SPLIT_TEMPLATES.ul_4;
   // Six days is a lot to start on: no template for a beginner.
-  return days === 6 && experience !== 'beginner' ? SPLIT_TEMPLATES.ppl_6 : null;
+  return days === 6 && experienced ? SPLIT_TEMPLATES.ppl_6 : null;
 }
