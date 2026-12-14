@@ -45,6 +45,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   const [pending, setPending] = useState<'keep' | 'restore' | null>(null);
   const [error, setError] = useState<FieldError | null>(null);
   const { active, coach, history, pendingChangeId } = data;
+  const activeBase = active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? { calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat } : null;
   const latestCoachId = history.find((h) => h.byRole === 'coach')?.id ?? null;
   const pendingRow = history.find((h) => h.id === pendingChangeId) ?? null;
   // What Restore puts back: the coach's newest numbers, else what the client started from (the oldest waiting edit).
@@ -149,7 +150,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           <ul className={weekStyles.hist}>
             {data.plans.map((p) => (
               <li key={p.id}>
-                <span className={weekStyles.histMain}>{planSummary(p)}</span>
+                <span className={weekStyles.histMain}>{planSummary(p, activeBase)}</span>
                 <span className={styles.muted}>
                   From {day(p.effectiveFrom)} · {p.byName}
                   {p.note ? ` · “${p.note}”` : ''}
