@@ -16,6 +16,11 @@ describe('usda-ref', () => {
     expect(nutrients(new Map([[1008, 50], [1003, 1], [1004, 2]]))).toBeNull();
     expect(nutrients(new Map([[1008, 1200], [1003, 1], [1004, 2], [1005, 3]]))).toBeNull();
   });
+  it('clamps small negative values (carbs by difference of raw meat) to 0', () => {
+    const n = nutrients(new Map([[1008, 120], [1003, 20], [1004, 5], [1005, -0.48], [1079, -0.1]]));
+    expect(n).toMatchObject({ carbs: 0, fiber: 0, kcal: 120 });
+    expect(nutrients(new Map([[1008, 120], [1003, -1], [1004, -2], [1005, 0]]))).toMatchObject({ protein: 0, fat: 0 });
+  });
   it('builds serving labels and drops empty ones', () => {
     const p = (o: Record<string, string>) => ({ seq_num: '1', amount: '', measure_unit_id: '9999', portion_description: '', modifier: '', gram_weight: '0', ...o });
     const s = servingsOf([

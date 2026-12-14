@@ -109,12 +109,13 @@ export function nutrients(a: Map<number, number>) {
   const carbs = a.get(N.carbs);
   if (kcal === undefined || protein === undefined || fat === undefined || carbs === undefined) return null;
   const within = (v: number, hi: number) => Math.min(Math.max(v, 0), hi);
+  // "Carbohydrate, by difference" can be slightly negative for raw meats (-0.48): the table wants 0 or more.
   if (kcal < 0 || kcal > 1000 || protein > 100 || fat > 100 || carbs > 100) return null;
   return {
     kcal: round(kcal, 1),
-    protein: round(protein, 2),
-    carbs: round(carbs, 2),
-    fat: round(fat, 2),
+    protein: round(within(protein, 100), 2),
+    carbs: round(within(carbs, 100), 2),
+    fat: round(within(fat, 100), 2),
     fiber: round(within(a.get(N.fiber) ?? 0, 100), 2),
     sugar: round(within(a.get(N.sugar) ?? a.get(N.sugarAlt) ?? 0, 100), 2),
     satFat: round(within(a.get(N.satFat) ?? 0, 100), 2),
