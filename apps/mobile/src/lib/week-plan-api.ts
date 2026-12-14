@@ -1,10 +1,10 @@
 // N3: reads the coach's weekly plan for the signed-in client. Read-only: RLS lets a client read their own
-// nutrition_week_plans rows (while a client of the workspace) and their own workouts; there is no write path here.
+// nutrition_week_plans rows, their sent calculations, their message wording (nutrition_feedback_wording) and their own workouts; there is no write path here.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { WEEK_PLAN_DB_COLUMNS, addDays, weekPlanRecordOf, type IsoDate, type WeekPlanDbRow, type WeekPlanRecord } from '@caltracker/shared';
+import { WEEK_PLAN_DB_COLUMNS, addDays, cleanWording, weekPlanRecordOf, type IsoDate, type WeekPlanDbRow, type WeekPlanRecord } from '@caltracker/shared';
 import { foodCachePrefix } from './device-cache-keys';
 import { supabase } from './supabase';
-import { EMPTY_PLAN_STATE, parsePlanCache, type PlanState } from './week-plan-logic';
+import { EMPTY_PLAN_STATE, parsePlanCache, type FeedbackState, type PlanState } from './week-plan-logic';
 
 /** Under the food prefix, so Sign out forgets it with the rest of the food copy. */
 const planKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}weekplan.${workspaceId}`;
@@ -54,4 +54,23 @@ export async function fetchTrainingWeek(userId: string, workspaceId: string, mon
     .lte('scheduled_on', addDays(monday, 6));
   if (error) throw new Error(error.message);
   return [...new Set(data.flatMap((r) => (r.scheduled_on ? [r.scheduled_on] : [])))];
+}
+
+/**
+ * N3 PR5: the coach's message switches (per plan row), the goal direction (latest sent calculation: lose / maintain /
+ * gain) and any wording edits. All read-only under RLS. Throws when offline.
+ */
+export async function fetchFeedbackState(userId: string, workspaceId: string): Promise<FeedbackState> {
+  const [sw, calc, wording] = await Promise.all([
+    supabase.from('nutrition_week_plans').select('effective_from, hints_on, positive_on').eq('client_id', userId).eq('workspace_id', workspaceId).order('effective_from', { ascending: false }).limit(50),
+    supabase.from('nutrition_calculations').select('direction').eq('client_id', userId).eq('workspace_id', workspaceId).eq('sent', true).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('nutrition_feedback_wording').select('lines').eq('client_id', userId).eq('workspace_id', workspaceId).maybeSingle(),
+  ]);
+  for (const r of [sw, calc, wording]) if (r.error) throw new Error(r.error.message);
+  const d = calc.data?.direction;
+  return {
+    switches: (sw.data ?? []).map((r) => ({ effectiveFrom: r.effective_from, hintsOn: r.hints_on, positiveOn: r.positive_on })),
+    direction: d === 'lose' || d === 'maintain' || d === 'gain' ? d : null,
+    wording: cleanWording(wording.data?.lines),
+  };
 }
