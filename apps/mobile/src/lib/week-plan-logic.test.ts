@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, groupNumber, kcalCard } from '@caltracker/shared';
 import { applyFoodOps, logAgainOp } from './food-logic';
-import { EMPTY_PLAN_STATE, foodDayTarget, foodWeekOf, parsePlanCache, trainingSetFor, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { EMPTY_FEEDBACK, EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, parsePlanCache, trainingSetFor, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 const zig = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag' as const, highDays: [5, 6], extra: { protein: 0, carbs: 60, fat: 10 } } };
 
@@ -12,10 +12,15 @@ describe('parsePlanCache', () => {
     expect(parsePlanCache('[]')).toEqual(EMPTY_PLAN_STATE);
   });
   it('reads back what was saved, dropping bad parts', () => {
-    const s: PlanState = { records: [zig], minCalories: 1300, trainingWeeks: { '2026-12-07': ['2026-12-07', '2026-12-09'] } };
+    const s: PlanState = {
+      records: [zig],
+      minCalories: 1300,
+      trainingWeeks: { '2026-12-07': ['2026-12-07', '2026-12-09'] },
+      feedback: { switches: [{ effectiveFrom: '2026-12-01', hintsOn: true, positiveOn: false }], direction: 'gain', wording: { praise_day: { title: 'A', body: 'B' } } },
+    };
     expect(parsePlanCache(JSON.stringify(s))).toEqual(s);
     const bad = { records: [zig, { effectiveFrom: 'x', plan: {} }, 5], minCalories: 'a', trainingWeeks: { nope: ['2026-12-07'], '2026-12-07': ['bad', '2026-12-08'] } };
-    expect(parsePlanCache(JSON.stringify(bad))).toEqual({ records: [zig], minCalories: null, trainingWeeks: { '2026-12-07': ['2026-12-08'] } });
+    expect(parsePlanCache(JSON.stringify(bad))).toEqual({ records: [zig], minCalories: null, trainingWeeks: { '2026-12-07': ['2026-12-08'] }, feedback: EMPTY_FEEDBACK });
   });
 });
 
@@ -38,7 +43,7 @@ describe('training weeks', () => {
 describe('log a meal with the weekly plan on / off / offline', () => {
   const base = { calories: 2000, protein: 150, carbs: 200, fat: 66 };
   const today = '2026-12-11'; // Fri, a higher day below
-  const zigPlan: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5, 6], extra: { protein: 0, carbs: 60, fat: 10 } } }], minCalories: null, trainingWeeks: {} };
+  const zigPlan: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5, 6], extra: { protein: 0, carbs: 60, fat: 10 } } }], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
   const item = { key: 'k', source: 'own' as const, name: 'Oats', macros: { calories: 420, protein: 15, carbs: 60, fat: 9 }, coachMealId: null, count: 1, lastEatenAt: null, lastEatenOn: null };
   const ids = { opId: 'o1', mealId: 'm1', userId: 'me', workspaceId: 'ws', now: '2026-12-11T08:00:00.000Z' };
   const shown = applyFoodOps([], [logAgainOp(item, ids, today, new Date(2026, 11, 11, 8, 0))]);
@@ -80,8 +85,51 @@ describe('log a meal with the weekly plan on / off / offline', () => {
   });
 
   it('Training / rest with the calendar unknown offline: base targets, no guess', () => {
-    const tr: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'training_rest', train: { protein: 0, carbs: 40, fat: 0 }, rest: { protein: 0, carbs: -40, fat: 0 } } }], minCalories: null, trainingWeeks: {} };
+    const tr: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'training_rest', train: { protein: 0, carbs: 40, fat: 0 }, rest: { protein: 0, carbs: -40, fat: 0 } } }], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
     expect(foodDayTarget(base, tr, today).targets).toBe(base);
     expect(foodDayTarget(base, withTrainingWeek(tr, '2026-12-07', [today]), today).kind).toBe('training');
+  });
+});
+
+describe('hint and praise cards', () => {
+  const withFb = (over: Partial<PlanState['feedback']> = {}): PlanState => ({
+    ...EMPTY_PLAN_STATE,
+    feedback: { switches: [{ effectiveFrom: '2026-12-01', hintsOn: false, positiveOn: true }], direction: 'lose', wording: {}, ...over },
+  });
+  const d = (eaten: number | null, target = 2000) => ({ eaten, target });
+
+  it('nothing at all until the coach has saved messages for the client', () => {
+    expect(feedbackFor(EMPTY_PLAN_STATE, 'day', [d(2000)], '2026-12-09')).toBeNull();
+  });
+  it('praise works with hints off; hints need the switch', () => {
+    expect(feedbackFor(withFb(), 'day', [d(2040)], '2026-12-09')?.title).toBe('Nailed it today');
+    const week = [d(2600), d(2500), d(2700)];
+    expect(feedbackFor(withFb(), 'week', week, '2026-12-09')).toBeNull();
+    const on = withFb({ switches: [{ effectiveFrom: '2026-12-01', hintsOn: true, positiveOn: true }] });
+    expect(feedbackFor(on, 'week', week, '2026-12-09')?.key).toBe('over_lose');
+  });
+  it('the switches in effect on that day apply (a later change does not rewrite an earlier week)', () => {
+    const p = withFb({ switches: [{ effectiveFrom: '2026-12-08', hintsOn: false, positiveOn: false }, { effectiveFrom: '2026-12-01', hintsOn: false, positiveOn: true }] });
+    expect(feedbackFor(p, 'day', [d(2000)], '2026-12-05')).not.toBeNull();
+    expect(feedbackFor(p, 'day', [d(2000)], '2026-12-09')).toBeNull();
+  });
+  it('an unknown goal shows praise only', () => {
+    const p = withFb({ direction: null, switches: [{ effectiveFrom: '2026-12-01', hintsOn: true, positiveOn: true }] });
+    expect(feedbackFor(p, 'week', [d(2000), d(1990)], '2026-12-09')?.key).toBe('praise_week');
+    expect(feedbackFor(p, 'week', [d(1000), d(1000)], '2026-12-09')).toBeNull();
+  });
+  it('the coach wording is used', () => {
+    const p = withFb({ wording: { praise_day: { title: 'Great day', body: 'Well done.' } } });
+    expect(feedbackFor(p, 'day', [d(2000)], '2026-12-09')).toMatchObject({ title: 'Great day', body: 'Well done.' });
+  });
+  it('the week card counts past logged days only: today and upcoming days are left out', () => {
+    const meals = (day: string, kcal: number) => ({ id: day, eatenOn: day, macros: { calories: kcal, protein: null, carbs: null, fat: null } }) as never;
+    const plan: PlanState = { ...withFb(), records: [zig] };
+    const args = { targets: { calories: 2000, protein: 150, carbs: 200, fat: 67 } as never, plan, day: '2026-12-09', today: '2026-12-09', knownFrom: '2026-12-01' };
+    const empty = foodWeekOf({ ...args, history: [], shown: [] })!;
+    const [mon, tue] = [empty.rows[0].target!, empty.rows[1].target!];
+    const week = foodWeekOf({ ...args, history: [meals('2026-12-07', mon + 10), meals('2026-12-08', tue - 10)], shown: [meals('2026-12-09', 400)] });
+    expect(week).not.toBeNull();
+    expect(weekFeedbackOf(plan, week!)?.key).toBe('praise_week');
   });
 });

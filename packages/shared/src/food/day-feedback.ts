@@ -10,6 +10,14 @@ export const ON_TRACK_KCAL = 100;
 export const ON_TRACK_SHARE = 0.05;
 /** Suggestion cards (not praise) need this many logged days in the week. */
 export const HINT_MIN_LOGGED_DAYS = 3;
+/**
+ * The "Under plan is fine" card (lose / maintain, under) needs this many logged days: one heavily under-logged day
+ * must not read as a trend. Builder default 2 (owner 13 Dec to confirm); change it here only, the test follows it.
+ */
+export const UNDER_PLAN_MIN_LOGGED_DAYS = 2;
+/** A coach's edited line: title and text length limits (database check is the same). */
+export const WORDING_TITLE_MAX = 60;
+export const WORDING_BODY_MAX = 280;
 
 export type DayStatus = 'not_logged' | 'no_target' | 'on_track' | 'higher' | 'lower';
 export type DayReading = {
@@ -94,14 +102,18 @@ export const BANNED_WORDS = [
 export function findBannedWord(text: string): string | null {
   const lower = text.toLowerCase().replace(/[’']/g, "'");
   for (const w of BANNED_WORDS) {
-    if (new RegExp(`(^|[^a-z])${w.replace(' ', '\\s+')}($|[^a-z])`).test(lower)) return w;
+    if (new RegExp(`(^|[^a-z])${w.replaceAll(' ', '\\s+')}($|[^a-z])`).test(lower)) return w;
   }
   return null;
 }
 
 export type FeedbackDay = { eaten: number | null; target: number | null };
 export type Feedback = FeedbackText & { key: FeedbackKey; kind: FeedbackKind };
+/** A coach's per-client edits: any subset of the six lines. A missing line = wording B. */
+export type FeedbackWording = Partial<Record<FeedbackKey, FeedbackText>>;
 export type FeedbackOptions = {
+  /** The coach's edited lines for this client, already checked (see validateWording). */
+  wording?: FeedbackWording;
   /** Per-client "Positive messages" switch (default on). */
   positiveOn: boolean;
   /** Per-client "Show week hints" switch (default off). */
@@ -109,7 +121,7 @@ export type FeedbackOptions = {
 };
 
 const fill = (t: string, kcal: number, days: number) =>
-  t.replace('{kcal}', group(Math.round(kcal))).replace('{days}', `${days} ${days === 1 ? 'day' : 'days'}`);
+  t.replaceAll('{kcal}', group(Math.round(kcal))).replaceAll('{days}', `${days} ${days === 1 ? 'day' : 'days'}`);
 
 /**
  * The card to show, or null. 'day' = one day (praise only: one day does not change the week); 'week' = the days
@@ -138,8 +150,62 @@ export function selectFeedback(scope: 'day' | 'week', days: readonly FeedbackDay
   const w = WORDING_B[key];
   if (w.kind === 'hint' && (!opts.hintsOn || logged < HINT_MIN_LOGGED_DAYS)) return null;
   if (w.kind !== 'hint' && !opts.positiveOn) return null;
+  if (key === 'under_lose' && logged < UNDER_PLAN_MIN_LOGGED_DAYS) return null;
   const gap = Math.abs(reading.diff ?? 0);
-  return { key, kind: w.kind, title: w.title, body: fill(w.body, gap, logged) };
+  // An edit that no longer passes the check (e.g. saved before the banned list grew) falls back to wording B.
+  const edit = opts.wording?.[key];
+  const t = edit && validateLine(edit) === null ? edit : w;
+  return { key, kind: w.kind, title: t.title, body: fill(t.body, gap, logged) };
+}
+
+export const FEEDBACK_KEYS = Object.keys(WORDING_B) as FeedbackKey[];
+export type WordingIssue = 'empty_title' | 'empty_body' | 'title_long' | 'body_long' | 'banned';
+
+/** Trims space, tab, CR, LF, FF and VT only: exactly what the database's save_nutrition_wording trims. */
+export const trimLine = (s: string): string => {
+  const ws = ' \t\r\n\f\v';
+  let a = 0;
+  let b = s.length;
+  while (a < b && ws.includes(s[a]!)) a++;
+  while (b > a && ws.includes(s[b - 1]!)) b--;
+  return s.slice(a, b);
+};
+
+/** Why a line cannot be saved (null = fine). Banned words are checked in the title and the text. */
+export function validateLine(t: FeedbackText): { issue: WordingIssue; word?: string } | null {
+  const title = trimLine(t.title);
+  const body = trimLine(t.body);
+  if (title === '') return { issue: 'empty_title' };
+  if (body === '') return { issue: 'empty_body' };
+  // Code points, like the database's char_length.
+  if ([...title].length > WORDING_TITLE_MAX) return { issue: 'title_long' };
+  if ([...body].length > WORDING_BODY_MAX) return { issue: 'body_long' };
+  const word = findBannedWord(`${title} ${body}`);
+  return word ? { issue: 'banned', word } : null;
+}
+
+/** Checks every edited line; returns the first problem per key. Unknown keys are dropped by `cleanWording`. */
+export function validateWording(w: FeedbackWording): Partial<Record<FeedbackKey, { issue: WordingIssue; word?: string }>> {
+  const out: Partial<Record<FeedbackKey, { issue: WordingIssue; word?: string }>> = {};
+  for (const k of FEEDBACK_KEYS) {
+    const t = w[k];
+    const bad = t ? validateLine(t) : null;
+    if (bad) out[k] = bad;
+  }
+  return out;
+}
+
+/** Parses a stored / sent wording object: known keys with string title and body only, trimmed. Never throws. */
+export function cleanWording(raw: unknown): FeedbackWording {
+  const out: FeedbackWording = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  for (const k of FEEDBACK_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v !== 'object' || v === null) continue;
+    const { title, body } = v as Record<string, unknown>;
+    if (typeof title === 'string' && typeof body === 'string') out[k] = { title: trimLine(title), body: trimLine(body) };
+  }
+  return out;
 }
 
 /** Every text a client can see from this module, for the banned-word test. */
