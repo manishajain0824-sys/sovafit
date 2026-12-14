@@ -10,6 +10,9 @@ import { parseCsv, uuidOf } from './usda-ref';
 //   india/dishes.csv       one reviewed row per dish: grams of each ingredient, the cooked weight of the batch, household
 //                          servings (katori, roti, glass ...) and aliases (en, hi-Latn, hi). Our own estimates; NO IFCT / INDB /
 //                          NIN data is used or copied.
+//   USDA has no row for some ingredients, so the closest proxy is used (estimates, listed in the PR): paneer = mozzarella,
+//   urad = black beans, jaggery = brown sugar, mutton = goat, lauki/tinda = zucchini, bajra = millet, methi = spinach,
+//   mawa = whole milk powder, garam masala = curry powder, poha = raw white rice, fish = tilapia, rohu = carp.
 //   The per-100 g values are worked out with the shared recipe function (recipeSnapshot), like a coach's own recipe.
 //
 //   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts migration --out ../supabase/migrations --start 20261214600000

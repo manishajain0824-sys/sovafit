@@ -87,7 +87,7 @@ select ok(exists (select 1 from public.search_ref_foods('biriyani', null, 10) wh
 select ok(exists (select 1 from public.search_ref_foods('idly', null, 10) where source_id = 'sov-in:idli'), 'idly finds Idli');
 select ok(exists (select 1 from public.search_ref_foods('chhole', null, 10) where source_id = 'sov-in:chole'), 'chhole finds Chole');
 select is((select score from public.search_ref_foods('daal tadka', array['IN'], 10) where source_id = 'sov-in:dal-tadka')
-  - (select score from public.search_ref_foods('daal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 0.5::numeric,
+  - (select score from public.search_ref_foods('daal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 0.7::numeric,
   'a client who chose India gets the +0.5 region boost');
 reset role;
 

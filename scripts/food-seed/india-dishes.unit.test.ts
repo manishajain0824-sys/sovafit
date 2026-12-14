@@ -125,5 +125,8 @@ describe('migration SQL', () => {
     const n = computed.filter((c) => c.restaurant).length;
     expect(sql.split(`'${RESTAURANT_BRAND}'`).length - 1).toBe(n * 2);
   });
-  it('is deterministic', () => expect(migrationSql(computed)).toBe(sql));
+  it('equals the committed migration (regenerate after any CSV change)', () => {
+    const file = join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql');
+    expect(readFileSync(file, 'utf8')).toBe(sql);
+  });
 });
