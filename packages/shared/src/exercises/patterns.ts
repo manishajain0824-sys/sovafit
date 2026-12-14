@@ -4,6 +4,8 @@
  * Plain ordered rules: the first pattern that matches wins, so order matters.
  */
 
+import { muscleIdsOf } from './muscle-map';
+
 export const MOVEMENT_PATTERNS = [
   'squat',
   'hinge',
@@ -56,22 +58,26 @@ const PATTERN_RULES: ReadonlyArray<readonly [RegExp, MovementPattern]> = [
 ];
 
 /** null: a stretch, cardio or something the rules do not know. */
-export function movementPattern({ name, primaryMuscles = [], mechanic, category }: PatternInput): MovementPattern | null {
+export function movementPattern({ name: raw, primaryMuscles = [], mechanic, category }: PatternInput): MovementPattern | null {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  const muscles = muscleIdsOf(primaryMuscles);
   if (category === 'stretching' || category === 'cardio' || /stretch|smr\b/i.test(name)) return null;
   const n = name.toLowerCase();
   for (const [re, pattern] of PATTERN_RULES) if (re.test(n)) return pattern;
-  if (primaryMuscles.includes('abdominals')) return 'core';
+  if (muscles.includes('abs')) return 'core';
   if (/press/.test(n)) {
-    if (primaryMuscles.includes('chest') || primaryMuscles.includes('triceps')) return 'horizontal_push';
-    if (primaryMuscles.includes('shoulders')) return 'vertical_push';
+    if (muscles.includes('chest') || muscles.includes('triceps')) return 'horizontal_push';
+    if (muscles.includes('shoulders')) return 'vertical_push';
   }
   return mechanic === 'isolation' ? 'isolation' : null;
 }
 
-export function jointLoads(input: PatternInput): JointLoad[] {
+/** null: not known (no pattern), which is not the same as loading nothing. */
+export function jointLoads(input: PatternInput): JointLoad[] | null {
   const pattern = movementPattern(input);
-  const n = input.name.toLowerCase();
-  const muscles = input.primaryMuscles ?? [];
+  if (pattern === null) return null;
+  const n = input.name.trim().replace(/\s+/g, ' ').toLowerCase();
+  const muscles = muscleIdsOf(input.primaryMuscles ?? []);
   const is = (re: RegExp) => re.test(n);
   const barbell = is(/barbell|trap bar|smith|sumo|good morning|^romanian/) && !is(/dumbbell|hip thrust|glute bridge/);
 

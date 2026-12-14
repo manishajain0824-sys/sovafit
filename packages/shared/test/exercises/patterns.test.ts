@@ -74,7 +74,19 @@ describe('movement pattern and joint loads', () => {
   it.each(GOLDEN)('%s', (name, pattern, loads) => {
     const input = { name, primaryMuscles: BY_NAME.get(name)!.primaryMuscles };
     expect(movementPattern(input)).toBe(pattern);
-    expect(jointLoads(input).join(',')).toBe(loads);
+    expect(jointLoads(input)!.join(',')).toBe(loads);
+  });
+
+  it('reads muscle words and names whatever their case or spacing', () => {
+    expect(movementPattern({ name: '  BARBELL   SQUAT ' })).toBe('squat');
+    expect(jointLoads({ name: ' Leg   Press ' })).toEqual(['knee_flexion', 'ankle']);
+    expect(movementPattern({ name: 'Svend Press', primaryMuscles: [' Chest '] })).toBe('horizontal_push');
+    expect(jointLoads({ name: 'Zottman Curl', primaryMuscles: ['Biceps'] })).toEqual(['elbow']);
+  });
+
+  it('says unknown, not "no load", when there is no pattern', () => {
+    expect(jointLoads({ name: 'Something New' })).toBeNull();
+    expect(jointLoads({ name: 'Hamstring Stretch' })).toBeNull();
   });
 
   it('gives no pattern to stretches and cardio, and falls back on muscles', () => {

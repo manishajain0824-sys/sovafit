@@ -78,6 +78,8 @@ export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
 export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './exercises/patterns';
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
+export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
+export type { LibraryMuscleWord } from './exercises/muscle-map';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
