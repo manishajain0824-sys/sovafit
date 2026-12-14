@@ -14,7 +14,7 @@ import {
   type MealRef,
   type RefFood,
 } from '@caltracker/shared';
-import { MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
+import { FAVOURITE_FOODS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -134,6 +134,53 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
     if (out.length >= 20) break;
   }
   return out;
+}
+
+type FavouriteRow = {
+  serving_label: string;
+  quantity: number | string;
+  foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null } | null;
+};
+
+/** The client's favourite foods, newest first, each at its saved serving and amount (`last`). Deleted foods are left out. Only I can read these rows. */
+export async function fetchFavouriteFoods(userId: string): Promise<LoggableFood[]> {
+  const { data, error } = await supabase.from('food_favourites').select(FAVOURITE_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
+  if (error) throw toError(error);
+  const out: LoggableFood[] = [];
+  for (const row of data as unknown as FavouriteRow[]) {
+    const f = row.foods;
+    const v = f?.food_versions;
+    if (!f || !v || f.deleted_at) continue;
+    out.push(foodFromVersionRow(v, f.kind, { servingLabel: row.serving_label, quantity: Number(row.quantity) }, f.source_id));
+  }
+  return out;
+}
+
+async function foodIdOfVersion(versionId: string): Promise<string> {
+  const { data, error } = await supabase.from('food_versions').select('food_id').eq('id', versionId).single();
+  if (error) throw toError(error);
+  return data.food_id;
+}
+
+/** The serving and amount saved for this food, or null when it is not a favourite. */
+export async function fetchFavouriteOf(userId: string, versionId: string): Promise<{ servingLabel: string; quantity: number } | null> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { data, error } = await supabase.from('food_favourites').select('serving_label, quantity').eq('user_id', userId).eq('food_id', foodId).maybeSingle();
+  if (error) throw toError(error);
+  return data ? { servingLabel: data.serving_label, quantity: Number(data.quantity) } : null;
+}
+
+/** Makes the food a favourite at this serving and amount (saving again changes the saved serving). */
+export async function saveFavourite(userId: string, versionId: string, servingLabel: string, quantity: number): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { error } = await supabase.from('food_favourites').upsert({ user_id: userId, food_id: foodId, serving_label: servingLabel, quantity });
+  if (error) throw toError(error);
+}
+
+export async function removeFavourite(userId: string, versionId: string): Promise<void> {
+  const foodId = await foodIdOfVersion(versionId);
+  const { error } = await supabase.from('food_favourites').delete().eq('user_id', userId).eq('food_id', foodId);
+  if (error) throw toError(error);
 }
 
 export type MealItem = {
