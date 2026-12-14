@@ -11,7 +11,7 @@ import { MealThumb } from './meal-thumb';
 
 // N3 mockup frame 1: one card per meal (Breakfast, Lunch, Dinner, Snack): a copper left edge, an icon tile, the foods
 // logged in it, a kcal pill top right and a round + bottom right that opens Add food with this meal preselected.
-// (The mockup shows three; Dinner is the owner's addition, styled the same.)
+// Type: meal title 15 / 700, food name 13 / 500 muted, serving 12 (the app bundles no 400 weight, so 500). Plain RN text sizes, so they follow the phone's text size.
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 1.8 } as const;
@@ -74,7 +74,7 @@ export function MealGroupCard({
       <View style={styles.divider} />
       <View style={styles.body}>
         <View style={styles.head}>
-          <Text style={[font(800, 18), styles.flex]} accessibilityRole="header">
+          <Text style={[font(700, 15), styles.flex]} accessibilityRole="header">
             {type}
           </Text>
           <View style={styles.pill} accessible accessibilityLabel={`${groupNumber(calories)} kilocalories`} testID={`food-group-${key}-kcal`}>
@@ -84,7 +84,7 @@ export function MealGroupCard({
           </View>
         </View>
         {meals.length === 0 ? (
-          <Text style={[font(500, 14), foodText.muted]} testID={`food-group-${key}-empty`}>
+          <Text style={[font(500, 13), foodText.muted]} testID={`food-group-${key}-empty`}>
             Nothing logged yet
           </Text>
         ) : (
@@ -106,7 +106,7 @@ export function MealGroupCard({
               >
                 {m.photo ? <MealThumb uri={thumb} size={32} radius={8} /> : null}
                 <View style={styles.rowText}>
-                  <Text style={font(700, 14)}>{title}</Text>
+                  <Text style={[font(500, 13), foodText.muted]}>{title}</Text>
                   {macros ? <Text style={[font(500, 12), foodText.muted]}>{macros}</Text> : null}
                   {status ? (
                     <Text style={[font(700, 12), m.pending === 'failed' ? styles.failed : foodText.muted]} testID="meal-status">
