@@ -85,4 +85,13 @@ describe('parsePushData', () => {
   it('rejects ids that are not uuids', () =>
     expect(parsePushData('workout_changed', { actorName: 'Luca', workoutId: '../auth', workoutName: 'x' })).toBeNull());
   it('rejects non-objects', () => expect(parsePushData('food_targets', null)).toBeNull());
+  it('A1: accepts a 280-character coach body and a 400-character run body, refuses longer', () => {
+    for (const type of ['checkin_sent', 'checkin_reminder'] as const) {
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(280) })).not.toBeNull();
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(400) })).not.toBeNull();
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(401) })).toBeNull();
+    }
+    expect(parsePushData('nudge', { key: 'quiet_week', title: 'T', body: 'a'.repeat(280) })).not.toBeNull();
+    expect(parsePushData('nudge', { key: 'quiet_week', title: 'T', body: 'a'.repeat(401) })).toBeNull();
+  });
 });
