@@ -2,7 +2,7 @@
 // Client text is an invitation, neutral or positive, never about weight, eating, effort or counts of misses. Coach text
 // states facts and the period, never a cause. Pure; the database repeats the banned-word check for coach edits.
 
-import { BANNED_WORDS, findBannedWord } from '../food/day-feedback';
+import { BANNED_WORDS } from '../food/day-feedback';
 
 /** N3's banned words plus the ones added for A1/I1. */
 export const INSIGHT_BANNED_WORDS = [
@@ -20,15 +20,36 @@ export const INSIGHT_BANNED_WORDS = [
   'too much',
   'disappointing',
   'you ate',
+  // Health-claim words from the safety wording (#445): never diagnose, treat, cure or promise rehab / safety.
+  'diagnose',
+  'diagnosis',
+  'treat',
+  'treatment',
+  'cure',
+  'rehab',
+  'rehabilitation',
+  'fix your',
+  'safe for',
 ] as const;
 
-/** The first banned word in `text` (whole words, any case), or null. */
+/**
+ * The regex source for one banned word: whole words only, spaces match any whitespace, and the last word also matches
+ * its endings (s, es, ed, ing, ings; a word ending in "e" also loses it: cure -> curing, cured). Mirror this in SQL.
+ */
+export function bannedWordPattern(word: string): string {
+  const parts = word.split(' ');
+  const last = parts.pop() as string;
+  const tail = last.endsWith('e')
+    ? `(?:${last}(?:s|d|es|ed|ing|ings)?|${last.slice(0, -1)}(?:ed|ing|ings))`
+    : `${last}(?:s|es|ed|ing|ings)?`;
+  return [...parts, tail].join('\\s+');
+}
+
+/** The first banned word in `text` (whole words with endings, any case), or null. */
 export function findInsightBannedWord(text: string): string | null {
-  const base = findBannedWord(text);
-  if (base) return base;
   const lower = text.toLowerCase().replace(/[’']/g, "'");
   for (const w of INSIGHT_BANNED_WORDS) {
-    if (new RegExp(`(^|[^a-z])${w.replaceAll(' ', '\\s+')}($|[^a-z])`).test(lower)) return w;
+    if (new RegExp(`(^|[^a-z])${bannedWordPattern(w)}($|[^a-z])`).test(lower)) return w;
   }
   return null;
 }

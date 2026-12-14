@@ -6,6 +6,7 @@ import {
   INSIGHT_BANNED_WORDS,
   RULE_AUDIENCE,
   RULE_IDS,
+  bannedWordPattern,
   fillText,
   findCausalPhrase,
   findInsightBannedWord,
@@ -26,6 +27,24 @@ describe('banned words', () => {
     expect(findInsightBannedWord('Want to move it?')).toBeNull();
     expect(findInsightBannedWord('You should   have rested')).toBe('should have');
     expect(findInsightBannedWord("Don’t skip it")).toBe('skip');
+  });
+});
+
+describe('endings and health-claim words', () => {
+  it.each([
+    'She is fasting', 'he skipped it', 'Cheats happen', 'earned it', 'Detoxes', 'restricted', 'starving', 'excuses', 'diets',
+    'diagnosed', 'diagnosing it', 'a diagnosis', 'treats', 'treated', 'treating', 'Treatments', 'cured', 'curing', 'cures', 'rehabs',
+    'rehabilitation', 'fix your form', 'Is it safe for you', 'too  much', 'overweight', 'lazy', 'failures',
+  ])('flags: %s', (text) => {
+    expect(findInsightBannedWord(text)).not.toBeNull();
+  });
+  it.each(['treadmill', 'retreat', 'secure', 'fatigue', 'learn', 'safe place', 'curiosity', 'a fantastic week'])('does not flag: %s', (text) => {
+    expect(findInsightBannedWord(text)).toBeNull();
+  });
+  it('bannedWordPattern is the one pattern the SQL must mirror', () => {
+    expect(bannedWordPattern('treat')).toBe('treat(?:s|es|ed|ing|ings)?');
+    expect(bannedWordPattern('safe for')).toBe('safe\\s+for(?:s|es|ed|ing|ings)?');
+    expect(bannedWordPattern('cure')).toBe('(?:cure(?:s|d|es|ed|ing|ings)?|cur(?:ed|ing|ings))');
   });
 });
 
