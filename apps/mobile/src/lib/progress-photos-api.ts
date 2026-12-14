@@ -5,6 +5,7 @@
 import { reportPausedRefusal } from './access';
 import { reportError } from './error-reporting';
 import { isNetworkFailure } from './network-failure';
+import { clearProgressPhotoCopies } from './progress-photos-local';
 import {
   PROGRESS_PHOTO_BUCKET,
   PROGRESS_PHOTO_LINK_SECONDS,
@@ -92,6 +93,7 @@ export async function turnOnProgressPhotos(workspaceId: string): Promise<void> {
 export async function turnOffProgressPhotos(workspaceId: string): Promise<{ filesRemoved: boolean }> {
   const { data, error } = await supabase.rpc('revoke_progress_photo_consent', { p_workspace_id: workspaceId });
   if (error) throw fail(error, 'revoke');
+  clearProgressPhotoCopies();
   return { filesRemoved: await removePhotoFiles(data ?? []) };
 }
 
@@ -99,6 +101,7 @@ export async function turnOffProgressPhotos(workspaceId: string): Promise<{ file
 export async function deleteProgressPhoto(id: string): Promise<{ filesRemoved: boolean }> {
   const { data, error } = await supabase.rpc('delete_progress_photo', { p_id: id });
   if (error) throw fail(error, 'delete');
+  clearProgressPhotoCopies();
   return { filesRemoved: await removePhotoFiles(data ?? []) };
 }
 
@@ -139,6 +142,7 @@ export async function addProgressPhoto(
       p_ext: photo.ext,
     });
     if (error) throw error;
+    clearProgressPhotoCopies();
   } catch (e) {
     // Best effort: a refused or half-done add leaves no files behind (the sweep catches what this misses).
     void removePhotoFiles(uploaded);

@@ -151,7 +151,7 @@ export default function ProgressPhotosScreen() {
   };
 
   const confirmTurnOff = () => {
-    Alert.alert('Turn off progress photos?', 'All your progress photos are deleted, for you and your coach. This can’t be undone.', [
+    Alert.alert('Turn off progress photos?', 'All your progress photos are deleted, for you and your coach. Progress photos turn off and nothing is shared with your coach. This can’t be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Turn off and delete all',
