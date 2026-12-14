@@ -778,6 +778,126 @@ export type Database = {
           },
         ]
       }
+      automation_runs: {
+        Row: {
+          body: string | null
+          client_id: string
+          created_at: string
+          dedupe_key: string
+          form_id: string | null
+          id: string
+          key: string
+          push_id: string | null
+          pushed: boolean
+          reason: string | null
+          status: string
+          title: string | null
+          updated_at: string
+          workout_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          body?: string | null
+          client_id: string
+          created_at?: string
+          dedupe_key: string
+          form_id?: string | null
+          id?: string
+          key: string
+          push_id?: string | null
+          pushed?: boolean
+          reason?: string | null
+          status: string
+          title?: string | null
+          updated_at?: string
+          workout_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          body?: string | null
+          client_id?: string
+          created_at?: string
+          dedupe_key?: string
+          form_id?: string | null
+          id?: string
+          key?: string
+          push_id?: string | null
+          pushed?: boolean
+          reason?: string | null
+          status?: string
+          title?: string | null
+          updated_at?: string
+          workout_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_runs_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "client_forms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_runs_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_runs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      automation_settings: {
+        Row: {
+          client_id: string | null
+          enabled: boolean
+          id: string
+          key: string
+          params: Json
+          updated_at: string
+          updated_by: string | null
+          wording: Json
+          workspace_id: string
+        }
+        Insert: {
+          client_id?: string | null
+          enabled?: boolean
+          id?: string
+          key: string
+          params?: Json
+          updated_at?: string
+          updated_by?: string | null
+          wording?: Json
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string | null
+          enabled?: boolean
+          id?: string
+          key?: string
+          params?: Json
+          updated_at?: string
+          updated_by?: string | null
+          wording?: Json
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       award_bonus_queue: {
         Row: {
           client_id: string
@@ -1214,6 +1334,66 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "body_metrics_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      checkin_schedules: {
+        Row: {
+          client_id: string
+          enabled: boolean
+          every_weeks: number
+          id: string
+          last_run_at: string | null
+          local_time: string
+          next_run_at: string | null
+          template_id: string | null
+          updated_at: string
+          updated_by: string | null
+          weekday: number
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          enabled?: boolean
+          every_weeks?: number
+          id?: string
+          last_run_at?: string | null
+          local_time: string
+          next_run_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          weekday: number
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          enabled?: boolean
+          every_weeks?: number
+          id?: string
+          last_run_at?: string | null
+          local_time?: string
+          next_run_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          weekday?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkin_schedules_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkin_schedules_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -6043,6 +6223,7 @@ export type Database = {
           corrected_at: string | null
           corrected_by: string | null
           created_at: string
+          feel: number | null
           finished_at: string | null
           hand_back_requested_at: string | null
           id: string
@@ -6066,6 +6247,7 @@ export type Database = {
           corrected_at?: string | null
           corrected_by?: string | null
           created_at?: string
+          feel?: number | null
           finished_at?: string | null
           hand_back_requested_at?: string | null
           id?: string
@@ -6089,6 +6271,7 @@ export type Database = {
           corrected_at?: string | null
           corrected_by?: string | null
           created_at?: string
+          feel?: number | null
           finished_at?: string | null
           hand_back_requested_at?: string | null
           id?: string
@@ -7380,6 +7563,17 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_automation_nudges: {
+        Args: never
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          key: string
+          title: string
+          workout_id: string
+        }[]
+      }
       my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
@@ -7590,7 +7784,30 @@ export type Database = {
         }
         Returns: number
       }
+      save_automation_setting: {
+        Args: {
+          p_client_id: string
+          p_enabled: boolean
+          p_key: string
+          p_params?: Json
+          p_wording?: Json
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       save_body_measurement: { Args: { p: Json }; Returns: string }
+      save_checkin_schedule: {
+        Args: {
+          p_client_id: string
+          p_enabled: boolean
+          p_every_weeks: number
+          p_local_time: string
+          p_template_id: string
+          p_weekday: number
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_coach_home_prefs: {
         Args: {
           p_collapsed: string[]
