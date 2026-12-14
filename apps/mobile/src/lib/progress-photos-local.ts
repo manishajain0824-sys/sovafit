@@ -1,44 +1,20 @@
-// Local copies of progress photos. Picking and shrinking a photo leaves files in the app cache (the picker's originals,
-// the shrunk copies and thumbnails), and showing one leaves the downloaded image in the URL cache. They are cleared
-// after an upload, a delete and Turn off, so no photo outlives its deletion on the phone. Only these three folders are
-// touched; every other cache and file is left alone. Never throws: clearing is best effort and never blocks the action.
-import { Directory, Paths } from 'expo-file-system';
+// Local copies of a progress photo being added: the picked original and the shrunk photo and thumbnail sit in the app
+// cache. They are removed once the add has finished (saved or not), so no photo lingers on the phone. Only the exact
+// files of THIS photo are removed, and only when they are inside the cache folder: never a whole folder, because other
+// features (unsent drafts, meal photos, queued message photos) keep their files in the same cache folders.
+// Never throws: clearing is best effort and never blocks the action.
+import { File, Paths } from 'expo-file-system';
 
-/** Cache folders written by the image picker and the image manipulator (expo modules). */
-const PHOTO_CACHE_FOLDERS = ['ImagePicker', 'ImageManipulator'] as const;
-/** Where iOS keeps downloaded response bodies, inside the app's own folder in the cache (shown photos land here). */
-const URL_CACHE_FOLDER = 'fsCachedData';
-
-function emptyFolder(dir: Directory): void {
-  if (!dir.exists) return;
-  for (const entry of dir.list()) {
+/** Removes these files (file:// URIs), skipping anything outside the app cache. Never throws. */
+export function clearPhotoFiles(uris: ReadonlyArray<string | null | undefined>): void {
+  const cache = Paths.cache.uri;
+  for (const uri of uris) {
+    if (!uri || !uri.startsWith(cache)) continue;
     try {
-      entry.delete();
+      const f = new File(uri);
+      if (f.exists) f.delete();
     } catch {
-      // one stubborn file does not stop the rest
+      // already gone or locked: keep going
     }
-  }
-}
-
-/** Removes the picked originals, shrunk copies and thumbnails, and downloaded photos. Never throws. */
-export function clearProgressPhotoCopies(): void {
-  try {
-    for (const name of PHOTO_CACHE_FOLDERS) {
-      try {
-        emptyFolder(new Directory(Paths.cache, name));
-      } catch {
-        // keep going
-      }
-    }
-    for (const entry of Paths.cache.list()) {
-      if (!(entry instanceof Directory)) continue;
-      try {
-        emptyFolder(new Directory(entry, URL_CACHE_FOLDER));
-      } catch {
-        // keep going
-      }
-    }
-  } catch {
-    // best effort
   }
 }

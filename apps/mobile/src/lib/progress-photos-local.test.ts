@@ -1,63 +1,52 @@
-// Clearing the local copies of progress photos touches only the picker, manipulator and URL-cache photo files.
+// Clearing a progress photo's local files removes exactly the files it is given, and only inside the app cache.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Node = { path: string; deleted: boolean; throws?: boolean };
-type Hoisted = { files: Record<string, Node[]>; listThrows: boolean };
-const h: Hoisted = vi.hoisted(() => ({ files: {}, listThrows: false }));
+type Hoisted = { present: Set<string>; deleted: string[]; locked: Set<string> };
+const h: Hoisted = vi.hoisted(() => ({ present: new Set<string>(), deleted: [], locked: new Set<string>() }));
 
-vi.mock('expo-file-system', () => {
-  class Directory {
-    delete() {}
-    path: string;
-    constructor(base: Directory | string, name?: string) {
-      this.path = typeof base === 'string' ? (name ? `${base}/${name}` : base) : `${base.path}/${name ?? ''}`;
+vi.mock('expo-file-system', () => ({
+  Paths: { cache: { uri: 'file:///app/Library/Caches/' } },
+  File: class {
+    uri: string;
+    constructor(uri: string) {
+      this.uri = uri;
     }
     get exists() {
-      return this.path === '/cache' || this.path in h.files;
+      return h.present.has(this.uri);
     }
-    list() {
-      if (h.listThrows) throw new Error('boom');
-      if (this.path === '/cache') return ['ImagePicker', 'ImageManipulator', 'other-lib', 'app'].map((n) => new Directory(this, n));
-      return (h.files[this.path] ?? []).map((n) => ({
-        delete: () => {
-          if (n.throws) throw new Error('locked');
-          n.deleted = true;
-        },
-      }));
+    delete() {
+      if (h.locked.has(this.uri)) throw new Error('locked');
+      h.present.delete(this.uri);
+      h.deleted.push(this.uri);
     }
-  }
-  return { Directory, Paths: { cache: new Directory('/cache') } };
-});
+  },
+}));
 
-import { clearProgressPhotoCopies } from './progress-photos-local';
+import { clearPhotoFiles } from './progress-photos-local';
 
-const node = (path: string, throws = false): Node => ({ path, deleted: false, throws });
-const all = () => Object.values(h.files).flat();
+const C = 'file:///app/Library/Caches/';
+const own = [`${C}ImagePicker/orig.jpeg`, `${C}ImageManipulator/full.webp`, `${C}ImageManipulator/thumb.webp`];
+const others = [`${C}ImagePicker/draft.jpeg`, `${C}ImageManipulator/meal.webp`, `${C}ImageManipulator/queued-message.webp`, `${C}other/keep.bin`];
 
 beforeEach(() => {
-  h.listThrows = false;
-  h.files = {
-    '/cache/ImagePicker': [node('a.jpeg'), node('b.jpeg', true), node('c.jpeg')],
-    '/cache/ImageManipulator': [node('full.webp'), node('thumb.webp')],
-    '/cache/other-lib': [node('keep.bin')],
-    '/cache/app/fsCachedData': [node('photo1'), node('photo2')],
-    '/cache/app/Other': [node('keep2')],
-  };
+  h.deleted = [];
+  h.locked = new Set();
+  h.present = new Set([...own, ...others, 'file:///app/Documents/message-outbox/x.webp']);
 });
 
-describe('clearProgressPhotoCopies', () => {
-  it('removes picked originals, shrunk copies and cached downloads, one stubborn file not stopping the rest', () => {
-    clearProgressPhotoCopies();
-    const deleted = all().filter((n) => n.deleted).map((n) => n.path);
-    expect(deleted.sort()).toEqual(['a.jpeg', 'c.jpeg', 'full.webp', 'photo1', 'photo2', 'thumb.webp']);
+describe('clearPhotoFiles', () => {
+  it('removes only the files it is given', () => {
+    clearPhotoFiles(own);
+    expect(h.deleted.sort()).toEqual([...own].sort());
+    for (const o of others) expect(h.present.has(o)).toBe(true);
   });
-  it('never touches other caches or files', () => {
-    clearProgressPhotoCopies();
-    expect(h.files['/cache/other-lib'][0].deleted).toBe(false);
-    expect(h.files['/cache/app/Other'][0].deleted).toBe(false);
+  it('leaves files outside the app cache alone', () => {
+    clearPhotoFiles(['file:///app/Documents/message-outbox/x.webp', 'file:///elsewhere/y.jpg']);
+    expect(h.deleted).toEqual([]);
   });
-  it('never throws, even when the folders cannot be read', () => {
-    h.listThrows = true;
-    expect(() => clearProgressPhotoCopies()).not.toThrow();
+  it('skips missing values, never throws, and one locked file does not stop the rest', () => {
+    h.locked.add(own[0]);
+    expect(() => clearPhotoFiles([undefined, null, '', ...own])).not.toThrow();
+    expect(h.deleted.sort()).toEqual([own[1], own[2]].sort());
   });
 });

@@ -11,6 +11,7 @@ import { Modal } from '@/components/ui/app-modal';
 import { MenuSheet, type MenuSheetItem } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { compressProgressPhoto, PhotoError } from '@/lib/compress-photo';
+import { clearPhotoFiles } from '@/lib/progress-photos-local';
 import {
   addProgressPhoto,
   deleteProgressPhoto,
@@ -121,8 +122,14 @@ export default function ProgressPhotosScreen() {
       const asset = res.canceled ? undefined : res.assets[0];
       if (!asset) return;
       setSaving(angle);
-      const photo = await compressProgressPhoto({ uri: asset.uri, width: asset.width, height: asset.height });
-      await addProgressPhoto(workspaceId, userId, photo, angle, today);
+      let photo: Awaited<ReturnType<typeof compressProgressPhoto>> | undefined;
+      try {
+        photo = await compressProgressPhoto({ uri: asset.uri, width: asset.width, height: asset.height });
+        await addProgressPhoto(workspaceId, userId, photo, angle, today);
+      } finally {
+        // Nothing is queued: this photo's own cache files (original, photo, thumbnail) go whether it saved or not.
+        clearPhotoFiles([asset.uri, photo?.fullUri, photo?.thumbUri]);
+      }
       await read();
     } catch (e) {
       setMessage(e instanceof PhotoError ? e.message : toPhotoError(e).message);

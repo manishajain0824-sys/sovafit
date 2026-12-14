@@ -11,7 +11,6 @@ type Hoisted = {
   removeThrows: boolean;
   listData: Array<{ name: string; created_at: string }>;
   paused: number;
-  clears: number;
 };
 const h: Hoisted = vi.hoisted(() => ({
   calls: [],
@@ -21,10 +20,8 @@ const h: Hoisted = vi.hoisted(() => ({
   removeThrows: false,
   listData: [],
   paused: 0,
-  clears: 0,
 }));
 
-vi.mock('./progress-photos-local', () => ({ clearProgressPhotoCopies: () => void h.clears++ }));
 vi.mock('./error-reporting', () => ({ reportError: () => undefined }));
 vi.mock('./access', async (orig) => ({ ...(await orig<typeof import('./access')>()), reportPausedRefusal: () => void h.paused++ }));
 vi.mock('./supabase', () => ({
@@ -67,7 +64,6 @@ const newPhoto = { id: ID, fullUri: 'file:///full.webp', thumbUri: 'file:///thum
 const removes = () => h.calls.filter((c) => c[0] === 'remove');
 
 beforeEach(() => {
-  h.clears = 0;
   h.calls.length = 0;
   h.rpc = {};
   h.uploadError = {};
@@ -75,27 +71,6 @@ beforeEach(() => {
   h.removeThrows = false;
   h.listData = [];
   h.paused = 0;
-});
-
-describe('local copies', () => {
-  const clears = () => h.clears;
-  it('are cleared after a delete, a turn off and a successful upload', async () => {
-    await deleteProgressPhoto(ID);
-    await turnOffProgressPhotos(WS);
-    await addProgressPhoto(WS, ME, newPhoto, 'front', '2026-12-14');
-    expect(clears()).toBe(3);
-  });
-  it('are kept when the delete, turn off or add is refused', async () => {
-    h.rpc = {
-      delete_progress_photo: { data: null, error: { code: 'P0001', message: 'x' } },
-      revoke_progress_photo_consent: { data: null, error: { code: 'P0001', message: 'x' } },
-      add_progress_photo: { data: null, error: { code: 'P0001', message: 'x' } },
-    };
-    await expect(deleteProgressPhoto(ID)).rejects.toBeDefined();
-    await expect(turnOffProgressPhotos(WS)).rejects.toBeDefined();
-    await expect(addProgressPhoto(WS, ME, newPhoto, 'front', '2026-12-14')).rejects.toBeDefined();
-    expect(clears()).toBe(0);
-  });
 });
 
 describe('deleteProgressPhoto', () => {
