@@ -7,7 +7,6 @@ import {
   afterRemoveMessage,
   canAddPhotos,
   canTurnOff,
-  showPausedPhotosRow,
   daysWithToday,
   groupByDay,
   photoErrorCode,
@@ -170,16 +169,5 @@ describe('photoErrorCode (friendly messages)', () => {
     expect(e.code).toBe('paused');
     expect(e.message).toBe(PHOTO_ERROR_COPY.paused);
     expect(toPhotoError(e)).toBe(e);
-  });
-});
-
-describe('showPausedPhotosRow', () => {
-  it('shows with consent or with photos', () => {
-    expect(showPausedPhotosRow({ consented: true, photos: [] })).toBe(true);
-    expect(showPausedPhotosRow({ consented: false, photos: [{}] })).toBe(true);
-  });
-  it('is hidden with no consent and no photos, or before the read', () => {
-    expect(showPausedPhotosRow({ consented: false, photos: [] })).toBe(false);
-    expect(showPausedPhotosRow(null)).toBe(false);
   });
 });

@@ -4,8 +4,8 @@ import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { PAUSED_COPY } from '@/lib/access';
-import { fetchProgressPhotos, turnOffProgressPhotos } from '@/lib/progress-photos-api';
-import { afterRemoveMessage, showPausedPhotosRow, toPhotoError } from '@/lib/progress-photos-logic';
+import { hasProgressPhotos, turnOffProgressPhotos } from '@/lib/progress-photos-api';
+import { toPhotoError } from '@/lib/progress-photos-logic';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { useAccess } from '@/lib/use-access';
@@ -56,8 +56,9 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
   useEffect(() => {
     if (!workspaceId || !userId) return;
     let live = true;
-    fetchProgressPhotos(workspaceId, userId)
-      .then((r) => live && setPhotosRow(showPausedPhotosRow(r)))
+    // Through a definer function: a paused client reads no rows directly.
+    hasProgressPhotos(workspaceId)
+      .then((has) => live && setPhotosRow(has))
       .catch(() => undefined); // no signal or refused: no row, nothing else changes
     return () => {
       live = false;
@@ -76,7 +77,7 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
           turnOffProgressPhotos(workspaceId)
             .then((r) => {
               setPhotosRow(false);
-              setPhotosMessage(afterRemoveMessage('all', r.filesRemoved) ?? PAUSED_COPY.photosDone);
+              setPhotosMessage(r.filesRemoved ? PAUSED_COPY.photosDone : PAUSED_COPY.photosLeftover);
             })
             .catch((e: unknown) => setPhotosMessage(toPhotoError(e).message))
             .finally(() => setPhotosBusy(false));
