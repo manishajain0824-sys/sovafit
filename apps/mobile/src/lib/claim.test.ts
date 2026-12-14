@@ -1,21 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Answer = { data: unknown[] | null; error: unknown; status: number };
-const { rpc, answer } = vi.hoisted(() => {
+const { rpc, answer, getSession, from } = vi.hoisted(() => {
   const current: Answer = { data: [], error: null, status: 200 };
-  return { rpc: vi.fn(), answer: { current } };
+  return { rpc: vi.fn(), answer: { current }, getSession: vi.fn(), from: vi.fn() };
 });
 vi.mock('./supabase', () => {
   const q: Record<string, unknown> = {};
   for (const m of ['select', 'eq']) q[m] = () => q;
   q.limit = () => Promise.resolve(answer.current);
-  return { supabase: { rpc, from: () => q } };
+  from.mockImplementation(() => q);
+  return { supabase: { rpc, from: (t: string): unknown => from(t), auth: { getSession } } };
 });
 vi.mock('./platform-copy', () => ({ HEALTH_APP: 'Apple Health' }));
 
 import { currentWorkspace, joinQuestion, pendingInvite } from './claim';
 
-beforeEach(() => rpc.mockReset());
+beforeEach(() => {
+  rpc.mockReset();
+  from.mockClear();
+  getSession.mockReset();
+  getSession.mockResolvedValue({ data: { session: { access_token: 't' } }, error: null });
+});
 
 describe('pendingInvite', () => {
   it('names the coach whose invite is waiting, without joining (read-only RPC)', async () => {
@@ -57,5 +63,22 @@ describe('currentWorkspace (the read-only check)', () => {
     await expect(currentWorkspace()).rejects.toMatchObject({ status: 502 });
     answer.current = { data: null, error: { message: 'permission denied', code: '42501' }, status: 403 };
     await expect(currentWorkspace()).rejects.toMatchObject({ status: 403, code: '42501' });
+  });
+
+  // Bug 14 Dec 2026: the token expired in the background and the refresh on return failed, so supabase-js sent the
+  // read as anon; the database's 42501 counted as a refusal and a connected client lost the app until a restart.
+  it('no signed-in session (refresh failed): the refresh error, never a query sent without the user token', async () => {
+    const refreshError = Object.assign(new Error('Network request failed'), { name: 'AuthRetryableFetchError', status: 0 });
+    getSession.mockResolvedValue({ data: { session: null }, error: refreshError });
+    await expect(currentWorkspace()).rejects.toBe(refreshError);
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('no session and no error: a plain error with no code (only for now), no query', async () => {
+    getSession.mockResolvedValue({ data: { session: null }, error: null });
+    const e = await currentWorkspace().then(() => null, (x: unknown) => x);
+    expect(e).toMatchObject({ name: 'NoSessionError' });
+    expect((e as { code?: unknown }).code).toBeUndefined();
+    expect(from).not.toHaveBeenCalled();
   });
 });
