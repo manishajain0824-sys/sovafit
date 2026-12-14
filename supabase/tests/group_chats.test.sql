@@ -1,5 +1,5 @@
 begin;
-select plan(159);
+select plan(172);
 
 -- Group chats (spec ~/sovafit-ops plans group-chat-stage1 §2-6, §8; migrations 20261214800100..800300). A coach's
 -- groups of their own clients: only the workspace's coaches (with two-step) and the group's current client members
@@ -296,6 +296,25 @@ select tests.act_as(:'lee');
 select is(tests.gc_files(), 0, 'nor anyone in another workspace');
 reset role;
 
+-- ---------- A paused client while the billing lock is on ----------
+update public.app_config set billing_enforced = true, billing_lock_min_build = 1, ios_min_build = greatest(ios_min_build, 1);
+insert into public.paused_clients (workspace_id, user_id) values (:'ws', :'kim');
+select tests.act_as(:'kim');
+select is(tests.gc_groups(), 0, 'a paused client sees no group');
+select is(tests.gc_msgs(:'grp'), 0, 'nor its messages');
+select is(tests.gc_files(), 0, 'nor its photos (not even her own)');
+select isnt(tests.gc_post(:'grp', 'Paused'), 'ok', 'she cannot post');
+select is(tests.gc_put(:'ws' || '/' || :'grp' || '/' || :'kim' || '/' || gen_random_uuid() || '.webp'), '42501:',
+  'nor upload a photo');
+select isnt(tests.gc_err(format('select public.mark_group_read(%L)', :'grp')), 'ok', 'nor mark the group read');
+select is((select count(*)::int from public.group_unread_counts()), 0, 'and gets no unread counts');
+reset role;
+delete from public.paused_clients where user_id = :'kim';
+update public.app_config set billing_enforced = false, billing_lock_min_build = null;
+select tests.act_as(:'kim');
+select is(tests.gc_files(), 2, 'unpaused, she sees the photos again');
+reset role;
+
 -- ---------- Reports and moderation ----------
 select id as kim_photo_msg from public.group_messages where image_paths = array[:'kim_file'] \gset
 -- Sam rejoins so he can report Kim's photo.
@@ -338,6 +357,14 @@ reset role;
 select tests.act_as(:'sam');
 select is((select count(*)::int from public.group_messages where id = :'kim_photo_msg'), 0, 'members no longer see it');
 select is(tests.gc_files(), 0, 'nor its photos');
+reset role;
+select tests.act_as(:'kim');
+select is(tests.gc_files(), 0, 'its sender can no longer read the removed photo');
+select is(tests.gc_post(:'grp', '', array[:'kim_file']), '23514:', 'nor post it again');
+reset role;
+set local role service_role;
+select ok((select array[:'kim_file', :'kim_thumb'] <@ array_agg(x) from public.group_photo_files_to_prune(1000) x),
+  'a removed message''s photo and thumbnail are listed for the next prune');
 reset role;
 
 -- ---------- Archive ----------
@@ -396,9 +423,14 @@ reset role;
 
 -- ---------- Photo expiry (90 days) ----------
 select set_config('request.jwt.claims', '', true);
+select :'ws2' || '/' || :'lee_grp' || '/' || :'lee' || '/' as lee_dir \gset
+select :'lee_dir' || gen_random_uuid() || '.webp' as exp_file, :'lee_dir' || gen_random_uuid() || '.webp' as kept_file,
+  :'lee_dir' || gen_random_uuid() || '.webp' as orphan_file, :'lee_dir' || gen_random_uuid() || '.webp' as fresh_file \gset
 insert into public.group_messages (group_id, sender_id, body, image_paths, created_at)
-values (:'lee_grp', :'lee', 'Old photo', array[:'ws2' || '/' || :'lee_grp' || '/' || :'lee' || '/' || gen_random_uuid() || '.webp'],
-  now() - interval '91 days') returning id as old_msg \gset
+values (:'lee_grp', :'lee', 'Old photo', array[:'exp_file'], now() - interval '91 days') returning id as old_msg \gset
+-- Uploaded 120 days ago but sent 10 days ago: the message's date decides.
+insert into public.group_messages (group_id, sender_id, body, image_paths, created_at)
+values (:'lee_grp', :'lee', 'Late send', array[:'kept_file'], now() - interval '10 days');
 select private.group_photo_expire();
 select results_eq(format('select cardinality(image_paths), images_expired_at is not null, body from public.group_messages where id = %L',
   :'old_msg'), $$values (0, true, 'Old photo'::text)$$, 'photos older than 90 days are dropped; the text stays');
@@ -406,11 +438,22 @@ select is((select count(*)::int from public.group_messages where group_id = :'le
   'newer messages keep theirs');
 
 insert into storage.objects (bucket_id, name, created_at)
-values ('group-chat-images', :'ws2' || '/' || :'lee_grp' || '/' || :'lee' || '/old.webp', now() - interval '92 days'),
-       ('group-chat-images', :'ws2' || '/' || :'lee_grp' || '/' || :'lee' || '/new.webp', now() - interval '89 days');
+values ('group-chat-images', :'exp_file', now() - interval '92 days'),
+       ('group-chat-images', replace(:'exp_file', '.webp', '-thumb.webp'), now() - interval '92 days'),
+       ('group-chat-images', :'kept_file', now() - interval '120 days'),
+       ('group-chat-images', :'orphan_file', now() - interval '8 days'),
+       ('group-chat-images', :'fresh_file', now() - interval '1 day');
+-- Re-run now that the files exist (the run above found no file for the trash cleanup to keep or drop).
+select private.group_photo_expire();
 set local role service_role;
-select is((select array_agg(x) from public.group_photo_files_to_prune(10) x),
-  array[:'ws2' || '/' || :'lee_grp' || '/' || :'lee' || '/old.webp'], 'only files older than 91 days are listed for the prune');
+select is((select array_agg(x order by x) from public.group_photo_files_to_prune(1000) x where x like :'lee_dir' || '%'),
+  (select array_agg(x order by x) from unnest(array[:'exp_file', replace(:'exp_file', '.webp', '-thumb.webp'), :'orphan_file']) x),
+  'the prune lists an expired message''s photo and thumbnail and a week-old unsent upload');
+select ok(not (:'kept_file' = any (array(select public.group_photo_files_to_prune(1000)))),
+  'never a photo of a message under 90 days old, however old the upload');
+reset role;
+select tests.act_as(:'lee');
+select is(tests.gc_post(:'lee_grp', '', array[:'exp_file']), '23514:', 'an expired photo cannot be posted again');
 reset role;
 select is((select array_agg(jobname::text order by jobname) from cron.job where jobname like 'group-photo-%'),
   array['group-photo-expire', 'group-photo-prune'], 'both nightly photo jobs are scheduled (pg_cron)');

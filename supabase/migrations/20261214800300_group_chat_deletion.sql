@@ -61,12 +61,22 @@ grant execute on function public.admin_coach_delete_files(uuid, uuid[]) to servi
 
 -- ---------- 90-day photo prune ----------
 
--- Messages older than 90 days lose their photos (text stays). Returns how many messages changed.
+-- Messages older than 90 days (by when the message was sent, not the upload) lose their photos (text stays); the files
+-- go to the trash for the prune that runs 5 minutes later. Trash names whose files are gone are forgotten. Returns how
+-- many messages changed.
 create function private.group_photo_expire() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_n integer;
 begin
+  delete from private.group_photo_trash t
+  where not exists (select 1 from storage.objects o
+                    where o.bucket_id = 'group-chat-images'
+                      and o.name in (t.name, regexp_replace(t.name, '\.(webp|jpg)$', '-thumb.\1')));
+  insert into private.group_photo_trash (name)
+  select unnest(gm.image_paths) from public.group_messages gm
+  where gm.created_at < now() - interval '90 days' and cardinality(gm.image_paths) > 0
+  on conflict (name) do nothing;
   update public.group_messages gm
   set image_paths = '{}', images_expired_at = now()
   where gm.created_at < now() - interval '90 days' and cardinality(gm.image_paths) > 0;
@@ -76,12 +86,18 @@ end;
 $$;
 revoke execute on function private.group_photo_expire() from public, anon, authenticated, service_role;
 
--- Up to p_limit group photo files older than 90 days (and a day, so a message sent just after its upload has expired
--- first), oldest first, for send-push to remove through the Storage API. Service role only.
+-- Up to p_limit group photo files to delete, oldest first, for send-push to remove through the Storage API: files in
+-- the trash (removed or expired messages), and uploads that no message uses after 7 days (a send that never
+-- happened; the week covers an offline phone retrying). A file a message still uses is never listed, however old
+-- the upload: its message's date decides (group_photo_expire). Service role only.
 create function public.group_photo_files_to_prune(p_limit integer default 100) returns setof text
 language sql stable security definer set search_path = '' as $$
   select o.name from storage.objects o
-  where o.bucket_id = 'group-chat-images' and o.created_at < now() - interval '91 days'
+  cross join lateral (select regexp_replace(o.name, '-thumb\.(webp|jpg)$', '.\1') as main) f
+  where o.bucket_id = 'group-chat-images'
+    and (exists (select 1 from private.group_photo_trash t where t.name = f.main)
+      or (o.created_at < now() - interval '7 days'
+        and not exists (select 1 from public.group_messages gm where gm.image_paths @> array[f.main])))
   order by o.created_at, o.name
   limit least(greatest(coalesce(p_limit, 100), 0), 1000);
 $$;

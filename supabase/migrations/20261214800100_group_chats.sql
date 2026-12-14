@@ -110,6 +110,15 @@ create index group_messages_deleted_by_idx on public.group_messages (deleted_by)
 create index group_messages_images_idx on public.group_messages using gin (image_paths);
 create index group_messages_created_idx on public.group_messages (created_at) where cardinality(image_paths) > 0;
 
+-- Photos of removed or expired messages, waiting for the nightly prune (send-push 'group-photo-prune' deletes the files
+-- through the Storage API). Main file names only; a thumbnail follows its photo. Nobody but the definer functions here
+-- reads it: a name in it is never readable again, not even by its uploader, and can't be posted again.
+create table private.group_photo_trash (
+  name text primary key,
+  trashed_at timestamptz not null default now()
+);
+revoke all on private.group_photo_trash from public, anon, authenticated, service_role;
+
 -- ---------- Access helpers (definer, so policies can use them without recursion) ----------
 
 -- The groups the caller is a current client member of, leaving out workspaces where they are a locked-out paused
@@ -199,7 +208,9 @@ language sql stable security definer set search_path = '' as $$
       (split_part(p_name, '/', 3) = (select auth.uid())::text
         and public.can_post_group(split_part(p_name, '/', 2)::uuid)
         and not exists (select 1 from public.group_messages gm
-                        where gm.image_paths @> array[regexp_replace(p_name, '-thumb\.(webp|jpg)$', '.\1')]))
+                        where gm.image_paths @> array[regexp_replace(p_name, '-thumb\.(webp|jpg)$', '.\1')])
+        and not exists (select 1 from private.group_photo_trash t
+                        where t.name = regexp_replace(p_name, '-thumb\.(webp|jpg)$', '.\1')))
       or exists (
         select 1 from public.group_messages gm
         where gm.image_paths @> array[regexp_replace(p_name, '-thumb\.(webp|jpg)$', '.\1')]
@@ -251,6 +262,9 @@ begin
     where left(p, length(v_prefix)) <> v_prefix or not private.group_image_name_ok(p) or p ~ '-thumb\.(webp|jpg)$'
   ) then
     raise exception 'Photos must be inside your folder of this group' using errcode = '23514';
+  end if;
+  if exists (select 1 from private.group_photo_trash t where t.name = any (new.image_paths)) then
+    raise exception 'That photo was removed' using errcode = '23514';
   end if;
   if v_uid is not null and not private.rate_take('group_msgs:' || new.group_id::text, interval '1 minute', 60) then
     raise exception 'rate_limited' using errcode = 'PT429',
@@ -603,9 +617,13 @@ begin
 end;
 $$;
 
--- Coach: remove a message (moderation). Its text and photos are cleared; members no longer see it.
+-- Coach: remove a message (moderation). Its text and photos are cleared; members no longer see it. Its photo files go
+-- to the trash: unreadable at once (even to the sender) and deleted by the next nightly prune.
 create function private.group_remove_message(p_id uuid) returns void
 language sql security definer set search_path = '' as $$
+  insert into private.group_photo_trash (name)
+  select unnest(gm.image_paths) from public.group_messages gm where gm.id = p_id
+  on conflict (name) do nothing;
   update public.group_messages gm
   set deleted_at = coalesce(gm.deleted_at, now()), deleted_by = coalesce(gm.deleted_by, (select auth.uid())),
       body = '', image_paths = '{}'
