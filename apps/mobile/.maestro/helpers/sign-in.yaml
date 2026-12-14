@@ -1,5 +1,5 @@
 # Signs in on a fresh install and waits for Today. Inputs (env): EMAIL, PASSWORD.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - extendedWaitUntil:
     visible:

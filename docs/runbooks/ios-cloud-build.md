@@ -40,7 +40,7 @@ already succeeded, App Store Connect refuses a second upload of the same build n
    `Info.plist` build number equals the input. The Release build also runs `plugins/release-env.js` (production
    database, public key only).
 8. `xcodebuild archive` unsigned (as locally), then `xcodebuild -exportArchive` with
-   `apps/mobile/ios-export/ExportOptions-upload.plist` (destination upload, automatic signing, team 88L5M6CC34) and
+   `apps/mobile/ios-export/ExportOptions-upload.plist` (destination upload, automatic signing, team 2FLKGUL793) and
    `-allowProvisioningUpdates -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID`. Xcode signs with
    a cloud-managed distribution certificate (needs the key's **Admin** role) and uploads.
 9. **Release** (`scripts/testflight-release.mjs`): waits for processing (up to 60 min), sets export compliance
@@ -58,12 +58,12 @@ while one runs and another waits, GitHub cancels the waiting one.
 
 | Secret | What | Status |
 |---|---|---|
-| `ASC_API_KEY_P8` | The App Store Connect API key file `AuthKey_U2Q5SYPSCF.p8`, **base64** | owner adds once |
+| `ASC_API_KEY_P8` | The App Store Connect API key file (re-issue it in the new team, apple-team-move.md) `AuthKey_U2Q5SYPSCF.p8`, **base64** | owner adds once |
 | `ASC_API_KEY_ID` | `U2Q5SYPSCF` (Admin role) | owner adds once |
 | `ASC_ISSUER_ID` | `24343bde-ab3e-4d4f-b3a5-c9514040597c` | owner adds once |
 | `PROD_SUPABASE_PUBLISHABLE_KEY` | Production publishable key (`sb_publishable_…`) | exists |
 | `PROD_POSTHOG_KEY` | Production PostHog project key | exists |
-| `APPLE_TEAM_ID` | `88L5M6CC34` (must match the export options) | exists |
+| `APPLE_TEAM_ID_NEW` | `2FLKGUL793` (must match the export options; the build workflow reads this one) | owner adds (docs/runbooks/apple-team-move.md) |
 | `PROD_SUPABASE_ACCESS_TOKEN` | Supabase Management API token (raises `ios_latest_build`) | exists |
 
 ### One-time owner step

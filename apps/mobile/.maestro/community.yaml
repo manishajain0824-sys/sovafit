@@ -1,7 +1,7 @@
 # Community tab (spec §7): a coach post arrives with a notification badge, the client reacts and comments, posts,
 # reports, blocks another client, and deletes their own post. Run via `pnpm --filter mobile e2e` (needs a dev build
 # with expo-image-picker; the photo picker itself is not driven here).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

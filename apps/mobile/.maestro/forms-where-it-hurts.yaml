@@ -5,7 +5,7 @@
 # instead of adding another → the form sends as before. A second run of
 # the step shows Skip folding it away. Written for the next simulator pass; not run yet.
 # Run via `pnpm --filter mobile e2e .maestro/forms-where-it-hurts.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: vera.e2e@x.com
   PASSWORD: e2e-password-123

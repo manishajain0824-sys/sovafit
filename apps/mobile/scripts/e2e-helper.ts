@@ -1410,7 +1410,7 @@ export async function cleanupForm(email: string): Promise<void> {
  */
 function simPush(body: string): void {
   const payload = JSON.stringify({ aps: { alert: { title: 'Demo', body }, sound: 'default' }, type: 'message', route: '/coach' });
-  execSync('xcrun simctl push booted app.caltracker.client -', { input: payload });
+  execSync('xcrun simctl push booted app.sovafit.client -', { input: payload });
 }
 
 async function run(action: string, email: string, name: string): Promise<string | void> {

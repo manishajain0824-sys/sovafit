@@ -12,7 +12,7 @@ DEVICE="$1"
 APP="$2"
 FLOW="$3"
 OUT="$4"
-BUNDLE_ID=app.caltracker.client
+BUNDLE_ID=app.sovafit.client
 MAESTRO_DIR="$(cd "$(dirname "$0")/../.maestro" && pwd)"
 
 fail() { echo "::error::$*"; exit 1; }

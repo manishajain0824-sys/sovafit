@@ -2,7 +2,7 @@
 # the keyboard up on the chat and on a logging box. Run once per theme with the simulator's appearance set (Match my
 # phone, the default, follows it): pnpm --filter mobile e2e -e THEME=light .maestro/theme-tour.yaml (then THEME=dark).
 # THEME only names the shots (a default in env: would win over -e). Shots land in Maestro's debug output folder.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -18,7 +18,7 @@ const payload: ApnsPayload = {
   collapseId: 'msg-1',
 };
 const { pem } = await throwawayKey();
-const baseCfg: ApnsConfig = { keyP8: pem, keyId: 'KEY123', teamId: 'ABCDE12345', topic: 'app.caltracker.client', env: 'sandbox' };
+const baseCfg: ApnsConfig = { keyP8: pem, keyId: 'KEY123', teamId: 'ABCDE12345', topic: 'app.sovafit.client', env: 'sandbox' };
 const T0 = new Date('2026-11-09T10:00:00Z');
 
 type Call = [string, RequestInit & { headers: Record<string, string>; body: string }];
@@ -61,7 +61,7 @@ Deno.test('request shape', async () => {
   assertEquals(init.method, 'POST');
   assertEquals(init.headers, {
     authorization: `bearer ${jwt}`,
-    'apns-topic': 'app.caltracker.client',
+    'apns-topic': 'app.sovafit.client',
     'apns-push-type': 'alert',
     'apns-priority': '10',
     'apns-collapse-id': payload.collapseId,
@@ -204,9 +204,9 @@ Deno.test('each request gives up after a timeout (10 s by default) and is retrie
 
 Deno.test('apnsConfigFromEnv: null when a secret is missing or APNS_ENV is wrong', () => {
   const full: Record<string, string> = {
-    APNS_KEY_P8: 'k', APNS_KEY_ID: 'id', APNS_TEAM_ID: 't', APNS_TOPIC: 'app.caltracker.client', APNS_ENV: 'production',
+    APNS_KEY_P8: 'k', APNS_KEY_ID: 'id', APNS_TEAM_ID: 't', APNS_TOPIC: 'app.sovafit.client', APNS_ENV: 'production',
   };
-  assertEquals(apnsConfigFromEnv((k) => full[k]), { keyP8: 'k', keyId: 'id', teamId: 't', topic: 'app.caltracker.client', env: 'production' });
+  assertEquals(apnsConfigFromEnv((k) => full[k]), { keyP8: 'k', keyId: 'id', teamId: 't', topic: 'app.sovafit.client', env: 'production' });
   for (const k of Object.keys(full)) assertEquals(apnsConfigFromEnv((n) => (n === k ? undefined : full[n])), null);
   assertEquals(apnsConfigFromEnv((n) => (n === 'APNS_ENV' ? 'staging' : full[n])), null);
 });

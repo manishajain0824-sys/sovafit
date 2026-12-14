@@ -1,6 +1,6 @@
 # The server refuses a trade the phone still thinks is allowed (the coach turned swapping off after the week loaded):
 # the person is told why, not "check your connection" (Luis #50). Same seeded week as day-drag-swap.yaml.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

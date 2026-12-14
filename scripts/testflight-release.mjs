@@ -13,7 +13,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-const BUNDLE = 'app.caltracker.client';
+const BUNDLE = 'app.sovafit.client';
 const GROUP_ID = '07a22008-5b92-4cf5-bdf7-3042eca704f5'; // external group "Client" (public link)
 const SUPABASE_REF = 'vfjnnofocxbpnhwpvkva'; // production; hard-coded on purpose
 const TIMEOUT_MS = 60 * 60 * 1000;
