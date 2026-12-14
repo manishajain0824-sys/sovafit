@@ -137,7 +137,7 @@ select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey
   '22023:banned_word', 'health-claim words are refused (treated)');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "Is it safe   for you"}'),
   '22023:banned_word', 'a health-claim phrase is refused whatever the spacing');
-select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 6, "push": true}', '{"title": "Hey", "body": "We rehabbed nothing, treaty, secure"}'),
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 6, "push": true}', '{"title": "Hey", "body": "Prehab warm-up, treaty, secure"}'),
   'ok', 'other words that only contain a banned one are fine');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It fail today"}'),
   '22023:banned_word', 'fail is refused');
