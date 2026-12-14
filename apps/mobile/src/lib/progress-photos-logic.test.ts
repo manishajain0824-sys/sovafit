@@ -4,7 +4,9 @@ import {
   PROGRESS_PHOTO_MAX_BYTES,
   PhotoTooBigError,
   STRAY_FILE_AGE_MS,
+  afterRemoveMessage,
   canAddPhotos,
+  canTurnOff,
   daysWithToday,
   groupByDay,
   photoErrorCode,
@@ -73,6 +75,29 @@ describe('consent gating', () => {
   });
 });
 
+describe('opt-out always reachable', () => {
+  it('offers Turn off when opted in, when it reads as not opted in (a paused client reads nothing) and when the read failed', () => {
+    expect(canTurnOff({ status: 'ready', consented: true })).toBe(true);
+    expect(canTurnOff({ status: 'ready', consented: false })).toBe(true);
+    expect(canTurnOff({ status: 'offline', consented: null })).toBe(true);
+    expect(canTurnOff({ status: 'error', consented: null })).toBe(true);
+  });
+  it('hides it only while the first read is on its way', () => {
+    expect(canTurnOff({ status: 'loading', consented: null })).toBe(false);
+  });
+});
+
+describe('afterRemoveMessage', () => {
+  it('says nothing when the files are gone', () => {
+    expect(afterRemoveMessage('photo', true)).toBeNull();
+    expect(afterRemoveMessage('all', true)).toBeNull();
+  });
+  it('says the files will be removed later when Storage could not remove them', () => {
+    expect(afterRemoveMessage('photo', false)).toMatch(/^Photo deleted\..*removed next time/);
+    expect(afterRemoveMessage('all', false)).toMatch(/^Progress photos are off\..*removed next time/);
+  });
+});
+
 describe('paths and days', () => {
   it('builds the paths the database expects', () => {
     expect(photoPaths(WS, ME, 'abc', 'jpg')).toEqual({ photo: `${WS}/${ME}/abc.jpg`, thumb: `${WS}/${ME}/abc-thumb.jpg` });
@@ -135,6 +160,9 @@ describe('photoErrorCode (friendly messages)', () => {
   it('falls back to a plain failure', () => {
     expect(photoErrorCode({ code: 'XX000', message: 'boom' })).toBe('failed');
     expect(photoErrorCode('nope')).toBe('failed');
+  });
+  it('the folder-cap words say what to do', () => {
+    expect(PHOTO_ERROR_COPY.too_many_files).toBe('You’ve reached the limit for photo files. Delete some old photos, or try again in an hour.');
   });
   it('gives the friendly words', () => {
     const e = toPhotoError({ code: 'PT429', message: 'client_paused' });

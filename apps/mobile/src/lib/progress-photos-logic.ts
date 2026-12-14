@@ -111,6 +111,22 @@ export function photosMode(s: PhotosState): PhotosMode {
 
 export const canAddPhotos = (s: PhotosState): boolean => photosMode(s) === 'photos';
 
+/**
+ * Opting out must always be reachable, also when the app can't tell whether the client opted in: a paused client reads
+ * nothing (so looks opted out) but may still turn photos off and delete them, and a failed read must not hide it.
+ * Turning off with nothing saved is harmless (the database returns no files). Only while the first read is on its way
+ * is it hidden.
+ */
+export const canTurnOff = (s: PhotosState): boolean => photosMode(s) !== 'loading';
+
+/** What to say after a delete or opt-out: plain when the files are gone, else that they'll be removed later. */
+export function afterRemoveMessage(what: 'photo' | 'all', filesRemoved: boolean): string | null {
+  if (filesRemoved) return null;
+  return what === 'photo'
+    ? 'Photo deleted. Its files couldn’t be removed from storage yet (no signal?). They’ll be removed next time you open Progress photos.'
+    : 'Progress photos are off. Some files couldn’t be removed from storage yet (no signal?). They’ll be removed next time you open Progress photos.';
+}
+
 // ---- Errors: plain words for every refusal the database can give ----
 
 export type PhotoErrorCode =
@@ -127,7 +143,7 @@ export type PhotoErrorCode =
 export const PHOTO_ERROR_COPY: Record<PhotoErrorCode, string> = {
   offline: 'You’re offline. Nothing was saved. Try again when you have signal.',
   paused: 'Your coach has paused your account, so you can’t add photos right now.',
-  too_many_files: 'You’ve reached the photo storage limit. Delete some old photos first.',
+  too_many_files: 'You’ve reached the limit for photo files. Delete some old photos, or try again in an hour.',
   photo_cap: 'You can keep 24 check-ins. Delete an old one first.',
   angle_taken: 'There’s already a photo for that angle today. Delete it first.',
   no_consent: 'Turn on progress photos first.',

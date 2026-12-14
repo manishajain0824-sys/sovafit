@@ -25,7 +25,9 @@ import {
   ANGLE_LABEL,
   CONSENT_COPY,
   PHOTO_ERROR_COPY,
+  afterRemoveMessage,
   canAddPhotos,
+  canTurnOff,
   daysWithToday,
   photosMode,
   toPhotoError,
@@ -138,7 +140,10 @@ export default function ProgressPhotosScreen() {
         onPress: () => {
           setViewing(null);
           void deleteProgressPhoto(p.id)
-            .then(() => read())
+            .then((r) => {
+              setMessage(afterRemoveMessage('photo', r.filesRemoved));
+              return read();
+            })
             .catch((e: unknown) => setMessage(toPhotoError(e).message));
         },
       },
@@ -154,7 +159,10 @@ export default function ProgressPhotosScreen() {
         onPress: () => {
           if (!workspaceId) return;
           void turnOffProgressPhotos(workspaceId)
-            .then(() => read())
+            .then((r) => {
+              setMessage(afterRemoveMessage('all', r.filesRemoved));
+              return read();
+            })
             .catch((e: unknown) => setMessage(toPhotoError(e).message));
         },
       },
@@ -179,7 +187,7 @@ export default function ProgressPhotosScreen() {
           backTestID="photos-back"
           offline={load.status === 'offline' && load.consented !== null}
           right={
-            mode === 'photos' ? (
+            workspaceId && canTurnOff(load) ? (
               <Pressable
                 testID="photos-more"
                 accessibilityRole="button"
@@ -192,6 +200,12 @@ export default function ProgressPhotosScreen() {
             ) : undefined
           }
         />
+
+        {message ? (
+          <Text style={[text('body'), styles.error]} accessibilityLiveRegion="polite" testID="photos-message">
+            {message}
+          </Text>
+        ) : null}
 
         {!workspaceId ? (
           <Text style={[text('body'), styles.muted]} testID="photos-no-coach">
@@ -222,11 +236,6 @@ export default function ProgressPhotosScreen() {
           </View>
         ) : (
           <>
-            {message ? (
-              <Text style={[text('body'), styles.error]} accessibilityLiveRegion="polite" testID="photos-message">
-                {message}
-              </Text>
-            ) : null}
             {load.photos.length === 0 ? (
               <Text style={[text('body'), styles.muted]} testID="photos-empty">
                 No photos yet. Take a front, side and back photo today, then again every few weeks in the same spot and light.
@@ -284,7 +293,7 @@ export default function ProgressPhotosScreen() {
 
       <MenuSheet
         title={menuOpen ? '' : null}
-        items={[{ label: 'Turn off progress photos', icon: 'bin', testID: 'photos-turn-off', destructive: true, onPress: confirmTurnOff }]}
+        items={[{ label: 'Turn off and delete all photos', icon: 'bin', testID: 'photos-turn-off', destructive: true, onPress: confirmTurnOff }]}
         onClose={() => setMenuOpen(false)}
         cancelTestID="photos-menu-cancel"
       />
