@@ -289,7 +289,7 @@ declare
   v_banned constant text[] := array['fast', 'fasting', 'skip', 'skipping', 'skipped', 'cheat', 'cheating', 'burn off',
     'earn', 'make up for', 'making up for', 'compensate', 'compensating', 'punish', 'punishment', 'bad day', 'guilt',
     'guilty', 'restrict', 'restricting', 'restriction', 'detox', 'cleanse', 'starve', 'starving', 'be good', 'diet',
-    'lazy', 'failed', 'failure', 'slacking', 'gave up', 'excuse', 'excuses', 'overweight', 'fat', 'should have',
+    'lazy', 'fail', 'failure', 'slacking', 'gave up', 'excuse', 'excuses', 'overweight', 'fat', 'should have',
     'too much', 'disappointing', 'you ate',
     'diagnose', 'diagnosis', 'treat', 'treatment', 'cure', 'rehab', 'rehabilitation', 'fix your', 'safe for'];
   v_topics constant text[] := array['weight', 'weigh', 'body fat', 'kg', 'lbs', 'under-eat', 'eating less',
