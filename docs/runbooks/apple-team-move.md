@@ -3,7 +3,7 @@
 New: team `2FLKGUL793`, bundle id `app.sovafit.client`, Lock Screen extension `app.sovafit.client.LockCard` (no App Group).
 Old: team `88L5M6CC34`, `app.caltracker.client`, stays live until the new app has shipped. The two are different apps to Apple: users
 install the new one fresh (new TestFlight link), and push tokens, universal-link claims and the App Store Connect app all start empty.
-Android (`app.sovafit.client`) and the `caltracker://` scheme do not change. Never put a key, token or `.p8` in a file or a chat.
+Android already uses the package `app.sovafit.client` (set at Play build time) and the `caltracker://` scheme do not change. Never put a key, token or `.p8` in a file or a chat.
 
 ## What changes where (names only)
 
@@ -11,11 +11,12 @@ Android (`app.sovafit.client`) and the `caltracker://` scheme do not change. Nev
 |---|---|---|
 | GitHub (production Environment) | `APPLE_TEAM_ID_NEW` | add, `2FLKGUL793`. The iPhone build and Deploy production read it |
 | GitHub (production Environment) | `APPLE_TEAM_ID` | keep the old value until the old app is retired, then delete |
+| GitHub (production Environment) | `TESTFLIGHT_BETA_GROUP_ID` | add, the new group's id (`testflight-release.mjs` refuses to run without it) |
 | GitHub (production Environment) | `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_ISSUER_ID` | replace with an Admin API key from the new team's App Store Connect |
 | Cloudflare Worker (production web) | `APPLE_TEAM_ID`, `APPLE_TEAM_ID_NEW` | set by Deploy production from the two GitHub secrets (nothing by hand) |
 | Supabase function secrets (production) | `APNS_TEAM_ID`, `APNS_TOPIC`, `APNS_KEY_ID`, `APNS_KEY_P8` (`APNS_ENV` stays `production`) | see "Push" |
 | EAS | none for the bundle id (it comes from `apps/mobile/app.json`). The OTA channel `production` and the runtime fingerprint change, so the new build only gets updates published after it | no setting to change |
-| App Store Connect (new team) | app record for `app.sovafit.client`, external group "Client" and its public link | create; put the new group id into `GROUP_ID` in `scripts/testflight-release.mjs` |
+| App Store Connect (new team) | app record for `app.sovafit.client`, external group "Client" and its public link | create; its id goes into the `TESTFLIGHT_BETA_GROUP_ID` secret |
 
 ## Order
 
@@ -23,7 +24,9 @@ Android (`app.sovafit.client`) and the `caltracker://` scheme do not change. Nev
 2. Set the GitHub secrets above. Do not touch `APPLE_TEAM_ID`.
 3. Deploy production with this change merged: the association file now lists the old app and, once `APPLE_TEAM_ID_NEW` is set, the new one. Check `https://sovafit.app/.well-known/apple-app-site-association` shows both `88L5M6CC34.app.caltracker.client` and `2FLKGUL793.app.sovafit.client`, then wait for Apple's CDN (up to a day; the app re-checks on install). No gap: the old claim never leaves the file.
 4. Push (before the new build reaches users): see below.
-5. Ship the new TestFlight build (build number continues from the old app, `buildNumber` in app.json), invite testers to the new link.
+5. Ship the new TestFlight build (build number continues from the old app, `buildNumber` in app.json), invite testers to the new link. Right after the first new build is in the group (before telling old-app users to move), point the in-app update link at the new public link; it defaults to the OLD app's link (migration 20261110003000). Run in the production SQL editor (no migration):
+   `update public.app_config set ios_update_url = 'https://testflight.apple.com/join/<NEW_CODE>', updated_at = now() where id;`
+   Do not raise `ios_min_build` until the old app is retired, or old-app users get forced to a link they cannot use as an update.
 6. When the old app is retired: delete the old app's tokens, remove `APPLE_TEAM_ID` (GitHub secret and Worker secret `wrangler secret delete APPLE_TEAM_ID`), switch off the old APNs key in the old team.
 
 ## Push (Supabase `APNS_*`)

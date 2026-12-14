@@ -127,6 +127,7 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          TESTFLIGHT_BETA_GROUP_ID: ${{ secrets.TESTFLIGHT_BETA_GROUP_ID }}
         run: |
           set -euo pipefail
           source scripts/ci-asc-key.sh
@@ -228,6 +229,7 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          TESTFLIGHT_BETA_GROUP_ID: ${{ secrets.TESTFLIGHT_BETA_GROUP_ID }}
         run: |
           set -euo pipefail
           source scripts/ci-asc-key.sh

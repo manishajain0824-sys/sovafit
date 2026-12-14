@@ -7,6 +7,7 @@
 //   ASC_API_KEY_PATH   path to the App Store Connect API .p8 key file
 //   ASC_API_KEY_ID     its key ID
 //   ASC_ISSUER_ID      the App Store Connect issuer ID
+//   TESTFLIGHT_BETA_GROUP_ID  id of the external beta group "Client" in this team's App Store Connect (required)
 //   SUPABASE_ACCESS_TOKEN  Supabase Management API token for the production project (raises app_config.ios_latest_build)
 // Steps: wait for processing -> export compliance -> What to Test -> add to external group "Client" ->
 // Beta App Review -> raise app_config.ios_latest_build (never touches ios_min_build).
@@ -14,7 +15,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 
 const BUNDLE = 'app.sovafit.client';
-const GROUP_ID = '07a22008-5b92-4cf5-bdf7-3042eca704f5'; // external group "Client" (public link)
 const SUPABASE_REF = 'vfjnnofocxbpnhwpvkva'; // production; hard-coded on purpose
 const TIMEOUT_MS = 60 * 60 * 1000;
 const POLL_MS = 30 * 1000;
@@ -38,6 +38,7 @@ const KID = need('ASC_API_KEY_ID');
 const ISS = need('ASC_ISSUER_ID');
 const KEY = fs.readFileSync(need('ASC_API_KEY_PATH'));
 const SUPABASE_TOKEN = need('SUPABASE_ACCESS_TOKEN');
+const GROUP_ID = need('TESTFLIGHT_BETA_GROUP_ID'); // the new team's external group "Client" (public link); never hard-code it
 
 const summary = [];
 const log = (step, msg) => {
