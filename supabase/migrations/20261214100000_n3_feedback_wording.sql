@@ -70,8 +70,9 @@ begin
        or jsonb_typeof(v_val -> 'body') is distinct from 'string' then
       raise exception 'Each line needs a title and a text.' using errcode = '22023', hint = 'bad_line';
     end if;
-    v_title := btrim(v_val ->> 'title');
-    v_body := btrim(v_val ->> 'body');
+    -- Same set as trimLine() in day-feedback.ts: space, tab, CR, LF, FF, VT.
+    v_title := regexp_replace(v_val ->> 'title', '^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$', '', 'g');
+    v_body := regexp_replace(v_val ->> 'body', '^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$', '', 'g');
     if v_title = '' or v_body = '' then
       raise exception 'Each line needs a title and a text.' using errcode = '22023', hint = 'bad_line';
     end if;

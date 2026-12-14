@@ -102,7 +102,7 @@ export const BANNED_WORDS = [
 export function findBannedWord(text: string): string | null {
   const lower = text.toLowerCase().replace(/[’']/g, "'");
   for (const w of BANNED_WORDS) {
-    if (new RegExp(`(^|[^a-z])${w.replace(' ', '\\s+')}($|[^a-z])`).test(lower)) return w;
+    if (new RegExp(`(^|[^a-z])${w.replaceAll(' ', '\\s+')}($|[^a-z])`).test(lower)) return w;
   }
   return null;
 }
@@ -121,7 +121,7 @@ export type FeedbackOptions = {
 };
 
 const fill = (t: string, kcal: number, days: number) =>
-  t.replace('{kcal}', group(Math.round(kcal))).replace('{days}', `${days} ${days === 1 ? 'day' : 'days'}`);
+  t.replaceAll('{kcal}', group(Math.round(kcal))).replaceAll('{days}', `${days} ${days === 1 ? 'day' : 'days'}`);
 
 /**
  * The card to show, or null. 'day' = one day (praise only: one day does not change the week); 'week' = the days
@@ -161,14 +161,18 @@ export function selectFeedback(scope: 'day' | 'week', days: readonly FeedbackDay
 export const FEEDBACK_KEYS = Object.keys(WORDING_B) as FeedbackKey[];
 export type WordingIssue = 'empty_title' | 'empty_body' | 'title_long' | 'body_long' | 'banned';
 
+/** Trims space, tab, CR, LF, FF and VT only: exactly what the database's save_nutrition_wording trims. */
+export const trimLine = (s: string): string => s.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g, '');
+
 /** Why a line cannot be saved (null = fine). Banned words are checked in the title and the text. */
 export function validateLine(t: FeedbackText): { issue: WordingIssue; word?: string } | null {
-  const title = t.title.trim();
-  const body = t.body.trim();
+  const title = trimLine(t.title);
+  const body = trimLine(t.body);
   if (title === '') return { issue: 'empty_title' };
   if (body === '') return { issue: 'empty_body' };
-  if (title.length > WORDING_TITLE_MAX) return { issue: 'title_long' };
-  if (body.length > WORDING_BODY_MAX) return { issue: 'body_long' };
+  // Code points, like the database's char_length.
+  if ([...title].length > WORDING_TITLE_MAX) return { issue: 'title_long' };
+  if ([...body].length > WORDING_BODY_MAX) return { issue: 'body_long' };
   const word = findBannedWord(`${title} ${body}`);
   return word ? { issue: 'banned', word } : null;
 }
@@ -192,7 +196,7 @@ export function cleanWording(raw: unknown): FeedbackWording {
     const v = (raw as Record<string, unknown>)[k];
     if (typeof v !== 'object' || v === null) continue;
     const { title, body } = v as Record<string, unknown>;
-    if (typeof title === 'string' && typeof body === 'string') out[k] = { title: title.trim(), body: body.trim() };
+    if (typeof title === 'string' && typeof body === 'string') out[k] = { title: trimLine(title), body: trimLine(body) };
   }
   return out;
 }

@@ -1023,6 +1023,7 @@ export {
   WORDING_BODY_MAX,
   WORDING_TITLE_MAX,
   cleanWording,
+  trimLine,
   validateLine,
   validateWording,
   ON_TRACK_KCAL,

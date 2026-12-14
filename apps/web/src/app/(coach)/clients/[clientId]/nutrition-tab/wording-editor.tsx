@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { WORDING_B, WORDING_BODY_MAX, WORDING_TITLE_MAX, validateLine, type FeedbackKey, type FeedbackText, type FeedbackWording, type GoalDirection } from '@caltracker/shared';
+import { WORDING_B, trimLine, WORDING_BODY_MAX, WORDING_TITLE_MAX, validateLine, type FeedbackKey, type FeedbackText, type FeedbackWording, type GoalDirection } from '@caltracker/shared';
 import { Button, Card, ErrorText, TextAreaField, TextField, type FieldError } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import { useAfterAction } from '@/lib/page-refresh';
@@ -89,10 +89,10 @@ export function WordingEditor({ clientId, firstName, wording, direction }: { cli
   };
   const save = () => {
     if (!editing || issue) return;
-    const same = draft.title.trim() === WORDING_B[editing].title && draft.body.trim() === WORDING_B[editing].body;
+    const same = trimLine(draft.title) === WORDING_B[editing].title && trimLine(draft.body) === WORDING_B[editing].body;
     const next = { ...saved };
     if (same) delete next[editing];
-    else next[editing] = { title: draft.title.trim(), body: draft.body.trim() };
+    else next[editing] = { title: trimLine(draft.title), body: trimLine(draft.body) };
     void commit(next);
   };
   const reset = (k: FeedbackKey) => {

@@ -8,6 +8,7 @@ import {
   UNDER_PLAN_MIN_LOGGED_DAYS,
   WORDING_BODY_MAX,
   cleanWording,
+  trimLine,
   onTrackWindow,
   selectFeedback,
   validateLine,
@@ -128,6 +129,29 @@ describe('coach wording edits', () => {
     });
     expect(cleanWording(null)).toEqual({});
     expect(cleanWording([1])).toEqual({});
+  });
+});
+
+describe('wording details', () => {
+  const on2 = { positiveOn: true, hintsOn: true };
+  it('fills every {kcal} and {days}, not just the first', () => {
+    const w = { under_lose: { title: 'T', body: '{kcal} kcal, that is {kcal} over {days}, {days}.' } };
+    expect(selectFeedback('week', [day(1800), day(1800)], 'lose', { ...on2, wording: w })?.body).toBe('400 kcal, that is 400 over 2 days, 2 days.');
+  });
+  it('a banned phrase is caught across several spaces, tabs or line breaks, every word of it', () => {
+    expect(findBannedWord('Please make  up   for it')).toBe('make up for');
+    expect(findBannedWord('Do not burn\toff the snack')).toBe('burn off');
+    expect(findBannedWord('You can\nmake up for it')).toBe('make up for');
+    expect(findBannedWord('a bad   day')).toBe('bad day');
+  });
+  it('trimLine trims exactly what the database trims', () => {
+    expect(trimLine(' \t\r\n\f\vHi there\v\f\n\r\t ')).toBe('Hi there');
+    expect(trimLine('\u00a0Hi\u00a0')).toBe('\u00a0Hi\u00a0');
+    expect(validateLine({ title: '\u00a0', body: 'x' })).toBeNull();
+  });
+  it('lengths count code points', () => {
+    expect(validateLine({ title: '😀'.repeat(60), body: 'x' })).toBeNull();
+    expect(validateLine({ title: '😀'.repeat(61), body: 'x' })?.issue).toBe('title_long');
   });
 });
 

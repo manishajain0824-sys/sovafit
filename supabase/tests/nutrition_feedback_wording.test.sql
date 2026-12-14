@@ -1,5 +1,5 @@
 begin;
-select plan(25);
+select plan(33);
 
 create function tests.nfw_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -78,6 +78,26 @@ select is(tests.nfw(:'ws_a', :'a2', :'good'), '42501:', 'a client cannot save wo
 select is((select count(*)::int from public.nutrition_feedback_wording), 1, 'a client reads their own row only');
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.nutrition_feedback_wording), 0, 'another client reads none of it');
+
+-- Other coach, paused client, password-only (two-step locked) coach
+reset role;
+insert into public.nutrition_feedback_wording (workspace_id, client_id, lines) values (:'ws_a', :'a1', :'good'::jsonb);
+select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.nutrition_feedback_wording where workspace_id = :'ws_a'), 0, 'coach B reads nothing of workspace A');
+select is(tests.nfw(:'ws_a', :'a1', '{}'), '42501:', 'coach B cannot clear workspace A''s wording');
+select is((select lines -> 'under_lose' ->> 'title' from (select lines from public.nutrition_feedback_wording where workspace_id = :'ws_a' and client_id = :'a1') x), null, 'coach B sees no line of workspace A');
+select tests.act_as_session(:'coach_a', gen_random_uuid(), 'aal1');
+select is((select count(*)::int from public.nutrition_feedback_wording), 0, 'a coach without two-step reads no wording');
+select is(tests.nfw(:'ws_a', :'a1', :'good'), '42501:', 'a coach without two-step cannot save wording');
+reset role;
+insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a1');
+select tests.act_as(:'coach_a');
+select is(tests.nfw(:'ws_a', :'a1', :'good'), 'PT429:client_paused', 'no wording changes for a paused client');
+reset role;
+delete from public.paused_clients where workspace_id = :'ws_a' and user_id = :'a1';
+select tests.act_as(:'coach_a');
+select is(tests.nfw(:'ws_a', :'a1', E'{"over_lose":{"title":"\\t Steady \\n","body":"Fine.\\f"}}'), 'ok', 'tabs and newlines around a line are trimmed like the app does');
+select is((select lines -> 'over_lose' ->> 'title' from public.nutrition_feedback_wording where client_id = :'a1'), 'Steady', 'the stored title has no outer whitespace');
 
 select * from finish();
 rollback;
