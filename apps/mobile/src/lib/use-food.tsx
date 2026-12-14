@@ -11,6 +11,7 @@ import {
   startOfWeek,
   type CoachMeal,
   type DayTargetView,
+  type Feedback,
   type HistoryMeal,
   type IsoDate,
   type MacroTargets,
@@ -23,8 +24,8 @@ import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
-import { fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
-import { EMPTY_PLAN_STATE, foodDayTarget, foodWeekOf, needsCalendar, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
+import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
 type DayState = { meals: MealRecord[]; status: 'loading' | 'ready' | 'offline' };
@@ -38,6 +39,9 @@ type FoodState = {
   dayTarget: (day: IsoDate) => DayTargetView;
   /** N3: the Mon-Sun week holding `day` with each day's target and status; null when no plan applies that week. */
   weekOf: (day: IsoDate, today: IsoDate) => WeekView | null;
+  /** N3 PR5: the praise / hint card for a day (its kcal eaten, null = not logged) or for a week; null = none to show. */
+  dayFeedback: (day: IsoDate, eaten: number | null, target: number | null) => Feedback | null;
+  weekFeedback: (week: WeekView) => Feedback | null;
   /** Who set the active goal (null until known, e.g. offline): the card says "Changed by you" for the client's own. */
   goalSource: GoalSource | null;
   /** The one-line confirmation after the client saved their goals (shown once on the Food tab). */
@@ -182,6 +186,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       try {
         const got = await fetchWeekPlans(me, workspaceId);
         putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories }));
+        // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
+        await fetchFeedbackState(me, workspaceId).then((feedback) => putPlan((s) => ({ ...s, feedback })), () => undefined);
         if (!needsCalendar(planRef.current)) return;
         const monday = startOfWeek(day);
         const dates = await fetchTrainingWeek(me, workspaceId, monday);
@@ -247,6 +253,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const shownHistory = historyWithOps(history, ops);
     return {
       dayTarget: (day) => foodDayTarget(targets, plan, day),
+      dayFeedback: (day, eaten, target) => feedbackFor(plan, 'day', [{ eaten, target }], day),
+      weekFeedback: (week) => weekFeedbackOf(plan, week),
       weekOf: (day, today) => foodWeekOf({ targets, plan, history: shownHistory, shown, day, today, knownFrom: historySince(today) }),
       history: shownHistory,
       mealDays: mealDaysOf([...shownHistory, ...shown]),
