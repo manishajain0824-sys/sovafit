@@ -51,7 +51,7 @@ describe('validateAutomationWording', () => {
     expect(validateAutomationWording({ title: 'Cheat day', body: 'ok' })).toEqual({ issue: 'banned', word: 'cheat' });
   });
   it('catches other word forms and the medical words', () => {
-    for (const w of ['earned', 'punished', 'diets', 'diagnose', 'cured', 'treating']) {
+    for (const w of ['earned', 'punished', 'diets', 'fail', 'failing', 'diagnose', 'cured', 'treating']) {
       expect(validateAutomationWording({ title: 'Hi', body: `A ${w} thing` })?.issue).toBe('banned');
     }
   });
