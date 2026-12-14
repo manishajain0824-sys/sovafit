@@ -8,7 +8,7 @@ import { BANNED_WORDS } from '../food/day-feedback';
 export const INSIGHT_BANNED_WORDS = [
   ...BANNED_WORDS,
   'lazy',
-  'failed',
+  'fail',
   'failure',
   'slacking',
   'gave up',

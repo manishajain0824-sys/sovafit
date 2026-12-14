@@ -1,7 +1,7 @@
 -- Ecosystem A1 (20261214700000_a1_automations): feel back-fill, settings / schedules / runs access, the save functions'
 -- refusals, and the tick (dedupe, paused and former clients, caps and quiet hours, auto-cancel, missed session).
 begin;
-select plan(98);
+select plan(104);
 
 create function tests.a1_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -139,6 +139,18 @@ select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey
   '22023:banned_word', 'a health-claim phrase is refused whatever the spacing');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 6, "push": true}', '{"title": "Hey", "body": "We rehabbed nothing, treaty, secure"}'),
   'ok', 'other words that only contain a banned one are fine');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It fail today"}'),
+  '22023:banned_word', 'fail is refused');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It fails today"}'),
+  '22023:banned_word', 'fails is refused');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It failed today"}'),
+  '22023:banned_word', 'failed is refused');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It failing today"}'),
+  '22023:banned_word', 'failing is refused');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "It failure today"}'),
+  '22023:banned_word', 'failure is refused');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 6, "push": true}', '{"title": "Hey", "body": "A failsafe failover plan"}'),
+  'ok', 'failsafe and failover are fine');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "How is your weight?"}'),
   '22023:client_topic', 'a weight mention in client text is refused');
 select is(tests.a1_set(:'ws_a', :'c1', 'missed_session', true, '{}', '{"title": "Hey", "body": "You missed it"}'),

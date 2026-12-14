@@ -18,7 +18,7 @@ import {
 describe('banned words', () => {
   it('keeps N3 words and adds the A1/I1 ones', () => {
     for (const w of BANNED_WORDS) expect(INSIGHT_BANNED_WORDS).toContain(w);
-    for (const w of ['lazy', 'failed', 'failure', 'slacking', 'gave up', 'excuse', 'overweight', 'fat', 'should have', 'too much', 'disappointing', 'you ate']) {
+    for (const w of ['lazy', 'fail', 'failure', 'slacking', 'gave up', 'excuse', 'overweight', 'fat', 'should have', 'too much', 'disappointing', 'you ate']) {
       expect(findInsightBannedWord(`Some ${w.toUpperCase()} text`)).toBe(w);
     }
   });
@@ -32,13 +32,13 @@ describe('banned words', () => {
 
 describe('endings and health-claim words', () => {
   it.each([
-    'She is fasting', 'he skipped it', 'Cheats happen', 'earned it', 'Detoxes', 'restricted', 'starving', 'excuses', 'diets',
+    'She is fasting', 'he skipped it', 'Cheats happen', 'earned it', 'Detoxes', 'restricted', 'starving', 'excuses', 'diets', 'fail', 'fails', 'failed', 'failing', 'failure', 'it failed twice',
     'diagnosed', 'diagnosing it', 'a diagnosis', 'treats', 'treated', 'treating', 'Treatments', 'cured', 'curing', 'cures', 'rehabs',
     'rehabilitation', 'fix your form', 'Is it safe for you', 'too  much', 'overweight', 'lazy', 'failures',
   ])('flags: %s', (text) => {
     expect(findInsightBannedWord(text)).not.toBeNull();
   });
-  it.each(['treadmill', 'retreat', 'secure', 'fatigue', 'learn', 'safe place', 'curiosity', 'a fantastic week'])('does not flag: %s', (text) => {
+  it.each(['treadmill', 'retreat', 'secure', 'fatigue', 'learn', 'safe place', 'curiosity', 'a fantastic week', 'failsafe', 'failover'])('does not flag: %s', (text) => {
     expect(findInsightBannedWord(text)).toBeNull();
   });
   it('bannedWordPattern is the one pattern the SQL must mirror', () => {
