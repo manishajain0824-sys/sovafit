@@ -1,7 +1,7 @@
 -- Ecosystem A1 (20261214700000_a1_automations): feel back-fill, settings / schedules / runs access, the save functions'
 -- refusals, and the tick (dedupe, paused and former clients, caps and quiet hours, auto-cancel, missed session).
 begin;
-select plan(86);
+select plan(91);
 
 create function tests.a1_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -73,9 +73,12 @@ select ok(not has_function_privilege('authenticated', 'private.automation_tick(t
   and not has_function_privilege('authenticated', 'private.automation_retention()', 'execute'),
   'only the cron job runs the tick and the clean-up');
 select is((select schedule from cron.job where jobname = 'automation-tick'), '*/15 * * * *', 'tick every 15 minutes');
-select ok((select command from cron.job where jobname = 'privacy-retention') like '%private.privacy_retention()%private.automation_retention()%',
-  'privacy-retention also runs the automation clean-up');
-select is((select count(*)::int from cron.job where jobname in ('automation-tick', 'privacy-retention')), 2, 'one job each');
+select is((select schedule || ' ' || command from cron.job where jobname = 'automation-retention'),
+  '25 3 * * * select private.automation_retention()', 'the run clean-up is a daily job of its own');
+select is((select command from cron.job where jobname = 'privacy-retention'), 'select private.privacy_retention()',
+  'privacy-retention is unchanged');
+select ok(not exists (select 1 from pg_proc where proname = 'automation_retention' and prosrc like '%job_run_details%'),
+  'the clean-up leaves pg_cron''s log to the health check');
 
 -- Feel ---------------------------------------------------------------------------------------------------------------
 insert into public.workout_logs (workspace_id, client_id, name, status, finished_at, notes) values
@@ -234,6 +237,17 @@ select is((select count(*)::int from public.push_outbox where user_id = :'c1' an
 select is((select status from public.automation_runs where client_id = :'c1' and key = 'checkin_reminder'), 'cancelled',
   'and marks it cancelled');
 
+-- c4 gets a check-in, then the coach deletes the form before the push goes: the push is taken back, the run cancelled.
+insert into public.checkin_schedules (workspace_id, client_id, template_id, weekday, local_time, every_weeks, enabled, next_run_at)
+values (:'ws_a', :'c4', :'tpl_a', 4, '09:00', 1, true, '2027-01-14 09:00+00');
+select is(private.automation_tick('2027-01-14 09:05+00') ->> 'checkins', '1', 'c4 check-in goes out');
+select is((select count(*)::int from public.push_outbox where user_id = :'c4' and type = 'checkin_sent'), 1, 'c4 push queued');
+delete from public.client_forms where client_id = :'c4';
+select is((select count(*)::int from public.push_outbox where user_id = :'c4' and type = 'checkin_sent'), 0,
+  'deleting the form takes back its push');
+select is((select status || ':' || coalesce(form_id::text, 'null') from public.automation_runs where client_id = :'c4' and key = 'checkin'),
+  'cancelled:null', 'and marks the run cancelled');
+
 -- Caps over a week and quiet hours, directly
 insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, pushed, created_at) values
   (:'ws_a', :'c6', 'quiet_week', 'cap-test-1', 'delivered', true, '2027-01-08 09:05+00'),
@@ -255,7 +269,7 @@ select is((select count(*)::int from public.automation_runs), 0, 'other coach re
 reset role;
 insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, created_at) values
   (:'ws_a', :'c6', 'rescan', 'old-run', 'done', now() - interval '91 days');
-select is((select runs from private.automation_retention()), 1, 'runs older than 90 days are deleted');
+select is(private.automation_retention(), 1, 'runs older than 90 days are deleted');
 select ok(exists (select 1 from public.automation_runs where dedupe_key = 'cap-test-1'), 'newer runs stay');
 
 select * from finish();

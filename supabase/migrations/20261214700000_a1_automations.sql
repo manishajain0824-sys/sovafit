@@ -130,7 +130,7 @@ create index checkin_schedules_template_idx on public.checkin_schedules (templat
 create index checkin_schedules_updated_by_idx on public.checkin_schedules (updated_by);
 
 -- status: done = action taken without a push (card only, or push blocked: see reason); delivered = push queued too;
--- cancelled = no longer needed (form submitted); skipped = not sent (reason). title/body = the client text sent.
+-- cancelled = no longer needed (form submitted or deleted); skipped = not sent (reason). title/body = the client text sent.
 create table public.automation_runs (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces on delete cascade,
@@ -502,7 +502,9 @@ begin
     returning o.id
   )
   update public.automation_runs r set status = 'cancelled', reason = 'submitted', updated_at = now()
-  where r.form_id = old.id and r.key = 'checkin_reminder' and r.push_id in (select g.id from gone g);
+  -- By push id: on a delete the form_id foreign key is already null when this runs.
+  -- A submitted form cancels only its reminder (the check-in itself did its job); a deleted one cancels both.
+  where (r.key = 'checkin_reminder' or tg_op = 'DELETE') and r.push_id in (select g.id from gone g);
   return null;
 end;
 $$;
@@ -749,28 +751,20 @@ revoke execute on function private.automation_tick(timestamptz) from public, ano
 select cron.unschedule(jobid) from cron.job where jobname = 'automation-tick';
 select cron.schedule('automation-tick', '*/15 * * * *', 'select private.automation_tick()');
 
--- 9. Retention: runs after 90 days; pg_cron's own log after 7 days (most of the 7.8 MB seen in prod) ---------------
+-- 9. Retention: runs after 90 days, in a job of its own so a failure here never rolls back the privacy deletes.
+-- pg_cron's own log is already pruned by the daily health check (20261204400000), which keeps each job's newest success.
 
-create function private.automation_retention() returns table (runs integer, cron_log integer)
+create function private.automation_retention() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_runs integer;
-  v_log integer := 0;
 begin
   delete from public.automation_runs r where r.created_at < now() - interval '90 days';
   get diagnostics v_runs = row_count;
-  begin
-    delete from cron.job_run_details d where d.end_time < now() - interval '7 days';
-    get diagnostics v_log = row_count;
-  exception when insufficient_privilege or undefined_table then
-    v_log := 0; -- never let the log clean-up stop the privacy deletes
-  end;
-  return query select v_runs, v_log;
+  return v_runs;
 end;
 $$;
 revoke execute on function private.automation_retention() from public, anon, authenticated, service_role;
 
--- Same daily job (20261130500100), now also running the clean-up above.
-select cron.unschedule(jobid) from cron.job where jobname = 'privacy-retention';
-select cron.schedule('privacy-retention', '15 3 * * *',
-  'select private.privacy_retention(); select private.automation_retention();');
+select cron.unschedule(jobid) from cron.job where jobname = 'automation-retention';
+select cron.schedule('automation-retention', '25 3 * * *', 'select private.automation_retention()');
