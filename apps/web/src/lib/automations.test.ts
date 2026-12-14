@@ -10,6 +10,7 @@ import {
   cleanParams,
   historyLine,
   nextRunText,
+  pickClientZone,
   validateAutomationWording,
 } from './automations';
 
@@ -101,5 +102,18 @@ describe('nextRunText', () => {
   });
   it('is empty when off', () => {
     expect(nextRunText(null, 'UTC')).toBe('');
+  });
+});
+
+describe('pickClientZone (as client_zone() in the database)', () => {
+  const ok = (z: string | null) => z;
+  it('uses the client zone, but UTC means unset', () => {
+    expect(pickClientZone('Europe/London', ['Asia/Tokyo'], [])).toBe('Europe/London');
+    expect(pickClientZone('UTC', ['Asia/Tokyo'], ['Europe/Paris'])).toBe('Asia/Tokyo');
+    expect(pickClientZone(null, ['UTC'], ['Europe/Paris'])).toBe('Europe/Paris');
+  });
+  it('skips unknown zones and ends with null', () => {
+    expect(pickClientZone('Nope/Zone', [ok('UTC')], ['Bad'])).toBeNull();
+    expect(pickClientZone(null, [], [])).toBeNull();
   });
 });

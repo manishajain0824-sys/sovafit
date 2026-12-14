@@ -40,7 +40,7 @@ import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadClientOverview, type ClientOverview } from '@/lib/client-overview';
 import { loadClientStrengthIn } from '@/lib/client-strength';
 import { loadNutritionTab, type NutritionTabData } from '@/lib/nutrition';
-import { loadAutomationRuns, loadCheckinSchedule, type RunRow, type ScheduleRow } from '@/lib/automations';
+import { loadAutomationRuns, loadCheckinSchedule, pickClientZone, type RunRow, type ScheduleRow } from '@/lib/automations';
 import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDetail, type ClientFormSummary } from '@/lib/forms';
 
 // The client page's reads (what its server layout and tab pages read), in the browser with the coach's own token: the
@@ -149,6 +149,15 @@ export async function loadNutrition(supabase: Db, coach: ShellCoach, clientId: s
   return done ? done.value : null;
 }
 
+async function loadCheckinZone(supabase: Db, workspaceId: string, clientId: string): Promise<string | null> {
+  const members = await supabase.from('workspace_members').select('user_id, role').eq('workspace_id', workspaceId).in('role', ['owner', 'staff']);
+  const ids = [clientId, ...(members.data ?? []).map((m) => m.user_id)];
+  const { data } = await supabase.from('profiles').select('id, time_zone').in('id', ids);
+  const zone = (id: string) => data?.find((p) => p.id === id)?.time_zone ?? null;
+  const of = (role: string) => (members.data ?? []).filter((m) => m.role === role).map((m) => zone(m.user_id));
+  return pickClientZone(zone(clientId), of('owner'), of('staff'));
+}
+
 export type FormsData = {
   forms: ClientFormSummary[];
   templates: { id: string; name: string; outline: string | null }[];
@@ -168,18 +177,17 @@ export async function loadForms(supabase: Db, coach: ShellCoach, clientId: strin
       formId ? loadClientForm(supabase, coach.workspaceId, clientId, formId) : Promise.resolve(null),
       loadCheckinSchedule(supabase, coach.workspaceId, clientId),
       loadAutomationRuns(supabase, coach.workspaceId, clientId, 15),
-      // Like client_zone() in the database: the client's own zone, else the coach's (the next run is scheduled in it).
-      supabase.from('profiles').select('id, time_zone').in('id', [clientId, coach.userId]),
+      // Like client_zone() in the database: the client's own zone, else the owner's, else staff's (the next run is scheduled in it).
+      loadCheckinZone(supabase, coach.workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [forms, templates, detail, schedule, runs, zones] = done.value;
-  const zoneOf = (id: string) => validTimeZone(zones.data?.find((z) => z.id === id)?.time_zone);
+  const [forms, templates, detail, schedule, runs, zone] = done.value;
   if (formId && !detail) return null;
   const sendable = templates
     .filter((t) => t.doc)
     .map((t) => ({ id: t.id, name: t.name, outline: t.doc ? `${formOutline(t.doc)} · about ${formMinutes(t.doc)} min` : null }));
-  return { forms, templates: sendable, detail, checkin: { schedule, zone: zoneOf(clientId) ?? zoneOf(coach.userId), runs } };
+  return { forms, templates: sendable, detail, checkin: { schedule, zone, runs } };
 }
 
 export type LimitationsData = {

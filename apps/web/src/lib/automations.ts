@@ -180,6 +180,21 @@ export function nextRunText(nextRunAt: string | null, zone: string | null): stri
   }
 }
 
+const knownZone = (z: string | null | undefined): z is string => {
+  if (!z || z === 'UTC') return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: z });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The zone a check-in runs in, like client_zone(): the client's, else a workspace owner's, else staff's. 'UTC' = unset. */
+export function pickClientZone(client: string | null, owners: (string | null)[], staff: (string | null)[]): string | null {
+  return [client, ...owners, ...staff].find(knownZone) ?? null;
+}
+
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 
 /** Quarter-hour times the schedule allows: 8:00 to 20:45 (the database refuses anything else). */
