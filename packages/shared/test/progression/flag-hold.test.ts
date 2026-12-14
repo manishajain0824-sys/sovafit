@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flagHoldHint } from '../../src/progression/flag-hold';
+import { flagHoldHint, type HoldFlag } from '../../src/progression/flag-hold';
 import { CONTRAINDICATIONS, type ContraindicationRow } from '../../src/safety/contraindications';
 import {
   CLIENT_HOLD_NOTE,
@@ -106,5 +106,16 @@ describe('the hold reaches every suggestion path', () => {
 
   it('keeps client wording free of coach and medical words', () => {
     expect(CLIENT_HOLD_NOTE).not.toMatch(/safe|treat|swap/i);
+  });
+});
+
+describe('flagHoldHint: a body part from a newer catalogue', () => {
+  const unknown: HoldFlag = { region: null, unknownRegion: true, side: 'both', type: 'pain', status: 'open', note: '' };
+  const curl = { name: 'Barbell Curl', primaryMuscles: ['biceps'] };
+  it('holds every lift, and not once resolved or for a limitation', () => {
+    expect(flagHoldHint(curl, [unknown], 'Vera')).toContain('does not know');
+    expect(flagHoldHint(curl, [{ ...unknown, status: 'resolved' }], 'Vera')).toBeNull();
+    expect(flagHoldHint(curl, [{ ...unknown, type: 'limitation' }], 'Vera')).toBeNull();
+    expect(flagHoldHint(curl, [{ ...unknown, unknownRegion: false }], 'Vera')).toBeNull();
   });
 });

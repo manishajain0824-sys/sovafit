@@ -602,10 +602,13 @@ describe('light weights never jump more than the step', () => {
     ['12 lb', 'lb', toKg(12, 'lb'), 15, 3],
     ['1 kg', 'kg', 1, 2.5, 1.5],
   ] as const)('%s', (_, units, kg, to, delta) => {
+    // The jump from what was lifted, against the step for that weight.
+    const from = kgToInput(kg, units);
+    expect(to - from).toBeGreaterThan(0);
+    expect(to - from).toBeLessThanOrEqual(stepUp(from, units, 'upper') + 1e-9);
     const s = nextSuggestion([at(kg)], plan, 'upper', units)!;
     expect(s.weightKg).toBe(toKg(to, units));
     expect(s.delta).toBe(delta);
-    expect(delta).toBeLessThanOrEqual(stepUp(to, units, 'upper'));
   });
 
   it('says per side for weight per side', () => {

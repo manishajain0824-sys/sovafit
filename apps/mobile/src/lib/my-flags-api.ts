@@ -1,5 +1,5 @@
-import type { FlagSide, FlagType, IsoDate, MyFlag } from '@caltracker/shared';
-import { rowToMyFlag, type MyFlagRow } from './my-flags-logic';
+import type { FlagSide, FlagType, IsoDate, MyFlag, HoldFlag } from '@caltracker/shared';
+import { holdFlagsFromRows, rowToMyFlag, type MyFlagRow } from './my-flags-logic';
 import { supabase } from './supabase';
 
 // The client's injuries & limitations (You tab). Everything goes through the four functions in
@@ -16,11 +16,20 @@ let revision = 0;
 /** Goes up when the client changes a flag here, so cached Auto progression (held by flags) is read again. */
 export const flagsRevision = (): number => revision;
 
-/** The client's flags with this coach, newest first. Throws when they can't be read. */
-export async function fetchMyFlags(workspaceId: string): Promise<MyFlag[]> {
+async function fetchMyFlagRows(workspaceId: string): Promise<MyFlagRow[]> {
   const { data, error } = await supabase.rpc('my_client_flags', { p_workspace_id: workspaceId });
   if (error) throw failed('flags read', error.code);
-  return (data as MyFlagRow[]).flatMap((r) => rowToMyFlag(r) ?? []);
+  return data;
+}
+
+/** The client's flags with this coach, newest first. Throws when they can't be read. */
+export async function fetchMyFlags(workspaceId: string): Promise<MyFlag[]> {
+  return (await fetchMyFlagRows(workspaceId)).flatMap((r) => rowToMyFlag(r) ?? []);
+}
+
+/** The same flags for the weight hold, which must also see rows this version can't show. */
+export async function fetchMyHoldFlags(workspaceId: string): Promise<HoldFlag[]> {
+  return holdFlagsFromRows(await fetchMyFlagRows(workspaceId));
 }
 
 export type MyFlagInput = { region: string; side: FlagSide; type: FlagType; since: IsoDate; note: string };

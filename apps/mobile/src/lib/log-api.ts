@@ -23,7 +23,7 @@ import { extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
 import type { SaveLogResult } from './log-sync';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { requireMyId } from './me';
-import { fetchMyFlags } from './my-flags-api';
+import { fetchMyHoldFlags } from './my-flags-api';
 import { supabase } from './supabase';
 
 type SaveArgs = Database['public']['Functions']['save_workout_log']['Args'];
@@ -180,7 +180,7 @@ export async function fetchProgression(workoutId: string, exerciseIds: string[])
   const workout = await supabase.from('workouts').select('workspace_id').eq('id', workoutId).maybeSingle();
   if (workout.error) throw failed('progression', workout.error);
   if (!workout.data) return {};
-  return progressionHistoryFromRows(data, await fetchMyFlags(workout.data.workspace_id));
+  return progressionHistoryFromRows(data, await fetchMyHoldFlags(workout.data.workspace_id));
 }
 
 /**
