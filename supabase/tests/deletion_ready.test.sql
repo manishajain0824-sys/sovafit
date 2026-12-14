@@ -69,7 +69,7 @@ select is(
     'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
-    'food_region_prefs(user_id)>auth.users:c',
+    'food_favourites(user_id)>auth.users:c', 'food_region_prefs(user_id)>auth.users:c',
     'food_versions(created_by)>auth.users:n', 'foods(owner_id)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
     'form_templates(created_by)>auth.users:n',
@@ -299,6 +299,9 @@ insert into public.notification_prefs (user_id) values (:'vic');
 insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
 -- Food region (regional food search order), Vic's own.
 insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
+-- A favourite food, Vic's own.
+insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
+insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
