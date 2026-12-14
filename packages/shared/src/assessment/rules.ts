@@ -13,7 +13,7 @@ import type { MuscleId } from '../anatomy/muscles';
  * named in `alsoConsider` too.
  *
  * Rules marked `needsReview` were drafted for step 2 (checkpoints the draft has no table for: the three new tests,
- * shoulder hike, knees bow out, overhead-squat head forward) and still need Luca's sign-off, like the rest of the list.
+ * shoulder hike, knees bow out, overhead-squat head forward) and still need Luis's sign-off, like the rest of the list.
  * Posture checkpoints (record-only) have no rules on purpose: posture is never linked to muscles automatically; the
  * coach can link one by hand ("+ Add muscle", from a finding).
  */
