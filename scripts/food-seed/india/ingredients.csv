@@ -4,7 +4,7 @@ chana,usda:173756,"Chickpeas (garbanzo beans, bengal gram), mature seeds, raw",3
 moong,usda:174256,"Mung beans, mature seeds, raw",347,23.86,62.62,1.15,16.3,6.6,0.35,15
 masoor,usda:172420,"Lentils, raw",352,24.63,63.35,1.06,10.7,2.03,0.15,6
 masoorpink,usda:174284,"Lentils, pink or red, raw",358,23.91,63.1,2.17,10.8,0,0.38,7
-urad,usda:173734,"Beans, black, mature seeds, raw",341,21.6,62.36,1.42,15.5,2.12,0.37,5
+urad,usda:174259,"Mungo beans, mature seeds, raw (black gram)",341,25.21,58.99,1.64,18.3,0,0.35,38
 rajma,usda:175193,"Beans, kidney, all types, mature seeds, raw",333,23.58,60.01,0.83,24.9,2.23,0.12,24
 lobia,usda:173758,"Cowpeas, common (blackeyes, crowder, southern), mature seeds, raw",336,23.52,60.03,1.26,10.6,6.9,0.33,16
 soy,usda:174270,"Soybeans, mature seeds, raw",446,36.49,30.16,19.94,9.3,7.33,2.88,2
@@ -25,12 +25,12 @@ bread,usda:325871,"Bread, white, commercially prepared",270,9.43,49.2,3.59,2.3,5
 tapioca,usda:169717,"Tapioca, pearl, dry",358,0.19,88.69,0.02,0.9,3.35,0.01,1
 milk,usda:322892,"Milk, whole, 3.25% milkfat, with added vitamin D",60,3.28,4.67,3.2,0,4.81,1.86,38
 curd,usda:2259793,"Yogurt, plain, whole milk",78,3.82,5.57,4.48,0,4.09,2.32,41.8
-paneer,usda:170845,"Cheese, mozzarella, whole milk",299,22.17,2.4,22.14,0,0,13.9,486
+paneer,cofid:12-495,"Cheese, paneer (UK CoFID 2021)",328,26,0.9,24.5,0,0.9,15.5,19
 cream,usda:170859,"Cream, fluid, heavy whipping",340,2.84,2.84,36.08,0,2.92,23.03,27
 ghee,usda:171314,"Butter, Clarified butter (ghee)",900,0,0,100,0,0,60,0
 butter,usda:173410,"Butter, salted",717,0.85,0.06,81.11,0,0.06,51.37,643
 buttermilk,usda:167697,"Milk, buttermilk, fluid, cultured, reduced fat",56,4.1,5.3,2,0,5.3,1.24,105
-mawa,usda:170876,"Milk, dry, whole, with added vitamin D",496,26.32,38.42,26.71,0,38.42,16.74,371
+mawa,recipe:usda:171280,"Khoa (mawa), recipe: buffalo milk 171280 boiled down to about 24% water",444,17.2,23.7,31.6,0,23.7,19.2,238
 condensed,usda:171275,"Milk, canned, condensed, sweetened",321,7.91,54.4,8.7,0,54.4,5.49,127
 cheese,usda:328637,"Cheese, cheddar",408,23.3,2.44,34,0,0.33,19.2,654
 oil,usda:172336,"Oil, canola",884,0,0,100,0,0,7.37,0
@@ -42,6 +42,8 @@ tomato,usda:170457,"Tomatoes, red, ripe, raw, year round average",18,0.88,3.89,0
 potato,usda:170028,"Potatoes, white, flesh and skin, raw",69,1.68,15.71,0.1,2.4,1.15,0.03,16
 cauli,usda:2685573,"Cauliflower, raw",27.6,1.64,4.72,0.24,1.95,0,0,20
 spinach,usda:168462,"Spinach, raw",23,2.86,3.63,0.39,2.2,0.42,0.06,79
+methi,cofid:13-243,"Fenugreek leaves, raw (UK CoFID 2021)",35,4.6,4.8,0.2,0,0,0,76
+calabash,usda:169232,"Gourd, white-flowered (calabash), raw (lauki)",14,0.62,3.39,0.02,0.5,0,0,2
 brinjal,usda:2685577,"Eggplant, raw",26.1,0.85,5.4,0.12,2.45,2.35,0,0.4
 okra,usda:169260,"Okra, raw",33,1.93,7.45,0.19,3.2,1.48,0.03,7
 cabbage,usda:169975,"Cabbage, raw",25,1.28,5.8,0.1,2.5,3.2,0.03,18
@@ -94,7 +96,7 @@ chickenbreast,usda:2646170,"Chicken, breast, boneless, skinless, raw",106,22.53,
 chickenthigh,usda:2646171,"Chicken, thigh, boneless, skinless, raw",144.1,18.61,0,7.92,0,0,1.66,62.3
 goat,usda:175303,"Game meat, goat, raw",109,20.6,0,2.31,0,0,0.71,82
 fish,usda:2684442,"Fish, tilapia, farm raised, raw",94.7,19,0,2.48,0,0,0.65,93.7
-rohu,usda:171952,"Fish, carp, raw",127,17.83,0,5.6,0,0,1.08,49
+rohu,cofid:16-132,"Rohu, raw (UK CoFID 2021)",79,16.6,0,1.4,0,0,0.4,100
 shrimp,usda:2684443,"Crustaceans, shrimp, farm raised, raw",71.4,15.57,0.48,0.8,0,0,0,474.9
 egg,usda:171287,"Egg, whole, raw, fresh",143,12.56,0.72,9.51,0,0.37,3.13,142
 honey,usda:169640,Honey,304,0.3,82.4,0,0.2,82.12,0,4

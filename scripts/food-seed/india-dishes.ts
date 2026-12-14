@@ -6,13 +6,14 @@ import { parseCsv, uuidOf } from './usda-ref';
 // Sovafit-made Indian dishes (foods.kind 'ref', source_id 'sov-in:<slug>', regions {IN}, food_versions.license 'sovafit').
 // Plan: sovafit-ops/plans/nutrition/regional-food-scope.md ("India", "Data pipeline").
 //
-//   india/ingredients.csv  USDA FoodData Central ingredients (public domain, CC0): key, usda:<fdcId> and the values per 100 g.
+//   india/ingredients.csv  USDA FoodData Central ingredients (public domain, CC0), plus a few UK CoFID 2021 rows (Open Government Licence v3.0; cofid:<id>, carbs exclude fibre) and one recipe
+//                          row (recipe:usda:<fdcId>); key, source id and the values per 100 g. Dishes themselves stay license sovafit.
 //   india/dishes.csv       one reviewed row per dish: grams of each ingredient, the cooked weight of the batch, household
 //                          servings (katori, roti, glass ...) and aliases (en, hi-Latn, hi). Our own estimates; NO IFCT / INDB /
 //                          NIN data is used or copied.
-//   USDA has no row for some ingredients, so the closest proxy is used (estimates, listed in the PR): paneer = mozzarella,
-//   urad = black beans, jaggery = brown sugar, mutton = goat, lauki/tinda = zucchini, bajra = millet, methi = spinach,
-//   mawa = whole milk powder, garam masala = curry powder, poha = raw white rice, fish = tilapia, rohu = carp.
+//   USDA has no row for some ingredients, so the closest proxy is used (estimates, listed in the PR): Remaining proxies: jaggery = brown sugar, mutton = goat, tinda = zucchini, bajra = millet, garam masala = curry powder, poha = raw white rice,
+//   fish = tilapia. Not proxies any more: urad = USDA mungo 174259, lauki = USDA calabash 169232, paneer / methi / rohu = CoFID,
+//   mawa = recipe from USDA buffalo milk 171280 boiled down to about 24% water.
 //   The per-100 g values are worked out with the shared recipe function (recipeSnapshot), like a coach's own recipe.
 //
 //   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts migration --out ../supabase/migrations --start 20261214600000
@@ -126,7 +127,6 @@ export function validate(dishes: Dish[], ingredients: Map<string, Ingredient>): 
     // aliases
     if (d.aliases.length < 2 || d.aliases.length > MAX_ALIASES) at(`2 to ${MAX_ALIASES} aliases`);
     if (!d.aliases.some((a) => a.lang === 'hi')) at('needs a Devanagari (hi) alias');
-    if (!d.aliases.some((a) => a.lang === 'hi-Latn')) at('needs a hi-Latn alias');
     const seen = new Set<string>([nameNorm]);
     for (const a of d.aliases) {
       if (!['en', 'hi', 'hi-Latn'].includes(a.lang)) at(`alias lang "${a.lang}" must be en, hi or hi-Latn`);

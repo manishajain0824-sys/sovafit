@@ -30,7 +30,7 @@ describe('India dish data (reviewed CSV)', () => {
     expect(ids.every((i) => /^sov-in:[a-z0-9][a-z0-9-]{0,31}$/.test(i))).toBe(true);
   });
   it('keeps every ingredient a USDA row with a fdcId', () => {
-    for (const i of ingredients.values()) expect(i.sourceId).toMatch(/^usda:\d+$/);
+    for (const i of ingredients.values()) expect(i.sourceId).toMatch(/^(usda:\d+|cofid:\d+-\d+|recipe:usda:\d+)$/);
   });
   it('stays within the table limits per 100 g and per food', () => {
     for (const c of computed) {
