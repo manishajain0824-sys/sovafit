@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EVIDENCE_LABELS,
+  isDraftCorrective,
   SLOT_LABELS,
   buildSuggestedWorkout,
   confirmedGroups,
@@ -259,7 +260,8 @@ export function ExercisesView({
                     <ul className={styles.options}>
                       {g.options.map((o) => {
                         const on = ordered.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === o.exerciseId);
-                        const meta = [o.evidence ? EVIDENCE_LABELS[o.evidence] : null, o.forLabel].filter(Boolean).join(' · ');
+                        const draft = o.builtinKey !== null && !o.yours && isDraftCorrective(o.builtinKey) ? 'Draft rule, not yet reviewed' : null;
+                        const meta = [o.evidence ? EVIDENCE_LABELS[o.evidence] : null, draft, o.forLabel].filter(Boolean).join(' · ');
                         return (
                           <li key={o.exerciseId}>
                             <button type="button" className={styles.option} aria-pressed={on} disabled={!current} onClick={() => toggle(g, o.exerciseId)} data-testid="ex-option">
