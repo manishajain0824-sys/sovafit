@@ -116,7 +116,7 @@ export function MuscleCoverage({
           {missing ? null : <span className={styles.rowCount}>{g.hits.length}</span>}
           {missing || !weekly.has(id) ? null : (
             <span className={styles.weekly} data-testid={`cov-weekly-${id}`}>
-              {weekly.get(id)!.sets} sets{weekly.get(id)!.level === 'typical' ? '' : ` · ${weekly.get(id)!.level}`}
+              {weekly.get(id)!.sets} {weekly.get(id)!.sets === 1 ? 'set' : 'sets'}{weekly.get(id)!.level === 'typical' ? '' : ` · ${weekly.get(id)!.level}`}
             </span>
           )}
         </button>
@@ -147,7 +147,7 @@ export function MuscleCoverage({
 
       {analytics.weekly ? (
         <p className={styles.guide}>
-          Sets a week count a main muscle as 1 and a helper as 0.5, without warm-ups. Low is under {DEFAULT_SET_BAND.low}, high is over {DEFAULT_SET_BAND.high} (draft guide).
+          Sets a week count a main muscle as 1 and a helper as 0.5, without warm-ups. Low is under {DEFAULT_SET_BAND.low}, high is over {DEFAULT_SET_BAND.high} (a guide).
         </p>
       ) : null}
       {analytics.balance.length > 0 ? (

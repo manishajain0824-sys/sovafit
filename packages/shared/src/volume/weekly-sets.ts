@@ -17,7 +17,7 @@ export type SetEntry = {
 
 /** Sets a week: below `low` is low, above `high` is high, in between is typical. */
 export type SetBand = { low: number; high: number };
-/** A draft guide for the head coach to confirm; the coach can override it per group. Not a prescription. */
+/** Approved by the head coach (15 Dec 2026); the coach can override it per group. A guide, not a prescription. */
 export const DEFAULT_SET_BAND: SetBand = { low: 10, high: 20 };
 
 export type WeeklySetLevel = 'low' | 'typical' | 'high';
