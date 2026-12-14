@@ -142,6 +142,15 @@ describe('validateWeekPlan', () => {
       { kind: 'raise_base', minBaseKcal: 1800 },
     ]);
   });
+  it('training / rest with the base exactly at the floor still offers raising the days to it', () => {
+    const plan: TrainingRestPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: -50, fat: 0 } };
+    const e = validateWeekPlan({ ...base, calories: 1200 }, plan).errors[0];
+    expect(e).toMatchObject({ code: 'floor_day', kinds: ['rest'], lowestKcal: 1000 });
+    expect(e?.options).toEqual([
+      { kind: 'reduce_cut', maxCutKcal: 0 },
+      { kind: 'raise_base', minBaseKcal: 1400 },
+    ]);
+  });
   it('an override under the floor asks to raise the override', () => {
     const plan: TrainingRestPlan = {
       pattern: 'training_rest',
