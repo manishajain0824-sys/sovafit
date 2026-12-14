@@ -1,6 +1,7 @@
 /**
  * Which exercises to look at again for a client's open flags (workout-logic audit, PR 3). Hints for the coach, never a
- * block and never a medical check: no caution does NOT mean an exercise is safe.
+ * block and never a medical check: no caution does NOT mean an exercise is safe, and `checked: false` means the
+ * rules do not know the exercise at all.
  *
  * Every row is a draft until the head coach signs it off (`signedOff`); screens must say so.
  */
@@ -11,81 +12,115 @@ import type { BodyRegionId, MuscleId } from '../anatomy/muscles';
 import { muscleIdsOf } from '../exercises/muscle-map';
 import { jointLoads, movementPattern, type JointLoad, type MovementPattern, type PatternInput } from '../exercises/patterns';
 
+export const CAUTION_LEVELS = ['avoid', 'modify', 'watch'] as const;
+export type CautionLevel = (typeof CAUTION_LEVELS)[number];
+
+export const CONTRAINDICATION_SOURCE = 'Draft from general strength-coaching practice; not clinical guidance, awaiting head coach sign-off.';
+
 export type ContraindicationRow = {
+  id: string;
+  region: BodyRegionId;
   loads?: readonly JointLoad[];
   patterns?: readonly MovementPattern[];
-  /** Also caution exercises that train this muscle (by their primary muscles). */
+  /** Also match exercises that train this muscle (by their primary muscles). */
   muscle?: MuscleId;
   types: readonly FlagType[];
+  level: CautionLevel;
+  reason: string;
+  /** "Consider swapping" suggestion. */
+  swap: string;
+  source: string;
   signedOff: boolean;
 };
 
-const row = (r: Pick<ContraindicationRow, 'loads' | 'patterns' | 'muscle'>): ContraindicationRow => ({ ...r, types: FLAG_TYPES, signedOff: false });
-const SHOULDER: readonly JointLoad[] = ['shoulder_overhead', 'shoulder_end_range'];
+type Draft = Pick<ContraindicationRow, 'loads' | 'patterns' | 'muscle' | 'level' | 'reason' | 'swap'> & { suffix?: string };
+const row = (region: BodyRegionId, { suffix, ...d }: Draft): ContraindicationRow => ({
+  id: suffix ? `${region}-${suffix}` : region,
+  region,
+  types: FLAG_TYPES,
+  source: CONTRAINDICATION_SOURCE,
+  signedOff: false,
+  ...d,
+});
 
-/** One row per flag region (the type makes a missing one a compile error). */
-export const CONTRAINDICATIONS: Readonly<Record<BodyRegionId, ContraindicationRow>> = {
-  neck: row({ loads: ['neck'], muscle: 'neck' }),
-  upper_traps: row({ loads: ['neck'], muscle: 'upper_traps' }),
-  mid_lower_traps: row({ muscle: 'mid_lower_traps' }),
-  chest: row({ muscle: 'chest' }),
-  shoulders: row({ loads: SHOULDER, muscle: 'shoulders' }),
-  rotator_cuff: row({ loads: SHOULDER, muscle: 'rotator_cuff' }),
-  lats: row({ muscle: 'lats' }),
-  biceps: row({ muscle: 'biceps' }),
-  triceps: row({ muscle: 'triceps' }),
-  forearms: row({ loads: ['wrist', 'elbow'], muscle: 'forearms' }),
-  abs: row({ muscle: 'abs' }),
-  obliques: row({ muscle: 'obliques' }),
-  lower_back: row({ loads: ['lumbar_axial', 'lumbar_flexion'], muscle: 'lower_back' }),
-  hip_flexors: row({ loads: ['lumbar_flexion'], patterns: ['lunge'] }),
-  tfl: row({ patterns: ['lunge'], muscle: 'tfl' }),
-  glute_medius: row({ muscle: 'glute_medius' }),
-  glute_max: row({ muscle: 'glute_max' }),
-  adductors: row({ patterns: ['lunge'], muscle: 'adductors' }),
-  quads: row({ muscle: 'quads' }),
-  hamstrings: row({ patterns: ['hinge'], muscle: 'hamstrings' }),
-  shins: row({ loads: ['ankle'] }),
-  calves: row({ loads: ['ankle'], muscle: 'calves' }),
-  elbow: row({ loads: ['elbow'] }),
-  wrist: row({ loads: ['wrist'] }),
-  hip: row({ patterns: ['squat', 'hinge', 'lunge'] }),
-  knee: row({ loads: ['knee_flexion'] }),
-  ankle: row({ loads: ['ankle'] }),
-  foot: row({ loads: ['ankle'] }),
-};
+const SHOULDER: readonly JointLoad[] = ['shoulder_overhead', 'shoulder_end_range'];
+const shoulderRows = (region: 'shoulders' | 'rotator_cuff'): ContraindicationRow[] => [
+  row(region, { loads: SHOULDER, muscle: region, level: 'modify', reason: 'Works the shoulder overhead or at the end of its range.', swap: 'a landmine press or a neutral-grip press in a comfortable range' }),
+  row(region, { suffix: 'press', patterns: ['horizontal_push'], level: 'watch', reason: 'Pressing loads the shoulder.', swap: 'a neutral-grip dumbbell press or a floor press' }),
+];
+const muscleRow = (region: MuscleId, swap: string, extra: Partial<Draft> = {}) =>
+  row(region, { muscle: region, level: 'watch', reason: 'Trains the flagged muscle.', swap, ...extra });
+
+export const CONTRAINDICATIONS: readonly ContraindicationRow[] = [
+  row('neck', { loads: ['neck'], muscle: 'neck', level: 'modify', reason: 'Loads the neck.', swap: 'a supported row or raise that keeps the neck relaxed' }),
+  row('upper_traps', { loads: ['neck'], muscle: 'upper_traps', level: 'watch', reason: 'Loads the neck and upper traps.', swap: 'a chest-supported row' }),
+  muscleRow('mid_lower_traps', 'a lighter, supported pull'),
+  muscleRow('chest', 'a shorter-range press'),
+  ...shoulderRows('shoulders'),
+  ...shoulderRows('rotator_cuff'),
+  muscleRow('lats', 'a lighter, supported pull'),
+  muscleRow('biceps', 'a neutral-grip curl with less load'),
+  muscleRow('triceps', 'a cable pushdown in a comfortable range'),
+  row('forearms', { loads: ['wrist', 'elbow'], muscle: 'forearms', level: 'watch', reason: 'Loads the wrist, elbow or forearm.', swap: 'straps or a neutral-grip version' }),
+  muscleRow('abs', 'an easier brace such as a dead bug'),
+  muscleRow('obliques', 'an easier brace such as a side plank'),
+  row('lower_back', { loads: ['lumbar_axial', 'lumbar_flexion'], muscle: 'lower_back', level: 'modify', reason: 'Loads or rounds the lower back.', swap: 'a supported version such as a leg press or chest-supported row' }),
+  row('lower_back', { suffix: 'hinge', patterns: ['hinge'], level: 'watch', reason: 'A hip hinge asks the lower back to hold position.', swap: 'a hip thrust or glute bridge' }),
+  row('hip_flexors', { loads: ['lumbar_flexion'], patterns: ['lunge'], level: 'watch', reason: 'Works the hip flexors under stretch or load.', swap: 'a dead bug or a glute bridge' }),
+  muscleRow('tfl', 'a two-leg exercise', { patterns: ['lunge'] }),
+  muscleRow('glute_medius', 'a two-leg exercise'),
+  muscleRow('glute_max', 'a shorter-range hinge'),
+  muscleRow('adductors', 'a narrower, two-leg exercise', { patterns: ['lunge'] }),
+  muscleRow('quads', 'a shorter-range squat or leg press'),
+  muscleRow('hamstrings', 'a glute bridge with a short range', { patterns: ['hinge'] }),
+  row('shins', { loads: ['ankle'], level: 'watch', reason: 'Loads the ankle and shin.', swap: 'a seated or supported exercise' }),
+  row('calves', { loads: ['ankle'], muscle: 'calves', level: 'watch', reason: 'Loads the ankle and calf.', swap: 'a seated or supported exercise' }),
+  row('elbow', { loads: ['elbow'], level: 'modify', reason: 'Loads the elbow.', swap: 'a cable or neutral-grip version with less load' }),
+  row('wrist', { loads: ['wrist'], level: 'modify', reason: 'Puts weight through a bent wrist.', swap: 'push-up handles, straps or a neutral grip' }),
+  row('hip', { patterns: ['squat', 'hinge', 'lunge'], level: 'watch', reason: 'Moves the hip under load.', swap: 'a shorter range of motion' }),
+  row('knee', { loads: ['knee_flexion'], level: 'modify', reason: 'Bends the knee under load.', swap: 'a box squat to a comfortable depth or a hip hinge' }),
+  row('ankle', { loads: ['ankle'], level: 'watch', reason: 'Loads the ankle.', swap: 'a seated or supported exercise' }),
+  row('foot', { loads: ['ankle'], level: 'watch', reason: 'Puts load through the foot.', swap: 'a seated or supported exercise' }),
+];
 
 export type ExerciseCaution<F> = {
   flag: F;
+  rowId: string;
+  level: CautionLevel;
+  reason: string;
+  swap: string;
   /** What matched: joint loads, a movement pattern, or the flagged muscle. */
-  reasons: (JointLoad | MovementPattern | MuscleId)[];
+  matched: (JointLoad | MovementPattern | MuscleId)[];
   signedOff: boolean;
 };
 
-/**
- * The open flags that call for a look at this exercise, in the order given. A General flag (no region) matches nothing:
- * the coach still sees it in the flag reminder.
- */
+export type ExerciseCautions<F> = {
+  /** False: the rules do not know this exercise, so show "not checked", never "no cautions". */
+  checked: boolean;
+  cautions: ExerciseCaution<F>[];
+};
+
+/** The open flags that call for a look at this exercise, in the order given. A General flag (no region) matches nothing. */
 export function exerciseCautions<F extends Pick<ClientFlag, 'region' | 'type' | 'status'>>(
   exercise: PatternInput,
   flags: readonly F[],
-): ExerciseCaution<F>[] {
-  // Unknown loads (null) can't match a row; the flagged muscle still can. An empty result never means safe.
-  const loads = jointLoads(exercise) ?? [];
+): ExerciseCautions<F> {
+  const loads = jointLoads(exercise);
   const pattern = movementPattern(exercise);
   // Nearby muscles count here (a shoulder exercise also works the rotator cuff).
   const muscles = muscleIdsOf(exercise.primaryMuscles ?? [], { related: true });
-  const out: ExerciseCaution<F>[] = [];
+  const cautions: ExerciseCaution<F>[] = [];
   for (const flag of flags) {
     if (flag.status !== 'open' || flag.region === null) continue;
-    const r: ContraindicationRow | undefined = CONTRAINDICATIONS[flag.region];
-    if (!r || !r.types.includes(flag.type)) continue;
-    const reasons: ExerciseCaution<F>['reasons'] = [
-      ...(r.loads ?? []).filter((l) => loads.includes(l)),
-      ...(pattern && r.patterns?.includes(pattern) ? [pattern] : []),
-      ...(r.muscle && muscles.includes(r.muscle) ? [r.muscle] : []),
-    ];
-    if (reasons.length > 0) out.push({ flag, reasons, signedOff: r.signedOff });
+    for (const r of CONTRAINDICATIONS) {
+      if (r.region !== flag.region || !r.types.includes(flag.type)) continue;
+      const matched: ExerciseCaution<F>['matched'] = [
+        ...(r.loads ?? []).filter((l) => loads?.includes(l)),
+        ...(pattern && r.patterns?.includes(pattern) ? [pattern] : []),
+        ...(r.muscle && muscles.includes(r.muscle) ? [r.muscle] : []),
+      ];
+      if (matched.length > 0) cautions.push({ flag, rowId: r.id, level: r.level, reason: r.reason, swap: r.swap, matched, signedOff: r.signedOff });
+    }
   }
-  return out;
+  return { checked: loads !== null, cautions };
 }
