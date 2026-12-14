@@ -91,4 +91,11 @@ export const PAUSED_COPY = {
   check: 'Check again',
   signOut: 'Sign out',
   deleteAccount: 'Delete account',
+  photosTitle: 'Your progress photos',
+  photosBody: 'You can still turn them off and delete them while your account is paused.',
+  photosTurnOff: 'Turn off and delete my photos',
+  photosConfirmTitle: 'Turn off progress photos?',
+  photosConfirmBody: 'All your progress photos are deleted, for you and your coach. This can’t be undone.',
+  photosConfirmGo: 'Turn off and delete all',
+  photosDone: 'Your progress photos are off and deleted.',
 } as const;

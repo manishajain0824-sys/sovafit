@@ -127,6 +127,11 @@ export function afterRemoveMessage(what: 'photo' | 'all', filesRemoved: boolean)
     : 'Progress photos are off. Some files couldn’t be removed from storage yet (no signal?). They’ll be removed next time you open Progress photos.';
 }
 
+/** The paused screen offers "turn off and delete" only when the client has opted in or still has photos. */
+export function showPausedPhotosRow(read: { consented: boolean; photos: readonly unknown[] } | null): boolean {
+  return read !== null && (read.consented || read.photos.length > 0);
+}
+
 // ---- Errors: plain words for every refusal the database can give ----
 
 export type PhotoErrorCode =
