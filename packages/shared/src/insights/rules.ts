@@ -85,7 +85,8 @@ export function harderAtSameLoad(history: readonly Session[], opts: { steps?: nu
   const { steps = 2, count = 2 } = opts;
   const sorted = [...history].sort((a, b) => a.date.localeCompare(b.date));
   const last = sorted.slice(-count);
-  // The client's usual feel = the runs before the ones being judged, so a hard streak cannot raise its own bar.
+  // Decision (manager, 15 Dec 2026): the median is over the runs BEFORE the ones being judged. Including them would let
+  // a hard streak raise its own bar (e.g. 2,2,2,3,4,5 has median 2.5, so a 4 would no longer count as 2 steps up).
   const earlier = sorted.slice(0, -count).filter((s) => s.feel !== null);
   const med = median(earlier.map((s) => s.feel as number));
   if (earlier.length < MIN_USUAL_RUNS || last.length < count) return { triggered: false, sufficiency: 'not_enough', medianFeel: med, sessions: [] };
