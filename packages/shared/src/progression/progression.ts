@@ -8,14 +8,24 @@ import { kgToInput, toKg, type Units } from '../units/units';
 import type { SetType, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { countsWeightTimesReps } from '../workouts/targets';
 
-export type BodyRegion = 'upper' | 'lower';
+/** Which step an exercise progresses by: see STEP. 'isolation' is a small-muscle lift, 'upper'/'lower' the big ones. */
+export type BodyRegion = 'upper' | 'lower' | 'isolation';
 
 /** free-exercise-db muscle names that make an exercise lower body (+10 lb / +5 kg). */
 const LOWER_BODY_MUSCLES = new Set(['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors', 'lower back']);
 
-/** Lower body when any primary muscle is a leg or hip muscle; everything else, unknown included, is upper body. */
+/** Small muscles whose lifts are mostly isolation work (curls, pushdowns, wrist work, crunches, neck): smaller steps. */
+const ISOLATION_MUSCLES = new Set(['biceps', 'triceps', 'forearms', 'abdominals', 'neck']);
+
+/**
+ * Lower body when any primary muscle is a leg or hip muscle; isolation when every primary muscle is a small one
+ * (arms, forearms, abs, neck); everything else, unknown included, is upper body. The history carries only the primary
+ * muscles, so they stand in for the exercise category.
+ */
 export function exerciseRegion(primaryMuscles: readonly string[]): BodyRegion {
-  return primaryMuscles.some((m) => LOWER_BODY_MUSCLES.has(m.trim().toLowerCase())) ? 'lower' : 'upper';
+  const names = primaryMuscles.map((m) => m.trim().toLowerCase());
+  if (names.some((m) => LOWER_BODY_MUSCLES.has(m))) return 'lower';
+  return names.length > 0 && names.every((m) => ISOLATION_MUSCLES.has(m)) ? 'isolation' : 'upper';
 }
 
 export type ProgressionSet = { setType: SetType; completed: boolean; reps: number | null; weightKg: number | null };
@@ -37,7 +47,11 @@ export type Suggestion = {
   delta: number;
 };
 
-const STEP: Record<Units, Record<BodyRegion, number>> = { lb: { upper: 5, lower: 10 }, kg: { upper: 2.5, lower: 5 } };
+/** The step up per lift type, in the client's units. Isolation is half the upper step; upper and lower are unchanged. */
+const STEP: Record<Units, Record<BodyRegion, number>> = {
+  lb: { isolation: 2.5, upper: 5, lower: 10 },
+  kg: { isolation: 1.25, upper: 2.5, lower: 5 },
+};
 const PLATE: Record<Units, number> = { lb: 5, kg: 2.5 };
 const DELOAD = 0.9;
 
@@ -106,8 +120,8 @@ function missedBottom(s: ProgressionSession, r: Range[]): boolean {
 
 /**
  * The next suggested weight for one exercise, or null to keep today's pre-fill (hold, or nothing to go on).
- * - Up: every working set of the last session done at (or above) the top of its range: +5 lb upper / +10 lb lower
- *   (+2.5 kg / +5 kg), on the last session's heaviest working weight.
+ * - Up: every working set of the last session done at (or above) the top of its range: +5 lb upper / +10 lb lower /
+ *   +2.5 lb isolation (+2.5 kg / +5 kg / +1.25 kg), on the last session's heaviest working weight.
  * - Down: the last two sessions, both at the same heaviest weight, each had a done working set below the bottom of its
  *   range: −10%, rounded to the nearest 5 lb / 2.5 kg.
  * The last weight is first put on the plate grid (onPlates), so a weight logged in other units snaps to plates.
@@ -150,12 +164,27 @@ export function progressionHint(s: Suggestion, units: Units): string {
 }
 
 /**
- * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): every working set gets the
- * suggested weight (reps stay what was done). The coach's numbers and the client's own changes still come first.
+ * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): the heaviest working set
+ * gets the suggested weight and every other working set moves by the same amount, so a pyramid stays a pyramid
+ * (reps stay what was done). A set a shift would take to zero or below keeps its weight; working sets with no weight
+ * get the suggested weight. With units, the moved lighter sets are put back on the plate grid (onPlates). Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
+ * come first.
  */
-export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null): readonly ResultSet[] {
+export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null, units?: Units): readonly ResultSet[] {
   if (!s) return lastTime;
-  const out = lastTime.map((r) => (r.setType === 'normal' ? { ...r, actualWeightKg: s.weightKg } : r));
+  const weights = lastTime.filter((r) => r.setType === 'normal' && (r.actualWeightKg ?? 0) > 0).map((r) => r.actualWeightKg!);
+  const heaviestKg = weights.length > 0 ? Math.max(...weights) : 0;
+  const shift = weights.length > 0 ? s.weightKg - heaviestKg : 0;
+  const out = lastTime.map((r) => {
+    if (r.setType !== 'normal') return r;
+    const w = r.actualWeightKg;
+    if (w === null || !(w > 0)) return { ...r, actualWeightKg: s.weightKg };
+    const raw = Math.round((w + shift) * 1e6) / 1e6;
+    if (!(raw > 0)) return r;
+    if (w === heaviestKg || !units) return { ...r, actualWeightKg: raw };
+    const snapped = toKg(onPlates(raw, units), units);
+    return snapped > 0 ? { ...r, actualWeightKg: snapped } : r;
+  });
   if (!out.some((r) => r.setType === 'normal')) {
     out.push({ setType: 'normal', actualReps: null, actualWeightKg: s.weightKg, actualDurationS: null, actualDistanceM: null });
   }
@@ -219,7 +248,7 @@ export function prefillLastTime(
   history: ProgressionHistory,
   units: Units,
 ): readonly ResultSet[] {
-  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units));
+  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units), units);
 }
 
 /** Suggestions for every exercise of a log (pick-one options included), keyed by log exercise id. */
