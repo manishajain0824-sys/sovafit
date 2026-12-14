@@ -23,6 +23,9 @@ const base: { [T in ServerPushType]: PushData[T] } = {
   community_activity: { actorId: W, actorName: 'Sam', postId: P, activity: 'reaction', notificationId: N },
   task_due: { actorName: 'Luca', count: 1 },
   form_request: { actorName: 'Luca', formId: P, name: 'Initial client interview', minutes: 10, reminder: false },
+  checkin_sent: { actorName: 'Luca', formId: P },
+  checkin_reminder: { actorName: 'Luca', formId: P },
+  nudge: { key: 'missed_session', title: 'Yesterday', body: 'Want to move it?', workoutId: W },
 };
 
 describe('routeFor', () => {
@@ -39,6 +42,9 @@ describe('routeFor', () => {
     ['community_activity', `/community/${P}`],
     ['task_due', '/tasks'],
     ['form_request', `/form/${P}`],
+    ['checkin_sent', `/form/${P}`],
+    ['checkin_reminder', `/form/${P}`],
+    ['nudge', '/today'],
   ])('%s opens %s', (type, route) => {
     expect(routeFor(type, base[type])).toBe(route);
     expect(isPushRoute(route)).toBe(true);

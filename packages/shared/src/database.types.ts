@@ -5909,6 +5909,7 @@ export type Database = {
           corrected_by: string | null
           created_at: string
           finished_at: string | null
+          feel: number | null
           hand_back_requested_at: string | null
           id: string
           last_activity_at: string
@@ -5932,6 +5933,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          feel?: number | null
           hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
@@ -5955,6 +5957,7 @@ export type Database = {
           corrected_by?: string | null
           created_at?: string
           finished_at?: string | null
+          feel?: number | null
           hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
@@ -7245,6 +7248,17 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_automation_nudges: {
+        Args: never
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          key: string
+          title: string
+          workout_id: string
+        }[]
+      }
       my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
