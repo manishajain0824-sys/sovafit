@@ -40,6 +40,7 @@ import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadClientOverview, type ClientOverview } from '@/lib/client-overview';
 import { loadClientStrengthIn } from '@/lib/client-strength';
 import { loadNutritionTab, type NutritionTabData } from '@/lib/nutrition';
+import { loadAutomationRuns, loadCheckinSchedule, type RunRow, type ScheduleRow } from '@/lib/automations';
 import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDetail, type ClientFormSummary } from '@/lib/forms';
 
 // The client page's reads (what its server layout and tab pages read), in the browser with the coach's own token: the
@@ -153,6 +154,8 @@ export type FormsData = {
   templates: { id: string; name: string; outline: string | null }[];
   /** One form's answers (/forms/<id>), else null. */
   detail: ClientFormDetail | null;
+  /** A1: the weekly check-in schedule (null: none yet), the client's time zone and what the automations did for them. */
+  checkin: { schedule: ScheduleRow | null; zone: string | null; runs: RunRow[] };
 };
 
 /** Forms: the client's forms and the coach's templates (for Send form); with `formId`, that form (null: not found). */
@@ -163,15 +166,18 @@ export async function loadForms(supabase: Db, coach: ShellCoach, clientId: strin
       loadClientForms(supabase, coach.workspaceId, clientId),
       loadFormTemplates(supabase, coach.workspaceId),
       formId ? loadClientForm(supabase, coach.workspaceId, clientId, formId) : Promise.resolve(null),
+      loadCheckinSchedule(supabase, coach.workspaceId, clientId),
+      loadAutomationRuns(supabase, coach.workspaceId, clientId, 15),
+      supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
     ]),
   );
   if (!done) return null;
-  const [forms, templates, detail] = done.value;
+  const [forms, templates, detail, schedule, runs, profile] = done.value;
   if (formId && !detail) return null;
   const sendable = templates
     .filter((t) => t.doc)
     .map((t) => ({ id: t.id, name: t.name, outline: t.doc ? `${formOutline(t.doc)} · about ${formMinutes(t.doc)} min` : null }));
-  return { forms, templates: sendable, detail };
+  return { forms, templates: sendable, detail, checkin: { schedule, zone: validTimeZone(profile.data?.time_zone), runs } };
 }
 
 export type LimitationsData = {
