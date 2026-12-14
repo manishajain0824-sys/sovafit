@@ -53,7 +53,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
-          "cameraPermission": "Sovafit uses your camera so you can take your profile photo and photograph your meals for your coach.",
+          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach and take your progress photos.",
           "microphonePermission": false
         }
       ],
