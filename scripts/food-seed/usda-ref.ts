@@ -8,7 +8,7 @@ import { join } from 'node:path';
 //   1. csv        node scripts/food-seed/usda-ref.ts csv --sr <dir> --foundation <dir> --survey <dir> --out foods.csv
 //                 Reads the unzipped FDC CSV folders (SR Legacy, Foundation, Survey/FNDDS). Branded is never read.
 //                 Writes a reviewable CSV (edit or delete rows by hand) and prints counts.
-//   2. migration  node scripts/food-seed/usda-ref.ts migration --csv foods.csv --out <dir> --start 20261214100000 [--chunk 1500]
+//   2. migration  node scripts/food-seed/usda-ref.ts migration --csv foods.csv --out <dir> --start 20261213910000 [--chunk 1500]
 //                 Turns the reviewed CSV into SQL migration files (foods, versions, aliases), deterministic ids, re-runnable.
 //
 // The source data and the CSV stay OUTSIDE the repo until the owner approves. Node runs this file directly (type stripping):
