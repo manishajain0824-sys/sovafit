@@ -20,6 +20,7 @@ import { metricsTile } from '@/lib/metrics-view';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
+import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
@@ -128,7 +129,7 @@ export default function ProgressScreen() {
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
       {/* Progress photos (owner, 14 Dec): only with a coach, since only the coach sees them. */}
-      {workspace ? <ProgressPhotosCard /> : null}
+      {workspace && PROGRESS_PHOTOS_ENABLED ? <ProgressPhotosCard /> : null}
 
       {model.goal ? (
         <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>

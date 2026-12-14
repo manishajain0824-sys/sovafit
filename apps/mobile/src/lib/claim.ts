@@ -38,6 +38,13 @@ export async function removedFrom(): Promise<string | null> {
  * asking (joining happens only when they tap "Join" or open an invite link).
  */
 export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
+  // Without the user's own token supabase-js sends the request with the public key instead (anon), which the database
+  // refuses (42501), and that refusal would forget the saved coach link and move a connected client out. That happens
+  // when the token expired in the background and the refresh on return failed (no signal yet); supabase-js then
+  // answers every request without a token for a minute (its refresh cooldown). So: no session here means "only for
+  // now" (the refresh error itself, or a plain error with no code), never a refusal (bug 14 Dec 2026).
+  const { data: auth, error: authError } = await supabase.auth.getSession();
+  if (!auth.session) throw authError ?? Object.assign(new Error('No signed-in session for the coach-link check'), { name: 'NoSessionError' });
   const { data, error, status } = await supabase
     .from('workspace_members')
     .select('workspace_id, workspaces(name)')

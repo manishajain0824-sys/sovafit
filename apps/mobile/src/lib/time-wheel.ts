@@ -5,6 +5,8 @@
 export const WHEEL_MAX_MINUTES = 99;
 /** The preset wheel: a few common times, in seconds. */
 export const TIME_PRESETS: readonly number[] = [15, 30, 45, 60, 90, 120, 180, 300, 600];
+/** The three quick-preset pills. */
+export const QUICK_PRESETS: readonly number[] = TIME_PRESETS.slice(0, 3);
 
 /** A time as the wheels' minutes and seconds. Blank is 0:00. */
 export function splitWheel(seconds: number | null): { minutes: number; seconds: number } {

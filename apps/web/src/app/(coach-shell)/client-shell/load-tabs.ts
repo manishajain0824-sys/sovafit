@@ -23,6 +23,7 @@ import { loadFoodWeek, type FoodWeek } from '@/app/(coach)/clients/[clientId]/fo
 import { validTimeZone, weekFromParam } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { loadMetricEntries, loadMetricLayouts, loadRequiredMetrics, type MetricLayouts } from '@/app/(coach)/clients/[clientId]/metrics/load';
 import { loadProgress, type ProgressData } from '@/app/(coach)/clients/[clientId]/progress/load';
+import { loadProgressPhotos, type ProgressPhotosData } from '@/app/(coach)/clients/[clientId]/photos/load';
 import {
   loadAssessment,
   loadCycles,
@@ -216,6 +217,7 @@ export type MetricsData = {
   /** The metrics the coach requires for this client (Client's metrics). */
   required: string[];
   progress: ProgressData;
+  photos: ProgressPhotosData;
   strengthRows: StrengthExerciseRow[];
 };
 
@@ -229,12 +231,13 @@ export async function loadMetrics(supabase: Db, coach: ShellCoach, clientId: str
       loadMetricLayouts(supabase, workspaceId, clientId),
       loadRequiredMetrics(supabase, workspaceId, clientId),
       loadProgress(supabase, workspaceId, clientId),
+      loadProgressPhotos(supabase, workspaceId, clientId),
       loadClientStrengthIn(supabase, workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [entries, layouts, required, progress, strength] = done.value;
-  return { entries, layouts, required, progress, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
+  const [entries, layouts, required, progress, photos, strength] = done.value;
+  return { entries, layouts, required, progress, photos, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
 }
 
 /** Settings: whether the client may swap today's workout (no row yet means off). A past client has none to read. */

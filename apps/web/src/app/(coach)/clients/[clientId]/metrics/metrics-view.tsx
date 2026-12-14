@@ -29,6 +29,8 @@ import { useLocalToday } from '@/lib/local-today';
 import { bodyMetricHref } from '@/lib/metrics-paths';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import type { ProgressData } from '../progress/load';
+import type { ProgressPhotosData } from '../photos/load';
+import { ProgressPhotosSection } from '../photos/progress-photos-section';
 import { ProgressSection } from '../progress/progress-section';
 import { CustomizeSheet } from './customize-sheet';
 import type { MetricLayouts } from './load';
@@ -53,6 +55,7 @@ export function MetricsView({
   layouts,
   required,
   progress,
+  photos,
   readOnly,
   openScan,
   strength,
@@ -65,6 +68,7 @@ export function MetricsView({
   /** The metrics the coach requires for this client (Client's metrics). */
   required: readonly string[];
   progress: ProgressData;
+  photos: ProgressPhotosData;
   readOnly: boolean;
   openScan: boolean;
   strength: ReactNode;
@@ -160,6 +164,8 @@ export function MetricsView({
         openScan={openScan}
         scanRequest={scanRequest}
       />
+
+      <ProgressPhotosSection clientId={client.id} clientFirstName={client.firstName} data={photos} />
 
       {/* Same space above Strength as above InBody scans. */}
       <div className={styles.strength}>{strength}</div>
