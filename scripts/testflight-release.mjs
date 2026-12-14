@@ -7,7 +7,7 @@
 //   ASC_API_KEY_PATH   path to the App Store Connect API .p8 key file
 //   ASC_API_KEY_ID     its key ID
 //   ASC_ISSUER_ID      the App Store Connect issuer ID
-//   TESTFLIGHT_BETA_GROUP_ID  id of the external beta group "Client" in this team's App Store Connect (required)
+//   TESTFLIGHT_BETA_GROUP_ID  id of the external beta group "Client" in this team's App Store Connect (empty only for the very first build; see GROUP_ID below)
 //   SUPABASE_ACCESS_TOKEN  Supabase Management API token for the production project (raises app_config.ios_latest_build)
 // Steps: wait for processing -> export compliance -> What to Test -> add to external group "Client" ->
 // Beta App Review -> raise app_config.ios_latest_build (never touches ios_min_build).
@@ -38,7 +38,10 @@ const KID = need('ASC_API_KEY_ID');
 const ISS = need('ASC_ISSUER_ID');
 const KEY = fs.readFileSync(need('ASC_API_KEY_PATH'));
 const SUPABASE_TOKEN = need('SUPABASE_ACCESS_TOKEN');
-const GROUP_ID = need('TESTFLIGHT_BETA_GROUP_ID'); // the new team's external group "Client" (public link); never hard-code it
+// The new team's external group "Client" (public link); never hard-code it. App Store Connect only lets you create an
+// external group once a build exists, so the FIRST build runs with this empty: the script then stops after "What to
+// Test" (steps 4-6 are skipped with a log line), and is re-run once the group exists and the secret is set.
+const GROUP_ID = process.env.TESTFLIGHT_BETA_GROUP_ID || '';
 
 const summary = [];
 const log = (step, msg) => {
@@ -155,6 +158,10 @@ async function main() {
   }
 
   // 4. Add to "Client" group
+  if (!GROUP_ID) {
+    log('group', 'SKIPPED: TESTFLIGHT_BETA_GROUP_ID is empty. Create the external group "Client" in App Store Connect with this build, set the secret, then re-run this script (it is idempotent); beta review and app_config.ios_latest_build are skipped until then');
+    return;
+  }
   const groups = await ascAll(`/v1/builds/${buildId}/relationships/betaGroups?limit=200`).catch(() => null);
   const inGroup = groups
     ? groups.some((g) => g.id === GROUP_ID)

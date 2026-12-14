@@ -13,7 +13,7 @@ Android already uses the package `app.sovafit.client` (set at Play build time) a
 |---|---|---|
 | GitHub (production Environment) | `APPLE_TEAM_ID_NEW` | add, `2FLKGUL793`. The iPhone build and Deploy production read it |
 | GitHub (production Environment) | `APPLE_TEAM_ID` | keep the old value until the old app is retired, then delete |
-| GitHub (production Environment) | `TESTFLIGHT_BETA_GROUP_ID` | add, the new group's id (`testflight-release.mjs` refuses to run without it) |
+| GitHub (production Environment) | `TESTFLIGHT_BETA_GROUP_ID` | add, the new group's id. Leave it unset for the FIRST build only: App Store Connect cannot create an external group until a build exists, so `testflight-release.mjs` then stops after "What to Test" with a `group: SKIPPED` log line; create the group "Client" with that build, set the secret, and re-run the script (idempotent) to add the build, submit beta review and raise `ios_latest_build` |
 | GitHub (production Environment) | `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, `ASC_ISSUER_ID` | replace with an Admin API key from the new team's App Store Connect |
 | Cloudflare Worker (production web) | `APPLE_TEAM_ID`, `APPLE_TEAM_ID_NEW` | set by Deploy production from the two GitHub secrets (nothing by hand) |
 | Supabase function secrets (production) | `APNS_TEAM_ID`, `APNS_TOPIC`, `APNS_KEY_ID`, `APNS_KEY_P8` (`APNS_ENV` stays `production`) | see "Push" |
