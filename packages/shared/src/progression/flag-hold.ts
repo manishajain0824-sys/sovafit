@@ -16,7 +16,9 @@ export function flagHoldHint(exercise: PatternInput, flags: readonly HoldFlag[],
   const first = open[0];
   if (!first) return null;
   const { checked, cautions } = exerciseCautions(exercise, open);
-  const cautioned = cautions[0]?.flag;
+  // Only a signed-off row may be quoted as a caution; a draft-only match reads as "not checked".
+  const cautioned = cautions.find((c) => c.signedOff)?.flag;
   if (cautioned) return `Weight held. Open ${flagHeadline(cautioned)}: check this exercise with ${clientFirstName}`;
-  return checked ? null : `Weight held. Open ${flagHeadline(first)} and this exercise is not checked: check it with ${clientFirstName}`;
+  const unsure = cautions[0]?.flag ?? (checked ? null : first);
+  return unsure ? `Weight held. Open ${flagHeadline(unsure)} and this exercise is not checked: check it with ${clientFirstName}` : null;
 }
