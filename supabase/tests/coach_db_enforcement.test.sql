@@ -44,8 +44,11 @@ select is(
   array[
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
+    'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
+    'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
     'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
+    'delete_progress_photo',       -- deletes only the caller's own progress photo (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach

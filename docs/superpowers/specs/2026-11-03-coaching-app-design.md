@@ -46,6 +46,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 13. Push notifications
 14. In-app account deletion, privacy policy
 15. Food logging (meal photos and macros) and coach-set daily macro targets (product owner, 2026-11-07; see `2026-11-07-food-design.md`), and coach shared meals (2026-11-09; see `2026-11-09-food-and-coach-meals-design.md`). Not meal plans: no schedules.
+16. Progress photos (product owner, 2026-12-14; moved out of "not in Version 1"): the client opts in (and can opt out, which deletes every photo), takes front, side and back photos at check-ins (at most 24 check-ins, one photo per angle each), compressed on the phone like other photos. Private: only the client and their coach see them, through short-lived links; never in the community, analytics or anything public.
 
 ### Explicitly not in Version 1
 - Coach self-sign-up and subscription billing (launch coach's workspace is created manually). **Planned before the second coach** (product owner, 2026-11-05):
@@ -63,7 +64,6 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 - %-of-max / RPE-based prescriptions *(automatic progression was approved by the product owner for Wave 2: see `2026-11-07-auto-progression-design.md`)*
 - Multiple community groups per coach (data model allows them)
 - Scheduled posts, polls, @mentions, live video
-- Progress photos
 - Automatic InBody sync and InBody file import
 - Importing Everfit history
 - Meal plans, food databases and calorie estimates (food logging and daily targets moved into Version 1 on 2026-11-07; coach shared meals, a recipe list with no schedule, on 2026-11-09)
