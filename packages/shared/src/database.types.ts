@@ -6090,7 +6090,6 @@ export type Database = {
           created_at: string
           feel: number | null
           finished_at: string | null
-          feel: number | null
           hand_back_requested_at: string | null
           id: string
           last_activity_at: string
@@ -6115,7 +6114,6 @@ export type Database = {
           created_at?: string
           feel?: number | null
           finished_at?: string | null
-          feel?: number | null
           hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
@@ -6140,7 +6138,6 @@ export type Database = {
           created_at?: string
           feel?: number | null
           finished_at?: string | null
-          feel?: number | null
           hand_back_requested_at?: string | null
           id?: string
           last_activity_at?: string
