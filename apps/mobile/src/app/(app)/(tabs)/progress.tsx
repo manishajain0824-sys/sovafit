@@ -20,6 +20,8 @@ import { metricsTile } from '@/lib/metrics-view';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
+import { ProgressPhotosCard } from '@/components/progress/photos-card';
+import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
 import { elevatedFill, featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -43,6 +45,7 @@ export default function ProgressScreen() {
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
+  const { workspace } = useSession();
   const { refreshKey, refreshing, onRefresh } = usePullRefresh();
   const { facts, hub, album } = useProgressFacts(refreshKey);
   const body = useBody(refreshKey);
@@ -123,6 +126,9 @@ export default function ProgressScreen() {
 
       {/* Injuries & limitations (coach Luca's request, mockup approved 2026-11-24): below This week. */}
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
+
+      {/* Progress photos (owner, 14 Dec): only with a coach, since only the coach sees them. */}
+      {workspace ? <ProgressPhotosCard /> : null}
 
       {model.goal ? (
         <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>
