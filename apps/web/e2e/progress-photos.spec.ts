@@ -75,9 +75,12 @@ async function coachApi(c: Setup) {
 
 const section = (page: Page) => page.getByTestId('progress-photos');
 let look: 'light' | 'dark' = 'dark';
-async function open(page: Page, c: Setup) {
+/** Signs in (the form and its Cloudflare check are slow on a busy runner: once per test, never per size or theme). */
+async function signIn(page: Page, c: Setup) {
   await signInAs(page, c.email);
-  // After signing in: sign-in clears the cookies. The coach site is Dark unless the cookie says Light.
+}
+/** Opens the client's Metrics tab in the current theme (the coach site is Dark unless the cookie says Light). */
+async function open(page: Page, c: Setup) {
   await page.context().addCookies([{ name: 'ct-theme', value: look, url: WEB_URL }]);
   await page.goto(`/clients/${c.clientId}/metrics`);
 }
@@ -89,6 +92,7 @@ async function shot(page: Page, name: string) {
 }
 
 test('two check-ins side by side, front, side and back, through short-lived private links', async ({ page }) => {
+  test.setTimeout(120_000);
   const c = await setup('Photos');
   await consent(c);
   await photo(c, '2026-10-01', 'front', BEFORE);
@@ -103,6 +107,7 @@ test('two check-ins side by side, front, side and back, through short-lived priv
   page.on('request', (r) => {
     if (r.url().includes('/storage/v1/')) signedRequests.push(r.url());
   });
+  await signIn(page, c);
   for (look of ['dark', 'light'] as const) {
     for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height });
@@ -150,6 +155,7 @@ test('one check-in shows the same day on both sides', async ({ page }) => {
   const c = await setup('PhotosOne');
   await consent(c);
   await photo(c, '2026-12-10', 'front', NOW);
+  await signIn(page, c);
   await open(page, c);
   const s = section(page);
   await expect(s.getByLabel('Before')).toHaveValue('2026-12-10');
@@ -160,6 +166,7 @@ test('one check-in shows the same day on both sides', async ({ page }) => {
 test('opted in with no photos yet shows an empty state', async ({ page }) => {
   const c = await setup('PhotosEmpty');
   await consent(c);
+  await signIn(page, c);
   for (look of ['dark', 'light'] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, c);
@@ -171,6 +178,7 @@ test('opted in with no photos yet shows an empty state', async ({ page }) => {
 
 test('a client who has not opted in has no Progress photos section', async ({ page }) => {
   const c = await setup('PhotosOff');
+  await signIn(page, c);
   for (look of ['dark', 'light'] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, c);
@@ -188,7 +196,7 @@ test('another coach sees nothing: no section, no rows, no links', async ({ page 
   const other = await setup('PhotosOther');
 
   // In the browser: the other coach cannot open this client at all.
-  await signInAs(page, other.email);
+  await signIn(page, other);
   const urls: string[] = [];
   page.on('request', (r) => urls.push(r.url()));
   await page.goto(`/clients/${owner.clientId}/metrics`);
