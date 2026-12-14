@@ -33,14 +33,22 @@ describe('rankSearchResults', () => {
     expect(out).toEqual(['l', 'u']);
     expect(rank('rice pudding', [r('Rice pudding'), r('Rice, white', true)])).toEqual(['Rice pudding']);
   });
-  it('an exact name match ranks first even when branded; other branded stay below generics', () => {
-    const items = [
-      { name: 'Banana bread', local: false, branded: false },
-      { name: 'Banana', local: false, branded: true },
-      { name: 'Banana chips', local: false, branded: true },
-      { name: 'Banana, raw', local: false, branded: false },
-    ];
-    expect(rankSearchResults('banana', items, (x) => x).map((x) => x.name)).toEqual(['Banana', 'Banana, raw', 'Banana bread', 'Banana chips']);
+  const b = (name: string, branded = false) => ({ name, local: false, branded });
+  const rb = (q: string, items: ReturnType<typeof b>[]) => rankSearchResults(q, items, (x) => x).map((x) => x.name);
+  it('banana: generic banana foods first, a branded exact "BANANA" after them', () => {
+    expect(rb('banana', [b('BANANA', true), b('Banana chips', true), b('Banana bread'), b('Banana, raw')])).toEqual(['Banana, raw', 'Banana bread', 'BANANA', 'Banana chips']);
+  });
+  it('diet coke: branded exact first when no generic starts with the query', () => {
+    expect(rb('diet coke', [b('Coca-Cola, diet coke'), b('Diet Coke', true)])).toEqual(['Diet Coke', 'Coca-Cola, diet coke']);
+  });
+  it('coke zero: branded exact first when only other generics match', () => {
+    expect(rb('coke zero', [b('Cola zero sugar, generic coke zero'), b('Coke Zero', true)])).toEqual(['Coke Zero', 'Cola zero sugar, generic coke zero']);
+  });
+  it('chicken: generic exact then shortest prefix, branded after', () => {
+    expect(rb('chicken', [b('CHICKEN', true), b('Chicken, roasted, skin removed'), b('Chicken, raw'), b('Chicken')])).toEqual(['Chicken', 'Chicken, raw', 'Chicken, roasted, skin removed', 'CHICKEN']);
+  });
+  it('a branded-only query keeps the exact branded match first', () => {
+    expect(rb('zorbo', [b('Zorbo bar', true), b('ZORBO', true)])).toEqual(['ZORBO', 'Zorbo bar']);
   });
   it('nameMatchScore tiers', () => {
     expect(nameMatchScore('dal', 'Dal')).toBe(4);
@@ -72,11 +80,11 @@ describe('generic above branded, except an exact name match', () => {
       'BANANA - BETTER\'N PEANUT BUTTER',
     ]);
   });
-  it('diet coke: exact branded name first, then generics', () => {
-    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Diet Coke', 'Beverages, cola, diet coke']);
+  it('diet coke: a generic exact name first, then other generics, then the branded exact', () => {
+    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Beverages, cola, diet coke', 'Diet Coke']);
   });
-  it('chicken: an exact branded name ranks first (owner decision), other generics follow', () => {
-    expect(rb('chicken', [b('Chicken', true), b('Chicken, broilers, raw'), b('Chicken breast')])).toEqual(['Chicken', 'Chicken breast', 'Chicken, broilers, raw']);
+  it('chicken: generic foods starting with the query come before the branded exact name', () => {
+    expect(rb('chicken', [b('Chicken', true), b('Chicken, broilers, raw'), b('Chicken breast')])).toEqual(['Chicken breast', 'Chicken, broilers, raw', 'Chicken']);
   });
 });
 
