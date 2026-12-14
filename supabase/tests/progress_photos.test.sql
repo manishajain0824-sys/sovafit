@@ -1,5 +1,5 @@
 begin;
-select plan(88);
+select plan(98);
 
 -- Progress photos (spec: moved into Version 1 by the product owner, 2026-12-14). Opt-in, revocable, private:
 -- only the client and that client's coach (with two-step) read them; clients write only their own, through the RPCs.
@@ -227,7 +227,7 @@ update public.app_config set billing_enforced = true, billing_lock_min_build = 2
 insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a1');
 select tests.act_as(:'a1');
 select is(tests.pp_rows(), 0, 'a paused client reads no photos');
-select is(tests.pp_files(), 0, 'or files');
+select is(tests.pp_files(), 2, 'only their 2 stray files no photo uses (so they can still remove them), none in use');
 select is(tests.pp_put(:'a1dir' || gen_random_uuid() || '.webp'), 'PT429:client_paused', 'a paused client cannot upload');
 select is(tests.pp_add(:'ws_a', :'p3', 'back'), 'PT429:client_paused', 'or add a photo');
 select is(tests.pp_err(format('select public.give_progress_photo_consent(%L)', :'ws_a')), 'PT429:client_paused',
@@ -278,6 +278,47 @@ select is((select count(*)::int from public.progress_photos where client_id = :'
   'removing a client erases their consent and photo rows');
 select tests.act_as(:'coach_a');
 select is(tests.pp_files(), 0, 'the coach can no longer read the removed client''s files');
+
+-- ---------- A paused client can still opt out and remove their files ----------
+select tests.act_as(:'a3');
+select public.give_progress_photo_consent(:'ws_a') as _ \gset
+select gen_random_uuid() as p4 \gset
+select :'ws_a' || '/' || :'a3' || '/' as a3dir \gset
+select tests.pp_put(:'a3dir' || :'p4' || '.webp') as _ \gset
+select tests.pp_put(:'a3dir' || :'p4' || '-thumb.webp', 20000) as _ \gset
+select is(tests.pp_add(:'ws_a', :'p4', 'front'), 'ok', 'A3 adds a photo');
+reset role;
+update public.app_config set billing_enforced = true, billing_lock_min_build = 25, ios_min_build = 25;
+insert into public.paused_clients (workspace_id, user_id) values (:'ws_a', :'a3');
+select tests.act_as(:'a3');
+select is(tests.pp_files(), 0, 'paused A3 cannot read files still in use');
+select is((select count(*)::int from public.revoke_progress_photo_consent(:'ws_a')), 2, 'paused A3 opts out');
+select is(tests.pp_err(format($$delete from storage.objects where bucket_id = 'progress-photos' and name in (%L, %L)$$,
+  :'a3dir' || :'p4' || '.webp', :'a3dir' || :'p4' || '-thumb.webp')), 'ok', 'paused A3 removes the files');
+reset role;
+select is((select count(*)::int from storage.objects where bucket_id = 'progress-photos' and name like :'a3dir' || '%'), 0,
+  'paused A3''s files are gone');
+delete from public.paused_clients where workspace_id = :'ws_a' and user_id = :'a3';
+update public.app_config set billing_enforced = false, billing_lock_min_build = null;
+
+-- ---------- Folder limit: 160 files per client ----------
+select tests.act_as(:'b1');
+select public.give_progress_photo_consent(:'ws_b') as _ \gset
+reset role;
+select :'ws_b' || '/' || :'b1' || '/' as b1dir \gset
+insert into storage.objects (bucket_id, name, owner_id, metadata)
+select 'progress-photos', :'b1dir' || gen_random_uuid() || '.webp', :'b1', '{"size": 1}'::jsonb
+from generate_series(1, 159);
+select tests.act_as(:'b1');
+select is(tests.pp_put(:'b1dir' || gen_random_uuid() || '.webp'), 'ok', 'the 160th file is accepted');
+select is(tests.pp_put(:'b1dir' || gen_random_uuid() || '.webp'), '54000:too_many_files', 'the 161st file is refused');
+select tests.act_as(:'coach_b');
+select is(tests.pp_files(), 0, 'B''s coach sees none of the stray uploads');
+select tests.act_as(:'b1');
+select is(tests.pp_err(format($$delete from storage.objects where bucket_id = 'progress-photos' and name in (
+  select name from storage.objects where bucket_id = 'progress-photos' and name like %L limit 10)$$, :'b1dir' || '%')), 'ok',
+  'B1 removes some stray files');
+select is(tests.pp_put(:'b1dir' || gen_random_uuid() || '.webp'), 'ok', 'then uploads again');
 
 -- ---------- Account deletion lists the files ----------
 reset role;

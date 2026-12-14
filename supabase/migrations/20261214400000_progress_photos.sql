@@ -99,8 +99,23 @@ language sql immutable set search_path = '' as $$
 $$;
 revoke execute on function private.progress_photo_name_ok(text) from public, anon, authenticated, service_role;
 
+-- At most 160 files in one client's folder (72 photos x 2 files, plus room for uploads not yet added or removed), so
+-- uploads that never become a photo can't fill the free storage. Raises too_many_files (54000) when full.
+create function private.progress_photo_folder_room(p_folder text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if (select count(*) from storage.objects o
+      where o.bucket_id = 'progress-photos' and left(o.name, length(p_folder)) = p_folder) >= 160 then
+    raise exception 'Too many photo files. Delete some old photos first.' using errcode = '54000',
+      hint = 'too_many_files';
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function private.progress_photo_folder_room(text) from public, anon, authenticated, service_role;
+
 -- Upload: into the caller's own folder, while a current client of that workspace (client_paused when locked) who has
--- opted in.
+-- opted in, and the folder has room.
 create function public.can_upload_progress_photo(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case
@@ -108,18 +123,22 @@ language sql stable security definer set search_path = '' as $$
       public.is_client_in(split_part(p_name, '/', 1)::uuid, (select auth.uid()))
       and exists (select 1 from public.progress_photo_consents c
                   where c.workspace_id = split_part(p_name, '/', 1)::uuid and c.client_id = (select auth.uid()))
+      and private.progress_photo_folder_room(split_part(p_name, '/', 1) || '/' || split_part(p_name, '/', 2) || '/')
     else false
   end;
 $$;
 
--- Read: the client, their own folder while a current (not locked-out) client; the coach, only files that belong to a
--- photo row of their workspace (so stray uploads and the files of removed clients stay hidden).
+-- Read: the client, their own folder while a current (not locked-out) client, and always their own files that no
+-- photo row uses any more (Storage deletes need read too: a paused or removed client who opts out can still remove
+-- them); the coach, only files that belong to a photo row of their workspace (so stray uploads and the files of
+-- removed clients stay hidden).
 create function public.can_read_progress_photo_file(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case
     when private.progress_photo_name_ok(p_name) then
       (split_part(p_name, '/', 2) = (select auth.uid())::text
-        and split_part(p_name, '/', 1)::uuid = any ((select public.my_client_workspaces())::uuid[]))
+        and (split_part(p_name, '/', 1)::uuid = any ((select public.my_client_workspaces())::uuid[])
+          or not exists (select 1 from public.progress_photos p where p.photo_path = p_name or p.thumb_path = p_name)))
       or exists (select 1 from public.progress_photos p
                  where (p.photo_path = p_name or p.thumb_path = p_name)
                    and p.workspace_id = any ((select public.my_coach_workspaces())::uuid[]))
