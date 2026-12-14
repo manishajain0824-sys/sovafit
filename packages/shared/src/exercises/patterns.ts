@@ -45,7 +45,7 @@ export type PatternInput = {
 const PATTERN_RULES: ReadonlyArray<readonly [RegExp, MovementPattern]> = [
   [/farmer|carry|yoke/, 'carry'],
   [/plank|crunch|sit-?up|leg raise|knee raise|ab roller|rollout|russian twist|pallof|dead bug|bird dog|mountain climber|jackknife|side bend|woodchop/, 'core'],
-  [/lunge|step-?up|split squat/, 'lunge'],
+  [/lunge|step-?up|step-?down|split squat/, 'lunge'],
   [/squat|leg press|thruster/, 'squat'],
   [/deadlift|good morning|hip thrust|glute bridge|butt lift|swing|pull[- ]?through|hyperextension|back extension|\bclean\b|snatch/, 'hinge'],
   [/upright.{0,40}row/, 'vertical_pull'],
