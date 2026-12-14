@@ -1,7 +1,7 @@
 -- Ecosystem A1 (20261214700000_a1_automations): feel back-fill, settings / schedules / runs access, the save functions'
 -- refusals, and the tick (dedupe, paused and former clients, caps and quiet hours, auto-cancel, missed session).
 begin;
-select plan(91);
+select plan(98);
 
 create function tests.a1_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -129,6 +129,16 @@ select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey
   '22023:banned_word', 'a banned word is refused');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "You gave  up?"}'),
   '22023:banned_word', 'a banned phrase is refused whatever the spacing');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "No excusing it"}'),
+  '22023:banned_word', 'endings of a banned word are refused (excusing)');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "This is curing"}'),
+  '22023:banned_word', 'a word ending in e also loses it (curing)');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "We treated it"}'),
+  '22023:banned_word', 'health-claim words are refused (treated)');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "Is it safe   for you"}'),
+  '22023:banned_word', 'a health-claim phrase is refused whatever the spacing');
+select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 6, "push": true}', '{"title": "Hey", "body": "We rehabbed nothing, treaty, secure"}'),
+  'ok', 'other words that only contain a banned one are fine');
 select is(tests.a1_set(:'ws_a', :'c1', 'quiet_week', true, '{}', '{"title": "Hey", "body": "How is your weight?"}'),
   '22023:client_topic', 'a weight mention in client text is refused');
 select is(tests.a1_set(:'ws_a', :'c1', 'missed_session', true, '{}', '{"title": "Hey", "body": "You missed it"}'),
@@ -165,6 +175,8 @@ select is(tests.a1_err('select count(*) from public.automation_runs'), '42501:',
 
 -- The tick -----------------------------------------------------------------------------------------------------------
 reset role;
+select is(private.banned_word_pattern('make up for'), 'make\s+up\s+for(?:s|es|ed|ing|ings)?', 'pattern: spaces and endings');
+select is(private.banned_word_pattern('cure'), '(?:cure(?:s|d|es|ed|ing|ings)?|cur(?:ed|ing|ings))', 'pattern: final e');
 -- 12 Jan 2027 is a Tuesday; London is on UTC in January.
 \set t1 '2027-01-12 09:05:00+00'
 -- Schedules due now: c1 (current), c2 (paused), c3 (about to leave), c5 (submits early).

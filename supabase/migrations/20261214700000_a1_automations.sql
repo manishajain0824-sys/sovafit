@@ -266,8 +266,22 @@ end;
 $$;
 revoke execute on function private.automation_check_params(text, jsonb) from public, anon, authenticated, service_role;
 
+-- bannedWordPattern (packages/shared/src/insights/wording.ts): spaces match any whitespace; the last word also matches
+-- its endings (s, es, ed, ing, ings); a last word ending in "e" also matches without it (cure -> curing, cured).
+create function private.banned_word_pattern(p_word text) returns text
+language sql immutable set search_path = '' as $$
+  select case when p_head = '' then '' else replace(p_head, ' ', '\s+') || '\s+' end
+    || case when right(p_last, 1) = 'e'
+         then '(?:' || p_last || '(?:s|d|es|ed|ing|ings)?|' || left(p_last, -1) || '(?:ed|ing|ings))'
+         else p_last || '(?:s|es|ed|ing|ings)?' end
+  from (select regexp_replace(p_word, '^.* ', '') as p_last,
+               coalesce(substring(p_word from '^(.*) [^ ]*$'), '') as p_head) w;
+$$;
+revoke execute on function private.banned_word_pattern(text) from public, anon, authenticated, service_role;
+
 -- Returns the cleaned wording ({} or {title, body}); raises 22023 (bad_wording / line_long / banned_word / client_topic).
--- Banned words: INSIGHT_BANNED_WORDS (N3 BANNED_WORDS + the A1/I1 words), whole words, any case. Client topics:
+-- Banned words: INSIGHT_BANNED_WORDS (N3 BANNED_WORDS + the A1/I1 words + the #445 health-claim words), in the same
+-- order; whole words with endings (banned_word_pattern), any case, curly apostrophe read as '. Client topics:
 -- CLIENT_FORBIDDEN_TOPICS (substring), since every A1 text goes to the client.
 create function private.automation_check_wording(p_wording jsonb) returns jsonb
 language plpgsql immutable set search_path = '' as $$
@@ -276,7 +290,8 @@ declare
     'earn', 'make up for', 'making up for', 'compensate', 'compensating', 'punish', 'punishment', 'bad day', 'guilt',
     'guilty', 'restrict', 'restricting', 'restriction', 'detox', 'cleanse', 'starve', 'starving', 'be good', 'diet',
     'lazy', 'failed', 'failure', 'slacking', 'gave up', 'excuse', 'excuses', 'overweight', 'fat', 'should have',
-    'too much', 'disappointing', 'you ate'];
+    'too much', 'disappointing', 'you ate',
+    'diagnose', 'diagnosis', 'treat', 'treatment', 'cure', 'rehab', 'rehabilitation', 'fix your', 'safe for'];
   v_topics constant text[] := array['weight', 'weigh', 'body fat', 'kg', 'lbs', 'under-eat', 'eating less',
     'under target', 'below target', 'behind', 'missed', 'miss', 'declin', 'effort', 'sleep', 'heart rate'];
   v_title text;
@@ -305,7 +320,7 @@ begin
   end if;
   v_text := lower(replace(v_title || ' ' || v_body, '’', ''''));
   foreach v_word in array v_banned loop
-    if v_text ~ ('(^|[^a-z])' || replace(v_word, ' ', '\s+') || '($|[^a-z])') then
+    if v_text ~ ('(^|[^a-z])' || private.banned_word_pattern(v_word) || '($|[^a-z])') then
       raise exception 'Please do not use "%".', v_word using errcode = '22023', hint = 'banned_word';
     end if;
   end loop;
