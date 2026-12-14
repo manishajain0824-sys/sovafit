@@ -93,6 +93,8 @@ select is(
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
     'programs(created_by)>auth.users:n',
+    'progress_photo_consents(client_id)>auth.users:c', 'progress_photo_consents(workspace_id,client_id)>workspace_members:c',
+    'progress_photos(client_id)>auth.users:c',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
     'scan_field_settings(updated_by)>auth.users:n',
@@ -134,7 +136,7 @@ select is(
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
+        'exercise-override-photos', 'meal-photos', 'message-images', 'progress-photos', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------
@@ -200,6 +202,13 @@ insert into public.workout_log_comments (log_id, workspace_id, client_id, author
 values (:'vic_log', :'ws', :'vic', :'coach', 'Great work');
 insert into public.awards (log_id, client_id, workspace_id, result) values (:'vic_log', :'vic', :'ws', '{}');
 insert into public.sticker_awards (client_id, workspace_id, sticker_key, first_log_id) values (:'vic', :'ws', 'cat', :'vic_log');
+select gen_random_uuid() as vic_pp \gset
+insert into public.progress_photo_consents (workspace_id, client_id) values (:'ws', :'vic');
+insert into public.progress_photos (id, workspace_id, client_id, angle, taken_at, taken_on, photo_path, thumb_path,
+  photo_bytes, thumb_bytes, consented_at)
+values (:'vic_pp', :'ws', :'vic', 'front', now(), (now() at time zone 'utc')::date,
+  :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '-thumb.webp',
+  1, 1, now());
 insert into public.award_bonus_queue (client_id, workspace_id, earned_log_id, kind, sticker_key, earned_at)
 values (:'vic', :'ws', :'vic_log', 'landmark', 'petra', now());
 insert into public.client_stats (client_id, workspace_id, workouts) values (:'vic', :'ws', 1);
@@ -337,6 +346,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'ws' || '/' || :'conv' || '/coach.webp', :'coach'),
   ('message-images', :'ws' || '/' || :'conv' || '/vic.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
+  ('progress-photos', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'vic'),
   ('avatars', :'kay' || '/avatar.webp', :'kay'),
   ('meal-photos', :'ws' || '/' || :'kay' || '/m-2.webp', :'kay'),
   ('message-images', :'ws' || '/' || :'kay_conv' || '/coach.webp', :'coach'),
@@ -348,13 +358,14 @@ insert into storage.objects (bucket_id, name, owner_id) values
 select results_eq(
   format('select bucket_id, name from public.storage_objects_for_user(%L) order by 1, 2', :'vic'),
   format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('meal-photos', %L),
-    ('message-images', %L), ('message-images', %L), ('scan-attachments', %L)$$,
+    ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('scan-attachments', %L)$$,
     :'vic' || '/avatar.webp',
     :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
     :'ws' || '/' || :'vic' || '/m-1.webp',
     :'ws' || '/' || :'conv' || '/coach.webp',
     :'ws' || '/' || :'conv' || '/vic.webp',
+    :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp',
     :'ws' || '/' || :'vic' || '/' || :'scan_file' || '.pdf'),
   'Vic''s files are listed, including those the coach uploaded, and nothing of Kay''s or the coach''s');
 

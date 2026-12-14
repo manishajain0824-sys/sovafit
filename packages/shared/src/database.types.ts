@@ -5291,6 +5291,99 @@ export type Database = {
           },
         ]
       }
+      progress_photo_consents: {
+        Row: {
+          client_id: string
+          consented_at: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          consented_at?: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          consented_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "progress_photo_consents_member_fk"
+            columns: ["workspace_id", "client_id"]
+            isOneToOne: true
+            referencedRelation: "workspace_members"
+            referencedColumns: ["workspace_id", "user_id"]
+          },
+          {
+            foreignKeyName: "progress_photo_consents_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      progress_photos: {
+        Row: {
+          angle: string
+          client_id: string
+          consented_at: string
+          created_at: string
+          id: string
+          photo_bytes: number
+          photo_path: string
+          taken_at: string
+          taken_on: string
+          thumb_bytes: number
+          thumb_path: string
+          workspace_id: string
+        }
+        Insert: {
+          angle: string
+          client_id: string
+          consented_at: string
+          created_at?: string
+          id: string
+          photo_bytes: number
+          photo_path: string
+          taken_at: string
+          taken_on: string
+          thumb_bytes: number
+          thumb_path: string
+          workspace_id: string
+        }
+        Update: {
+          angle?: string
+          client_id?: string
+          consented_at?: string
+          created_at?: string
+          id?: string
+          photo_bytes?: number
+          photo_path?: string
+          taken_at?: string
+          taken_on?: string
+          thumb_bytes?: number
+          thumb_path?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "progress_photos_consent_fk"
+            columns: ["workspace_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "progress_photo_consents"
+            referencedColumns: ["workspace_id", "client_id"]
+          },
+          {
+            foreignKeyName: "progress_photos_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       promo_codes: {
         Row: {
           active: boolean
@@ -6379,6 +6472,17 @@ export type Database = {
         Args: { p_items: Json; p_meal_id: string }
         Returns: string[]
       }
+      add_progress_photo: {
+        Args: {
+          p_angle: string
+          p_ext: string
+          p_id: string
+          p_taken_at: string
+          p_taken_on: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -6742,6 +6846,10 @@ export type Database = {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: boolean
       }
+      can_delete_progress_photo_file: {
+        Args: { p_name: string }
+        Returns: boolean
+      }
       can_post_to_conversation: {
         Args: { p_conversation_id: string }
         Returns: boolean
@@ -6752,8 +6860,13 @@ export type Database = {
         Returns: boolean
       }
       can_read_profile: { Args: { p_user: string }; Returns: boolean }
+      can_read_progress_photo_file: {
+        Args: { p_name: string }
+        Returns: boolean
+      }
       can_see_person: { Args: { p_user: string }; Returns: boolean }
       can_upload_community_image: { Args: { p_name: string }; Returns: boolean }
+      can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
       choose_active_clients: {
         Args: { p_active: string[]; p_ws: string }
@@ -6963,6 +7076,7 @@ export type Database = {
       delete_meal_item: { Args: { p_item_id: string }; Returns: undefined }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       delete_my_metric: { Args: { p_id: string }; Returns: number }
+      delete_progress_photo: { Args: { p_id: string }; Returns: string[] }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
         Args: { p_assessment: string }
@@ -7037,6 +7151,10 @@ export type Database = {
       give_back_site_form_quota: {
         Args: { p_email: string; p_form: string; p_visitor: string }
         Returns: undefined
+      }
+      give_progress_photo_consent: {
+        Args: { p_workspace_id: string }
+        Returns: string
       }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
@@ -7308,6 +7426,10 @@ export type Database = {
       review_nutrition_goal_change: {
         Args: { p_action: string; p_change_id: string }
         Returns: undefined
+      }
+      revoke_progress_photo_consent: {
+        Args: { p_workspace_id: string }
+        Returns: string[]
       }
       save_assessment_picks: {
         Args: { p_assessment_id: string; p_picks: Json }
