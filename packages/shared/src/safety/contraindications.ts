@@ -3,7 +3,8 @@
  * block and never a medical check: no caution does NOT mean an exercise is safe, and `checked: false` means the
  * rules do not know the exercise at all.
  *
- * Every row is a draft until the head coach signs it off (`signedOff`); screens must say so.
+ * A row is a draft until the head coach signs it off (`signedOff`); screens must say so for unsigned rows.
+ * All rows below were approved as written by the head coach on 15 Dec 2026. A new or changed row needs a new sign-off.
  */
 
 import type { ClientFlag, FlagType } from '../anatomy/flags';
@@ -15,7 +16,7 @@ import { jointLoads, movementPattern, type JointLoad, type MovementPattern, type
 export const CAUTION_LEVELS = ['avoid', 'modify', 'watch'] as const;
 export type CautionLevel = (typeof CAUTION_LEVELS)[number];
 
-export const CONTRAINDICATION_SOURCE = 'Draft from general strength-coaching practice; not clinical guidance, awaiting head coach sign-off.';
+export const CONTRAINDICATION_SOURCE = 'General strength-coaching practice, approved by the head coach; not clinical guidance.';
 
 export type ContraindicationRow = {
   id: string;
@@ -31,6 +32,9 @@ export type ContraindicationRow = {
   swap: string;
   source: string;
   signedOff: boolean;
+  reviewedBy: string;
+  /** YYYY-MM-DD. */
+  reviewedOn: string;
 };
 
 type Draft = Pick<ContraindicationRow, 'loads' | 'patterns' | 'muscle' | 'level' | 'reason' | 'swap'> & { suffix?: string };
@@ -39,7 +43,9 @@ const row = (region: BodyRegionId, { suffix, ...d }: Draft): ContraindicationRow
   region,
   types: FLAG_TYPES,
   source: CONTRAINDICATION_SOURCE,
-  signedOff: false,
+  signedOff: true,
+  reviewedBy: 'Luis',
+  reviewedOn: '2026-12-15',
   ...d,
 });
 

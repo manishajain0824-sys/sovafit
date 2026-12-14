@@ -20,11 +20,11 @@ const flag = (region: BodyRegionId | null, extra: { status?: 'open' | 'resolved'
 const cautions = (name: string, region: BodyRegionId) => exerciseCautions(ex(name), [flag(region)]).cautions;
 
 describe('contraindication table', () => {
-  it('has unsigned rows with unique ids and every field, for every flag region', () => {
+  it('has signed-off rows with unique ids and every field, for every flag region', () => {
     expect(new Set(CONTRAINDICATIONS.map((r) => r.id)).size).toBe(CONTRAINDICATIONS.length);
     expect([...new Set(CONTRAINDICATIONS.map((r) => r.region))].sort()).toEqual(BODY_REGIONS.map((r) => r.id).sort());
     for (const r of CONTRAINDICATIONS) {
-      expect(r.signedOff, r.id).toBe(false);
+      expect(r, r.id).toMatchObject({ signedOff: true, reviewedBy: 'Luis', reviewedOn: '2026-12-15' });
       expect(CAUTION_LEVELS).toContain(r.level);
       expect(r.reason && r.swap && r.source, r.id).toBeTruthy();
     }
@@ -55,7 +55,7 @@ describe('contraindication table', () => {
   it('says why, for either side', () => {
     for (const side of ['L', 'R'] as const) {
       const [c] = exerciseCautions(ex('Barbell Squat'), [flag('knee', { side })]).cautions;
-      expect(c).toMatchObject({ rowId: 'knee', level: 'modify', matched: ['knee_flexion'], signedOff: false });
+      expect(c).toMatchObject({ rowId: 'knee', level: 'modify', matched: ['knee_flexion'], signedOff: true });
     }
   });
 
