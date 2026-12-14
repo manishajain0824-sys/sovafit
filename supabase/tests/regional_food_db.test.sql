@@ -36,6 +36,8 @@ select ok(exists (select 1 from pg_indexes where indexname = 'food_aliases_norm_
 -- ---------------------------------------------------------------------------------------------------------------
 -- foods: kind ref (made here as the migration owner, as a data migration would)
 -- ---------------------------------------------------------------------------------------------------------------
+-- The USDA data migrations have loaded ref foods; these tests count and search their own, so start from none (rolled back).
+delete from public.foods where kind = 'ref';
 select lives_ok($$insert into public.foods (kind, source_id, name, regions) values ('ref', 'sov-in:dal-tadka', 'Dal tadka', '{IN}')$$,
   'a ref food with a region');
 select lives_ok($$insert into public.foods (kind, source_id, name, regions) values ('ref', 'taco:1', 'Feijão carioca cozido', '{BR}')$$,

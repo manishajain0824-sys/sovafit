@@ -78,6 +78,7 @@ select is(
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
     'nutrition_calculations(client_id)>auth.users:c', 'nutrition_calculations(created_by)>auth.users:n',
+    'nutrition_feedback_wording(client_id)>auth.users:c', 'nutrition_feedback_wording(updated_by)>auth.users:n',
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
