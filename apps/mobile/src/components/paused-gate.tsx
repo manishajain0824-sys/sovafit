@@ -4,6 +4,7 @@ import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { PAUSED_COPY } from '@/lib/access';
+import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { hasProgressPhotos, turnOffProgressPhotos } from '@/lib/progress-photos-api';
 import { toPhotoError } from '@/lib/progress-photos-logic';
 import { useSession } from '@/lib/session';
@@ -54,7 +55,7 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
   const [photosBusy, setPhotosBusy] = useState(false);
   const [photosMessage, setPhotosMessage] = useState<string | null>(null);
   useEffect(() => {
-    if (!workspaceId || !userId) return;
+    if (!PROGRESS_PHOTOS_ENABLED || !workspaceId || !userId) return; // flag off: no photos RPC, no row
     let live = true;
     // Through a definer function: a paused client reads no rows directly.
     hasProgressPhotos(workspaceId)
