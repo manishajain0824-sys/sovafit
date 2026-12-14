@@ -76,6 +76,8 @@ export {
 export type { OverridePhotoExt, OverridePicture, OverridePictureColumns } from './exercises/override-pictures';
 export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
+export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './exercises/patterns';
+export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
