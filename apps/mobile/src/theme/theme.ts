@@ -432,3 +432,6 @@ export const copperButton = { fill: palette.primary, pressed: primaryPressed, la
 export function recapColors(scheme: 'light' | 'dark'): RecapColors {
   return scheme === 'dark' ? RECAP_DARK : RECAP_LIGHT;
 }
+
+/** The barcode scanner's viewfinder: dark in both themes because it shows the camera, with a white frame and label. */
+export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)' } as const;
