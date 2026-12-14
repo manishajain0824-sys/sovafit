@@ -8,7 +8,7 @@ import { flagHeadline, type ClientFlag } from '../anatomy/flags';
 import type { PatternInput } from '../exercises/patterns';
 import { exerciseCautions } from '../safety/contraindications';
 
-type HoldFlag = Pick<ClientFlag, 'region' | 'side' | 'type' | 'status' | 'note'>;
+export type HoldFlag = Pick<ClientFlag, 'region' | 'side' | 'type' | 'status' | 'note'>;
 
 /** The coach's hint when an increase must be held, else null. Limitations and General flags don't hold. */
 export function flagHoldHint(exercise: PatternInput, flags: readonly HoldFlag[], clientFirstName: string): string | null {
