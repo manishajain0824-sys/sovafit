@@ -179,7 +179,7 @@ function ExerciseTable({
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each, perSide: exercise.perSide });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
-  const prefillLast = withSuggestion(lastTime ?? [], suggestion);
+  const prefillLast = withSuggestion(lastTime ?? [], suggestion, weightUnitOf(units));
   const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
   const coarse = useCoarsePointer();

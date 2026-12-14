@@ -42,13 +42,44 @@ export function rankSearchResults<T>(query: string, items: readonly T[], pick: (
   const multi = foodTokens(query).length > 1;
   const full = scored.filter((x) => x.s >= 2);
   const kept = multi && full.length > 0 ? full : scored;
-  // Generic exact match first; a branded exact match also first unless a generic food starts with the query; then generic above branded; then best match; among prefix matches the shortest name ("Banana, raw") first.
+  // Generic exact match first; a branded exact match also first unless a generic food starts with the query (the whole query at the start of the name, s >= 3: "Cake, ... dietary" is only a word-by-word match for "diet coke"); then a prefix/exact match above a partial one; then generic above branded; then best match; among prefix matches the shortest name ("Banana, raw") first.
   const genericPrefix = kept.some((x) => !x.branded && x.s >= 3);
   const top = (x: (typeof kept)[number]) => x.s === 4 && (!x.branded || !genericPrefix);
   const byLen = (a: (typeof kept)[number], b: (typeof kept)[number]) => (a.s >= 3 && a.s === b.s ? a.len - b.len : 0);
   return kept
-    .sort((a, b) => Number(top(b)) - Number(top(a)) || Number(a.branded) - Number(b.branded) || b.s - a.s || byLen(a, b) || Number(b.local) - Number(a.local) || a.i - b.i)
+    .sort((a, b) => Number(top(b)) - Number(top(a)) || Number(b.s >= 3) - Number(a.s >= 3) || Number(a.branded) - Number(b.branded) || b.s - a.s || byLen(a, b) || Number(b.local) - Number(a.local) || a.i - b.i)
     .map((x) => x.item);
+}
+
+/** The USDA FoodData Central id behind a search row: a ref food's source id 'usda:<digits>' or a hit's plain digits (also 'usda:<digits>'). */
+function usdaIdOf(v: string | null | undefined): string | null {
+  const m = /^(?:usda:)?(\d+)$/.exec(v ?? '');
+  return m ? m[1]! : null;
+}
+
+export type RowIdentity = { versionId?: string | null; sourceId?: string | null; fdcId?: string | null; name?: string; brand?: string | null };
+
+/** Stable keys for a search row: its saved version, its USDA id (ref source 'usda:<id>' and a live/cached hit's fdcId agree) and, for the Recent comparison, name plus brand. */
+export function searchRowKeys(r: RowIdentity, withName = false): string[] {
+  const keys: string[] = [];
+  if (r.versionId) keys.push(`v:${r.versionId}`);
+  const u = usdaIdOf(r.sourceId) ?? usdaIdOf(r.fdcId);
+  if (u) keys.push(`usda:${u}`);
+  if (withName && r.name) keys.push(`n:${foodNorm(r.name)}|${foodNorm(r.brand ?? '')}`);
+  return keys;
+}
+
+/** Drops rows whose keys were already seen: in `shown` (what Recent lists above) or by an earlier row, so put local rows first and they win. */
+export function dropShownDuplicates<T>(items: readonly T[], keysOf: (item: T) => string[], shown: Iterable<string> = []): T[] {
+  const seen = new Set(shown);
+  const out: T[] = [];
+  for (const it of items) {
+    const keys = keysOf(it);
+    if (keys.some((k) => seen.has(k))) continue;
+    keys.forEach((k) => seen.add(k));
+    out.push(it);
+  }
+  return out;
 }
 
 const SOURCE_LINES: Partial<Record<FoodSource, string>> = {

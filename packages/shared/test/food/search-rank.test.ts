@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TACO_CREDIT, foodSourceLine, nameMatchScore, rankSearchResults, titleCaseIfShouting } from '../../src';
+import { TACO_CREDIT, dropShownDuplicates, foodSourceLine, searchRowKeys, nameMatchScore, rankSearchResults, titleCaseIfShouting } from '../../src';
 
 type R = { name: string; local: boolean };
 const r = (name: string, local = false): R => ({ name, local });
@@ -80,8 +80,8 @@ describe('generic above branded, except an exact name match', () => {
       'BANANA - BETTER\'N PEANUT BUTTER',
     ]);
   });
-  it('diet coke: a generic exact name first, then other generics, then the branded exact', () => {
-    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Beverages, cola, diet coke', 'Diet Coke']);
+  it('diet coke: exact names first, then the word-only generic match', () => {
+    expect(rb('diet coke', [b('Diet Coke', true), b('Beverages, cola, diet coke'), b('Diet Coke')])).toEqual(['Diet Coke', 'Diet Coke', 'Beverages, cola, diet coke']);
   });
   it('chicken: generic foods starting with the query come before the branded exact name', () => {
     expect(rb('chicken', [b('Chicken', true), b('Chicken, broilers, raw'), b('Chicken breast')])).toEqual(['Chicken breast', 'Chicken, broilers, raw', 'Chicken']);
@@ -94,5 +94,35 @@ describe('titleCaseIfShouting', () => {
     expect(titleCaseIfShouting('Banana, raw')).toBe('Banana, raw');
     expect(titleCaseIfShouting('KRAFT')).toBe('Kraft');
     expect(titleCaseIfShouting('123')).toBe('123');
+  });
+});
+
+describe('diet coke: partial generic never beats the branded exact', () => {
+  type B = { name: string; local: boolean; branded: boolean };
+  const b = (name: string, branded = false, local = false): B => ({ name, local, branded });
+  const rb = (q: string, items: B[]) => rankSearchResults(q, items, (x) => x).map((x) => x.name);
+  it('Cake ... dietary (word matches only) is below branded Diet Coke rows', () => {
+    expect(rb('diet coke', [b('Cake, white, dry mix, special dietary, calorie-reduced', false, true), b('Diet Coke - Coca-Cola', true), b('Diet Coke', true)])).toEqual([
+      'Diet Coke',
+      'Diet Coke - Coca-Cola',
+      'Cake, white, dry mix, special dietary, calorie-reduced',
+    ]);
+  });
+});
+
+describe('dropShownDuplicates', () => {
+  type Row = { ref?: { versionId: string; sourceId: string; name: string }; hit?: { fdcId: string; name: string } };
+  const keys = (m: Row) => searchRowKeys({ ...(m.ref ?? {}), ...(m.hit ?? {}) }, true);
+  it('a local ref usda:1105073 and the live hit 1105073 collapse, keeping the local row', () => {
+    const rows: Row[] = [{ ref: { versionId: 'v1', sourceId: 'usda:1105073', name: 'Bananas, overripe, raw' } }, { hit: { fdcId: '1105073', name: 'Bananas, overripe, raw' } }, { hit: { fdcId: '2', name: 'Other' } }];
+    expect(dropShownDuplicates(rows, keys)).toEqual([rows[0], rows[2]]);
+  });
+  it('drops rows already shown under Recent (by version or by name)', () => {
+    const recent = new Set([...searchRowKeys({ versionId: 'v9', name: 'Bananas, raw' }, true), ...searchRowKeys({ versionId: 'vx', name: 'Banana, raw' }, true)]);
+    const rows: Row[] = [{ ref: { versionId: 'v9', sourceId: '', name: 'Bananas, raw' } }, { ref: { versionId: 'v2', sourceId: 'taco:1', name: 'Banana, raw' } }, { hit: { fdcId: '5', name: 'Banana bread' } }];
+    expect(dropShownDuplicates(rows, keys, recent)).toEqual([rows[2]]);
+  });
+  it('taco ids are never usda ids', () => {
+    expect(searchRowKeys({ sourceId: 'taco:171077' })).toEqual([]);
   });
 });
