@@ -5,6 +5,8 @@ Old: team `88L5M6CC34`, `app.caltracker.client`, stays live until the new app ha
 install the new one fresh (new TestFlight link), and push tokens, universal-link claims and the App Store Connect app all start empty.
 Android already uses the package `app.sovafit.client` (set at Play build time) and the `caltracker://` scheme do not change. Never put a key, token or `.p8` in a file or a chat.
 
+**Merging this change ends over-the-air updates for the old app:** the new bundle id means OTA updates built from main no longer reach `app.caltracker.client`. Merge only on the day the new build ships.
+
 ## What changes where (names only)
 
 | Where | Name | Change |
@@ -38,7 +40,7 @@ their own cuts the other app's push, and a half-way state also deletes tokens.
 
 - Keeping old push until the new app ships: leave all four `APNS_*` as they are until step 5. The new app's tokens appear only after it is installed.
 - Switching with no gap for both apps needs `send-push` to choose topic and key per token: a column on the iPhone token table saying which app registered it (the new build writes `new`, existing rows default to `legacy`), a second `APNS_*` set (for example `APNS_NEW_TEAM_ID`, `APNS_NEW_TOPIC`, `APNS_NEW_KEY_ID`, `APNS_NEW_KEY_P8`), and a second provider-token cache row (the `check (id = 1)` above forbids it today, and re-signing every minute makes Apple answer `TooManyProviderTokenUpdates`). That is a migration plus code and is NOT in this PR; it needs the owner's yes.
-- Without it (accepted gap): at step 5 set the four `APNS_*` to the new team's values in one `supabase secrets set` call (`APNS_TEAM_ID=2FLKGUL793`, `APNS_TOPIC=app.sovafit.client`, new `APNS_KEY_ID`, `APNS_KEY_P8="$(cat …)"`), accept that old-app testers get no push from then on and that their tokens are deleted on the next send, and move them to the new app first.
+- Decided (owner): no dual-app push. A short push gap at the switch is accepted. Switch the four `APNS_*` in one `supabase secrets set` call (`APNS_TEAM_ID=2FLKGUL793`, `APNS_TOPIC=app.sovafit.client`, new `APNS_KEY_ID`, `APNS_KEY_P8="$(cat …)"`) the day the new TestFlight build goes to testers, and tell testers to install the new app. Old-app testers get no push from then on and their tokens are deleted on the next send.
 
 Check after switching: `select count(*) from push_outbox where sent_at is null and attempts >= 5;` stays flat, and one real push to a new-app device arrives.
 
