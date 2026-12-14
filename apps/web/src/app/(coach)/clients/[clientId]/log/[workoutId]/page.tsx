@@ -59,7 +59,8 @@ export default async function SessionPage({
     <ParentBackLink href={`/clients/${client.id}/training`} label={client.name} />
   );
   // The client's open flags, near the top while they log (Overview shows the same chip).
-  const injury = <InjuryChip flags={await getOpenClientFlags(client.id)} />;
+  const flags = await getOpenClientFlags(client.id);
+  const injury = <InjuryChip flags={flags} />;
 
   if (state.kind === 'other_workout') {
     return (
@@ -152,6 +153,7 @@ export default async function SessionPage({
         lastTimes={lastTimes}
         progression={progression}
         workspaceId={workspaceId}
+        flags={flags}
       />
       </WeightEachProvider>
     </div>
