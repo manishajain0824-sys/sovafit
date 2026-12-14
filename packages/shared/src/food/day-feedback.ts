@@ -162,7 +162,14 @@ export const FEEDBACK_KEYS = Object.keys(WORDING_B) as FeedbackKey[];
 export type WordingIssue = 'empty_title' | 'empty_body' | 'title_long' | 'body_long' | 'banned';
 
 /** Trims space, tab, CR, LF, FF and VT only: exactly what the database's save_nutrition_wording trims. */
-export const trimLine = (s: string): string => s.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g, '');
+export const trimLine = (s: string): string => {
+  const ws = ' \t\r\n\f\v';
+  let a = 0;
+  let b = s.length;
+  while (a < b && ws.includes(s[a]!)) a++;
+  while (b > a && ws.includes(s[b - 1]!)) b--;
+  return s.slice(a, b);
+};
 
 /** Why a line cannot be saved (null = fine). Banned words are checked in the title and the text. */
 export function validateLine(t: FeedbackText): { issue: WordingIssue; word?: string } | null {
