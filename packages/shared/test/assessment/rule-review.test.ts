@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_CORRECTIVES } from '../../src/assessment/correctives';
-import { CORRECTIVE_REVIEW, FINDING_RULE_REVIEW, isDraftCorrective } from '../../src/assessment/rule-review';
+import { CORRECTIVE_REVIEW, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule, type RuleReview } from '../../src/assessment/rule-review';
 import { FINDING_RULES } from '../../src/assessment/rules';
 
 describe('rule review records', () => {
@@ -15,8 +15,23 @@ describe('rule review records', () => {
     }
   });
 
-  it('treats unsigned and unknown built-ins as drafts', () => {
-    expect(isDraftCorrective(BUILTIN_CORRECTIVES[0]!.key)).toBe(!CORRECTIVE_REVIEW[BUILTIN_CORRECTIVES[0]!.key]);
-    expect(isDraftCorrective('no_such_key')).toBe(true);
+  it('is a draft until signed, and unknown ids are drafts', () => {
+    const cases = [
+      [CORRECTIVE_REVIEW, BUILTIN_CORRECTIVES[0]!.key, isDraftCorrective],
+      [FINDING_RULE_REVIEW, Object.keys(FINDING_RULES)[0]!, isDraftRule],
+    ] as const;
+    for (const [records, id, isDraft] of cases) {
+      const mutable = records as Record<string, RuleReview>;
+      const before = mutable[id]!;
+      try {
+        mutable[id] = null;
+        expect(isDraft(id)).toBe(true);
+        mutable[id] = { reviewer: 'A coach', reviewedOn: '2026-12-15' };
+        expect(isDraft(id)).toBe(false);
+      } finally {
+        mutable[id] = before;
+      }
+      expect(isDraft('no_such_id')).toBe(true);
+    }
   });
 });

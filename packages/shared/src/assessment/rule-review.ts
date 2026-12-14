@@ -101,5 +101,10 @@ export const CORRECTIVE_REVIEW: Readonly<Record<string, RuleReview>> = {
   'chin_tuck': PENDING,
 };
 
+/** True while a finding rule waits for its review (an unknown id too). This record is the only review flag for rules and built-ins. */
+export const isDraftRule = (checkpointId: string): boolean => !FINDING_RULE_REVIEW[checkpointId];
+
+export const DRAFT_RULE_NOTE = 'Draft rule: awaiting head coach review';
+
 /** True while a built-in corrective waits for its review (an unknown key too). */
 export const isDraftCorrective = (key: string): boolean => !CORRECTIVE_REVIEW[key];

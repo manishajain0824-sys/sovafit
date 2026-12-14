@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EVIDENCE_LABELS,
   isDraftCorrective,
+  isDraftRule,
+  DRAFT_RULE_NOTE,
   SLOT_LABELS,
   buildSuggestedWorkout,
   confirmedGroups,
@@ -86,6 +88,7 @@ export function ExercisesView({
     const order = [...new Set(suggestFromFindings(findings).map((s) => s.muscleId))];
     return exerciseOptions(confirmedGroups(marks, order), coach, builtins, labels);
   }, [assessment.tests, marks, coach, builtins, labels]);
+  const draftRules = groups.some((g) => g.sources.some(isDraftRule) || g.options.some((o) => !o.yours && o.builtinKey !== null && isDraftCorrective(o.builtinKey)));
   const [picks, setPicksState] = useState<CorrectivePick[]>(() => livePicks(groups, savedPicks ?? defaultPicks(groups)));
   const latest = useRef(picks);
   const dirty = useRef(savedPicks === null && picks.length > 0);
@@ -220,6 +223,8 @@ export function ExercisesView({
           <p className={base.caption}>Go back to Findings and confirm (✓) the muscles you agree with. Each one gets a few exercises here.</p>
         </div>
       ) : (
+        <>
+        {draftRules ? <p className={base.caption} data-testid="draft-rules">{DRAFT_RULE_NOTE}</p> : null}
         <ul className={styles.exGroups} aria-label="Muscles">
           {groups.map((g, i) => {
             const name = regionSideLabel(g.muscleId, 'none');
@@ -260,8 +265,7 @@ export function ExercisesView({
                     <ul className={styles.options}>
                       {g.options.map((o) => {
                         const on = ordered.some((p) => p.muscleId === g.muscleId && p.status === g.status && p.exerciseId === o.exerciseId);
-                        const draft = o.builtinKey !== null && !o.yours && isDraftCorrective(o.builtinKey) ? 'Draft rule, not yet reviewed' : null;
-                        const meta = [o.evidence ? EVIDENCE_LABELS[o.evidence] : null, draft, o.forLabel].filter(Boolean).join(' · ');
+                        const meta = [o.evidence ? EVIDENCE_LABELS[o.evidence] : null, o.forLabel].filter(Boolean).join(' · ');
                         return (
                           <li key={o.exerciseId}>
                             <button type="button" className={styles.option} aria-pressed={on} disabled={!current} onClick={() => toggle(g, o.exerciseId)} data-testid="ex-option">
@@ -295,6 +299,7 @@ export function ExercisesView({
             );
           })}
         </ul>
+        </>
       )}
 
       {!done && current ? (
