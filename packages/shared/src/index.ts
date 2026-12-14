@@ -1484,6 +1484,7 @@ export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
   SOVAFIT_ESTIMATE_CREDIT,
+  SOVAFIT_INDIA_CREDIT,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,

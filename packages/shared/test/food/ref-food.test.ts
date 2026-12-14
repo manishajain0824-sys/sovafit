@@ -37,6 +37,14 @@ describe('credits', () => {
     expect(refAttribution('sov-in:dal-tadka')).toContain('Sovafit estimate');
     expect(refAttribution('other')).toBeNull();
   });
+  it('Indian dishes credit USDA and UK CoFID 2021 (OGL v3, carbs exclude fibre)', () => {
+    const line = refAttribution('sov-in:paneer-butter-masala') ?? '';
+    expect(line).toContain('USDA');
+    expect(line).toContain('CoFID 2021');
+    expect(line).toContain('Open Government Licence v3.0');
+    expect(line).toContain('fibre');
+    expect(refAttribution('sov-br:x')).toBe('Sovafit estimate, worked out from USDA ingredients');
+  });
 });
 
 describe('ranking order', () => {
