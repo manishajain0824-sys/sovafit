@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('04e62cd2-4fe6-487d-8682-0e7192f4ee63', '2d7b24cb-1a44-4b4a-80c2-9381be8f3d65', 'Venison or deer with tomato-based sauce', 140, 25.64, 1.59, 2.84, 0.4, 1.06, 1.57, 347, '[{"label":"1 cup","grams":249}]'::jsonb),
 ('6493793a-9def-4783-86bb-88340a3881c7', '27dc1f0c-df83-4443-8475-78354e88a824', 'Venison or deer with gravy', 147, 25.48, 1.58, 3.53, 0, 0.09, 1.75, 345, '[{"label":"1 cup","grams":244},{"label":"1 slice with gravy","grams":65},{"label":"1 cubic inch, boneless, cooked","grams":18}]'::jsonb),
 ('12c93b9e-e0c8-49da-8300-5125130a5ac3', '97f47950-d3c5-43fe-8757-fc1da865a939', 'Chicken or turkey cacciatore', 174, 13.19, 6.92, 10.62, 1.1, 1.6, 2.57, 664, '[{"label":"1 cup","grams":244},{"label":"1/2 chicken breast with sauce","grams":169},{"label":"1 chicken thigh with sauce","grams":107},{"label":"1 chicken leg with sauce","grams":197},{"label":"1 chicken drumstick with sauce","grams":90},{"label":"1 chicken wing with sauce","grams":59}]'::jsonb),

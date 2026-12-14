@@ -1310,7 +1310,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('322418ee-5a18-4ef1-8286-c8b3f798188c', '80885ac3-44a7-4499-88ae-dc6f2c0608db', 'Potato, home fries, NFS', 197, 1.92, 18.4, 13.03, 1.6, 1.24, 1.75, 340, '[{"label":"1 cup","grams":200},{"label":"1 potato, any size","grams":100}]'::jsonb),
 ('5590ae22-1ef5-43f1-89c8-94f1b7c031d9', '25cc2fbc-1dd9-4a79-84e7-057408722a11', 'Potato, home fries, from restaurant / fast food', 213, 1.87, 17.91, 15.2, 1.6, 1.21, 4.96, 396, '[{"label":"1 cup","grams":200}]'::jsonb),
 ('95e512dc-6eee-457c-8524-9350295408ca', '7200e060-a3a3-4bf5-86b2-dc8f9121691b', 'Potato, home fries, from fresh', 185, 1.96, 18.76, 11.52, 1.6, 1.26, 1.55, 279, '[{"label":"1 cup","grams":200},{"label":"1 potato, any size","grams":100}]'::jsonb),

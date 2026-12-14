@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('7451ace4-5979-4ae9-85dd-883c6d17fb22', '2eaff9da-72a4-4db2-80a4-907ae8d6b423', 'Cookies, butter, commercially prepared, unenriched', 467, 6.1, 68.9, 18.8, 0.8, 0, 11.05, 351, '[{"label":"1 oz","grams":28.35},{"label":"1 cookie","grams":5}]'::jsonb),
 ('1002766b-5cff-43f0-8211-a3f7ea1d77e3', '7bf98269-cf4a-4e31-8703-6212a034dac4', 'Cookies, chocolate chip, commercially prepared, regular, higher fat, unenriched', 481, 5.4, 66.8, 22.6, 2.5, 0, 7.48, 315, '[{"label":"1 oz","grams":28.35},{"label":"1 cookie, medium (2-1/4\" dia)","grams":10},{"label":"1 cookie, bite size (include Mini Chips","grams":2.2}]'::jsonb),
 ('ad32f8e4-8157-44c0-81da-ef0de3b45614', '413774a2-05bc-4538-8c00-8de5705f20c2', 'Cookies, ladyfingers, without lemon juice and rind', 363, 10.6, 59.7, 9.1, 1, 0, 3.02, 147, '[{"label":"1 oz","grams":28.35},{"label":"1 anisette sponge (4\" x 1-1/8\" x 7/8\")","grams":13},{"label":"1 breakfast treat (approx 4\" x 2\" x 7/8\"","grams":24},{"label":"1 ladyfinger","grams":11}]'::jsonb),

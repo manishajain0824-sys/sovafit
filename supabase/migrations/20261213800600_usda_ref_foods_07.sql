@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('0d09f3b6-f082-4b73-854b-5949f60ecc9c', '73f6755d-de0b-4077-8f43-13732ae30626', 'Cookie, oatmeal, with chocolate and peanut butter, no bake', 450, 6.2, 68.7, 18.1, 2.8, 24.66, 4.52, 520, '[{"label":"1 miniature/bite size","grams":5},{"label":"1 small","grams":20},{"label":"1 medium","grams":30},{"label":"1 large","grams":45}]'::jsonb),
 ('e906e89f-084b-49d6-8fa6-e8b39181c15b', 'b2e42558-48cf-4538-845f-d74f8f505293', 'Cookie, peanut butter', 473, 8.92, 58.15, 23.82, 2.1, 28.58, 6.75, 463, '[{"label":"1 miniature/bite size","grams":5},{"label":"1 small","grams":20},{"label":"1 medium","grams":30},{"label":"1 large","grams":45}]'::jsonb),
 ('e0bf28ea-bfea-4eb9-8421-13728e695394', '662ea087-68b2-424a-8dd9-9d7f98b4c61a', 'Cookie, peanut butter, with chocolate', 475, 7.8, 59.51, 25.29, 3, 34.73, 9.36, 356, '[{"label":"1 miniature/bite size","grams":5},{"label":"1 small","grams":20},{"label":"1 medium","grams":30},{"label":"1 large","grams":45},{"label":"1 Nutter Butter","grams":18}]'::jsonb),

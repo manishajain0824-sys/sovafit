@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('14b9ba79-0505-46e7-89f8-8ccadb919fe6', '365d3894-ec10-42f0-8a13-903ef40b93d4', 'Beef, New Zealand, imported, brisket navel end, separable lean and fat, raw', 345, 15.81, 0, 31.27, 0, 0, 12.92, 54, '[{"label":"4 oz","grams":113}]'::jsonb),
 ('a9a04aa4-d1c4-44f4-8399-637b312c0aff', 'a39e7c53-e95a-4140-8b8e-853a08d45cd7', 'Beef, New Zealand, imported, brisket point end, separable lean and fat, cooked, braised', 250, 31.94, 0, 13.6, 0, 0, 4.8, 29, '[{"label":"3 oz","grams":85}]'::jsonb),
 ('9ef8e3b8-4c89-4430-8520-e2a17256a1c0', '69867cc8-cb75-4150-8d3e-4af3bccdb495', 'Beef, New Zealand, imported, brisket point end, separable lean and fat, raw', 163, 20.05, 0, 9.23, 0, 0, 3.69, 49, '[{"label":"4 oz","grams":113}]'::jsonb),

@@ -292,7 +292,7 @@ export function migrationSql(rows: Row[], label: string, fetchedAt: string): str
     `${foods}\non conflict do nothing;`,
     '',
     'insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)',
-    `select v.*, ${sq(fetchedAt)}::timestamptz, 'usda_cc0' from (values\n${vers}\n) as v(id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings)`,
+    `select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, ${sq(fetchedAt)}::timestamptz, 'usda_cc0' from (values\n${vers}\n) as v(id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings)`,
     'on conflict do nothing;',
     '',
     `update public.foods f set current_version_id = l.ver from (values\n${link}\n) as l(food, ver) where f.id = l.food and f.current_version_id is null;`,

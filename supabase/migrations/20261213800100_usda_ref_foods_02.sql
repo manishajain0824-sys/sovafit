@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('864af448-a1c4-4768-8b64-5b5b1f83c01e', '16349e0c-d08a-4c75-844e-0aa513be6b44', 'Noodles, japanese, somen, dry', 356, 11.35, 74.1, 0.81, 4.3, 0, 0.12, 1840, '[{"label":"2 oz","grams":57}]'::jsonb),
 ('911b6f21-b96f-440b-8e71-4b4e6ec40a71', '41b2095f-1bd7-4fe9-8635-bd3d8c5efe63', 'Noodles, japanese, somen, cooked', 131, 4, 27.54, 0.18, 0, 0, 0.03, 161, '[{"label":"1 cup","grams":176}]'::jsonb),
 ('1dca14a5-b0c6-47a5-889b-b045c328dded', 'd3a88143-f741-4d95-8e5b-ac547b652ed5', 'Pasta, whole-wheat, cooked (Includes foods for USDA''s Food Distribution Program)', 149, 5.99, 30.07, 1.71, 3.9, 0.75, 0.24, 4, '[{"label":"1 cup spaghetti not packed","grams":117},{"label":"1 cup spaghetti packed","grams":151},{"label":"1 cup elbows","grams":117},{"label":"1 cup penne","grams":97},{"label":"1 cup shells","grams":105},{"label":"1 cup lasagne","grams":116}]'::jsonb),

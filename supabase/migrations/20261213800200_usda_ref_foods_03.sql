@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('fe74c7b8-1697-4f27-8c93-9f117f72d4c8', '769c907a-81a2-4122-8954-418c1ebf1bc3', 'Milk, dry, nonfat, regular, without added vitamin A and vitamin D', 362, 36.16, 51.98, 0.77, 0, 51.98, 0.5, 535, '[{"label":"0.25 cup","grams":30},{"label":"1 cup","grams":120},{"label":"5 tbsp","grams":23}]'::jsonb),
 ('ebfb7642-3c90-4b97-8088-d0499d70a56f', '99aedaa3-cd17-4ac0-863a-09630b746afc', 'Milk, canned, evaporated, nonfat, with added vitamin A and vitamin D', 78, 7.55, 11.35, 0.2, 0, 11.35, 0.12, 115, '[{"label":"1 fl oz","grams":31.9},{"label":"1 cup","grams":256},{"label":"0.5 cup","grams":128}]'::jsonb),
 ('b470e506-7784-4c37-86b7-58363c709dae', 'ab3addd0-c332-409d-8c33-f85c12a13bbf', 'Milk, chocolate, fluid, commercial, whole, with added vitamin A and vitamin D', 83, 3.17, 10.34, 3.39, 0.8, 9.54, 2.1, 60, '[{"label":"1 cup","grams":250},{"label":"1 fl oz","grams":31.2},{"label":"1 quart","grams":1000}]'::jsonb),

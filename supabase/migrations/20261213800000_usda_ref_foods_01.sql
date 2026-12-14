@@ -1505,7 +1505,7 @@ insert into public.foods (id, kind, source_id, name) values
 on conflict do nothing;
 
 insert into public.food_versions (id, food_id, name, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, source_fetched_at, license)
-select v.*, '2026-12-13'::timestamptz, 'usda_cc0' from (values
+select v.id::uuid, v.food_id::uuid, v.name, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, '2026-12-13'::timestamptz, 'usda_cc0' from (values
 ('9d978fe0-4e48-4c95-8361-8e071c156a1c', '59f0e1b4-9ffd-471e-8750-0ef33bda8a90', 'Hummus, commercial', 229, 7.35, 14.9, 17.1, 5.4, 0.34, 2.22, 438, '[{"label":"2 tablespoon","grams":33.9}]'::jsonb),
 ('01debfd6-e08d-4653-88f4-1d2c8b6a8a2a', '9c2d5b6f-1b05-4a78-8b97-a0a1ca52b812', 'Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D', 50, 3.35, 4.91, 1.9, 0, 4.89, 1.11, 39, '[{"label":"1 cup","grams":227},{"label":"1 fl oz","grams":30.5},{"label":"1 quart","grams":976}]'::jsonb),
 ('39e8670e-4c8e-4d01-8926-33a47cde8242', '4d731385-f9fc-4fbe-82c5-300992b1bfd1', 'Tomatoes, grape, raw', 27, 0.83, 5.51, 0.63, 2.1, 0, 0, 6, '[{"label":"5 tomatoes","grams":49.7},{"label":"1 cup","grams":152}]'::jsonb),
