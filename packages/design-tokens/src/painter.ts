@@ -25,8 +25,16 @@ const rgba = (c: string, a: number) => `rgba(${hex(c).join(', ')}, ${a})`;
  */
 function accentSmallFor(t: ThemeName) {
   const c = colors[t];
-  const alpha = t === 'dark' ? 0.1 : 0.07;
-  return { line: c.primary, lineWidth: 3, gradientFrom: rgba(c.primary, alpha), gradientTo: rgba(c.primary, 0), gradientEnd: 0.58, peak: mixHex(c.card, c.primary, alpha) } as const;
+  const alpha = 0.15; // mockups today-you.html: 15% in both themes
+  const wash = { gradientFrom: rgba(c.primary, alpha), gradientTo: rgba(c.primary, 0), peak: mixHex(c.card, c.primary, alpha) };
+  return {
+    line: c.primary,
+    lineWidth: 3.5,
+    ...wash,
+    gradientEnd: 0.62,
+    // Small tile (rule 21): curved bottom-edge line with an upward wash, same primary token.
+    tile: { line: c.primary, lineWidth: 3.5, edge: 'bottom', washFrom: wash.gradientFrom, washTo: wash.gradientTo, washEnd: 0.55, peak: wash.peak },
+  } as const;
 }
 export const accentSmall = { light: accentSmallFor('light'), dark: accentSmallFor('dark') } as const;
 
@@ -37,8 +45,8 @@ export const accentSmall = { light: accentSmallFor('light'), dark: accentSmallFo
 function accentLargeFor(t: ThemeName) {
   const c = colors[t];
   const borderMix = t === 'dark' ? 0.45 : 0.55;
-  // Dark is 10%, not the planned 16%: accent words (copperText) on the glow corner are 4.16 : 1 at 16%, 4.58 at 10%.
-  const glowAlpha = t === 'dark' ? 0.1 : 0.12;
+  // Mockup glow: 18% Dark, 20% Light (contrast of text and accent words on the peak is tested).
+  const glowAlpha = t === 'dark' ? 0.18 : 0.2;
   return {
     border: mixHex(c.divider, c.primary, borderMix),
     borderWidth: 1,
@@ -51,29 +59,32 @@ function accentLargeFor(t: ThemeName) {
 }
 export const accentLarge = { light: accentLargeFor('light'), dark: accentLargeFor('dark') } as const;
 
-export type PillVariant = 'neutral' | 'info' | 'success' | 'saved';
-/** Pills (status, counts): radius pill, shadow.sm. neutral = Same, info = First time, success = +30 lb, saved = outlined green chip. */
+export type PillVariant = 'neutral' | 'action' | 'saved';
+/**
+ * Pills (status, counts): radius pill, shadow.sm. neutral = Same, action = First time / +30 lb (rules 16, 17, 22: primary,
+ * never blue or green; Dark = 1.5 px primary hairline + primary wash + palette-white text, Light = solid primary + white),
+ * saved = outlined green chip (the one functional-success pill).
+ */
 export const pill = {
   radius: radius.pill,
   light: {
     neutral: { bg: colors.light.fill, fg: colors.light.text2, border: null },
-    info: { bg: colors.light.infoBg, fg: colors.light.info, border: null },
-    success: { bg: colors.light.successBg, fg: colors.light.successText, border: null },
+    action: { bg: colors.light.primary, fg: colors.light.onPrimary, border: null },
     saved: { bg: 'transparent', fg: colors.light.successText, border: colors.light.success },
   },
   dark: {
     neutral: { bg: colors.dark.fill, fg: colors.dark.text2, border: null },
-    info: { bg: colors.dark.infoBg, fg: colors.dark.info, border: null },
-    success: { bg: colors.dark.successBg, fg: colors.dark.successText, border: null },
+    action: { bg: mixHex(colors.dark.card, colors.dark.primary, 0.18), fg: colors.dark.text, border: colors.dark.primary, borderWidth: 1.5 },
     saved: { bg: 'transparent', fg: colors.dark.successText, border: colors.dark.success },
   },
-} as const satisfies { radius: number } & Record<ThemeName, Record<PillVariant, { bg: string; fg: string; border: string | null }>>;
+} as const satisfies { radius: number } & Record<ThemeName, Record<PillVariant, { bg: string; fg: string; border: string | null; borderWidth?: number }>>;
 
 export type ChartMetric = 'protein' | 'carbs' | 'fat' | 'weight' | 'volume' | 'strength' | 'consistency';
 /** One fixed colour per metric, per theme (rule 5). Macros are functional (the mockups' protein / carbs / fat). */
 const metricColor: Record<ThemeName, Record<ChartMetric, string>> = {
-  light: { protein: '#B04E36', carbs: '#3F7A52', fat: '#8F6A10', weight: colors.light.chartWeight, volume: colors.light.data1, strength: colors.light.data3, consistency: colors.light.chartReps },
-  dark: { protein: '#D7826A', carbs: '#7FB38A', fat: '#D8B45C', weight: colors.dark.chartWeight, volume: colors.dark.data1, strength: colors.dark.data3, consistency: colors.dark.chartReps },
+  // Non-macro series = primary + neutral tints (no blue / teal, no copper in Light, rules 13 + 16 + 17).
+  light: { protein: '#B04E36', carbs: '#3F7A52', fat: '#8F6A10', weight: colors.light.primary, volume: colors.light.text2, strength: colors.light.controlEdge, consistency: colors.light.text3 },
+  dark: { protein: '#D7826A', carbs: '#7FB38A', fat: '#D8B45C', weight: colors.dark.primary, volume: colors.dark.text2, strength: colors.dark.line, consistency: mixHex(colors.dark.card, colors.dark.text, 0.5) },
 };
 
 /**
@@ -89,5 +100,5 @@ export const chartTheme = {
   lineWidth: 2,
   ringStroke: 10,
   progressBarHeight: 6,
-  empty: { track: 'fill' as ColorToken, text: 'text2' as ColorToken },
+  empty: { track: 'track' as ColorToken, text: 'text2' as ColorToken },
 } as const;

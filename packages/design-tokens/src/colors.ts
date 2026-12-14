@@ -37,6 +37,10 @@ export type ColorToken =
   | 'disabledBg'
   /** Skeleton / loading fill. */
   | 'loading'
+  /** Progress / empty-state track (painter v5): Dark #33363A, Light #E6EBEF. */
+  | 'track'
+  /** Sidebar / tab bar surface (painter v5): Dark #121415, Light #FFFFFF. */
+  | 'side'
   /** Chart: current series fill, and the lighter line/dot colour for series on Dark. */
   | 'dataSlate'
   | 'dataSlateLine'
@@ -203,6 +207,8 @@ const light: Roles = {
   disabledText: '#B9BEC2',
   disabledBg: '#F6F6F4',
   loading: '#E6EBEF',
+  track: '#E6EBEF',
+  side: '#FFFFFF',
   dataSlate: '#4E6275',
   dataSlateLine: '#7E8A96',
   data1: '#173E73', // blue
@@ -260,11 +266,11 @@ const dark: Roles = {
   bg: '#17191B', // Obsidian
   card: '#232527', // Charcoal
   fill: '#2C2E30', // Iron Stone
-  text: '#DBC6B4', // Warm Sand
-  text2: '#A79F97', // Stone
-  text3: '#A79F97',
-  copperText: '#E27D3D',
-  accentText: '#E27D3D',
+  text: '#F3E9DE', // Warm Sand
+  text2: '#C9C0B7', // Stone
+  text3: '#C9C0B7',
+  copperText: '#D47B45',
+  accentText: '#D47B45',
   highlight: '#E27D3D',
   primary: '#E27D3D',
   primaryHover: '#EB9157',
@@ -276,14 +282,16 @@ const dark: Roles = {
   line: '#7B7F83',
   controlEdge: '#7B7F83',
   focusRing: '#E27D3D',
-  divider: '#33363A',
+  divider: '#303234',
   selected: '#E27D3D',
   onSelected: '#17191B',
-  selectedTint: '#42332B', // Copper 16% over the card
+  selectedTint: '#3A2F28', // Copper 16% over the card
   selectedEdge: '#E27D3D',
   disabledText: '#777A7D',
   disabledBg: '#2C2E30',
   loading: '#2C2E30',
+  track: '#33363A',
+  side: '#121415',
   dataSlate: '#4E6275', // fills only (2.4 : 1 on the card as a line)
   dataSlateLine: '#7F97AD',
   data1: '#4E98E6',
@@ -292,11 +300,11 @@ const dark: Roles = {
   data4: '#F0E27C',
   chartWeight: '#E27D3D', // primary copper
   chartReps: '#DBC6B4', // warm cream
-  coverageCovered: '#72B87C',
+  coverageCovered: '#6FBF8A',
   coverageMissing: '#E07A6A',
-  mine: '#42332B',
-  success: '#72B87C',
-  successText: '#72B87C',
+  mine: '#3A2F28',
+  success: '#6FBF8A',
+  successText: '#6FBF8A',
   successBg: '#25312A',
   onSuccess: '#17191B',
   warning: '#D9B26A',
@@ -332,7 +340,7 @@ const dark: Roles = {
   mapOver: '#E07A6A',
   mapUnderBg: '#232E37',
   mapNormal: '#25312A',
-  mapNormalLine: '#72B87C',
+  mapNormalLine: '#6FBF8A',
 };
 
 export const colors: { light: Record<ColorToken, string>; dark: Record<ColorToken, string> } = {
