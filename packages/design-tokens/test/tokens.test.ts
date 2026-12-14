@@ -8,7 +8,7 @@ describe('colour tokens (TH1, 2026-11-23)', () => {
 
   it('matches the TH1 board', () => {
     expect(colors.light).toMatchObject({ bg: '#F0F0ED', card: '#FFFFFF', fill: '#F6F6F4', text: '#292D32', text2: '#41464B', text3: '#63676C', copperText: '#4E6275', accentText: '#4E6275', brand: '#687D91', line: '#7E8A96', divider: '#DCE2E6' });
-    expect(colors.dark).toMatchObject({ bg: '#17191B', card: '#232527', fill: '#2C2E30', text: '#F3E9DE', text2: '#C9C0B7', copperText: '#D47B45', accentText: '#D47B45', brand: '#E27D3D', line: '#7B7F83', divider: '#303234' });
+    expect(colors.dark).toMatchObject({ bg: '#17191B', card: '#232527', fill: '#2C2E30', text: '#F3E9DE', text2: '#C9C0B7', copperText: '#D77E47', accentText: '#D77E47', brand: '#E27D3D', line: '#7B7F83', divider: '#303234' });
   });
 
   it('keeps the older names as aliases of the roles', () => {

@@ -30,8 +30,7 @@ describe('the pair list', () => {
       expect(has('text', bg, 4.5)).toBe(true);
       expect(has('text2', bg, 4.5)).toBe(true);
     }
-    for (const bg of ['bg', 'card'] as const) expect(has('copperText', bg, 4.5)).toBe(true);
-    expect(has('copperText', 'fill', 4.5)).toBe(false); // Dark #D47B45 is 4.36 on fill: use text there
+    for (const bg of ['bg', 'card', 'fill'] as const) expect(has('copperText', bg, 4.5)).toBe(true);
     expect(has('onPrimary', 'primary', 4.5)).toBe(true);
     expect(has('onSelected', 'selected', 4.5)).toBe(true);
     expect(has('line', 'bg', 3)).toBe(true);

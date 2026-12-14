@@ -56,9 +56,8 @@ const statusSurfaces = ['bg', 'card', 'fill'] as const;
 export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min: number; use: string }> = [
   ...surfaces.map((bg) => ({ fg: 'text' as const, bg, min: 4.5, use: 'Main text' })),
   ...surfaces.map((bg) => ({ fg: 'text2' as const, bg, min: 4.5, use: 'Secondary text, captions' })),
-  // copperText (Dark #D47B45) is 4.36 : 1 on `fill`, so accent words sit on bg / card only; on fill, tints and washes use `text` (palette white).
-  ...surfaces.filter((bg) => bg !== 'fill').map((bg) => ({ fg: 'copperText' as const, bg, min: 4.5, use: 'Links, active tab, copper words' })),
-  ...surfaces.filter((bg) => bg !== 'fill').map((bg) => ({ fg: 'accentText' as const, bg, min: 4.5, use: 'DT-1: accent words (Dark copper #D47B45, Light Deep Slate)' })),
+  ...surfaces.map((bg) => ({ fg: 'copperText' as const, bg, min: 4.5, use: 'Links, active tab, copper words' })),
+  ...surfaces.map((bg) => ({ fg: 'accentText' as const, bg, min: 4.5, use: 'DT-1: accent words (Dark copper #D77E47, Light Deep Slate)' })),
   ...surfaces.map((bg) => ({ fg: 'highlight' as const, bg, min: 4.5, use: 'DT-1: PRs and key values (bold)' })),
   ...surfaces.map((bg) => ({ fg: 'text3' as const, bg, min: 4.5, use: 'DT-1: captions and placeholders' })),
   ...surfaces.map((bg) => ({ fg: 'controlEdge' as const, bg, min: 3, use: 'DT-1: input and 44 px control outlines' })),
@@ -95,7 +94,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'successText', bg: 'warningBg', min: 4.5, use: 'Ticked sets on the live view\'s "on now" row' },
   ...statusSurfaces.map((bg) => ({ fg: 'warning' as const, bg, min: 4.5, use: 'Plan ending, live' })),
   { fg: 'warning', bg: 'warningBg', min: 4.5, use: 'Warning on its tint' },
-  { fg: 'text', bg: 'warningBg', min: 4.5, use: 'Live pill (palette white; copperText is 4.36 on it in Dark)' },
+  { fg: 'copperText', bg: 'warningBg', min: 4.5, use: 'Live pill' },
   ...statusSurfaces.map((bg) => ({ fg: 'info' as const, bg, min: 4.5, use: 'Info, notes' })),
   { fg: 'info', bg: 'infoBg', min: 4.5, use: 'Info on its tint' },
   { fg: 'text', bg: 'infoBg', min: 4.5, use: "Coach's note text" },

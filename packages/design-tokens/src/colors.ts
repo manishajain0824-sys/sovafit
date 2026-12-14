@@ -269,8 +269,8 @@ const dark: Roles = {
   text: '#F3E9DE', // Warm Sand
   text2: '#C9C0B7', // Stone
   text3: '#C9C0B7',
-  copperText: '#D47B45',
-  accentText: '#D47B45',
+  copperText: '#D77E47',
+  accentText: '#D77E47',
   highlight: '#E27D3D',
   primary: '#E27D3D',
   primaryHover: '#EB9157',

@@ -28,7 +28,7 @@ describe('shadow tokens', () => {
   });
 });
 
-// Washes, glows and tinted pills carry text / text2 (palette white), never copperText: Dark #D47B45 is only 3.7-4.25 : 1 on them.
+// Washes, glows and tinted pills carry text / text2 (palette white): Dark copperText is only ~4.0 : 1 at the 15-18% peaks.
 const peakText = ['text', 'text2'] as const;
 
 describe.each(themes)('accent cards in %s', (t) => {
@@ -128,7 +128,7 @@ describe.each(themes)('palette-white text on tinted surfaces in %s', (t) => {
   it.each(['fill', 'selectedTint', 'track', 'warningBg', 'infoBg'] as const)('text on %s >= 4.5 : 1', (bg) => {
     expect(contrastRatio(c.text, c[bg])).toBeGreaterThanOrEqual(4.5);
   });
-  it.each(['bg', 'card'] as const)('copperText on %s >= 4.5 : 1 (the only surfaces it is used on)', (bg) => {
+  it.each(['bg', 'card', 'fill', 'warningBg'] as const)('copperText on %s >= 4.5 : 1', (bg) => {
     expect(contrastRatio(c.copperText, c[bg])).toBeGreaterThanOrEqual(4.5);
   });
   it('side tint and track tokens exist', () => {
