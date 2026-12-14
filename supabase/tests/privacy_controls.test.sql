@@ -59,7 +59,7 @@ select is((select array_agg(user_id::text || ':' || share_usage::text order by u
 select ok(not has_function_privilege('service_role', 'private.privacy_retention()', 'execute')
   and not has_function_privilege('authenticated', 'private.privacy_retention()', 'execute'), 'the retention job runs from pg_cron only');
 select is((select schedule || ' ' || command from cron.job where jobname = 'privacy-retention'),
-  '15 3 * * * select private.privacy_retention()', 'the retention job runs daily');
+  '15 3 * * * select private.privacy_retention(); select private.automation_retention();', 'the retention job runs daily');
 
 -- Billing switched off: the job still runs (billing-expire-trials does not).
 update public.app_config set billing_enabled = false;
