@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import {
   COVERAGE_GROUP_NAMES,
+  DEFAULT_SET_BAND,
   type BodyView,
   type CoverageGroupId,
   type CoverageHit,
@@ -94,6 +95,7 @@ export function MuscleCoverage({
   const states = coverageGroupStates(analytics);
   const byId = new Map(analytics.groups.map((g) => [g.id, g]));
   const sel = selected ? byId.get(selected) : undefined;
+  const weekly = new Map((analytics.weekly ?? []).map((w) => [w.group, w]));
   const pick = (g: CoverageGroupId) => setSelected((cur) => (cur === g ? null : g));
 
   const row = (id: CoverageGroupId, missing: boolean) => {
@@ -112,6 +114,11 @@ export function MuscleCoverage({
           </span>
           <span className={styles.rowName}>{COVERAGE_GROUP_NAMES[id]}</span>
           {missing ? null : <span className={styles.rowCount}>{g.hits.length}</span>}
+          {missing || !weekly.has(id) ? null : (
+            <span className={styles.weekly} data-testid={`cov-weekly-${id}`}>
+              {weekly.get(id)!.sets} sets{weekly.get(id)!.level === 'typical' ? '' : ` · ${weekly.get(id)!.level}`}
+            </span>
+          )}
         </button>
         {missing ? (
           <button
@@ -137,6 +144,22 @@ export function MuscleCoverage({
         <PlannerSwitch label="Anatomy" on={anatomy} onToggle={() => setAnatomy(!anatomy)} testId="cov-toggle" />
         <ScopeChip label={scopeLabel} />
       </header>
+
+      {analytics.weekly ? (
+        <p className={styles.guide}>
+          Sets a week count a main muscle as 1 and a helper as 0.5, without warm-ups. Low is under {DEFAULT_SET_BAND.low}, high is over {DEFAULT_SET_BAND.high} (draft guide).
+        </p>
+      ) : null}
+      {analytics.balance.length > 0 ? (
+        <ul className={styles.balance} aria-label="Movement balance" data-testid="cov-balance">
+          {analytics.balance.map((b) => (
+            <li key={b.id} data-uneven={b.uneven || undefined}>
+              {b.labels[0]} {b.sets[0]} : {b.labels[1]} {b.sets[1]} sets
+              {b.uneven ? ` · more ${b.labels[b.sets[0] > b.sets[1] ? 0 : 1].toLowerCase()} work, check this is intended` : ''}
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <div className={cx(styles.body, !anatomy && styles.noAnatomy)}>
         {anatomy ? (
