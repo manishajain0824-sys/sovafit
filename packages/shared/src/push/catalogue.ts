@@ -16,6 +16,7 @@ export const PUSH_TYPES = [
   'community_activity',
   'task_due',
   'form_request',
+  'group_message',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -65,6 +66,9 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   task_due: entry('coach', 'Tasks due today', 'At 9 am on the due day'),
   // Questionnaires (board QN6): a form sent, and each Remind. Never the answers.
   form_request: entry('coach', 'Forms from your coach', 'When a form is sent, and reminders'),
+  // Group chats (stage 1): one grouped push per group, never the text or who wrote it. Hidden until the app has the
+  // group screens (PR-3 sets available).
+  group_message: entry('community', 'Group chats', 'Grouped per group', false),
 };
 
 export function isPushType(value: unknown): value is PushType {

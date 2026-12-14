@@ -15,6 +15,7 @@ export const PUSH_TYPES: Record<string, string> = {
   community_activity: 'Community activity',
   task_due: 'Task due today',
   form_request: 'Form from the coach',
+  group_message: 'Group chat messages',
   test: 'Test notification',
 };
 

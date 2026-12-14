@@ -38,6 +38,8 @@ const schemas = {
     minutes: z.number().int().positive(),
     reminder: z.boolean(),
   }),
+  // The group's id and name only: never the message text or who wrote it (members' names stay inside the app).
+  group_message: z.object({ groupId: Uuid, groupName: Name }),
 } satisfies Record<ServerPushType, z.ZodType>;
 
 /** Per-type data shapes: `PushData['message']`. */

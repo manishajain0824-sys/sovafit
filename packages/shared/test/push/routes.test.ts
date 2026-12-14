@@ -23,6 +23,7 @@ const base: { [T in ServerPushType]: PushData[T] } = {
   community_activity: { actorId: W, actorName: 'Sam', postId: P, activity: 'reaction', notificationId: N },
   task_due: { actorName: 'Luca', count: 1 },
   form_request: { actorName: 'Luca', formId: P, name: 'Initial client interview', minutes: 10, reminder: false },
+  group_message: { groupId: P, groupName: 'Morning runners' },
 };
 
 describe('routeFor', () => {
@@ -39,6 +40,7 @@ describe('routeFor', () => {
     ['community_activity', `/community/${P}`],
     ['task_due', '/tasks'],
     ['form_request', `/form/${P}`],
+    ['group_message', `/messages/group/${P}`],
   ])('%s opens %s', (type, route) => {
     expect(routeFor(type, base[type])).toBe(route);
     expect(isPushRoute(route)).toBe(true);
@@ -60,6 +62,9 @@ describe('isPushRoute', () => {
     expect(isPushRoute('/workout/../auth')).toBe(false);
     expect(isPushRoute('https://evil.example')).toBe(false);
     expect(isPushRoute(`/workout/${W}/edit`)).toBe(false);
+    expect(isPushRoute(`/messages/group/${W}`)).toBe(true);
+    expect(isPushRoute('/messages/group/x')).toBe(false);
+    expect(isPushRoute(`/messages/${W}`)).toBe(false);
     expect(isPushRoute('/settings')).toBe(false);
     expect(isPushRoute(42)).toBe(false);
     expect(isPushRoute(undefined)).toBe(false);
@@ -67,6 +72,11 @@ describe('isPushRoute', () => {
 });
 
 describe('parsePushData', () => {
+  it('a group push holds the group id and name only (no text, no sender)', () => {
+    expect(parsePushData('group_message', { groupId: P, groupName: 'Runners' })).toEqual({ groupId: P, groupName: 'Runners' });
+    expect(parsePushData('group_message', { groupId: 'x', groupName: 'Runners' })).toBeNull();
+    expect(parsePushData('group_message', { groupId: P, groupName: 'Runners', body: 'secret' })).not.toHaveProperty('body');
+  });
   it('accepts every type’s shape', () => {
     for (const type of Object.keys(base) as ServerPushType[]) expect(parsePushData(type, base[type])).toEqual(base[type]);
   });

@@ -30,12 +30,14 @@ export function routeFor<T extends ServerPushType>(type: T, data: PushData[T]): 
       return '/tasks';
     case 'form_request':
       return `/form/${String(d.formId)}`;
+    case 'group_message':
+      return `/messages/group/${String(d.groupId)}`;
   }
   return '/today';
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ROUTE = new RegExp(`^(?:/(?:today|workouts|coach|food|tasks)|/(?:workout|community|form)/${UUID}|/log/${UUID}/summary)$`, 'i');
+const ROUTE = new RegExp(`^(?:/(?:today|workouts|coach|food|tasks)|/(?:workout|community|form|messages/group)/${UUID}|/log/${UUID}/summary)$`, 'i');
 
 /** Only routes routeFor can produce: a tapped notification never opens anything else. */
 export function isPushRoute(route: unknown): route is string {
