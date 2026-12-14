@@ -9,7 +9,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood, searchFoods, searchRefFoods } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
@@ -58,17 +58,22 @@ export default function SearchFoodScreen() {
   const searching = term.length >= 2;
 
   const [mine, setMine] = useState<LoggableFood[] | null>(null);
-  const [recent, setRecent] = useState<LoggableFood[] | null>(null);
-  const [favs, setFavs] = useState<LoggableFood[] | null>(null);
+  const [recent, setRecent] = useState<ListedFood[] | null>(null);
+  const [favs, setFavs] = useState<ListedFood[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const loadLists = useCallback(() => {
     if (!me || !workspaceId) return;
     setListError(null);
-    void Promise.all([fetchMyFoods(workspaceId), fetchRecentFoods(me, workspaceId), fetchFavouriteFoods(me)]).then(
+    // Favourites fail on their own: Recents and My foods still show.
+    const favList = fetchFavouriteFoods(me).catch((e: unknown) => {
+      setListError(errorText(e));
+      return null;
+    });
+    void Promise.all([fetchMyFoods(workspaceId), fetchRecentFoods(me, workspaceId), favList]).then(
       ([m, r, fv]) => {
         setMine(m);
         setRecent(r);
-        setFavs(fv);
+        setFavs((v) => fv ?? v ?? []);
       },
       (e: unknown) => {
         setMine((v) => v ?? []);
@@ -138,8 +143,8 @@ export default function SearchFoodScreen() {
   const matchFavs = useMemo(() => (favs ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [favs, searching, lower]);
   // A favourite is listed once, in Favourites (not again in Recents).
   const matchRecent = useMemo(() => {
-    const pinned = new Set((favs ?? []).map((f) => f.versionId));
-    return (recent ?? []).filter((f) => !pinned.has(f.versionId) && (!searching || f.snapshot.name.toLowerCase().includes(lower)));
+    const pinned = new Set((favs ?? []).map((f) => f.dbFoodId));
+    return (recent ?? []).filter((f) => !pinned.has(f.dbFoodId) && (!searching || f.snapshot.name.toLowerCase().includes(lower)));
   }, [recent, favs, searching, lower]);
 
   const answerChip = async (yes: boolean) => {

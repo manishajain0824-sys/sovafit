@@ -25,3 +25,18 @@ create policy food_favourites_update on public.food_favourites for update to aut
   with check (user_id = (select auth.uid()) and exists (select 1 from public.foods f where f.id = food_favourites.food_id));
 create policy food_favourites_delete on public.food_favourites for delete to authenticated
   using (user_id = (select auth.uid()));
+
+-- At most 500 favourites per person (a new food only: saving an existing favourite again still works at the cap).
+create function private.food_favourites_cap() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if not exists (select 1 from public.food_favourites f where f.user_id = new.user_id and f.food_id = new.food_id)
+     and (select count(*) from public.food_favourites f where f.user_id = new.user_id) >= 500 then
+    raise exception 'too many favourites' using errcode = '54000';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function private.food_favourites_cap() from public, anon, authenticated, service_role;
+create trigger food_favourites_cap before insert on public.food_favourites
+  for each row execute function private.food_favourites_cap();

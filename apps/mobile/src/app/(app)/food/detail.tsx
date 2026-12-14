@@ -92,17 +92,20 @@ export default function FoodDetailScreen() {
   const [fav, setFav] = useState(false);
   const [favBusy, setFavBusy] = useState(false);
   const [favError, setFavError] = useState(false);
+  // Once the heart is tapped, a late answer from the first fetch must not overwrite it.
+  const favTouched = useRef(false);
   const versionId = item?.versionId ?? null;
   useEffect(() => {
     if (!me || !versionId) return;
     let alive = true;
-    fetchFavouriteOf(me, versionId).then((f) => alive && setFav(f !== null), () => undefined);
+    fetchFavouriteOf(me, versionId).then((f) => alive && !favTouched.current && setFav(f !== null), () => undefined);
     return () => {
       alive = false;
     };
   }, [me, versionId]);
   async function toggleFav() {
     if (!me || !item || !serving || quantity === null || favBusy) return;
+    favTouched.current = true;
     setFavBusy(true);
     setFavError(false);
     try {

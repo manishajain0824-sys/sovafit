@@ -114,7 +114,7 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
 }
 
 /** Foods the client logged lately (most recent first, each food once), from their own items. */
-export async function fetchRecentFoods(userId: string, workspaceId: string): Promise<LoggableFood[]> {
+export async function fetchRecentFoods(userId: string, workspaceId: string): Promise<ListedFood[]> {
   const { data, error } = await supabase
     .from('meal_items')
     .select(RECENT_FOODS_SELECT)
@@ -125,12 +125,12 @@ export async function fetchRecentFoods(userId: string, workspaceId: string): Pro
     .limit(60);
   if (error) throw toError(error);
   const seen = new Set<string>();
-  const out: LoggableFood[] = [];
+  const out: ListedFood[] = [];
   for (const row of data) {
     const v = row.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null }) | null;
     if (!v || seen.has(v.food_id)) continue;
     seen.add(v.food_id);
-    out.push(foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }, v.foods?.source_id));
+    out.push({ ...foodFromVersionRow(v, v.foods?.kind ?? 'usda', { servingLabel: row.serving_label, quantity: Number(row.quantity) }, v.foods?.source_id), dbFoodId: v.food_id });
     if (out.length >= 20) break;
   }
   return out;
@@ -142,16 +142,19 @@ type FavouriteRow = {
   foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null } | null;
 };
 
+/** A listed food plus its database food id (to tell the same food apart across lists, whatever its version). */
+export type ListedFood = LoggableFood & { dbFoodId: string };
+
 /** The client's favourite foods, newest first, each at its saved serving and amount (`last`). Deleted foods are left out. Only I can read these rows. */
-export async function fetchFavouriteFoods(userId: string): Promise<LoggableFood[]> {
+export async function fetchFavouriteFoods(userId: string): Promise<ListedFood[]> {
   const { data, error } = await supabase.from('food_favourites').select(FAVOURITE_FOODS_SELECT).eq('user_id', userId).order('created_at', { ascending: false }).limit(200);
   if (error) throw toError(error);
-  const out: LoggableFood[] = [];
+  const out: ListedFood[] = [];
   for (const row of data as unknown as FavouriteRow[]) {
     const f = row.foods;
     const v = f?.food_versions;
     if (!f || !v || f.deleted_at) continue;
-    out.push(foodFromVersionRow(v, f.kind, { servingLabel: row.serving_label, quantity: Number(row.quantity) }, f.source_id));
+    out.push({ ...foodFromVersionRow(v, f.kind, { servingLabel: row.serving_label, quantity: Number(row.quantity) }, f.source_id), dbFoodId: v.food_id });
   }
   return out;
 }
