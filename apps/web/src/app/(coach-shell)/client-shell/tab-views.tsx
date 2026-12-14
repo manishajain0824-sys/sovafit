@@ -108,6 +108,7 @@ export function MetricsTab({ client, coach, data, openScan }: { client: Client; 
       layouts={data.layouts}
       required={data.required}
       progress={data.progress}
+      photos={data.photos}
       readOnly={readOnlyOf(client)}
       openScan={openScan}
       strength={<StrengthSection clientId={client.id} rows={data.strengthRows} />}
