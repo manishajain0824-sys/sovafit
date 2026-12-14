@@ -1,5 +1,6 @@
 import { colors, type ThemeName } from './colors';
-import { borderWidth, buttonBase, buttonCompactHeight, buttonMinHeight, focusRing, pressDepth, radius, shadow, space, tapTarget } from './scale';
+import { borderWidth, buttonBase, buttonCompactHeight, buttonMinHeight, focusRing, pressDepth, radius, shadow, shadowEdge, space, tapTarget } from './scale';
+import { accentLarge, accentSmall } from './painter';
 import { copper, coverage, edge, elevation, glow, iconBadge, iconBadgeTint, status, surface } from './look';
 import { typeScale } from './typography';
 
@@ -63,6 +64,9 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
   vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
   for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
   vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadgeTint[t]};`);
+  vars.push(`--ct-shadow-sm:${shadow.sm[t]};`, `--ct-shadow-md:${shadow.md[t]};`, `--ct-shadow-lg:${shadow.lg[t]};`, `--ct-shadow-edge:${shadowEdge[t]};`);
+  vars.push(`--ct-accent-small-line:${accentSmall[t].line};`, `--ct-accent-small-from:${accentSmall[t].gradientFrom};`, `--ct-accent-small-to:${accentSmall[t].gradientTo};`);
+  vars.push(`--ct-accent-large-border:${accentLarge[t].border};`, `--ct-accent-large-glow:${accentLarge[t].glowColor};`, `--ct-accent-large-glow-opacity:${accentLarge[t].glowOpacity};`);
   vars.push(statusVars(t));
   vars.push(`--ct-coverage-covered:${coverage[t].covered};`, `--ct-coverage-missing:${coverage[t].missing};`);
   for (const [k, v] of Object.entries(typeScale)) {
