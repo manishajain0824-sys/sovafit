@@ -159,6 +159,7 @@ async function main() {
 
   // 4. Add to "Client" group
   if (!GROUP_ID) {
+    console.log('::warning::TESTFLIGHT_BETA_GROUP_ID is empty: build not added to any group, beta review not submitted. Create the group "Client" and re-run scripts/testflight-release.mjs locally.');
     log('group', 'SKIPPED: TESTFLIGHT_BETA_GROUP_ID is empty. Create the external group "Client" in App Store Connect with this build, set the secret, then re-run this script (it is idempotent); beta review and app_config.ios_latest_build are skipped until then');
     return;
   }
