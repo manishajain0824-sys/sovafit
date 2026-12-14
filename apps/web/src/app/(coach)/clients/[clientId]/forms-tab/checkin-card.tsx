@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ErrorCode } from '@caltracker/shared';
-import { Button, Card, ErrorText, SelectField } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorText, SelectField } from '@/components/ui';
 import { saveCheckin } from '@/app/(coach)/automations/actions';
 import { HistoryList } from '@/app/(coach)/automations/automations-view';
 import cardStyles from '@/app/(coach)/automations/automations.module.css';
@@ -136,7 +136,9 @@ export function CheckinCard({ client, templates, checkin, readOnly }: { client: 
           {pending ? 'Saving…' : status}
         </p>
         <div className={cardStyles.actions}>
-          <Link href={`/automations?client=${client.id}`}>Reminders and nudges for {client.firstName}</Link>
+          <ButtonLink href={`/automations?client=${client.id}`} variant="quiet">
+            Reminders and nudges for {client.firstName}
+          </ButtonLink>
           <span className={cardStyles.spacer} />
           {readOnly ? null : (
             <Button variant="primary" size="compact" pending={pending} disabled={!dirty || disabledReason !== undefined} disabledReason={disabledReason ?? (!dirty ? 'No changes to save' : undefined)} onClick={() => void save(saved.enabled)} phSafe>
