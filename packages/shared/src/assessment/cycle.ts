@@ -7,7 +7,7 @@ import type { AssessmentSlot } from './types';
  * (start_assessment); this decides what the cycle card shows.
  */
 
-/** Weeks between one assessment and the next (content draft: 4–8, Luca to confirm; the boards show 4). */
+/** Weeks between one assessment and the next (content draft: 4–8, Luis to confirm; the boards show 4). */
 export const RETEST_INTERVAL_DAYS = 28;
 
 export const SLOT_LABELS: Record<AssessmentSlot, string> = {
