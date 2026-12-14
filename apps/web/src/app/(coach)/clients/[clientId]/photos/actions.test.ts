@@ -46,6 +46,14 @@ describe('progressPhotoLinks', () => {
     expect(createSignedUrls).not.toHaveBeenCalled();
   });
 
+  it('reads a missing table (42P01, PGRST205) as photos gone, not a server error', async () => {
+    for (const code of ['42P01', 'PGRST205']) {
+      rows.mockResolvedValue({ data: null, error: { code } });
+      expect(await progressPhotoLinks(CLIENT, [A])).toMatchObject({ ok: false, code: 'progress_photo_gone' });
+    }
+    expect(createSignedUrls).not.toHaveBeenCalled();
+  });
+
   it('fails softly on a read error', async () => {
     rows.mockResolvedValue({ data: null, error: { code: 'XX000' } });
     expect(await progressPhotoLinks(CLIENT, [A])).toMatchObject({ ok: false, code: 'progress_photo_open_failed' });

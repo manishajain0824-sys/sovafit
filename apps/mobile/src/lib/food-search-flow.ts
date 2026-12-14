@@ -1,6 +1,6 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import { dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
 import type { NewItem } from './food-items-api';
 
 export type SearchCallbacks = {
@@ -87,4 +87,29 @@ export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: str
   if (!id) return false;
   await deps.remove(id);
   return true;
+}
+
+export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
+
+/**
+ * One list of regional and USDA rows, ranked by how well the name matches (local first on ties, shared ranking rules).
+ * A food already shown above (`shown`: the client's own foods) or listed twice (a local ref row and the USDA hit for the
+ * same fdcId) appears once; the local row wins.
+ */
+export function mergeSearchResults(term: string, refHits: readonly RefFood[], hits: readonly FoodHit[], shown: readonly LoggableFood[]): MergedFood[] {
+  const items: MergedFood[] = [...refHits.map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates([...refHits], [...hits]).map((hit) => ({ ref: null as RefFood | null, hit }))];
+  const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
+  const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
+  return rankSearchResults(term, dropShownDuplicates(items, keys, shownKeys), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+}
+
+export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'; ref: RefFood } | { kind: 'hit'; hit: FoodHit };
+
+/** Add a meal's inline food list: the client's own foods first (as given), then regional, then USDA / branded (ranked). */
+export function inlineFoodRows(term: string, used: readonly LoggableFood[], refHits: readonly RefFood[], hits: readonly FoodHit[]): InlineFoodRow[] {
+  const merged = mergeSearchResults(term, refHits, hits, used);
+  const rows: InlineFoodRow[] = used.map((food) => ({ kind: 'used', food }));
+  for (const m of merged) if (m.ref) rows.push({ kind: 'ref', ref: m.ref });
+  for (const m of merged) if (m.hit) rows.push({ kind: 'hit', hit: m.hit });
+  return rows;
 }

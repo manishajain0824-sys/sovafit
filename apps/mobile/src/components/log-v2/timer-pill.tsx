@@ -29,7 +29,7 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
     return () => clearInterval(t);
   }, [running, timer.endsAt]);
   const done = running && setTimerDone(timer, now);
-  const label = done ? "Time's up" : running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : 'Timer';
+  const label = done ? "Time's up" : running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : '';
   const tint = running ? palette.primary : palette.text2;
   return (
     <>
@@ -40,16 +40,18 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
         accessibilityLabel={running ? `Timer ${label}` : 'Set timer'}
         accessibilityHint={running ? 'Stops the timer' : 'Pick a time and start the countdown'}
         accessibilityState={{ selected: running }}
-        style={({ pressed }) => [styles.pill, { borderRadius: radius.pill - 2 }, darkRefresh ? [styles.fillRefresh, lift('button')] : lift('outline'), pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.pill, !running && styles.pillIcon, { borderRadius: radius.pill - 2 }, darkRefresh ? [styles.fillRefresh, lift('button')] : lift('outline'), pressed && { opacity: pressedOpacity }]}
       >
         <View accessible={false}>
           <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={tint} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
             <Path d={TIMER_ICON} />
           </Svg>
         </View>
-        <Text testID="set-timer-time" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.time, running && styles.timeRunning]}>
-          {label}
-        </Text>
+        {running ? (
+          <Text testID="set-timer-time" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.time, styles.timeRunning]}>
+            {label}
+          </Text>
+        ) : null}
       </Pressable>
       <TimeWheelSheet
         visible={open}
@@ -68,6 +70,8 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
 
 const styles = StyleSheet.create({
   pill: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: palette.card, paddingHorizontal: 10 },
+  // Idle: icon only, the same square-ish pill as History and Notes (owner, 14 Dec); running shows the countdown.
+  pillIcon: { flex: 0, width: tapTarget.min + 8, paddingHorizontal: 0 },
   fillRefresh: { backgroundColor: pillFill },
   time: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'] },
   timeRunning: { color: palette.copperText },

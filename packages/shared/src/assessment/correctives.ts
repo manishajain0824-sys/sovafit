@@ -43,7 +43,7 @@ export type BuiltinCorrective = {
   muscles: readonly MuscleId[];
   dose: CorrectiveDose;
   evidence: EvidenceLevel;
-  /** Added for step 2 (not in the evidence draft) for a muscle that had no built-in: Luca to confirm. */
+  /** Added for step 2 (not in the evidence draft) for a muscle that had no built-in: Luis to confirm. */
   needsReview?: true;
 };
 
@@ -78,7 +78,7 @@ export const BUILTIN_CORRECTIVES: readonly BuiltinCorrective[] = [
   c('cross_body_stretch', 'Cross-Body Stretch', 'over', ['rotator_cuff', 'shoulders'], secs(3, 30, true), 'moderate'),
   c('sleeper_stretch', 'Sleeper Stretch', 'over', ['rotator_cuff'], secs(3, 30, true), 'limited'),
   // Release / stretch for muscles the draft had no built-in for (TFL, upper traps, low back, glute max): existing
-  // free-exercise-db exercises, marked for Luca to confirm.
+  // free-exercise-db exercises, marked for Luis to confirm.
   review(c('foam_roll_tfl', 'Iliotibial Tract-SMR', 'over', ['tfl'], secs(1, 60, true), 'expert_opinion')),
   review(c('standing_tfl_stretch', 'IT Band and Glute Stretch', 'over', ['tfl', 'glute_max'], secs(2, 30, true), 'expert_opinion')),
   review(c('upper_trap_stretch', 'Side Neck Stretch', 'over', ['upper_traps', 'neck'], secs(2, 30, true), 'expert_opinion')),

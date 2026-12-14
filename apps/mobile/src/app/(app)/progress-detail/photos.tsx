@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { formatPlainDayMonthYear, localToday } from '@caltracker/shared';
@@ -37,6 +38,7 @@ import {
   type PhotosState,
   type ProgressPhoto,
 } from '@/lib/progress-photos-logic';
+import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -49,7 +51,12 @@ type Load = PhotosState & { photos: ProgressPhoto[] };
  * is queued: with no signal a photo is not saved and the screen says so. Delete one from its full view; "Turn off" (⋯)
  * deletes them all. After either, the files are removed from Storage (left-overs are swept when the screen opens).
  */
-export default function ProgressPhotosScreen() {
+export default function ProgressPhotosGate() {
+  if (!PROGRESS_PHOTOS_ENABLED) return <Redirect href="/progress" />;
+  return <ProgressPhotosScreen />;
+}
+
+function ProgressPhotosScreen() {
   const { text, space, radius, colors } = useTheme();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
