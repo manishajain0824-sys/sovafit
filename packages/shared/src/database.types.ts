@@ -3628,6 +3628,7 @@ export type Database = {
           id: string
           kind: string
           name: string
+          name_norm: string | null
           owner_id: string | null
           owner_role: string | null
           regions: string[] | null
@@ -3642,6 +3643,7 @@ export type Database = {
           id?: string
           kind: string
           name: string
+          name_norm?: string | null
           owner_id?: string | null
           owner_role?: string | null
           regions?: string[] | null
@@ -3656,6 +3658,7 @@ export type Database = {
           id?: string
           kind?: string
           name?: string
+          name_norm?: string | null
           owner_id?: string | null
           owner_role?: string | null
           regions?: string[] | null

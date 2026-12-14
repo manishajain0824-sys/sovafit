@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TACO_CREDIT,
+  dropUsdaDuplicates,
   foodFromVersionRow,
   foodRegionsLabel,
   orderRefFoods,
@@ -83,5 +84,18 @@ describe('foodFromVersionRow keeps the TACO credit for a ref food (Recents)', ()
     const v = { id: 'v', food_id: 'f', name: 'Arroz', brand: null, kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, fiber_g: 1, sugar_g: null, sat_fat_g: null, sodium_mg: null, micros: {}, servings: [] };
     expect(foodFromVersionRow(v, 'ref', undefined, 'taco:1').attribution).toBe(TACO_CREDIT);
     expect(foodFromVersionRow(v, 'ref', undefined, null).attribution).toBeNull();
+  });
+});
+
+describe('dropUsdaDuplicates', () => {
+  const hit = (fdcId: string) => ({ fdcId, name: 'x' });
+  it('a ref food from usda:171077 replaces the USDA hit 171077; an unrelated hit stays', () => {
+    expect(dropUsdaDuplicates([{ sourceId: 'usda:171077' }], [hit('171077'), hit('999')])).toEqual([hit('999')]);
+  });
+  it('taco:171077 and other ids never match', () => {
+    expect(dropUsdaDuplicates([{ sourceId: 'taco:171077' }, { sourceId: 'usda:17107' }, { sourceId: 'usda:171077x' }, { sourceId: '' }], [hit('171077')])).toEqual([hit('171077')]);
+  });
+  it('no refs keeps every hit', () => {
+    expect(dropUsdaDuplicates([], [hit('1'), hit('2')])).toEqual([hit('1'), hit('2')]);
   });
 });

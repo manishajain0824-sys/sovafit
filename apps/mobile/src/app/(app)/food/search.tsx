@@ -1,15 +1,19 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { foodErrorMessage, orderRefFoods, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
+import { IsoDateSchema, type IsoDate, dropUsdaDuplicates, foodErrorMessage, localToday, orderRefFoods, suggestedMealForDate, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, fetchMyFoods, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
-import { regionsKey, runLocalFirstSearch, usdaState } from '@/lib/food-search-flow';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import { getFoodTarget } from '@/lib/food-target';
+import { useFood } from '@/lib/use-food';
+import { initialQuery, quickAddDay, recentQuickAdd, regionsKey, runLocalFirstSearch, undoQuickAdd, UNDO_MS, usdaState } from '@/lib/food-search-flow';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
@@ -43,11 +47,13 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
 export default function SearchFoodScreen() {
   const router = useRouter();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ day?: string }>();
+  const params = useLocalSearchParams<{ day?: string; q?: string }>();
+  const food = useFood();
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
-  const [query, setQuery] = useState('');
+  // `q` comes from "Search foods for 'banana'" on Add a meal: the box starts filled and the search runs.
+  const [query, setQuery] = useState(() => initialQuery(params.q));
   const term = query.trim();
   const searching = term.length >= 2;
 
@@ -81,12 +87,18 @@ export default function SearchFoodScreen() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [tick, setTick] = useState(0);
+  // True from the start of a search until USDA answers; the previous rows stay on screen meanwhile (no flicker while typing).
+  const [usdaPending, setUsdaPending] = useState(false);
   useEffect(() => {
-    setRefHits(null);
-    setHits(null);
     setSearchError(null);
     setSlow(false);
-    if (!searching) return;
+    if (!searching) {
+      setRefHits(null);
+      setHits(null);
+      setUsdaPending(false);
+      return;
+    }
+    setUsdaPending(true);
     let alive = true;
     let slowTimer: ReturnType<typeof setTimeout> | undefined;
     // USDA is never waited for: the regional rows show as soon as they answer, USDA rows are added below when they arrive.
@@ -95,7 +107,19 @@ export default function SearchFoodScreen() {
       void runLocalFirstSearch(
         term,
         { ref: (q) => searchRefFoods(q, regions ?? null).then(orderRefFoods), usda: searchFoods },
-        { onLocal: setRefHits, onUsda: setHits, onUsdaError: (e) => setSearchError(errorText(e)), alive: () => alive },
+        {
+          onLocal: setRefHits,
+          onUsda: (h) => {
+            setHits(h);
+            setUsdaPending(false);
+          },
+          onUsdaError: (e) => {
+            setHits([]);
+            setSearchError(errorText(e));
+            setUsdaPending(false);
+          },
+          alive: () => alive,
+        },
       );
     }, regions === undefined ? SEARCH_DELAY_MS : LOCAL_DELAY_MS);
     return () => {
@@ -129,11 +153,60 @@ export default function SearchFoodScreen() {
   };
   // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
   const merged = useMemo(() => {
-    const items = [...(refHits ?? []).map((ref) => ({ ref, hit: null as FoodHit | null })), ...(hits ?? []).map((hit) => ({ ref: null as RefFood | null, hit }))];
+    const items = [...(refHits ?? []).map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates(refHits ?? [], hits ?? []).map((hit) => ({ ref: null as RefFood | null, hit }))];
     return rankSearchResults(term, items, (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
   }, [refHits, hits, term]);
+  // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
+  const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const quickBusy = useRef(false);
+  // One key per add, kept for a retry after a lost reply; cleared on success so adding it again logs it again.
+  const quickKeys = useRef(new Map<string, string>());
+  async function quickAdd(f: LoggableFood) {
+    if (quickBusy.current || !me || !workspaceId) return;
+    const target = getFoodTarget();
+    const keyId = quickKeys.current.get(f.versionId) ?? randomUUID();
+    quickKeys.current.set(f.versionId, keyId);
+    const item = recentQuickAdd(f, keyId);
+    if (!item) return;
+    quickBusy.current = true;
+    setAddingId(f.versionId);
+    setAddError(null);
+    clearTimeout(undoTimer.current);
+    setAdded(null);
+    const meal = target?.meal ?? suggestedMealForDate(new Date());
+    const addDay = quickAddDay(params.day, target?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success);
+    try {
+      const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
+      quickKeys.current.delete(f.versionId);
+      setAdded({ text: `Added ${f.snapshot.name} to ${meal}.`, mealId, key: keyId, day: addDay });
+      clearTimeout(undoTimer.current);
+      undoTimer.current = setTimeout(() => setAdded(null), UNDO_MS);
+      void food?.loadDay(addDay);
+    } catch (e) {
+      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+    } finally {
+      quickBusy.current = false;
+      setAddingId(null);
+    }
+  }
+  async function undoAdd() {
+    const a = added;
+    if (!a) return;
+    clearTimeout(undoTimer.current);
+    setAdded(null);
+    try {
+      await undoQuickAdd({ findItemId: findItemIdByKey, remove: deleteMealItem }, a.mealId, a.key);
+      void food?.loadDay(a.day);
+    } catch (e) {
+      setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+    }
+  }
   const loaded = mine !== null && recent !== null;
-  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchRecent.length + matchMine.length, usdaCount: hits?.length ?? 0 });
+  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchRecent.length + matchMine.length, usdaCount: merged.filter((m) => m.hit).length });
 
   return (
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
@@ -189,7 +262,22 @@ export default function SearchFoodScreen() {
             </ErrorText>
           ) : null}
 
-          {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
+          {added ? (
+            <View style={styles.quiet} testID="food-quick-added">
+              <Text style={[font(700, 14), styles.flex]} accessibilityLiveRegion="polite">
+                {added.text}
+              </Text>
+              <Pressable onPress={() => void undoAdd()} accessibilityRole="button" accessibilityLabel="Undo" testID="food-quick-undo" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
+                <Text style={font(800, 14)}>Undo</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {addError ? (
+            <ErrorText testID="food-quick-add-error" code="food_add_failed">
+              {addError}
+            </ErrorText>
+          ) : null}
+          {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
           {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
 
           {searching ? (
@@ -216,12 +304,12 @@ export default function SearchFoodScreen() {
                 ),
               )}
               {state === 'error' ? (
-                <View style={styles.state}>
-                  <ErrorText testID="food-search-error" code="food_search_failed">
-                    {searchError ?? undefined}
-                  </ErrorText>
-                  <Pressable onPress={() => setTick((n) => n + 1)} accessibilityRole="button" accessibilityLabel="Try again" testID="food-search-retry" style={({ pressed }) => [styles.create, pressed && { opacity: pressedOpacity }]}>
-                    <Text style={font(700, 15)}>Try again</Text>
+                <View style={styles.quiet} testID="food-search-error">
+                  <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
+                    {merged.length > 0 ? "Couldn't load more foods." : (searchError ?? "Couldn't search foods.")}
+                  </Text>
+                  <Pressable onPress={() => setTick((n) => n + 1)} accessibilityRole="button" accessibilityLabel="Retry" testID="food-search-retry" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
+                    <Text style={font(700, 14)}>Retry</Text>
                   </Pressable>
                 </View>
               ) : state === 'searching' ? (
@@ -264,24 +352,37 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ name, meta, line, onPress, testID }: { name: string; meta: string | null; line: string; onPress: () => void; testID: string }) {
+function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: string; meta: string | null; line: string; onPress: () => void; onAdd?: () => void; adding?: boolean; testID: string }) {
   return (
     <Fragment>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={[name, meta, line].filter(Boolean).join(', ')}
-        testID={testID}
-        style={({ pressed }) => [styles.row, pressed && { opacity: pressedOpacity }]}
-      >
-        <View style={styles.flex}>
+      <View style={styles.row}>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={[name, meta, line].filter(Boolean).join(', ')}
+          testID={testID}
+          style={({ pressed }) => [styles.flex, pressed && { opacity: pressedOpacity }]}
+        >
           <Text style={font(700, 16)} numberOfLines={2}>
             {name}
           </Text>
           {meta ? <Text style={[font(500, 13), foodText.muted]}>{meta}</Text> : null}
           <Text style={[font(500, 13), foodText.muted]}>{line}</Text>
-        </View>
-      </Pressable>
+        </Pressable>
+        {onAdd ? (
+          <Pressable
+            onPress={onAdd}
+            disabled={adding}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${name} again`}
+            accessibilityState={{ disabled: !!adding }}
+            testID={`${testID}-add`}
+            style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
+          >
+            {adding ? <ActivityIndicator color={palette.text2} /> : <Text style={font(800, 22)}>+</Text>}
+          </Pressable>
+        ) : null}
+      </View>
       <View style={styles.divider} />
     </Fragment>
   );
@@ -300,8 +401,11 @@ const styles = StyleSheet.create({
   create: { minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 6, marginTop: 8 },
   divider: { height: 1, backgroundColor: palette.divider },
-  row: { minHeight: 56, paddingVertical: 10, flexDirection: 'row', alignItems: 'center' },
+  row: { minHeight: 56, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
+  quiet: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  retry: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   more: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },
   chip: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card },
   chipYes: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: palette.selected, alignItems: 'center', justifyContent: 'center' },
