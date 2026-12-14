@@ -30,7 +30,11 @@ export function exerciseRegion(primaryMuscles: readonly string[]): BodyRegion {
 
 export type ProgressionSet = { setType: SetType; completed: boolean; reps: number | null; weightKg: number | null };
 /** One completed log's sets of an exercise, in order (done and not done). */
-export type ProgressionSession = { sets: readonly ProgressionSet[] };
+export type ProgressionSession = {
+  sets: readonly ProgressionSet[];
+  /** When the session ended (ISO), when known: used for the re-entry check. */
+  endedAt?: string | null;
+};
 /** An exercise's recent sessions, most recent first, and its body region. */
 export type ExerciseHistory = { region: BodyRegion; sessions: readonly ProgressionSession[] };
 export type ProgressionHistory = Record<string, ExerciseHistory>;
@@ -52,12 +56,12 @@ const STEP: Record<Units, Record<BodyRegion, number>> = {
   lb: { isolation: 2.5, upper: 5, lower: 10 },
   kg: { isolation: 1.25, upper: 2.5, lower: 5 },
 };
-const PLATE: Record<Units, number> = { lb: 5, kg: 2.5 };
+export const PLATE: Record<Units, number> = { lb: 5, kg: 2.5 };
 const DELOAD = 0.9;
 
 type Range = { bottom: number; top: number };
 
-const working = <T extends { setType: SetType }>(sets: readonly T[]): T[] => sets.filter((s) => s.setType === 'normal');
+export const working = <T extends { setType: SetType }>(sets: readonly T[]): T[] => sets.filter((s) => s.setType === 'normal');
 
 /** Each planned working set's rep range, or null when any has no rep target. */
 function ranges(p: Prescription): Range[] | null {
@@ -80,7 +84,7 @@ function allAtTop(s: ProgressionSession, r: Range[]): boolean {
 }
 
 /** The heaviest working weight done in a session (above 0), or null. */
-function heaviest(s: ProgressionSession): number | null {
+export function heaviest(s: ProgressionSession): number | null {
   const lifted = working(s.sets).filter((x) => x.completed && x.weightKg !== null && x.weightKg > 0);
   return lifted.length > 0 ? Math.max(...lifted.map((x) => x.weightKg!)) : null;
 }
@@ -90,7 +94,7 @@ function heaviest(s: ProgressionSession): number | null {
  * 61.25) or whole pounds, kept when it is on a half plate (61.25 kg, 102.5 lb: typed on purpose), otherwise snapped
  * to the nearest plate step (a converted 45 kg = 99 lb becomes 100 lb).
  */
-function onPlates(kg: number, units: Units): number {
+export function onPlates(kg: number, units: Units): number {
   const shown = kgToInput(kg, units);
   const half = PLATE[units] / 2;
   const onHalf = Math.abs(shown / half - Math.round(shown / half)) < 1e-6;
