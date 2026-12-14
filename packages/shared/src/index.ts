@@ -966,6 +966,8 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export { mealGroups } from './food/meal-groups';
+export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
   COACH_MEAL_CHIPS,
   filterCoachMeals,

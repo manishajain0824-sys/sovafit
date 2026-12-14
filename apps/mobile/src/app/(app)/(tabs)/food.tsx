@@ -1,11 +1,12 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { addDays, dailyTotals, dayStrip, kcalCard, localToday, shortDayLabel, type IsoDate } from '@caltracker/shared';
+import { addDays, dailyTotals, dayStrip, kcalCard, localToday, mealGroups, shortDayLabel, type IsoDate } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
-import { MealCard } from '@/components/food/meal-card';
+import { MealGroupCard } from '@/components/food/meal-group-card';
+import { MessageCoachButton } from '@/components/food/message-coach';
 import { RecipesCard } from '@/components/food/recipes-card';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { WeekPlanCard } from '@/components/food/week-plan';
@@ -13,6 +14,7 @@ import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
+import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -74,6 +76,7 @@ export default function FoodScreen() {
 
   const meals = useMemo(() => food?.mealsOn(day) ?? [], [food, day]);
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
+  const groups = useMemo(() => mealGroups(meals), [meals]);
   const strip = useMemo(() => dayStrip(today, food?.mealDays ?? new Set<IsoDate>(), weeksBack), [today, food?.mealDays, weeksBack]);
 
   // Links for the stored photos not yet linked.
@@ -165,7 +168,7 @@ export default function FoodScreen() {
       {showWeek ? (
         <WeekPlanCard week={week} />
       ) : (
-        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} coachName={food.coachName} source={food.goalSource} kind={dayTarget.kind} />
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} coachName={food.coachName} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} />
       )}
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
@@ -202,11 +205,17 @@ export default function FoodScreen() {
         <Text style={[text('body'), styles.titlePad]} testID="food-empty">
           {status === 'loading' ? 'Loading…' : day === today ? 'No meals yet today.' : 'No meals logged this day.'}
         </Text>
-      ) : (
-        meals.map((m) => (
-          <MealCard key={m.id} meal={m} urls={urls} onPress={() => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })} />
-        ))
-      )}
+      ) : null}
+      {groups.map((g) => (
+        <MealGroupCard
+          key={g.type}
+          group={g}
+          urls={urls}
+          onOpen={(m) => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })}
+          onAdd={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
+        />
+      ))}
+      <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} />
     </Screen>
   );
 }

@@ -58,6 +58,12 @@ export const trackOnFeature = dynamicColor(colors.light.fill, colors.dark.fill, 
 /** Notifications' switches (ink track, page-coloured knob in both themes and the light refresh): button copper with a light knob in the dark refresh. */
 export const inkSwitchTrack = dynamicColor(colors.light.ink, colors.dark.ink, REFRESH_LIGHT.ink, REFRESH_DARK.primary);
 export const inkSwitchKnob = dynamicColor(colors.light.onSelected, colors.dark.onSelected, REFRESH_LIGHT.onSelected, REFRESH_DARK.text);
+/** Macro colours on the Food tab (N3 mockup): protein copper, carbs green, fat gold, each readable on the card in its theme. */
+export const macroColor = {
+  protein: dynamicColor('#A84920', '#D49A73'),
+  carbs: dynamicColor('#2F6B4F', '#8FB8A0'),
+  fat: dynamicColor('#8A6A1C', '#D2B86A'),
+};
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
@@ -432,3 +438,7 @@ export const copperButton = { fill: palette.primary, pressed: primaryPressed, la
 export function recapColors(scheme: 'light' | 'dark'): RecapColors {
   return scheme === 'dark' ? RECAP_DARK : RECAP_LIGHT;
 }
+
+/** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
+export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
+export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
