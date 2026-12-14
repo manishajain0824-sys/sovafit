@@ -251,6 +251,7 @@ export default function AddMealScreen() {
               accessibilityRole="button"
               accessibilityLabel="Scan a barcode to add food"
               testID="add-meal-scan"
+              ph-label="log_scan_barcode"
               style={({ pressed }) => [styles.pill, styles.photo, pressed && { opacity: pressedOpacity }]}
             >
               <BarcodeIcon />

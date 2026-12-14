@@ -190,6 +190,7 @@ export default function SearchFoodScreen() {
               accessibilityRole="button"
               accessibilityLabel="Scan a barcode"
               testID="food-scan"
+              ph-label="log_scan_barcode"
               hitSlop={4}
               style={({ pressed }) => [styles.scan, pressed && { opacity: pressedOpacity }]}
             >
