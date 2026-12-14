@@ -49,6 +49,24 @@ describe('Automations page', () => {
 });
 
 describe('interaction', () => {
+  it('resets a client to the all-clients setting and shows it', async () => {
+    const own: SettingRow = { clientId: CLIENT, key: 'rescan', enabled: true, params: { weeks: 9, push: false }, wording: null };
+    const all: SettingRow = { clientId: null, key: 'rescan', enabled: false, params: { weeks: 6, push: false }, wording: null };
+    save.mockResolvedValue({ ok: true });
+    const h = document.createElement('div');
+    document.body.append(h);
+    const r = createRoot(h);
+    act(() => r.render(<AutomationsView clients={clients} clientId={CLIENT} rows={[own, all]} runs={[]} />));
+    const card = h.querySelector<HTMLElement>('[data-automation="rescan"]')!;
+    const btn = [...card.querySelectorAll('button')].find((b) => b.textContent === 'Use All my clients setting')!;
+    await act(() => Promise.resolve(btn.click()));
+    expect(card.textContent).toContain('Using your All my clients setting (off)');
+    expect(card.textContent).not.toContain('Use All my clients setting');
+    expect(card.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe('6');
+    act(() => r.unmount());
+    h.remove();
+  });
+
   let host: HTMLDivElement;
   let root: Root;
   beforeEach(() => {

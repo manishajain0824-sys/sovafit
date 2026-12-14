@@ -50,6 +50,11 @@ describe('validateAutomationWording', () => {
     expect(validateAutomationWording({ title: 'Hi', body: 'Do not be lazy today' })).toEqual({ issue: 'banned', word: 'lazy' });
     expect(validateAutomationWording({ title: 'Cheat day', body: 'ok' })).toEqual({ issue: 'banned', word: 'cheat' });
   });
+  it('catches other word forms and the medical words', () => {
+    for (const w of ['earned', 'punished', 'diets', 'diagnose', 'cured', 'treating']) {
+      expect(validateAutomationWording({ title: 'Hi', body: `A ${w} thing` })?.issue).toBe('banned');
+    }
+  });
   it('refuses client topics', () => {
     expect(validateAutomationWording({ title: 'Hi', body: 'You missed it' })).toEqual({ issue: 'topic', word: 'missed' });
   });

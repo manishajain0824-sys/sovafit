@@ -25,7 +25,7 @@
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--ct-space-3); align-items: end; }
-.check { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); font-weight: var(--ct-weight-body, 500); }
+.check { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
 .check input { width: 22px; height: 22px; accent-color: var(--ct-primary); flex: none; }
 .preview { margin: 0; padding: var(--ct-space-3); border: 1px solid var(--ct-divider); border-radius: var(--ct-radius-input); background: var(--ct-fill); overflow-wrap: anywhere; }
 .previewLabel { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }

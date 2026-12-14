@@ -175,6 +175,11 @@ function AutomationCard({
         setError(r.code);
         return;
       }
+      const base = { ...defaultParams(spec), ...(inherited?.params ?? {}) };
+      setSaved({ enabled: inherited?.enabled ?? false, params: base, wording: inherited?.wording ?? null, hasOwn: false });
+      setParams(base);
+      setDraft(inherited?.wording ?? builtInText(spec.key));
+      setEditing(false);
       setStatus('Now using your All my clients setting');
       await after();
     } catch (e) {
@@ -203,8 +208,11 @@ function AutomationCard({
           aria-labelledby={labelId}
           aria-busy={pending}
           className={styles.switch}
-          disabled={false}
-          onClick={() => !bad && void commit({ enabled: !saved.enabled, params, wording: wordingToSave() })}
+          onClick={() => {
+            // Turning off never needs valid numbers (it keeps what was saved); turning on does.
+            if (saved.enabled) void commit({ enabled: false, params: saved.params, wording: saved.wording });
+            else if (!bad && issue === null) void commit({ enabled: true, params, wording: wordingToSave() });
+          }}
           data-testid={`switch-${spec.key}`}
         >
           <span className={styles.srOnly}>{saved.enabled ? 'On' : 'Off'}</span>

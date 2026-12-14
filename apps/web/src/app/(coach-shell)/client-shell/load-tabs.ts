@@ -168,16 +168,18 @@ export async function loadForms(supabase: Db, coach: ShellCoach, clientId: strin
       formId ? loadClientForm(supabase, coach.workspaceId, clientId, formId) : Promise.resolve(null),
       loadCheckinSchedule(supabase, coach.workspaceId, clientId),
       loadAutomationRuns(supabase, coach.workspaceId, clientId, 15),
-      supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
+      // Like client_zone() in the database: the client's own zone, else the coach's (the next run is scheduled in it).
+      supabase.from('profiles').select('id, time_zone').in('id', [clientId, coach.userId]),
     ]),
   );
   if (!done) return null;
-  const [forms, templates, detail, schedule, runs, profile] = done.value;
+  const [forms, templates, detail, schedule, runs, zones] = done.value;
+  const zoneOf = (id: string) => validTimeZone(zones.data?.find((z) => z.id === id)?.time_zone);
   if (formId && !detail) return null;
   const sendable = templates
     .filter((t) => t.doc)
     .map((t) => ({ id: t.id, name: t.name, outline: t.doc ? `${formOutline(t.doc)} · about ${formMinutes(t.doc)} min` : null }));
-  return { forms, templates: sendable, detail, checkin: { schedule, zone: validTimeZone(profile.data?.time_zone), runs } };
+  return { forms, templates: sendable, detail, checkin: { schedule, zone: zoneOf(clientId) ?? zoneOf(coach.userId), runs } };
 }
 
 export type LimitationsData = {
