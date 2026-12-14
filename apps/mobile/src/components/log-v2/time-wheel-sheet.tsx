@@ -23,7 +23,7 @@ type Item = { key: string; label: string };
 const minutesFor = (max: number): Item[] => Array.from({ length: Math.max(WHEEL_MAX_MINUTES, max) + 1 }, (_, i) => ({ key: String(i), label: String(i) }));
 const SECONDS: Item[] = Array.from({ length: 60 }, (_, i) => ({ key: String(i), label: String(i).padStart(2, '0') }));
 
-function Wheel({ testID, title, items, index, onIndex, nudge, side }: { testID: string; title: string; items: Item[]; index: number; onIndex: (i: number) => void; nudge: number; side: 'left' | 'right' }) {
+function Wheel({ testID, title, items, index, onIndex, nudge }: { testID: string; title: string; items: Item[]; index: number; onIndex: (i: number) => void; nudge: number }) {
   const { logText: text } = useTheme();
   const ref = useRef<ScrollViewInstance>(null);
   // Follows the value (opening, or a preset moving it): the picked row in the middle band. `nudge` re-runs it when the
@@ -34,11 +34,7 @@ function Wheel({ testID, title, items, index, onIndex, nudge, side }: { testID: 
   const settle = (e: NativeSyntheticEvent<NativeScrollEvent>) => onIndex(wheelIndexAt(e.nativeEvent.contentOffset.y, ROW, items.length));
   return (
     <View style={styles.column}>
-      <Text style={[text('caption'), styles.colTitle]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
-        {title}
-      </Text>
       <View style={styles.wheel}>
-        <View pointerEvents="none" style={[styles.band, side === 'left' ? styles.bandLeft : styles.bandRight]} />
         <ScrollView
           ref={ref}
           testID={testID}
@@ -138,9 +134,19 @@ export function TimeWheelSheet({
               })}
             </View>
           </View>
-          <View style={styles.wheels}>
-            <Wheel testID="wheel-minutes" title="Minutes" items={minuteItems} index={minutes} onIndex={setMinutes} nudge={opened} side="left" />
-            <Wheel testID="wheel-seconds" title="Seconds" items={SECONDS} index={secs} onIndex={setSecs} nudge={opened} side="right" />
+          <View style={{ gap: 4 }}>
+            <View style={styles.wheels}>
+              {['Minutes', 'Seconds'].map((t) => (
+                <Text key={t} style={[text('caption'), styles.colTitle]} maxFontSizeMultiplier={MAX_FONT_SCALE}>
+                  {t}
+                </Text>
+              ))}
+            </View>
+            <View style={styles.wheels}>
+              <View pointerEvents="none" style={styles.band} />
+            <Wheel testID="wheel-minutes" title="Minutes" items={minuteItems} index={minutes} onIndex={setMinutes} nudge={opened} />
+            <Wheel testID="wheel-seconds" title="Seconds" items={SECONDS} index={secs} onIndex={setSecs} nudge={opened} />
+            </View>
           </View>
           <Button testID="time-wheel-confirm" title={confirmLabel} disabled={total === 0} onPress={() => onConfirm(total)} />
           {onClear ? <Button testID="time-wheel-clear" title="Clear time" variant="secondary" onPress={onClear} /> : null}
@@ -160,12 +166,10 @@ const styles = StyleSheet.create({
   pillOn: { borderColor: palette.primary },
   pillTint: { ...StyleSheet.absoluteFill, backgroundColor: palette.primary, opacity: 0.25 },
   pillText: { color: palette.text, textAlign: 'center' },
-  column: { flex: 1, gap: 4 },
-  colTitle: { color: palette.text2, textAlign: 'center' },
+  column: { flex: 1 },
+  colTitle: { flex: 1, color: palette.text2, textAlign: 'center' },
   wheel: { height: ROW * VISIBLE, overflow: 'hidden' },
-  band: { position: 'absolute', left: 0, right: 0, top: ROW * ((VISIBLE - 1) / 2), height: ROW, backgroundColor: palette.fill },
-  bandLeft: { borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
-  bandRight: { borderTopRightRadius: 16, borderBottomRightRadius: 16 },
+  band: { position: 'absolute', left: 0, right: 0, top: ROW * ((VISIBLE - 1) / 2), height: ROW, borderRadius: 16, backgroundColor: palette.fill },
   row: { height: ROW, alignItems: 'center', justifyContent: 'center' },
   item: { color: palette.text, fontFamily: fontFamilyFor('sans', 500), fontVariant: ['tabular-nums'], textAlign: 'center' },
   picked: { color: palette.text, fontFamily: fontFamilyFor('sans', 800) },
