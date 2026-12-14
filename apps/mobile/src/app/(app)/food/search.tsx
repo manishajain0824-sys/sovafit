@@ -164,11 +164,13 @@ export default function SearchFoodScreen() {
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: day });
   };
+  // A regional food already listed under Recent matches is dropped from the results, but only when Recent sits directly above them (no My foods between).
+  const recentAbove = useMemo(() => (matchMine.length === 0 ? new Set(matchRecent.map((f) => f.versionId)) : new Set<string>()), [matchMine, matchRecent]);
   // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
   const merged = useMemo(() => {
     const items = [...(refHits ?? []).map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates(refHits ?? [], hits ?? []).map((hit) => ({ ref: null as RefFood | null, hit }))];
-    return rankSearchResults(term, items, (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
-  }, [refHits, hits, term]);
+    return rankSearchResults(term, items.filter((m) => !(m.ref && recentAbove.has(m.ref.versionId))), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+  }, [refHits, hits, term, recentAbove]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
   const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
