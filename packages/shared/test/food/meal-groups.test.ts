@@ -27,4 +27,13 @@ describe('mealGroups', () => {
     const g = mealGroups([m('b', 10, 1), m('a', 7, 1)]);
     expect(g[0]!.meals.map((x) => x.id)).toEqual(['a', 'b']);
   });
+  it('rounds each meal to whole kcal so the pills add up to the day total (largest remainder)', () => {
+    // 100.4 + 100.4 + 100.4 = 301.2 -> day 301; plain rounding would give 100 + 100 + 100 = 300.
+    const g = mealGroups([m('a', 8, 100.4), m('b', 12, 100.4), m('c', 19, 100.4)]);
+    const pills = g.map((x) => x.calories);
+    expect(pills.reduce((a, b) => a + b, 0)).toBe(301);
+    expect(pills.every(Number.isInteger)).toBe(true);
+    // 0.5 + 0.5 = 1 -> the extra kcal goes to the earlier of equal remainders.
+    expect(mealGroups([m('a', 8, 0.5), m('b', 12, 0.5)]).map((x) => x.calories)).toEqual([1, 0, 0, 0]);
+  });
 });

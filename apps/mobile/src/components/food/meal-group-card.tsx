@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   body: { flex: 1, gap: 6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   rowText: { flex: 1, gap: 1 },
   failed: { color: palette.error },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99, backgroundColor: PILL },

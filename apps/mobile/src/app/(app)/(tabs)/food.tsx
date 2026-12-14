@@ -201,7 +201,8 @@ export default function FoodScreen() {
           onAdd={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
         />
       ))}
-      <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} />
+      {/* No coach, no chat: nothing to message. */}
+      {food.coachName !== null ? <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} /> : null}
     </Screen>
   );
 }
