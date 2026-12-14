@@ -283,7 +283,7 @@ function validateTrainingRest(base: NutritionGoal, plan: TrainingRestPlan, floor
   if (under.length > 0) {
     const lowestDelta = Math.min(...kinds.filter((k) => under.includes(k.kind)).map((k) => k.goal.calories - base.calories));
     const options: FixOption[] = [];
-    if (base.calories > floorKcal) options.push({ kind: 'reduce_cut', maxCutKcal: base.calories - floorKcal });
+    if (base.calories >= floorKcal) options.push({ kind: 'reduce_cut', maxCutKcal: base.calories - floorKcal });
     options.push({ kind: 'raise_base', minBaseKcal: floorKcal - lowestDelta });
     out.errors.push(issue('floor_day', floorKcal, { kinds: under, lowestKcal: lowest, options }));
   }

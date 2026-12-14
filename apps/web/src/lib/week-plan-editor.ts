@@ -312,14 +312,19 @@ export function applyFix(draft: Draft, choice: FixChoice, base: NutritionGoal): 
 const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** One line for the plan history: "Zigzag: Sat, Sun higher, +60 g carbs, +10 g fat". */
-export function planSummary(r: WeekPlanRow): string {
+export function planSummary(r: WeekPlanRow, base: NutritionGoal | null): string {
   if (r.pattern === 'zigzag' && r.highDays && r.extra) {
     const extra = MACROS.filter((m) => r.extra![m] > 0).map((m) => `+${r.extra![m]} g ${m}`);
     return `Zigzag: ${normalizeHighDays(r.highDays).map((d) => WEEKDAY_SHORT[d - 1]).join(', ')} higher, ${extra.join(', ')}`;
   }
   if (r.pattern === 'training_rest') {
-    const t = r.trainingTarget ? `${groupNumber(r.trainingTarget.calories)} kcal` : null;
-    const rest = r.restTarget ? `${groupNumber(r.restTarget.calories)} kcal` : null;
+    const kcalOf = (target: NutritionGoal | null, d: MacroGrams | null) => {
+      if (target) return `${groupNumber(target.calories)} kcal`;
+      if (!d || !base) return null;
+      return `${groupNumber(dayKcal(base, { protein: base.protein + d.protein, carbs: base.carbs + d.carbs, fat: base.fat + d.fat }))} kcal`;
+    };
+    const t = kcalOf(r.trainingTarget, r.train);
+    const rest = kcalOf(r.restTarget, r.rest);
     return t && rest ? `Training / rest: training ${t}, rest ${rest}` : 'Training / rest';
   }
   return 'Linear: the same every day';

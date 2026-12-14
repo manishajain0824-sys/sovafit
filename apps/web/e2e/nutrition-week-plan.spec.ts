@@ -120,3 +120,29 @@ test('Training / rest: a rest day under the floor is refused with a raise-to-flo
   await page.getByRole('group', { name: /^Raise to 1,200 kcal/ }).getByRole('button', { name: 'Apply' }).click();
   await expect(page.locator('[data-floor-error]')).toHaveCount(0);
 });
+
+test('Training / rest with the daily goal at the floor still offers Raise to, and the history shows real kcal', async ({ page }) => {
+  const id = await newClient();
+  const t = await admin.from('nutrition_targets').update({ calories: 1200, protein_g: 100, carbs_g: 120, fat_g: 30 }).eq('client_id', id);
+  if (t.error) throw t.error;
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Training / rest' }).click();
+  await page.getByLabel('Carbs (g)').nth(1).fill('100');
+  await expect(page.locator('[data-floor-error]')).toContainText('below the 1,200 kcal floor');
+  const raise = page.getByRole('group', { name: /^Raise to 1,200 kcal/ });
+  await expect(raise).toBeVisible();
+  await raise.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('[data-floor-error]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Plan history' })).toBeVisible();
+  await expect(page.getByText(/^Training \/ rest: training [\d,]+ kcal, rest [\d,]+ kcal$/)).toBeVisible();
+  const dir = process.env.N3_SHOTS_DIR;
+  if (dir) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme);
+      await page.getByRole('heading', { name: 'Plan history' }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${dir}/plan-history-${scheme}.png`, fullPage: true });
+    }
+  }
+});
