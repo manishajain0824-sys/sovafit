@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { IsoDateSchema, type IsoDate, dropUsdaDuplicates, foodErrorMessage, localToday, orderRefFoods, suggestedMealForDate, rankSearchResults, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
+import { IsoDateSchema, type IsoDate, dropUsdaDuplicates, foodErrorMessage, localToday, orderRefFoods, suggestedMealForDate, rankSearchResults, dropShownDuplicates, searchRowKeys, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type FoodHit, type LoggableFood, type RefFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
@@ -164,13 +164,14 @@ export default function SearchFoodScreen() {
     setPickedFood(f);
     router.push({ pathname: '/food/detail', params: day });
   };
-  // A regional food already listed under Recent matches is dropped from the results, but only when Recent sits directly above them (no My foods between).
-  const recentAbove = useMemo(() => (matchMine.length === 0 ? new Set(matchRecent.map((f) => f.versionId)) : new Set<string>()), [matchMine, matchRecent]);
   // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
+  // A food already under Recent matches, or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
   const merged = useMemo(() => {
     const items = [...(refHits ?? []).map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates(refHits ?? [], hits ?? []).map((hit) => ({ ref: null as RefFood | null, hit }))];
-    return rankSearchResults(term, items.filter((m) => !(m.ref && recentAbove.has(m.ref.versionId))), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
-  }, [refHits, hits, term, recentAbove]);
+    const shown = matchRecent.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
+    const keys = (m: (typeof items)[number]) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
+    return rankSearchResults(term, dropShownDuplicates(items, keys, shown), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+  }, [refHits, hits, term, matchRecent]);
   // One-tap "+" on a recent food: adds the serving and amount used last time to the meal chosen on Add a meal (else by the clock).
   const [added, setAdded] = useState<{ text: string; mealId: string; key: string; day: IsoDate } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
