@@ -1,7 +1,7 @@
 import type { CheckpointDef, CheckpointResult, Severity, TestDefinition, TestStatus } from './types';
 
 /**
- * The Movement score, 0–100, from what the coach observed only (approved by Luca and the PO, board AS12):
+ * The Movement score, 0–100, from what the coach observed only (approved by Luis and the PO, board AS12):
  * - every checkpoint of a done, scored test counts per side (sided: L and R; unsided: once);
  * - Normal 2 points, Slight 1, Severe 0; an untouched line is Normal;
  * - score = points ÷ max points × 100, rounded, per test and overall (overall pools the points of every scored test);
