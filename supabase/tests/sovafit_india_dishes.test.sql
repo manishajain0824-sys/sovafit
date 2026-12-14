@@ -1,0 +1,95 @@
+begin;
+select plan(34);
+
+-- Regional food PR 4 (20261214600000_sovafit_india_dishes.sql): ~200 Sovafit-made Indian dishes (kind ref, regions {IN}, license sovafit).
+-- Data only: no new table or policy. The access rules are tested in regional_food_db.test.sql; here we prove the data is
+-- loaded as designed, that every signed-in user in any workspace can read it, nobody can write it, and that spelling variants find it.
+select tests.create_user('in-coach-a@t.local', 'Coach A') as coach_a \gset
+select tests.create_user('in-a1@t.local', 'Client A1') as a1 \gset
+select tests.create_user('in-coach-b@t.local', 'Coach B') as coach_b \gset
+select tests.create_user('in-b1@t.local', 'Client B1') as b1 \gset
+select tests.create_workspace('IN A', :'coach_a') as ws_a \gset
+select tests.create_workspace('IN B', :'coach_b') as ws_b \gset
+select tests.add_client(:'ws_a', :'a1');
+select tests.add_client(:'ws_b', :'b1');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- The data
+-- ---------------------------------------------------------------------------------------------------------------
+select cmp_ok((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'), '>=', 190::bigint, 'about 200 Indian dishes are loaded');
+select is((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%' and (regions is distinct from array['IN'] or deleted_at is not null
+  or workspace_id is not null or owner_id is not null)), 0::bigint, 'every dish is a global ref food for region IN');
+select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id like 'sov-in:%' and f.current_version_id is null), 0::bigint,
+  'every dish has a current version');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and (v.license is distinct from 'sovafit' or v.food_id <> f.id or v.name <> f.name
+    or v.brand is distinct from f.brand or v.created_by is not null)), 0::bigint, 'every dish version is licensed sovafit and matches its food');
+select is((select count(*) from public.food_versions v join public.foods f on f.id = v.food_id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%'), (select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'),
+  'one version per dish');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and (v.kcal < 5 or v.kcal > 700 or v.protein_g + v.carbs_g + v.fat_g > 100.5)), 0::bigint,
+  'nutrients per 100 g are sane (5-700 kcal, macros within 100 g)');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and (jsonb_typeof(v.servings) <> 'array' or jsonb_array_length(v.servings) not between 1 and 8)), 0::bigint,
+  'every dish has 1 to 8 household servings');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id, jsonb_array_elements(v.servings) s
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and (jsonb_typeof(s -> 'grams') <> 'number' or (s ->> 'grams')::numeric not between 1 and 3000
+    or coalesce(s ->> 'label', '') = '')), 0::bigint, 'every serving has a label and grams');
+select cmp_ok((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id, jsonb_array_elements(v.servings) s
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and s ->> 'label' ilike '%katori%'), '>=', 100::bigint, 'katori servings are there');
+select cmp_ok((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%' and brand = 'Restaurant estimate'), '>=', 20::bigint,
+  'restaurant dishes are flagged "Restaurant estimate"');
+select is((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%' and brand is not null and brand <> 'Restaurant estimate'), 0::bigint,
+  'no other brand is used');
+select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id like 'sov-in:%'
+  and (select count(*) from public.food_aliases a where a.food_id = f.id) not between 2 and 12), 0::bigint, 'every dish has 2 to 12 aliases');
+select cmp_ok((select count(distinct f.id) from public.foods f join public.food_aliases a on a.food_id = f.id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and a.lang = 'hi'), '>=', 190::bigint, 'dishes have a Devanagari alias');
+select cmp_ok((select count(distinct f.id) from public.foods f join public.food_aliases a on a.food_id = f.id
+  where f.kind = 'ref' and f.source_id like 'sov-in:%' and a.lang = 'hi-Latn'), '>=', 190::bigint, 'dishes have a Hinglish alias');
+select is((select count(*) from public.food_aliases a join public.foods f on f.id = a.food_id
+  where f.source_id like 'sov-in:%' and a.lang not in ('en', 'hi', 'hi-Latn')), 0::bigint, 'only en, hi and hi-Latn aliases');
+select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id like 'sov-in:%'
+  and exists (select 1 from public.food_aliases a where a.food_id = f.id and a.norm = private.food_norm(f.name))), 0::bigint,
+  'no alias just repeats its dish name after normalising');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Reading and writing: any signed-in user (any workspace, coach or client) reads; nobody writes
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'b1');
+select cmp_ok((select count(*) from public.foods where source_id like 'sov-in:%'), '>=', 190::bigint, 'a client of another workspace reads the dishes');
+select cmp_ok((select count(*) from public.food_aliases a join public.foods f on f.id = a.food_id where f.source_id like 'sov-in:%'), '>=', 400::bigint,
+  'and their aliases');
+select throws_ok($$update public.foods set name = 'Hacked' where source_id = 'sov-in:dal-tadka'$$, '42501', null, 'a client cannot change a dish');
+select throws_ok($$delete from public.food_aliases where food_id in (select id from public.foods where source_id = 'sov-in:dal-tadka')$$, '42501', null,
+  'a client cannot delete its aliases');
+select tests.act_as(:'coach_a');
+select cmp_ok((select count(*) from public.foods where source_id like 'sov-in:%'), '>=', 190::bigint, 'a coach reads the dishes');
+select throws_ok($$insert into public.food_versions (food_id, name, kcal, protein_g, carbs_g, fat_g, license)
+  select id, 'Dal tadka v2', 1, 1, 1, 1, 'sovafit' from public.foods where source_id = 'sov-in:dal-tadka'$$, '42501', null, 'a coach cannot add a version to a dish');
+select tests.act_as_anon();
+select throws_ok($$select count(*) from public.foods where source_id like 'sov-in:%' and kind = 'ref'$$, '42501', null, 'anon cannot read the dishes');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Search: spelling variants find the dishes (search_ref_foods(q, regions, limit))
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'a1');
+select ok(exists (select 1 from public.search_ref_foods('aloo gobi', null, 10) where source_id = 'sov-in:aloo-gobi'), 'aloo gobi finds Aloo gobi');
+select ok(exists (select 1 from public.search_ref_foods('alu gobhi', null, 10) where source_id = 'sov-in:aloo-gobi'), 'alu gobhi finds it');
+select ok(exists (select 1 from public.search_ref_foods('daal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 'daal tadka finds Dal tadka');
+select ok(exists (select 1 from public.search_ref_foods('dhal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 'dhal tadka finds it');
+select ok(exists (select 1 from public.search_ref_foods('दाल तड़का', null, 10) where source_id = 'sov-in:dal-tadka'), 'the Devanagari name finds it');
+select ok(exists (select 1 from public.search_ref_foods('chapati', null, 10) where source_id = 'sov-in:roti'), 'chapati finds Roti');
+select ok(exists (select 1 from public.search_ref_foods('panir makhani', null, 10) where source_id = 'sov-in:paneer-butter-masala'), 'panir makhani finds Paneer butter masala');
+select ok(exists (select 1 from public.search_ref_foods('biriyani', null, 10) where source_id = 'sov-in:chicken-biryani'), 'biriyani finds the biryanis');
+select ok(exists (select 1 from public.search_ref_foods('idly', null, 10) where source_id = 'sov-in:idli'), 'idly finds Idli');
+select ok(exists (select 1 from public.search_ref_foods('chhole', null, 10) where source_id = 'sov-in:chole'), 'chhole finds Chole');
+select is((select score from public.search_ref_foods('daal tadka', array['IN'], 10) where source_id = 'sov-in:dal-tadka')
+  - (select score from public.search_ref_foods('daal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 0.7::numeric,
+  'a client who chose India gets the +0.5 region boost');
+reset role;
+
+select * from finish();
+rollback;
