@@ -1,0 +1,217 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { foodNorm, recipeSnapshot, type FoodSnapshot, type RecipeIngredient } from '@caltracker/shared';
+import { parseCsv, uuidOf } from './usda-ref';
+
+// Sovafit-made Indian dishes (foods.kind 'ref', source_id 'sov-in:<slug>', regions {IN}, food_versions.license 'sovafit').
+// Plan: sovafit-ops/plans/nutrition/regional-food-scope.md ("India", "Data pipeline").
+//
+//   india/ingredients.csv  USDA FoodData Central ingredients (public domain, CC0), plus a few UK CoFID 2021 rows (Open Government Licence v3.0; cofid:<id>, carbs exclude fibre) and one recipe
+//                          row (recipe:usda:<fdcId>); key, source id and the values per 100 g. Dishes themselves stay license sovafit.
+//   india/dishes.csv       one reviewed row per dish: grams of each ingredient, the cooked weight of the batch, household
+//                          servings (katori, roti, glass ...) and aliases (en, hi-Latn, hi). Our own estimates; NO IFCT / INDB /
+//                          NIN data is used or copied.
+//   USDA has no row for some ingredients, so the closest proxy is used (estimates, listed in the PR): Remaining proxies: jaggery = brown sugar, mutton = goat, tinda = zucchini, bajra = millet, garam masala = curry powder, poha = raw white rice,
+//   fish = tilapia. Not proxies any more: urad = USDA mungo 174259, lauki = USDA calabash 169232, paneer / methi / rohu = CoFID,
+//   mawa = recipe from USDA buffalo milk 171280 boiled down to about 24% water.
+//   The per-100 g values are worked out with the shared recipe function (recipeSnapshot), like a coach's own recipe.
+//
+//   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts migration --out ../supabase/migrations --start 20261214600000
+//   writes ONE add-only data migration (foods, versions, current-version link, aliases); re-running writes the same ids.
+
+export type Ingredient = { key: string; sourceId: string; name: string; per100g: FoodSnapshot['per100g'] };
+export type Serving = { label: string; grams: number };
+export type Alias = { lang: 'en' | 'hi' | 'hi-Latn'; alias: string };
+export type Dish = {
+  slug: string;
+  name: string;
+  restaurant: boolean;
+  yieldG: number;
+  ingredients: { key: string; grams: number }[];
+  servings: Serving[];
+  aliases: Alias[];
+};
+export type Computed = Dish & { sourceId: string; kcal: number; protein: number; carbs: number; fat: number; fiber: number; sugar: number; satFat: number; sodium: number };
+
+export const RESTAURANT_BRAND = 'Restaurant estimate';
+export const MAX_ALIASES = 12;
+const DEVANAGARI = /[ऀ-ॿ]/;
+
+const num = (s: string | undefined) => Number(s ?? '');
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
+
+export function parseIngredients(text: string): Map<string, Ingredient> {
+  const [, ...rows] = parseCsv(text);
+  const out = new Map<string, Ingredient>();
+  for (const r of rows) {
+    const [key = '', sourceId = '', name = '', kcal, protein, carbs, fat, fiber, sugar, satFat, sodium] = r;
+    out.set(key, { key, sourceId, name, per100g: { kcal: num(kcal), protein: num(protein), carbs: num(carbs), fat: num(fat), fiber: num(fiber), sugar: num(sugar), satFat: num(satFat), sodium: num(sodium), micros: {} } });
+  }
+  return out;
+}
+
+const splitPairs = (s: string, sep: string) => s.split(sep).map((p) => p.trim()).filter((p) => p !== '').map((p) => {
+  const i = p.lastIndexOf('=');
+  return [p.slice(0, i), p.slice(i + 1)] as const;
+});
+
+export function parseDishes(text: string): Dish[] {
+  const [, ...rows] = parseCsv(text);
+  return rows.map((r) => {
+    const [slug = '', name = '', flag = '', yieldG = '', ingredients = '', servings = '', aliases = ''] = r;
+    return {
+      slug, name, restaurant: flag === 'R', yieldG: num(yieldG),
+      ingredients: splitPairs(ingredients, ';').map(([key, g]) => ({ key, grams: num(g) })),
+      servings: splitPairs(servings, '|').map(([label, g]) => ({ label, grams: num(g) })),
+      aliases: aliases.split('|').filter((a) => a !== '').map((a) => ({ lang: a.slice(0, a.indexOf(':')) as Alias['lang'], alias: a.slice(a.indexOf(':') + 1) })),
+    };
+  });
+}
+
+/** Per 100 g of the finished dish, from the ingredient grams and the cooked weight (shared recipe maths). */
+export function compute(dish: Dish, ingredients: Map<string, Ingredient>): Computed {
+  const list: RecipeIngredient[] = dish.ingredients.map((i) => {
+    const ing = ingredients.get(i.key);
+    if (!ing) throw new Error(`${dish.slug}: unknown ingredient ${i.key}`);
+    return { grams: i.grams, snapshot: { name: ing.name, brand: null, source: 'usda', per100g: ing.per100g, servings: [] } };
+  });
+  const p = recipeSnapshot(dish.name, list, 1, dish.yieldG).per100g;
+  return {
+    ...dish, sourceId: `sov-in:${dish.slug}`,
+    kcal: round(p.kcal, 1), protein: round(p.protein, 2), carbs: round(p.carbs, 2), fat: round(p.fat, 2), fiber: round(p.fiber, 2),
+    sugar: round(p.sugar, 2), satFat: round(p.satFat, 2), sodium: round(p.sodium, 1),
+  };
+}
+
+/** Every problem found in the reviewed data, as readable lines (empty = fine). Limits mirror the database checks. */
+export function validate(dishes: Dish[], ingredients: Map<string, Ingredient>): string[] {
+  const bad: string[] = [];
+  const slugs = new Set<string>();
+  const names = new Map<string, string>();
+  const aliasOwner = new Map<string, string>();
+  for (const d of dishes) {
+    const at = (m: string) => bad.push(`${d.slug || '(no slug)'}: ${m}`);
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(d.slug)) at('slug must match [a-z0-9-], at most 32 characters (source_id sov-in:<slug>)');
+    if (slugs.has(d.slug)) at('duplicate slug / source_id');
+    slugs.add(d.slug);
+    if (d.name.length < 1 || d.name.length > 120 || d.name !== d.name.trim()) at('name must be 1-120 characters, trimmed');
+    const nameNorm = foodNorm(d.name);
+    if (names.has(nameNorm)) at(`name collides with ${names.get(nameNorm)}`);
+    names.set(nameNorm, d.slug);
+    if (d.restaurant && RESTAURANT_BRAND.length > 80) at('brand too long');
+
+    // grams
+    const keys = new Set<string>();
+    let sum = 0;
+    if (d.ingredients.length < 1 || d.ingredients.length > 60) at('1 to 60 ingredients');
+    for (const i of d.ingredients) {
+      if (!ingredients.has(i.key)) at(`unknown ingredient "${i.key}"`);
+      if (keys.has(i.key)) at(`ingredient "${i.key}" listed twice`);
+      keys.add(i.key);
+      if (!(i.grams > 0 && i.grams <= 1500)) at(`ingredient "${i.key}" grams must be 0-1500`);
+      sum += i.grams;
+    }
+    if (!(d.yieldG > 0)) at('yield_g must be positive');
+    else if (d.yieldG < sum * 0.3 || d.yieldG > sum * 10) at(`cooked weight ${d.yieldG} g is not plausible for ${round(sum, 1)} g of ingredients (0.3x to 10x)`);
+
+    // servings
+    if (d.servings.length < 1 || d.servings.length > 8) at('1 to 8 servings');
+    const labels = new Set<string>();
+    for (const s of d.servings) {
+      if (s.label.length < 1 || s.label.length > 40) at(`serving label "${s.label}" must be 1-40 characters`);
+      if (labels.has(s.label.toLowerCase())) at(`serving "${s.label}" listed twice`);
+      labels.add(s.label.toLowerCase());
+      if (!(s.grams >= 1 && s.grams <= d.yieldG)) at(`serving "${s.label}" ${s.grams} g must be 1 g up to the batch weight ${d.yieldG} g`);
+    }
+
+    // aliases
+    if (d.aliases.length < 2 || d.aliases.length > MAX_ALIASES) at(`2 to ${MAX_ALIASES} aliases`);
+    if (!d.aliases.some((a) => a.lang === 'hi')) at('needs a Devanagari (hi) alias');
+    if (!d.aliases.some((a) => a.lang === 'hi-Latn')) at('needs a hi-Latn alias');
+    const seen = new Set<string>([nameNorm]);
+    for (const a of d.aliases) {
+      if (!['en', 'hi', 'hi-Latn'].includes(a.lang)) at(`alias lang "${a.lang}" must be en, hi or hi-Latn`);
+      if (a.alias.length < 1 || a.alias.length > 80 || a.alias !== a.alias.trim()) at(`alias "${a.alias}" must be 1-80 characters, trimmed`);
+      if (a.lang === 'hi' ? !DEVANAGARI.test(a.alias) : DEVANAGARI.test(a.alias)) at(`alias "${a.alias}" is in the wrong script for ${a.lang}`);
+      const n = foodNorm(a.alias);
+      if (n === '' ) at(`alias "${a.alias}" has no searchable text`);
+      if (seen.has(n)) at(`alias "${a.alias}" repeats the name or another alias after normalising`);
+      seen.add(n);
+      const owner = aliasOwner.get(n);
+      if (owner && owner !== d.slug) at(`alias "${a.alias}" is also used by ${owner}`);
+      aliasOwner.set(n, d.slug);
+      const named = names.get(n);
+      if (named && named !== d.slug) at(`alias "${a.alias}" equals the name of ${named}`);
+    }
+
+    // computed nutrients
+    if (![...keys].every((k) => ingredients.has(k))) continue;
+    const c = compute(d, ingredients);
+    const macros = c.protein + c.carbs + c.fat;
+    if (c.kcal < 5 || c.kcal > 700) at(`${c.kcal} kcal per 100 g is outside 5-700`);
+    if ([c.protein, c.carbs, c.fat].some((v) => v < 0 || v > 100) || macros > 100.5) at(`macros ${round(macros, 1)} g per 100 g (protein+carbs+fat must stay within 100 g)`);
+    const atwater = 4 * c.protein + 4 * c.carbs + 9 * c.fat;
+    if (c.kcal >= 20 && Math.abs(atwater - c.kcal) / c.kcal > 0.3) at(`kcal ${c.kcal} does not match macros (${round(atwater, 0)} kcal from 4P+4C+9F)`);
+    for (const s of d.servings) if ((c.kcal * s.grams) / 100 > 1500) at(`serving "${s.label}" is over 1500 kcal`);
+  }
+  return bad;
+}
+
+// --- Migration --------------------------------------------------------------------------------------------------
+
+const sq = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+export function migrationSql(rows: Computed[]): string {
+  const id = (r: Computed) => ({ food: uuidOf(`food:${r.sourceId}`), ver: uuidOf(`ver:${r.sourceId}`) });
+  const brand = (r: Computed) => (r.restaurant ? sq(RESTAURANT_BRAND) : 'null');
+  const foods = rows.map((r) => `(${sq(id(r).food)}, 'ref', ${sq(r.sourceId)}, ${sq(r.name)}, ${brand(r)}, '{IN}')`).join(',\n');
+  const vers = rows.map((r) => `(${sq(id(r).ver)}, ${sq(id(r).food)}, ${sq(r.name)}, ${brand(r)}, ${r.kcal}, ${r.protein}, ${r.carbs}, ${r.fat}, ${r.fiber}, ${r.sugar}, ${r.satFat}, ${r.sodium}, ${sq(JSON.stringify(r.servings))}::jsonb)`).join(',\n');
+  const link = rows.map((r) => `(${sq(id(r).food)}::uuid, ${sq(id(r).ver)}::uuid)`).join(',\n');
+  const aliases = rows.flatMap((r) => r.aliases.map((a) => `(${sq(id(r).food)}, ${sq(a.alias)}, ${sq(a.lang)})`));
+  return [
+    '-- Regional food PR 4 (India): Sovafit-made Indian dishes (foods.kind ref, regions {IN}, license sovafit).',
+    '-- Generated by scripts/food-seed/india-dishes.ts from the reviewed scripts/food-seed/india/*.csv; do not edit by hand.',
+    `-- ${rows.length} dishes (${rows.filter((r) => r.restaurant).length} flagged "${RESTAURANT_BRAND}"), ${aliases.length} aliases. Per 100 g, worked out from USDA FoodData Central`,
+    '-- ingredients (public domain) and a few UK CoFID 2021 rows (paneer, fenugreek leaves, rohu; Open Government Licence v3.0:',
+    '-- Contains public sector information licensed under the OGL v3.0) with the shared recipe maths. Our own estimates: no IFCT, INDB or NIN data.',
+    '-- Data only and add-only (insert ... on conflict do nothing): the schema is in 20261213300000_regional_food_db.sql, which it needs.',
+    '-- Deploys with the database; nothing in the web or phone code has to ship first.',
+    '',
+    'insert into public.foods (id, kind, source_id, name, brand, regions) values',
+    `${foods}\non conflict do nothing;`,
+    '',
+    'insert into public.food_versions (id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings, license)',
+    `select v.id::uuid, v.food_id::uuid, v.name, v.brand, v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.sugar_g, v.sat_fat_g, v.sodium_mg, v.servings, 'sovafit' from (values\n${vers}\n) as v(id, food_id, name, brand, kcal, protein_g, carbs_g, fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, servings)`,
+    'on conflict do nothing;',
+    '',
+    `update public.foods f set current_version_id = l.ver from (values\n${link}\n) as l(food, ver) where f.id = l.food and f.current_version_id is null;`,
+    '',
+    'insert into public.food_aliases (food_id, alias, lang) values',
+    `${aliases.join(',\n')}\non conflict do nothing;`,
+    '',
+  ].join('\n');
+}
+
+export function build(dir: string): Computed[] {
+  const ingredients = parseIngredients(readFileSync(join(dir, 'ingredients.csv'), 'utf8'));
+  const dishes = parseDishes(readFileSync(join(dir, 'dishes.csv'), 'utf8'));
+  const bad = validate(dishes, ingredients);
+  if (bad.length > 0) throw new Error(`Invalid dish data:\n${bad.join('\n')}`);
+  return dishes.map((d) => compute(d, ingredients));
+}
+
+function main(argv: string[]) {
+  const [cmd, ...rest] = argv;
+  const o: Record<string, string> = {};
+  for (let i = 0; i < rest.length; i += 2) o[(rest[i] ?? '').replace(/^--/, '')] = rest[i + 1] ?? '';
+  if (cmd !== 'migration' || !o.out || !o.start) {
+    console.error('usage: india-dishes.ts migration --out <dir> --start <migration timestamp>');
+    process.exit(2);
+  }
+  const rows = build(join(import.meta.dirname, 'india'));
+  const file = join(o.out, `${o.start}_sovafit_india_dishes.sql`);
+  writeFileSync(file, migrationSql(rows));
+  console.log(`${file}: ${rows.length} dishes`);
+}
+
+if (import.meta.main) main(process.argv.slice(2));
