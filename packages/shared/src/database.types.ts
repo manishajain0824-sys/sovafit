@@ -4460,6 +4460,45 @@ export type Database = {
           },
         ]
       }
+      nutrition_feedback_wording: {
+        Row: {
+          client_id: string
+          lines: Json
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          lines: Json
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          lines?: Json
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_feedback_wording_base_fk"
+            columns: ["workspace_id", "client_id"]
+            isOneToOne: true
+            referencedRelation: "nutrition_targets"
+            referencedColumns: ["workspace_id", "client_id"]
+          },
+          {
+            foreignKeyName: "nutrition_feedback_wording_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       nutrition_goal_changes: {
         Row: {
           calculation_id: string | null
@@ -7341,6 +7380,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_nutrition_wording: {
+        Args: { p_client_id: string; p_lines: Json; p_workspace_id: string }
+        Returns: undefined
       }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }

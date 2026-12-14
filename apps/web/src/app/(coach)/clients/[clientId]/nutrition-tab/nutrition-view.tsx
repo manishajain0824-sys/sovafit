@@ -11,6 +11,7 @@ import { planSummary } from '@/lib/week-plan-editor';
 import styles from './nutrition.module.css';
 import weekStyles from './week-plan.module.css';
 import { WeekPlanEditor } from './week-plan-editor';
+import { WordingEditor } from './wording-editor';
 
 const ROWS = [
   { key: 'calories', label: 'Calories', unit: ' kcal' },
@@ -140,6 +141,15 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           minCalories={active.minCalories}
           plans={data.plans}
           week={data.week}
+        />
+      ) : null}
+
+      {!readOnly && active ? (
+        <WordingEditor
+          clientId={clientId}
+          firstName={firstName}
+          wording={data.wording}
+          direction={history.find((h) => h.calculation)?.calculation?.direction ?? null}
         />
       ) : null}
 

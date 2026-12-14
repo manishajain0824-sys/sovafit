@@ -10,6 +10,14 @@ export const ON_TRACK_KCAL = 100;
 export const ON_TRACK_SHARE = 0.05;
 /** Suggestion cards (not praise) need this many logged days in the week. */
 export const HINT_MIN_LOGGED_DAYS = 3;
+/**
+ * The "Under plan is fine" card (lose / maintain, under) needs this many logged days: one heavily under-logged day
+ * must not read as a trend. Builder default 2 (owner 13 Dec to confirm); change it here only, the test follows it.
+ */
+export const UNDER_PLAN_MIN_LOGGED_DAYS = 2;
+/** A coach's edited line: title and text length limits (database check is the same). */
+export const WORDING_TITLE_MAX = 60;
+export const WORDING_BODY_MAX = 280;
 
 export type DayStatus = 'not_logged' | 'no_target' | 'on_track' | 'higher' | 'lower';
 export type DayReading = {
@@ -101,7 +109,11 @@ export function findBannedWord(text: string): string | null {
 
 export type FeedbackDay = { eaten: number | null; target: number | null };
 export type Feedback = FeedbackText & { key: FeedbackKey; kind: FeedbackKind };
+/** A coach's per-client edits: any subset of the six lines. A missing line = wording B. */
+export type FeedbackWording = Partial<Record<FeedbackKey, FeedbackText>>;
 export type FeedbackOptions = {
+  /** The coach's edited lines for this client, already checked (see validateWording). */
+  wording?: FeedbackWording;
   /** Per-client "Positive messages" switch (default on). */
   positiveOn: boolean;
   /** Per-client "Show week hints" switch (default off). */
@@ -138,8 +150,51 @@ export function selectFeedback(scope: 'day' | 'week', days: readonly FeedbackDay
   const w = WORDING_B[key];
   if (w.kind === 'hint' && (!opts.hintsOn || logged < HINT_MIN_LOGGED_DAYS)) return null;
   if (w.kind !== 'hint' && !opts.positiveOn) return null;
+  if (key === 'under_lose' && logged < UNDER_PLAN_MIN_LOGGED_DAYS) return null;
   const gap = Math.abs(reading.diff ?? 0);
-  return { key, kind: w.kind, title: w.title, body: fill(w.body, gap, logged) };
+  // An edit that no longer passes the check (e.g. saved before the banned list grew) falls back to wording B.
+  const edit = opts.wording?.[key];
+  const t = edit && validateLine(edit) === null ? edit : w;
+  return { key, kind: w.kind, title: t.title, body: fill(t.body, gap, logged) };
+}
+
+export const FEEDBACK_KEYS = Object.keys(WORDING_B) as FeedbackKey[];
+export type WordingIssue = 'empty_title' | 'empty_body' | 'title_long' | 'body_long' | 'banned';
+
+/** Why a line cannot be saved (null = fine). Banned words are checked in the title and the text. */
+export function validateLine(t: FeedbackText): { issue: WordingIssue; word?: string } | null {
+  const title = t.title.trim();
+  const body = t.body.trim();
+  if (title === '') return { issue: 'empty_title' };
+  if (body === '') return { issue: 'empty_body' };
+  if (title.length > WORDING_TITLE_MAX) return { issue: 'title_long' };
+  if (body.length > WORDING_BODY_MAX) return { issue: 'body_long' };
+  const word = findBannedWord(`${title} ${body}`);
+  return word ? { issue: 'banned', word } : null;
+}
+
+/** Checks every edited line; returns the first problem per key. Unknown keys are dropped by `cleanWording`. */
+export function validateWording(w: FeedbackWording): Partial<Record<FeedbackKey, { issue: WordingIssue; word?: string }>> {
+  const out: Partial<Record<FeedbackKey, { issue: WordingIssue; word?: string }>> = {};
+  for (const k of FEEDBACK_KEYS) {
+    const t = w[k];
+    const bad = t ? validateLine(t) : null;
+    if (bad) out[k] = bad;
+  }
+  return out;
+}
+
+/** Parses a stored / sent wording object: known keys with string title and body only, trimmed. Never throws. */
+export function cleanWording(raw: unknown): FeedbackWording {
+  const out: FeedbackWording = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  for (const k of FEEDBACK_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v !== 'object' || v === null) continue;
+    const { title, body } = v as Record<string, unknown>;
+    if (typeof title === 'string' && typeof body === 'string') out[k] = { title: title.trim(), body: body.trim() };
+  }
+  return out;
 }
 
 /** Every text a client can see from this module, for the banned-word test. */

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { localToday, startOfWeek, addDays, type ActivityLevel, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
+import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 
@@ -125,6 +125,8 @@ export type NutritionTabData = {
   pendingChangeId: string | null;
   /** N3: every weekly plan the coach saved (newest first). None = Linear. */
   plans: WeekPlanRow[];
+  /** N3 PR5: this client's edited hint / praise lines (any subset; missing = wording B). */
+  wording: FeedbackWording;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
 };
@@ -172,7 +174,7 @@ const goalOf = (c: number | string | null, p: number | string | null, cb: number
 });
 
 export async function loadNutritionTab(supabase: Db, workspaceId: string, clientId: string): Promise<NutritionTabData> {
-  const [active, changes, planRows, profile] = await Promise.all([
+  const [active, changes, planRows, profile, wording] = await Promise.all([
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase
       .from('nutrition_goal_changes')
@@ -185,7 +187,9 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
       .limit(50),
     supabase.from('nutrition_week_plans').select(PLAN_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
+    supabase.from('nutrition_feedback_wording').select('lines').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
   ]);
+  if (wording.error) throw new Error(`Could not load the message wording: ${wording.error.message}`);
   if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
   if (planRows.error) throw new Error(`Could not load weekly plans: ${planRows.error.message}`);
   if (active.error) throw new Error(`Could not load goals: ${active.error.message}`);
@@ -230,6 +234,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     coach: coachRow ? { ...coachRow.after, at: coachRow.createdAt, kind: coachRow.kind } : null,
     history,
     pendingChangeId: history.find((h) => h.kind === 'client_edit' && h.review === null)?.id ?? null,
+    wording: cleanWording(wording.data?.lines),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
   };

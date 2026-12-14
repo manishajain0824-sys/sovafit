@@ -1,18 +1,34 @@
 // N3: the client's copy of the coach's weekly plan, kept on the phone so the Food tab shows the day's target offline.
 // Pure (unit tested). A missing or broken copy reads as "no plan", which is exactly the Food tab before N3.
 import {
+  cleanWording,
   clientFloorKcal,
   dayTargetView,
   kcalByDay,
+  selectFeedback,
   startOfWeek,
   weekView,
   type DayTargetView,
+  type Feedback,
+  type FeedbackWording,
+  type GoalDirection,
   type IsoDate,
   type MacroTargets,
   type MealMacros,
   type WeekPlanRecord,
   type WeekView,
 } from '@caltracker/shared';
+
+/** The coach's switches for the client from a date on (nutrition_week_plans.hints_on / positive_on). */
+export type FeedbackSwitch = { effectiveFrom: IsoDate; hintsOn: boolean; positiveOn: boolean };
+/** N3 PR5: what the hint / praise cards need besides the plan. No switch row = the coach never set messages = no card. */
+export type FeedbackState = {
+  switches: FeedbackSwitch[];
+  /** The goal direction of the client's latest sent calculation; null = unknown (only praise shows). */
+  direction: GoalDirection | null;
+  wording: FeedbackWording;
+};
+export const EMPTY_FEEDBACK: FeedbackState = { switches: [], direction: null, wording: {} };
 
 export type PlanState = {
   /** Every saved plan of this client (newest wins per day); empty = Linear. */
@@ -21,9 +37,10 @@ export type PlanState = {
   minCalories: number | null;
   /** Scheduled workout dates by week (key = the Monday). A week missing here is unknown. */
   trainingWeeks: Record<IsoDate, IsoDate[]>;
+  feedback: FeedbackState;
 };
 
-export const EMPTY_PLAN_STATE: PlanState = { records: [], minCalories: null, trainingWeeks: {} };
+export const EMPTY_PLAN_STATE: PlanState = { records: [], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
 /** Weeks of workout dates kept (the Food tab pages back a few weeks). */
 const KEEP_WEEKS = 8;
 
@@ -45,6 +62,23 @@ function isRecord(v: unknown): v is WeekPlanRecord {
   return false;
 }
 
+const DIRECTIONS: readonly string[] = ['lose', 'maintain', 'gain'];
+function parseFeedback(v: unknown): FeedbackState {
+  if (!isRec(v)) return EMPTY_FEEDBACK;
+  const switches = Array.isArray(v.switches)
+    ? v.switches.flatMap((x): FeedbackSwitch[] =>
+        isRec(x) && typeof x.effectiveFrom === 'string' && ISO.test(x.effectiveFrom) && typeof x.hintsOn === 'boolean' && typeof x.positiveOn === 'boolean'
+          ? [{ effectiveFrom: x.effectiveFrom, hintsOn: x.hintsOn, positiveOn: x.positiveOn }]
+          : [],
+      )
+    : [];
+  return {
+    switches,
+    direction: typeof v.direction === 'string' && DIRECTIONS.includes(v.direction) ? (v.direction as GoalDirection) : null,
+    wording: cleanWording(v.wording),
+  };
+}
+
 export function parsePlanCache(raw: string | null): PlanState {
   if (raw === null) return EMPTY_PLAN_STATE;
   try {
@@ -60,6 +94,7 @@ export function parsePlanCache(raw: string | null): PlanState {
       records: Array.isArray(v.records) ? v.records.filter(isRecord) : [],
       minCalories: isNum(v.minCalories) ? v.minCalories : null,
       trainingWeeks,
+      feedback: parseFeedback(v.feedback),
     };
   } catch {
     return EMPTY_PLAN_STATE;
@@ -115,4 +150,25 @@ export function foodWeekOf(a: {
     knownFrom: a.knownFrom,
     floor: clientFloorKcal(a.plan.minCalories),
   });
+}
+
+/**
+ * The hint / praise card for a day or the week so far, or null. Only once the coach has saved messages for the client
+ * (no row = nothing changes for them). Without a known goal only praise shows (it needs no direction). `settingsDay` picks
+ * the switches in effect then, so a past week keeps the settings it had.
+ */
+export function feedbackFor(plan: PlanState, scope: 'day' | 'week', days: ReadonlyArray<{ eaten: number | null; target: number | null }>, settingsDay: IsoDate): Feedback | null {
+  const f = plan.feedback;
+  const on = f.switches.filter((x) => x.effectiveFrom <= settingsDay).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0];
+  if (!on) return null;
+  const card = selectFeedback(scope, days, f.direction ?? 'maintain', { positiveOn: on.positiveOn, hintsOn: on.hintsOn, wording: f.wording });
+  return card && f.direction === null && card.kind !== 'praise' ? null : card;
+}
+
+/** The week card from the week view: past days only (today is still being logged), "Not logged" days never count. */
+export function weekFeedbackOf(plan: PlanState, week: WeekView): Feedback | null {
+  const past = week.rows.filter((r) => r.status === 'on_track' || r.status === 'below_floor' || r.status === 'logged' || r.status === 'not_logged');
+  // The switches in effect on the newest day shown (today for this week), so a plan saved today already counts.
+  const asOf = [...week.rows].reverse().find((r) => r.status !== 'upcoming')?.date ?? week.monday;
+  return feedbackFor(plan, 'week', past.map((r) => ({ eaten: r.eaten, target: r.target })), asOf);
 }

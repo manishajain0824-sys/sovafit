@@ -1017,7 +1017,14 @@ export type {
 } from './food/week-plan';
 export {
   BANNED_WORDS,
+  FEEDBACK_KEYS,
   HINT_MIN_LOGGED_DAYS,
+  UNDER_PLAN_MIN_LOGGED_DAYS,
+  WORDING_BODY_MAX,
+  WORDING_TITLE_MAX,
+  cleanWording,
+  validateLine,
+  validateWording,
   ON_TRACK_KCAL,
   ON_TRACK_SHARE,
   WORDING_B,
@@ -1027,7 +1034,7 @@ export {
   onTrackWindow,
   selectFeedback,
 } from './food/day-feedback';
-export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText } from './food/day-feedback';
+export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
 export { DAY_STATUS_LABELS, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';

@@ -5,8 +5,13 @@ import {
   allFeedbackTexts,
   classifyDay,
   findBannedWord,
+  UNDER_PLAN_MIN_LOGGED_DAYS,
+  WORDING_BODY_MAX,
+  cleanWording,
   onTrackWindow,
   selectFeedback,
+  validateLine,
+  validateWording,
   type FeedbackDay,
 } from '../../src/food/day-feedback';
 
@@ -78,6 +83,51 @@ describe('selectFeedback', () => {
   it('only logged days count toward the gap', () => {
     const r = selectFeedback('week', [day(2300), day(null), day(2300), day(2300)], 'lose', on);
     expect(r?.body).toContain('900 kcal over across 3 days');
+  });
+});
+
+describe('Under plan is fine needs a minimum of logged days', () => {
+  it('the minimum is 2 (one shared constant)', () => {
+    expect(UNDER_PLAN_MIN_LOGGED_DAYS).toBe(2);
+  });
+  it('one heavily under-logged day gets no card; the minimum number of days does', () => {
+    const days = (n: number) => Array.from({ length: n }, () => day(1000));
+    expect(selectFeedback('week', [...days(UNDER_PLAN_MIN_LOGGED_DAYS - 1), day(null)], 'lose', on)).toBeNull();
+    expect(selectFeedback('week', days(UNDER_PLAN_MIN_LOGGED_DAYS), 'lose', on)?.key).toBe('under_lose');
+  });
+  it('does not hold back the other cards', () => {
+    expect(selectFeedback('week', [day(2000)], 'lose', on)?.key).toBe('praise_week');
+    expect(selectFeedback('week', [day(2600)], 'gain', on)?.key).toBe('over_gain');
+  });
+});
+
+describe('coach wording edits', () => {
+  const edit = { title: 'Steady week', body: 'About {kcal} kcal under across {days}. All good.' };
+  it('a valid edit replaces that line only, placeholders filled', () => {
+    const w = { under_lose: edit };
+    const r = selectFeedback('week', [day(1800), day(1800)], 'lose', { ...on, wording: w });
+    expect(r).toMatchObject({ key: 'under_lose', title: 'Steady week', body: 'About 400 kcal under across 2 days. All good.' });
+    expect(selectFeedback('day', [day(2000)], 'lose', { ...on, wording: w })?.title).toBe('Nailed it today');
+  });
+  it('a stored edit with a banned word is ignored (wording B shows)', () => {
+    const w = { under_lose: { title: 'Skip dessert', body: 'Fine.' } };
+    expect(selectFeedback('week', [day(1800), day(1800)], 'lose', { ...on, wording: w })?.title).toBe('Under plan is fine');
+  });
+  it('validateLine: empty, too long, banned', () => {
+    expect(validateLine({ title: ' ', body: 'x' })?.issue).toBe('empty_title');
+    expect(validateLine({ title: 'x', body: '' })?.issue).toBe('empty_body');
+    expect(validateLine({ title: 'x'.repeat(61), body: 'x' })?.issue).toBe('title_long');
+    expect(validateLine({ title: 'x', body: 'y'.repeat(WORDING_BODY_MAX + 1) })?.issue).toBe('body_long');
+    expect(validateLine({ title: 'Great', body: 'You can earn a treat.' })).toEqual({ issue: 'banned', word: 'earn' });
+    expect(validateLine(edit)).toBeNull();
+  });
+  it('validateWording reports per line; cleanWording drops junk and unknown keys', () => {
+    expect(Object.keys(validateWording({ over_lose: { title: 'Cheat day', body: 'ok' }, praise_day: edit }))).toEqual(['over_lose']);
+    expect(cleanWording({ praise_day: { title: ' A ', body: ' B ' }, nope: { title: 'x', body: 'y' }, over_gain: { title: 1, body: 'y' } })).toEqual({
+      praise_day: { title: 'A', body: 'B' },
+    });
+    expect(cleanWording(null)).toEqual({});
+    expect(cleanWording([1])).toEqual({});
   });
 });
 
