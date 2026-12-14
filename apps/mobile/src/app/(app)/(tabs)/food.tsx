@@ -7,6 +7,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
 import { MealCard } from '@/components/food/meal-card';
 import { RecipesCard } from '@/components/food/recipes-card';
+import { FeedbackCard } from '@/components/food/feedback-card';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
@@ -92,6 +93,8 @@ export default function FoodScreen() {
   const dayTarget = food.dayTarget(day);
   const week = food.weekOf(day, today);
   const showWeek = week !== null && view === 'week';
+  // N3 PR5: praise on a logged day that lands on target; the week card (praise, reassurance or a hint) in the Week view.
+  const feedback = showWeek ? food.weekFeedback(week) : food.dayFeedback(day, meals.length > 0 ? totals.calories : null, dayTarget.targets?.calories ?? null);
   const first = strip[0]?.day ?? today;
   const last = strip[strip.length - 1]?.day ?? today;
   const weekTitle = weeksBack === 0 ? 'Last 7 days' : `${shortDayLabel(first, today)} – ${shortDayLabel(last, today)}`;
@@ -164,6 +167,7 @@ export default function FoodScreen() {
       ) : (
         <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} coachName={food.coachName} source={food.goalSource} kind={dayTarget.kind} />
       )}
+      {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       <Pressable

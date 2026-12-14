@@ -31,6 +31,7 @@ describe('loadNutritionTab', () => {
       nutrition_targets: { data: null, error: null },
       nutrition_goal_changes: { data: [], error: null },
       nutrition_week_plans: { data: [], error: null },
+      nutrition_feedback_wording: { data: null, error: null },
       profiles: { data: null, error: { message: 'boom' } },
       workouts: { data: [], error: null },
     });

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { foodCard, foodLine } from './today-logic';
-import { EMPTY_PLAN_STATE, foodDayTarget, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { EMPTY_FEEDBACK, EMPTY_PLAN_STATE, foodDayTarget, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 // N3: the Today food card measures today's meals against the same per-day target as the Food tab (FoodCard uses
 // food.dayTarget(today).targets, which is foodDayTarget over the provider's plan state).
 const base = { calories: 2000, protein: 150, carbs: 200, fat: 66 };
 const meals = [{ name: 'Oats', macros: { calories: 500, protein: 20, carbs: 80, fat: 10 } }];
 const FRI = '2026-12-11';
-const zig: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra: { protein: 30, carbs: 60, fat: 10 } } }], minCalories: null, trainingWeeks: {} };
+const zig: PlanState = { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra: { protein: 30, carbs: 60, fat: 10 } } }], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK };
 const tr: PlanState = withTrainingWeek(
-  { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'training_rest', train: { protein: 10, carbs: 40, fat: 0 }, rest: { protein: 0, carbs: -40, fat: 0 } } }], minCalories: null, trainingWeeks: {} },
+  { records: [{ effectiveFrom: '2026-12-01', plan: { pattern: 'training_rest', train: { protein: 10, carbs: 40, fat: 0 }, rest: { protein: 0, carbs: -40, fat: 0 } } }], minCalories: null, trainingWeeks: {}, feedback: EMPTY_FEEDBACK },
   '2026-12-07',
   [FRI],
 );
