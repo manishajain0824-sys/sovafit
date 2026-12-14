@@ -28,9 +28,8 @@ describe('shadow tokens', () => {
   });
 });
 
-// OPEN (owner v5): Dark copperText #D47B45 is only 4.25 : 1 at a 10% wash and 3.7 at 18%, so accent words on the Dark wash peak are held at
-// 3.5 (bold/large) while text and text2 stay 4.5. Everything else is 4.5.
-const peakMin = (t: (typeof themes)[number], fg: 'text' | 'text2' | 'copperText') => (t === 'dark' && fg === 'copperText' ? 3.5 : 4.5);
+// Washes, glows and tinted pills carry text / text2 (palette white), never copperText: Dark #D47B45 is only 3.7-4.25 : 1 on them.
+const peakText = ['text', 'text2'] as const;
 
 describe.each(themes)('accent cards in %s', (t) => {
   const c = colors[t];
@@ -40,16 +39,16 @@ describe.each(themes)('accent cards in %s', (t) => {
     expect(accentSmall[t].gradientTo).toMatch(/, 0\)$/);
     expect(contrastRatio(accentSmall[t].line, c.card)).toBeGreaterThanOrEqual(3);
   });
-  it.each(['text', 'text2', 'copperText'] as const)('small: %s on the gradient peak >= %s', (fg) => {
-    expect(contrastRatio(c[fg], accentSmall[t].peak)).toBeGreaterThanOrEqual(peakMin(t, fg));
+  it.each(peakText)('small: %s on the gradient peak >= 4.5 : 1', (fg) => {
+    expect(contrastRatio(c[fg], accentSmall[t].peak)).toBeGreaterThanOrEqual(4.5);
   });
-  it.each(['text', 'text2', 'copperText'] as const)('large: %s on the glow corner >= %s', (fg) => {
-    expect(contrastRatio(c[fg], accentLarge[t].peak)).toBeGreaterThanOrEqual(peakMin(t, fg));
+  it.each(peakText)('large: %s on the glow corner >= 4.5 : 1', (fg) => {
+    expect(contrastRatio(c[fg], accentLarge[t].peak)).toBeGreaterThanOrEqual(4.5);
   });
   it('small tile: bottom-edge line in the same primary token, wash text >= 4.5 : 1', () => {
     expect(accentSmall[t].tile).toMatchObject({ line: c.primary, edge: 'bottom' });
     expect(accentSmall[t].line).toBe(accentSmall[t].tile.line);
-    for (const fg of ['text', 'text2', 'copperText'] as const) expect(contrastRatio(c[fg], accentSmall[t].tile.peak)).toBeGreaterThanOrEqual(peakMin(t, fg));
+    for (const fg of peakText) expect(contrastRatio(c[fg], accentSmall[t].tile.peak)).toBeGreaterThanOrEqual(4.5);
   });
   it('large: hairline is tinted by the accent and visible on the card (>= 1.3 : 1; Light on white too)', () => {
     expect(accentLarge[t].border).not.toBe(mixHex(c.divider, c.divider, 0));
@@ -121,5 +120,19 @@ describe.each(themes)('chartTheme in %s', (t) => {
 describe('chartTheme shape', () => {
   it('matches the plan: 11 px axis, 2 px line, 10 px rings, 6 px bars, round radii', () => {
     expect(chartTheme).toMatchObject({ axis: { fontSize: 11 }, lineWidth: 2, ringStroke: 10, progressBarHeight: 6, barRadius: 999 });
+  });
+});
+
+describe.each(themes)('palette-white text on tinted surfaces in %s', (t) => {
+  const c = colors[t];
+  it.each(['fill', 'selectedTint', 'track', 'warningBg', 'infoBg'] as const)('text on %s >= 4.5 : 1', (bg) => {
+    expect(contrastRatio(c.text, c[bg])).toBeGreaterThanOrEqual(4.5);
+  });
+  it.each(['bg', 'card'] as const)('copperText on %s >= 4.5 : 1 (the only surfaces it is used on)', (bg) => {
+    expect(contrastRatio(c.copperText, c[bg])).toBeGreaterThanOrEqual(4.5);
+  });
+  it('side tint and track tokens exist', () => {
+    expect(c.side).toBe(t === 'dark' ? '#121415' : '#FFFFFF');
+    expect(c.track).toBe(t === 'dark' ? '#33363A' : '#E6EBEF');
   });
 });
