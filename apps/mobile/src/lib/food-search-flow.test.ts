@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
+import { inlineFoodRows, initialQuery, keepSameRegions, quickAddDay, recentQuickAdd, undoQuickAdd, regionsKey, runLocalFirstSearch, usdaState } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -130,5 +130,29 @@ describe('undoQuickAdd', () => {
     const remove = vi.fn(() => Promise.resolve());
     expect(await undoQuickAdd({ findItemId: () => Promise.resolve(null), remove }, 'm', 'k')).toBe(false);
     expect(remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('inlineFoodRows (Add a meal: foods inline, no extra tap)', () => {
+  const own = (name: string) => ({ versionId: `own-${name}`, snapshot: { name, brand: null } }) as unknown as LoggableFood;
+  const branded = (name: string, fdcId: string): FoodHit => ({ ...hit(name), fdcId, brand: 'Acme' });
+
+  it("lists the client's own foods first, then regional, then USDA / branded", () => {
+    const rows = inlineFoodRows('monster', [own('Monster zero')], [ref('Monster munch')], [branded('Monster energy', '9')]);
+    expect(rows.map((r) => r.kind)).toEqual(['used', 'ref', 'hit']);
+  });
+
+  it('shows foods from local data alone, before any external answer', () => {
+    expect(inlineFoodRows('banana', [own('Banana')], [], []).map((r) => r.kind)).toEqual(['used']);
+  });
+
+  it('does not list a used food a second time as a regional row', () => {
+    const rows = inlineFoodRows('dal', [{ ...own('Dal tadka'), versionId: 'x' }], [{ ...ref('Dal tadka'), versionId: 'x' }], []);
+    expect(rows.map((r) => r.kind)).toEqual(['used']);
+  });
+
+  it('puts generic USDA above branded USDA', () => {
+    const rows = inlineFoodRows('banana', [], [], [branded('Banana chips', '2'), { ...hit('Banana'), fdcId: '1' }]);
+    expect(rows.map((r) => (r.kind === 'hit' ? r.hit.fdcId : ''))).toEqual(['1', '2']);
   });
 });

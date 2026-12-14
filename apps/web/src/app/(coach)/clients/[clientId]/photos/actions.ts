@@ -1,6 +1,7 @@
 'use server';
 
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
+import { isMissingTableError } from '@/lib/missing-table';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -22,6 +23,7 @@ export async function progressPhotoLinks(clientId: string, ids: string[]): Promi
   }
   const supabase = await createServerSupabase();
   const rows = await supabase.from('progress_photos').select('id, photo_path').eq('workspace_id', workspaceId).eq('client_id', clientId).in('id', ids);
+  if (isMissingTableError(rows.error)) return fail('progress_photo_gone', where);
   if (rows.error) return failFor(rows.error, 'progress_photo_open_failed', where);
   if (rows.data.length === 0) return fail('progress_photo_gone', where);
   const signed = await supabase.storage.from(BUCKET).createSignedUrls(
