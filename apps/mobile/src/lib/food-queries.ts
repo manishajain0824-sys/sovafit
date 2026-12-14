@@ -9,3 +9,6 @@ export const MY_FOODS_SELECT = `id, kind, created_at, food_versions!foods_curren
 
 /** meal_items -> the version used -> that version's food kind (the food_versions_food_id_fkey side). */
 export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id))`;
+
+/** food_favourites -> its food -> that food's current version (both embeds name their key, like the lists above). */
+export const FAVOURITE_FOODS_SELECT = `serving_label, quantity, created_at, foods!food_favourites_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS}))`;

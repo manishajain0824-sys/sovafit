@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   IsoDateSchema,
   foodErrorMessage,
@@ -20,15 +20,16 @@ import {
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { font, foodText } from '@/components/food/food-type';
+import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
-import { FoodCallError, addFoodToMeal, fetchMealRefs, openFood } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
 import { getPickedFood } from '@/lib/food-pick';
 import { getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
-import { palette, radius } from '@/theme/theme';
+import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -87,6 +88,37 @@ export default function FoodDetailScreen() {
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
 
+  // The heart: a favourite is pinned on Add food with the serving and amount shown now (a tap on it adds that).
+  const [fav, setFav] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
+  const [favError, setFavError] = useState(false);
+  // Once the heart is tapped, a late answer from the first fetch must not overwrite it.
+  const favTouched = useRef(false);
+  const versionId = item?.versionId ?? null;
+  useEffect(() => {
+    if (!me || !versionId) return;
+    let alive = true;
+    fetchFavouriteOf(me, versionId).then((f) => alive && !favTouched.current && setFav(f !== null), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [me, versionId]);
+  async function toggleFav() {
+    if (!me || !item || !serving || quantity === null || favBusy) return;
+    favTouched.current = true;
+    setFavBusy(true);
+    setFavError(false);
+    try {
+      if (fav) await removeFavourite(me, item.versionId);
+      else await saveFavourite(me, item.versionId, serving.label, quantity);
+      setFav(!fav);
+    } catch {
+      setFavError(true);
+    } finally {
+      setFavBusy(false);
+    }
+  }
+
   async function add(type: DefaultMeal) {
     if (!item || !serving || quantity === null || !me || !workspaceId || adding.current) return;
     adding.current = true;
@@ -127,6 +159,20 @@ export default function FoodDetailScreen() {
           <Text style={[font(800, 22), styles.flex]} accessibilityRole="header" numberOfLines={2}>
             {title}
           </Text>
+          {item && serving ? (
+            <Pressable
+              onPress={() => void toggleFav()}
+              disabled={favBusy || quantity === null}
+              accessibilityRole="button"
+              accessibilityLabel={fav ? 'Remove from favourites' : 'Add to favourites'}
+              accessibilityState={{ selected: fav }}
+              testID="food-fav-toggle"
+              hitSlop={4}
+              style={({ pressed }) => [styles.heart, pressed && { opacity: pressedOpacity }]}
+            >
+              <HeartIcon filled={fav} />
+            </Pressable>
+          ) : null}
           <CloseButton testID="food-detail-close" onPress={() => router.back()} />
         </View>
       }
@@ -160,6 +206,11 @@ export default function FoodDetailScreen() {
               </ErrorText>
               <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
             </View>
+          ) : null}
+          {favError ? (
+            <ErrorText testID="food-fav-error" code="form_save_failed">
+              Couldn't update favourites. Please try again.
+            </ErrorText>
           ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
           <View style={[styles.card, lift()]}>
@@ -209,6 +260,7 @@ export default function FoodDetailScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
+  heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 12 },

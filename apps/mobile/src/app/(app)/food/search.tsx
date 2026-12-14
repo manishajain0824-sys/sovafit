@@ -9,7 +9,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchRecentFoods, searchFoods, searchRefFoods } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood, searchFoods, searchRefFoods } from '@/lib/food-items-api';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { getFoodTarget } from '@/lib/food-target';
 import { useFood } from '@/lib/use-food';
@@ -40,7 +40,7 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
 
 /**
  * Add food: a big search box. Typing shows the client's own matches and regional foods at once, then USDA by name is added
- * below when it arrives ("Searching more…" until then; USDA never holds back the rest). Without typing:  the client's Recents (most recent first) and My foods (own foods and
+ * below when it arrives ("Searching more…" until then; USDA never holds back the rest). Without typing:  the client's Favourites (hearted foods, at the saved serving), Recents (most recent first) and My foods (own foods and
  * the coach's pantry). Tapping a row opens its detail; "Create a food" makes a custom one. Needs a signal; offline the
  * lists say so instead of looking empty.
  */
@@ -58,19 +58,27 @@ export default function SearchFoodScreen() {
   const searching = term.length >= 2;
 
   const [mine, setMine] = useState<LoggableFood[] | null>(null);
-  const [recent, setRecent] = useState<LoggableFood[] | null>(null);
+  const [recent, setRecent] = useState<ListedFood[] | null>(null);
+  const [favs, setFavs] = useState<ListedFood[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const loadLists = useCallback(() => {
     if (!me || !workspaceId) return;
     setListError(null);
-    void Promise.all([fetchMyFoods(workspaceId), fetchRecentFoods(me, workspaceId)]).then(
-      ([m, r]) => {
+    // Favourites fail on their own: Recents and My foods still show.
+    const favList = fetchFavouriteFoods(me).catch((e: unknown) => {
+      setListError(errorText(e));
+      return null;
+    });
+    void Promise.all([fetchMyFoods(workspaceId), fetchRecentFoods(me, workspaceId), favList]).then(
+      ([m, r, fv]) => {
         setMine(m);
         setRecent(r);
+        setFavs((v) => fv ?? v ?? []);
       },
       (e: unknown) => {
         setMine((v) => v ?? []);
         setRecent((v) => v ?? []);
+        setFavs((v) => v ?? []);
         setListError(errorText(e));
       },
     );
@@ -132,7 +140,12 @@ export default function SearchFoodScreen() {
 
   const lower = term.toLowerCase();
   const matchMine = useMemo(() => (mine ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [mine, searching, lower]);
-  const matchRecent = useMemo(() => (recent ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [recent, searching, lower]);
+  const matchFavs = useMemo(() => (favs ?? []).filter((f) => !searching || f.snapshot.name.toLowerCase().includes(lower)), [favs, searching, lower]);
+  // A favourite is listed once, in Favourites (not again in Recents).
+  const matchRecent = useMemo(() => {
+    const pinned = new Set((favs ?? []).map((f) => f.dbFoodId));
+    return (recent ?? []).filter((f) => !pinned.has(f.dbFoodId) && (!searching || f.snapshot.name.toLowerCase().includes(lower)));
+  }, [recent, favs, searching, lower]);
 
   const answerChip = async (yes: boolean) => {
     setChipError(false);
@@ -205,8 +218,8 @@ export default function SearchFoodScreen() {
       setAddError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
     }
   }
-  const loaded = mine !== null && recent !== null;
-  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchRecent.length + matchMine.length, usdaCount: merged.filter((m) => m.hit).length });
+  const loaded = mine !== null && recent !== null && favs !== null;
+  const state = usdaState({ localDone: refHits !== null, usdaDone: hits !== null && !usdaPending, usdaError: searchError !== null, localCount: (refHits?.length ?? 0) + matchFavs.length + matchRecent.length + matchMine.length, usdaCount: merged.filter((m) => m.hit).length });
 
   return (
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
@@ -277,6 +290,7 @@ export default function SearchFoodScreen() {
               {addError}
             </ErrorText>
           ) : null}
+          {matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
           {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
           {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
 
@@ -325,7 +339,7 @@ export default function SearchFoodScreen() {
                 </Text>
               ) : null}
             </View>
-          ) : loaded && matchRecent.length === 0 && matchMine.length === 0 && !listError ? (
+          ) : loaded && matchFavs.length === 0 && matchRecent.length === 0 && matchMine.length === 0 && !listError ? (
             <Text style={[font(500, 15), foodText.muted, styles.state]} testID="food-empty">
               Search for a food above, or create your own. Foods you log show up here.
             </Text>

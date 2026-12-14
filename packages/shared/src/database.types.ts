@@ -3509,6 +3509,38 @@ export type Database = {
           },
         ]
       }
+      food_favourites: {
+        Row: {
+          created_at: string
+          food_id: string
+          quantity: number
+          serving_label: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          food_id: string
+          quantity: number
+          serving_label: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          food_id?: string
+          quantity?: number
+          serving_label?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "food_favourites_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: false
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       food_region_prefs: {
         Row: {
           regions: string[]
