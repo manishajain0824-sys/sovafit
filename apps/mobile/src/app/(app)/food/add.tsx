@@ -87,7 +87,9 @@ export default function AddMealScreen() {
       void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
         if (!alive) return;
         const seen = new Set<string>();
-        setOwnFoods([...fav, ...rec, ...mine].filter((f) => !seen.has(f.versionId) && !!seen.add(f.versionId)));
+        // One row per food (favourites win), whichever saved version a list holds.
+        const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
+        setOwnFoods([...fav, ...rec, ...mine].filter((f) => !seen.has(idOf(f)) && !!seen.add(idOf(f))));
       });
       return () => {
         alive = false;
@@ -101,10 +103,13 @@ export default function AddMealScreen() {
   // Typing shows foods inline, no tap needed: the same local-first search as Add food, started after a pause (min 2 characters).
   const foodSearch = useFoodSearch(term, regions, { known: 300, unknown: 450 });
   const foodRows = useMemo(
-    () => (foodSearch.searching ? inlineFoodRows(term, matchingRecentFoods(ownFoods, term, 8), foodSearch.refHits ?? [], foodSearch.hits ?? []) : []),
-    [foodSearch.searching, term, ownFoods, foodSearch.refHits, foodSearch.hits],
+    // Own foods match from the first character; the regional / USDA lookups wait for 2.
+    () => (term ? inlineFoodRows(term, matchingRecentFoods(ownFoods, term, 8), foodSearch.refHits ?? [], foodSearch.hits ?? []) : []),
+    [term, ownFoods, foodSearch.refHits, foodSearch.hits],
   );
-  const foodState = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
+  const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
+  // Under 2 characters there is no lookup to wait for.
+  const foodState = foodSearch.searching ? foodPhase : 'none';
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
@@ -270,7 +275,7 @@ export default function AddMealScreen() {
             </Text>
           ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
-              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No meals or foods match. Tap New meal to type it in.'}
+              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Tap Add food or New meal.'}
             </Text>
           ) : (
             list.map((m) => {
