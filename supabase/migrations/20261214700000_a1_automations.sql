@@ -139,7 +139,8 @@ create table public.automation_runs (
     check (key in ('checkin', 'checkin_reminder', 'missed_session', 'quiet_week', 'rescan')),
   dedupe_key text not null constraint automation_runs_dedupe unique check (char_length(dedupe_key) <= 200),
   status text not null check (status in ('triggered', 'done', 'delivered', 'cancelled', 'skipped')),
-  -- error: the tick failed for this client (logged as a warning with the SQL state); the next tick tries again.
+  -- error: the tick failed for this client (logged as a warning with the SQL state). Reminders and nudges are tried
+  -- again on the next tick; a failed check-in is not (its next_run_at has moved on) and waits for its next run.
   reason text check (reason in ('paused', 'not_client', 'quiet_hours', 'cap', 'submitted', 'no_template', 'no_zone',
     'error')),
   pushed boolean not null default false,
@@ -573,7 +574,8 @@ revoke execute on function private.automation_record(uuid, uuid, text, text, tex
   jsonb, uuid, uuid, text) from public, anon, authenticated, service_role;
 
 -- One client's step failed: a 'skipped / error' run (at most one per client, rule and day; never the real dedupe key,
--- so the next tick tries again) and a warning with the SQL state only (no client data in the log).
+-- so a reminder or nudge is tried again on the next tick, while a check-in waits for its next scheduled run, as its
+-- next_run_at was already moved) and a warning with the SQL state only (no client data in the log).
 create function private.automation_error(p_ws uuid, p_client uuid, p_key text, p_now timestamptz, p_state text)
 returns void language plpgsql set search_path = '' as $$
 begin
