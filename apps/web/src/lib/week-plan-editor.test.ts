@@ -141,6 +141,17 @@ describe('floor errors and their fixes', () => {
     if (choice) expect(applyFix(fewer, choice, lowBase).draft.highDays.length).toBeLessThan(3);
   });
 
+  it('training / rest with the base at the floor: Raise to is offered and clears the error', () => {
+    const b = { ...base, calories: 1200 };
+    const d = { ...newDraft(b), pattern: 'training_rest' as const, rest: { protein: String(b.protein), carbs: String(b.carbs - 20), fat: String(b.fat) } };
+    const plan = (draftToPlan(d, b) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
+    const v = validateWeekPlan(b, plan, 1200);
+    const choice = fixChoices(d, b, v.errors).find((c) => c.id === 'raise_override')!;
+    expect(choice.title).toBe('Raise to 1,200 kcal');
+    const next = draftToPlan(applyFix(d, choice, b).draft, b) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
+    expect(validateWeekPlan(b, next.plan, 1200).errors).toEqual([]);
+  });
+
   it('training / rest under the floor: raise the day to the floor', () => {
     const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '100', carbs: '60', fat: '40' } };
     const plan = (draftToPlan(d, base) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
@@ -155,10 +166,14 @@ describe('floor errors and their fixes', () => {
 
 describe('planSummary', () => {
   it('one plain line per pattern', () => {
-    expect(planSummary(row({}))).toBe('Linear: the same every day');
-    expect(planSummary(row({ pattern: 'zigzag', highDays: [7, 6], extra: { protein: 0, carbs: 60, fat: 10 } }))).toBe('Zigzag: Sat, Sun higher, +60 g carbs, +10 g fat');
+    expect(planSummary(row({}), base)).toBe('Linear: the same every day');
+    expect(planSummary(row({ pattern: 'zigzag', highDays: [7, 6], extra: { protein: 0, carbs: 60, fat: 10 } }), base)).toBe('Zigzag: Sat, Sun higher, +60 g carbs, +10 g fat');
     expect(
-      planSummary(row({ pattern: 'training_rest', trainingTarget: { calories: 2145, protein: 150, carbs: 240, fat: 65 }, restTarget: { calories: 1780, protein: 150, carbs: 160, fat: 60 } })),
+      planSummary(row({ pattern: 'training_rest', trainingTarget: { calories: 2145, protein: 150, carbs: 240, fat: 65 }, restTarget: { calories: 1780, protein: 150, carbs: 160, fat: 60 } }), base),
     ).toBe('Training / rest: training 2,145 kcal, rest 1,780 kcal');
+  });
+  it('a new training / rest plan (grams against the base) shows the real per-day kcal', () => {
+    const r = row({ pattern: 'training_rest', train: { protein: 0, carbs: 50, fat: 0 }, rest: { protein: 0, carbs: -30, fat: 0 } });
+    expect(planSummary(r, base)).toBe('Training / rest: training 2,190 kcal, rest 1,870 kcal');
   });
 });
