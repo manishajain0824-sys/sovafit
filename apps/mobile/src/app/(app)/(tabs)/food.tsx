@@ -7,6 +7,8 @@ import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
 import { MealCard } from '@/components/food/meal-card';
 import { RecipesCard } from '@/components/food/recipes-card';
+import { WeekPlanCard } from '@/components/food/week-plan';
+import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
@@ -29,6 +31,8 @@ export default function FoodScreen() {
   const [weeksBack, setWeeksBack] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  // N3: Day | Week, shown only while the coach's weekly plan applies to the selected week.
+  const [view, setView] = useState<'day' | 'week'>('day');
 
   const loadDay = food?.loadDay;
   // The coach's recipes for the Recipes card: the saved list shows at once, a fresh one loads on each visit.
@@ -85,6 +89,9 @@ export default function FoodScreen() {
 
   if (!food) return null;
   const status = food.statusOf(day);
+  const dayTarget = food.dayTarget(day);
+  const week = food.weekOf(day, today);
+  const showWeek = week !== null && view === 'week';
   const first = strip[0]?.day ?? today;
   const last = strip[strip.length - 1]?.day ?? today;
   const weekTitle = weeksBack === 0 ? 'Last 7 days' : `${shortDayLabel(first, today)} – ${shortDayLabel(last, today)}`;
@@ -139,7 +146,24 @@ export default function FoodScreen() {
         canGoOlder={weeksBack < MAX_WEEKS_BACK}
       />
 
-      <KcalCard card={kcalCard(totals, food.targets, day, today)} coachName={food.coachName} source={food.goalSource} />
+      {week ? (
+        <Segmented
+          options={[
+            { key: 'day', label: 'Day' },
+            { key: 'week', label: 'Week' },
+          ]}
+          value={view}
+          onChange={setView}
+          label="Day or week"
+          testIDPrefix="food-view"
+        />
+      ) : null}
+
+      {showWeek ? (
+        <WeekPlanCard week={week} />
+      ) : (
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} coachName={food.coachName} source={food.goalSource} kind={dayTarget.kind} />
+      )}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       <Pressable

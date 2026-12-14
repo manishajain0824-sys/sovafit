@@ -563,8 +563,11 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
     void loadDay?.(today);
   }, [loadDay, today, refreshKey]);
   const meals = food?.mealsOn(today);
-  const card = useMemo(() => (meals ? foodCard(meals, food?.targets ?? null) : null), [meals, food?.targets]);
-  const line = useMemo(() => (meals ? foodLine(meals, food?.targets ?? null) : null), [meals, food?.targets]);
+  // N3: today's own target from the coach's weekly plan (the base targets object itself when no plan applies), so Today
+  // and the Food tab always agree on a Higher / Lower / Training / Rest day.
+  const targets = food ? food.dayTarget(today).targets : null;
+  const card = useMemo(() => (meals ? foodCard(meals, targets) : null), [meals, targets]);
+  const line = useMemo(() => (meals ? foodLine(meals, targets) : null), [meals, targets]);
   const stacked = useStacked();
   if (!card || !line) return null;
 
