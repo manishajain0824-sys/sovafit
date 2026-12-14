@@ -48,12 +48,12 @@ const PATTERN_RULES: ReadonlyArray<readonly [RegExp, MovementPattern]> = [
   [/lunge|step-?up|split squat/, 'lunge'],
   [/squat|leg press|thruster/, 'squat'],
   [/deadlift|good morning|hip thrust|glute bridge|butt lift|swing|pull[- ]?through|hyperextension|back extension|\bclean\b|snatch/, 'hinge'],
-  [/upright.*row/, 'vertical_pull'],
+  [/upright.{0,40}row/, 'vertical_pull'],
   [/face pull/, 'horizontal_pull'],
   [/straight-arm|curl|extension|raise|\bfly\b|flye|kickback|pushdown|pressdown|skull ?crusher|shrug|butterfly|crossover|adduct|abduct|pullover/, 'isolation'],
   [/pull-?up|chin-?up|pull-?down|muscle[- ]?up/, 'vertical_pull'],
   [/\brows?\b/, 'horizontal_pull'],
-  [/military|overhead|shoulder.*press|push press|arnold|jerk|handstand/, 'vertical_push'],
+  [/military|overhead|shoulder.{0,40}press|push press|arnold|jerk|handstand/, 'vertical_push'],
   [/bench|push-?ups?\b|chest press|\bdips?\b|floor press/, 'horizontal_push'],
 ];
 
@@ -86,12 +86,12 @@ export function jointLoads(input: PatternInput): JointLoad[] | null {
     lumbar_axial:
       (barbell && (pattern === 'squat' || pattern === 'lunge' || pattern === 'hinge')) ||
       pattern === 'carry' ||
-      is(/bent[- ]over.*row|t-bar row|military|push press|hack squat|deadlift/),
+      is(/bent[- ]over.{0,40}row|t-bar row|military|push press|hack squat|deadlift/),
     lumbar_flexion: is(/crunch|sit-?up|leg raise|knee raise|toe touch|jackknife|russian twist/),
     shoulder_overhead: pattern === 'vertical_push' || (pattern === 'vertical_pull' && !is(/upright/)) || is(/overhead|snatch|jerk|thruster|pullover/),
-    shoulder_end_range: is(/\bdips?\b|behind (the )?(neck|head)|upright.*row|\bfly\b|flye|butterfly|pullover|wide-grip.*bench|muscle[- ]?up|snatch/),
-    wrist: is(/push-?ups?\b|handstand|front.*squat|\bclean\b|wrist/),
-    elbow: is(/\bdips?\b|skull ?crusher|close-grip.*bench/) || (pattern === 'isolation' && (muscles.includes('biceps') || muscles.includes('triceps'))),
+    shoulder_end_range: is(/\bdips?\b|behind (the )?(neck|head)|upright.{0,40}row|\bfly\b|flye|butterfly|pullover|wide-grip.{0,40}bench|muscle[- ]?up|snatch/),
+    wrist: is(/push-?ups?\b|handstand|front.{0,40}squat|\bclean\b|wrist/),
+    elbow: is(/\bdips?\b|skull ?crusher|close-grip.{0,40}bench/) || (pattern === 'isolation' && (muscles.includes('biceps') || muscles.includes('triceps'))),
     ankle: pattern === 'squat' || pattern === 'lunge' || is(/calf|jump/),
     neck: is(/neck|shrug|headstand/),
   };
