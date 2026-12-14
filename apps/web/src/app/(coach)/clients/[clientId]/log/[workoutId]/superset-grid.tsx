@@ -108,7 +108,7 @@ export function SupersetGrid({
       tone: mark.tone,
       fields: FIELDS[toTrackingType(exercise.trackingType)],
       header: fieldHeaders(exercise.trackingType, units, weightUnitLabel(units, perSide, each).toUpperCase(), exercise.perSide),
-      prefillLast: withSuggestion(lastTimes[exercise.exerciseId] ?? [], suggestion),
+      prefillLast: withSuggestion(lastTimes[exercise.exerciseId] ?? [], suggestion, weightUnitOf(units)),
     };
   });
   // Keyed by the log exercise (the same exercise can be in a superset twice).

@@ -42,9 +42,21 @@ describe('exerciseRegion', () => {
   });
 
   it('is upper body for everything else', () => {
-    for (const m of ['chest', 'lats', 'shoulders', 'biceps', 'triceps', 'middle back', 'abdominals', 'traps']) {
+    for (const m of ['chest', 'lats', 'shoulders', 'middle back', 'traps']) {
       expect(exerciseRegion([m])).toBe('upper');
     }
+  });
+
+  it('is isolation when every primary muscle is a small one (arms, forearms, abs, neck)', () => {
+    for (const m of ['biceps', 'triceps', 'forearms', 'abdominals', 'neck']) {
+      expect(exerciseRegion([m])).toBe('isolation');
+    }
+    expect(exerciseRegion(['biceps', 'forearms'])).toBe('isolation');
+  });
+
+  it('is not isolation when a big upper muscle is also primary, and lower still wins', () => {
+    expect(exerciseRegion(['triceps', 'chest'])).toBe('upper');
+    expect(exerciseRegion(['biceps', 'quadriceps'])).toBe('lower');
   });
 
   it('defaults unknown or missing muscles to upper', () => {
@@ -54,6 +66,33 @@ describe('exerciseRegion', () => {
 
   it('counts an exercise as lower when any primary muscle is lower body, ignoring case', () => {
     expect(exerciseRegion(['Chest', 'Quadriceps'])).toBe('lower');
+  });
+});
+
+describe('nextSuggestion: step per lift', () => {
+  const done = (w: (n: number) => number) => [session([10, w(1)], [10, w(1)], [10, w(1)])];
+  it('adds 2.5 lb to an isolation lift', () => {
+    const s = nextSuggestion(done(() => lb(25)), plan(), 'isolation', 'lb');
+    expect(s).toEqual({ change: 'up', fromWeightKg: lb(25), weightKg: lb(27.5), delta: 2.5 });
+  });
+  it('adds 1.25 kg to an isolation lift for kg users', () => {
+    expect(nextSuggestion(done(() => 12.5), plan(), 'isolation', 'kg')).toEqual({ change: 'up', fromWeightKg: 12.5, weightKg: 13.75, delta: 1.25 });
+  });
+  it('keeps 5/10 lb and 2.5/5 kg for upper and lower compound lifts', () => {
+    expect(nextSuggestion(done(() => lb(100)), plan(), 'upper', 'lb')?.delta).toBe(5);
+    expect(nextSuggestion(done(() => lb(100)), plan(), 'lower', 'lb')?.delta).toBe(10);
+    expect(nextSuggestion(done(() => 40), plan(), 'upper', 'kg')?.delta).toBe(2.5);
+    expect(nextSuggestion(done(() => 40), plan(), 'lower', 'kg')?.delta).toBe(5);
+  });
+});
+
+describe('nextSuggestion: weight per side', () => {
+  // The history stores the weight exactly as the client entered it (per dumbbell / per side) and the suggestion is
+  // written back on the same basis, so a per-side exercise is never doubled or halved: 30 lb each -> 35 lb each.
+  it('suggests on the entered per-side weight, not a doubled one', () => {
+    const s = nextSuggestion([session([10, lb(30)], [10, lb(30)], [10, lb(30)])], plan(), 'upper', 'lb');
+    expect(s?.fromWeightKg).toBe(lb(30));
+    expect(s?.weightKg).toBe(lb(35));
   });
 });
 
@@ -257,14 +296,14 @@ describe('progressionHint', () => {
 });
 
 describe('withSuggestion', () => {
-  const last = [
-    { setType: 'warmup' as const, actualReps: 5, actualWeightKg: 20, actualDurationS: null, actualDistanceM: null },
-    { setType: 'normal' as const, actualReps: 10, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null },
-    { setType: 'normal' as const, actualReps: 10, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null },
-  ];
+  const set = (setType: 'normal' | 'warmup' | 'drop', actualReps: number | null, actualWeightKg: number | null) => ({
+    setType, actualReps, actualWeightKg, actualDurationS: null, actualDistanceM: null,
+  });
+  const last = [set('warmup', 5, 20), set('normal', 10, 60), set('normal', 10, 60)];
   const up = { change: 'up' as const, fromWeightKg: 60, weightKg: 62.5, delta: 2.5 };
+  const w = (r: readonly { actualWeightKg: number | null }[]) => r.map((x) => x.actualWeightKg);
 
-  it('gives every working set of last time the suggested weight, keeping reps and warm-ups', () => {
+  it('gives a flat last session the suggested weight, keeping reps and warm-ups', () => {
     expect(withSuggestion(last, up).map((s) => [s.setType, s.actualReps, s.actualWeightKg])).toEqual([
       ['warmup', 5, 20],
       ['normal', 10, 62.5],
@@ -272,11 +311,35 @@ describe('withSuggestion', () => {
     ]);
   });
 
+  it('keeps the pyramid shape: every working set moves by the same amount, the heaviest lands on the suggestion', () => {
+    const pyramid = [set('normal', 10, 50), set('normal', 10, 60), set('normal', 8, 70)];
+    expect(w(withSuggestion(pyramid, { change: 'up', fromWeightKg: 70, weightKg: 72.5, delta: 2.5 }))).toEqual([52.5, 62.5, 72.5]);
+  });
+
+  it('keeps a reverse pyramid and leaves warm-ups and drop sets alone', () => {
+    const rev = [set('warmup', 5, 20), set('normal', 8, 80), set('normal', 10, 70), set('drop', 10, 50)];
+    expect(w(withSuggestion(rev, { change: 'up', fromWeightKg: 80, weightKg: 85, delta: 5 }))).toEqual([20, 85, 75, 50]);
+  });
+
+  it('moves a down suggestion the same way, never below the original for a set that would reach zero', () => {
+    const pyramid = [set('normal', 10, 20), set('normal', 10, 60), set('normal', 8, 70)];
+    expect(w(withSuggestion(pyramid, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }))).toEqual([12.5, 52.5, 62.5]);
+    const tiny = [set('normal', 10, 5), set('normal', 8, 70)];
+    expect(w(withSuggestion(tiny, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }))).toEqual([5, 62.5]);
+  });
+
+  it('puts the lighter sets back on the plate grid when given units', () => {
+    // 100 kg pyramid heavy set 100 -> 105.3 (a converted-lb suggestion); the 80 kg set would be 85.3, snapped to 2.5 kg plates.
+    const r = withSuggestion([set('normal', 10, 80), set('normal', 8, 100)], { change: 'up', fromWeightKg: 100, weightKg: 105.3, delta: 5.3 }, 'kg');
+    expect(w(r)).toEqual([85, 105.3]);
+  });
+
+  it('gives working sets with no weight the suggested weight', () => {
+    expect(w(withSuggestion([set('normal', 10, null), set('normal', 10, null)], up))).toEqual([62.5, 62.5]);
+  });
+
   it('adds a working set when last time had none', () => {
-    expect(withSuggestion([last[0]!], up)).toEqual([
-      last[0],
-      { setType: 'normal', actualReps: null, actualWeightKg: 62.5, actualDurationS: null, actualDistanceM: null },
-    ]);
+    expect(withSuggestion([last[0]!], up)).toEqual([last[0], set('normal', null, 62.5)]);
   });
 
   it('returns last time unchanged without a suggestion', () => {
