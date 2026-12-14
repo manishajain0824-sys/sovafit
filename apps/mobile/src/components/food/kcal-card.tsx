@@ -23,27 +23,38 @@ const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
  */
 export function KcalCard({
   card,
-  coachName,
   source = null,
   kind = null,
   eaten = 0,
   kcalTarget = null,
+  dateLabel = null,
 }: {
   card: KcalCardData;
-  coachName: string | null;
   source?: GoalSource | null;
   /** N3: the day's kind in the coach's weekly plan (null = no plan: the card is exactly as before). */
   kind?: DayKind | null;
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the Target column. */
   eaten?: number;
   kcalTarget?: number | null;
+  /** The day's header ("Fri 11 Dec"), shown with the day-kind chip as in the N3 mockup. */
+  dateLabel?: string | null;
 }) {
   const { restyled, lift } = useTheme();
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
-  const footer = card.hasTargets ? (byYou ?? (coachName ? `Targets set by ${coachName}` : 'Targets set by your coach')) : "Your coach hasn't set targets yet";
+  // The N3 card has no "set by" line; it only says so when the client changed the goal or no targets exist.
+  const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
+  const note = dayKindNote(kind);
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')]]} testID="food-kcal-card">
+      {dateLabel ? (
+        <View style={styles.kindRow}>
+          <Text style={font(800, 15)} accessibilityRole="header">
+            {dateLabel}
+          </Text>
+          <DayKindChip kind={kind} />
+        </View>
+      ) : null}
       <View style={styles.top}>
         <Ring fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
           <Text style={[styles.big, restyled && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
@@ -61,12 +72,6 @@ export function KcalCard({
           <Text style={[font(700, 14), styles.muted]}>kcal · eaten {groupNumber(eaten)}</Text>
         </View>
       </View>
-      {kind && kind !== 'standard' ? (
-        <View style={styles.kindRow} testID="food-day-kind">
-          <DayKindChip kind={kind} />
-          <Text style={[font(700, 13), styles.muted, styles.flex]}>{dayKindNote(kind)}</Text>
-        </View>
-      ) : null}
       {card.bars.map((b) => {
         const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
         const color = macroColor[b.key];
@@ -76,7 +81,8 @@ export function KcalCard({
               <MacroIcon kind={b.key} color={color} />
               <Text style={[font(800, 14), { color }]}>{NAMES[b.key]}</Text>
               <Text style={[font(700, 13), styles.muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`}>
-                {b.text}
+                <Text style={font(800, 13)}>{b.eaten}</Text>
+                {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>
             </View>
             {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
@@ -88,9 +94,19 @@ export function KcalCard({
           </View>
         );
       })}
-      <Text style={[font(700, 13), styles.muted]} testID="food-targets-by">
-        {footer}
-      </Text>
+      {note ? (
+        <View style={styles.kindRow} testID="food-day-kind">
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={onFeature2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+            <Path d="M4 6h16v14H4zM8 3v4M16 3v4M4 11h16" />
+          </Svg>
+          <Text style={[font(700, 13), styles.muted, styles.flex]}>{note}</Text>
+        </View>
+      ) : null}
+      {footer ? (
+        <Text style={[font(700, 13), styles.muted]} testID="food-targets-by">
+          {footer}
+        </Text>
+      ) : null}
     </Hero>
   );
 }

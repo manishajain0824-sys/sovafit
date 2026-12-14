@@ -123,7 +123,7 @@ export function MealGroupCard({
           accessibilityRole="button"
           accessibilityLabel={`Add food to ${type}`}
           testID={`food-add-${key}`}
-          ph-label={`food_add_${key}`}
+          ph-label="log_add_meal"
           hitSlop={8}
           style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
         >
