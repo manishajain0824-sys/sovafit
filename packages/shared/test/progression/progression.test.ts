@@ -328,6 +328,12 @@ describe('withSuggestion', () => {
     expect(w(withSuggestion(tiny, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }))).toEqual([5, 62.5]);
   });
 
+  it('puts the lighter sets back on the plate grid when given units', () => {
+    // 100 kg pyramid heavy set 100 -> 105.3 (a converted-lb suggestion); the 80 kg set would be 85.3, snapped to 2.5 kg plates.
+    const r = withSuggestion([set('normal', 10, 80), set('normal', 8, 100)], { change: 'up', fromWeightKg: 100, weightKg: 105.3, delta: 5.3 }, 'kg');
+    expect(w(r)).toEqual([85, 105.3]);
+  });
+
   it('gives working sets with no weight the suggested weight', () => {
     expect(w(withSuggestion([set('normal', 10, null), set('normal', 10, null)], up))).toEqual([62.5, 62.5]);
   });

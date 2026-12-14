@@ -167,19 +167,23 @@ export function progressionHint(s: Suggestion, units: Units): string {
  * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): the heaviest working set
  * gets the suggested weight and every other working set moves by the same amount, so a pyramid stays a pyramid
  * (reps stay what was done). A set a shift would take to zero or below keeps its weight; working sets with no weight
- * get the suggested weight. Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
+ * get the suggested weight. With units, the moved lighter sets are put back on the plate grid (onPlates). Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
  * come first.
  */
-export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null): readonly ResultSet[] {
+export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null, units?: Units): readonly ResultSet[] {
   if (!s) return lastTime;
   const weights = lastTime.filter((r) => r.setType === 'normal' && (r.actualWeightKg ?? 0) > 0).map((r) => r.actualWeightKg!);
-  const shift = weights.length > 0 ? s.weightKg - Math.max(...weights) : 0;
+  const heaviestKg = weights.length > 0 ? Math.max(...weights) : 0;
+  const shift = weights.length > 0 ? s.weightKg - heaviestKg : 0;
   const out = lastTime.map((r) => {
     if (r.setType !== 'normal') return r;
     const w = r.actualWeightKg;
     if (w === null || !(w > 0)) return { ...r, actualWeightKg: s.weightKg };
-    const moved = Math.round((w + shift) * 1e6) / 1e6;
-    return moved > 0 ? { ...r, actualWeightKg: moved } : r;
+    const raw = Math.round((w + shift) * 1e6) / 1e6;
+    if (!(raw > 0)) return r;
+    if (w === heaviestKg || !units) return { ...r, actualWeightKg: raw };
+    const snapped = toKg(onPlates(raw, units), units);
+    return snapped > 0 ? { ...r, actualWeightKg: snapped } : r;
   });
   if (!out.some((r) => r.setType === 'normal')) {
     out.push({ setType: 'normal', actualReps: null, actualWeightKg: s.weightKg, actualDurationS: null, actualDistanceM: null });
@@ -244,7 +248,7 @@ export function prefillLastTime(
   history: ProgressionHistory,
   units: Units,
 ): readonly ResultSet[] {
-  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units));
+  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units), units);
 }
 
 /** Suggestions for every exercise of a log (pick-one options included), keyed by log exercise id. */
