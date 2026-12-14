@@ -1,6 +1,6 @@
 // Logger v2: the History | Notes bar above the Sets card (approved mock-up v16), the same on single exercises and
 // supersets. History: the last sessions (chart, sets, notes, "Use these numbers"). Notes: past notes for the exercise
-// and today's note to the coach (a small dot when there is one). Between them, the small stopwatch (coach, 8 Dec) and the set timer (Luis #72); History is icon only.
+// and today's note to the coach (a small dot when there is one). Between them, the small stopwatch (coach, 8 Dec) and the set timer (Luis #72); History and Notes are icon only (owner, 14 Dec).
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -63,7 +63,7 @@ export function SegmentBar({
       <Segment testID="seg-history" title="History" iconOnly hint={`Last sessions for ${name}`} icon="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2" onPress={onHistory} />
       {middle}
       {onNotes ? (
-        <Segment testID="seg-notes" title="Notes" hint={`A note to your coach about ${name}`} icon="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" dot={hasNote} onPress={onNotes} />
+        <Segment testID="seg-notes" title="Notes" iconOnly hint={`A note to your coach about ${name}`} icon="M4 5h16v11H9l-5 4zM8 9h8M8 12h5" dot={hasNote} onPress={onNotes} />
       ) : null}
     </View>
   );
