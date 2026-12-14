@@ -17,7 +17,7 @@ import {
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { CameraIcon, SearchIcon } from '@/components/food/icons';
+import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
 import { MealThumb } from '@/components/food/meal-thumb';
 import { UndoToast } from '@/components/food/undo-toast';
 import { WhenLine } from '@/components/food/when-picker';
@@ -160,6 +160,11 @@ export default function AddMealScreen() {
     router.push({ pathname: '/food/search', params: { day: when.day } });
   }
 
+  function openScan() {
+    setFoodTarget(targetForWhen(when));
+    router.push({ pathname: '/food/scan', params: { day: when.day } });
+  }
+
   function openFood(f: LoggableFood) {
     setFoodTarget(targetForWhen(when));
     setPickedFood(f);
@@ -241,6 +246,16 @@ export default function AddMealScreen() {
             ) : null}
             <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
             <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
+            <Pressable
+              onPress={openScan}
+              accessibilityRole="button"
+              accessibilityLabel="Scan a barcode to add food"
+              testID="add-meal-scan"
+              style={({ pressed }) => [styles.pill, styles.photo, pressed && { opacity: pressedOpacity }]}
+            >
+              <BarcodeIcon />
+              <Text style={font(700, 15)}>Scan</Text>
+            </Pressable>
             <Pressable
               onPress={askPhoto}
               disabled={busy}

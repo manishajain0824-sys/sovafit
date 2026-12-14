@@ -442,3 +442,6 @@ export function recapColors(scheme: 'light' | 'dark'): RecapColors {
 /** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
 export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
 export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');
+
+/** The barcode scanner's viewfinder: dark in both themes because it shows the camera, with a white frame and label. */
+export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)' } as const;

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { SearchIcon } from '@/components/food/icons';
+import { BarcodeIcon, SearchIcon } from '@/components/food/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood } from '@/lib/food-items-api';
@@ -185,6 +185,17 @@ export default function SearchFoodScreen() {
               wrapStyle={styles.flex}
               style={[font(700, 17), styles.searchInput]}
             />
+            <Pressable
+              onPress={() => router.push({ pathname: '/food/scan', params: day })}
+              accessibilityRole="button"
+              accessibilityLabel="Scan a barcode"
+              testID="food-scan"
+              hitSlop={4}
+              style={({ pressed }) => [styles.scan, pressed && { opacity: pressedOpacity }]}
+            >
+              <BarcodeIcon />
+              <Text style={font(700, 15)}>Scan</Text>
+            </Pressable>
           </View>
           {suggested ? (
             <View style={styles.chip} testID="food-region-chip">
@@ -352,6 +363,7 @@ const styles = StyleSheet.create({
   // The search box carries the brand colour (owner round 2: it was barely noticeable).
   search: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderRadius: 16, borderWidth: 2, borderColor: palette.primary, backgroundColor: inputFill },
   searchInput: { minHeight: 48 },
+  scan: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 },
   create: { minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 6, marginTop: 8 },
   divider: { height: 1, backgroundColor: palette.divider },

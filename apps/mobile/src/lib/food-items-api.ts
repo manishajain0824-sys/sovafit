@@ -94,6 +94,20 @@ export async function openFood(fdcId: string): Promise<LoggableFood> {
 }
 
 
+/** A food by barcode (digits only leave the phone), saved on the server so it has a version to log; null when no database knows it. */
+export async function lookupBarcode(code: string): Promise<LoggableFood | null> {
+  if (!/^[0-9]{8,14}$/.test(code)) throw new FoodCallError('invalid_barcode', false);
+  try {
+    const food = parseOpenedFood(await callSearch({ action: 'barcode', code }));
+    if (!food) throw new FoodCallError('upstream_unavailable', false);
+    return food;
+  } catch (e) {
+    if (e instanceof FoodCallError && e.code === 'not_found') return null;
+    throw e;
+  }
+}
+
+
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
