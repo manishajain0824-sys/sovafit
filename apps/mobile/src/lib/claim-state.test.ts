@@ -111,3 +111,15 @@ describe('the session at launch (review M4)', () => {
     expect(sessionAfterLoad({ session: null, error: retryable }, null)).toBeNull();
   });
 });
+
+describe('a check that ran without a session token (bug 14 Dec 2026)', () => {
+  it('a failed token refresh (offline or 5xx) or no session at all is only for now: the saved link stays', () => {
+    const offline = Object.assign(new Error('Network request failed'), { name: 'AuthRetryableFetchError', status: 0 });
+    const outage = Object.assign(new Error('Bad Gateway'), { name: 'AuthRetryableFetchError', status: 502 });
+    const none = Object.assign(new Error('No signed-in session for the coach-link check'), { name: 'NoSessionError' });
+    for (const e of [offline, outage, none]) {
+      expect(checkFailureKind(e)).toBe('transient');
+      expect(forgetsSavedClaim('read', e)).toBe(false);
+    }
+  });
+});
