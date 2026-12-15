@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
+import { SERVER_BUSY, SERVER_BUSY_PILL } from '@/lib/backoff';
 import { OFFLINE_PILL_NOTE, OFFLINE_PILL_TEXT, UPDATING_A11Y, UPDATING_TEXT, offlinePillA11y } from '@/lib/offline-pill';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -20,11 +21,14 @@ export function OfflineTitle({
   updating,
   children,
   testID = 'offline-pill',
+  busy = false,
 }: {
   offline: boolean;
   updating?: boolean;
   children: ReactNode;
   testID?: string;
+  /** The server answered slowly (not out of reach): the pill says so instead of Offline. */
+  busy?: boolean;
 }) {
   const { text, space, radius } = useTheme();
   const [open, setOpen] = useState(false);
@@ -42,7 +46,7 @@ export function OfflineTitle({
             testID={testID}
             onPress={() => setOpen((o) => !o)}
             accessibilityRole="button"
-            accessibilityLabel={a11y.label}
+            accessibilityLabel={busy ? SERVER_BUSY_PILL : a11y.label}
             accessibilityHint={a11y.hint}
             accessibilityState={{ expanded: a11y.expanded }}
             hitSlop={{ top: (tapTarget.min - 28) / 2, bottom: (tapTarget.min - 28) / 2, left: space[1], right: space[1] }}
@@ -54,7 +58,7 @@ export function OfflineTitle({
           >
             <View style={styles.dot} />
             <Text style={[text('caption'), styles.label]} maxFontSizeMultiplier={1.4}>
-              {OFFLINE_PILL_TEXT}
+              {busy ? SERVER_BUSY_PILL : OFFLINE_PILL_TEXT}
             </Text>
           </Pressable>
         ) : updating !== undefined ? (
@@ -74,7 +78,7 @@ export function OfflineTitle({
       </View>
       {offline && open ? (
         <Text testID={`${testID}-note`} style={[text('caption'), styles.note]} accessibilityLiveRegion="polite">
-          {OFFLINE_PILL_NOTE}
+          {busy ? SERVER_BUSY : OFFLINE_PILL_NOTE}
         </Text>
       ) : null}
     </View>

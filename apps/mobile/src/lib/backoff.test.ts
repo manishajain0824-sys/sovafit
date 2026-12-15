@@ -67,6 +67,17 @@ describe('createLoadGate', () => {
     advance(10_001);
     expect(gate.allow()).toBe(true);
   });
+  it('a channel join (afterFailureOnly) ignores the gap but not the failure backoff', () => {
+    const { gate, advance } = make();
+    gate.started();
+    advance(1_000);
+    expect(gate.allow()).toBe(false); // inside the gap
+    expect(gate.allow({ afterFailureOnly: true })).toBe(true); // a drop right after a read still catches up
+    gate.failed(); // 2 s backoff
+    expect(gate.allow({ afterFailureOnly: true })).toBe(false);
+    advance(2_001);
+    expect(gate.allow({ afterFailureOnly: true })).toBe(true);
+  });
   it('a pull to refresh (force) is never blocked', () => {
     const { gate } = make();
     gate.started();

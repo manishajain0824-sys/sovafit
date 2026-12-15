@@ -37,7 +37,7 @@ import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
-import { afterLoadFailure, createLoadTickets, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
+import { createLoadTickets, failureView, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
@@ -123,6 +123,8 @@ export default function Today() {
   // The saved copy is on screen and the refresh found no signal: the Offline pill, whatever kind of Today it is (the
   // first-time welcome has no `offline` of its own).
   const [savedOffline, setSavedOffline] = useState(false);
+  // With savedOffline: the server was slow (504, timeout), not out of reach: the pill says "Server busy".
+  const [savedBusy, setSavedBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
@@ -178,6 +180,7 @@ export default function Today() {
       fromSaved.current = false;
       setShowingSaved(false);
       setSavedOffline(false);
+      setSavedBusy(false);
       setLoading(false);
       setData(next);
       setError(null);
@@ -190,18 +193,23 @@ export default function Today() {
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       setLoading(false);
-      const kind = afterLoadFailure(fromSaved.current, e);
-      if (kind === 'busy') {
-        // The server is slow, not out of reach: say so, keep what is on screen, and try once more shortly (never a loop).
-        fromSaved.current = false;
-        setShowingSaved(false);
-        setError({ code: 'today_load_failed', text: SERVER_BUSY });
+      const kind = failureView(fromSaved.current, e);
+      if (kind === 'saved-busy' || kind === 'busy-card') {
+        // The server is slow, not out of reach: say so and try once more shortly (never a loop). A saved copy on screen
+        // stays, with its pill reading "Server busy"; otherwise the error card says it.
+        if (kind === 'saved-busy') {
+          setSavedOffline(true);
+          setSavedBusy(true);
+        } else {
+          setError({ code: 'today_load_failed', text: SERVER_BUSY });
+        }
         if (!busyRetried.current) {
           busyRetried.current = true;
           if (busyTimer.current) clearTimeout(busyTimer.current);
           busyTimer.current = setTimeout(() => void load(), backoffDelay(0));
         }
       } else if (kind === 'offline') {
+        setSavedBusy(false);
         // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
         setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
         setSavedOffline(true);
@@ -320,7 +328,7 @@ export default function Today() {
       // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
       // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
-      if (!recentLoad.recentlyRan() && gate.allow()) void load();
+      if (!recentLoad.recentlyRan() && gate.allow({ afterFailureOnly: true })) void load();
     }, [load, recentLoad, gate]),
   );
   const statuses = useMemo(
@@ -544,6 +552,7 @@ export default function Today() {
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={savedStatus === 'offline'}
+          busy={savedBusy}
           updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
         />

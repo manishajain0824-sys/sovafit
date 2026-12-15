@@ -203,7 +203,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // Joined (or rejoined after a drop): catch up on what was missed and send what is waiting.
         onReady: () => {
           // Skipped when the thread was read a moment ago (the first read and the first join land together at open).
-          if (!recentFetch.recentlyRan() && gate.allow()) void refetch(conversationId);
+          if (!recentFetch.recentlyRan() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);
           void boxRef.current?.flush();
         },
       },

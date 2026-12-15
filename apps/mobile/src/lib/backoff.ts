@@ -4,6 +4,7 @@
 /** Automatic reloads of one screen (focus, foreground, join) at most this often. */
 export const RELOAD_GAP_MS = 10_000;
 
+export const SERVER_BUSY_PILL = 'Server busy';
 export const SERVER_BUSY = 'Server busy, try again in a moment';
 
 export interface BackoffOptions {
@@ -38,7 +39,12 @@ export function createLoadGate({ minGapMs, backoff, now = Date.now }: { minGapMs
   let lastStart = -Infinity;
   let blockedUntil = -Infinity;
   return {
-    allow: ({ force = false }: { force?: boolean } = {}): boolean => force || (now() - lastStart >= minGapMs && now() >= blockedUntil),
+    /**
+     * `force`: a person's own pull, never blocked. `afterFailureOnly`: a channel join (it means something may have been
+     * missed, so the gap since the last read must not hide it); only the failure backoff holds it back.
+     */
+    allow: ({ force = false, afterFailureOnly = false }: { force?: boolean; afterFailureOnly?: boolean } = {}): boolean =>
+      force || (now() >= blockedUntil && (afterFailureOnly || now() - lastStart >= minGapMs)),
     started: () => {
       lastStart = now();
     },

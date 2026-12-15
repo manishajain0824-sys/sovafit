@@ -24,7 +24,7 @@ const { api, log } = vi.hoisted(() => ({
 vi.mock('./workouts-api', () => api);
 vi.mock('./log-api', () => log);
 
-import { afterLoadFailure, createLoadTickets, loadToday, workoutToStart } from './today-load';
+import { afterLoadFailure, failureView, createLoadTickets, loadToday, workoutToStart } from './today-load';
 
 const DAY = '2026-11-29';
 const summary = (id: string) => ({ id, name: `W ${id}`, scheduledOn: DAY, exerciseCount: 3, programName: null });
@@ -239,6 +239,16 @@ describe('afterLoadFailure: Today’s saved copy and a failed refresh (review M2
     expect(afterLoadFailure(false, busy)).toBe('busy');
     expect(afterLoadFailure(true, { status: 504, message: 'Gateway Timeout' })).toBe('busy');
     expect(afterLoadFailure(true, new Error('Request timed out'))).toBe('busy');
+  });
+
+  it('failureView: a saved copy stays on a busy server; only nothing-saved gets the busy card', () => {
+    const busy = { status: 504, message: 'Gateway Timeout' };
+    const abort = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    expect(failureView(true, busy)).toBe('saved-busy');
+    expect(failureView(true, abort)).toBe('saved-busy');
+    expect(failureView(false, busy)).toBe('busy-card');
+    expect(failureView(true, network)).toBe('offline');
+    expect(failureView(false, refused)).toBe('error');
   });
 
   it('nothing saved on screen: the error card, as before', () => {
