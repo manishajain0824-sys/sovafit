@@ -117,7 +117,8 @@ export function macroProgress(total: number, target: number | null): MacroProgre
 export function targetGap(key: MacroKey, total: number, target: number | null): string | null {
   if (target === null || target <= 0) return null;
   const diff = round1(target - total);
-  if (diff === 0) return 'on target';
+  // Calories show whole, so a gap under half a calorie is on target.
+  if ((key === 'calories' ? Math.round(Math.abs(diff)) : diff) === 0) return 'on target';
   const amount = key === 'calories' ? group(Math.round(Math.abs(diff))) : formatMacro(key, Math.abs(diff));
   return `${amount} ${diff < 0 ? 'over' : 'left'}`;
 }

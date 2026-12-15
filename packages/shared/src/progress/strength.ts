@@ -160,7 +160,7 @@ export function exerciseSessions(logs: readonly WorkoutLogDoc[], exerciseId: str
         ? [{ at: l.finishedAt!, s: { logId: l.id, date: localDay(l.finishedAt!, timeZone), sets: lifts.map((x) => ({ weightKg: x.weightKg, reps: x.reps })) } }]
         : [];
     })
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .slice(0, limit)
     .map((x) => x.s);
 }

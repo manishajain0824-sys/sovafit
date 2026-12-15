@@ -40,7 +40,7 @@ describe('compareWithLast', () => {
 describe('sessionBestRows', () => {
   it('gives the heaviest set, first time and no tag with no history', () => {
     const log = logWith([[50, 10], [60, 8]]);
-    const rows = sessionBestRows(log, new Map(), 'kg');
+    const rows = sessionBestRows(log, new Map(), 'kg', 'UTC');
     const exerciseId = log.blocks[0]!.exercises[0]!.exerciseId;
     expect(rows).toEqual([{ exerciseId, name: 'Bench press', best: '60 kg × 8', compare: { text: 'First time', tone: 'first' }, heaviestYet: false }]);
   });
@@ -48,14 +48,14 @@ describe('sessionBestRows', () => {
     const log = logWith([[60, 8]]);
     const id = log.blocks[0]!.exercises[0]!.exerciseId;
     const history = new Map([[id, [point('2026-11-10', 55, 8, 'a'), point('2026-11-15', 57.5, 8, 'b'), point('2026-11-19', 60, 8, log.id)]]]);
-    const [row] = sessionBestRows(log, history, 'kg');
+    const [row] = sessionBestRows(log, history, 'kg', 'UTC');
     expect(row!.compare).toEqual({ text: '+2.5 kg vs last time', tone: 'up' });
     expect(row!.heaviestYet).toBe(true);
   });
   it('does not tag a tie with an earlier best', () => {
     const log = logWith([[60, 8]]);
     const id = log.blocks[0]!.exercises[0]!.exerciseId;
-    const [row] = sessionBestRows(log, new Map([[id, [point('2026-11-10', 60, 8, 'a')]]]), 'kg');
+    const [row] = sessionBestRows(log, new Map([[id, [point('2026-11-10', 60, 8, 'a')]]]), 'kg', 'UTC');
     expect(row!.compare?.tone).toBe('same');
     expect(row!.heaviestYet).toBe(false);
   });
@@ -69,11 +69,11 @@ describe('sessionBestRows', () => {
   });
 
   it('leaves the comparison out while the history is unknown', () => {
-    expect(sessionBestRows(logWith([[60, 8]]), null, 'kg')[0]!.compare).toBeNull();
+    expect(sessionBestRows(logWith([[60, 8]]), null, 'kg', 'UTC')[0]!.compare).toBeNull();
   });
   it('reads a Weight per side best set as "/ side" (the plates on one side, never a total)', () => {
     const log = logWith([[27.2155, 8]]);
     log.blocks[0]!.exercises[0]!.weightPerSide = true;
-    expect(sessionBestRows(log, null, 'lb')[0]!.best).toBe('60 lb / side × 8');
+    expect(sessionBestRows(log, null, 'lb', 'UTC')[0]!.best).toBe('60 lb / side × 8');
   });
 });

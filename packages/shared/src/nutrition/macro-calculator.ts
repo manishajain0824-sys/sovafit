@@ -284,9 +284,15 @@ export type MacroCalcResult = {
   warnings: GoalWarning[];
 };
 
-/** The whole calculation, or null when there is not enough to work with (no body fat and no height or age). */
+/**
+ * The whole calculation, or null when there is not enough to work with (no body fat and no height or age) or an input
+ * cannot be true: a typed lean mass above body weight, or custom percents that do not add to 100.
+ */
 export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
   const lbmTyped = input.leanMassKg ?? null;
+  if (input.bodyFatPct === null && lbmTyped !== null && lbmTyped > input.weightKg) return null;
+  const custom = input.preset === 'custom' ? input.customPercents : null;
+  if (custom && Math.abs(custom.protein + custom.carbs + custom.fat - 100) > 0.5) return null;
   const method = pickBmrMethod({ bodyFatPct: input.bodyFatPct, leanMassKg: lbmTyped });
   const mifflin =
     input.heightCm !== null && input.age !== null

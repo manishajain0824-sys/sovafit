@@ -1,4 +1,4 @@
-import type { StrengthPoint } from '../awards/strength-series';
+import { isEarlierPoint, type StrengthPoint } from '../awards/strength-series';
 import { localDay } from '../awards/streak';
 import { loadStyleOf, type LoadStyle } from '../awards/load-style';
 import { epley1rm, heavierLift } from '../awards/prs';
@@ -302,14 +302,14 @@ export function overallChange(current: number, previous: number): RecapOverall |
 export function weightRecords(
   log: WorkoutLogDoc,
   history: ReadonlyMap<string, readonly StrengthPoint[]> | null,
-  timeZone = 'UTC',
+  timeZone: string,
 ): Set<string> {
   const out = new Set<string>();
   if (!history) return out;
   const day = localDay(log.finishedAt ?? log.lastActivityAt, timeZone);
   for (const t of exerciseTallies(log).values()) {
     if (t.heaviestKg === null) continue;
-    const earlier = (history.get(t.exerciseId) ?? []).filter((p) => p.logId !== log.id && p.date <= day);
+    const earlier = (history.get(t.exerciseId) ?? []).filter((p) => isEarlierPoint(p, log, day));
     if (earlier.length === 0) continue;
     const kgs = earlier.map((p) => (p.heaviestSet ?? p.bestSet).weightKg);
     const record = t.style === 'assisted' ? t.heaviestKg < Math.min(...kgs) : t.heaviestKg > Math.max(...kgs);

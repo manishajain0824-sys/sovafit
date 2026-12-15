@@ -115,6 +115,12 @@ export function logBests(log: WorkoutLogDoc): PersonalRecord[] {
 }
 
 /**
+ * Weights this close (kg) are the same weight: the same dumbbell logged in lb (35 lb = 15.876 kg) and in kg (16)
+ * differs by rounding only, so it is no record, and its reps compare.
+ */
+const SAME_WEIGHT_KG = 0.25 + 1e-9;
+
+/**
  * The records this log beats. `history` holds the existing records (baseline included). An exercise in
  * `firstLogOfExercise` is a baseline and yields nothing. A record only counts when it beats an existing one:
  * a weight never lifted before is a heaviest PR (if it is the top weight), not a reps-at-weight PR.
@@ -129,9 +135,9 @@ export function detectPrs(
     if (firstLogOfExercise.has(cand.exerciseId)) continue;
     const prior = history.filter((h) => h.exerciseId === cand.exerciseId && h.kind === cand.kind);
     if (cand.kind === 'reps_at_weight') {
-      const same = prior.filter((h) => h.valueKg === cand.valueKg);
+      const same = prior.filter((h) => Math.abs(h.valueKg - cand.valueKg) <= SAME_WEIGHT_KG);
       if (same.length > 0 && (cand.reps ?? 0) > Math.max(...same.map((h) => h.reps ?? 0))) prs.push(cand);
-    } else if (prior.length > 0 && cand.valueKg > Math.max(...prior.map((h) => h.valueKg))) {
+    } else if (prior.length > 0 && cand.valueKg - Math.max(...prior.map((h) => h.valueKg)) > SAME_WEIGHT_KG) {
       prs.push(cand);
     }
   }

@@ -7,6 +7,8 @@ import { localDay } from './streak';
 
 export type StrengthPoint = {
   date: IsoDate;
+  /** When the workout finished, to order two workouts of one day. Series saved on a phone earlier have none. */
+  at?: string;
   /** The best estimated 1RM in that workout (see `e1rm`; when it has none, the heaviest set's Epley, for old screens). */
   e1rmKg: number;
   /** The set `e1rmKg` came from. */
@@ -51,13 +53,16 @@ export function strengthSeriesAll(logs: readonly WorkoutLogDoc[], timeZone = 'UT
       out.set(exerciseId, list);
     }
   }
-  return new Map([...out].map(([id, list]) => [id, list.sort((a, b) => a.at.localeCompare(b.at)).map(withoutAt)]));
+  return new Map([...out].map(([id, list]) => [id, list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))]));
 }
 
-function withoutAt(p: StrengthPoint & { at: string }): StrengthPoint {
-  const { at, ...rest } = p;
-  void at;
-  return rest;
+/**
+ * Whether a series point is from before this log. By finish instant; a point without one (an old saved series) counts
+ * by calendar day.
+ */
+export function isEarlierPoint(p: StrengthPoint, log: WorkoutLogDoc, day: IsoDate): boolean {
+  if (p.logId === log.id) return false;
+  return p.at ? Date.parse(p.at) < Date.parse(log.finishedAt ?? log.lastActivityAt) : p.date <= day;
 }
 
 /** One exercise's series (strengthSeriesAll); call strengthSeriesAll when you need several. */

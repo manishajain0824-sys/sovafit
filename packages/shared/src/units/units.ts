@@ -63,8 +63,12 @@ export function groupThousands(text: string): string {
  */
 const ENTERED_IN_LB_TOLERANCE = 0.002;
 
-/** True when a stored weight was entered in pounds: it sits on the half-pound grid. */
+/**
+ * True when a stored weight was entered in pounds: it sits on the half-pound grid. A weight on the 0.05 kg grid was
+ * typed in kg (53.75 kg also sits within the tolerance of 118.5 lb), so it is never taken for pounds.
+ */
 function enteredInLb(kg: number): boolean {
+  if (Math.abs(kg * 20 - Math.round(kg * 20)) < 1e-9) return false;
   const halves = (kg / KG_PER_LB) * 2;
   return Math.abs(halves - Math.round(halves)) * 0.5 <= ENTERED_IN_LB_TOLERANCE;
 }
@@ -102,6 +106,7 @@ export function setWeightDisplayRounding(on: boolean): void {
 /** One weight in the viewer's units, thousands grouped: "61.2 kg", "135 lb", "1,000 lb". */
 export function formatWeight(kg: number, units: UnitsLike): string {
   const unit = weightUnitOf(units);
+  if (!Number.isFinite(kg)) return '—';
   return `${groupThousands(trim(roundedDisplay ? displayWeight(kg, unit) : fromKg(kg, unit), 1))} ${unit}`;
 }
 
@@ -225,7 +230,8 @@ export function fromMeters(m: number, unit: DistanceUnit): number {
 /** A distance in the viewer's distance unit: "400 m", "5 km", "3.11 mi". */
 export function formatDistance(m: number, units: UnitsLike): string {
   if (distanceUnitFor(units) === 'km') {
-    return m < 1000 ? `${trim(m, 2)} m` : `${trim(m / 1000, 2)} km`;
+    // Rounded first, so 999.996 m reads "1 km", not "1000 m".
+    return round(m, 2) < 1000 ? `${trim(m, 2)} m` : `${trim(m / 1000, 2)} km`;
   }
   return `${trim(m / M_PER_MILE, 2)} mi`;
 }

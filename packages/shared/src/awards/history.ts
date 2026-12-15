@@ -52,7 +52,7 @@ export function firstLogExercises(log: WorkoutLogDoc, history: readonly Personal
 }
 
 const finishedFirst = (a: WorkoutLogDoc, b: WorkoutLogDoc) =>
-  (a.finishedAt ?? '').localeCompare(b.finishedAt ?? '') || a.id.localeCompare(b.id);
+  Date.parse(a.finishedAt ?? '') - Date.parse(b.finishedAt ?? '') || a.id.localeCompare(b.id);
 
 /** Completed logs in the order they were finished (ties by id, so the order never changes between calls). */
 function completedInOrder(logs: readonly WorkoutLogDoc[]): WorkoutLogDoc[] {
@@ -95,7 +95,8 @@ export function clientStatsAt(
     if (localDay(l.finishedAt as string, timeZone).slice(0, 7) === month) monthly += v;
   }
   const { current, best } = streakWeeks(
-    done.map((l) => weekKey(l.finishedAt as string, timeZone)),
+    // A workout counts for the week it was started in: Sunday night stays in Sunday's week.
+    done.map((l) => weekKey(l.startedAt, timeZone)),
     weekKey(atIso, timeZone),
   );
   return {
@@ -153,7 +154,7 @@ export function awardContext(
     timeZone,
     current: clientStatsAt(ordered, timeZone, nowIso, countPrs(all.prs)),
     currentStreakWeek: streakWeek(
-      ordered.map((l) => weekKey(l.finishedAt as string, timeZone)),
+      ordered.map((l) => weekKey(l.startedAt, timeZone)),
       weekKey(nowIso, timeZone),
     ),
   };
