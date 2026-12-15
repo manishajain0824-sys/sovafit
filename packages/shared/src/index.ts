@@ -1513,3 +1513,61 @@ export {
   measureGrams,
 } from './food/household-units';
 export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
+
+// A1/I1 insight rules, check-in schedule, wording catalogue and feel mapping (pure).
+export { feelFromScore, feelScore, feelScoreFromNotes } from './insights/feel';
+export type { FeelScore } from './insights/feel';
+export { CHECKIN_EVERY_WEEKS, isValidCheckinSchedule, nextCheckinRun, zonedWallTimeToInstant } from './insights/checkin';
+export type { CheckinSchedule } from './insights/checkin';
+export {
+  COMPARABLE_VOLUME_SHARE,
+  MIN_USUAL_RUNS,
+  adherenceDays,
+  comparableSessions,
+  feelWentUp,
+  harderAtSameLoad,
+  intakeVsTarget,
+  loggingGap,
+  lowerOutputLowerIntake,
+  missedWeekday,
+  proteinUnderTarget,
+  sleepShift,
+  trainingRestSuggestion,
+  weeklyBaseline,
+  weightTrend,
+} from './insights/rules';
+export type {
+  BaselineResult,
+  DayAgainst,
+  Eaten,
+  HarderResult,
+  LoggingGapResult,
+  LowIntakeResult,
+  MissedWeekdayResult,
+  PatternSuggestion,
+  ProteinResult,
+  ScheduledDay,
+  Session,
+  SleepNight,
+  SleepShiftResult,
+  Sufficiency,
+  WeekLoad,
+  WeighIn,
+  WeightTrendResult,
+} from './insights/rules';
+export {
+  CAUSAL_PHRASES,
+  CLIENT_FORBIDDEN_TOPICS,
+  CLIENT_TEXT,
+  COACH_TEXT,
+  INSIGHT_BANNED_WORDS,
+  RULE_AUDIENCE,
+  RULE_IDS,
+  fillText,
+  findCausalPhrase,
+  findClientForbiddenTopic,
+  findInsightBannedWord,
+  mayReachClient,
+  textProblems,
+} from './insights/wording';
+export type { Audience, AutomationText, RuleId } from './insights/wording';
