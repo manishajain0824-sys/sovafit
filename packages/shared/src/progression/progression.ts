@@ -8,25 +8,44 @@ import { kgToInput, toKg, type Units } from '../units/units';
 import type { SetType, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { countsWeightTimesReps } from '../workouts/targets';
 
-export type BodyRegion = 'upper' | 'lower';
+/** Which step an exercise progresses by: see STEP. 'isolation' is a small-muscle lift, 'upper'/'lower' the big ones. */
+export type BodyRegion = 'upper' | 'lower' | 'isolation';
 
 /** free-exercise-db muscle names that make an exercise lower body (+10 lb / +5 kg). */
 const LOWER_BODY_MUSCLES = new Set(['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors', 'lower back']);
 
-/** Lower body when any primary muscle is a leg or hip muscle; everything else, unknown included, is upper body. */
+/** Small muscles whose lifts are mostly isolation work (curls, pushdowns, wrist work, crunches, neck): smaller steps. */
+const ISOLATION_MUSCLES = new Set(['biceps', 'triceps', 'forearms', 'abdominals', 'neck']);
+
+/**
+ * Lower body when any primary muscle is a leg or hip muscle; isolation when every primary muscle is a small one
+ * (arms, forearms, abs, neck); everything else, unknown included, is upper body. The history carries only the primary
+ * muscles, so they stand in for the exercise category.
+ */
 export function exerciseRegion(primaryMuscles: readonly string[]): BodyRegion {
-  return primaryMuscles.some((m) => LOWER_BODY_MUSCLES.has(m.trim().toLowerCase())) ? 'lower' : 'upper';
+  const names = primaryMuscles.map((m) => m.trim().toLowerCase());
+  if (names.some((m) => LOWER_BODY_MUSCLES.has(m))) return 'lower';
+  return names.length > 0 && names.every((m) => ISOLATION_MUSCLES.has(m)) ? 'isolation' : 'upper';
 }
 
 export type ProgressionSet = { setType: SetType; completed: boolean; reps: number | null; weightKg: number | null };
 /** One completed log's sets of an exercise, in order (done and not done). */
-export type ProgressionSession = { sets: readonly ProgressionSet[] };
+export type ProgressionSession = {
+  sets: readonly ProgressionSet[];
+  /** When the session ended (ISO), when known: used for the re-entry check. */
+  endedAt?: string | null;
+};
 /** An exercise's recent sessions, most recent first, and its body region. */
 export type ExerciseHistory = { region: BodyRegion; sessions: readonly ProgressionSession[] };
 export type ProgressionHistory = Record<string, ExerciseHistory>;
 
 export type PrescribedSet = { setType: SetType; repsMin: number | null; repsMax: number | null; weightKg: number | null };
-export type Prescription = { trackingType: TrackingType; sets: readonly PrescribedSet[] };
+export type Prescription = {
+  trackingType: TrackingType;
+  sets: readonly PrescribedSet[];
+  /** The weights are the plates on each side. */
+  weightPerSide?: boolean | undefined;
+};
 
 export type Suggestion = {
   change: 'up' | 'down';
@@ -37,13 +56,23 @@ export type Suggestion = {
   delta: number;
 };
 
-const STEP: Record<Units, Record<BodyRegion, number>> = { lb: { upper: 5, lower: 10 }, kg: { upper: 2.5, lower: 5 } };
-const PLATE: Record<Units, number> = { lb: 5, kg: 2.5 };
+/** The step up as a share of the last weight (owner approved 14 Dec): about 2.5% upper and isolation, 5% lower. */
+const STEP_SHARE: Record<BodyRegion, number> = { isolation: 0.025, upper: 0.025, lower: 0.05 };
+export const PLATE: Record<Units, number> = { lb: 5, kg: 2.5 };
+
+/**
+ * The share of `from`, to the nearest plate step and never less than one. Isolation lifts and per-side weights step in
+ * half plates (2.5 lb / 1.25 kg). On a very light weight one step is more than the share: the step is still one.
+ */
+export function stepUp(from: number, units: Units, region: BodyRegion, perSide = false): number {
+  const plate = PLATE[units] / (region === 'isolation' || perSide ? 2 : 1);
+  return Math.max(1, Math.round((from * STEP_SHARE[region]) / plate)) * plate;
+}
 const DELOAD = 0.9;
 
 type Range = { bottom: number; top: number };
 
-const working = <T extends { setType: SetType }>(sets: readonly T[]): T[] => sets.filter((s) => s.setType === 'normal');
+export const working = <T extends { setType: SetType }>(sets: readonly T[]): T[] => sets.filter((s) => s.setType === 'normal');
 
 /** Each planned working set's rep range, or null when any has no rep target. */
 function ranges(p: Prescription): Range[] | null {
@@ -66,7 +95,7 @@ function allAtTop(s: ProgressionSession, r: Range[]): boolean {
 }
 
 /** The heaviest working weight done in a session (above 0), or null. */
-function heaviest(s: ProgressionSession): number | null {
+export function heaviest(s: ProgressionSession): number | null {
   const lifted = working(s.sets).filter((x) => x.completed && x.weightKg !== null && x.weightKg > 0);
   return lifted.length > 0 ? Math.max(...lifted.map((x) => x.weightKg!)) : null;
 }
@@ -76,7 +105,7 @@ function heaviest(s: ProgressionSession): number | null {
  * 61.25) or whole pounds, kept when it is on a half plate (61.25 kg, 102.5 lb: typed on purpose), otherwise snapped
  * to the nearest plate step (a converted 45 kg = 99 lb becomes 100 lb).
  */
-function onPlates(kg: number, units: Units): number {
+export function onPlates(kg: number, units: Units): number {
   const shown = kgToInput(kg, units);
   const half = PLATE[units] / 2;
   const onHalf = Math.abs(shown / half - Math.round(shown / half)) < 1e-6;
@@ -106,8 +135,8 @@ function missedBottom(s: ProgressionSession, r: Range[]): boolean {
 
 /**
  * The next suggested weight for one exercise, or null to keep today's pre-fill (hold, or nothing to go on).
- * - Up: every working set of the last session done at (or above) the top of its range: +5 lb upper / +10 lb lower
- *   (+2.5 kg / +5 kg), on the last session's heaviest working weight.
+ * - Up: every working set of the last session done at (or above) the top of its range: stepUp on the last session's
+ *   heaviest working weight.
  * - Down: the last two sessions, both at the same heaviest weight, each had a done working set below the bottom of its
  *   range: −10%, rounded to the nearest 5 lb / 2.5 kg.
  * The last weight is first put on the plate grid (onPlates), so a weight logged in other units snaps to plates.
@@ -119,6 +148,8 @@ export function nextSuggestion(
   prescription: Prescription,
   region: BodyRegion,
   units: Units,
+  /** True when an open flag holds increases (flag-hold.ts). */
+  holdUp = false,
 ): Suggestion | null {
   if (!countsWeightTimesReps(prescription.trackingType)) return null;
   if (working(prescription.sets).some((s) => s.weightKg !== null)) return null;
@@ -130,7 +161,8 @@ export function nextSuggestion(
   const from = onPlates(fromWeightKg, units);
 
   if (allAtTop(last, r)) {
-    const delta = STEP[units][region];
+    if (holdUp) return null;
+    const delta = stepUp(from, units, region, prescription.weightPerSide);
     return { change: 'up', fromWeightKg, weightKg: toKg(from + delta, units), delta };
   }
   const before = history[1];
@@ -150,28 +182,45 @@ export function progressionHint(s: Suggestion, units: Units): string {
 }
 
 /**
- * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): every working set gets the
- * suggested weight (reps stay what was done). The coach's numbers and the client's own changes still come first.
+ * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): the heaviest working set
+ * gets the suggested weight and every other working set is scaled by the same share, so a pyramid keeps its shape
+ * (reps stay what was done). A set that would round to zero keeps its weight; working sets with no weight
+ * get the suggested weight. With units, the scaled lighter sets are put back on the plate grid (onPlates). Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
+ * come first.
  */
-export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null): readonly ResultSet[] {
+export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null, units?: Units): readonly ResultSet[] {
   if (!s) return lastTime;
-  const out = lastTime.map((r) => (r.setType === 'normal' ? { ...r, actualWeightKg: s.weightKg } : r));
+  const weights = lastTime.filter((r) => r.setType === 'normal' && (r.actualWeightKg ?? 0) > 0).map((r) => r.actualWeightKg!);
+  const heaviestKg = weights.length > 0 ? Math.max(...weights) : 0;
+  const scale = heaviestKg > 0 ? s.weightKg / heaviestKg : 1;
+  const out = lastTime.map((r) => {
+    if (r.setType !== 'normal') return r;
+    const w = r.actualWeightKg;
+    if (w === null || !(w > 0)) return { ...r, actualWeightKg: s.weightKg };
+    const raw = w === heaviestKg ? s.weightKg : Math.round(w * scale * 1e6) / 1e6;
+    if (!(raw > 0)) return r;
+    if (w === heaviestKg || !units) return { ...r, actualWeightKg: raw };
+    const snapped = toKg(onPlates(raw, units), units);
+    return snapped > 0 ? { ...r, actualWeightKg: snapped } : r;
+  });
   if (!out.some((r) => r.setType === 'normal')) {
     out.push({ setType: 'normal', actualReps: null, actualWeightKg: s.weightKg, actualDurationS: null, actualDistanceM: null });
   }
   return out;
 }
 
-export function prescriptionOfLogExercise(ex: Pick<LogExerciseDoc, 'trackingType' | 'sets'>): Prescription {
+export function prescriptionOfLogExercise(ex: Pick<LogExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'>): Prescription {
   return {
     trackingType: ex.trackingType,
+    weightPerSide: ex.weightPerSide,
     sets: ex.sets.map((s) => ({ setType: s.setType, repsMin: s.target.repsMin, repsMax: s.target.repsMax, weightKg: s.target.weightKg })),
   };
 }
 
-export function prescriptionOfWorkoutExercise(ex: Pick<WorkoutExerciseDoc, 'trackingType' | 'sets'>): Prescription {
+export function prescriptionOfWorkoutExercise(ex: Pick<WorkoutExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'>): Prescription {
   return {
     trackingType: ex.trackingType,
+    weightPerSide: ex.weightPerSide,
     sets: ex.sets.map((s) => ({ setType: s.setType, repsMin: s.targetRepsMin, repsMax: s.targetRepsMax, weightKg: s.targetWeightKg })),
   };
 }
@@ -204,7 +253,7 @@ export function progressionHistoryFromRows(rows: unknown): ProgressionHistory {
   return out;
 }
 
-type LogExerciseLike = Pick<LogExerciseDoc, 'exerciseId' | 'trackingType' | 'sets'>;
+type LogExerciseLike = Pick<LogExerciseDoc, 'exerciseId' | 'trackingType' | 'sets' | 'weightPerSide'>;
 
 /** The suggestion for one log exercise (the exercise actually being done), or null. */
 export function suggestionForLogExercise(ex: LogExerciseLike, history: ProgressionHistory, units: Units): Suggestion | null {
@@ -219,7 +268,7 @@ export function prefillLastTime(
   history: ProgressionHistory,
   units: Units,
 ): readonly ResultSet[] {
-  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units));
+  return withSuggestion(lastTime, suggestionForLogExercise(ex, history, units), units);
 }
 
 /** Suggestions for every exercise of a log (pick-one options included), keyed by log exercise id. */

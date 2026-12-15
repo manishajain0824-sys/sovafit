@@ -7,7 +7,11 @@ import { reviewGoalChange } from '@/app/(coach)/calculators/macro-actions';
 import { failureCode } from '@/lib/action-errors';
 import type { GoalHistoryRow, NutritionTabData } from '@/lib/nutrition';
 import { useAfterAction } from '@/lib/page-refresh';
+import { planSummary } from '@/lib/week-plan-editor';
 import styles from './nutrition.module.css';
+import weekStyles from './week-plan.module.css';
+import { WeekPlanEditor } from './week-plan-editor';
+import { WordingEditor } from './wording-editor';
 
 const ROWS = [
   { key: 'calories', label: 'Calories', unit: ' kcal' },
@@ -42,6 +46,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   const [pending, setPending] = useState<'keep' | 'restore' | null>(null);
   const [error, setError] = useState<FieldError | null>(null);
   const { active, coach, history, pendingChangeId } = data;
+  const activeBase = active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? { calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat } : null;
   const latestCoachId = history.find((h) => h.byRole === 'coach')?.id ?? null;
   const pendingRow = history.find((h) => h.id === pendingChangeId) ?? null;
   // What Restore puts back: the coach's newest numbers, else what the client started from (the oldest waiting edit).
@@ -128,6 +133,43 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           </div>
         ) : null}
       </Card>
+
+      {!readOnly && active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? (
+        <WeekPlanEditor
+          clientId={clientId}
+          firstName={firstName}
+          base={{ calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat }}
+          minCalories={active.minCalories}
+          plans={data.plans}
+          week={data.week}
+        />
+      ) : null}
+
+      {!readOnly && active ? (
+        <WordingEditor
+          clientId={clientId}
+          firstName={firstName}
+          wording={data.wording}
+          direction={history.find((h) => h.calculation)?.calculation?.direction ?? null}
+        />
+      ) : null}
+
+      {data.plans.length > 0 ? (
+        <Card className={styles.card}>
+          <h2 className={styles.heading}>Plan history</h2>
+          <ul className={weekStyles.hist}>
+            {data.plans.map((p) => (
+              <li key={p.id}>
+                <span className={weekStyles.histMain}>{planSummary(p, activeBase)}</span>
+                <span className={styles.muted}>
+                  From {day(p.effectiveFrom)} · {p.byName}
+                  {p.note ? ` · “${p.note}”` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <Card className={styles.card}>
         <h2 className={styles.heading}>Goal history</h2>

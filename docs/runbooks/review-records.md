@@ -31,6 +31,8 @@ start the comment line exactly as above; anything else in the comment is ignored
    path the head touches. A fix round after that can be approved with `scope=scoped` on the new head. A bot approve
    never overrides an unresolved human `fix-first`: only a later human approve does.
 
+To see whether a PR needs a `scope=full` or `scope=security` record, and which files make it risky, run `bash scripts/review-needs-full.sh <pr>` (read-only; uses the same path list as the check).
+
 ### Carry-forward after an update from `main`
 
 When the head has no record of its own, the check looks at it as an update and carries its first parent's approval
@@ -53,6 +55,10 @@ calls). The check does not catch that; CI on the updated head does, and the trai
 **Base must be `main`.** Every rule is checked against `main`, never against the PR's own base branch, which the
 author can change. A PR into any other branch (a stacked PR) gets `review-record` failure until it is retargeted to
 `main`. Changing the base re-runs the check (`pull_request` `edited`, base changes only, via `review-record-trigger.yml`).
+
+A head with no record yet (and no fix-first on file for the PR) gets `review-record` **pending** ("Waiting for a Review-Record"),
+not failure. Pending still blocks the merge train (it needs `success`) and is left out of its check wait. A fix-first, a refused
+batch or a bad record, and anything that cannot be verified, stay `failure`.
 
 Only comments by people with write, maintain or admin permission count (checked with the collaborator permission
 API; the repo is public, so anyone can comment). Editing or deleting a record re-runs the check. Anything the check

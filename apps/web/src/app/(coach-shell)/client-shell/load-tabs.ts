@@ -23,6 +23,7 @@ import { loadFoodWeek, type FoodWeek } from '@/app/(coach)/clients/[clientId]/fo
 import { validTimeZone, weekFromParam } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { loadMetricEntries, loadMetricLayouts, loadRequiredMetrics, type MetricLayouts } from '@/app/(coach)/clients/[clientId]/metrics/load';
 import { loadProgress, type ProgressData } from '@/app/(coach)/clients/[clientId]/progress/load';
+import { loadProgressPhotos, type ProgressPhotosData } from '@/app/(coach)/clients/[clientId]/photos/load';
 import {
   loadAssessment,
   loadCycles,
@@ -54,10 +55,19 @@ export type ClientCheck = Promise<{ client: ClientRef; details: ClientDetails } 
 export const checkClient = (supabase: Db, coach: ShellCoach, clientId: string): ClientCheck => loadClientWithDetails(supabase, coach.workspaceId, clientId);
 
 /** The bar's photo and the paused notice (the server layout's reads). Each fails soft: initials, no notice. */
-export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean };
+export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean; notificationsOff: boolean };
+
+/**
+ * True only when the database says this current client has push notifications off (no phone registered, or every type
+ * switched off). Unknown (an error, or null for a non-client) shows no tag: a missing tag is safer than a wrong one.
+ */
+export async function loadNotificationsOff(supabase: Db, workspaceId: string, clientId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('client_notifications_on', { p_workspace: workspaceId, p_client: clientId });
+  return !error && data === false;
+}
 
 export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: ClientRef): Promise<ClientFrame> {
-  const [avatarUrl, billing] = await Promise.all([
+  const [avatarUrl, billing, notificationsOff] = await Promise.all([
     client.avatarPath
       ? supabase.storage
           .from('avatars')
@@ -67,9 +77,11 @@ export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: C
       : Promise.resolve(null),
     // Coach billing step 4: a paused client's page says so (nothing while billing is not enforced).
     client.removedAt === null ? loadBilling(supabase, coach.workspaceId).catch(() => null) : Promise.resolve(null),
+    // "Notifications off" tag by the name: a current client only; fails soft (no tag).
+    client.removedAt === null ? loadNotificationsOff(supabase, coach.workspaceId, client.id).catch(() => false) : Promise.resolve(false),
   ]);
   const paused = billing ? await isClientPaused(supabase, coach.workspaceId, client.id, billing).catch(() => false) : false;
-  return { avatarUrl, billing, paused };
+  return { avatarUrl, billing, paused, notificationsOff };
 }
 
 /** Waits for the client check and the reads; null for a non-client (the reads' error is then dropped). */
@@ -205,6 +217,7 @@ export type MetricsData = {
   /** The metrics the coach requires for this client (Client's metrics). */
   required: string[];
   progress: ProgressData;
+  photos: ProgressPhotosData;
   strengthRows: StrengthExerciseRow[];
 };
 
@@ -218,12 +231,13 @@ export async function loadMetrics(supabase: Db, coach: ShellCoach, clientId: str
       loadMetricLayouts(supabase, workspaceId, clientId),
       loadRequiredMetrics(supabase, workspaceId, clientId),
       loadProgress(supabase, workspaceId, clientId),
+      loadProgressPhotos(supabase, workspaceId, clientId),
       loadClientStrengthIn(supabase, workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [entries, layouts, required, progress, strength] = done.value;
-  return { entries, layouts, required, progress, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
+  const [entries, layouts, required, progress, photos, strength] = done.value;
+  return { entries, layouts, required, progress, photos, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
 }
 
 /** Settings: whether the client may swap today's workout (no row yet means off). A past client has none to read. */

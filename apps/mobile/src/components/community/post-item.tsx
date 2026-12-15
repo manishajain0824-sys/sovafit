@@ -23,8 +23,9 @@ import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type Previe
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
+import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
-import { CardView, LinkedText } from './parts';
+import { CardView, LinkedText, cardFill } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
 import type { CardPerson } from './profile-card-sheet';
@@ -279,13 +280,16 @@ export function PostItem({
         onOpenProfile={ctx.onOpenProfile ? () => ctx.onOpenProfile?.({ id: post.authorId, name: post.authorName, avatarUrl }) : undefined} />
 
       {post.body ? <LinkedText text={post.body} testID="post-body" /> : null}
-      {post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
+      {post.card && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
       {post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
-          {post.images.length > 1 ? (
-            // Two or more: one swipeable gallery (frame = first photo's shape), every photo whole inside it.
+          {galleryIsCarousel(!!post.card, post.images.length) ? (
+            // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
             <PhotoCarousel
               images={post.images}
+              card={post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} bare /> : undefined}
+              cardFill={post.card ? cardFill(post.card, ctx.units, post.authorName) : undefined}
+              onPressCard={detail ? undefined : onOpenComments}
               width={photoBox.maxWidth}
               photoUrls={photoUrls}
               onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}

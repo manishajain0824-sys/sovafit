@@ -1,0 +1,15 @@
+.group { display: flex; flex-direction: column; gap: var(--ct-space-2); margin-bottom: var(--ct-space-4); }
+.groupTitle { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.chip {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-body);
+  cursor: pointer;
+}
+.chipOn { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); font-weight: var(--ct-weight-button); }

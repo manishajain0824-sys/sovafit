@@ -299,7 +299,7 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
-.dayToday { background: var(--ct-warning-bg); color: var(--ctx-live-chip, var(--ct-copper-text)); box-shadow: inset 0 0 0 1px var(--ct-copper-text); }
+.dayToday { background: var(--ct-selected-tint); color: var(--ct-text); box-shadow: inset 0 0 0 1px var(--ct-copper-text); }
 .upWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 /* The client and workout open the workout (#5): a full-height tap area, no underline, a light wash on hover. */
 .upLink { align-self: stretch; justify-content: center; margin: calc(-1 * var(--ct-space-2)); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); color: inherit; text-decoration: none; }

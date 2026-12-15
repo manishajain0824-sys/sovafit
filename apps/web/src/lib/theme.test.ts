@@ -17,8 +17,8 @@ describe('coach site appearance', () => {
   });
 
   it('gives the browser chrome the page background', () => {
-    expect(themeChrome('dark')).toEqual({ colorScheme: 'dark', themeColor: '#171717' });
-    expect(themeChrome('light')).toEqual({ colorScheme: 'light', themeColor: '#F3E9DE' });
+    expect(themeChrome('dark')).toEqual({ colorScheme: 'dark', themeColor: '#17191B' });
+    expect(themeChrome('light')).toEqual({ colorScheme: 'light', themeColor: '#F0F0ED' });
     expect(themeChrome('system').colorScheme).toBe('light dark');
   });
 

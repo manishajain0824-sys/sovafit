@@ -5,19 +5,43 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { localDateOf, localToday, type CoachMeal, type HistoryMeal, type IsoDate, type MacroTargets, type MealSearchItem } from '@caltracker/shared';
+import {
+  localDateOf,
+  localToday,
+  startOfWeek,
+  type CoachMeal,
+  type DayTargetView,
+  type Feedback,
+  type HistoryMeal,
+  type IsoDate,
+  type MacroTargets,
+  type MealSearchItem,
+  type WeekView,
+} from '@caltracker/shared';
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
+import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
+import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
 type DayState = { meals: MealRecord[]; status: 'loading' | 'ready' | 'offline' };
 
 type FoodState = {
   targets: MacroTargets | null;
+  /**
+   * N3: a day's targets from the coach's weekly plan (the base targets when no plan applies, so a client without a
+   * plan sees exactly what they did before), and the day kind for the chip.
+   */
+  dayTarget: (day: IsoDate) => DayTargetView;
+  /** N3: the Mon-Sun week holding `day` with each day's target and status; null when no plan applies that week. */
+  weekOf: (day: IsoDate, today: IsoDate) => WeekView | null;
+  /** N3 PR5: the praise / hint card for a day (its kcal eaten, null = not logged) or for a week; null = none to show. */
+  dayFeedback: (day: IsoDate, eaten: number | null, target: number | null) => Feedback | null;
+  weekFeedback: (week: WeekView) => Feedback | null;
   /** Who set the active goal (null until known, e.g. offline): the card says "Changed by you" for the client's own. */
   goalSource: GoalSource | null;
   /** The one-line confirmation after the client saved their goals (shown once on the Food tab). */
@@ -74,6 +98,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const [days, setDays] = useState<Record<IsoDate, DayState>>({});
   const [targets, setTargets] = useState<MacroTargets | null>(null);
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
+  const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
+  const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
   const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
   const [history, setHistory] = useState<HistoryMeal[]>([]);
@@ -134,6 +160,45 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     };
   }, [me, workspaceId, refreshDay, refreshHistory]);
 
+  // N3 weekly plan: the saved copy first, then the server; offline keeps the copy (none = no plan, today's view).
+  const putPlan = useCallback(
+    (change: (s: PlanState) => PlanState) => {
+      const next = change(planRef.current);
+      planRef.current = next;
+      setPlan(next);
+      void writePlanCache(me, workspaceId, next);
+    },
+    [me, workspaceId],
+  );
+  useEffect(() => {
+    let alive = true;
+    void readPlanCache(me, workspaceId).then((c) => {
+      if (!alive || planRef.current !== EMPTY_PLAN_STATE) return;
+      planRef.current = c;
+      setPlan(c);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [me, workspaceId]);
+  const refreshPlan = useCallback(
+    async (day: IsoDate) => {
+      try {
+        const got = await fetchWeekPlans(me, workspaceId);
+        putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories }));
+        // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
+        await fetchFeedbackState(me, workspaceId).then((feedback) => putPlan((s) => ({ ...s, feedback })), () => undefined);
+        if (!needsCalendar(planRef.current)) return;
+        const monday = startOfWeek(day);
+        const dates = await fetchTrainingWeek(me, workspaceId, monday);
+        putPlan((s) => withTrainingWeek(s, monday, dates));
+      } catch {
+        // offline: the saved copy stays
+      }
+    },
+    [me, workspaceId, putPlan],
+  );
+
   // The saved copy first, so the tab works with no signal.
   useEffect(() => {
     let alive = true;
@@ -175,9 +240,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           .catch(() => undefined),
         refreshHistory(),
         loadCoachMeals(),
+        refreshPlan(day),
       ]);
     },
-    [me, workspaceId, refreshDay, refreshHistory, loadCoachMeals],
+    [me, workspaceId, refreshDay, refreshHistory, loadCoachMeals, refreshPlan],
   );
 
   const value = useMemo<FoodState>(() => {
@@ -186,6 +252,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const byId = new Map(shown.map((m) => [m.id, m]));
     const shownHistory = historyWithOps(history, ops);
     return {
+      dayTarget: (day) => foodDayTarget(targets, plan, day),
+      dayFeedback: (day, eaten, target) => feedbackFor(plan, 'day', [{ eaten, target }], day),
+      weekFeedback: (week) => weekFeedbackOf(plan, week),
+      weekOf: (day, today) => foodWeekOf({ targets, plan, history: shownHistory, shown, day, today, knownFrom: historySince(today) }),
       history: shownHistory,
       mealDays: mealDaysOf([...shownHistory, ...shown]),
       coachMeals,
@@ -240,7 +310,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
     };
-  }, [days, ops, targets, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
+  }, [days, ops, targets, plan, goalSource, goalNotice, loadDay, me, workspaceId, history, coachMeals, coachName, loadCoachMeals]);
 
   return <FoodContext.Provider value={value}>{children}</FoodContext.Provider>;
 }

@@ -24,12 +24,12 @@ select is(
     'admin_mfa_attempts(user_id)>auth.users:c', 'admin_secure_sessions(user_id)>auth.users:c',
     'admin_users(created_by)>auth.users:n', 'admin_users(user_id)>auth.users:c',
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
-    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
+    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
     'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
     'body_metrics(entered_by)>auth.users:n',
-    'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
+    'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n', 'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
     'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
@@ -69,16 +69,21 @@ select is(
     'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
+    'food_favourites(user_id)>auth.users:c', 'food_region_prefs(user_id)>auth.users:c',
+    'food_versions(created_by)>auth.users:n', 'foods(owner_id)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
     'form_templates(created_by)>auth.users:n',
-    'meals(client_id)>auth.users:c',
+    'meal_items(client_id)>auth.users:c', 'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
     'nutrition_calculations(client_id)>auth.users:c', 'nutrition_calculations(created_by)>auth.users:n',
+    'nutrition_feedback_wording(client_id)>auth.users:c', 'nutrition_feedback_wording(updated_by)>auth.users:n',
     'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
     'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
+    'nutrition_week_plans(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
     'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',
@@ -88,6 +93,8 @@ select is(
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
     'programs(created_by)>auth.users:n',
+    'progress_photo_consents(client_id)>auth.users:c', 'progress_photo_consents(workspace_id,client_id)>workspace_members:c',
+    'progress_photos(client_id)>auth.users:c',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
     'scan_field_settings(updated_by)>auth.users:n',
@@ -129,7 +136,7 @@ select is(
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
+        'exercise-override-photos', 'meal-photos', 'message-images', 'progress-photos', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------
@@ -195,6 +202,13 @@ insert into public.workout_log_comments (log_id, workspace_id, client_id, author
 values (:'vic_log', :'ws', :'vic', :'coach', 'Great work');
 insert into public.awards (log_id, client_id, workspace_id, result) values (:'vic_log', :'vic', :'ws', '{}');
 insert into public.sticker_awards (client_id, workspace_id, sticker_key, first_log_id) values (:'vic', :'ws', 'cat', :'vic_log');
+select gen_random_uuid() as vic_pp \gset
+insert into public.progress_photo_consents (workspace_id, client_id) values (:'ws', :'vic');
+insert into public.progress_photos (id, workspace_id, client_id, angle, taken_at, taken_on, photo_path, thumb_path,
+  photo_bytes, thumb_bytes, consented_at)
+values (:'vic_pp', :'ws', :'vic', 'front', now(), (now() at time zone 'utc')::date,
+  :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '-thumb.webp',
+  1, 1, now());
 insert into public.award_bonus_queue (client_id, workspace_id, earned_log_id, kind, sticker_key, earned_at)
 values (:'vic', :'ws', :'vic_log', 'landmark', 'petra', now());
 insert into public.client_stats (client_id, workspace_id, workouts) values (:'vic', :'ws', 1);
@@ -284,6 +298,11 @@ insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic'
 insert into public.notification_prefs (user_id) values (:'vic');
 -- Privacy: Vic switched usage statistics off.
 insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
+-- Food region (regional food search order), Vic's own.
+insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
+-- A favourite food, Vic's own.
+insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
+insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
@@ -327,6 +346,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'ws' || '/' || :'conv' || '/coach.webp', :'coach'),
   ('message-images', :'ws' || '/' || :'conv' || '/vic.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
+  ('progress-photos', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'vic'),
   ('avatars', :'kay' || '/avatar.webp', :'kay'),
   ('meal-photos', :'ws' || '/' || :'kay' || '/m-2.webp', :'kay'),
   ('message-images', :'ws' || '/' || :'kay_conv' || '/coach.webp', :'coach'),
@@ -338,13 +358,14 @@ insert into storage.objects (bucket_id, name, owner_id) values
 select results_eq(
   format('select bucket_id, name from public.storage_objects_for_user(%L) order by 1, 2', :'vic'),
   format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('meal-photos', %L),
-    ('message-images', %L), ('message-images', %L), ('scan-attachments', %L)$$,
+    ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('scan-attachments', %L)$$,
     :'vic' || '/avatar.webp',
     :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
     :'ws' || '/' || :'vic' || '/m-1.webp',
     :'ws' || '/' || :'conv' || '/coach.webp',
     :'ws' || '/' || :'conv' || '/vic.webp',
+    :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp',
     :'ws' || '/' || :'vic' || '/' || :'scan_file' || '.pdf'),
   'Vic''s files are listed, including those the coach uploaded, and nothing of Kay''s or the coach''s');
 

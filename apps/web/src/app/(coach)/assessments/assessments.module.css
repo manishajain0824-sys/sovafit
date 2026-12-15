@@ -95,7 +95,7 @@
  */
 .heroCopper {
   gap: var(--ct-space-2-5);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 52%, var(--ct-photo-card)) 0%, color-mix(in srgb, var(--ct-brand) 22%, var(--ct-photo-card)) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 36%, var(--ct-photo-card)) 0%, color-mix(in srgb, var(--ct-brand) 18%, var(--ct-photo-card)) 100%);
   color: var(--ct-on-photo);
   box-shadow: var(--ctx-feature-shadow, none), inset 0 0 0 1px var(--ct-photo-card-edge);
 }

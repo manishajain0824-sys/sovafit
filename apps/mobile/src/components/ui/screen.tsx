@@ -10,6 +10,7 @@ import {
   type HostInstance,
   type ScrollViewInstance,
 } from 'react-native';
+import { useScrollToTop } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
 import { Divider } from '@/components/ui/divider';
@@ -35,6 +36,12 @@ export function useScrollLock(): LockScroll {
 /** Lets a field ask the surrounding Screen to scroll it into view when it gains focus. */
 export function useRevealOnFocus(): RevealField {
   return useContext(RevealContext);
+}
+
+/** Tapping the tab you are already on scrolls its content to the top (React Navigation's tabPress). A component, so only tab screens need a navigator. */
+function ScrollToTopOnTabPress({ scrollRef }: { scrollRef: RefObject<ScrollViewInstance | null> }) {
+  useScrollToTop(scrollRef);
+  return null;
 }
 
 /**
@@ -177,6 +184,7 @@ export function Screen({
               <View style={column}>{header}</View>
             </View>
           ) : null}
+          {inTabs ? <ScrollToTopOnTabPress scrollRef={scrollRef} /> : null}
           <ScrollView
             ref={scrollRef}
             style={styles.fill}

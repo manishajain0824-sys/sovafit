@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   IsoDateSchema,
@@ -10,7 +10,10 @@ import {
   mealSearchItems,
   mealSearchMeta,
   recentAndFrequentMeals,
+  regionServingHint,
+  titleCaseIfShouting,
   searchMeals,
+  type LoggableFood,
   type MealSearchItem,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
@@ -25,6 +28,14 @@ import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { PhotoError } from '@/lib/compress-photo';
 import type { ShownError } from '@/lib/error-shown';
 import { mealPhotoUrls } from '@/lib/food-api';
+import { fetchFavouriteFoods, fetchMyFoods, fetchRecentFoods } from '@/lib/food-items-api';
+import { inlineFoodRows } from '@/lib/food-search-flow';
+import { useFoodRegions } from '@/lib/use-food-regions';
+import { useFoodSearch } from '@/lib/use-food-search';
+import { setPickedFood } from '@/lib/food-pick';
+import { matchingRecentFoods } from '@/lib/food-logic';
+import { setFoodTarget, targetForWhen } from '@/lib/food-target';
+import { useSession } from '@/lib/session';
 import { copyItem, copyLabel, logNowLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
@@ -42,6 +53,7 @@ type Undo = { id: number; message: string; meals: MealRecord[] };
 export default function AddMealScreen() {
   const router = useRouter();
   const food = useFood();
+  const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string }>();
   const [today] = useState(() => localToday());
   const startDay = IsoDateSchema.safeParse(params.day).success && params.day && params.day < today ? params.day : null;
@@ -63,6 +75,41 @@ export default function AddMealScreen() {
   const recent = useMemo(() => (food ? recentAndFrequentMeals(food.history, food.coachMeals, today) : []), [food, today]);
   const searching = query.trim() !== '';
   const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
+  // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
+  const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
+  const me = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!me || !workspaceId) return;
+      let alive = true;
+      // Each list fails on its own: this is only a shortcut, the food search below still works.
+      void Promise.all([fetchFavouriteFoods(me).catch(() => []), fetchRecentFoods(me, workspaceId).catch(() => []), fetchMyFoods(workspaceId).catch(() => [])]).then(([fav, rec, mine]) => {
+        if (!alive) return;
+        const seen = new Set<string>();
+        // One row per food (favourites win), whichever saved version a list holds.
+        const idOf = (f: LoggableFood) => ('dbFoodId' in f ? String(f.dbFoodId) : f.versionId);
+        setOwnFoods([...fav, ...rec, ...mine].filter((f) => !seen.has(idOf(f)) && !!seen.add(idOf(f))));
+      });
+      return () => {
+        alive = false;
+      };
+    }, [me, workspaceId]),
+  );
+  // The meal and day chosen here follow the food to its detail screen; gone when this sheet closes.
+  useEffect(() => () => setFoodTarget(null), []);
+  const term = query.trim();
+  const { regions } = useFoodRegions(me);
+  // Typing shows foods inline, no tap needed: the same local-first search as Add food, started after a pause (min 2 characters).
+  const foodSearch = useFoodSearch(term, regions, { known: 300, unknown: 450 });
+  const foodRows = useMemo(
+    // Own foods match from the first character; the regional / USDA lookups wait for 2.
+    () => (term ? inlineFoodRows(term, matchingRecentFoods(ownFoods, term, 8), foodSearch.refHits ?? [], foodSearch.hits ?? []) : []),
+    [term, ownFoods, foodSearch.refHits, foodSearch.hits],
+  );
+  const foodPhase = foodSearch.phase(foodRows.filter((r) => r.kind !== 'hit').length, foodRows.filter((r) => r.kind === 'hit').length);
+  // Under 2 characters there is no lookup to wait for.
+  const foodState = foodSearch.searching ? foodPhase : 'none';
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
@@ -108,6 +155,22 @@ export default function AddMealScreen() {
   function logOne(item: MealSearchItem) {
     const kcal = item.macros.calories;
     void log([item], `Logged ${item.name}${kcal !== null ? ` · ${formatMacro('calories', kcal)}` : ''}`);
+  }
+
+  function openFoodSearch() {
+    setFoodTarget(targetForWhen(when));
+    router.push({ pathname: '/food/search', params: { day: when.day } });
+  }
+
+  function openFood(f: LoggableFood) {
+    setFoodTarget(targetForWhen(when));
+    setPickedFood(f);
+    router.push({ pathname: '/food/detail', params: { day: when.day } });
+  }
+
+  function openHit(fdcId: string) {
+    setFoodTarget(targetForWhen(when));
+    router.push({ pathname: '/food/detail', params: { fdcId, day: when.day } });
   }
 
   function copy() {
@@ -178,6 +241,7 @@ export default function AddMealScreen() {
             {copies.length > 0 ? (
               <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
             ) : null}
+            <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
             <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
             <Pressable
               onPress={askPhoto}
@@ -205,9 +269,13 @@ export default function AddMealScreen() {
           {/* Hairlines are 1 pt Views, not per-side border colours: iOS redraws those in the phone's theme, not the
               app's Appearance override (b13 bug: thick dark lines in Light). */}
           <View style={styles.divider} />
-          {list.length === 0 ? (
-            <Text style={[font(500, 15), foodText.muted, styles.empty]} testID={searching ? 'meal-search-empty' : 'add-meal-none'}>
-              {searching ? 'No meals match. Tap New meal to type it in.' : 'No meals yet'}
+          {list.length === 0 && !searching ? (
+            <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
+              No meals yet
+            </Text>
+          ) : list.length === 0 && foodRows.length === 0 && foodState !== 'searching' ? (
+            <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="meal-search-empty">
+              {foodState === 'error' ? (foodSearch.searchError ?? "Couldn't search foods.") : 'No matches. Tap Add food or New meal.'}
             </Text>
           ) : (
             list.map((m) => {
@@ -248,6 +316,38 @@ export default function AddMealScreen() {
               );
             })
           )}
+          {foodRows.map((r) => {
+            const per = (kcal: number, p: number, c: number, f: number) => `${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} per 100 g`;
+            const row =
+              r.kind === 'used'
+                ? { key: r.food.versionId, id: `meal-food-${r.food.snapshot.name}`, name: r.food.snapshot.name, meta: r.food.snapshot.brand ? `${r.food.snapshot.brand} · food` : 'Food', go: () => openFood(r.food) }
+                : r.kind === 'ref'
+                  ? { key: r.ref.versionId, id: `meal-ref-${r.ref.snapshot.name}`, name: r.ref.snapshot.name, meta: regionServingHint(r.ref.snapshot.servings, r.ref.regions) ?? per(r.ref.snapshot.per100g.kcal, r.ref.snapshot.per100g.protein, r.ref.snapshot.per100g.carbs, r.ref.snapshot.per100g.fat), go: () => openFood(r.ref) }
+                  : { key: `hit-${r.hit.fdcId}`, id: `meal-hit-${r.hit.fdcId}`, name: titleCaseIfShouting(r.hit.name), meta: r.hit.brand ? titleCaseIfShouting(r.hit.brand) : per(r.hit.kcal, r.hit.protein, r.hit.carbs, r.hit.fat), go: () => openHit(r.hit.fdcId) };
+            return (
+              <Fragment key={row.key}>
+                <Pressable onPress={row.go} accessibilityRole="button" accessibilityLabel={`${row.name}, ${row.meta}`} testID={row.id} style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+                  <Text style={font(700, 16)} numberOfLines={2}>{row.name}</Text>
+                  <Text style={[font(500, 13), foodText.muted]} numberOfLines={1}>{row.meta}</Text>
+                </Pressable>
+                <View style={[styles.divider, styles.rowDivider]} />
+              </Fragment>
+            );
+          })}
+          {foodSearch.searching && foodState === 'searching' ? (
+            <View style={styles.more} testID="meal-food-loading" accessibilityRole="progressbar" accessibilityLabel="Searching foods">
+              <ActivityIndicator color={palette.text2} />
+              <Text style={[font(500, 15), foodText.muted]} accessibilityLiveRegion="polite">{foodSearch.slow ? 'Still searching…' : 'Searching foods…'}</Text>
+            </View>
+          ) : null}
+          {foodState === 'error' && foodRows.length > 0 ? (
+            <View style={styles.more} testID="meal-food-error">
+              <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">Couldn't load more foods.</Text>
+              <Pressable onPress={foodSearch.retry} accessibilityRole="button" accessibilityLabel="Retry" testID="meal-food-retry" hitSlop={8}>
+                <Text style={font(700, 14)}>Retry</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
       <View style={[styles.column, styles.toast]} pointerEvents="box-none">
@@ -307,6 +407,7 @@ const styles = StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
   plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 16 },
-  hint: { paddingHorizontal: 16, paddingTop: 8 },
+  foodRow: { minHeight: 60, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
   toast: { position: 'absolute', left: 0, right: 0, bottom: 30 },
 });

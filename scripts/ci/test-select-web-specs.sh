@@ -67,7 +67,7 @@ out="$(run $'apps/web/e2e/calendar.spec.ts')"; n=$(wc -w <<<"$(specs_of "$out")"
 [ "$n" -lt "$total" ] && ok "a one-spec change selects $n of $total specs" || bad "reduction" "selected $n of $total"
 
 # 5. Shard sizing: grows with the selection, capped at 8; a big selection is the whole suite.
-many=""; for f in $(ls apps/web/e2e/*.spec.ts | head -60); do many="$many$f"$'\n'; done
+many=""; for f in $(ls apps/web/e2e/*.spec.ts | head -80); do many="$many$f"$'\n'; done
 out="$(run "$many")"
 [ "$(specs_of "$out")" = all ] && ok "most of the suite selected = all specs" || bad "big selection" "$(shards_of "$out")"
 mid=""; for s in calendar phone-nav logs home messages workouts programs body-scans; do mid="$mid"$'apps/web/e2e/'"$s.spec.ts"$'\n'; done

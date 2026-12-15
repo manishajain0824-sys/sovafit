@@ -76,6 +76,13 @@ export {
 export type { OverridePhotoExt, OverridePicture, OverridePictureColumns } from './exercises/override-pictures';
 export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
+export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './exercises/patterns';
+export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
+export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
+export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
+export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
+export { flagHoldHint } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -360,6 +367,7 @@ export {
   programWeekDays,
 } from './workouts/planner';
 export type { PlannerColumn, PlannerRow, PlannerSection, RepsInput } from './workouts/planner';
+export { duplicateRow, moveRowToDoc, renameDoc, shiftRow } from './workouts/planner-actions';
 export { copySlotTo, copyWeek, followingWeeks, slotsInWeeks } from './programs/grid';
 export type { PlanCell, PlanSlot } from './programs/grid';
 export { AssignProgramInput, PROGRAM_WEEKS_MAX, ProgramInput, ScheduleWorkoutInput } from './programs/schema';
@@ -889,6 +897,19 @@ export {
 } from './community/photos';
 export type { CommunityPhotoExt } from './community/photos';
 export {
+  averageRpe,
+  nextUp,
+  pickProgramRun,
+  programPosition,
+  programStatCards,
+  programTakeaways,
+  programWeekOf,
+  programWeeks,
+  runEndDate,
+  weekWeightText,
+} from './progression/program-progress';
+export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
+export {
   dropSetWeightKg,
   exerciseRegion,
   nextSuggestion,
@@ -902,6 +923,7 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
   ExerciseHistory,
@@ -966,6 +988,64 @@ export {
   coachMealProblems,
   compactMacroLine,
 } from './food/coach-meals';
+export {
+  DAY_FLOOR_KCAL,
+  DAY_KIND_LABELS,
+  HIGHER_DAY_WARN_SHARE,
+  WEEK_PATTERNS,
+  WEEK_PATTERN_LABELS,
+  WEEK_PLAN_MAX_GRAMS,
+  ZIGZAG_MAX_HIGH_DAYS,
+  dayTargets,
+  gramsKcal,
+  normalizeHighDays,
+  trainingDaySet,
+  validateWeekPlan,
+  weekPlanInputsOk,
+  weekTargets,
+  zigzagSplit,
+} from './food/week-plan';
+export type {
+  DayKind,
+  DayTarget,
+  FixOption,
+  IsoWeekday,
+  LinearPlan,
+  PlanIssue,
+  PlanIssueCode,
+  PlanValidation,
+  PlanWarning,
+  PlanWarningCode,
+  TrainingRestPlan,
+  WeekDayTarget,
+  WeekPattern,
+  WeekPlan,
+  WeekTargets,
+  ZigzagPlan,
+} from './food/week-plan';
+export {
+  BANNED_WORDS,
+  FEEDBACK_KEYS,
+  HINT_MIN_LOGGED_DAYS,
+  UNDER_PLAN_MIN_LOGGED_DAYS,
+  WORDING_BODY_MAX,
+  WORDING_TITLE_MAX,
+  cleanWording,
+  trimLine,
+  validateLine,
+  validateWording,
+  ON_TRACK_KCAL,
+  ON_TRACK_SHARE,
+  WORDING_B,
+  allFeedbackTexts,
+  classifyDay,
+  findBannedWord,
+  onTrackWindow,
+  selectFeedback,
+} from './food/day-feedback';
+export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
+export { DAY_STATUS_LABELS, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
 export { CONSISTENCY_WEEKS, consistencyTile, consistencyWeeks, monthCalendar, plannedDoneCount, plannedDonePercent } from './progress/consistency';
@@ -1347,3 +1427,151 @@ export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meanin
 export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
 export type { ProfileSex } from './profile/sex';
 export * from './coaching-plans/index';
+export {
+  CORE_KEYS,
+  DEFAULT_MEALS,
+  FOOD_SOURCES,
+  GRAMS_PER_LB,
+  GRAMS_PER_OZ,
+  HOUSEHOLD_UNITS,
+  MAX_RECIPE_INGREDIENTS,
+  MAX_SERVING_OPTIONS,
+  MICRONUTRIENTS,
+  coreOf,
+  suggestedMealForDate,
+  suggestedMealForMinutes,
+  emptyNutrients,
+  fromGrams,
+  gramsForServing,
+  microRows,
+  microValue,
+  nutrientsForServings,
+  recipeServingGrams,
+  recipeSnapshot,
+  recipeTotals,
+  scaleNutrients,
+  servingChoices,
+  sortByRecency,
+  toGrams,
+} from './nutrition/food-nutrients';
+export type {
+  CoreNutrients,
+  DefaultMeal,
+  FoodSnapshot,
+  FoodSource,
+  HouseholdUnit,
+  MicronutrientKey,
+  Nutrients,
+  RecipeIngredient,
+  RecipeTotals,
+  ServingOption,
+} from './nutrition/food-nutrients';
+export {
+  AMOUNT_MAX,
+  AMOUNT_STEP,
+  amountText,
+  customFoodPayload,
+  emptyCustomFoodForm,
+  foodErrorMessage,
+  foodFromVersionRow,
+  isDefaultMeal,
+  isUuid,
+  parseAmount,
+  parseOpenedFood,
+  parseSearchHits,
+  pickTargetMeal,
+  servingDisplay,
+  startingAmount,
+  stepAmount,
+} from './nutrition/food-client';
+export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
+export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
+export type { RankableFood } from './food/region-rank';
+export {
+  FOOD_REGIONS,
+  MAX_FOOD_REGIONS,
+  SOVAFIT_ESTIMATE_CREDIT,
+  SOVAFIT_COFID_CREDIT,
+  COFID_DISH_SLUGS,
+  OGL_V3_URL,
+  TACO_CREDIT,
+  dropUsdaDuplicates,
+  foodRegionsLabel,
+  orderRefFoods,
+  parseRefRows,
+  refAttribution,
+  regionServingHint,
+  suggestFoodRegion,
+  toggleFoodRegion,
+} from './food/ref-food';
+export type { RefFood, RefFoodRow } from './food/ref-food';
+export { dropShownDuplicates, foodSourceLine, nameMatchScore, rankSearchResults, searchRowKeys, titleCaseIfShouting } from './food/search-rank';
+export {
+  REGION_HOUSEHOLD_UNITS,
+  formatMeasure,
+  formatMeasureQty,
+  householdServing,
+  householdUnitLabel,
+  householdUnitsFor,
+  measureGrams,
+} from './food/household-units';
+export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
+
+// A1/I1 insight rules, check-in schedule, wording catalogue and feel mapping (pure).
+export { feelFromScore, feelScore, feelScoreFromNotes } from './insights/feel';
+export type { FeelScore } from './insights/feel';
+export { CHECKIN_EVERY_WEEKS, isValidCheckinSchedule, nextCheckinRun, zonedWallTimeToInstant } from './insights/checkin';
+export type { CheckinSchedule } from './insights/checkin';
+export {
+  COMPARABLE_VOLUME_SHARE,
+  MIN_USUAL_RUNS,
+  adherenceDays,
+  comparableSessions,
+  feelWentUp,
+  harderAtSameLoad,
+  intakeVsTarget,
+  loggingGap,
+  lowerOutputLowerIntake,
+  missedWeekday,
+  proteinUnderTarget,
+  sleepShift,
+  trainingRestSuggestion,
+  weeklyBaseline,
+  weightTrend,
+} from './insights/rules';
+export type {
+  BaselineResult,
+  DayAgainst,
+  Eaten,
+  HarderResult,
+  LoggingGapResult,
+  LowIntakeResult,
+  MissedWeekdayResult,
+  PatternSuggestion,
+  ProteinResult,
+  ScheduledDay,
+  Session,
+  SleepNight,
+  SleepShiftResult,
+  Sufficiency,
+  WeekLoad,
+  WeighIn,
+  WeightTrendResult,
+} from './insights/rules';
+export {
+  CAUSAL_PHRASES,
+  CLIENT_FORBIDDEN_TOPICS,
+  CLIENT_TEXT,
+  COACH_TEXT,
+  INSIGHT_BANNED_WORDS,
+  RULE_AUDIENCE,
+  RULE_IDS,
+  fillText,
+  findCausalPhrase,
+  findClientForbiddenTopic,
+  findInsightBannedWord,
+  mayReachClient,
+  textProblems,
+} from './insights/wording';
+export type { Audience, AutomationText, RuleId } from './insights/wording';

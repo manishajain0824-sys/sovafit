@@ -39,12 +39,18 @@ describe('the pair list', () => {
   });
 
   it('matches the PO decisions on buttons, secondary text and dark error', () => {
-    expect(colors.light.primary).toBe('#8E5030');
+    // Owner 12 Dec: Dark copper #E27D3D (Obsidian label), Light Deep Slate (white label), deep copper pressed.
+    expect(colors.light.primary).toBe('#4E6275');
     expect(colors.light.onPrimary).toBe('#FFFFFF');
-    expect(colors.dark.primary).toBe('#B8734F');
-    expect(colors.dark.onPrimary).toBe('#171717');
-    expect(colors.light.text2).toBe('#5F5750');
-    expect(colors.dark.error).toBe('#D9837A');
+    expect(colors.dark.primary).toBe('#E27D3D');
+    expect(colors.dark.onPrimary).toBe('#17191B');
+    expect(colors.dark.primaryPressed).toBe('#8E5030');
+    expect(colors.dark.onPressed).toBe('#FFFFFF');
+    expect(colors.light.text2).toBe('#41464B');
+    expect(colors.light.text3).toBe('#63676C');
+    expect(colors.light.controlEdge).toBe('#7E8A96');
+    expect(colors.dark.dataSlateLine).toBe('#7F97AD');
+    expect(colors.dark.error).toBe('#E07A6A');
   });
 
   it('holds done text to 4.5 : 1 on every surface it sits on, the live view\'s "on now" row included', () => {
@@ -61,13 +67,13 @@ describe('the pair list', () => {
       }
     }
     // Dark text on the bright dark-theme green, white on the deep light-theme green.
-    expect(colors.dark.onSuccess).toBe('#171717');
+    expect(colors.dark.onSuccess).toBe('#17191B');
     expect(colors.light.onSuccess).toBe('#FFFFFF');
   });
 
-  it('uses the saturated done-text green the coach asked for, apart from the teal exercise colour and error red', () => {
-    expect(colors.light.successText).toBe('#1C6B37');
-    expect(colors.dark.successText).toBe('#74C98A');
+  it('keeps the done-text green apart from the teal exercise colour and error red', () => {
+    expect(colors.light.successText).toBe('#2F6F43');
+    expect(colors.dark.successText).toBe('#72B87C');
     // ✓ circles, rail dots and done fills use the same green as done text (PO, 2026-11-28).
     expect(colors.light.success).toBe(colors.light.successText);
     expect(colors.dark.success).toBe(colors.dark.successText);
@@ -88,5 +94,48 @@ describe('the pair list', () => {
 
   it('documents why brand copper is never small text on light', () => {
     expect(contrastRatio(colors.light.brand, colors.light.bg)).toBeLessThan(4.5);
+  });
+});
+
+// DT-1 (dual theme): the spec's known failures stay failures, so nobody "fixes" them back to the spec hexes.
+describe('DT-1 spec conflicts (WCAG 2.x)', () => {
+  const cr = contrastRatio;
+  it('Dark: copper #E27D3D is AA text on bg / card / Iron Stone; white on it is not; the Obsidian label is', () => {
+    for (const bg of ['#17191B', '#232527', '#2C2E30']) expect(cr('#E27D3D', bg)).toBeGreaterThanOrEqual(4.5);
+    expect(cr('#FFFFFF', '#E27D3D')).toBeLessThan(3);
+    expect(cr('#17191B', '#E27D3D')).toBeGreaterThanOrEqual(4.5);
+    expect(cr('#FFFFFF', '#8E5030')).toBeGreaterThanOrEqual(4.5);
+    expect(cr('#17191B', '#8E5030')).toBeLessThan(4.5);
+  });
+  it('Dark: secondary copper #B8734F is marks only (under 4.5 on cards); Moon Slate #4E6275 fails as a line, #7F97AD passes', () => {
+    expect(cr('#B8734F', '#232527')).toBeLessThan(4.5);
+    expect(cr('#B8734F', '#17191B')).toBeGreaterThanOrEqual(3);
+    expect(cr('#4E6275', '#232527')).toBeLessThan(3);
+    expect(cr('#7F97AD', '#17191B')).toBeGreaterThanOrEqual(4.5);
+    expect(cr('#7F97AD', '#232527')).toBeGreaterThanOrEqual(4.5);
+  });
+  it('Light: Slate #687D91 fails as text and under white labels; Deep Slate #4E6275 passes', () => {
+    for (const bg of ['#F0F0ED', '#FFFFFF', '#E6EBEF']) {
+      expect(cr('#687D91', bg)).toBeLessThan(4.5);
+      expect(cr('#4E6275', bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(cr('#FFFFFF', '#687D91')).toBeLessThan(4.5);
+    expect(cr('#FFFFFF', '#4E6275')).toBeGreaterThanOrEqual(4.5);
+    expect(cr('#FFFFFF', '#3F5061')).toBeGreaterThanOrEqual(4.5);
+    for (const bg of ['#F0F0ED', '#FFFFFF', '#F6F6F4', '#E6EBEF']) expect(cr('#687D91', bg)).toBeGreaterThanOrEqual(3);
+  });
+  it('Light: Stone #777A7D fails as caption text (use #63676C); Silver Mist and Mist alone cannot mark an edge or a selection', () => {
+    for (const bg of ['#F0F0ED', '#FFFFFF', '#F6F6F4']) {
+      expect(cr('#777A7D', bg)).toBeLessThan(4.5);
+      expect(cr('#63676C', bg)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(cr('#DCE2E6', '#FFFFFF')).toBeLessThan(1.5);
+    expect(cr('#E6EBEF', '#FFFFFF')).toBeLessThan(1.5);
+    expect(cr('#7E8A96', '#FFFFFF')).toBeGreaterThanOrEqual(3);
+    expect(cr('#7E8A96', '#F0F0ED')).toBeGreaterThanOrEqual(3);
+  });
+  it('card vs page: Dark is tonal (1.15 : 1), Light needs the hairline (1.14 : 1)', () => {
+    expect(cr(colors.dark.card, colors.dark.bg)).toBeGreaterThanOrEqual(1.1);
+    expect(cr(colors.light.card, colors.light.bg)).toBeLessThan(1.2);
   });
 });

@@ -80,16 +80,17 @@ describe('muscle catalogue', () => {
 
 describe('pinPoints', () => {
   it('puts the left knee on the viewer’s right on the front and the viewer’s left on the back (as the board)', () => {
-    expect(pinPoints('knee', 'L', 'front')).toEqual([{ x: 121, y: 293 }]);
-    expect(pinPoints('knee', 'L', 'back')).toEqual([{ x: 79, y: 293 }]);
+    const knee = FIGURE_AREAS.knee;
+    expect(pinPoints('knee', 'L', 'front')).toEqual([{ x: 200 - knee.x, y: knee.y }]);
+    expect(pinPoints('knee', 'L', 'back')).toEqual([{ x: knee.x, y: knee.y }]);
     expect(pinPoints('knee', 'both', 'front')).toHaveLength(2);
   });
 
   it('centres a midline flag, and splits a centre flag on a sided region into both sides', () => {
     const [neck] = pinPoints('neck', 'centre', 'front');
     expect(neck!.x).toBe(100);
-    expect(neck!.y).toBeGreaterThan(50);
-    expect(neck!.y).toBeLessThan(64);
+    expect(neck!.y).toBeGreaterThan(58);
+    expect(neck!.y).toBeLessThan(80);
     expect(pinPoints('quads', 'centre', 'front')).toHaveLength(2);
   });
 
@@ -103,8 +104,8 @@ describe('pinPoints', () => {
     expect(right!.x + PHONE_RING).toBeLessThan(100);
     expect(left!.x - PHONE_RING).toBeGreaterThan(100);
     expect(left).toEqual({ x: 200 - right!.x, y: right!.y });
-    // The crotch is at y = 222: the whole ring sits below it.
-    for (const p of [right!, left!]) expect(p.y - PHONE_RING).toBeGreaterThan(236);
+    // The crotch is at y = 209 (272 in MoveKit's box, scaled): the whole ring sits below it.
+    for (const p of [right!, left!]) expect(p.y - PHONE_RING).toBeGreaterThan(210);
     expect(pinPoints('adductors', 'both', 'front')).toEqual([left, right]);
   });
 
@@ -117,7 +118,7 @@ describe('pinPoints', () => {
   it('puts the back neck pin on the neck, below the head, on its own side', () => {
     const [left] = pinPoints('neck', 'L', 'back');
     const [centre] = pinPoints('neck', 'centre', 'back');
-    // The head ends at y = 47 (FIGURE_HEAD.cy + ry); the front neck pin is at about 57.6.
+    // The back head ends at y = 55 (FIGURE_BODY.back.head); the neck pin sits just below it.
     expect(left!.y).toBeGreaterThan(54);
     expect(left!.y).toBeLessThan(62);
     expect(left!.x).toBeLessThan(100);

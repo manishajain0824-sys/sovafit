@@ -81,6 +81,7 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 3. Footer padding includes `env(safe-area-inset-bottom)`. With the keyboard open, the footer stays above it (`visualViewport`) and the focused field scrolls into view (`scroll-margin`).
 4. **No dialog opens another dialog.** Sub-choices (dates, times) are native inputs or an inline step in the same dialog (‹ Back).
 5. ⋯ is a **menu**, not a dialog: popover on tablet/desktop, action sheet on phone. It closes before any dialog it triggers opens.
+   - A popover fixed to the screen closes on a scroll only if its ⋯ button really moved (over 4 px) and not in the first 150 ms after opening: the browser's scroll-into-view, momentum and the iOS address bar must not make it vanish.
 6. Close by ×, Esc, backdrop tap, swipe down. With **unsaved changes** any of these asks "Discard changes?" (Keep editing / Discard); with no changes it closes at once.
 7. Focus moves into the dialog on open (`showDialog`; pickers on touch don't pop the keyboard), is trapped while open, and returns to the trigger on close.
 8. Footer buttons: phone = full width, main on the right (or top when stacked); larger = right-aligned, main last.

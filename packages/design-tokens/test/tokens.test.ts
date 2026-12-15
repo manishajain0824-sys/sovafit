@@ -7,8 +7,8 @@ describe('colour tokens (TH1, 2026-11-23)', () => {
   });
 
   it('matches the TH1 board', () => {
-    expect(colors.light).toMatchObject({ bg: '#F3E9DE', card: '#FBF6F0', fill: '#E8D8C8', text: '#171717', text2: '#5F5750', copperText: '#8E5030', brand: '#B8734F', line: '#857A71', divider: '#E2D3C3' });
-    expect(colors.dark).toMatchObject({ bg: '#171717', card: '#292725', fill: '#33302D', text: '#F3E9DE', text2: '#A69D94', copperText: '#D49A73', brand: '#B8734F', line: '#85796F', divider: '#49423C' });
+    expect(colors.light).toMatchObject({ bg: '#F0F0ED', card: '#FFFFFF', fill: '#F6F6F4', text: '#292D32', text2: '#41464B', text3: '#63676C', copperText: '#4E6275', accentText: '#4E6275', brand: '#687D91', line: '#7E8A96', divider: '#DCE2E6' });
+    expect(colors.dark).toMatchObject({ bg: '#17191B', card: '#232527', fill: '#2C2E30', text: '#DBC6B4', text2: '#A79F97', copperText: '#E27D3D', accentText: '#E27D3D', brand: '#E27D3D', line: '#7B7F83', divider: '#33363A' });
   });
 
   it('keeps the older names as aliases of the roles', () => {

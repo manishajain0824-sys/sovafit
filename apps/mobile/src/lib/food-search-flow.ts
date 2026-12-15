@@ -1,0 +1,115 @@
+// Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
+// results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
+import { dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood } from '@caltracker/shared';
+import type { NewItem } from './food-items-api';
+
+export type SearchCallbacks = {
+  /** Regional matches (possibly none). Called once, as soon as the local search answers. */
+  onLocal: (foods: RefFood[]) => void;
+  /** USDA / branded matches, appended below the local ones. */
+  onUsda: (hits: FoodHit[]) => void;
+  onUsdaError: (e: unknown) => void;
+  /** False once the search was replaced or the screen left: nothing more is reported. */
+  alive: () => boolean;
+};
+
+/**
+ * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
+ * failing never holds back the local results. Returns when both have finished (the screen does not wait for it).
+ */
+export function runLocalFirstSearch(
+  term: string,
+  searches: { ref: (q: string) => Promise<RefFood[]>; usda: (q: string) => Promise<FoodHit[]> },
+  cb: SearchCallbacks,
+): Promise<void> {
+  const local = searches.ref(term).then(
+    (foods) => {
+      if (cb.alive()) cb.onLocal(foods);
+    },
+    () => {
+      // Regional search is a bonus: if it fails the list simply has no regional section.
+      if (cb.alive()) cb.onLocal([]);
+    },
+  );
+  const usda = searches.usda(term).then(
+    (hits) => {
+      if (cb.alive()) cb.onUsda(hits);
+    },
+    (e: unknown) => {
+      if (cb.alive()) cb.onUsdaError(e);
+    },
+  );
+  return Promise.all([local, usda]).then(() => undefined);
+}
+
+export type SearchPhase = { localDone: boolean; usdaDone: boolean; usdaError: boolean; localCount: number; usdaCount: number };
+
+/** What the list shows under the local rows: the "Searching more…" row, the USDA rows, an error, or the empty line. */
+export function usdaState(p: SearchPhase): 'searching' | 'error' | 'results' | 'empty' | 'none' {
+  if (p.usdaError) return 'error';
+  if (!p.usdaDone) return 'searching';
+  if (p.usdaCount > 0) return 'results';
+  return p.localCount === 0 ? 'empty' : 'none';
+}
+
+/** The regions as one stable string (so an effect only re-runs when the choice really changes, not on a new array with the same codes). */
+export const regionsKey = (regions: readonly string[] | null | undefined): string => (regions === undefined ? '?' : (regions ?? []).join(','));
+
+/** Keeps the previous array when `next` holds the same codes, so refocusing the screen does not look like a change. */
+export function keepSameRegions<T extends readonly string[] | null | undefined>(prev: T, next: T): T {
+  return regionsKey(prev) === regionsKey(next) ? prev : next;
+}
+
+/** The `q` route param ("Search foods for 'banana'" on Add a meal) as the starting text of the search box. */
+export function initialQuery(q: string | string[] | undefined): string {
+  const v = (Array.isArray(q) ? q[0] : q) ?? '';
+  return v.trim().slice(0, 100);
+}
+
+/** The day a quick add goes to: the day passed in, else the one chosen on Add a meal, else today; never a future day. */
+export function quickAddDay(param: string | undefined, targetDay: IsoDate | undefined, today: IsoDate, isDay: (s: string) => boolean): IsoDate {
+  const d = (param && isDay(param) ? param : targetDay);
+  return d && d <= today ? d : today;
+}
+
+/** What the "+" on a recent food adds: the serving and amount used last time (as the detail screen would start); null when none is known (no "+" shown). */
+export function recentQuickAdd(food: LoggableFood, key: string): NewItem | null {
+  const start = startingAmount(servingChoices(food.snapshot.servings), food.last);
+  return start.servingLabel ? { versionId: food.versionId, servingLabel: start.servingLabel, quantity: start.quantity, key } : null;
+}
+
+/** How long "Added … Undo" stays on screen. */
+export const UNDO_MS = 5000;
+
+/** Removes the exact item a quick add made (found by its add key); false when it was already gone. */
+export async function undoQuickAdd(deps: { findItemId: (mealId: string, key: string) => Promise<string | null>; remove: (itemId: string) => Promise<void> }, mealId: string, key: string): Promise<boolean> {
+  const id = await deps.findItemId(mealId, key);
+  if (!id) return false;
+  await deps.remove(id);
+  return true;
+}
+
+export type MergedFood = { ref: RefFood | null; hit: FoodHit | null };
+
+/**
+ * One list of regional and USDA rows, ranked by how well the name matches (local first on ties, shared ranking rules).
+ * A food already shown above (`shown`: the client's own foods) or listed twice (a local ref row and the USDA hit for the
+ * same fdcId) appears once; the local row wins.
+ */
+export function mergeSearchResults(term: string, refHits: readonly RefFood[], hits: readonly FoodHit[], shown: readonly LoggableFood[]): MergedFood[] {
+  const items: MergedFood[] = [...refHits.map((ref) => ({ ref, hit: null as FoodHit | null })), ...dropUsdaDuplicates([...refHits], [...hits]).map((hit) => ({ ref: null as RefFood | null, hit }))];
+  const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
+  const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
+  return rankSearchResults(term, dropShownDuplicates(items, keys, shownKeys), (m) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null }));
+}
+
+export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'; ref: RefFood } | { kind: 'hit'; hit: FoodHit };
+
+/** Add a meal's inline food list: the client's own foods first (as given), then regional, then USDA / branded (ranked). */
+export function inlineFoodRows(term: string, used: readonly LoggableFood[], refHits: readonly RefFood[], hits: readonly FoodHit[]): InlineFoodRow[] {
+  const merged = mergeSearchResults(term, refHits, hits, used);
+  const rows: InlineFoodRow[] = used.map((food) => ({ kind: 'used', food }));
+  for (const m of merged) if (m.ref) rows.push({ kind: 'ref', ref: m.ref });
+  for (const m of merged) if (m.hit) rows.push({ kind: 'hit', hit: m.hit });
+  return rows;
+}

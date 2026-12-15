@@ -76,12 +76,38 @@
 .match:hover { background: var(--ct-fill); }
 .noMatch { padding: var(--ct-space-3); color: var(--ct-text2); }
 
-.programControls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
-.select { max-width: 280px; }
+.programCard { padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); box-shadow: inset 0 0 0 1px var(--ct-divider); }
+.programControls, .pickedHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3) var(--ct-space-4); }
+.programText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cardEyebrow { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.programName { font-size: var(--ct-size-section-heading); }
+.select {
+  max-width: 320px;
+  width: 100%;
+  appearance: none;
+  padding-right: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* A caret drawn from tokens, 14px in from the right edge (the native one sits against the border). */
+  background-image: linear-gradient(45deg, transparent 50%, var(--ct-text2) 50%), linear-gradient(135deg, var(--ct-text2) 50%, transparent 50%);
+  background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%;
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
 .weekStep { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
+.weekText { display: flex; flex-direction: column; align-items: center; min-width: 7.5rem; }
 .weekLabel { white-space: nowrap; }
+.ringPct { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
+.backLink { margin-left: auto; white-space: nowrap; }
+.pickedHead .add { flex: 1 1 240px; }
+.tabs { display: flex; width: 100%; }
+.tabs .tabItem { flex: 1 1 0; justify-content: center; }
+.tabButton { background: transparent; font: inherit; font-weight: var(--ct-weight-section-heading); cursor: pointer; }
+.count { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); white-space: nowrap; }
+.saveState { min-width: 4.5rem; padding-left: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
 
-.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.toggles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); margin-left: auto; }
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -100,6 +126,18 @@
 /* On: a light copper tint and border (mockup), with aria-pressed for screen readers. */
 .toggle[aria-pressed='true'] { border-color: var(--ct-brand); background: color-mix(in srgb, var(--ct-brand) 16%, transparent); color: var(--ct-text); }
 .toggleDot, .repeatDot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
+
+.options { position: relative; }
+.optionsMenu {
+  position: absolute; z-index: 20; top: calc(100% + var(--ct-space-1)); right: 0; min-width: 200px;
+  display: flex; flex-direction: column; padding: var(--ct-space-1);
+  border: 1px solid var(--ct-border); border-radius: var(--ct-radius-input); background: var(--ct-card); box-shadow: 0 0 0 1px var(--ct-divider), 0 12px 28px -12px var(--ct-scrim);
+}
+.optionsItem {
+  width: 100%; justify-content: space-between; padding: 0 var(--ct-space-3);
+  border-radius: var(--ct-radius-input); font-size: var(--ct-size-body);
+}
+.optionsItem:hover, .optionsItem:focus-visible { background: var(--ct-fill); }
 
 .status { margin: 0; min-height: 1.2em; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .status:empty { display: none; }
@@ -148,29 +186,18 @@
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
   box-shadow: inset 0 0 0 1px var(--ct-divider);
-  overflow: hidden;
+  border-top: 3px solid var(--ct-brand);
+  /* A long day (12+ exercises) scrolls inside its card, with the title kept in view. */
+  max-height: min(78vh, 760px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.columnDirty { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand); }
 .column[aria-busy] .rowButton { cursor: progress; }
-.columnHead { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2-5) var(--ct-space-3) var(--ct-space-2); }
+.columnHead { position: sticky; top: 0; z-index: 2; background: var(--ct-card);  display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2-5) var(--ct-space-3) var(--ct-space-2); }
 .dayLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ct-text2); }
 .columnTitle { margin: 0; padding-right: var(--ct-space-8); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); line-height: 1.25; overflow-wrap: anywhere; }
 .meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.remove {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: var(--ct-tap-min);
-  height: var(--ct-tap-min);
-  border: 0;
-  border-radius: var(--ct-radius-input);
-  background: transparent;
-  color: var(--ct-text2);
-  font: inherit;
-  font-size: var(--ct-size-section-heading);
-  cursor: pointer;
-}
-.remove:hover { color: var(--ct-text); }
 
 .sectionLabel {
   padding: var(--ct-space-1) var(--ct-space-3) 2px;
@@ -344,3 +371,82 @@
   .sectionLabel { padding-left: var(--ct-space-2); }
   /* The column being edited widens, so sets × reps, load and ✓ stay on one row and Swap is in reach. */
 }
+
+/* ---------- Card and row actions (⋮ menus, rename, collapsible sections, details) ---------- */
+.menuButton {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-section-heading);
+  cursor: pointer;
+}
+.menuButton:hover, .menuButton[aria-expanded='true'] { color: var(--ct-text); }
+.rowMenuButton { position: static; flex: 0 0 auto; align-self: stretch; height: auto; min-height: var(--ct-tap-min); }
+.menu {
+  position: fixed;
+  z-index: 40;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--ct-space-1);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  box-shadow: 0 0 0 1px var(--ct-divider), 0 8px 24px color-mix(in srgb, var(--ct-scrim) 40%, transparent);
+}
+.menuItem {
+  min-height: 44px;
+  padding: 0 var(--ct-space-3);
+  border: 0;
+  border-radius: var(--ct-radius-input);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem:hover:not(:disabled), .menuItem:focus-visible { background: var(--ct-fill); }
+.menuItem:disabled { color: var(--ct-text2); opacity: 0.5; cursor: default; }
+.menuDanger { color: var(--ct-error); }
+.rowLine { display: flex; align-items: stretch; }
+.rowLine > .rowButton { flex: 1 1 auto; min-width: 0; }
+.rowDetails { margin: 0; padding: 0 var(--ct-space-3) var(--ct-space-2); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.sectionToggle {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  align-items: center;
+  padding: var(--ct-space-1) var(--ct-space-3);
+  border: 0;
+  border-top: 1px solid var(--ct-divider);
+  background: var(--ct-fill);
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.renameBox { display: flex; gap: var(--ct-space-1); padding-right: var(--ct-space-8); }
+.renameInput { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 var(--ct-space-2); border: 1px solid var(--ct-divider); border-radius: var(--ct-radius-input); background: var(--ct-bg); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); }
+
+/* Program Overview + Muscle Coverage: compact, secondary to the workout days; side by side from iPad landscape. */
+.analytics { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; }
+@media (min-width: 1000px) { .analytics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* "+N more exercises": the rest of a long day opens in place. */
+.moreToggle {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-3); border: 0; border-top: 1px solid var(--ct-divider); background: transparent;
+  color: var(--ct-text2); font: inherit; font-size: var(--ct-size-caption); text-align: left; cursor: pointer;
+}
+.moreToggle:hover { color: var(--ct-text); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TIME_PRESETS, joinWheel, presetIndex, presetLabel, splitWheel, wheelIndexAt } from './time-wheel';
+import { QUICK_PRESETS, TIME_PRESETS, joinWheel, presetIndex, presetLabel, splitWheel, wheelIndexAt } from './time-wheel';
 
 describe('time wheel', () => {
   it('splits and joins seconds', () => {
@@ -21,5 +21,9 @@ describe('time wheel', () => {
   it('finds a preset row, or -1', () => {
     expect(presetIndex(60)).toBe(3);
     expect(presetIndex(61)).toBe(-1);
+  });
+  it('quick presets are 15, 30 and 45 s and each matches a wheel time', () => {
+    expect(QUICK_PRESETS.map(presetLabel)).toEqual(['15 s', '30 s', '45 s']);
+    expect(QUICK_PRESETS.map((p) => joinWheel(splitWheel(p).minutes, splitWheel(p).seconds))).toEqual([15, 30, 45]);
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { ExerciseIndexRow, ExercisePick } from '@caltracker/shared';
+import type { ExerciseIndexRow, ExercisePick, MuscleChip } from '@caltracker/shared';
 import { SearchPanel } from '@/components/exercise-search/search-panel';
 import { Button } from '@/components/ui/button';
 import styles from '@/components/exercise-search/exercise-search.module.css';
@@ -27,10 +27,12 @@ type Props = {
   onClose: () => void;
   /** Exercise ids not to offer (a substitute's picker leaves out the planned exercise and its other substitutes). */
   exclude?: readonly string[];
+  /** Muscle chips switched on when it opens (the Planner's Missing muscle). */
+  initialMuscles?: readonly MuscleChip[];
 };
 
 /** Search built-in and custom exercises in a native modal dialog (focus is trapped and Escape closes it). */
-export function ExercisePicker({ title, workspaceId, multiple, min, max, hint, groupLabel, footerNote, onPick, onClose, exclude }: Props) {
+export function ExercisePicker({ title, workspaceId, multiple, min, max, hint, groupLabel, footerNote, onPick, onClose, exclude, initialMuscles }: Props) {
   // SearchPanel needs a stable row filter: it only changes when the excluded ids do.
   const excludeKey = (exclude ?? []).join(',');
   const rowFilter = useCallback(
@@ -113,6 +115,7 @@ export function ExercisePicker({ title, workspaceId, multiple, min, max, hint, g
         {...(groupLabel !== undefined ? { groupLabel } : {})}
         {...(footerNote ? { footerExtra: <p className={styles.footerNote}>{footerNote}</p> } : {})}
         {...(excludeKey ? { rowFilter } : {})}
+        {...(initialMuscles ? { initialFilters: { muscles: [...initialMuscles] } } : {})}
         onPick={onPick}
         onCancel={requestClose}
         onSelectionChange={onSelectionChange}

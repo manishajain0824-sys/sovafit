@@ -295,7 +295,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
               <NumberBox name="height" label="Height (cm)" hint={prefill?.scan?.heightCm != null ? 'From InBody BMI' : undefined} value={height} onChange={setHeight} rule={RULES.height} show={touched.has('height')} onBlur={() => touch('height')} />
             )}
             {bodyFatV === null ? (
-              <NumberBox name="lean" label={`Lean mass (${units})`} hint="Optional, used without body fat" value={lean} onChange={setLean} rule={leanRule(units)} show={touched.has('lean')} onBlur={() => touch('lean')} />
+              <NumberBox name="lean" label={`Lean mass (${units})`} hint="Optional, used without body fat. Everything except fat." value={lean} onChange={setLean} rule={leanRule(units)} show={touched.has('lean')} onBlur={() => touch('lean')} />
             ) : (
               <div className={styles.calcValue}>
                 <span className={styles.calcLabel}>Lean mass</span>
@@ -386,7 +386,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                 <Chip tone="info">{BMR_METHOD_NAMES[result.method]}</Chip>{' '}
                 <span className={calc.muted}>
                   {result.method === 'katch_mcardle'
-                    ? `Body fat known.${result.bmrMifflin !== null ? ` Mifflin-St Jeor would give BMR ${groupNumber(result.bmrMifflin)}.` : ''}`
+                    ? `${bodyFatV !== null ? 'Body fat known.' : 'Lean mass entered.'}${result.bmrMifflin !== null ? ` Mifflin-St Jeor would give BMR ${groupNumber(result.bmrMifflin)}.` : ''}`
                     : 'No body fat, so from height, weight, age and sex.'}
                 </span>
               </p>

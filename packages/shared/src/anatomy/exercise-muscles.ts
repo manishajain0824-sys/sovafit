@@ -1,5 +1,6 @@
 import { MUSCLE_IDS } from './muscles';
 import type { MuscleId } from './muscles';
+import type { MuscleChip } from '../exercises/search';
 
 /**
  * The Planner's muscle-coverage taxonomy (owner decision, 11 Dec 2026): the coarser groups of the target design, not
@@ -110,4 +111,84 @@ export function coverageGroupsOf(muscles: readonly string[]): CoverageGroupId[] 
     if (g) found.add(g);
   }
   return COVERAGE_GROUP_IDS.filter((g) => found.has(g));
+}
+
+/** The anatomy regions (body-map shapes) that make up a group, in MUSCLE_IDS order. */
+export function coverageGroupRegions(group: CoverageGroupId): MuscleId[] {
+  return MUSCLE_IDS.filter((id) => BY_MUSCLE_ID[id] === group);
+}
+
+/** The exercise picker's muscle chip that finds exercises for a group (the picker's chips are coarser than the groups). */
+export const COVERAGE_GROUP_CHIP: Readonly<Record<CoverageGroupId, MuscleChip>> = {
+  chest: 'Chest',
+  back: 'Back',
+  shoulders: 'Shoulders',
+  traps: 'Back',
+  biceps: 'Arms',
+  triceps: 'Arms',
+  forearms: 'Arms',
+  core: 'Core',
+  lower_back: 'Back',
+  glutes: 'Glutes',
+  quads: 'Legs',
+  hamstrings: 'Legs',
+  hips: 'Legs',
+  calves: 'Legs',
+};
+
+/**
+ * The muscle names a coach can assign: free-exercise-db's 17, sorted. The database check on exercise_overrides
+ * (20261212100000_exercise_override_muscles.sql) lists the same names: change both together.
+ */
+export const LIBRARY_MUSCLE_NAMES = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower back',
+  'middle back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+] as const;
+export type LibraryMuscleName = (typeof LIBRARY_MUSCLE_NAMES)[number];
+
+const LIBRARY_NAMES: ReadonlySet<string> = new Set(LIBRARY_MUSCLE_NAMES);
+
+/** A workspace's own muscles for an exercise (exercise_overrides): both lists set, or both null (not overridden). */
+export type MuscleOverride = { primary: readonly string[] | null; secondary: readonly string[] | null };
+
+/**
+ * The muscles the Planner uses for an exercise: the coach's override before the built-in value. The two lists are
+ * one answer, so a half-set override is ignored. An empty list is an answer (no secondary muscles), not "unset".
+ */
+export function mergeExerciseMuscles(
+  base: { primary: readonly string[]; secondary: readonly string[] },
+  override: MuscleOverride | null | undefined,
+): { primary: readonly string[]; secondary: readonly string[] } {
+  if (!override || override.primary === null || override.secondary === null) return base;
+  return { primary: override.primary, secondary: override.secondary };
+}
+
+/** A coach's edit made safe to save: library names only, each once, and never both primary and secondary (primary wins). */
+export function cleanMuscleEdit(edit: { primary: readonly string[]; secondary: readonly string[] }): { primary: LibraryMuscleName[]; secondary: LibraryMuscleName[] } {
+  const known = (list: readonly string[]) => {
+    const out = new Set<LibraryMuscleName>();
+    for (const m of list) {
+      const key = m.trim().toLowerCase();
+      if (LIBRARY_NAMES.has(key)) out.add(key as LibraryMuscleName);
+    }
+    return out;
+  };
+  const primary = known(edit.primary);
+  const secondary = [...known(edit.secondary)].filter((m) => !primary.has(m));
+  return { primary: [...primary], secondary };
 }

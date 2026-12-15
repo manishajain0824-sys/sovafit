@@ -7,8 +7,9 @@ export type { MapPin, MapTarget, RegionSide } from '@caltracker/shared';
 /**
  * What the body map shows per region: possibly over-active, possibly under-active, normal, or not marked. Every state
  * has a second cue besides colour (UI rules §2.7): solid red, blue hatching, green with an outline and a tick, grey.
+ * The Planner's Muscle Coverage adds covered (green, outline and tick) and missing (red); the Planner's lists are the second cue.
  */
-export type MuscleState = 'over' | 'under' | 'normal' | 'unmarked';
+export type MuscleState = 'over' | 'under' | 'normal' | 'unmarked' | 'covered' | 'missing';
 
 /** Keyed `${id}.L` / `${id}.R` (the client's own sides), or `${id}` for a one-piece region (abs) or both sides. */
 export type RegionStates = Partial<Record<string, MuscleState>>;
@@ -21,7 +22,7 @@ export function stateOf(states: RegionStates | undefined, id: string, side: Regi
 
 export type Paint = {
   /** Which fill: a token colour, or the hatching pattern for under. */
-  fill: 'over' | 'under' | 'normal' | 'unmarked';
+  fill: 'over' | 'under' | 'normal' | 'unmarked' | 'covered' | 'missing';
   /** Normal: a dark green outline and a tick on top. */
   outline: boolean;
   tick: boolean;
@@ -37,6 +38,10 @@ export function paintFor(state: MuscleState): Paint {
       return { fill: 'under', outline: false, tick: false, words: 'possibly underactive' };
     case 'normal':
       return { fill: 'normal', outline: true, tick: true, words: 'normal' };
+    case 'covered':
+      return { fill: 'covered', outline: true, tick: true, words: 'covered' };
+    case 'missing':
+      return { fill: 'missing', outline: false, tick: false, words: 'missing' };
     default:
       return { fill: 'unmarked', outline: false, tick: false, words: '' };
   }
