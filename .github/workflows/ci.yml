@@ -206,10 +206,10 @@ jobs:
           fi
 
   db:
-    # Waits for `check` (typecheck, lint, unit tests) and the fingerprint guard: no point starting Supabase when those
-    # fail. If one fails this job is skipped and the required `db` check stays pending, which still blocks the merge
-    # (fail closed); "Re-run failed jobs" re-runs it. Never add always()/!cancelled() here: that could turn it green.
-    needs: [changes, check, mobile-fingerprint]
+    # Deliberately NOT gated on `check`: a job skipped because a need failed reports conclusion "skipped", which GitHub
+    # can count as satisfying the required `db` check. Only the e2e caller below is gated (a skipped reusable-workflow
+    # caller creates no check run, so `e2e / e2e` stays pending).
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
