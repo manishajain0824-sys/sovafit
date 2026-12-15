@@ -84,6 +84,8 @@ export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCau
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
 export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
 export type { RuleReview } from './assessment/rule-review';
+export { flagHoldHint } from './progression/flag-hold';
+export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -911,8 +913,11 @@ export {
 } from './progression/program-progress';
 export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
 export {
+  CLIENT_HOLD_NOTE,
   dropSetWeightKg,
   exerciseRegion,
+  heldHintForLogExercise,
+  heldHintsForWorkout,
   nextSuggestion,
   prefillLastTime,
   prescriptionOfLogExercise,
@@ -924,6 +929,7 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
   ExerciseHistory,
@@ -1224,6 +1230,8 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
@@ -1373,6 +1381,9 @@ export {
   pickBmrMethod,
   ratePercentOfWeight,
   recommendedMinimum,
+  minimumSuggestion,
+  suggestedRateLb,
+  suggestionNotes,
   roundCalories,
   safeRateLb,
   setGoalCalories,
@@ -1390,6 +1401,7 @@ export type {
   GoalField,
   GoalTyping,
   GoalWarning,
+  SuggestionNote,
   MacroCalcInput,
   MacroCalcResult,
   MacroGramKey,
@@ -1488,10 +1500,15 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
   SOVAFIT_ESTIMATE_CREDIT,
+  SOVAFIT_COFID_CREDIT,
+  COFID_DISH_SLUGS,
+  OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
@@ -1514,3 +1531,78 @@ export {
   measureGrams,
 } from './food/household-units';
 export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
+
+// A1/I1 insight rules, check-in schedule, wording catalogue and feel mapping (pure).
+export { feelFromScore, feelScore, feelScoreFromNotes } from './insights/feel';
+export type { FeelScore } from './insights/feel';
+export { CHECKIN_EVERY_WEEKS, isValidCheckinSchedule, nextCheckinRun, zonedWallTimeToInstant } from './insights/checkin';
+export type { CheckinSchedule } from './insights/checkin';
+export {
+  COMPARABLE_VOLUME_SHARE,
+  MIN_USUAL_RUNS,
+  adherenceDays,
+  comparableSessions,
+  feelWentUp,
+  harderAtSameLoad,
+  intakeVsTarget,
+  loggingGap,
+  lowerOutputLowerIntake,
+  missedWeekday,
+  proteinUnderTarget,
+  sleepShift,
+  trainingRestSuggestion,
+  weeklyBaseline,
+  weightTrend,
+} from './insights/rules';
+export type {
+  BaselineResult,
+  DayAgainst,
+  Eaten,
+  HarderResult,
+  LoggingGapResult,
+  LowIntakeResult,
+  MissedWeekdayResult,
+  PatternSuggestion,
+  ProteinResult,
+  ScheduledDay,
+  Session,
+  SleepNight,
+  SleepShiftResult,
+  Sufficiency,
+  WeekLoad,
+  WeighIn,
+  WeightTrendResult,
+} from './insights/rules';
+export {
+  CAUSAL_PHRASES,
+  CLIENT_FORBIDDEN_TOPICS,
+  CLIENT_TEXT,
+  COACH_TEXT,
+  INSIGHT_BANNED_WORDS,
+  RULE_AUDIENCE,
+  RULE_IDS,
+  fillText,
+  findCausalPhrase,
+  findClientForbiddenTopic,
+  findInsightBannedWord,
+  mayReachClient,
+  textProblems,
+} from './insights/wording';
+export type { Audience, AutomationText, RuleId } from './insights/wording';
+export {
+  BROADCAST_MAX_RECIPIENTS,
+  GROUP_MAX_CLIENTS,
+  GROUP_MAX_PHOTOS,
+  GROUP_NAME_MAX,
+  GROUP_PHOTO_MAX_BYTES,
+  broadcastAudienceProblem,
+  broadcastSummary,
+  groupNameProblem,
+  groupPhotoPaths,
+  groupRefusal,
+  isMuted,
+  muteUntil,
+  sortGroups,
+  unreadGroupTotal,
+  type MuteChoice,
+} from './messages/group';

@@ -1,0 +1,66 @@
+# Group chat: the client opens the chat bubble on Today, then "Group chats", reads the coach's message, replies,
+# mutes the group, opens the report choices with a long press's button, and leaves.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-group, EMAIL: '${EMAIL}', NAME: 'Welcome to the squad' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-groups
+    timeout: 20000
+- tapOn:
+    id: coach-chat-groups
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: 'Welcome to the squad'
+    timeout: 20000
+- tapOn:
+    id: coach-composer-input
+- inputText: 'Hello all'
+- tapOn:
+    id: coach-send
+- extendedWaitUntil:
+    visible: 'Hello all'
+    timeout: 10000
+- assertNotVisible:
+    id: message-sending
+- tapOn:
+    id: message-options
+- tapOn:
+    id: group-report
+- assertVisible:
+    id: report-reason-spam
+- tapOn:
+    id: sheet-cancel
+- tapOn:
+    id: group-info
+- tapOn:
+    id: group-mute
+- tapOn:
+    id: mute-1h
+- extendedWaitUntil:
+    visible:
+      id: group-unmute
+    timeout: 10000
+- tapOn:
+    id: group-leave
+- tapOn: 'Leave'
+- extendedWaitUntil:
+    visible: 'No group chats yet. Your coach can add you to one.'
+    timeout: 10000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-groups, EMAIL: '-' }
