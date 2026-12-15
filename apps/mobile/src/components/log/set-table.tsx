@@ -25,6 +25,7 @@ import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type D
 import { revealDelta } from '@/lib/keyboard-reveal';
 import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
 import { setKeyboardProps } from '@/lib/set-keyboard';
+import { timeWheelShouldOpen } from '@/lib/time-wheel-open';
 import { pressIsTap, type Point } from '@/lib/tap-or-swipe';
 import { Badge } from '@/components/ui/badge';
 import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
@@ -462,7 +463,13 @@ export function Cell({
   const [draft, setDraft] = useState(cell.value);
   const [focused, setFocused] = useState(false);
   // A time box opens the 3-wheel picker (Luis #54) instead of the number pad.
-  const [wheelOpen, setWheelOpen] = useState(false);
+  const [wheelOpen, setWheelOpenState] = useState(false);
+  /** When the wheel sheet last closed: the focus iOS hands back to the box then must not reopen it. */
+  const wheelClosedAt = useRef<number | null>(null);
+  const setWheelOpen = (open: boolean) => {
+    if (!open) wheelClosedAt.current = Date.now();
+    setWheelOpenState(open);
+  };
   const [invalid, setInvalid] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
@@ -544,7 +551,7 @@ export function Cell({
       onFocus={() => {
         if (cell.field === 'duration') {
           input.current?.blur();
-          setWheelOpen(true);
+          if (timeWheelShouldOpen({ now: Date.now(), open: wheelOpen, closedAt: wheelClosedAt.current })) setWheelOpen(true);
           return;
         }
         setFocused(true);

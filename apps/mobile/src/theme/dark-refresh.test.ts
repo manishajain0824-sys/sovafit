@@ -11,10 +11,10 @@ describe('dark-theme palette: Sumi Copper (owner 12 Dec, DT-1)', () => {
     expect(D.bg).toBe('#17191B');
     expect(D.card).toBe('#232527');
     expect(X.elevated).toBe('#2C2E30');
-    expect(D.divider).toBe('#33363A');
-    expect(D.text).toBe('#DBC6B4');
-    expect(D.text2).toBe('#A79F97');
-    expect(D.copperText).toBe('#E27D3D');
+    expect(D.divider).toBe('#303234');
+    expect(D.text).toBe('#F3E9DE');
+    expect(D.text2).toBe('#C9C0B7');
+    expect(D.copperText).toBe('#D77E47');
     expect(D.primary).toBe('#E27D3D');
     expect(D.onPrimary).toBe('#17191B');
     expect(X.primaryPressed).toBe('#8E5030');
@@ -23,10 +23,10 @@ describe('dark-theme palette: Sumi Copper (owner 12 Dec, DT-1)', () => {
     expect(D.meter).toBe('#E27D3D');
     expect(D.fill).toBe('#2C2E30');
     expect(D.line).toBe('#7B7F83');
-    expect(X.selectedTint).toBe('#42332B');
+    expect(X.selectedTint).toBe('#3A2F28');
     expect(X.selectedEdge).toBe('#E27D3D');
     expect(X.tabBar).toBe('#1D1F21');
-    expect(D.mine).toBe('#42332B');
+    expect(D.mine).toBe('#3A2F28');
   });
 
   it('keeps the aliases on their roles (border = divider, ink = text, surface = fill…)', () => {

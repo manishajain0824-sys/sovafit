@@ -643,6 +643,126 @@ export type Database = {
           },
         ]
       }
+      automation_runs: {
+        Row: {
+          body: string | null
+          client_id: string
+          created_at: string
+          dedupe_key: string
+          form_id: string | null
+          id: string
+          key: string
+          push_id: string | null
+          pushed: boolean
+          reason: string | null
+          status: string
+          title: string | null
+          updated_at: string
+          workout_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          body?: string | null
+          client_id: string
+          created_at?: string
+          dedupe_key: string
+          form_id?: string | null
+          id?: string
+          key: string
+          push_id?: string | null
+          pushed?: boolean
+          reason?: string | null
+          status: string
+          title?: string | null
+          updated_at?: string
+          workout_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          body?: string | null
+          client_id?: string
+          created_at?: string
+          dedupe_key?: string
+          form_id?: string | null
+          id?: string
+          key?: string
+          push_id?: string | null
+          pushed?: boolean
+          reason?: string | null
+          status?: string
+          title?: string | null
+          updated_at?: string
+          workout_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_runs_form_id_fkey"
+            columns: ["form_id"]
+            isOneToOne: false
+            referencedRelation: "client_forms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_runs_workout_id_fkey"
+            columns: ["workout_id"]
+            isOneToOne: false
+            referencedRelation: "workouts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "automation_runs_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      automation_settings: {
+        Row: {
+          client_id: string | null
+          enabled: boolean
+          id: string
+          key: string
+          params: Json
+          updated_at: string
+          updated_by: string | null
+          wording: Json
+          workspace_id: string
+        }
+        Insert: {
+          client_id?: string | null
+          enabled?: boolean
+          id?: string
+          key: string
+          params?: Json
+          updated_at?: string
+          updated_by?: string | null
+          wording?: Json
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string | null
+          enabled?: boolean
+          id?: string
+          key?: string
+          params?: Json
+          updated_at?: string
+          updated_by?: string | null
+          wording?: Json
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "automation_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       award_bonus_queue: {
         Row: {
           client_id: string
@@ -1079,6 +1199,235 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "body_metrics_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      broadcast_messages: {
+        Row: {
+          broadcast_id: string
+          client_id: string
+          message_id: string
+          workspace_id: string
+        }
+        Insert: {
+          broadcast_id: string
+          client_id: string
+          message_id: string
+          workspace_id: string
+        }
+        Update: {
+          broadcast_id?: string
+          client_id?: string
+          message_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcast_messages_broadcast_id_fkey"
+            columns: ["broadcast_id"]
+            isOneToOne: false
+            referencedRelation: "broadcasts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "broadcast_messages_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "broadcast_messages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      broadcasts: {
+        Row: {
+          audience: Json
+          body: string
+          client_req_id: string
+          created_at: string
+          id: string
+          recipient_count: number
+          scheduled_for: string | null
+          sender_id: string
+          show_label: boolean
+          skipped_count: number
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          audience: Json
+          body: string
+          client_req_id: string
+          created_at?: string
+          id?: string
+          recipient_count?: number
+          scheduled_for?: string | null
+          sender_id: string
+          show_label?: boolean
+          skipped_count?: number
+          status?: string
+          workspace_id: string
+        }
+        Update: {
+          audience?: Json
+          body?: string
+          client_req_id?: string
+          created_at?: string
+          id?: string
+          recipient_count?: number
+          scheduled_for?: string | null
+          sender_id?: string
+          show_label?: boolean
+          skipped_count?: number
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "broadcasts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_reports: {
+        Row: {
+          created_at: string
+          group_id: string | null
+          group_message_id: string | null
+          id: string
+          note: string
+          reason: string
+          reporter_id: string
+          resolution: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          target_author_id: string | null
+          target_body: string
+          target_image_count: number
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          group_id?: string | null
+          group_message_id?: string | null
+          id?: string
+          note?: string
+          reason: string
+          reporter_id: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          target_author_id?: string | null
+          target_body?: string
+          target_image_count?: number
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string | null
+          group_message_id?: string | null
+          id?: string
+          note?: string
+          reason?: string
+          reporter_id?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          target_author_id?: string | null
+          target_body?: string
+          target_image_count?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_reports_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_reports_group_message_id_fkey"
+            columns: ["group_message_id"]
+            isOneToOne: false
+            referencedRelation: "group_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_reports_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      checkin_schedules: {
+        Row: {
+          client_id: string
+          enabled: boolean
+          every_weeks: number
+          id: string
+          last_run_at: string | null
+          local_time: string
+          next_run_at: string | null
+          template_id: string | null
+          updated_at: string
+          updated_by: string | null
+          weekday: number
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          enabled?: boolean
+          every_weeks?: number
+          id?: string
+          last_run_at?: string | null
+          local_time: string
+          next_run_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          weekday: number
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          enabled?: boolean
+          every_weeks?: number
+          id?: string
+          last_run_at?: string | null
+          local_time?: string
+          next_run_at?: string | null
+          template_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          weekday?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checkin_schedules_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "form_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checkin_schedules_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -3794,6 +4143,215 @@ export type Database = {
           },
         ]
       }
+      group_chat_members: {
+        Row: {
+          added_by: string | null
+          group_id: string
+          joined_at: string
+          muted_until: string | null
+          removed_at: string | null
+          removed_by: string | null
+          role: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          added_by?: string | null
+          group_id: string
+          joined_at?: string
+          muted_until?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          role?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          added_by?: string | null
+          group_id?: string
+          joined_at?: string
+          muted_until?: string | null
+          removed_at?: string | null
+          removed_by?: string | null
+          role?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_chat_members_group_fk"
+            columns: ["group_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "group_chat_members_member_fk"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["workspace_id", "user_id"]
+          },
+          {
+            foreignKeyName: "group_chat_members_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_chat_reads: {
+        Row: {
+          group_id: string
+          last_read_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          group_id: string
+          last_read_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          group_id?: string
+          last_read_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_chat_reads_group_fk"
+            columns: ["group_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "group_chat_reads_member_fk"
+            columns: ["workspace_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_members"
+            referencedColumns: ["workspace_id", "user_id"]
+          },
+          {
+            foreignKeyName: "group_chat_reads_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_chats: {
+        Row: {
+          archived_at: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          last_message_at: string | null
+          name: string
+          workspace_id: string
+        }
+        Insert: {
+          archived_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_message_at?: string | null
+          name: string
+          workspace_id: string
+        }
+        Update: {
+          archived_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_message_at?: string | null
+          name?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_chats_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_messages: {
+        Row: {
+          body: string
+          client_msg_id: string
+          created_at: string
+          deleted_at: string | null
+          deleted_by: string | null
+          group_id: string
+          id: string
+          image_paths: string[]
+          images_expired_at: string | null
+          mentions: string[]
+          reply_to_id: string | null
+          sender_id: string
+          workspace_id: string
+        }
+        Insert: {
+          body?: string
+          client_msg_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          group_id: string
+          id?: string
+          image_paths?: string[]
+          images_expired_at?: string | null
+          mentions?: string[]
+          reply_to_id?: string | null
+          sender_id?: string
+          workspace_id: string
+        }
+        Update: {
+          body?: string
+          client_msg_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          group_id?: string
+          id?: string
+          image_paths?: string[]
+          images_expired_at?: string | null
+          mentions?: string[]
+          reply_to_id?: string | null
+          sender_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_messages_group_fk"
+            columns: ["group_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "group_messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "group_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_messages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       health_checks: {
         Row: {
           baseline: number | null
@@ -4265,6 +4823,7 @@ export type Database = {
       messages: {
         Row: {
           body: string
+          broadcast_label: boolean
           client_msg_id: string
           conversation_id: string
           created_at: string
@@ -4275,6 +4834,7 @@ export type Database = {
         }
         Insert: {
           body?: string
+          broadcast_label?: boolean
           client_msg_id?: string
           conversation_id: string
           created_at?: string
@@ -4285,6 +4845,7 @@ export type Database = {
         }
         Update: {
           body?: string
+          broadcast_label?: boolean
           client_msg_id?: string
           conversation_id?: string
           created_at?: string
@@ -5908,6 +6469,7 @@ export type Database = {
           corrected_at: string | null
           corrected_by: string | null
           created_at: string
+          feel: number | null
           finished_at: string | null
           hand_back_requested_at: string | null
           id: string
@@ -5931,6 +6493,7 @@ export type Database = {
           corrected_at?: string | null
           corrected_by?: string | null
           created_at?: string
+          feel?: number | null
           finished_at?: string | null
           hand_back_requested_at?: string | null
           id?: string
@@ -5954,6 +6517,7 @@ export type Database = {
           corrected_at?: string | null
           corrected_by?: string | null
           created_at?: string
+          feel?: number | null
           finished_at?: string | null
           hand_back_requested_at?: string | null
           id?: string
@@ -6468,6 +7032,10 @@ export type Database = {
         }
         Returns: string
       }
+      add_group_members: {
+        Args: { p_client_ids: string[]; p_group_id: string }
+        Returns: number
+      }
       add_meal_items: {
         Args: { p_items: Json; p_meal_id: string }
         Returns: string[]
@@ -6759,6 +7327,7 @@ export type Database = {
       admin_view_as_snapshot: { Args: { p_user_id: string }; Returns: Json }
       analytics_internal: { Args: never; Returns: boolean }
       apply_award: { Args: { p_log_id: string; p_result: Json }; Returns: Json }
+      archive_group_chat: { Args: { p_group_id: string }; Returns: undefined }
       assessment_attaching: { Args: never; Returns: boolean }
       assessment_write_allowed: { Args: never; Returns: boolean }
       assign_program: {
@@ -6850,6 +7419,7 @@ export type Database = {
         Args: { p_name: string }
         Returns: boolean
       }
+      can_post_group: { Args: { p_group_id: string }; Returns: boolean }
       can_post_to_conversation: {
         Args: { p_conversation_id: string }
         Returns: boolean
@@ -6859,6 +7429,8 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: boolean
       }
+      can_read_group: { Args: { p_group_id: string }; Returns: boolean }
+      can_read_group_image: { Args: { p_name: string }; Returns: boolean }
       can_read_profile: { Args: { p_user: string }; Returns: boolean }
       can_read_progress_photo_file: {
         Args: { p_name: string }
@@ -6866,6 +7438,7 @@ export type Database = {
       }
       can_see_person: { Args: { p_user: string }; Returns: boolean }
       can_upload_community_image: { Args: { p_name: string }; Returns: boolean }
+      can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
       choose_active_clients: {
@@ -7073,6 +7646,14 @@ export type Database = {
         }
         Returns: string
       }
+      create_group_chat: {
+        Args: {
+          p_client_ids?: string[]
+          p_name: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       delete_meal_item: { Args: { p_item_id: string }; Returns: undefined }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       delete_my_metric: { Args: { p_id: string }; Returns: number }
@@ -7156,6 +7737,26 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: string
       }
+      group_member_profiles: {
+        Args: { p_group_id: string }
+        Returns: {
+          avatar_path: string
+          display_name: string
+          role: string
+          user_id: string
+        }[]
+      }
+      group_photo_files_to_prune: {
+        Args: { p_limit?: number }
+        Returns: string[]
+      }
+      group_unread_counts: {
+        Args: never
+        Returns: {
+          group_id: string
+          unread: number
+        }[]
+      }
       hand_back_workout_log: { Args: { p_log_id: string }; Returns: Json }
       has_blocked: {
         Args: { p_user_id: string; p_workspace_id: string }
@@ -7218,6 +7819,7 @@ export type Database = {
           measured_on: string
         }[]
       }
+      leave_group_chat: { Args: { p_group_id: string }; Returns: undefined }
       live_sync_backfill_copies: { Args: never; Returns: number }
       live_sync_program: { Args: { p_program_id: string }; Returns: number }
       lookup_members_by_email: {
@@ -7238,6 +7840,7 @@ export type Database = {
         Args: { p_conversation_id: string }
         Returns: undefined
       }
+      mark_group_read: { Args: { p_group_id: string }; Returns: undefined }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
       move_invite_email: {
@@ -7245,6 +7848,17 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_automation_nudges: {
+        Args: never
+        Returns: {
+          body: string
+          created_at: string
+          id: string
+          key: string
+          title: string
+          workout_id: string
+        }[]
+      }
       my_billing: { Args: { p_ws: string }; Returns: Json }
       my_blocked_people: { Args: never; Returns: string[] }
       my_client_flags: {
@@ -7266,6 +7880,7 @@ export type Database = {
       my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
+      my_group_ids: { Args: never; Returns: string[] }
       my_locked_workspaces: { Args: never; Returns: string[] }
       my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
       my_pending_invite: {
@@ -7383,6 +7998,15 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: undefined
       }
+      remove_group_member: {
+        Args: { p_group_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      remove_group_message: { Args: { p_id: string }; Returns: undefined }
+      rename_group_chat: {
+        Args: { p_group_id: string; p_name: string }
+        Returns: undefined
+      }
       rename_invite: {
         Args: { p_first_name: string; p_invite_id: string; p_last_name: string }
         Returns: undefined
@@ -7400,6 +8024,10 @@ export type Database = {
         }
         Returns: string
       }
+      report_group_message: {
+        Args: { p_id: string; p_note?: string; p_reason: string }
+        Returns: string
+      }
       request_workout_hand_back: { Args: { p_log_id: string }; Returns: Json }
       reserve_invite_seat: {
         Args: {
@@ -7414,6 +8042,10 @@ export type Database = {
           p_ws: string
         }
         Returns: string
+      }
+      resolve_chat_report: {
+        Args: { p_report_id: string; p_resolution: string }
+        Returns: undefined
       }
       resolve_community_report: {
         Args: { p_report_id: string; p_resolution: string }
@@ -7455,7 +8087,30 @@ export type Database = {
         }
         Returns: number
       }
+      save_automation_setting: {
+        Args: {
+          p_client_id: string
+          p_enabled: boolean
+          p_key: string
+          p_params?: Json
+          p_wording?: Json
+          p_workspace_id: string
+        }
+        Returns: undefined
+      }
       save_body_measurement: { Args: { p: Json }; Returns: string }
+      save_checkin_schedule: {
+        Args: {
+          p_client_id: string
+          p_enabled: boolean
+          p_every_weeks: number
+          p_local_time: string
+          p_template_id: string
+          p_weekday: number
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       save_coach_home_prefs: {
         Args: {
           p_collapsed: string[]
@@ -7582,6 +8237,16 @@ export type Database = {
         Args: { p_names: string[] }
         Returns: boolean
       }
+      send_broadcast: {
+        Args: {
+          p_body: string
+          p_client_ids: string[]
+          p_client_req_id: string
+          p_show_label?: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       set_client_required_metrics: {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
         Returns: undefined
@@ -7592,6 +8257,10 @@ export type Database = {
       }
       set_form_pin_order: {
         Args: { p_ids: string[]; p_workspace: string }
+        Returns: undefined
+      }
+      set_group_mute: {
+        Args: { p_group_id: string; p_until: string }
         Returns: undefined
       }
       set_invite_plan: {
