@@ -65,7 +65,7 @@ Deno.test('a group chat push never reads message text and names no one', async (
     createdAt: '2026-11-09T11:59:00.000Z',
     attempts: 0,
   };
-  const { sends } = await planWithPreviews([groupRow], new Map([[U1, user()]]), noon, () => {
+  const { sends } = await planWithPreviews([groupRow], new Map([[U1, { ...user(), builds: [19] }]]), noon, () => {
     reads++;
     return Promise.resolve(new Map());
   });
