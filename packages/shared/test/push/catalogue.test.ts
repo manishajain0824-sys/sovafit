@@ -27,9 +27,9 @@ describe('notificationCatalogue', () => {
     ]);
   });
 
-  it('hides meal comments until they exist, and group chats until the app has them', () => {
+  it('hides meal comments until they exist, and shows group chats', () => {
     expect(notificationCatalogue.meal_comment.available).toBe(false);
-    expect(PUSH_TYPES.filter((t) => !notificationCatalogue[t].available)).toEqual(['meal_comment', 'group_message']);
+    expect(PUSH_TYPES.filter((t) => !notificationCatalogue[t].available)).toEqual(['meal_comment']);
     expect(notificationCatalogue.group_message).toMatchObject({ group: 'community', label: 'Group chats', defaultOn: true });
   });
 
@@ -52,6 +52,11 @@ describe('notificationCatalogue', () => {
 describe('tokensFor', () => {
   it('sends most types to every device', () => {
     expect(tokensFor('message', ['a', 'b'], [9, null])).toEqual(['a', 'b']);
+  });
+
+  it('sends a group push only to builds that have the group screens', () => {
+    expect(PUSH_MIN_BUILD.group_message).toBe(19);
+    expect(tokensFor('group_message', ['b18', 'b19'], [18, 19])).toEqual(['b19']);
   });
 
   it('sends a task push only to devices on build 10 or later', () => {

@@ -6,8 +6,7 @@ import {
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,
-  thumbPathOf,
-} from '../../src';
+  thumbPathOf, isMuted, muteUntil, sortGroups, unreadGroupTotal } from '../../src';
 
 describe('groupPhotoPaths', () => {
   it('puts the sender in the path: workspace/group/sender/id', () => {
@@ -60,5 +59,37 @@ describe('groupRefusal', () => {
   it('leaves everything else to the caller', () => {
     expect(groupRefusal({ code: '42501' })).toBeNull();
     expect(groupRefusal(null)).toBeNull();
+  });
+});
+
+describe('mute', () => {
+  const now = new Date('2026-12-14T10:00:00.000Z');
+  it('turns a choice into the time the database takes', () => {
+    expect(muteUntil('1h', now)).toBe('2026-12-14T11:00:00.000Z');
+    expect(muteUntil('8h', now)).toBe('2026-12-14T18:00:00.000Z');
+    expect(muteUntil('forever', now)).toBe('infinity');
+    expect(muteUntil('off', now)).toBeNull();
+  });
+  it('knows when a group is muted', () => {
+    expect(isMuted(null, now)).toBe(false);
+    expect(isMuted('infinity', now)).toBe(true);
+    expect(isMuted('2026-12-14T10:00:01+00:00', now)).toBe(true);
+    expect(isMuted('2026-12-14T09:59:59+00:00', now)).toBe(false);
+  });
+});
+
+describe('unreadGroupTotal', () => {
+  it('adds the counts', () => {
+    expect(unreadGroupTotal([{ unread: 2 }, { unread: 0 }, { unread: 5 }])).toBe(7);
+    expect(unreadGroupTotal([])).toBe(0);
+  });
+});
+
+describe('sortGroups', () => {
+  it('puts the latest message first and empty groups last, by name', () => {
+    const g = (id: string, lastMessageAt: string | null) => ({ id, name: id, lastMessageAt });
+    expect(
+      sortGroups([g('b', null), g('old', '2026-12-01T00:00:00Z'), g('a', null), g('new', '2026-12-02T00:00:00Z')]).map((x) => x.id),
+    ).toEqual(['new', 'old', 'a', 'b']);
   });
 });
