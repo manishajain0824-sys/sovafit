@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GROUP_MAX_PHOTOS, GROUP_PHOTO_MAX_BYTES, groupPhotoPaths } from '@caltracker/shared';
 import { Button, ParentLink } from '@/components/ui';
@@ -17,6 +18,7 @@ import styles from './messages.module.css';
 /** A group chat: the shared thread, with sender names, member management and message removal for the coach. */
 export function GroupConversation({ group, workspaceId, me }: { group: GroupDetail; workspaceId: string; me: string }) {
   const supabase = useBrowserSupabase();
+  const router = useRouter();
   const confirm = useConfirm();
   const [managing, setManaging] = useState(false);
   const [shown, setShown] = useState(() => ({ rows: group.rows, messages: group.rows.map(toGroupMessage) }));
@@ -31,7 +33,12 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     maxPhotos: GROUP_MAX_PHOTOS,
     maxPhotoBytes: GROUP_PHOTO_MAX_BYTES,
     load: async (before) => (await loadGroupMessages(supabase, group.id, before)).map(toGroupMessage),
-    markRead: () => markGroupRead(group.id),
+    // Group reads send no Realtime event (unlike conversation_reads): ask for a fresh list, so the badge clears.
+    markRead: async () => {
+      const out = await markGroupRead(group.id);
+      if (out.ok) router.refresh();
+      return out;
+    },
     changes: [{ table: 'group_messages', filter: `group_id=eq.${group.id}` }],
     fromChange: (_table, row) => (typeof row.id === 'string' ? { message: toGroupMessage(row as unknown as GroupMessageRow) } : {}),
     photoPaths: (photoId, ext) => groupPhotoPaths(workspaceId, group.id, me, photoId, ext),

@@ -60,10 +60,18 @@ test('create a group, post, read a reply, remove it, remove a member and archive
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(log.getByText('Welcome all')).toBeVisible();
 
+  // The bubble shows at once; wait for the send to land, so the reply below really is the later message.
+  await expect.poll(async () => (await admin.from('group_messages').select('id').eq('group_id', groupId)).data?.length).toBe(1);
+  await expect(page.getByRole('link').filter({ hasText: name })).toContainText('Welcome all');
+
   const said = await admin.from('group_messages').insert({ group_id: groupId, workspace_id: workspaceId, sender_id: ann.id, body: 'Rude words' });
   expect(said.error).toBeNull();
   await expect(log.getByText('Rude words')).toBeVisible();
   await expect(log.getByText(ann.name)).toBeVisible();
+  // The list beside the chat follows the group live, and the open group is not left marked unread.
+  const row = page.getByRole('link').filter({ hasText: name });
+  await expect(row).toContainText('Rude words');
+  await expect(row).toHaveAttribute('data-unread', '0');
   await log.locator('[data-message]').filter({ hasText: 'Rude words' }).getByRole('button', { name: 'Remove message' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove message' }).click();
   await expect(log.getByText('Message removed')).toBeVisible();

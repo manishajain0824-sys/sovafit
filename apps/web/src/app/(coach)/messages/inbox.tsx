@@ -89,6 +89,7 @@ export function MessagesShell({
     [
       { table: 'messages', filter: `workspace_id=eq.${workspaceId}` },
       { table: 'conversation_reads', filter: `user_id=eq.${userId}` },
+      { table: 'group_messages', filter: `workspace_id=eq.${workspaceId}` },
     ],
     {
       onChange: soon,
