@@ -549,6 +549,12 @@
 .doc p{margin-top:8px;color:var(--ink-2)}
 .doc ul{margin-top:10px;display:grid;gap:6px;padding-left:20px;list-style:disc;color:var(--ink-2)}
 .doc a{color:var(--copper-d)}
+.doc h3{font-size:16.5px;font-weight:650;color:var(--ink);margin-top:20px}
+.doc ol{margin-top:10px;display:grid;gap:6px;padding-left:22px;list-style:decimal;color:var(--ink-2)}
+.doc li b,.doc p b{color:var(--ink);font-weight:650}
+.doc .short{background:var(--cream-2);border-radius:20px;padding:20px 22px;margin:20px 0 8px}
+.doc .short h2{margin-top:0}
+.doc .todo{overflow-wrap:anywhere}
 .todo{display:inline-block;font-size:13px;font-weight:600;color:var(--copper-d);background:var(--cream-2);border-radius:999px;padding:1px 10px}
 .mail{font-size:24px;font-weight:650;color:var(--pine);letter-spacing:-.01em;word-break:break-all;margin-top:8px}
 

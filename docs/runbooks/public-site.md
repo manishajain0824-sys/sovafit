@@ -12,6 +12,15 @@ only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.
 - `/privacy` and `/terms` keep serving the existing, complete legal pages (`app/(legal)`) to everyone except previewers:
   the phone app and the App Store link there. The site's own Terms and Privacy are drafts; once the final text is in
   `app/marketing/terms` and `/privacy`, set `SITE_LEGAL_FINAL = true` in `gate.ts` in the same pull request.
+- The legal pages name who runs Sovafit from `apps/web/src/lib/marketing/legal-identity.ts` (trade name Sovafit
+  Technologies, support and grievance emails, the named Grievance Officer, Delhi courts) and from four build-time
+  variables read by `lib/marketing/seller.ts`: `NEXT_PUBLIC_SELLER_LEGAL_NAME`, `NEXT_PUBLIC_SELLER_ADDRESS`,
+  `NEXT_PUBLIC_SELLER_PHONE`, `NEXT_PUBLIC_SELLER_GSTIN` (the seller's legal name, full address, phone and GSTIN). The
+  repo is public, so these are never committed: set them in the build/deploy environment (they are `NEXT_PUBLIC_`, so
+  Next inlines them at build time; set them before the build that goes live). While any is unset the pages show a
+  `[set NAME]` pill and `legalTextLive()` stays false. `LEGAL_IDENTITY_IS_PLACEHOLDER = true` stays until the owner signs
+  off the open items; while it is true the pages show the Draft banner, `SITE_LEGAL_FINAL` has no effect, and a unit
+  test fails if `SITE_LEGAL_FINAL` is switched on.
 - Prices come from `packages/shared/src/billing/price-book.ts`, which a test keeps equal to the `billing_tiers` seed.
   India (Cloudflare's `CF-IPCountry: IN`) sees rupees with GST and kilograms; `?region=in` / `?region=us` overrides it.
 - The three forms (request access, contact, gym plans) email support@sovafit.app through Resend. Order of checks: site
@@ -65,6 +74,27 @@ the token logs every previewer out.
 
 1. Real photos, the final legal text, the registered business name and address (design playbook, "Before the real site
    goes live"). Without the final legal text, `/privacy` and `/terms` keep showing the existing pages (see above).
+   **Go-live steps:**
+   - Set the four `NEXT_PUBLIC_SELLER_*` variables in the build environment (see above).
+   - After the owner signs off the open items in `~/sovafit-ops/reviews/legal-audit-fable.md`, set
+     `LEGAL_IDENTITY_IS_PLACEHOLDER = false` in `legal-identity.ts`.
+   - Remove "(draft)" from the `metadata` title and description of the three legal pages.
+   - Remove the hard-coded "Draft. To be finalised before launch." banner and update the "Last updated" date and version
+     in `apps/web/src/components/site/legal-doc.tsx` (keep a dated change-log line for each text change).
+   - Check the seller block shows on `/contact`, the legal pages and (once the footer is ported) the site footer.
+   - Email and in-app notice to existing users before the new terms apply (the terms promise it), and a reminder of
+     the content rules every three months.
+   - Publish `sovafit.app/delete-account` and enter it in Play Console › Data safety; update the Play Data safety and
+     App Store privacy labels in the same release.
+   - Terms §5 promises that coaches can add their GSTIN in Settings › Subscription and are emailed GST tax invoices. Neither
+     is built yet (billing PR 7): soften or remove those sentences until it ships.
+   - Set `SITE_GST_REGISTERED=true` only when GST invoices are actually being issued.
+   - File the Letter of Undertaking before the first USD charge.
+   - In PostHog (project settings), confirm "Discard client IP data" is on and retention is 12 months. The privacy page
+     says the apps remove the IP before sending and IP location lookup is off; the project setting is the backstop.
+   - Client consent on the invite screen (Terms, Privacy and health data) must ship in the app before this text goes
+     live: Privacy §4 says "When you join, we show you this policy".
+   - Only then set `SITE_LEGAL_FINAL = true`.
 2. Set `MARKETING_SITE_PUBLIC` to `true` on the Worker. No deploy is needed: it is read on every request.
 3. Check `https://sovafit.app/` in a private window: it shows the site, with no `noindex`.
 

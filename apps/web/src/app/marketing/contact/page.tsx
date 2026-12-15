@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { cx } from '@/components/site/cx';
+import { SellerBlock } from '@/components/site/legal-doc';
 import { SiteForm } from '@/components/site/site-form';
 import { SiteShell } from '@/components/site/shell';
 import { loadSite, type SitePageProps } from '@/components/site/site';
@@ -34,6 +35,9 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={cx('panel')}>
             <h2 className={cx('h3')}>Email</h2>{' '}
             <p className={cx('mail')}>support@sovafit.app</p>
+            <p>
+              <SellerBlock />
+            </p>
             <h2 className={cx('h3')} style={{ marginTop: '28px' }}>
               What people write about
             </h2>
