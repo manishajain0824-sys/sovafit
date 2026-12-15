@@ -13,6 +13,7 @@ import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCommunity } from '@/lib/use-community';
 import { useUnreadCount } from '@/lib/use-messages';
+import { useGroupUnreadCount } from '@/lib/use-groups';
 import { useSession } from '@/lib/session';
 import { TODAY_TOP } from '@/lib/today-nav';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -85,7 +86,7 @@ export function TodayHeader({
 }) {
   const { text, space, colors, lift, restyled } = useTheme();
   const router = useRouter();
-  const unread = badgeLabel(useUnreadCount());
+  const unread = badgeLabel(useUnreadCount() + useGroupUnreadCount());
   // The bell always shows (review, build 12): while the community loads or is offline it has no count.
   const { unread: news } = useCommunity();
   const { session } = useSession();
