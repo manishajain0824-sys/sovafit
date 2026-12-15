@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BROADCAST_MAX_RECIPIENTS,
+  broadcastAudienceProblem,
+  broadcastSummary,
+  groupNameProblem,
+  groupPhotoPaths,
+  groupRefusal,
+  thumbPathOf,
+} from '../../src';
+
+describe('groupPhotoPaths', () => {
+  it('puts the sender in the path: workspace/group/sender/id', () => {
+    const p = groupPhotoPaths('ws', 'g', 'me', 'p1');
+    expect(p).toEqual({ full: 'ws/g/me/p1.webp', thumb: 'ws/g/me/p1-thumb.webp' });
+    expect(thumbPathOf(p.full)).toBe(p.thumb);
+  });
+  it('keeps the jpg extension for both files', () => {
+    expect(groupPhotoPaths('ws', 'g', 'me', 'p1', 'jpg').thumb).toBe('ws/g/me/p1-thumb.jpg');
+  });
+});
+
+describe('groupNameProblem', () => {
+  it('wants 1 to 60 characters that are not all spaces', () => {
+    expect(groupNameProblem('  ')).toBe('group_name_invalid');
+    expect(groupNameProblem('a'.repeat(61))).toBe('group_name_invalid');
+    expect(groupNameProblem(' Squad ')).toBeNull();
+  });
+});
+
+describe('broadcastAudienceProblem', () => {
+  it('refuses nobody and more than the cap', () => {
+    expect(broadcastAudienceProblem(0)).toBe('broadcast_no_recipients');
+    expect(broadcastAudienceProblem(BROADCAST_MAX_RECIPIENTS)).toBeNull();
+    expect(broadcastAudienceProblem(BROADCAST_MAX_RECIPIENTS + 1)).toBe('broadcast_too_many');
+  });
+});
+
+describe('broadcastSummary', () => {
+  it('says how many got it, and how many were skipped', () => {
+    expect(broadcastSummary(1, 0)).toBe('Sent to 1 client.');
+    expect(broadcastSummary(12, 2)).toBe('Sent to 12 clients. 2 skipped: paused, or no longer your client.');
+  });
+});
+
+describe('groupRefusal', () => {
+  it.each([
+    [{ code: '54000', hint: 'group_full' }, 'group_full'],
+    [{ code: '54000', hint: 'group_limit' }, 'group_limit'],
+    [{ code: '22023', hint: 'bad_name' }, 'group_name_invalid'],
+    [{ code: '22023', hint: 'not_a_client' }, 'group_not_client'],
+    [{ code: '22023', hint: 'archived' }, 'group_archived'],
+    [{ code: '22023', hint: 'no_recipients' }, 'broadcast_no_recipients'],
+    [{ code: '54000', hint: 'too_many_recipients' }, 'broadcast_too_many'],
+    [{ code: 'PT429', hint: 'broadcasts_per_day' }, 'broadcast_limit_reached'],
+    [{ code: 'PT429', hint: 'deliveries_per_day' }, 'broadcast_deliveries_limit'],
+  ])('%o is %s', (error, code) => {
+    expect(groupRefusal(error)).toBe(code);
+  });
+  it('leaves everything else to the caller', () => {
+    expect(groupRefusal({ code: '42501' })).toBeNull();
+    expect(groupRefusal(null)).toBeNull();
+  });
+});

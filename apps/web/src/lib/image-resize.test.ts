@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PhotoError, compressPhoto, encodeWithFallback, fitSquare, type ToBlob } from './image-resize';
+import { PhotoError, compressPhoto, encodeUnder, encodeWithFallback, fitSquare, type ToBlob } from './image-resize';
 
 describe('fitSquare', () => {
   it('crops the centre of a landscape photo to its short side and scales down to the max', () => {
@@ -60,5 +60,18 @@ describe('compressPhoto', () => {
     const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });
     await expect(compressPhoto(file)).rejects.toBeInstanceOf(PhotoError);
     await expect(compressPhoto(file)).rejects.toThrow('Only photos can be sent.');
+  });
+});
+
+describe('encodeUnder', () => {
+  const sized = (perQuality: number): ToBlob => (type, quality) => Promise.resolve(new Blob([new Uint8Array(Math.round(quality * perQuality))], { type }));
+  it('keeps the first quality that fits', async () => {
+    expect((await encodeUnder(sized(100), 100)).blob.size).toBe(85);
+  });
+  it('steps the quality down until the file fits', async () => {
+    expect((await encodeUnder(sized(100), 60)).blob.size).toBe(55);
+  });
+  it('gives up when even the lowest quality is too big', async () => {
+    await expect(encodeUnder(sized(100), 10)).rejects.toThrow('too big');
   });
 });

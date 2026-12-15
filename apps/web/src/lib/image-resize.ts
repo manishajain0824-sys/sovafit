@@ -43,6 +43,15 @@ export async function encodeWithFallback(toBlob: ToBlob, quality: number): Promi
   throw new Error('no supported image encoder');
 }
 
+/** encodeWithFallback at the first quality that gives a file of at most `maxBytes` (some buckets have a small limit). */
+export async function encodeUnder(toBlob: ToBlob, maxBytes: number): Promise<Encoded> {
+  for (const quality of [0.85, 0.7, 0.55, 0.4]) {
+    const out = await encodeWithFallback(toBlob, quality);
+    if (out.blob.size <= maxBytes) return out;
+  }
+  throw new Error('the picture is too big');
+}
+
 export type ProcessedAvatar = { avatar: Blob; thumb: Blob; ext: AvatarExt };
 
 const canvasToBlob = (canvas: HTMLCanvasElement): ToBlob => (type, quality) =>
@@ -120,7 +129,7 @@ export class PhotoError extends Error {}
 const PHOTO_ERROR = "This browser can't prepare photos.";
 
 /** Decodes a picked chat photo (upright) and returns the full-size and thumbnail blobs, always in the same format. */
-export async function compressPhoto(file: File): Promise<{ full: Blob; thumb: Blob; ext: PhotoExt }> {
+export async function compressPhoto(file: File, maxBytes = Infinity): Promise<{ full: Blob; thumb: Blob; ext: PhotoExt }> {
   if (!file.type.startsWith('image/')) throw new PhotoError('Only photos can be sent.');
   let decoded: Awaited<ReturnType<typeof decode>>;
   try {
@@ -131,7 +140,7 @@ export async function compressPhoto(file: File): Promise<{ full: Blob; thumb: Bl
   const { source, w, h, close } = decoded;
   try {
     if (!(w > 0 && h > 0)) throw new PhotoError("That file isn't a photo this browser can read.");
-    const full = await encodeWithFallback(canvasToBlob(drawFit(source, w, h, FULL_MAX_EDGE)), 0.85);
+    const full = await encodeUnder(canvasToBlob(drawFit(source, w, h, FULL_MAX_EDGE)), maxBytes);
     // Same format as the full photo, so the photo and its thumbnail always share one extension (and path pattern).
     const thumb = await canvasToBlob(drawFit(source, w, h, THUMB_MAX_EDGE))(full.blob.type, 0.85);
     if (!thumb || thumb.type !== full.blob.type) throw new PhotoError(PHOTO_ERROR);
