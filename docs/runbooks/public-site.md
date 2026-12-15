@@ -12,11 +12,11 @@ only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.
 - `/privacy` and `/terms` keep serving the existing, complete legal pages (`app/(legal)`) to everyone except previewers:
   the phone app and the App Store link there. The site's own Terms and Privacy are drafts; once the final text is in
   `app/marketing/terms` and `/privacy`, set `SITE_LEGAL_FINAL = true` in `gate.ts` in the same pull request.
-- The legal pages name who runs Sovafit from one file, `apps/web/src/lib/marketing/legal-identity.ts`. Until the owner
-  supplies the real name, address and court city it holds made-up values ("Example Owner", "123 Example Road, Mumbai")
-  with `LEGAL_IDENTITY_IS_PLACEHOLDER = true`. While that flag is true the pages show those values as placeholder
-  pills, `SITE_LEGAL_FINAL` has no effect (`legalTextLive()` in `gate.ts`), and a unit test fails if
-  `SITE_LEGAL_FINAL` is switched on.
+- The legal pages name who runs Sovafit from one file, `apps/web/src/lib/marketing/legal-identity.ts`: Sovafit
+  Technologies, New Delhi, India (city only), support@sovafit.app, the named Grievance Officer and grievance@sovafit.app.
+  `LEGAL_IDENTITY_IS_PLACEHOLDER = true` stays until the lawyer/CA review is done. While it is true the pages show the
+  values as draft pills and the Draft banner, `SITE_LEGAL_FINAL` has no effect (`legalTextLive()` in `gate.ts`), and a
+  unit test fails if `SITE_LEGAL_FINAL` is switched on.
 - Prices come from `packages/shared/src/billing/price-book.ts`, which a test keeps equal to the `billing_tiers` seed.
   India (Cloudflare's `CF-IPCountry: IN`) sees rupees with GST and kilograms; `?region=in` / `?region=us` overrides it.
 - The three forms (request access, contact, gym plans) email support@sovafit.app through Resend. Order of checks: site
@@ -70,9 +70,14 @@ the token logs every previewer out.
 
 1. Real photos, the final legal text, the registered business name and address (design playbook, "Before the real site
    goes live"). Without the final legal text, `/privacy` and `/terms` keep showing the existing pages (see above).
-   **Go-live step:** replace the made-up values in `apps/web/src/lib/marketing/legal-identity.ts` with the real name,
-   registered address, Grievance Officer and court city, set `LEGAL_IDENTITY_IS_PLACEHOLDER = false`, fill the
-   remaining "pending CA" and `[DATE]` pills in the three legal pages, and only then set `SITE_LEGAL_FINAL = true`.
+   **Go-live steps:**
+   - After the lawyer/CA review, set `LEGAL_IDENTITY_IS_PLACEHOLDER = false` in `legal-identity.ts`.
+   - Fill the remaining "pending CA" pills (GSTIN, tax invoice, credit note) and any `[DATE]` pills in the three legal pages.
+   - Remove the hard-coded "Draft. To be finalised before launch." banner and update the "Last updated" date and version
+     in `apps/web/src/components/site/legal-doc.tsx`.
+   - In PostHog (project settings), confirm "Discard client IP data" is on. The privacy page says the apps remove the IP
+     before sending and IP location lookup is off; the project setting is the backstop.
+   - Only then set `SITE_LEGAL_FINAL = true`.
 2. Set `MARKETING_SITE_PUBLIC` to `true` on the Worker. No deploy is needed: it is read on every request.
 3. Check `https://sovafit.app/` in a private window: it shows the site, with no `noindex`.
 

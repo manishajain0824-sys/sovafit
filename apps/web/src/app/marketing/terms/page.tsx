@@ -21,7 +21,7 @@ const SECTIONS: LegalSection[] = [
           “we”, “us”). You can reach us at <Mail />.
         </p>
         <p>
-          These terms are an agreement between you and us. They cover the Sovafit coach website, the Sovafit iPhone app
+          These terms are an agreement between you and us. They cover the Sovafit coach website, the Sovafit iPhone and Android app
           and sovafit.app (together, “Sovafit”). Our <a href="/privacy">Privacy Policy</a> and{' '}
           <a href="/refund">Refund and Cancellation Policy</a> are part of these terms.
         </p>
@@ -42,7 +42,7 @@ const SECTIONS: LegalSection[] = [
           targets, message clients and run a private community.
         </p>
         <p>
-          Clients use the iPhone app, by invitation from their coach, to see their plan, log workouts, food and body data,
+          Clients use the iPhone and Android app, by invitation from their coach, to see their plan, log workouts, food and body data,
           message their coach, join their coach’s community and collect stickers.
         </p>
         <p>
@@ -132,7 +132,7 @@ const SECTIONS: LegalSection[] = [
     title: '5. Plans, the free trial and payment (coaches)',
     body: (
       <>
-        <p>Clients never pay for Sovafit, and the iPhone app has no purchases. Coaches choose a plan:</p>
+        <p>Clients never pay for Sovafit, and the iPhone and Android app has no purchases. Coaches choose a plan:</p>
         <ul>
           <li>
             <b>Free</b>: up to 5 active clients.
@@ -186,7 +186,7 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India. We don’t charge GST to clients outside India; you are
+            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India. We don’t charge GST to coaches outside India; you are
             responsible for any taxes that apply where you are. We email a receipt{' '}
             <Ph>[pending CA: or a tax invoice, once GST-registered]</Ph> for every payment.
           </li>
@@ -284,7 +284,7 @@ const SECTIONS: LegalSection[] = [
       <p>
         Sovafit is not a medical device and does not diagnose or treat anything. Plans and advice in Sovafit come from your
         coach, who is responsible for them. Talk to a doctor before starting a new training or eating plan, especially if
-        you have an injury or a health condition, and stop if something hurts. Numbers from body scans, Apple Health and
+        you have an injury or a health condition, and stop if something hurts. Numbers from body scans, Apple Health, Health Connect and
         other devices can be wrong. In an emergency, call your local emergency number.
       </p>
     ),
@@ -322,7 +322,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         We work hard to keep Sovafit running, but we can’t promise it will always be available or free of mistakes. We
-        sometimes need maintenance, and we change and improve features. The iPhone app can download updates in the
+        sometimes need maintenance, and we change and improve features. The iPhone and Android app can download updates in the
         background. If we remove a major paid feature or close Sovafit, we will tell coaches at least 30 days ahead and
         refund the unused part of any period already paid for.
       </p>
@@ -401,10 +401,10 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'apple',
-    title: '16. The iPhone app and Apple',
+    title: '16. The iPhone and Android app, Apple and Google',
     body: (
       <>
-        <p>If you use the Sovafit iPhone app:</p>
+        <p>If you use the Sovafit iPhone and Android app, these terms are between you and us, not Apple or Google, and we are responsible for the app and its support. If you use the iPhone app, also:</p>
         <ul>
           <li>
             these terms are between you and us, not Apple. We, not Apple, are responsible for the app, its support and any
@@ -430,7 +430,7 @@ const SECTIONS: LegalSection[] = [
           Questions or complaints about Sovafit, these terms or content in Sovafit go to our Grievance Officer:{' '}
           <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />.
         </p>
-        <p>We acknowledge every complaint within 48 hours and resolve it within 30 days.</p>
+        <p>We acknowledge every complaint within 48 hours and resolve it within one month (30 days).</p>
         <p>
           Complaints about content in messages or the community: we acknowledge within 24 hours and resolve within 15 days.
           If a post shows someone’s private or intimate images without consent, we remove it within 24 hours of being
@@ -448,7 +448,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="terms"
       title="Terms of Service"
-      lede="The agreement between you and Sovafit: for coaches who use the website and clients who use the iPhone app."
+      lede="The agreement between you and Sovafit: for coaches who use the website and clients who use the iPhone and Android app."
       short={
         <ul>
           <li>Sovafit is a tool for coaches and their clients. Coaches pay; clients never do.</li>

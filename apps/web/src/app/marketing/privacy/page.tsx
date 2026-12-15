@@ -60,7 +60,7 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <b>Body and health:</b> body scans such as InBody (weight, body fat, muscle and other values, and a photo or PDF
-            of the printout), body measurements, goals, and readings from Apple Health if you turn it on (section 3).
+            of the printout), body measurements, goals, and readings from Apple Health or Health Connect if you turn it on (section 3).
           </li>
           <li>
             <b>What your coach records about you:</b> injuries and limitations, assessments (for example posture, movement
@@ -109,8 +109,7 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Usage statistics:</b> which screens and pages are opened, taps and clicks (with all text hidden), how long
             things take, error codes, and the device type and operating system. These know you only by a random account
-            number and your coach’s space number, never by your name or email. Our usage statistics service is set to
-            discard IP addresses. We don’t record screens or sessions in the app or on the coach website. You can turn
+            number and your coach’s space number, never by your name or email. Our apps remove the IP address from usage statistics events before sending them, and IP-based location lookup is turned off. We don’t record screens or sessions in the app or on the coach website. You can turn
             usage statistics off with the switch in Settings.
           </li>
           <li>
@@ -135,27 +134,35 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'apple-health',
-    title: '3. Apple Health',
+    title: '3. Apple Health and Health Connect',
     body: (
       <>
         <p>
-          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size, resting heart rate, steps, sleep, respiratory rate, lean body mass and heart rate variability. Nothing else, and only after you say yes on your iPhone.
+          If you turn it on in the app, Sovafit reads these from Apple Health (iPhone): weight, body fat, lean body mass, VO2 max, waist size, resting heart rate, heart rate variability, respiratory rate, steps and sleep. On Android it reads the same from Health Connect, except waist size, which Health Connect does not have. Nothing else, and only after you say yes.
         </p>
         <ul>
           <li>Your coach sees these values next to the ones you log yourself.</li>
           <li>
-            We never use Apple Health data for advertising or marketing, never sell it and never send it to our usage
+            We never use Apple Health or Health Connect data for advertising or marketing, never sell it and never send it to our usage
             statistics. Only you and your coach (and staff in your coach’s space) can see it. It is stored by the
             providers that store all Sovafit data (section 6), including our encrypted backups, and Sovafit staff see it
             only to fix a problem you ask us about.
           </li>
-          <li>We never write anything to Apple Health.</li>
+          <li>We never write anything to Apple Health or Health Connect.</li>
           <li>
-            You can turn it off any time in the app, or on your iPhone in Settings › Health. Turning it off stops new
-            readings; readings already brought in stay until you remove them on the app’s Apple Health screen or delete
+            You can turn it off any time in the app (Settings › Connections). On your iPhone you can also remove access in Settings › Health › Data Access &amp; Devices › Sovafit. On Android, open Health Connect › App permissions › Sovafit and turn off any reading, or remove all access. Turning it off stops new
+            readings; readings already brought in stay until you remove them on the app’s Apple Health or Health Connect screen or delete
             your account.
           </li>
         </ul>
+        <p>
+          Sovafit’s use of information received from Health Connect adheres to the{' '}
+          <a href="https://support.google.com/googleplay/android-developer/answer/12991134">Health Connect Permissions policy</a>,
+          including the Limited Use requirements. We use Health Connect data only to show it in your Metrics and to your coach,
+          we don’t transfer it to anyone except to run Sovafit (the services in section 6), and no person reads it except your coach,
+          or Sovafit staff when you ask for help, for security, or when the law requires it. We never use it to decide credit,
+          lending, insurance or employment. Health readings are never sent to our usage statistics or crash reports.
+        </p>
       </>
     ),
   },
@@ -188,7 +195,7 @@ const SECTIONS: LegalSection[] = [
           </li>
         </ul>
         <p>
-          When you join, we show you this policy, and optional features such as Apple Health and notifications ask for
+          When you join, we show you this policy, and optional features such as Apple Health, Health Connect and notifications ask for
           your permission first. Some uses are allowed by law without separate consent, such as keeping tax records or using
           information you give us for the purpose you gave it. You can withdraw consent at any time (section 10); some
           features stop working without the data they need.
@@ -202,7 +209,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Your coach</b> (and any staff in your coach’s space) sees your training, food, body data, Apple Health readings,
+          <b>Your coach</b> (and any staff in your coach’s space) sees your training, food, body data, Apple Health or Health Connect readings,
           form answers and messages.
         </li>
         <li>
@@ -249,7 +256,10 @@ const SECTIONS: LegalSection[] = [
             <b>Apple</b>: delivers notifications to your iPhone, and runs the App Store and TestFlight.
           </li>
           <li>
-            <b>Expo</b> (United States): delivers updates to the iPhone app. Your phone contacts Expo to check for updates.
+            <b>Google</b> (United States): delivers notifications to Android phones (Firebase Cloud Messaging) and runs Google Play, which downloads and updates the Android app.
+          </li>
+          <li>
+            <b>Expo</b> (United States): delivers updates to the iPhone and Android app. Your phone contacts Expo to check for updates.
           </li>
           <li>
             <b>Razorpay</b> (India): takes coaches’ payments.
@@ -357,7 +367,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           <b>Clients:</b> Settings › Privacy &amp; delete account › Delete account erases your account and everything in it
-          from Sovafit right away: workouts, meals, photos, body data, Apple Health readings, form answers, messages,
+          from Sovafit right away: workouts, meals, photos, body data, Apple Health or Health Connect readings, form answers, messages,
           community posts and stickers, and what your coach recorded about you. Your coach gets an email saying you have left.
           Copies in our usage statistics are gone within 30 days, and in our backups when they expire, within 12 months
           (section 9). If your
@@ -369,8 +379,7 @@ const SECTIONS: LegalSection[] = [
           Payment records and the free-trial record are kept as section 9 says.
         </p>
         <p>
-          <b>Withdrawing consent:</b> you can turn off Apple Health or notifications at any time in the app or in iPhone
-          Settings, turn off usage statistics with the switch in Settings, or delete your account.
+          <b>Withdrawing consent:</b> you can turn off Apple Health, Health Connect or notifications at any time in the app or in your phone's settings, turn off usage statistics with the switch in Settings, or delete your account.
           Withdrawing consent doesn’t affect what was done before.
         </p>
       </>
@@ -422,8 +431,7 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <b>What we collect:</b> workouts, body measurements, InBody and other body scans (including the printout photo
-            or PDF), readings from Apple Health (weight, body fat, VO2 max, waist size, resting heart rate) or Health
-            Connect on Android if you turn it on, and injury and limitation flags and assessments your coach records.
+            or PDF), the readings from Apple Health or Health Connect listed in section 3 if you turn it on, and injury and limitation flags and assessments your coach records.
           </li>
           <li>
             <b>Why:</b> only to run Sovafit for you and your coach: to show your progress, let your coach plan and adjust
@@ -492,7 +500,7 @@ const SECTIONS: LegalSection[] = [
           program.
         </li>
         <li>
-          <b>iPhone app:</b> your sign-in is kept in the iPhone’s secure storage.
+          <b>iPhone and Android app:</b> your sign-in is kept in your phone’s secure storage.
         </li>
         <li>
           <b>YouTube:</b> exercise videos and message previews load from YouTube (section 6). If you play a video, YouTube
@@ -544,7 +552,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       short={
         <ul>
           <li>Your coach sees your training, food, body data and messages so they can coach you.</li>
-          <li>We never sell your data or show ads. Apple Health data is never used for ads or marketing.</li>
+          <li>We never sell your data or show ads. Apple Health and Health Connect data is never used for ads or marketing.</li>
           <li>Usage statistics know you only by a random account number, never your name or email.</li>
           <li>Your data is stored in the United States.</li>
           <li>You can delete your account and everything in it from the app at any time.</li>

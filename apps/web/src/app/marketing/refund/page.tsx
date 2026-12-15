@@ -16,7 +16,7 @@ const SECTIONS: LegalSection[] = [
     title: '1. Who this policy is for',
     body: (
       <p>
-        Coaches who pay for a Sovafit plan. Clients never pay for Sovafit, and the iPhone app has no purchases. This
+        Coaches who pay for a Sovafit plan. Clients never pay for Sovafit, and the iPhone and Android app has no purchases. This
         policy is part of our <a href="/terms">Terms of Service</a>.
       </p>
     ),
@@ -119,7 +119,7 @@ const SECTIONS: LegalSection[] = [
           days to show it.
         </li>
         <li>
-          For rupee payments, the refund includes the GST you paid, and we issue a credit note <Ph>[pending CA: once GST-registered]</Ph>. We don’t charge GST to clients outside India, so there is no GST to refund on those payments.
+          For rupee payments, the refund includes the GST you paid, and we issue a credit note <Ph>[pending CA: once GST-registered]</Ph>. We don’t charge GST to coaches outside India, so there is no GST to refund on those payments.
         </li>
         <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
       </ul>

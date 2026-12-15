@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEGAL_IDENTITY, LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
+import { LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
 import { SITE_LEGAL_FINAL, SITE_PATHS, decideSite, legalTextLive, isSiteHost, isSiteInternalPath, sameSecret, siteEnv, type SiteEnv } from './gate';
 
 const TOKEN = 'preview-token-0123456789abcdef';
@@ -131,9 +131,5 @@ describe('legal text go-live guard', () => {
   });
   it('SITE_LEGAL_FINAL is not switched on while legal-identity.ts still holds made-up values', () => {
     expect(SITE_LEGAL_FINAL && LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
-  });
-  it('the made-up identity is never marked as real', () => {
-    const fake = Object.values(LEGAL_IDENTITY).some((v) => /example/i.test(v));
-    expect(fake && !LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);
   });
 });
