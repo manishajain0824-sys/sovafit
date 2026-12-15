@@ -72,6 +72,7 @@ describe('ci-queue-guard.sh', () => {
       other = join(dir, 'other');
       mkdirSync(other);
       spawnSync('git', ['init', '-q', '-b', 'feature/y'], { cwd: other });
+      spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/manishajain0824-sys/sovafit.git'], { cwd: other });
       spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'o'], {
         cwd: other,
       });
