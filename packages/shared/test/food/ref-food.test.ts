@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OGL_V3_URL,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodFromVersionRow,
@@ -36,6 +37,16 @@ describe('credits', () => {
     expect(refAttribution('taco:9')).toContain('TACO');
     expect(refAttribution('sov-in:dal-tadka')).toContain('Sovafit estimate');
     expect(refAttribution('other')).toBeNull();
+  });
+  it('only dishes with a CoFID ingredient credit UK CoFID 2021 (OGL v3, carbs exclude fibre)', () => {
+    const line = refAttribution('sov-in:paneer-butter-masala') ?? '';
+    expect(line).toContain('USDA');
+    expect(line).toContain('Contains public sector information licensed under the Open Government Licence v3.0 (UK CoFID 2021, PHE/OHID).');
+    expect(line).toContain('fibre');
+    expect(refAttribution('sov-in:methi-thepla')).toBe(line);
+    expect(refAttribution('sov-in:dal-tadka')).toBe('Sovafit estimate, worked out from USDA ingredients');
+    expect(OGL_V3_URL).toBe('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/');
+    expect(refAttribution('sov-br:x')).toBe('Sovafit estimate, worked out from USDA ingredients');
   });
 });
 

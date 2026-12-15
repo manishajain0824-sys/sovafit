@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { foodNorm } from '@caltracker/shared';
+import { COFID_DISH_SLUGS, foodNorm } from '@caltracker/shared';
 import { MAX_ALIASES, RESTAURANT_BRAND, compute, migrationSql, parseDishes, parseIngredients, validate, type Dish } from './india-dishes';
 
 const dir = join(import.meta.dirname, 'india');
@@ -16,6 +16,10 @@ const base: Dish = {
 const problems = (d: Partial<Dish>) => validate([{ ...base, ...d }], ingredients);
 
 describe('India dish data (reviewed CSV)', () => {
+  it('COFID_DISH_SLUGS (shared credit list) equals the dishes that use a cofid: ingredient', () => {
+    const used = dishes.filter((d) => d.ingredients.some((i) => ingredients.get(i.key)?.sourceId.startsWith('cofid:'))).map((d) => d.slug);
+    expect([...used].sort()).toEqual([...COFID_DISH_SLUGS].sort());
+  });
   it('has about 200 dishes, some flagged as restaurant estimates', () => {
     expect(dishes.length).toBeGreaterThanOrEqual(190);
     expect(dishes.length).toBeLessThanOrEqual(230);

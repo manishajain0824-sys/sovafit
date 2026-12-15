@@ -24,7 +24,7 @@ describe('contraindication table', () => {
     expect(new Set(CONTRAINDICATIONS.map((r) => r.id)).size).toBe(CONTRAINDICATIONS.length);
     expect([...new Set(CONTRAINDICATIONS.map((r) => r.region))].sort()).toEqual(BODY_REGIONS.map((r) => r.id).sort());
     for (const r of CONTRAINDICATIONS) {
-      expect(r, r.id).toMatchObject({ signedOff: true, reviewedBy: 'Luis', reviewedOn: '2026-12-14' });
+      expect(r, r.id).toMatchObject({ signedOff: true, reviewedBy: 'Luis', reviewedOn: '2026-12-15' });
       expect(CAUTION_LEVELS).toContain(r.level);
       expect(r.reason && r.swap && r.source, r.id).toBeTruthy();
     }
