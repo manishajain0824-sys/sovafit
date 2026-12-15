@@ -1228,6 +1228,8 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
