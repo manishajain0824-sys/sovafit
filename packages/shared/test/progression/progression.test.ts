@@ -438,9 +438,11 @@ describe('progressionHistoryFromRows', () => {
       { exercise_id: 'a', session: 2, set_type: 'normal', completed: true, actual_reps: 7, actual_weight_kg: 60, primary_muscles: ['chest'] },
       { exercise_id: 'b', session: 1, set_type: 'warmup', completed: true, actual_reps: 5, actual_weight_kg: 40, primary_muscles: ['quadriceps'] },
     ];
-    expect(progressionHistoryFromRows(rows)).toEqual({
+    expect(progressionHistoryFromRows(rows, [])).toEqual({
       a: {
         region: 'upper',
+        primaryMuscles: ['chest'],
+        flags: [],
         sessions: [
           {
             sets: [
@@ -451,13 +453,13 @@ describe('progressionHistoryFromRows', () => {
           { sets: [{ setType: 'normal', completed: true, reps: 7, weightKg: 60 }] },
         ],
       },
-      b: { region: 'lower', sessions: [{ sets: [{ setType: 'warmup', completed: true, reps: 5, weightKg: 40 }] }] },
+      b: { region: 'lower', primaryMuscles: ['quadriceps'], flags: [], sessions: [{ sets: [{ setType: 'warmup', completed: true, reps: 5, weightKg: 40 }] }] },
     });
   });
 
   it('is empty for no rows or a non-array', () => {
-    expect(progressionHistoryFromRows([])).toEqual({});
-    expect(progressionHistoryFromRows(null)).toEqual({});
+    expect(progressionHistoryFromRows([], [])).toEqual({});
+    expect(progressionHistoryFromRows(null, [])).toEqual({});
   });
 });
 
@@ -465,8 +467,8 @@ describe('suggestionsForLog and the pre-fill', () => {
   const bench = uuid(100);
   const squat = uuid(101);
   const history = {
-    [bench]: { region: 'upper' as const, sessions: [session([10, lb(135)], [10, lb(135)])] },
-    [squat]: { region: 'lower' as const, sessions: [session([10, lb(225)], [10, lb(225)])] },
+    [bench]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, lb(135)], [10, lb(135)])] },
+    [squat]: { region: 'lower' as const, primaryMuscles: ['quadriceps'], flags: [], sessions: [session([10, lb(225)], [10, lb(225)])] },
   };
   const log = (exercises: LogExerciseDoc[]): WorkoutLogDoc =>
     ({
@@ -507,7 +509,7 @@ describe('suggestionsForLog and the pre-fill', () => {
 
 describe('suggestionForLogExercise and prefillLastTime', () => {
   const bench = uuid(100);
-  const history = { [bench]: { region: 'upper' as const, sessions: [session([10, 60], [10, 60])] } };
+  const history = { [bench]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60], [10, 60])] } };
   const lastTime = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null }];
 
   it('suggests for the exercise actually being done', () => {
@@ -552,8 +554,8 @@ describe('suggestionsForWorkout', () => {
       blocks: [{ exercises: [exercise(1, uuid(100), null), exercise(2, uuid(101), 80)] }],
     } as unknown as WorkoutDoc;
     const history = {
-      [uuid(100)]: { region: 'upper' as const, sessions: [session([10, 60])] },
-      [uuid(101)]: { region: 'upper' as const, sessions: [session([10, 60])] },
+      [uuid(100)]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60])] },
+      [uuid(101)]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60])] },
     };
     expect(suggestionsForWorkout(doc, history, 'kg')).toEqual({
       [uuid(1)]: { change: 'up', fromWeightKg: 60, weightKg: 62.5, delta: 2.5 },
@@ -585,5 +587,38 @@ describe('dropSetWeightKg', () => {
   it('has nothing without a weight to start from', () => {
     expect(dropSetWeightKg(null, 'lb')).toBeNull();
     expect(dropSetWeightKg(0, 'kg')).toBeNull();
+  });
+});
+
+describe('light weights never jump more than the step', () => {
+  const plan: Prescription = { trackingType: 'weight_reps', sets: [{ setType: 'normal', repsMin: 8, repsMax: 10, weightKg: null }] };
+  const at = (kg: number): ProgressionSession => ({ sets: [{ setType: 'normal', completed: true, reps: 10, weightKg: kg }] });
+
+  it.each([
+    ['4 kg', 'kg', 4, 6.25, 2.25],
+    ['8 lb', 'lb', toKg(8, 'lb'), 12.5, 4.5],
+    ['2.5 kg', 'kg', 2.5, 5, 2.5],
+    ['5 lb', 'lb', toKg(5, 'lb'), 10, 5],
+    ['12 lb', 'lb', toKg(12, 'lb'), 15, 3],
+    ['1 kg', 'kg', 1, 2.5, 1.5],
+  ] as const)('%s', (_, units, kg, to, delta) => {
+    // The jump from what was lifted, against the step for that weight.
+    const from = kgToInput(kg, units);
+    expect(to - from).toBeGreaterThan(0);
+    expect(to - from).toBeLessThanOrEqual(stepUp(from, units, 'upper') + 1e-9);
+    const s = nextSuggestion([at(kg)], plan, 'upper', units)!;
+    expect(s.weightKg).toBe(toKg(to, units));
+    expect(s.delta).toBe(delta);
+  });
+
+  it('says per side for weight per side', () => {
+    const s = nextSuggestion([at(20)], { ...plan, weightPerSide: true }, 'upper', 'kg')!;
+    expect(progressionHint(s, 'kg')).toBe('↑ +1.25 kg per side');
+  });
+
+  it('puts a light pyramid set on a half plate rather than jumping past the step', () => {
+    const set = (kg: number) => ({ setType: 'normal' as const, actualReps: 10, actualWeightKg: kg, actualDurationS: null, actualDistanceM: null });
+    const out = withSuggestion([set(3.75), set(4)], { change: 'up', fromWeightKg: 4, weightKg: 6.25, delta: 2.25 }, 'kg');
+    expect(out.map((r) => r.actualWeightKg)).toEqual([5, 6.25]);
   });
 });
