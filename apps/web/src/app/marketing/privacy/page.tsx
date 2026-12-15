@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceMail, LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -139,8 +139,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size and
-          resting heart rate. Nothing else, and only after you say yes on your iPhone.
+          If you turn it on in the app, Sovafit reads these from Apple Health: weight, body fat, VO2 max, waist size, resting heart rate, steps, sleep, respiratory rate, lean body mass and heart rate variability. Nothing else, and only after you say yes on your iPhone.
         </p>
         <ul>
           <li>Your coach sees these values next to the ones you log yourself.</li>
@@ -528,8 +527,7 @@ const SECTIONS: LegalSection[] = [
     title: '17. Contact and grievance officer',
     body: (
       <p>
-        Privacy questions, requests and complaints go to our Grievance Officer: <Who field="grievanceOfficer" />, Sovafit,{' '}
-        <Who field="address" />, email <Mail />. We acknowledge within 48 hours and reply within 30 days.
+        Privacy questions, requests and complaints go to our Grievance Officer: <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />. We acknowledge within 48 hours and reply within 30 days.
       </p>
     ),
   },

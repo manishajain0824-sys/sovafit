@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceMail, LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -135,8 +135,7 @@ const SECTIONS: LegalSection[] = [
           receipt. We acknowledge within 48 hours and decide within 30 days.
         </p>
         <p>
-          If you are not happy with the answer, write to our Grievance Officer: <Who field="grievanceOfficer" />, Sovafit,{' '}
-          <Who field="address" />, email <Mail />.
+          If you are not happy with the answer, write to our Grievance Officer: <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />.
         </p>
       </>
     ),

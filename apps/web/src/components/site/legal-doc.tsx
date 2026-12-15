@@ -25,6 +25,12 @@ export function Who({ field }: { field: LegalIdentityField }) {
   return LEGAL_IDENTITY_IS_PLACEHOLDER ? <Ph>{value}</Ph> : <>{value}</>;
 }
 
+/** The Grievance Officer's address as a mailto link. */
+export function GrievanceMail() {
+  const email = LEGAL_IDENTITY.grievanceEmail;
+  return <a href={`mailto:${email}`}>{email}</a>;
+}
+
 /** The support address as a mailto link. */
 export function Mail() {
   return <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
