@@ -1,5 +1,7 @@
 # Merge coordinator (unattended, OFF by default)
 
+**Parked.** `MERGE_RECORD_AUTHORS=sovafit-reviewer` below refers to the removed bot account; do not enable this coordinator as written. Parv's chat is the only merger.
+
 Implements `docs/proposals/merge-automation.md` (b). Script: `scripts/merge/coordinator.sh`. Tests: `pnpm test:merge`.
 No launchd job, no GitHub Actions, no new App is installed by this change: it is a script a human session or a
 later, separately reviewed launchd job runs.

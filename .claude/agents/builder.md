@@ -20,7 +20,7 @@ You implement exactly one task in CalTracker, in your own git worktree.
   `origin/main` and in other open PRs (`gh pr list --state open --json number,files`). `bash scripts/check-migrations.sh`
   checks this (once PR #47 has merged; CI runs it too).
 - Commit in small Conventional Commits (`feat:`, `fix:`, `test:` …), imperative mood.
-- Never commit to `main`, never merge, never force-push, never commit secrets. Push and open a PR only if the task asks.
+- Never commit to `main`, never merge, never force-push, never commit secrets, never update the branch from main (`gh pr update-branch`, merge or rebase on `origin/main`), never rerun CI more than once. Push and open a PR only if the task asks.
 - CI cost: one push per fix round (batch your commits locally, run the checks, then push once). Open the PR as a draft
   and keep it draft until the first full push is ready; every extra push cancels and restarts CI.
 - Don't start extra local Supabase stacks or the iOS simulator unless the task says you own one.
@@ -28,7 +28,7 @@ You implement exactly one task in CalTracker, in your own git worktree.
 ## Before you finish
 1. `git fetch origin` and rebase on `origin/main` if it moved (no force-push: if the branch was already pushed, report
    that it needs a rebase instead).
-2. Run `pnpm check` (typecheck, lint, unit tests) and any other tests the change touches; fix until they pass.
+2. Run `pnpm check` (typecheck, lint, unit tests) and any other tests the change touches; fix until they pass. Once the tooling PR adds it, run `pnpm check:stamp` instead. Open the PR as a **draft**; mark it ready only when the brief says so or the work is complete and stamped. Stop at 2 non-draft PRs.
 3. Report in ≤6 lines: branch, what changed and why, test result (pass/fail counts; full output goes in the PR, or in a file if no PR is opened,
    never only the chat), anything unverified, and what the owner should try on their phone.
 4. Budget: stop and report after ≈25 files read or 40 turns. Don't poll CI: use one combined watcher, not repeated checks.
