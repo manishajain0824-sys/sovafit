@@ -65,7 +65,6 @@ select is(
     'save_workout_log',            -- the caller logging their own workout as a client
     'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
     'set_share_usage',             -- the caller's own usage-statistics switch
-    'shares_workspace_with',       -- yes/no about one given person; no data
     'unregister_push_device'       -- the caller's own device
   ]::text[] collate "C",
   'every definer function callable by signed-in users checks two-step for coaches, or is on the reviewed list');
