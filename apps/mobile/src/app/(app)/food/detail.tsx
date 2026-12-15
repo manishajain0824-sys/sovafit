@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   IsoDateSchema,
   foodErrorMessage,
@@ -16,6 +16,7 @@ import {
   type DefaultMeal,
   type LoggableFood,
   foodSourceLine,
+  creditParts,
 } from '@caltracker/shared';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
@@ -249,7 +250,7 @@ export default function FoodDetailScreen() {
               ))}
             </View>
           ) : null}
-          {foodSourceLine(item.source, item.attribution) ? <Text style={[font(500, 12), foodText.muted]} testID="food-source">{foodSourceLine(item.source, item.attribution)}</Text> : null}
+          {foodSourceLine(item.source, item.attribution) ? <SourceLine line={foodSourceLine(item.source, item.attribution) ?? ''} /> : null}
         </>
       )}
       <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
@@ -258,6 +259,8 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  licenceLink: { textDecorationLine: 'underline', color: palette.text },
+  licenceTap: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
@@ -270,3 +273,26 @@ const styles = StyleSheet.create({
   microRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   divider: { height: 1, backgroundColor: palette.divider },
 });
+
+/** The credit line; when it names the OGL v3 licence, the name is underlined and the whole line (at least 44 px tall) opens the licence page. */
+function SourceLine({ line }: { line: string }) {
+  const parts = creditParts(line);
+  const href = parts.find((p) => p.href)?.href;
+  const text = (
+    <Text style={[font(500, 12), foodText.muted]} testID="food-source">
+      {parts.map((p, i) => (p.href ? <Text key={i} style={styles.licenceLink}>{p.text}</Text> : p.text))}
+    </Text>
+  );
+  if (!href) return text;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Open Government Licence v3.0, opens the licence page"
+      style={styles.licenceTap}
+      onPress={() => void Linking.openURL(href).catch(() => undefined)}
+      testID="food-source-link"
+    >
+      {text}
+    </Pressable>
+  );
+}
