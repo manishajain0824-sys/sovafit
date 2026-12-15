@@ -8,6 +8,7 @@ import {
   orderRefFoods,
   parseRefRows,
   refAttribution,
+  creditParts,
   regionServingHint,
   suggestFoodRegion,
   toggleFoodRegion,
@@ -108,5 +109,17 @@ describe('dropUsdaDuplicates', () => {
   });
   it('no refs keeps every hit', () => {
     expect(dropUsdaDuplicates([], [hit('1'), hit('2')])).toEqual([hit('1'), hit('2')]);
+  });
+});
+
+describe('creditParts', () => {
+  it('turns the licence name into a link to the OGL v3 page', () => {
+    const parts = creditParts(refAttribution('sov-in:methi-thepla'));
+    expect(parts.map((p) => p.text).join('')).toBe(refAttribution('sov-in:methi-thepla'));
+    expect(parts.filter((p) => p.href)).toEqual([{ text: 'Open Government Licence v3.0', href: OGL_V3_URL }]);
+  });
+  it('leaves other credits as one plain piece', () => {
+    expect(creditParts('Data from Open Food Facts')).toEqual([{ text: 'Data from Open Food Facts' }]);
+    expect(creditParts(null)).toEqual([]);
   });
 });
