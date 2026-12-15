@@ -11,9 +11,10 @@
 // Workout swap (head coach, 8 Dec 2026; mockup luis-dec8/swap.html): when swapping, "Your coach's picks for today" (the
 // alternates the coach added for that program day) come first. With the coach's switch on, "From your program" (every
 // other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
+import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { addDays, didItLabel, localToday, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
@@ -96,6 +97,17 @@ export function SwapSheet({
   const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | null>(null);
   // Swapping with the switch off: only the coach's picks, nothing else is read.
   const picksOnly = plannedName !== null && !allowAll;
+
+  // The search field (and the Swap button) stay above the keyboard: the page sheet starts below the top of the screen,
+  // so pad by what the keyboard covers (as the metric sheets) and scroll the field into view once it is up.
+  const keyboardPad = useKeyboardPad(visible);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const searchY = useRef(0);
+  useEffect(() => {
+    if (keyboardPad <= 0) return;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - space[3]), animated: true }), 250);
+    return () => clearTimeout(t);
+  }, [keyboardPad]);
 
   useEffect(() => {
     if (!visible) return;
@@ -241,6 +253,7 @@ export function SwapSheet({
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+        <View style={[styles.flex, { paddingBottom: keyboardPad }]}>
         {step === 'name' ? (
           <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
             <View style={[styles.row, { gap: space[2] }]}>
@@ -253,6 +266,7 @@ export function SwapSheet({
           </View>
         ) : (
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
@@ -330,7 +344,12 @@ export function SwapSheet({
               </Pressable>
             ) : null}
             {searchable ? (
-              <View style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}>
+              <View
+                style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}
+                onLayout={(e) => {
+                  searchY.current = e.nativeEvent.layout.y;
+                }}
+              >
                 <SearchIcon />
                 <TextInput
                   selectionColor={caret}
@@ -571,6 +590,7 @@ export function SwapSheet({
             </Text>
           </View>
         ) : null}
+        </View>
       </SafeAreaView>
     </Modal>
   );
