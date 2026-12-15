@@ -47,3 +47,26 @@ const BY_HINT: Record<string, ErrorCode> = {
 export function groupRefusal(error: { code?: string | null; hint?: string | null } | null): ErrorCode | null {
   return (error?.hint && BY_HINT[error.hint]) || null;
 }
+
+export type MuteChoice = '1h' | '8h' | 'forever' | 'off';
+
+/** The time `set_group_mute` takes for a choice ('infinity' = until turned on again; null = not muted). */
+export function muteUntil(choice: MuteChoice, now: Date): string | null {
+  if (choice === 'off') return null;
+  if (choice === 'forever') return 'infinity';
+  return new Date(now.getTime() + (choice === '1h' ? 1 : 8) * 3_600_000).toISOString();
+}
+
+export function isMuted(mutedUntil: string | null, now: Date): boolean {
+  return mutedUntil !== null && (mutedUntil === 'infinity' || Date.parse(mutedUntil) > now.getTime());
+}
+
+export function unreadGroupTotal(groups: readonly { unread: number }[]): number {
+  return groups.reduce((n, g) => n + g.unread, 0);
+}
+
+/** Latest message first; groups with none last, by name. */
+export function sortGroups<T extends { name: string; lastMessageAt: string | null }>(groups: readonly T[]): T[] {
+  const at = (g: T) => (g.lastMessageAt ? Date.parse(g.lastMessageAt) : -Infinity);
+  return [...groups].sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name));
+}

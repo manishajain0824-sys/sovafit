@@ -1594,4 +1594,9 @@ export {
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,
+  isMuted,
+  muteUntil,
+  sortGroups,
+  unreadGroupTotal,
+  type MuteChoice,
 } from './messages/group';

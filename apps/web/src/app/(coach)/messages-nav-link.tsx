@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { loadUnreadTotal } from './messages/data';
+import { GROUP_READ_EVENT } from './messages/model';
 import { useBrowserSupabase, useChanges, useOnWake } from './messages/use-realtime';
 import { NavLink } from './nav-link';
 
@@ -40,6 +41,11 @@ export function useUnreadTotal(userId: string, workspaceId: string, initial: num
     { onChange: soon, onReady: refetch },
   );
   useOnWake(refetch);
+  // Reading a group chat sends no Realtime event.
+  useEffect(() => {
+    window.addEventListener(GROUP_READ_EVENT, soon);
+    return () => window.removeEventListener(GROUP_READ_EVENT, soon);
+  }, [soon]);
   return count;
 }
 

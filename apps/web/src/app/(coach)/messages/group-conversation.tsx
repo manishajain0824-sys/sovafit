@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { GROUP_MAX_PHOTOS, GROUP_PHOTO_MAX_BYTES, groupPhotoPaths } from '@caltracker/shared';
 import { Button, ParentLink } from '@/components/ui';
@@ -8,6 +7,7 @@ import { messageDraftKey } from '@/lib/message-draft';
 import { useConfirm } from '../community/use-confirm';
 import { initials } from '../clients/avatar';
 import { PAGE_SIZE } from './data';
+import { GROUP_READ_EVENT } from './model';
 import { markGroupRead, removeGroupMessage, sendGroupMessage } from './group-actions';
 import { loadGroupMessages, toGroupMessage, type GroupDetail, type GroupMessageRow } from './group-data';
 import { ManageGroupDialog } from './manage-group-dialog';
@@ -18,7 +18,6 @@ import styles from './messages.module.css';
 /** A group chat: the shared thread, with sender names, member management and message removal for the coach. */
 export function GroupConversation({ group, workspaceId, me }: { group: GroupDetail; workspaceId: string; me: string }) {
   const supabase = useBrowserSupabase();
-  const router = useRouter();
   const confirm = useConfirm();
   const [managing, setManaging] = useState(false);
   const [shown, setShown] = useState(() => ({ rows: group.rows, messages: group.rows.map(toGroupMessage) }));
@@ -33,10 +32,10 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     maxPhotos: GROUP_MAX_PHOTOS,
     maxPhotoBytes: GROUP_PHOTO_MAX_BYTES,
     load: async (before) => (await loadGroupMessages(supabase, group.id, before)).map(toGroupMessage),
-    // Group reads send no Realtime event (unlike conversation_reads): ask for a fresh list, so the badge clears.
+    // Group reads send no Realtime event (unlike conversation_reads): tell the list and the sidebar, without a reload.
     markRead: async () => {
       const out = await markGroupRead(group.id);
-      if (out.ok) router.refresh();
+      if (out.ok) window.dispatchEvent(new CustomEvent(GROUP_READ_EVENT, { detail: group.id }));
       return out;
     },
     changes: [{ table: 'group_messages', filter: `group_id=eq.${group.id}` }],

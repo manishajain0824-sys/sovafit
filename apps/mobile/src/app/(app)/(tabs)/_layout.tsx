@@ -6,6 +6,7 @@ import { TabIcon } from '@/components/tab-icons';
 import { REFRESH_EXTRA_DARK } from '@/theme/dark-refresh';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useUnreadCount } from '@/lib/use-messages';
+import { useGroupUnreadCount } from '@/lib/use-groups';
 import { useTheme } from '@/theme/use-theme';
 
 /** Tab labels, like iOS's, stop growing past this text size. */
@@ -25,7 +26,7 @@ export default function TabsLayout() {
   // its label the accent text; the bar is the tonal step in Dark and the card colour with a hairline and faint shadow in Light.
   const iconColor = (focused: boolean, color: ColorValue) => (focused ? (dark ? colors.brand : colors.primary) : color);
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
-  const unread = useUnreadCount();
+  const unread = useUnreadCount() + useGroupUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
   return (
     <Tabs

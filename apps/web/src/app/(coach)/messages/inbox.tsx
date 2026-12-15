@@ -7,7 +7,7 @@ import { Button, ButtonLink, ListRow, RowList, SearchBox, SearchEmpty, useSearch
 import { cx } from '@/components/ui/cx';
 import { initials } from '../clients/avatar';
 import { BroadcastDialog } from './broadcast-dialog';
-import { badgeText, filterInbox, type GroupRow, type InboxRow } from './model';
+import { badgeText, filterInbox, type GroupRow, type InboxRow, GROUP_READ_EVENT, shownGroupUnread } from './model';
 import { NewGroupDialog } from './new-group-dialog';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
@@ -101,14 +101,24 @@ export function MessagesShell({
   );
   useOnWake(refresh);
 
+  // Groups read since this list was read from the server: their count is stale until the next one.
+  const [seen, setSeen] = useState<{ from: GroupRow[]; ids: ReadonlySet<string> }>(() => ({ from: groups, ids: new Set() }));
+  if (seen.from !== groups) setSeen({ from: groups, ids: new Set() });
+  useEffect(() => {
+    const read = (e: Event) => setSeen((s) => ({ from: s.from, ids: new Set(s.ids).add((e as CustomEvent<string>).detail) }));
+    window.addEventListener(GROUP_READ_EVENT, read);
+    return () => window.removeEventListener(GROUP_READ_EVENT, read);
+  }, []);
+  const readGroups = useMemo(() => groups.map((g) => ({ ...g, unread: shownGroupUnread(g, openGroup, seen.ids) })), [groups, openGroup, seen]);
+
   const unreadCount = rows.filter((r) => r.unread > 0).length;
   const shown = useMemo(() => filterInbox(rows, { unreadOnly, query: debounced }), [rows, unreadOnly, debounced]);
   // A wide screen opens the latest conversation in the list shown (Unread filter and search applied), but only when
   // nothing there is unread: then the empty pane says how many are waiting and the coach picks.
-  const shownGroups = useMemo(() => smartFilter(unreadOnly ? groups.filter((g) => g.unread > 0) : groups, debounced, (g) => g.name), [groups, unreadOnly, debounced]);
+  const shownGroups = useMemo(() => smartFilter(unreadOnly ? readGroups.filter((g) => g.unread > 0) : readGroups, debounced, (g) => g.name), [readGroups, unreadOnly, debounced]);
   const liveGroups = shownGroups.filter((g) => !g.archived);
   const archivedGroups = shownGroups.filter((g) => g.archived);
-  const firstConversation = shown.some((r) => r.unread > 0) || groups.some((g) => g.unread > 0) ? null : (shown.find((r) => r.lastMessageAt !== null)?.clientId ?? null);
+  const firstConversation = shown.some((r) => r.unread > 0) || readGroups.some((g) => g.unread > 0) ? null : (shown.find((r) => r.lastMessageAt !== null)?.clientId ?? null);
 
   const groupList = (label: string, list: GroupRow[]) => (
     <RowList aria-label={label} className={styles.list}>
@@ -152,7 +162,7 @@ export function MessagesShell({
               <NotificationBell placement="phone" />
             </span>
           </div>
-          <SearchBox label="Search clients" value={query} onChange={setQuery} />
+          <SearchBox label="Search clients and groups" value={query} onChange={setQuery} />
           <div className={groupStyles.actions}>
             <Button variant="secondary" size="compact" onClick={() => setDialog('broadcast')} phSafe>
               Broadcast

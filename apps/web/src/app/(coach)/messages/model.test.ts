@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeText, buildGroupRows, buildInbox, canSendDraft, filterInbox, previewOf } from './model';
+import { badgeText, buildGroupRows, buildInbox, canSendDraft, filterInbox, previewOf, shownGroupUnread } from './model';
 
 const ME = 'coach';
 
@@ -132,5 +132,16 @@ describe('buildGroupRows', () => {
       unread: new Map(),
     });
     expect(rows[0]!.preview).toBe('Message removed');
+  });
+});
+
+describe('shownGroupUnread', () => {
+  const g = { id: 'g1', unread: 3 };
+  it('is 0 for the open group and for one opened since the list was read', () => {
+    expect(shownGroupUnread(g, 'g1', new Set())).toBe(0);
+    expect(shownGroupUnread(g, null, new Set(['g1']))).toBe(0);
+  });
+  it('is the count otherwise', () => {
+    expect(shownGroupUnread(g, 'g2', new Set())).toBe(3);
   });
 });
