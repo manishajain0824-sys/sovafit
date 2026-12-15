@@ -33,6 +33,10 @@ export function createRecentGuard(windowMs: number, now: () => number = Date.now
     mark: () => {
       last = now();
     },
+    /** Call when the run failed: the next trigger must run, not be skipped. */
+    reset: () => {
+      last = -Infinity;
+    },
     recentlyRan: () => now() - last < windowMs,
   };
 }

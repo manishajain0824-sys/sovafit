@@ -120,9 +120,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setStatus('ready');
       return true;
     } catch {
+      recentFetch.reset(); // a failed read must not stop the channel join from trying again
       return false;
     }
-  }, [me]);
+  }, [me, recentFetch]);
 
   // Find the conversation, then the thread.
   useEffect(() => {

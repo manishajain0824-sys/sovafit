@@ -135,6 +135,8 @@ export default function Today() {
     setLoading(true);
     try {
       const next = await loadToday(day);
+      // A load that only produced the offline copy must not stop the channel join from trying again.
+      if (next.kind === 'today' && next.offline) recentLoad.reset();
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
       const uid = userIdRef.current;
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
@@ -164,6 +166,7 @@ export default function Today() {
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
+      recentLoad.reset(); // a failed load must not stop the channel join from reloading
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       setLoading(false);

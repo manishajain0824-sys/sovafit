@@ -63,4 +63,13 @@ describe('createRecentGuard', () => {
     t = 3000;
     expect(g.recentlyRan()).toBe(false);
   });
+
+  it('a failed run (reset) lets the join reload run; a successful one still dedupes', () => {
+    const g = createRecentGuard(4000, () => 0);
+    g.mark();
+    g.reset();
+    expect(g.recentlyRan()).toBe(false);
+    g.mark();
+    expect(g.recentlyRan()).toBe(true);
+  });
 });
