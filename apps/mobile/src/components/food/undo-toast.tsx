@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, findNodeHandle } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle } from 'react-native';
 import { palette, pressedOpacity, white } from '@/theme/theme';
+import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
 import { font } from './food-type';
 
 /** How long "Logged … · Undo" stays up. */
@@ -41,6 +42,8 @@ export function UndoToast({
 }) {
   const undoRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [held, setHeld] = useState(false);
+  // Swipe sideways or down = hide now, the same as the wait running out.
+  const swipe = useSwipeDismiss(() => hide.current());
   const hide = useRef(onHide);
   hide.current = onHide;
   const [screenReader, setScreenReader] = useState(false);
@@ -76,8 +79,9 @@ export function UndoToast({
   if (!message) return <View accessibilityLiveRegion="polite" />;
   return (
     <View accessibilityLiveRegion="polite">
-    <View
-      style={styles.bar}
+    <Animated.View
+      style={[styles.bar, swipe.style]}
+      {...swipe.handlers}
       testID={testID}
       onTouchStart={() => setHeld(true)}
       onTouchEnd={() => setHeld(false)}
@@ -96,7 +100,7 @@ export function UndoToast({
       >
         <Text style={font(800, 15)}>Undo</Text>
       </Pressable>
-    </View>
+    </Animated.View>
     </View>
   );
 }

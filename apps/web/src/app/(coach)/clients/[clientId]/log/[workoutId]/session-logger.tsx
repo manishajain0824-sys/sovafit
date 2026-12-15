@@ -48,6 +48,7 @@ import {
   setRemoval,
   swapLogExercise,
   prefillLastTime,
+  heldHintForLogExercise,
   progressionHint,
   resolveSetValues,
   setExerciseNote,
@@ -76,6 +77,7 @@ import {
   type WorkoutLogDoc,
   type UnitsLike,
   weightUnitOf,
+  type ClientFlag,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -106,6 +108,7 @@ import { AddExercisePicker, SwapPicker } from './swap-picker';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
+import { FlagReminder } from './flag-reminder';
 import styles from './session.module.css';
 
 type SaveState =
@@ -150,11 +153,13 @@ function ExerciseTable({
   units,
   lastTime,
   progression,
+  clientFirstName,
   edit,
   onSwap,
   onDeleted,
   nameHidden = false,
 }: {
+  clientFirstName: string;
   nameHidden?: boolean;
   /** Opens Swap for this exercise. */
   onSwap: () => void;
@@ -180,6 +185,7 @@ function ExerciseTable({
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
   const prefillLast = withSuggestion(lastTime ?? [], suggestion, weightUnitOf(units));
+  const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
   const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
   const coarse = useCoarsePointer();
@@ -223,6 +229,11 @@ function ExerciseTable({
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
             Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
+          </p>
+        ) : null}
+        {held ? (
+          <p className={styles.caption} data-testid="progression-held">
+            {held}
           </p>
         ) : null}
       </header>
@@ -402,6 +413,7 @@ function BlockPage({
   units,
   lastTimes,
   progression,
+  clientFirstName,
   edit,
   workspaceId,
   onDeleted,
@@ -419,6 +431,7 @@ function BlockPage({
   units: UnitsLike;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
+  clientFirstName: string;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
   workspaceId: string;
 }) {
@@ -489,6 +502,7 @@ function BlockPage({
           units={units}
           lastTimes={lastTimes}
           progression={progression}
+          clientFirstName={clientFirstName}
           edit={edit}
           onSwap={setSwapFor}
           onDeleted={onDeleted}
@@ -501,6 +515,7 @@ function BlockPage({
             units={units}
             lastTime={lastTimes[exercise.exerciseId] ?? []}
             progression={progression}
+            clientFirstName={clientFirstName}
             edit={edit}
             onSwap={() => setSwapFor(exercise.id)}
             onDeleted={onDeleted}
@@ -566,7 +581,10 @@ export function SessionLogger({
   progression,
   workspaceId,
   onProgress,
+  flags = [],
 }: {
+  /** The client's open flags: a coach-only reminder on the exercises that work the same area. */
+  flags?: readonly ClientFlag[];
   client: { id: string; firstName: string; name: string };
   /** The coach's workspace: Swap searches its exercises. */
   workspaceId: string;
@@ -1194,6 +1212,7 @@ export function SessionLogger({
       />
 
       <div ref={currentRef} className={styles.current} aria-label="Current exercise">
+        {block ? <FlagReminder logId={log.id} exercises={block.exercises} flags={flags} clientFirstName={client.firstName} /> : null}
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}
         <fieldset disabled={locked} className={styles.fieldset}>
           {block ? (
@@ -1204,6 +1223,7 @@ export function SessionLogger({
               units={units}
               lastTimes={lastTimes}
               progression={progression}
+              clientFirstName={client.firstName || 'your client'}
               edit={edit}
               workspaceId={workspaceId}
               onDeleted={onDeleted}

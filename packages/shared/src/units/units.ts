@@ -57,16 +57,16 @@ export function groupThousands(text: string): string {
 }
 
 /**
- * How close (in lb) a stored weight must sit to a whole or half pound to count as one entered in pounds. toKg keeps 3
- * decimals of kg, so a pound weight is never more than 0.0011 lb off; a kg weight someone typed (3.4 kg = 7.4957 lb)
- * sits further away.
+ * True when a stored weight was entered in pounds: it is exactly what toKg keeps (3 decimals) for a whole or half
+ * pound, so a kg weight that only sits close (53.75 kg against 118.5 lb = 53.751) is not. A typed kg weight on the
+ * 0.05 kg grid can match exactly too (47.4 kg = 104.5 lb); it counts as pounds only for a 2.5 lb plate step
+ * (320 lb = 145.15 kg).
  */
-const ENTERED_IN_LB_TOLERANCE = 0.002;
-
-/** True when a stored weight was entered in pounds: it sits on the half-pound grid. */
 function enteredInLb(kg: number): boolean {
-  const halves = (kg / KG_PER_LB) * 2;
-  return Math.abs(halves - Math.round(halves)) * 0.5 <= ENTERED_IN_LB_TOLERANCE;
+  const lb = Math.round((kg / KG_PER_LB) * 2) / 2;
+  if (Math.abs(toKg(lb, 'lb') - kg) > 1e-9) return false;
+  const onKgGrid = Math.abs(kg * 20 - Math.round(kg * 20)) < 1e-9;
+  return !onKgGrid || lb % 2.5 === 0;
 }
 
 /**
@@ -102,6 +102,7 @@ export function setWeightDisplayRounding(on: boolean): void {
 /** One weight in the viewer's units, thousands grouped: "61.2 kg", "135 lb", "1,000 lb". */
 export function formatWeight(kg: number, units: UnitsLike): string {
   const unit = weightUnitOf(units);
+  if (!Number.isFinite(kg)) return '—';
   return `${groupThousands(trim(roundedDisplay ? displayWeight(kg, unit) : fromKg(kg, unit), 1))} ${unit}`;
 }
 
@@ -225,7 +226,8 @@ export function fromMeters(m: number, unit: DistanceUnit): number {
 /** A distance in the viewer's distance unit: "400 m", "5 km", "3.11 mi". */
 export function formatDistance(m: number, units: UnitsLike): string {
   if (distanceUnitFor(units) === 'km') {
-    return m < 1000 ? `${trim(m, 2)} m` : `${trim(m / 1000, 2)} km`;
+    // Rounded first, so 999.996 m reads "1 km", not "1000 m".
+    return round(m, 2) < 1000 ? `${trim(m, 2)} m` : `${trim(m / 1000, 2)} km`;
   }
   return `${trim(m / M_PER_MILE, 2)} mi`;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, type WorkoutLogDoc } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, composeFinishNotes, feelScore, feelScoreFromNotes, FEELINGS, type WorkoutLogDoc } from '@caltracker/shared';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { createLogStore, type LogStore } from './log-store';
 import {
@@ -272,6 +272,25 @@ describe('createLogSync', () => {
     expect(save).toHaveBeenLastCalledWith(local);
     expect(result).toEqual({ status: 'synced', adopted: null });
     expect(await store.load()).toEqual({ log: local, lastSyncedRevision: 6 });
+  });
+
+  // A1: the server reads workout_logs.feel (1-5) from the finish note's first line, so the feel rides in the same
+  // queued save as the note, online or offline (nothing else to sync, no new question).
+  it.each(FEELINGS)('the %s finish note carries its 1-5 feel to the server, and survives an offline save', async (feel) => {
+    const notes = composeFinishNotes(feel, 'Shoulder felt tight');
+    const local = sampleLog({ revision: 3, notes });
+    const store = await storeWith(local, 1);
+    const save = vi
+      .fn<(doc: WorkoutLogDoc) => Promise<SaveLogResult>>()
+      .mockRejectedValueOnce(networkError())
+      .mockImplementation((doc) => Promise.resolve(applied(doc)));
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    expect((await sync.flushNow()).status).toBe('pending'); // offline: the note stays on the phone
+    expect((await store.load())?.log.notes).toBe(notes);
+    await vi.advanceTimersByTimeAsync(5000);
+    const sent = save.mock.calls.at(-1)![0];
+    expect(sent.notes).toBe(notes);
+    expect(feelScoreFromNotes(sent.notes ?? null)).toBe(feelScore(feel));
   });
 
   it('does not spin when the server keeps refusing an in-progress log it holds at an older revision', async () => {

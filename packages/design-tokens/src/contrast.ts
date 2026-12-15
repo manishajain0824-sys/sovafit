@@ -57,7 +57,7 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   ...surfaces.map((bg) => ({ fg: 'text' as const, bg, min: 4.5, use: 'Main text' })),
   ...surfaces.map((bg) => ({ fg: 'text2' as const, bg, min: 4.5, use: 'Secondary text, captions' })),
   ...surfaces.map((bg) => ({ fg: 'copperText' as const, bg, min: 4.5, use: 'Links, active tab, copper words' })),
-  ...surfaces.map((bg) => ({ fg: 'accentText' as const, bg, min: 4.5, use: 'DT-1: accent words (Dark copper #E27D3D, Light Deep Slate)' })),
+  ...surfaces.map((bg) => ({ fg: 'accentText' as const, bg, min: 4.5, use: 'DT-1: accent words (Dark copper #D77E47, Light Deep Slate)' })),
   ...surfaces.map((bg) => ({ fg: 'highlight' as const, bg, min: 4.5, use: 'DT-1: PRs and key values (bold)' })),
   ...surfaces.map((bg) => ({ fg: 'text3' as const, bg, min: 4.5, use: 'DT-1: captions and placeholders' })),
   ...surfaces.map((bg) => ({ fg: 'controlEdge' as const, bg, min: 3, use: 'DT-1: input and 44 px control outlines' })),

@@ -70,6 +70,7 @@ export function latestUpdates(updates: readonly ClientUpdate[], limit: number): 
 /** How long ago, in the feed's short form: "now", "5m", "3h", "6d", "2w", "1y". A time in the future is "now". */
 export function ageLabel(iso: string, now: Date): string {
   const s = Math.floor((now.getTime() - Date.parse(iso)) / 1000);
+  if (!Number.isFinite(s)) return '—';
   if (s < 60) return 'now';
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m`;

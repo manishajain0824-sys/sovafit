@@ -2,6 +2,7 @@ import { bestsNewestFirst, type PersonalBestRow } from '../awards/bests';
 import { liftsByExercise } from '../awards/prs';
 import { formatShortDate } from '../body/series';
 import type { StrengthPoint } from '../awards/strength-series';
+import { instantMs } from '../awards/ladder';
 import { localDay } from '../awards/streak';
 import { addDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
@@ -160,7 +161,7 @@ export function exerciseSessions(logs: readonly WorkoutLogDoc[], exerciseId: str
         ? [{ at: l.finishedAt!, s: { logId: l.id, date: localDay(l.finishedAt!, timeZone), sets: lifts.map((x) => ({ weightKg: x.weightKg, reps: x.reps })) } }]
         : [];
     })
-    .sort((a, b) => b.at.localeCompare(a.at))
+    .sort((a, b) => instantMs(b.at) - instantMs(a.at))
     .slice(0, limit)
     .map((x) => x.s);
 }

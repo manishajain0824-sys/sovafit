@@ -80,9 +80,11 @@ export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './e
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
 export { flagHoldHint } from './progression/flag-hold';
+export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -910,8 +912,11 @@ export {
 } from './progression/program-progress';
 export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
 export {
+  CLIENT_HOLD_NOTE,
   dropSetWeightKg,
   exerciseRegion,
+  heldHintForLogExercise,
+  heldHintsForWorkout,
   nextSuggestion,
   prefillLastTime,
   prescriptionOfLogExercise,
@@ -1224,6 +1229,8 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
@@ -1373,6 +1380,9 @@ export {
   pickBmrMethod,
   ratePercentOfWeight,
   recommendedMinimum,
+  minimumSuggestion,
+  suggestedRateLb,
+  suggestionNotes,
   roundCalories,
   safeRateLb,
   setGoalCalories,
@@ -1390,6 +1400,7 @@ export type {
   GoalField,
   GoalTyping,
   GoalWarning,
+  SuggestionNote,
   MacroCalcInput,
   MacroCalcResult,
   MacroGramKey,
@@ -1488,6 +1499,7 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
@@ -1495,6 +1507,7 @@ export {
   SOVAFIT_COFID_CREDIT,
   COFID_DISH_SLUGS,
   OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
@@ -1575,9 +1588,29 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+<<<<<<< HEAD
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
 export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
 export { razorpayEventIntent } from './billing/events';
 export type { EventIntent, EventIntentKind } from './billing/events';
+=======
+export {
+  BROADCAST_MAX_RECIPIENTS,
+  GROUP_MAX_CLIENTS,
+  GROUP_MAX_PHOTOS,
+  GROUP_NAME_MAX,
+  GROUP_PHOTO_MAX_BYTES,
+  broadcastAudienceProblem,
+  broadcastSummary,
+  groupNameProblem,
+  groupPhotoPaths,
+  groupRefusal,
+  isMuted,
+  muteUntil,
+  sortGroups,
+  unreadGroupTotal,
+  type MuteChoice,
+} from './messages/group';
+>>>>>>> origin/main
