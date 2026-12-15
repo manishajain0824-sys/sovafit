@@ -1579,3 +1579,18 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export {
+  COUNTED_DISTANCE_KINDS,
+  countsTowardEndurance,
+  DUPLICATE_DISTANCE_TOLERANCE,
+  DUPLICATE_START_WINDOW_MS,
+  ENDURANCE_TIERS,
+  STAIR_FLOOR_DISTANCE_M,
+  entryDistanceM,
+  cumulativeDistanceM,
+  dedupeDistanceEntries,
+  enduranceProgress,
+  isAppleHealthDuplicate,
+  remainingInUnit,
+} from './endurance/endurance';
+export type { CountedDistanceKind, DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';
