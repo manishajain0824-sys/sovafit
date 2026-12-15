@@ -11,7 +11,7 @@ export const TACO_CREDIT = 'Source: Tabela Brasileira de Composição de Aliment
 export const SOVAFIT_ESTIMATE_CREDIT = 'Sovafit estimate, worked out from USDA ingredients';
 /** The Open Government Licence v3.0 (UK CoFID 2021 is published under it). */
 export const OGL_V3_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
-/** Credit for the Indian dishes that use UK CoFID 2021 ingredient rows (paneer, fenugreek leaves, rohu). CoFID carbohydrate leaves out fibre. */
+/** Credit for the Indian dishes that use UK CoFID 2021 ingredient rows (fenugreek leaves, rohu). CoFID carbohydrate leaves out fibre. */
 export const SOVAFIT_COFID_CREDIT =
   'Sovafit estimate, worked out from USDA and UK CoFID 2021 ingredients. Contains public sector information licensed under the Open Government Licence v3.0 (UK CoFID 2021, PHE/OHID). CoFID carbs exclude fibre.';
 /** Slugs (sov-in:<slug>) of the dishes that use a CoFID ingredient (methi, rohu; paneer is now a Sovafit estimate); regenerate with scripts/food-seed/india/dishes.csv. */
