@@ -1,9 +1,9 @@
 // Stall hint and return-from-break re-entry (workout-logic audit PR 9). Pure; nothing here changes nextSuggestion.
 // The hint is advice to the coach only: it never changes a weight. The re-entry is a suggestion in the same shape as
 // the progression one, so the caller can show it the same way.
-import { toKg, type Units } from '../units/units';
+import type { Units } from '../units/units';
 import { countsWeightTimesReps } from '../workouts/targets';
-import { PLATE, heaviest, onPlates, working, type Prescription, type ProgressionSession, type Suggestion } from './progression';
+import { PLATE, heaviest, liftedWeight, onPlates, suggestion, working, type Prescription, type ProgressionSession, type Suggestion } from './progression';
 
 /** Sessions in a row with no progress before the coach is told the lift has stalled. */
 export const STALL_SESSIONS = 3;
@@ -60,6 +60,6 @@ export function reentrySuggestion(
   if (fromWeightKg === null) return null;
   const from = onPlates(fromWeightKg, units);
   const to = Math.round((from * REENTRY) / PLATE[units]) * PLATE[units];
-  if (to <= 0 || to >= from) return null;
-  return { change: 'down', fromWeightKg, weightKg: toKg(to, units), delta: Math.round((to - from) * 100) / 100 };
+  if (to <= 0 || to >= from || to >= liftedWeight(fromWeightKg, units)) return null;
+  return suggestion('down', fromWeightKg, to, units, prescription);
 }

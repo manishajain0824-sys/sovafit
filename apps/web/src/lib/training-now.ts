@@ -124,7 +124,7 @@ export async function loadTrainingNow(
         const workout = await loadWorkoutDoc(supabase, r.workout_id);
         if (!workout) return null;
         const ids = log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-        const [lastTimes, progression] = await Promise.all([loadLastTimes(supabase, r.client_id, ids), loadProgression(supabase, r.workout_id, ids)]);
+        const [lastTimes, progression] = await Promise.all([loadLastTimes(supabase, r.client_id, ids), loadProgression(supabase, r.workout_id, ids, flagsOf.get(r.client_id) ?? [])]);
         return { ...base, kind: 'session', workout: workout.doc, scheduledOn: workout.scheduledOn, lastTimes, progression };
       }
       const byOtherCoach = r.logged_by !== null && r.logged_by !== r.client_id;
