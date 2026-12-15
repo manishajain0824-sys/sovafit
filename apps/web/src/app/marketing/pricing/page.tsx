@@ -1,3 +1,4 @@
+import { TRIAL_LENGTH } from '@/lib/marketing/trial-copy';
 import type { Metadata } from 'next';
 import { PricingCalculator } from '@/components/site/pricing-calculator';
 import s from '@/components/site/r7/r7.module.css';
@@ -84,7 +85,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 1
               </span>
               <b>Try everything</b>
-              <span>Free for 1 month with up to 15 clients. No card.</span>
+              <span>Free for {TRIAL_LENGTH} with up to 15 clients. No card.</span>
             </li>
             <li>
               <span className={s.stepDot} aria-hidden="true">
@@ -98,7 +99,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 3
               </span>
               <b>Or stay free</b>
-              <span>After 1 month, stay free with up to 5. Your clients&apos; history is kept.</span>
+              <span>After {TRIAL_LENGTH}, stay free with up to 5. Your clients&apos; history is kept.</span>
             </li>
           </ol>
         </div>

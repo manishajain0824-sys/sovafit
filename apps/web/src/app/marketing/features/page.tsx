@@ -1,3 +1,4 @@
+import { TRIAL_LENGTH } from '@/lib/marketing/trial-copy';
 import type { Metadata } from 'next';
 import s from '@/components/site/r7/r7.module.css';
 import { SiteShell } from '@/components/site/r7/shell';
@@ -301,7 +302,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.ctaBand}>
             <div>
               <h2 className={s.h2}>Try it with your next client</h2>
-              <p className={s.sub}>Free for 1 month with up to 15 clients. No card needed.</p>
+              <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. No card needed.</p>
             </div>
             <a className={s.btn} href={href('/signup')}>
               Start free trial

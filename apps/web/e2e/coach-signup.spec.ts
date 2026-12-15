@@ -89,7 +89,11 @@ test('billing off: the sign-up page still shows the real trial form (submitting 
   await page.goto(`${SITE}/signup`);
   await expect(page.getByRole('heading', { level: 1, name: /Start your free trial/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start free trial' })).toBeVisible();
-  await expect(page.getByLabel('Password')).toBeVisible();
+  await fillDetails(page, `closed-${Date.now()}@example.com`, 'Closed Gym');
+  const form = page.getByRole('form', { name: 'Start your free trial' });
+  await form.getByRole('button', { name: 'Start free trial' }).click();
+  await expect(page.getByText(/not open yet/)).toBeVisible();
+  await expect(page.getByLabel('Code')).toHaveCount(0);
 });
 
 test('billing on: someone under 18 is stopped before any code is sent, even with the box ticked', async ({ page }) => {

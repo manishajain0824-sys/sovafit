@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: SitePageProps) {
               <circle cx="12" cy="12" r="9" />
               <path d="M12 7.5v5M12 16v.5" />
             </svg>
-            Draft. To be finalised before launch. Last changed 29 November 2026.
+            Draft. To be finalised before launch.
           </p>
           <p className={cx('lede')}>
             This policy will explain what data Sovafit collects from coaches and

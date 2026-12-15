@@ -30,6 +30,11 @@ export function routeFor<T extends ServerPushType>(type: T, data: PushData[T]): 
       return '/tasks';
     case 'form_request':
       return `/form/${String(d.formId)}`;
+    case 'checkin_sent':
+    case 'checkin_reminder':
+      return `/form/${String(d.formId)}`;
+    case 'nudge':
+      return '/today';
   }
   return '/today';
 }

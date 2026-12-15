@@ -1,3 +1,4 @@
+import { TRIAL_LENGTH } from '@/lib/marketing/trial-copy';
 import type { Metadata } from 'next';
 import s from '@/components/site/r7/r7.module.css';
 import { SiteShell } from '@/components/site/r7/shell';
@@ -10,7 +11,7 @@ import { turnstileSiteKey } from '@/lib/coach-security/turnstile';
 export function generateMetadata(): Metadata {
   return {
     title: { absolute: 'Start your Sovafit free trial' },
-    description: 'Start your free trial: 1 month, every feature, up to 15 clients, no card.',
+    description: `Start your free trial: ${TRIAL_LENGTH}, every feature, up to 15 clients, no card.`,
   };
 }
 
@@ -29,7 +30,7 @@ export default async function Page({ searchParams }: SitePageProps) {
         <div className={`${s.wrap} ${s.signGrid}`}>
           <div className={s.signForm}>
             <h1 className={s.h1s}>Start your free trial</h1>
-            <p className={s.signLede}>1 month, every feature, up to 15 clients. No card.</p>
+            <p className={s.signLede}>{TRIAL_LENGTH}, every feature, up to 15 clients. No card.</p>
             <SignupForm siteKey={turnstileSiteKey()} country={site.country} legal={legal('By signing up')} />
           </div>
           <aside className={s.signAside} aria-labelledby="day-one">
@@ -50,7 +51,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <span>Invite clients by email. They download the iPhone app (Android coming soon) and see today’s workout.</span>
               </li>
               <li>
-                <b>After 1 month</b>
+                <b>After {TRIAL_LENGTH}</b>
                 <span>You move to the Free plan (5 clients) unless you choose a paid one. Nothing is deleted if you change plans.</span>
               </li>
               <li>
