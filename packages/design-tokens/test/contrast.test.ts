@@ -29,8 +29,8 @@ describe('the pair list', () => {
     for (const bg of ['bg', 'card', 'fill'] as const) {
       expect(has('text', bg, 4.5)).toBe(true);
       expect(has('text2', bg, 4.5)).toBe(true);
-      expect(has('copperText', bg, 4.5)).toBe(true);
     }
+    for (const bg of ['bg', 'card', 'fill'] as const) expect(has('copperText', bg, 4.5)).toBe(true);
     expect(has('onPrimary', 'primary', 4.5)).toBe(true);
     expect(has('onSelected', 'selected', 4.5)).toBe(true);
     expect(has('line', 'bg', 3)).toBe(true);
@@ -73,7 +73,7 @@ describe('the pair list', () => {
 
   it('keeps the done-text green apart from the teal exercise colour and error red', () => {
     expect(colors.light.successText).toBe('#2F6F43');
-    expect(colors.dark.successText).toBe('#72B87C');
+    expect(colors.dark.successText).toBe('#6FBF8A');
     // ✓ circles, rail dots and done fills use the same green as done text (PO, 2026-11-28).
     expect(colors.light.success).toBe(colors.light.successText);
     expect(colors.dark.success).toBe(colors.dark.successText);

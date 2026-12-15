@@ -1,4 +1,5 @@
 import {
+  CLIENT_HOLD_NOTE,
   WorkoutDoc,
   addSubstitute,
   chooseSubstitute,
@@ -792,6 +793,8 @@ describe('Auto progression on the phone', () => {
   const historyFor = (log: WorkoutLogDoc) => ({
     [log.blocks[0].exercises[0].exerciseId]: {
       region: 'upper' as const,
+      primaryMuscles: ['chest'],
+      flags: [],
       sessions: [{ sets: [1, 2, 3].map(() => ({ setType: 'normal' as const, completed: true, reps: 10, weightKg: 135 * LB })) }],
     },
   });
@@ -804,6 +807,19 @@ describe('Auto progression on the phone', () => {
     expect(model.rows.map((r) => Math.round((r.values.weightKg ?? 0) / LB))).toEqual([140, 140, 140]);
     // "Last time" still shows what was actually lifted.
     expect(model.exercise.lastTime[0]?.actualWeightKg).toBeCloseTo(135 * LB);
+  });
+
+  it('holds the increase with an open flag: neutral words, last time pre-filled, Mark all too', () => {
+    const log = progressionLog(null);
+    const ex = log.blocks[0].exercises[0];
+    const h = historyFor(log);
+    const held = { [ex.exerciseId]: { ...h[ex.exerciseId], flags: [{ region: 'shoulders' as const, side: 'L' as const, type: 'pain' as const, status: 'open' as const, note: '' }] } };
+    const model = buildPage(log, page, 'lb', lastFor(log), held);
+    if (model.kind !== 'straight') throw new Error('expected a straight page');
+    expect(model.exercise.progression).toBe(CLIENT_HOLD_NOTE);
+    expect(model.rows.map((r) => Math.round((r.values.weightKg ?? 0) / LB))).toEqual([135, 135, 135]);
+    const done = markAll(log, [ex.id], lastFor(log), NOW, { history: held, units: 'lb' });
+    expect(done.blocks[0].exercises[0].sets.map((s) => Math.round((s.actualWeightKg ?? 0) / LB))).toEqual([135, 135, 135]);
   });
 
   it('changes nothing without history (Auto progression off)', () => {

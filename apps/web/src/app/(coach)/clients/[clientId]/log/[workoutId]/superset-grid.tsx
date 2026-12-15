@@ -10,6 +10,7 @@ import {
   formatSideWeight,
   liveExercises,
   planSummary,
+  heldHintForLogExercise,
   progressionHint,
   removalHasTicks,
   removeLogSets,
@@ -82,10 +83,12 @@ export function SupersetGrid({
   units,
   lastTimes,
   progression,
+  clientFirstName,
   edit,
   onSwap,
   onDeleted,
 }: {
+  clientFirstName: string;
   block: LogBlockDoc;
   units: UnitsLike;
   lastTimes: LastTimes;
@@ -200,7 +203,7 @@ export function SupersetGrid({
     <div ref={root} className={styles.superset}>
       <ul className={styles.exCards} aria-label="Exercises in this superset">
         {columns.map((col) => (
-          <SupersetExerciseCard key={col.exercise.id} column={col} units={units} lastTime={lastTimes[col.exercise.exerciseId] ?? []} progression={progression} edit={edit} onSwap={() => onSwap(col.exercise.id)} />
+          <SupersetExerciseCard key={col.exercise.id} column={col} units={units} lastTime={lastTimes[col.exercise.exerciseId] ?? []} progression={progression} clientFirstName={clientFirstName} edit={edit} onSwap={() => onSwap(col.exercise.id)} />
         ))}
       </ul>
       <section className={styles.exercise} aria-label="Sets, round by round">
@@ -308,6 +311,7 @@ function SupersetExerciseCard({
   units,
   lastTime,
   progression,
+  clientFirstName,
   edit,
   onSwap,
 }: {
@@ -315,6 +319,7 @@ function SupersetExerciseCard({
   units: UnitsLike;
   lastTime: LastTimes[string];
   progression: ProgressionHistory;
+  clientFirstName: string;
   edit: Edit;
   onSwap: () => void;
 }) {
@@ -326,6 +331,7 @@ function SupersetExerciseCard({
   const plan = exercise.plannedWorkoutExerciseId === null ? null : planSummary({ ...exercise, weightEach: each }, units);
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each });
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
+  const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
   const [note, setNote] = useState(exercise.note ?? '');
   const lastLine = last ?? (activeSwap(exercise) ? null : 'Last time: first time');
   const line = [plan ? `Coach: ${plan}` : null, lastLine].filter(Boolean).join(' · ');
@@ -342,6 +348,11 @@ function SupersetExerciseCard({
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
             Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
+          </p>
+        ) : null}
+        {held ? (
+          <p className={styles.caption} data-testid="progression-held">
+            {held}
           </p>
         ) : null}
         <SubstituteCard exercise={exercise} units={units} edit={edit} />

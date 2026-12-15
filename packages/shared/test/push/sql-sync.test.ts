@@ -21,22 +21,19 @@ function newestList(pattern: RegExp): { file: string; ids: string[] } {
   throw new Error(`no migration matches ${pattern}`);
 }
 
-// Types the database already allows (A1 automations, #442) whose TS side lands with #453. Once PUSH_TYPES has them,
-// this list can be emptied; the checks below pass either way, since they compare sets.
-const SQL_ONLY = ['checkin_sent', 'checkin_reminder', 'nudge'] as const;
 const union = (...lists: ReadonlyArray<readonly string[]>) => [...new Set(lists.flat())].sort();
 
 describe('push type lists in SQL', () => {
   it('push_outbox.type lists every server type, plus the admin test push', () => {
     const { ids } = newestList(/add constraint push_outbox_type_check check \(type in \(([^)]*)\)\)/g);
     const server = PUSH_TYPES.filter((t) => t !== 'still_training');
-    expect(union(ids)).toEqual(union(server, ['test'], SQL_ONLY));
-    expect(ids).toEqual(expect.arrayContaining(['group_message', ...SQL_ONLY]));
+    expect(union(ids)).toEqual(union(server, ['test']));
+    expect(ids).toEqual(expect.arrayContaining(['group_message']));
   });
 
   it('notification_prefs.disabled allows exactly PUSH_TYPES', () => {
     const { ids } = newestList(/add constraint notification_prefs_disabled_check check \(disabled <@ array\[([^\]]*)\]/g);
-    expect(union(ids)).toEqual(union(PUSH_TYPES, SQL_ONLY));
-    expect(ids).toEqual(expect.arrayContaining(['group_message', ...SQL_ONLY]));
+    expect(union(ids)).toEqual(union(PUSH_TYPES));
+    expect(ids).toEqual(expect.arrayContaining(['group_message']));
   });
 });
