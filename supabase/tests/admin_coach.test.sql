@@ -20,8 +20,8 @@ select is(
   array[
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
-    'assessment_tests', 'assessments',
-    'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
+    'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
+    'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'checkin_schedules', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
