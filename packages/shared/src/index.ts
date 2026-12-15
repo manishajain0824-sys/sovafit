@@ -1575,3 +1575,9 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { applyBillingIntent } from './billing/transitions';
+export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
+export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
+export { razorpayEventIntent } from './billing/events';
+export type { EventIntent, EventIntentKind } from './billing/events';
