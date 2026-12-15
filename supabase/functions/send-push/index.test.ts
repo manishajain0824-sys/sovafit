@@ -384,6 +384,38 @@ async function reminderSetup(zone: string, prefs: Record<string, unknown> = {}) 
   return { client, today };
 }
 
+t('group-photo-prune removes the listed files page by page through the Storage API', async () => {
+  const pages = [Array.from({ length: 100 }, (_, i) => `ws/g/u/${i}.webp`), ['ws/g/u/last.webp']];
+  const removed: string[][] = [];
+  const fake = {
+    rpc: (fn: string, args?: Record<string, unknown>) => {
+      assertEquals([fn, args], ['group_photo_files_to_prune', { p_limit: 100 }]);
+      return Promise.resolve({ data: pages.shift() ?? [], error: null });
+    },
+    storage: {
+      from: (bucket: string) => ({
+        remove: (names: string[]) => {
+          assertEquals(bucket, 'group-chat-images');
+          removed.push(names);
+          return Promise.resolve({ data: [], error: null });
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+  const res = await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' });
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { removed: 101 });
+  assertEquals(removed.map((r) => r.length), [100, 1]);
+});
+
+t('group-photo-prune reports a failed removal', async () => {
+  const fake = {
+    rpc: () => Promise.resolve({ data: ['ws/g/u/a.webp'], error: null }),
+    storage: { from: () => ({ remove: () => Promise.resolve({ data: null, error: { message: 'nope' } }) }) },
+  } as unknown as SupabaseClient;
+  assertEquals((await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' })).status, 500);
+});
+
 t('reminders job enqueues once per day', async () => {
   const { client, today } = await reminderSetup('America/New_York');
   const h = handlerWith();
