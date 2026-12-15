@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COFID_DISH_SLUGS, foodNorm } from '@caltracker/shared';
-import { MAX_ALIASES, RESTAURANT_BRAND, compute, migrationSql, parseDishes, parseIngredients, validate, type Dish } from './india-dishes';
+import { MAX_ALIASES, REVISION_1_CHANGED, REVISION_1_NEW, RESTAURANT_BRAND, compute, migrationSql, parseDishes, parseIngredients, revisionSql, validate, versionTuple, type Dish } from './india-dishes';
 
 const dir = join(import.meta.dirname, 'india');
 const ingredients = parseIngredients(readFileSync(join(dir, 'ingredients.csv'), 'utf8'));
@@ -33,8 +33,8 @@ describe('India dish data (reviewed CSV)', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.every((i) => /^sov-in:[a-z0-9][a-z0-9-]{0,31}$/.test(i))).toBe(true);
   });
-  it('keeps every ingredient a USDA row with a fdcId', () => {
-    for (const i of ingredients.values()) expect(i.sourceId).toMatch(/^(usda:\d+|cofid:\d+-\d+|recipe:usda:\d+)$/);
+  it('keeps every ingredient a USDA row with a fdcId, a CoFID row, a recipe row or a Sovafit estimate', () => {
+    for (const i of ingredients.values()) expect(i.sourceId).toMatch(/^(usda:\d+|cofid:\d+-\d+|recipe:usda:\d+|sov:[a-z-]+)$/);
   });
   it('stays within the table limits per 100 g and per food', () => {
     for (const c of computed) {
@@ -64,6 +64,63 @@ describe('India dish data (reviewed CSV)', () => {
     expect(kcalOf('samosa', '1 samosa')).toBeLessThan(300);
     expect(kcalOf('steamed-rice', 'katori')).toBeGreaterThan(110);
     expect(kcalOf('steamed-rice', 'katori')).toBeLessThan(200);
+  });
+});
+
+describe('nutrition audit fixes (14 Dec 2026)', () => {
+  const get = (slug: string) => {
+    const c = computed.find((x) => x.slug === slug);
+    if (!c) throw new Error(`no dish ${slug}`);
+    return c;
+  };
+  const perServing = (slug: string, label: string) => {
+    const c = get(slug);
+    const s = c.servings.find((x) => x.label.includes(label));
+    if (!s) throw new Error(`${slug}: no serving ${label}`);
+    return { kcal: (c.kcal * s.grams) / 100, protein: (c.protein * s.grams) / 100 };
+  };
+  it('paneer is about 20 g protein per 100 g (Indian brand label), a Sovafit estimate, not CoFID', () => {
+    const p = ingredients.get('paneer');
+    expect(p?.sourceId).toBe('sov:paneer-label');
+    expect(p?.per100g.protein).toBe(20);
+    expect(p?.per100g.fat).toBeGreaterThanOrEqual(24);
+    expect(p?.per100g.fat).toBeLessThanOrEqual(26);
+  });
+  it('every paneer dish is below the old protein (paneer protein fell from 26 to 20) and plausible', () => {
+    const paneerDishes = dishes.filter((d) => d.ingredients.some((i) => i.key === 'paneer'));
+    expect(paneerDishes.length).toBe(12);
+    for (const d of paneerDishes) expect(REVISION_1_CHANGED).toContain(d.slug);
+    expect(get('palak-paneer').protein).toBeLessThan(7.2);
+    expect(get('palak-paneer').kcal).toBeLessThan(146);
+    expect(get('matar-paneer').protein).toBeLessThan(7);
+    expect(get('matar-paneer').kcal).toBeLessThan(140);
+  });
+  it('kadhi is renamed (no pakora) and a kadhi pakora dish is heavier', () => {
+    expect(get('kadhi').name).toBe('Kadhi (no pakora)');
+    expect(get('kadhi-pakora').name).toBe('Punjabi kadhi pakora');
+    expect(get('kadhi-pakora').kcal).toBeGreaterThan(get('kadhi').kcal * 1.2);
+    expect(get('kadhi-pakora').kcal).toBeLessThan(165);
+  });
+  it('pav bhaji has a bhaji-only dish and a plate with 2 pav, about double the calories', () => {
+    expect(get('pav-bhaji').name).toBe('Pav bhaji (bhaji only)');
+    const plate = perServing('pav-bhaji-plate', '2 pav').kcal;
+    expect(plate).toBeGreaterThan(perServing('pav-bhaji', '1 plate').kcal * 1.8);
+    expect(plate).toBeLessThan(750);
+  });
+  it('samosa has a typical 90 g, a small 60 g and a large 110 g serving', () => {
+    expect(get('samosa').servings.map((s) => s.grams)).toEqual([90, 60, 110]);
+  });
+  it('tandoori chicken portions agree: 4 pieces = 4 x one piece', () => {
+    const grams = (l: string) => get('tandoori-chicken').servings.find((s) => s.label.startsWith(l))?.grams ?? NaN;
+    expect(grams('1 plate')).toBe(4 * grams('1 piece'));
+    expect(grams('1 leg quarter')).toBeLessThanOrEqual(grams('1 half chicken'));
+  });
+  it('plain paratha has the 2 tsp fat of the published tables, and butter naan is clearly richer than naan', () => {
+    expect(get('paratha').fat).toBeGreaterThan(13);
+    expect(get('paratha').kcal).toBeGreaterThan(298);
+    expect(get('naan').kcal).toBeGreaterThan(270);
+    expect(get('butter-naan').kcal - get('naan').kcal).toBeGreaterThan(20);
+    expect(get('butter-naan').fat - get('naan').fat).toBeGreaterThan(3);
   });
 });
 
@@ -129,8 +186,42 @@ describe('migration SQL', () => {
     const n = computed.filter((c) => c.restaurant).length;
     expect(sql.split(`'${RESTAURANT_BRAND}'`).length - 1).toBe(n * 2);
   });
+  const v1 = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql'), 'utf8');
+  it('the frozen v1 migration still holds every dish the audit did not touch, byte for byte (nothing drifted)', () => {
+    const touched = new Set([...REVISION_1_CHANGED, ...REVISION_1_NEW]);
+    const untouched = computed.filter((c) => !touched.has(c.slug));
+    expect(untouched.length).toBeGreaterThan(180);
+    for (const c of untouched) expect(v1, c.slug).toContain(versionTuple(c));
+  });
+  it('v1 holds the old version of every revised dish (the revision only adds versions after it)', () => {
+    for (const slug of REVISION_1_CHANGED) expect(v1).toContain(`'sov-in:${slug}'`);
+    for (const slug of REVISION_1_NEW) expect(v1).not.toContain(`'sov-in:${slug}'`);
+  });
+});
+
+describe('revision migration SQL (audit fixes)', () => {
+  const rev = revisionSql(computed);
+  const file = join(import.meta.dirname, '../../supabase/migrations/20261215100000_india_dishes_audit_fixes.sql');
   it('equals the committed migration (regenerate after any CSV change)', () => {
-    const file = join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql');
-    expect(readFileSync(file, 'utf8')).toBe(sql);
+    expect(readFileSync(file, 'utf8')).toBe(rev);
+  });
+  it('is add-only: no delete, drop, truncate or schema change, and never updates food_versions', () => {
+    expect(rev).not.toMatch(/\b(drop|delete|truncate|alter|create)\b\s/i);
+    expect(rev).not.toMatch(/update\s+public\.food_versions/i);
+    expect(rev.match(/^insert into public\.food_versions/gm)?.length).toBe(1);
+    expect(rev).toContain('current_version_id = l.old_ver');
+  });
+  it('gives every changed or new dish a new version id and keeps food ids stable', () => {
+    const v1 = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql'), 'utf8');
+    for (const slug of REVISION_1_CHANGED) {
+      const c = computed.find((x) => x.slug === slug);
+      if (!c) throw new Error(slug);
+      const foodId = /^\('([0-9a-f-]{36})', 'ref', 'sov-in:/m;
+      const m = v1.split('\n').find((l) => l.includes(`'sov-in:${slug}'`))?.match(foodId);
+      expect(m?.[1], slug).toBeTruthy();
+      expect(rev, slug).toContain(`'${m?.[1]}'`);
+      expect(rev).not.toContain(versionTuple(c, 1));
+      expect(rev).toContain(versionTuple(c, 2));
+    }
   });
 });
