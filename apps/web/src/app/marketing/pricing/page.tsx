@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       : region === 'in'
         ? ['Card or UPI AutoPay, handled by Razorpay', 'Change plans from Settings']
         : ['Pay by card. Cancel any time from Settings.']),
-    'Nothing is deleted if you change plans',
+    'Nothing is deleted if you change plans.',
   ];
   return (
     <SiteShell site={site} current="pricing">
