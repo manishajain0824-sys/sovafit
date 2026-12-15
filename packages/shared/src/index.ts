@@ -80,6 +80,8 @@ export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './e
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { SPLIT_TEMPLATES, pickSplit } from './programs/splits';
+export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/splits';
 export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
@@ -1229,6 +1231,7 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export type { BalanceHint } from './workouts/balance';
 export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
 export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';

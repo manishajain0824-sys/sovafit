@@ -16,6 +16,7 @@ TOKEN=${STAGING_SUPABASE_ACCESS_TOKEN:-}
 API=${SUPABASE_MANAGEMENT_API:-https://api.supabase.com}
 
 fail() { echo "staging-fixtures: $1" >&2; exit 1; }
+bash "$(dirname "$0")/assert-not-production.sh" "$REF" || exit 1   # shared guard, on top of the checks below
 
 # Hard gate, before anything is sent anywhere.
 [ "$REF" != "$PRODUCTION_REF" ] || fail "refusing: $REF is the PRODUCTION project. Fixtures are for staging only."
