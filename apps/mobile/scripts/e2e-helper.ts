@@ -19,6 +19,8 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assert-reply client@demo.local "text"   fails unless the client sent it
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assert-read client@demo.local   fails unless the client has read the chat
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-messages client@demo.local   delete the demo client's chat
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-group client@demo.local "text"   group "E2E Squad" with a coach message
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-groups -   delete that group
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-scans client@demo.local   two coach scans (weight 82 kg, 80 kg) and a goal
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-scans client@demo.local   delete the demo client's scans, Metrics entries and goal
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-food-targets client@demo.local   targets 2,000 kcal and 150 g protein
@@ -896,6 +898,28 @@ export async function coachMessage(email: string, body: string): Promise<void> {
   if (error) throw error;
 }
 
+const E2E_GROUP = 'E2E Squad';
+
+/** A group "E2E Squad" with the demo client and one message from the coach (replaces an earlier one). */
+export async function seedGroup(email: string, body: string): Promise<void> {
+  const { clientId, coachId } = await demoChat(email);
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  await cleanupGroups();
+  const group = await admin.from('group_chats').insert({ workspace_id: ws.id, name: E2E_GROUP, created_by: coachId }).select('id').single();
+  if (group.error) throw group.error;
+  const member = await admin.from('group_chat_members').insert({ group_id: group.data.id, workspace_id: ws.id, user_id: clientId, added_by: coachId });
+  if (member.error) throw member.error;
+  const message = await admin.from('group_messages').insert({ group_id: group.data.id, workspace_id: ws.id, sender_id: coachId, body });
+  if (message.error) throw message.error;
+}
+
+/** Deletes the e2e group (members and messages go with it). */
+export async function cleanupGroups(): Promise<void> {
+  const { error } = await admin.from('group_chats').delete().eq('name', E2E_GROUP);
+  if (error) throw error;
+}
+
 /** Throws unless the demo client has sent a message with exactly this text. */
 export async function assertReply(email: string, body: string): Promise<void> {
   const { conversationId, clientId } = await demoChat(email);
@@ -1445,6 +1469,8 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-profile') await setCoachProfile(email, name);
   else if (action === 'coach-profile-reset') await setCoachProfile(DEMO_BUSINESS, '');
   else if (action === 'coach-message') await coachMessage(email, name);
+  else if (action === 'seed-group') await seedGroup(email, name);
+  else if (action === 'cleanup-groups') await cleanupGroups();
   else if (action === 'assert-reply') await assertReply(email, name);
   else if (action === 'assert-read') await assertRead(email);
   else if (action === 'cleanup-messages') await cleanupMessages(email);

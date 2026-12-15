@@ -1,0 +1,185 @@
+// Server calls for the client's group chats. RLS limits everything to groups the client is currently in; changes go
+// through the group functions (mute, leave, read, report) and the narrow group_messages insert.
+import {
+  CLIENT_PAUSED_MESSAGE,
+  billingRefusal,
+  errorMessage,
+  groupPhotoPaths,
+  isAlreadyUploaded,
+  isRateLimited,
+  sortGroups,
+  type Database,
+  type ReportReason,
+} from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
+import { confirmPaused } from './access-check';
+import { groupPreview, type GroupMember, type GroupMessageRow } from './group-logic';
+import { isNetworkFailure } from './network-failure';
+import { photoUri } from './outbox-files';
+import { OutboxSendError, type OutboxEntry } from './outbox';
+import { supabase } from './supabase';
+
+type Insert = Database['public']['Tables']['group_messages']['Insert'];
+
+const COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, deleted_at, images_expired_at';
+const BUCKET = 'group-chat-images';
+export const GROUP_PAGE_SIZE = 100;
+/** Short, so a removed member's links stop working soon. */
+export const GROUP_SIGNED_SECONDS = 600;
+
+export type GroupSummary = { id: string; name: string; archived: boolean; lastMessageAt: string | null; preview: string; unread: number };
+
+/** The groups I am in, latest message first, with a preview and my unread count. */
+export async function loadGroups(workspaceId: string): Promise<GroupSummary[]> {
+  const [groups, counts] = await Promise.all([
+    supabase.from('group_chats').select('id, name, last_message_at, archived_at').eq('workspace_id', workspaceId),
+    supabase.rpc('group_unread_counts'),
+  ]);
+  if (groups.error) throw new Error(`Could not load groups: ${groups.error.message}`);
+  if (counts.error) throw new Error(`Could not load groups: ${counts.error.message}`);
+  const unread = new Map(counts.data.map((c) => [c.group_id, c.unread]));
+  const out = await Promise.all(
+    groups.data.map(async (g): Promise<GroupSummary> => {
+      let preview = '';
+      if (g.last_message_at !== null) {
+        const { data } = await supabase
+          .from('group_messages')
+          .select('body, image_paths, deleted_at')
+          .eq('group_id', g.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        const m = data?.[0];
+        if (m) preview = groupPreview({ body: m.body, imagePaths: m.image_paths, removed: m.deleted_at !== null });
+      }
+      return { id: g.id, name: g.name, archived: g.archived_at !== null, lastMessageAt: g.last_message_at, preview, unread: unread.get(g.id) ?? 0 };
+    }),
+  );
+  return sortGroups(out);
+}
+
+export type GroupInfo = { id: string; name: string; archived: boolean; mutedUntil: string | null; lastReadAt: string | null; members: GroupMember[] };
+
+/** One group, or null when I am no longer in it. */
+export async function loadGroup(groupId: string, me: string): Promise<GroupInfo | null> {
+  const [group, mine, read, profiles] = await Promise.all([
+    supabase.from('group_chats').select('id, name, archived_at').eq('id', groupId).maybeSingle(),
+    supabase.from('group_chat_members').select('muted_until, removed_at').eq('group_id', groupId).eq('user_id', me).maybeSingle(),
+    supabase.from('group_chat_reads').select('last_read_at').eq('group_id', groupId).eq('user_id', me).maybeSingle(),
+    supabase.rpc('group_member_profiles', { p_group_id: groupId }),
+  ]);
+  const failed = group.error ?? mine.error ?? read.error ?? profiles.error;
+  if (failed) throw new Error(`Could not load the group: ${failed.message}`);
+  if (!group.data || !mine.data || mine.data.removed_at !== null) return null;
+  return {
+    id: group.data.id,
+    name: group.data.name,
+    archived: group.data.archived_at !== null,
+    mutedUntil: mine.data.muted_until,
+    lastReadAt: read.data?.last_read_at ?? null,
+    members: (profiles.data ?? []).map((p) => ({ userId: p.user_id, name: p.display_name ?? '', role: p.role === 'coach' ? 'coach' : 'client' })),
+  };
+}
+
+/** A page of messages, newest first; `before` is inclusive (the caller drops repeats). */
+export async function loadGroupMessages(groupId: string, before?: string): Promise<GroupMessageRow[]> {
+  let q = supabase
+    .from('group_messages')
+    .select(COLUMNS)
+    .eq('group_id', groupId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(GROUP_PAGE_SIZE);
+  if (before) q = q.lte('created_at', before);
+  const { data, error } = await q;
+  if (error) throw new Error(`Could not load messages: ${error.message}`);
+  return data;
+}
+
+async function uploadPhoto(path: string, uri: string, contentType: string): Promise<void> {
+  let body: ArrayBuffer;
+  try {
+    body = await (await fetch(uri)).arrayBuffer();
+  } catch {
+    throw new OutboxSendError('photo', "Couldn't read the photo. Please choose it again.");
+  }
+  const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType, upsert: false });
+  if (!error || isAlreadyUploaded(error)) return;
+  if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  if (isPausedRefusal(error)) {
+    reportPausedRefusal();
+    throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  }
+  if (await confirmPaused()) throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  throw new OutboxSendError('photo', "Couldn't upload the photo. Please try again.");
+}
+
+/** Uploads an entry's photos (under my own folder), then inserts the message. Safe to repeat. */
+export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me: string): Promise<GroupMessageRow> {
+  const groupId = entry.conversationId;
+  const imagePaths: string[] = [];
+  for (const p of entry.photos) {
+    const target = groupPhotoPaths(workspaceId, groupId, me, p.id, p.ext);
+    const type = p.ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    await uploadPhoto(target.full, photoUri(p.fullUri), type);
+    await uploadPhoto(target.thumb, photoUri(p.thumbUri), type);
+    imagePaths.push(target.full);
+  }
+  const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId };
+  // workspace_id is copied by a trigger (no privilege to set it), so the narrow row is cast.
+  const { data, error } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
+  if (!error) return data;
+  if (error.code === '23505') {
+    const again = await supabase.from('group_messages').select(COLUMNS).eq('sender_id', me).eq('client_msg_id', entry.clientMsgId).single();
+    if (!again.error) return again.data;
+    if (isNetworkFailure(again.error)) throw new OutboxSendError('network', again.error.message);
+    throw new OutboxSendError('refused', errorMessage('message_send_failed'));
+  }
+  if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
+  if (billingRefusal(error) === 'client_paused') {
+    reportPausedRefusal();
+    throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
+  }
+  if (error.code === '42501') throw new OutboxSendError('refused', "You can't post in this group any more.");
+  throw new OutboxSendError('refused', errorMessage('message_send_failed'));
+}
+
+/** Signed links by path; `onLost` hears the paths that can't be read (the message was removed meanwhile). */
+export async function signGroupPhotos(paths: string[], onLost: (paths: string[]) => void): Promise<Record<string, string>> {
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(paths, GROUP_SIGNED_SECONDS);
+  if (error || !data) return {};
+  const out: Record<string, string> = {};
+  const lost: string[] = [];
+  for (const item of data) {
+    if (item.path && item.signedUrl && !item.error) out[item.path] = item.signedUrl;
+    else if (item.path && item.error) lost.push(item.path);
+  }
+  if (lost.length > 0) onLost(lost);
+  return out;
+}
+
+function check(error: { code?: string; message: string } | null, fallback: string): void {
+  if (!error) return;
+  throw new Error(isRateLimited(error) ? errorMessage('rate_limited') : fallback);
+}
+
+export async function markGroupRead(groupId: string): Promise<void> {
+  const { error } = await supabase.rpc('mark_group_read', { p_group_id: groupId });
+  check(error, 'Couldn’t mark the group read.');
+}
+
+export async function setGroupMute(groupId: string, until: string | null): Promise<void> {
+  // The generated type has no null for the argument; null is how the database turns mute off.
+  const { error } = await supabase.rpc('set_group_mute', { p_group_id: groupId, p_until: until as string });
+  check(error, 'Couldn’t change notifications. Please try again.');
+}
+
+export async function leaveGroup(groupId: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_group_chat', { p_group_id: groupId });
+  check(error, 'Couldn’t leave the group. Please try again.');
+}
+
+export async function reportGroupMessage(messageId: string, reason: ReportReason): Promise<void> {
+  const { error } = await supabase.rpc('report_group_message', { p_id: messageId, p_reason: reason });
+  check(error, 'Couldn’t send the report. Please try again.');
+}

@@ -23,6 +23,10 @@ const base: { [T in ServerPushType]: PushData[T] } = {
   community_activity: { actorId: W, actorName: 'Sam', postId: P, activity: 'reaction', notificationId: N },
   task_due: { actorName: 'Luca', count: 1 },
   form_request: { actorName: 'Luca', formId: P, name: 'Initial client interview', minutes: 10, reminder: false },
+  checkin_sent: { actorName: 'Luca', formId: P },
+  checkin_reminder: { actorName: 'Luca', formId: P },
+  nudge: { key: 'missed_session', title: 'Yesterday', body: 'Want to move it?', workoutId: W },
+  group_message: { groupId: P, groupName: 'Morning runners' },
 };
 
 describe('routeFor', () => {
@@ -39,6 +43,10 @@ describe('routeFor', () => {
     ['community_activity', `/community/${P}`],
     ['task_due', '/tasks'],
     ['form_request', `/form/${P}`],
+    ['checkin_sent', `/form/${P}`],
+    ['checkin_reminder', `/form/${P}`],
+    ['nudge', '/today'],
+    ['group_message', `/messages/group/${P}`],
   ])('%s opens %s', (type, route) => {
     expect(routeFor(type, base[type])).toBe(route);
     expect(isPushRoute(route)).toBe(true);
@@ -60,6 +68,9 @@ describe('isPushRoute', () => {
     expect(isPushRoute('/workout/../auth')).toBe(false);
     expect(isPushRoute('https://evil.example')).toBe(false);
     expect(isPushRoute(`/workout/${W}/edit`)).toBe(false);
+    expect(isPushRoute(`/messages/group/${W}`)).toBe(true);
+    expect(isPushRoute('/messages/group/x')).toBe(false);
+    expect(isPushRoute(`/messages/${W}`)).toBe(false);
     expect(isPushRoute('/settings')).toBe(false);
     expect(isPushRoute(42)).toBe(false);
     expect(isPushRoute(undefined)).toBe(false);
@@ -67,6 +78,11 @@ describe('isPushRoute', () => {
 });
 
 describe('parsePushData', () => {
+  it('a group push holds the group id and name only (no text, no sender)', () => {
+    expect(parsePushData('group_message', { groupId: P, groupName: 'Runners' })).toEqual({ groupId: P, groupName: 'Runners' });
+    expect(parsePushData('group_message', { groupId: 'x', groupName: 'Runners' })).toBeNull();
+    expect(parsePushData('group_message', { groupId: P, groupName: 'Runners', body: 'secret' })).not.toHaveProperty('body');
+  });
   it('accepts every type’s shape', () => {
     for (const type of Object.keys(base) as ServerPushType[]) expect(parsePushData(type, base[type])).toEqual(base[type]);
   });
@@ -79,4 +95,13 @@ describe('parsePushData', () => {
   it('rejects ids that are not uuids', () =>
     expect(parsePushData('workout_changed', { actorName: 'Luca', workoutId: '../auth', workoutName: 'x' })).toBeNull());
   it('rejects non-objects', () => expect(parsePushData('food_targets', null)).toBeNull());
+  it('A1: accepts a 280-character coach body and a 400-character run body, refuses longer', () => {
+    for (const type of ['checkin_sent', 'checkin_reminder'] as const) {
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(280) })).not.toBeNull();
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(400) })).not.toBeNull();
+      expect(parsePushData(type, { actorName: 'Luca', formId: P, body: 'a'.repeat(401) })).toBeNull();
+    }
+    expect(parsePushData('nudge', { key: 'quiet_week', title: 'T', body: 'a'.repeat(280) })).not.toBeNull();
+    expect(parsePushData('nudge', { key: 'quiet_week', title: 'T', body: 'a'.repeat(401) })).toBeNull();
+  });
 });

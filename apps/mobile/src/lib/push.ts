@@ -150,6 +150,12 @@ function dataOf(r: Notifications.NotificationResponse): Record<string, unknown> 
   return pushDataOf(content.data, payload);
 }
 
+/** A push that arrived while the app is open (e.g. to read unread counts again). */
+export function onPushReceived(seen: () => void): () => void {
+  const sub = Notifications.addNotificationReceivedListener(() => seen());
+  return () => sub.remove();
+}
+
 /**
  * Calls open with the data of a tapped push notification (not the local still-training reminder: that one is
  * log-notifications'). Also covers the tap that launched the app from closed, read once and then cleared.

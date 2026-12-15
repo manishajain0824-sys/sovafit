@@ -9,6 +9,13 @@ import { cleanRegions } from './region-rank';
 export const TACO_CREDIT = 'Source: Tabela Brasileira de Composição de Alimentos (TACO), NEPA/UNICAMP, 4th ed., 2011';
 /** Shown under a Sovafit-made dish. */
 export const SOVAFIT_ESTIMATE_CREDIT = 'Sovafit estimate, worked out from USDA ingredients';
+/** The Open Government Licence v3.0 (UK CoFID 2021 is published under it). */
+export const OGL_V3_URL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/';
+/** Credit for the Indian dishes that use UK CoFID 2021 ingredient rows (paneer, fenugreek leaves, rohu). CoFID carbohydrate leaves out fibre. */
+export const SOVAFIT_COFID_CREDIT =
+  'Sovafit estimate, worked out from USDA and UK CoFID 2021 ingredients. Contains public sector information licensed under the Open Government Licence v3.0 (UK CoFID 2021, PHE/OHID). CoFID carbs exclude fibre.';
+/** Slugs (sov-in:<slug>) of the dishes that use a CoFID ingredient (methi, rohu; paneer is now a Sovafit estimate); regenerate with scripts/food-seed/india/dishes.csv. */
+export const COFID_DISH_SLUGS: ReadonlySet<string> = new Set(['methi-aloo', 'macher-jhol', 'methi-thepla']);
 
 /** The food regions a person can pick, with the name shown in the setting and the chip. */
 export const FOOD_REGIONS: ReadonlyArray<{ code: FoodRegionCode; name: string; foods: string }> = [
@@ -65,8 +72,25 @@ const num = (v: unknown): number => {
 /** The credit line for a ref food, from its source id ('taco:123', 'sov-in:dal-tadka'); null for others. */
 export function refAttribution(sourceId: string): string | null {
   if (sourceId.startsWith('taco:')) return TACO_CREDIT;
+  if (sourceId.startsWith('sov-in:') && COFID_DISH_SLUGS.has(sourceId.slice('sov-in:'.length))) return SOVAFIT_COFID_CREDIT;
   if (sourceId.startsWith('sov-')) return SOVAFIT_ESTIMATE_CREDIT;
   return null;
+}
+
+/** The licence name inside the CoFID credit, shown as a link. */
+const OGL_V3_NAME = 'Open Government Licence v3.0';
+export interface CreditPart { text: string; href?: string }
+/** A credit line split into pieces; the OGL v3 name carries its link (OGL_V3_URL). */
+export function creditParts(line: string | null): CreditPart[] {
+  if (!line) return [];
+  const i = line.indexOf(OGL_V3_NAME);
+  if (i < 0) return [{ text: line }];
+  const parts: CreditPart[] = [];
+  if (i > 0) parts.push({ text: line.slice(0, i) });
+  parts.push({ text: OGL_V3_NAME, href: OGL_V3_URL });
+  const rest = line.slice(i + OGL_V3_NAME.length);
+  if (rest) parts.push({ text: rest });
+  return parts;
 }
 
 function servingsOf(v: unknown): ServingOption[] {

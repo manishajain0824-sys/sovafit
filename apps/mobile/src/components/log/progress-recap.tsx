@@ -48,7 +48,7 @@ function DumbbellIcon({ color, size = 20 }: { color: string; size?: number }) {
 }
 
 function TrendIcon({ color, tone, size = 40 }: { color: string; tone: RecapOverall['tone']; size?: number }) {
-  const d = tone === 'up' ? 'M3 17l6-6 4 4 8-8M15 7h6v6' : tone === 'down' ? 'M3 7l6 6 4-4 8 8M15 17h6v-6' : 'M3 12h18M15 6l6 6-6 6';
+  const d = tone === 'up' ? 'M3 17l6-6 4 4 8-8M15 7h6v6' : 'M3 12h18M15 6l6 6-6 6';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...hidden}>
       <Path d={d} />

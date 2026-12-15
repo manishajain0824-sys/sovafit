@@ -114,8 +114,8 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   // Dark is the coach site's default (TH8): the current item is the raised fill, ivory text, a copper icon.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(clients).toHaveCSS('background-color', 'rgb(44, 46, 48)');
-  await expect(clients).toHaveCSS('color', 'rgb(219, 198, 180)');
-  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(226, 125, 61)');
+  await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
+  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(215, 126, 71)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);

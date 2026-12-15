@@ -47,6 +47,8 @@ import {
   needsPick,
   openSetCount,
   pickChoice,
+  CLIENT_HOLD_NOTE,
+  heldHintForLogExercise,
   prefillLastTime,
   progressionHint,
   prefillWeightKg,
@@ -722,12 +724,15 @@ export function prefillSets(ex: LogExerciseDoc, last: LastResults, progression?:
 }
 
 /**
- * "Suggested 140 lb · ↑ +5 lb" for an exercise Auto progression moves, else null. Only while the first working set
+ * "Suggested 140 lb · ↑ +5 lb" for an exercise Auto progression moves (or CLIENT_HOLD_NOTE when a flag holds the
+ * increase), else null. The suggestion only while the first working set
  * actually shows that weight: a set ticked before the history loaded (offline, slow signal) carries its own weight
  * forward, and then the line would name a number the boxes don't use.
  */
 export function progressionLine(ex: LogExerciseDoc, last: LastResults, progression?: Progression): string | null {
   if (!progression) return null;
+  // An open flag holds the increase: say so in neutral words (never the coach's caution text).
+  if (heldHintForLogExercise(ex, progression.history, weightUnitOf(progression.units), '')) return CLIENT_HOLD_NOTE;
   const s = suggestionForLogExercise(ex, progression.history, weightUnitOf(progression.units));
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
