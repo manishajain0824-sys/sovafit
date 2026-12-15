@@ -73,17 +73,17 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   checkin_sent: entry('coach', 'Weekly check-in', 'When your coach sends it'),
   checkin_reminder: entry('coach', 'Check-in reminder', 'One reminder if it is still waiting'),
   nudge: entry('coach', 'Gentle nudges', 'A friendly note, never more than a few a week'),
-  // Group chats (stage 1): one grouped push per group, never the text or who wrote it. Hidden until the app has the
-  // group screens (PR-3 sets available).
-  group_message: entry('community', 'Group chats', 'Grouped per group', false),
+  // Group chats (stage 1): one grouped push per group, never the text or who wrote it.
+  group_message: entry('community', 'Group chats', 'Grouped per group'),
 };
 
 export function isPushType(value: unknown): value is PushType {
   return typeof value === 'string' && (PUSH_TYPES as readonly string[]).includes(value);
 }
 
-/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10, forms in 11). */
-export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10, form_request: 11, checkin_sent: 11, checkin_reminder: 11 };
+/** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10, forms in 11; group chats arrive
+ * over the air, which starts with build 19). */
+export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10, form_request: 11, checkin_sent: 11, checkin_reminder: 11, group_message: 19 };
 
 /**
  * The device tokens a push of `type` goes to: every one, unless the type needs a newer app; then only the devices on
