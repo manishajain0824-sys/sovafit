@@ -1580,17 +1580,19 @@ export {
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
 export {
-  COUNTED_DISTANCE_KINDS,
+  COUNTED_TRACKING_TYPES,
+  MAX_ENTRY_DISTANCE_M,
+  DUPLICATE_MIN_OVERLAP,
   countsTowardEndurance,
+  tierThresholdInUnit,
+  validDistanceM,
   DUPLICATE_DISTANCE_TOLERANCE,
   DUPLICATE_START_WINDOW_MS,
   ENDURANCE_TIERS,
-  STAIR_FLOOR_DISTANCE_M,
-  entryDistanceM,
   cumulativeDistanceM,
   dedupeDistanceEntries,
   enduranceProgress,
   isAppleHealthDuplicate,
   remainingInUnit,
 } from './endurance/endurance';
-export type { CountedDistanceKind, DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';
+export type { DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';

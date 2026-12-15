@@ -1,3 +1,4 @@
+import { CARDIO_TRACKING_TYPES } from '../exercises/tracking';
 import { fromMeters, type DistanceUnit } from '../units/units';
 
 /** One endurance tier. Ids and thresholds only: names and art belong to the UI layer. */
@@ -25,90 +26,100 @@ export const ENDURANCE_TIERS: readonly EnduranceTier[] = [
 ];
 
 /**
- * PLACEHOLDER, NOT CONFIRMED: metres climbed per stair-master floor. Luis's
- * chat will confirm the real value; change it here only.
+ * Exercises count by tracking type, not by name: 'distance' plus every cardio
+ * type (cardio, cardio_incline, cardio_level; Stairmaster is cardio_level and
+ * logs distance). weight_distance (sled, yoke) is OUT until the owner decides.
  */
-export const STAIR_FLOOR_DISTANCE_M = 3;
+export const COUNTED_TRACKING_TYPES: readonly string[] = ['distance', ...CARDIO_TRACKING_TYPES];
 
-/**
- * Exercise kinds whose distance counts toward the endurance total. Add a kind
- * here to count it. Stair master counts (owner decision): when it logs floors,
- * they convert to distance with STAIR_FLOOR_DISTANCE_M; if it logs a distance
- * instead, that is used as is.
- */
-export const COUNTED_DISTANCE_KINDS = ['walk', 'run', 'cycle', 'swim', 'row', 'stair_master'] as const;
-export type CountedDistanceKind = (typeof COUNTED_DISTANCE_KINDS)[number];
+/** True when an exercise's tracking type counts toward endurance. */
+export function countsTowardEndurance(trackingType: string): boolean {
+  return COUNTED_TRACKING_TYPES.includes(trackingType);
+}
 
-/** True when an exercise kind's distance counts toward endurance. */
-export function countsTowardEndurance(kind: string): boolean {
-  return (COUNTED_DISTANCE_KINDS as readonly string[]).includes(kind);
+/** Largest single-entry distance accepted (400 km); anything above is a typo and is ignored. */
+export const MAX_ENTRY_DISTANCE_M = 400_000;
+
+/** A usable distance: finite, above 0 and within the cap; otherwise null (missing). */
+export function validDistanceM(d: number | null | undefined): number | null {
+  return typeof d === 'number' && Number.isFinite(d) && d > 0 && d <= MAX_ENTRY_DISTANCE_M ? d : null;
 }
 
 /** A distance entry from any source: a logged set or an Apple Health import. */
 export interface DistanceEntry {
   id: string;
   source: 'manual' | 'apple_health';
-  /** Exercise kind, e.g. 'run'; only kinds in COUNTED_DISTANCE_KINDS count. */
-  kind: string;
+  /** The exercise's tracking type; only types in COUNTED_TRACKING_TYPES count. */
+  trackingType: string;
   /** Start time, epoch ms. */
   startMs: number;
   /** Duration in seconds, or null when unknown. */
   durationS: number | null;
   distanceM: number | null;
-  /** Floors climbed (stair master); converted with STAIR_FLOOR_DISTANCE_M. */
-  floors?: number | null;
+  /** Apple Health workout id, to collapse the same import appearing twice. */
+  externalId?: string;
 }
 
-/** An entry's distance in metres: stair-master floors are converted, everything else is as logged. */
-export function entryDistanceM(e: DistanceEntry): number | null {
-  if (e.kind === 'stair_master' && e.floors != null) return e.floors * STAIR_FLOOR_DISTANCE_M;
-  return e.distanceM;
-}
-
-/** Imports starting within this window of a manual entry may be the same activity. */
+/** With no duration on a side, starts this close count as the same activity. */
 export const DUPLICATE_START_WINDOW_MS = 15 * 60 * 1000;
 /** Distances within this share of the larger one count as the same effort. */
-export const DUPLICATE_DISTANCE_TOLERANCE = 0.2;
-
-function endMs(e: DistanceEntry): number {
-  return e.startMs + (e.durationS ?? 0) * 1000;
-}
+export const DUPLICATE_DISTANCE_TOLERANCE = 0.3;
+/** Time overlap needed, as a share of the shorter activity. */
+export const DUPLICATE_MIN_OVERLAP = 0.5;
 
 /**
- * Apple Health double-count rule. An Apple Health entry is a duplicate of a
- * manual entry when BOTH hold: (1) the time ranges overlap, or the starts are
- * within 15 minutes; and (2) the distances are within 20% of the larger one.
- * The manual entry wins (the client or coach typed it); the import is dropped.
- * Two manual entries, or two imports, are never merged: they are separate efforts.
- * The spec does not define this rule; it is a proposal flagged for owner approval.
+ * Apple Health double-count rule (not in the spec; needs owner approval).
+ * Pure matching only: nothing is imported yet. An Apple Health workout is a
+ * duplicate of a manual entry when BOTH sides have a valid distance, the
+ * distances are within 30% of the larger, and the times match: the overlap is
+ * at least 50% of the shorter activity, or, when either duration is missing,
+ * the starts are within 15 minutes. Workouts only, never daily totals.
  */
 export function isAppleHealthDuplicate(imported: DistanceEntry, manual: DistanceEntry): boolean {
   if (imported.source !== 'apple_health' || manual.source !== 'manual') return false;
-  const a = entryDistanceM(imported) ?? 0;
-  const b = entryDistanceM(manual) ?? 0;
-  const larger = Math.max(a, b);
-  if (larger <= 0) return false;
-  if (Math.abs(a - b) / larger > DUPLICATE_DISTANCE_TOLERANCE) return false;
-  const closeStarts = Math.abs(imported.startMs - manual.startMs) <= DUPLICATE_START_WINDOW_MS;
-  const overlaps = imported.startMs <= endMs(manual) && manual.startMs <= endMs(imported);
-  return closeStarts || overlaps;
-}
-
-/** Entries with Apple Health duplicates of manual entries removed. */
-export function dedupeDistanceEntries(entries: readonly DistanceEntry[]): DistanceEntry[] {
-  const manual = entries.filter((e) => e.source === 'manual');
-  return entries.filter((e) => e.source === 'manual' || !manual.some((m) => isAppleHealthDuplicate(e, m)));
+  const a = validDistanceM(imported.distanceM);
+  const b = validDistanceM(manual.distanceM);
+  if (a === null || b === null) return false;
+  if (Math.abs(a - b) / Math.max(a, b) > DUPLICATE_DISTANCE_TOLERANCE) return false;
+  const da = imported.durationS && imported.durationS > 0 ? imported.durationS * 1000 : null;
+  const db = manual.durationS && manual.durationS > 0 ? manual.durationS * 1000 : null;
+  if (da === null || db === null) return Math.abs(imported.startMs - manual.startMs) <= DUPLICATE_START_WINDOW_MS;
+  const overlap = Math.min(imported.startMs + da, manual.startMs + db) - Math.max(imported.startMs, manual.startMs);
+  return overlap >= DUPLICATE_MIN_OVERLAP * Math.min(da, db);
 }
 
 /**
- * Cumulative distance in metres across all entries, any distance exercise
- * (run, walk, ride, swim, row...). Missing, negative or non-finite distances count 0.
+ * Entries with Apple Health duplicates removed. Matching is 1:1: each manual
+ * entry cancels at most one import, so one manual run never hides two imports.
+ * The same Apple Health workout id appearing twice counts once. Manual wins.
+ */
+export function dedupeDistanceEntries(entries: readonly DistanceEntry[]): DistanceEntry[] {
+  const manual = entries.filter((e) => e.source === 'manual');
+  const used = new Set<string>();
+  const seenIds = new Set<string>();
+  return entries.filter((e) => {
+    if (e.source === 'manual') return true;
+    if (e.externalId !== undefined) {
+      if (seenIds.has(e.externalId)) return false;
+      seenIds.add(e.externalId);
+    }
+    const m = manual.find((x) => !used.has(x.id) && isAppleHealthDuplicate(e, x));
+    if (!m) return true;
+    used.add(m.id);
+    return false;
+  });
+}
+
+/**
+ * Cumulative distance in metres across counted entries (see
+ * COUNTED_TRACKING_TYPES). Missing, non-finite, non-positive or over-cap
+ * distances count 0.
  */
 export function cumulativeDistanceM(entries: readonly DistanceEntry[]): number {
-  return dedupeDistanceEntries(entries.filter((e) => countsTowardEndurance(e.kind))).reduce((sum, e) => {
-    const d = entryDistanceM(e);
-    return d !== null && Number.isFinite(d) && d > 0 ? sum + d : sum;
-  }, 0);
+  return dedupeDistanceEntries(entries.filter((e) => countsTowardEndurance(e.trackingType))).reduce(
+    (sum, e) => sum + (validDistanceM(e.distanceM) ?? 0),
+    0,
+  );
 }
 
 export interface EnduranceProgress {
@@ -138,4 +149,9 @@ export function enduranceProgress(totalM: number): EnduranceProgress {
 /** Remaining distance in the viewer's unit (km thresholds, converted for mi users). */
 export function remainingInUnit(progress: EnduranceProgress, unit: DistanceUnit): number {
   return fromMeters(progress.remainingM, unit);
+}
+
+/** A tier's threshold in the viewer's unit (km tiers converted for mi; whether mi uses round numbers is an owner decision). */
+export function tierThresholdInUnit(tier: EnduranceTier, unit: DistanceUnit): number {
+  return fromMeters(tier.thresholdKm * 1000, unit);
 }

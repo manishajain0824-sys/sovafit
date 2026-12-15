@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COUNTED_DISTANCE_KINDS,
+  MAX_ENTRY_DISTANCE_M,
+  tierThresholdInUnit,
   ENDURANCE_TIERS,
-  STAIR_FLOOR_DISTANCE_M,
   countsTowardEndurance,
   cumulativeDistanceM,
   dedupeDistanceEntries,
@@ -14,7 +14,7 @@ import {
 
 const T0 = Date.UTC(2026, 11, 1, 8, 0, 0);
 const e = (o: Partial<DistanceEntry> & { id: string }): DistanceEntry => ({
-  source: 'manual', kind: 'run', startMs: T0, durationS: 1800, distanceM: 5000, ...o,
+  source: 'manual', trackingType: 'cardio', startMs: T0, durationS: 1800, distanceM: 5000, ...o,
 });
 
 describe('tiers', () => {
@@ -37,13 +37,13 @@ describe('cumulativeDistanceM', () => {
     ]);
     expect(total).toBe(6500);
   });
-  it('counts stair master floors via the placeholder constant, leaves unknown kinds out', () => {
-    const stairs = e({ id: 's', kind: 'stair_master', floors: 40, distanceM: null });
-    expect(cumulativeDistanceM([stairs, e({ id: 'x', kind: 'yoga' })])).toBe(40 * STAIR_FLOOR_DISTANCE_M);
-    expect(cumulativeDistanceM([e({ id: 's2', kind: 'stair_master', distanceM: 700 })])).toBe(700);
-    expect(countsTowardEndurance('stair_master')).toBe(true);
-    expect(countsTowardEndurance('yoga')).toBe(false);
-    for (const k of COUNTED_DISTANCE_KINDS) expect(countsTowardEndurance(k)).toBe(true);
+  it('counts by tracking type: distance and every cardio type, not weight_distance or others', () => {
+    for (const t of ['distance', 'cardio', 'cardio_incline', 'cardio_level']) expect(countsTowardEndurance(t)).toBe(true);
+    for (const t of ['weight_distance', 'weight_reps', 'time', 'reps']) expect(countsTowardEndurance(t)).toBe(false);
+    expect(cumulativeDistanceM([e({ id: 's', trackingType: 'cardio_level' }), e({ id: 'x', trackingType: 'weight_distance' })])).toBe(5000);
+  });
+  it('ignores a typo entry over the cap', () => {
+    expect(cumulativeDistanceM([e({ id: 'a', distanceM: 500_000 }), e({ id: 'b', distanceM: MAX_ENTRY_DISTANCE_M, startMs: T0 + 9e7 })])).toBe(MAX_ENTRY_DISTANCE_M);
   });
   it('is 0 with no entries', () => expect(cumulativeDistanceM([])).toBe(0));
 });
@@ -56,9 +56,37 @@ describe('Apple Health double count', () => {
     expect(cumulativeDistanceM([manual, imp])).toBe(5000);
     expect(cumulativeDistanceM([imp, manual])).toBe(5000);
   });
-  it('matches overlapping ranges even when starts are far apart', () => {
+  it('matches by 50% overlap of the shorter activity, even with starts far apart', () => {
     const imp = e({ id: 'h', source: 'apple_health', startMs: T0 + 25 * 60_000, durationS: 600, distanceM: 4800 });
     expect(isAppleHealthDuplicate(imp, manual)).toBe(true);
+    const barely = e({ id: 'h2', source: 'apple_health', startMs: T0 + 29 * 60_000, durationS: 1800, distanceM: 4800 });
+    expect(isAppleHealthDuplicate(barely, manual)).toBe(false);
+  });
+  it('falls back to a 15 minute start window when a duration is missing', () => {
+    const near = e({ id: 'h', source: 'apple_health', durationS: null, startMs: T0 + 10 * 60_000 });
+    const far = e({ id: 'h2', source: 'apple_health', durationS: null, startMs: T0 + 40 * 60_000 });
+    expect(isAppleHealthDuplicate(near, manual)).toBe(true);
+    expect(isAppleHealthDuplicate(far, manual)).toBe(false);
+    expect(isAppleHealthDuplicate(near, e({ id: 'm0', durationS: null }))).toBe(true);
+  });
+  it('matches 1:1: one manual entry cancels only one of two imports', () => {
+    const i1 = e({ id: 'i1', source: 'apple_health' });
+    const i2 = e({ id: 'i2', source: 'apple_health' });
+    expect(cumulativeDistanceM([manual, i1, i2])).toBe(10000);
+    expect(cumulativeDistanceM([manual, e({ id: 'm2' }), i1, i2])).toBe(10000);
+  });
+  it('collapses the same Apple Health workout id seen twice', () => {
+    const i1 = e({ id: 'i1', source: 'apple_health', externalId: 'hk-1', startMs: T0 + 9e7 });
+    const i2 = e({ id: 'i2', source: 'apple_health', externalId: 'hk-1', startMs: T0 + 9e7 });
+    expect(cumulativeDistanceM([i1, i2])).toBe(5000);
+  });
+  it('never matches when either side has a missing or bad distance', () => {
+    for (const bad of [null, NaN, Infinity, -1, 0]) {
+      expect(isAppleHealthDuplicate(e({ id: 'h', source: 'apple_health' }), e({ id: 'mb', distanceM: bad }))).toBe(false);
+      expect(isAppleHealthDuplicate(e({ id: 'h', source: 'apple_health', distanceM: bad }), manual)).toBe(false);
+    }
+    // a manual NaN entry counts 0 and must not swallow the import
+    expect(cumulativeDistanceM([e({ id: 'mb', distanceM: NaN }), e({ id: 'h', source: 'apple_health' })])).toBe(5000);
   });
   it('keeps an import at a different time', () => {
     const imp = e({ id: 'h', source: 'apple_health', startMs: T0 + 6 * 3_600_000 });
@@ -73,10 +101,6 @@ describe('Apple Health double count', () => {
     const i1 = e({ id: 'i1', source: 'apple_health' });
     const i2 = e({ id: 'i2', source: 'apple_health' });
     expect(dedupeDistanceEntries([i1, i2])).toHaveLength(2);
-  });
-  it('does not match when distance is unknown', () => {
-    const imp = e({ id: 'h', source: 'apple_health', distanceM: null });
-    expect(isAppleHealthDuplicate(imp, manual)).toBe(false);
   });
 });
 
@@ -114,5 +138,7 @@ describe('enduranceProgress', () => {
     const p = enduranceProgress(0);
     expect(remainingInUnit(p, 'km')).toBe(1);
     expect(remainingInUnit(p, 'mi')).toBe(0.62);
+    expect(tierThresholdInUnit(ENDURANCE_TIERS[1]!, 'mi')).toBe(3.11);
+    expect(tierThresholdInUnit(ENDURANCE_TIERS[1]!, 'km')).toBe(5);
   });
 });
