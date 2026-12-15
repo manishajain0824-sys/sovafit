@@ -262,6 +262,8 @@ export {
 } from './workouts/cardio';
 export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
+export { compareWithLastSession, percentChange } from './workouts/session-compare';
+export type { CompareOptions, CompareStatus, ExerciseCompare, LastSessionCompare, SessionTotalCompare, TotalSide } from './workouts/session-compare';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
 export type { BlockMark } from './workouts/badges';
