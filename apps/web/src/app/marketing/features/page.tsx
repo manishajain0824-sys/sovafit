@@ -4,6 +4,7 @@ import s from '@/components/site/r7/r7.module.css';
 import { SiteShell } from '@/components/site/r7/shell';
 import { JumpBar } from '@/components/site/r7/jump-bar';
 import { Screen } from '@/components/site/r7/shot';
+import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 // Features (r7). One job: a coach comparing tools checks "does it do X?". A reference page, grouped, scannable; the
@@ -160,7 +161,7 @@ function List({ items, label, oneCol }: { items: Item[]; label?: string; oneCol?
 export default async function Page({ searchParams }: SitePageProps) {
   const site = await loadSite(searchParams);
   const { href } = site;
-  const jumps = [{ id: 'assess', nav: 'Assess' }, ...GROUPS.map((g) => ({ id: g.id, nav: g.nav })), { id: 'client-app', nav: 'Client app' }];
+  const jumps = [{ id: 'assess', nav: 'Assess' }, ...GROUPS.map((g) => ({ id: g.id, nav: g.nav })), { id: 'food', nav: 'Food' }, { id: 'client-app', nav: 'Client app' }];
   return (
     <SiteShell site={site} current="features">
       <section className={s.pageHead}>
@@ -250,6 +251,19 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
         </section>
       ))}
+
+      <section className={s.group} id="food" aria-labelledby="food-h">
+        <div className={s.wrap}>
+          <div className={s.groupHead}>
+            <h2 className={s.h2} id="food-h">
+              {FOOD_TITLE}
+            </h2>
+            <p className={s.sub}>{FOOD_SUB}</p>
+          </div>
+          <List items={FOOD_ITEMS} />
+          <p className={s.cap}>{FOOD_NOTE}</p>
+        </div>
+      </section>
 
       <section className={s.group} id="client-app" aria-labelledby="client-app-h">
         <div className={s.wrap}>
