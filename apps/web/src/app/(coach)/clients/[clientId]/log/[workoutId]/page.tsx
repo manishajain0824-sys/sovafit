@@ -58,7 +58,7 @@ export default async function SessionPage({
   const back = (
     <ParentBackLink href={`/clients/${client.id}/training`} label={client.name} />
   );
-  // The client's open flags, near the top while they log (Overview shows the same chip).
+  // The client's open flags, near the top while they log (Overview shows the same chip). They also hold increases.
   const flags = await getOpenClientFlags(client.id);
   const injury = <InjuryChip flags={flags} />;
 
@@ -98,7 +98,7 @@ export default async function SessionPage({
   const exerciseIds = (log ? log.blocks : workout.doc.blocks).flatMap((b) => b.exercises.map((e) => e.exerciseId));
   const [lastTimes, progression, eachIds] = await Promise.all([
     loadLastTimes(supabase, client.id, exerciseIds),
-    loadProgression(supabase, workoutId, exerciseIds),
+    loadProgression(supabase, workoutId, exerciseIds, flags),
     loadEachExerciseIds(supabase, exerciseIds),
   ]);
 
