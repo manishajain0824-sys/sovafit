@@ -26,9 +26,9 @@ You implement exactly one task in CalTracker, in your own git worktree.
 - Don't start extra local Supabase stacks or the iOS simulator unless the task says you own one.
 
 ## Before you finish
-1. `git fetch origin` and rebase on `origin/main` if it moved (no force-push: if the branch was already pushed, report
-   that it needs a rebase instead).
-2. Run `pnpm check` (typecheck, lint, unit tests) and any other tests the change touches; fix until they pass. Once the tooling PR adds it, run `pnpm check:stamp` instead. Open the PR as a **draft**; mark it ready only when the brief says so or the work is complete and stamped. Stop at 2 non-draft PRs.
+1. `git fetch origin` and note whether `origin/main` moved; do not update from main, report conflicts (no force-push: if the branch was already pushed, report
+   that it needs a rebase from the merge session instead).
+2. Run `pnpm check` (typecheck, lint, unit tests) and any other tests the change touches; fix until they pass. Once the tooling PR adds `pnpm check:stamp`, run it instead (until then `pnpm check`). Open the PR as a **draft**; mark it ready only when the brief says so and the work is complete and stamped. Stop at 2 non-draft PRs.
 3. Report in ≤6 lines: branch, what changed and why, test result (pass/fail counts; full output goes in the PR, or in a file if no PR is opened,
    never only the chat), anything unverified, and what the owner should try on their phone.
 4. Budget: stop and report after ≈25 files read or 40 turns. Don't poll CI: use one combined watcher, not repeated checks.

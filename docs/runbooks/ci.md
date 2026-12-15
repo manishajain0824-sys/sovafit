@@ -42,10 +42,10 @@ reusable). The visual regression job compares screenshots with committed baselin
 The rules are in `CLAUDE.md` ("CI queue rules"); the reasons are below.
 
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
-- Open every PR as a draft (drafts run nothing). Mark it ready once, after `pnpm check:stamp` passed on that exact commit (plus `supabase test db` for DB changes and the e2e specs you touched).
+- Open every PR as a draft (drafts run nothing). Mark it ready once, after `pnpm check:stamp` (once the tooling PR adds it; until then `pnpm check`) passed on that exact commit (plus `supabase test db` for DB changes and the e2e specs you touched).
 - One push per review round: fix every finding, check locally, push once. Never push while your own run is still going, unless it has already failed.
 - Never update a PR from main (`gh pr update-branch`, the Update branch button, merging or rebasing on `origin/main`). "Behind main" is normal. Only the merge session does it, on the PR it merges next.
-- WIP cap: at most 2 non-draft PRs per builder chat and 10 in the repo (not counting `hold`).
+- WIP cap: at most 2 non-draft PRs per builder chat and 10 non-draft in the repo (not counting `hold`). The chat caps (3 not-ready per chat, 12 in the repo, drafts counted) apply too.
 - Run `~/sovafit-ops/bin/ci-queue.sh` before a push or a ready-flip. GREEN: go. AMBER: only fixes to `ready-to-ship` PRs. RED: only the merge session pushes.
 - A red check: read it with `ci-fail.sh`. Rerun failed jobs once (`gh run rerun <run id> --failed`), only for an infra or flaky failure, and add a line to `~/sovafit-ops/flakes.log` (date, PR, job, test). A test logged twice in 7 days gets a quarantine PR.
 - A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
@@ -61,7 +61,7 @@ of ~172; 40% of PR-side CI was re-runs after "update branch"; 29% of runs were c
 The merge session runs `~/sovafit-ops/bin/batch-plan.sh <ready PRs>` when 4 or more PRs are `ready-to-ship` or 4 hours
 have passed, builds one batch (`build-batch.sh --push --open-pr`), waits for its CI, re-checks `review-record` on
 the batch head, and merges it with a merge commit. Risky PRs follow, one at a time, with `scripts/merge-train.sh`.
-Nobody else merges or updates branches during a window (`main-merge` lock).
+At most two merge trains a day. Nobody else merges or updates branches during a window (`main-merge` lock).
 
 ## Weekly numbers (merge session, Mondays)
 `ci-baseline.py --from <7 days ago>`; record in `docs/metrics/`: job-min per merged PR, update-from-main commits per
