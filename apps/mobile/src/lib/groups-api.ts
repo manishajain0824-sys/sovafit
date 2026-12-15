@@ -5,6 +5,7 @@ import {
   billingRefusal,
   errorMessage,
   groupPhotoPaths,
+  thumbPathOf,
   isAlreadyUploaded,
   isRateLimited,
   sortGroups,
@@ -27,12 +28,12 @@ export const GROUP_PAGE_SIZE = 100;
 /** Short, so a removed member's links stop working soon. */
 export const GROUP_SIGNED_SECONDS = 600;
 
-export type GroupSummary = { id: string; name: string; archived: boolean; lastMessageAt: string | null; preview: string; unread: number };
+export type GroupSummary = { id: string; name: string; iconPath: string | null; archived: boolean; lastMessageAt: string | null; preview: string; unread: number };
 
 /** The groups I am in, latest message first, with a preview and my unread count. */
 export async function loadGroups(workspaceId: string): Promise<GroupSummary[]> {
   const [groups, counts] = await Promise.all([
-    supabase.from('group_chats').select('id, name, last_message_at, archived_at').eq('workspace_id', workspaceId),
+    supabase.from('group_chats').select('id, name, icon_path, last_message_at, archived_at').eq('workspace_id', workspaceId),
     supabase.rpc('group_unread_counts'),
   ]);
   if (groups.error) throw new Error(`Could not load groups: ${groups.error.message}`);
@@ -51,18 +52,18 @@ export async function loadGroups(workspaceId: string): Promise<GroupSummary[]> {
         const m = data?.[0];
         if (m) preview = groupPreview({ body: m.body, imagePaths: m.image_paths, removed: m.deleted_at !== null });
       }
-      return { id: g.id, name: g.name, archived: g.archived_at !== null, lastMessageAt: g.last_message_at, preview, unread: unread.get(g.id) ?? 0 };
+      return { id: g.id, name: g.name, iconPath: g.icon_path, archived: g.archived_at !== null, lastMessageAt: g.last_message_at, preview, unread: unread.get(g.id) ?? 0 };
     }),
   );
   return sortGroups(out);
 }
 
-export type GroupInfo = { id: string; name: string; archived: boolean; mutedUntil: string | null; lastReadAt: string | null; members: GroupMember[] };
+export type GroupInfo = { id: string; name: string; iconPath: string | null; archived: boolean; mutedUntil: string | null; lastReadAt: string | null; members: GroupMember[] };
 
 /** One group, or null when I am no longer in it. */
 export async function loadGroup(groupId: string, me: string): Promise<GroupInfo | null> {
   const [group, mine, read, profiles] = await Promise.all([
-    supabase.from('group_chats').select('id, name, archived_at').eq('id', groupId).maybeSingle(),
+    supabase.from('group_chats').select('id, name, icon_path, archived_at').eq('id', groupId).maybeSingle(),
     supabase.from('group_chat_members').select('muted_until, removed_at').eq('group_id', groupId).eq('user_id', me).maybeSingle(),
     supabase.from('group_chat_reads').select('last_read_at').eq('group_id', groupId).eq('user_id', me).maybeSingle(),
     supabase.rpc('group_member_profiles', { p_group_id: groupId }),
@@ -73,6 +74,7 @@ export async function loadGroup(groupId: string, me: string): Promise<GroupInfo 
   return {
     id: group.data.id,
     name: group.data.name,
+    iconPath: group.data.icon_path,
     archived: group.data.archived_at !== null,
     mutedUntil: mine.data.muted_until,
     lastReadAt: read.data?.last_read_at ?? null,
@@ -156,6 +158,12 @@ export async function signGroupPhotos(paths: string[], onLost: (paths: string[])
   }
   if (lost.length > 0) onLost(lost);
   return out;
+}
+
+/** A short-lived link to a group's icon thumbnail, or null when it can't be read (removed meanwhile, offline). */
+export async function signGroupIcon(iconPath: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from('group-chat-icons').createSignedUrl(thumbPathOf(iconPath), GROUP_SIGNED_SECONDS);
+  return error || !data ? null : data.signedUrl;
 }
 
 function check(error: { code?: string; message: string } | null, fallback: string): void {
