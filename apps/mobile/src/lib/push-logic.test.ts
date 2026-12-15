@@ -20,6 +20,10 @@ describe('unreadCommentCount', () => {
 
 describe('tapTarget', () => {
   it('opens a valid route', () => expect(tapTarget({ route: '/food', type: 'meal_comment' }, new Set())).toBe('/food'));
+  it('opens the group from a group message push', () => {
+    const route = '/messages/group/00000000-0000-4000-8000-000000000001';
+    expect(tapTarget({ route, type: 'group_message' }, new Set())).toBe(route);
+  });
   it('a message opens the chat itself, not the coach profile', () =>
     expect(tapTarget({ route: '/coach', type: 'message' }, new Set())).toBe('/coach/chat'));
   it('ignores foreign routes', () => expect(tapTarget({ route: 'https://x.y' }, new Set())).toBeNull());

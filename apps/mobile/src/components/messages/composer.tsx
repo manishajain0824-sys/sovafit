@@ -6,6 +6,7 @@ import { MAX_PHOTOS } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
+import { PhotoTooBigError } from '@/lib/progress-photos-logic';
 import type { OutboxPhoto } from '@/lib/outbox';
 import { inputFill, palette, pressedOpacity, radius, smallPrimary, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -15,24 +16,29 @@ import type { ShownError } from '@/lib/error-shown';
 const BODY_MAX = 4000;
 
 /**
- * The reply box: the camera button (up to 4 photos,
+ * The reply box: the camera button (up to 4 photos, or `maxPhotos`,
  * shrunk on the phone, shown as removable thumbnails), the text box and Send.
  */
-export function Composer({ onSend, placeholder = 'Write a message' }: {
+export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true }: {
   onSend: (draft: { body: string; photos: OutboxPhoto[] }) => void;
   placeholder?: string;
+  maxPhotos?: number;
+  /** How a picked photo is shrunk (group chats have a smaller file limit). */
+  compress?: (source: { uri: string; width: number; height: number }) => Promise<OutboxPhoto>;
+  /** Count this as "message the coach" (not in group chats). */
+  coachTask?: boolean;
 }) {
   const { text, darkRefresh, caret } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
-  const completeMessage = useAnalyticsTask('message_coach', body.trim().length > 0);
+  const completeMessage = useAnalyticsTask('message_coach', coachTask && body.trim().length > 0);
   const [photos, setPhotos] = useState<OutboxPhoto[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
   const canSend = !busy && (body.trim() !== '' || photos.length > 0);
 
   async function pick() {
-    const room = MAX_PHOTOS - photos.length;
+    const room = maxPhotos - photos.length;
     if (room <= 0) return;
     setError(null);
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -46,11 +52,11 @@ export function Composer({ onSend, placeholder = 'Write a message' }: {
     try {
       const picked = res.assets.slice(0, room);
       const done: OutboxPhoto[] = [];
-      for (const a of picked) done.push(await compressPhoto({ uri: a.uri, width: a.width, height: a.height }));
-      setPhotos((prev) => [...prev, ...done].slice(0, MAX_PHOTOS));
-      if (res.assets.length > room) setError({ code: 'message_photo_limit' });
+      for (const a of picked) done.push(await compress({ uri: a.uri, width: a.width, height: a.height }));
+      setPhotos((prev) => [...prev, ...done].slice(0, maxPhotos));
+      if (res.assets.length > room) setError({ code: 'message_photo_limit', ...(maxPhotos !== MAX_PHOTOS ? { text: `You can add up to ${maxPhotos} photos to a message.` } : {}) });
     } catch (e) {
-      setError(e instanceof PhotoError ? { code: 'photo_unusable', text: e.message } : { code: 'photo_prepare_failed' });
+      setError(e instanceof PhotoError || e instanceof PhotoTooBigError ? { code: 'photo_unusable', text: e.message } : { code: 'photo_prepare_failed' });
     } finally {
       setBusy(false);
     }
@@ -96,9 +102,9 @@ export function Composer({ onSend, placeholder = 'Write a message' }: {
           testID="coach-photo-button"
           accessibilityRole="button"
           accessibilityLabel="Add photos"
-          disabled={busy || photos.length >= MAX_PHOTOS}
+          disabled={busy || photos.length >= maxPhotos}
           onPress={() => void pick()}
-          style={({ pressed }) => [styles.photoButton, (busy || photos.length >= MAX_PHOTOS) && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
         >
           <CameraIcon />
         </Pressable>
