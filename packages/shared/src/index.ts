@@ -80,6 +80,9 @@ export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './e
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
+export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
+export { flagHoldHint } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -920,6 +923,7 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
   ExerciseHistory,
