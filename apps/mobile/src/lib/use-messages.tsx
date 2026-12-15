@@ -25,6 +25,7 @@ import { createOutbox, type Outbox, type OutboxEntry, type OutboxPhoto } from '.
 import { deletePhotoFiles, persistPhoto, photoUri } from './outbox-files';
 import { shouldMarkRead } from './read-rules';
 import { useSession } from './session';
+import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './backoff';
 import { createRecentGuard } from './shared-read';
 
 export type ThreadItem = Message | OutboxItem;
@@ -33,6 +34,8 @@ export type Draft = { body: string; photos: OutboxPhoto[] };
 type MessagesState = {
   /** 'offline' when the thread could not be read; messages written meanwhile still wait in the outbox. */
   status: 'loading' | 'ready' | 'offline';
+  /** With status 'offline': the server answered slowly (504, timeout) rather than being out of reach. */
+  busy: boolean;
   conversationId: string | null;
   me: string | null;
   items: ThreadItem[];
@@ -83,6 +86,17 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const boxRef = useRef<Outbox | null>(null);
   const markingRef = useRef(false);
   const recentFetch = useRef(createRecentGuard(4000)).current;
+  // Back in the app again and again, or a failing server: at most one automatic catch-up per RELOAD_GAP_MS, then backoff.
+  const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
+  const [busy, setBusy] = useState(false);
+  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRetried = useRef(false);
+  useEffect(
+    () => () => {
+      if (busyTimer.current) clearTimeout(busyTimer.current);
+    },
+    [],
+  );
 
   const addMessages = useCallback((rows: Message[]) => setMessages((prev) => mergeById(prev, rows)), []);
 
@@ -111,6 +125,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   /** Reads the latest page and both read marks. Never throws. */
   const refetch = useCallback(async (id: string): Promise<boolean> => {
     recentFetch.mark();
+    gate.started();
     try {
       const [rows, reads] = await Promise.all([loadMessages(id), loadReads(id, me)]);
       setMessages((prev) => mergeById(prev, rows.map(toMessage)));
@@ -119,13 +134,25 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setTheirReadAt((prev) => later(prev, reads.theirs));
       setStatus('ready');
       recentFetch.succeeded();
+      gate.succeeded();
+      setBusy(false);
+      busyRetried.current = false;
       return true;
-    } catch {
+    } catch (e) {
+      gate.failed();
+      const slow = isServerBusy(e);
+      setBusy(slow);
+      if (slow && !busyRetried.current) {
+        // One delayed retry (never a loop); a second failure waits for the person or the next foreground.
+        busyRetried.current = true;
+        if (busyTimer.current) clearTimeout(busyTimer.current);
+        busyTimer.current = setTimeout(() => void refetch(id), backoffDelay(0));
+      }
       // A join refetch skipped while this ran gets its turn now, once (a new run clears the flag: no loop).
       if (recentFetch.reset()) void refetch(id);
       return false;
     }
-  }, [me, recentFetch]);
+  }, [me, recentFetch, gate]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -176,12 +203,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // Joined (or rejoined after a drop): catch up on what was missed and send what is waiting.
         onReady: () => {
           // Skipped when the thread was read a moment ago (the first read and the first join land together at open).
-          if (!recentFetch.recentlyRan()) void refetch(conversationId);
+          if (!recentFetch.recentlyRan() && gate.allow()) void refetch(conversationId);
           void boxRef.current?.flush();
         },
       },
     );
-  }, [conversationId, me, addMessages, refetch]);
+  }, [conversationId, me, addMessages, refetch, gate]);
 
   // Back in the app: catch up and send what is waiting.
   useEffect(() => {
@@ -189,10 +216,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setAppActive(state === 'active');
       if (state !== 'active') return;
       void boxRef.current?.flush();
-      if (convRef.current) void refetch(convRef.current);
+      if (convRef.current && gate.allow()) void refetch(convRef.current);
     });
     return () => sub.remove();
-  }, [refetch]);
+  }, [refetch, gate]);
 
   const latestFromCoach = useMemo(() => {
     let best: string | null = null;
@@ -264,6 +291,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     }));
     return {
       status,
+      busy: status === 'offline' && busy,
       conversationId,
       me,
       items: mergeOutbox(messages, outbox),
@@ -279,7 +307,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadEarlier,
       setViewing,
     };
-  }, [status, conversationId, me, messages, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
+  }, [status, busy, conversationId, me, messages, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
 }

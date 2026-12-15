@@ -8,6 +8,7 @@ const { api, log } = vi.hoisted(() => ({
     fetchNextWorkout: vi.fn(),
     fetchMyCoachName: vi.fn(),
     fetchWorkoutDetail: vi.fn(),
+    fetchWorkoutDetails: vi.fn(),
   },
   log: {
     fetchLogsForDays: vi.fn(),
@@ -45,6 +46,7 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks();
   api.fetchWorkoutDetail.mockResolvedValue(null);
+  api.fetchWorkoutDetails.mockResolvedValue([]);
   api.fetchMyCoachName.mockResolvedValue('Luca');
   log.readCachedTodayLogs.mockResolvedValue([]);
   log.fetchExtraLogs.mockResolvedValue([]);
@@ -153,17 +155,34 @@ describe('loadToday: one round to the server (build 18)', () => {
     await expect(loadToday(DAY)).resolves.toEqual({ kind: 'first-time', coachName: 'Luca' });
   });
 
+  it("reads all of today's plans in one batched call", async () => {
+    api.fetchWorkoutsBetween.mockResolvedValue([summary("w1"), summary("w2")]);
+    api.fetchAnyWorkout.mockResolvedValue([summary("w1")]);
+    api.fetchNextWorkout.mockResolvedValue(null);
+    log.fetchLogsForDays.mockResolvedValue([]);
+    api.fetchWorkoutDetails.mockResolvedValue([
+      { doc: doc("w1"), scheduledOn: DAY, videoUrls: {} },
+      { doc: doc("w2"), scheduledOn: DAY, videoUrls: {} },
+    ]);
+    const data = await loadToday(DAY);
+    if (data.kind !== "today" || !data.plansLater) throw new Error("expected plans later");
+    await expect(data.plansLater).resolves.toEqual({ plans: { w1: doc("w1"), w2: doc("w2") }, fresh: true });
+    expect(api.fetchWorkoutDetails).toHaveBeenCalledTimes(1);
+    expect(api.fetchWorkoutDetails).toHaveBeenCalledWith(["w1", "w2"]);
+    expect(api.fetchWorkoutDetail).not.toHaveBeenCalled();
+  });
+
   it('the whole plans arrive later, marked fresh only when read from the server', async () => {
     api.fetchWorkoutsBetween.mockResolvedValue([summary('w1')]);
     api.fetchAnyWorkout.mockResolvedValue([summary('w1')]);
     api.fetchNextWorkout.mockResolvedValue(null);
     log.fetchLogsForDays.mockResolvedValue([]);
-    api.fetchWorkoutDetail.mockResolvedValue({ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} });
+    api.fetchWorkoutDetails.mockResolvedValue([{ doc: doc("w1"), scheduledOn: DAY, videoUrls: {} }]);
     const data = await loadToday(DAY);
     if (data.kind !== 'today' || !data.plansLater) throw new Error('expected plans later');
     await expect(data.plansLater).resolves.toEqual({ plans: { w1: doc('w1') }, fresh: true });
 
-    api.fetchWorkoutDetail.mockRejectedValue(new Error('offline'));
+    api.fetchWorkoutDetails.mockRejectedValue(new Error("offline"));
     log.readCachedToday.mockResolvedValue([{ doc: doc('w1'), scheduledOn: DAY, videoUrls: {} }] as never);
     const again = await loadToday(DAY);
     if (again.kind !== 'today' || !again.plansLater) throw new Error('expected plans later');
@@ -212,6 +231,14 @@ describe('afterLoadFailure: Today’s saved copy and a failed refresh (review M2
   it('saved copy on screen + any other failure: the error card, not labelled offline', () => {
     expect(afterLoadFailure(true, refused)).toBe('error');
     expect(afterLoadFailure(true, new Error('bug'))).toBe('error');
+  });
+
+  it('a busy server (504, PGRST003, timeout) is busy, not offline, with or without a saved copy', () => {
+    const busy = Object.assign(new Error('Something went wrong. Pull down to try again.'), { cause: { message: 'timeout', code: 'PGRST003' } });
+    expect(afterLoadFailure(true, busy)).toBe('busy');
+    expect(afterLoadFailure(false, busy)).toBe('busy');
+    expect(afterLoadFailure(true, { status: 504, message: 'Gateway Timeout' })).toBe('busy');
+    expect(afterLoadFailure(true, new Error('Request timed out'))).toBe('busy');
   });
 
   it('nothing saved on screen: the error card, as before', () => {

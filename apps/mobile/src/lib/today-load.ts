@@ -16,9 +16,10 @@ import {
   type LogForDay,
 } from './log-api';
 import type { ExtraLog } from './extra-logs';
+import { isServerBusy } from './backoff';
 import { isOfflineError } from './network-failure';
 import { isFirstTimeClient, type WorkoutSummary } from './workouts';
-import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutsBetween } from './workouts-api';
+import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutDetails, fetchWorkoutsBetween } from './workouts-api';
 
 /** Whole plans of today's workouts by id, for the card's time and muscle groups. */
 export type Plans = Record<string, WorkoutDoc>;
@@ -60,7 +61,7 @@ const summaryOf = (d: CachedDetail): WorkoutSummary => ({
  */
 async function cacheToday(today: IsoDate, workouts: WorkoutSummary[]): Promise<{ plans: Plans; fresh: boolean }> {
   try {
-    const details = (await Promise.all(workouts.map((w) => fetchWorkoutDetail(w.id)))).filter((d): d is CachedDetail => d !== null);
+    const details: CachedDetail[] = await fetchWorkoutDetails(workouts.map((w) => w.id));
     await cacheTodayDetail(today, details);
     return { plans: plansOf(details), fresh: true };
   } catch {
@@ -147,6 +148,8 @@ export function createLoadTickets() {
  * (a refusal, a bug): the error card (which reports itself to analytics), the saved list staying visible but not
  * labelled offline.
  */
-export function afterLoadFailure(fromSaved: boolean, error: unknown): 'offline' | 'error' {
+export function afterLoadFailure(fromSaved: boolean, error: unknown): 'busy' | 'offline' | 'error' {
+  // A slow or overloaded server (504, PGRST003, a timeout) is not "no signal": say it is busy, whatever is on screen.
+  if (isServerBusy(error)) return 'busy';
   return fromSaved && isOfflineError(error) ? 'offline' : 'error';
 }
