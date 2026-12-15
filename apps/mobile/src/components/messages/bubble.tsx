@@ -6,7 +6,11 @@ import { palette, pressedOpacity, radius, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type BubbleProps = {
-  item: Message | OutboxItem;
+  item: (Message & { removed?: boolean; expired?: boolean }) | OutboxItem;
+  /** Who sent it (others' messages in a group chat). */
+  sender?: string | undefined;
+  /** Report or block (others' messages in a group chat). */
+  onLongPress?: (() => void) | undefined;
   mine: boolean;
   seen: boolean;
   timeZone: string;
@@ -28,7 +32,7 @@ function BubblePhoto({ pathKey, full, thumb }: { pathKey: string; full: string |
 const PHOTO_BOX = { maxWidth: 240, maxHeight: 320 };
 
 /** One message: photos, text, YouTube cards, then the time (or Sending… / Not sent · Tap to retry) and "Seen". */
-export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto }: BubbleProps) {
+export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto }: BubbleProps) {
   const { text, lift } = useTheme();
   const pending = 'state' in item ? item : null;
   // A message still on its way shows its local files; a sent one shows the full photo (thumbnail as placeholder).
@@ -37,11 +41,19 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
     thumb: pending ? p : urls[thumbPathOf(p)],
     full: pending ? undefined : urls[p],
   }));
-  const youtube = messageYoutubeIds(item.body);
+  const removed = 'removed' in item && item.removed === true;
+  const expired = 'expired' in item && item.expired === true;
+  const youtube = removed ? [] : messageYoutubeIds(item.body);
   const failed = pending?.state === 'failed';
   return (
     <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]} testID={pending ? 'message-pending' : 'message'}>
-      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, lift('outline'), failed && styles.bubbleFailed]}>
+      {sender ? <Text style={text('caption')}>{sender}</Text> : null}
+      <Pressable
+        accessible={false}
+        onLongPress={onLongPress}
+        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, lift('outline'), failed && styles.bubbleFailed]}
+      >
+        {removed ? <Text style={[text('body'), styles.gone]}>Message removed</Text> : null}
         {photos.length > 0 ? (
           <View style={styles.photos}>
             {photos.map((p, i) => (
@@ -51,6 +63,7 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
                 accessibilityLabel={`Open photo ${i + 1}`}
                 disabled={!p.full}
                 onPress={() => p.full && onOpenPhoto(p.full)}
+                onLongPress={onLongPress}
                 style={({ pressed }) => [pressed && { opacity: pressedOpacity }]}
               >
                 <BubblePhoto pathKey={p.key} full={p.full} thumb={p.thumb} />
@@ -58,7 +71,8 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
             ))}
           </View>
         ) : null}
-        {item.body ? <Text style={[text('body'), mine && styles.mineText]} selectable>{item.body}</Text> : null}
+        {item.body ? <Text style={[text('body'), mine && styles.mineText]} selectable={!onLongPress}>{item.body}</Text> : null}
+        {expired && !removed ? <Text style={[text('body'), styles.gone]}>Photo no longer kept</Text> : null}
         {youtube.map((id) => (
           <Pressable
             key={id}
@@ -71,7 +85,7 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
             <Text style={text('caption')}>Watch on YouTube</Text>
           </Pressable>
         ))}
-      </View>
+      </Pressable>
       <View style={styles.meta}>
         {pending ? (
           pending.state === 'sending' ? (
@@ -96,6 +110,12 @@ export function Bubble({ item, mine, seen, timeZone, urls, error, onRetry, onDel
           <Text style={text('caption')}>{clockTime(item.createdAt, timeZone)}</Text>
         )}
         {seen ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
+        {onLongPress && !removed ? (
+          // The visible (and VoiceOver) way to what a long press on the bubble does.
+          <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14}>
+            <Text style={text('caption')}>···</Text>
+          </Pressable>
+        ) : null}
       </View>
       {failed && error ? <Text style={text('caption')}>{error}</Text> : null}
     </View>
@@ -113,6 +133,7 @@ const styles = StyleSheet.create({
   bubbleTheirs: { backgroundColor: palette.card, borderBottomLeftRadius: 6 },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
   mineText: { color: palette.text },
+  gone: { color: palette.text2, fontStyle: 'italic' },
   photos: { gap: space[1] },
   youtube: { gap: space[1] },
   youtubeImage: { width: 224, height: 126, borderRadius: radius.input, backgroundColor: palette.fill },

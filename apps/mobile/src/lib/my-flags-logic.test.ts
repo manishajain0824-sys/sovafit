@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowToMyFlag, youCardChips } from './my-flags-logic';
+import { rowToMyFlag, youCardChips, holdFlagsFromRows } from './my-flags-logic';
 
 const row = {
   id: 'f1',
@@ -47,5 +47,13 @@ describe('my flags', () => {
     expect(chips.shown.map((f) => f.id)).toEqual(['d', 'c', 'b']);
     expect(chips.more).toBe(1);
     expect(youCardChips([healed])).toEqual({ shown: [], more: 0 });
+  });
+});
+
+describe('holdFlagsFromRows', () => {
+  it('keeps a row with a body part this version does not know, marked so it holds', () => {
+    const newer = { ...row, region: 'new_part' };
+    expect(holdFlagsFromRows([newer])[0]).toMatchObject({ region: null, unknownRegion: true, type: 'pain', status: 'open' });
+    expect(rowToMyFlag(newer)).toBeNull();
   });
 });

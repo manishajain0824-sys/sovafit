@@ -8,8 +8,11 @@
  *   Daily calories are rounded to the nearest 50.
  * - Macros: a preset split in % (or Custom), turned into whole grams at 4 / 4 / 9 kcal per gram; carbs take the
  *   rounding so the grams add back to within a few kcal of the goal. Percents shown always add up to 100.
- * - Warnings, never blocks: below the recommended minimum (BMR, or 1,200 kcal women / 1,500 men, whichever is higher),
- *   losing more than 1% of body weight a week, or gaining more than 0.5%.
+ * - The suggestion (audit-04 F5, owner decision 14 Dec 2026): a loss pace is capped at the 0.5 lb step at or under 1% of
+ *   body weight a week, and the calories never go below the recommended minimum (BMR, or 1,200 kcal women / 1,500 men,
+ *   whichever is higher), rounded up to the next 50. Each cap comes with a neutral note (`suggestionNotes`).
+ * - A number the coach types by hand is never blocked, only warned about: below the recommended minimum, losing more
+ *   than 1% of body weight a week, or gaining more than 0.5%.
  */
 
 import type { Sex } from '../calculators/body-fat';
@@ -119,6 +122,44 @@ export function roundCalories(kcal: number): number {
 /** BMR, or 1,200 kcal (women) / 1,500 (men), whichever is higher. */
 export function recommendedMinimum(bmr: number, sex: Sex): number {
   return Math.max(Math.round(bmr), MIN_KCAL[sex]);
+}
+
+/** The recommended minimum as a suggestion: rounded up to the next 50 so it never lands under the minimum. */
+export function minimumSuggestion(minimum: number): number {
+  return Math.ceil(minimum / 50) * 50;
+}
+
+/**
+ * The pace the suggestion uses: a loss is capped at the largest 0.5 lb step at or under 1% of body weight a week (the
+ * lightest allowed weight, 25 kg, still allows 0.5 lb). A gain is only warned about, never capped; maintain is 0.
+ */
+export function suggestedRateLb(weightKg: number, direction: GoalDirection, rateLbPerWeek: number): number {
+  if (direction === 'maintain') return 0;
+  const picked = snapRate(rateLbPerWeek);
+  if (direction === 'gain') return picked;
+  const capLb = ((weightKg / KG_PER_LB) * SAFE_LOSS_PCT_PER_WEEK) / 100;
+  const capStep = Math.max(GOAL_RATE_STEP_LB, Math.floor((capLb + 1e-9) / GOAL_RATE_STEP_LB) * GOAL_RATE_STEP_LB);
+  return Math.min(picked, capStep);
+}
+
+/** Why the suggestion differs from the plain math: the pace was capped, or the calories raised to the minimum. */
+export type SuggestionNote = { code: 'rate_capped'; rateLb: number } | { code: 'raised_to_minimum'; calories: number };
+
+/**
+ * Plain, neutral lines for the notes. The coach can always type another number by hand; a client is pointed to their
+ * coach. No "safe" / "unsafe" claims.
+ */
+export function suggestionNotes(notes: readonly SuggestionNote[], audience: 'coach' | 'client'): string[] {
+  return notes.map((n) => {
+    if (n.code === 'rate_capped') {
+      return audience === 'coach'
+        ? `The suggestion uses ${n.rateLb} lb a week, about 1% of body weight. You can type different calories by hand.`
+        : `Your suggestion uses ${n.rateLb} lb a week, about 1% of your body weight. If you'd like a different pace, talk to your coach.`;
+    }
+    return audience === 'coach'
+      ? `The suggestion starts at ${group(n.calories)} kcal a day, the recommended minimum for this client. You can type a lower number by hand.`
+      : `Your suggestion starts at ${group(n.calories)} kcal a day, the recommended minimum. If you'd like a different target, talk to your coach.`;
+  });
 }
 
 export type GoalWarning = { code: 'below_minimum' | 'rate_too_fast'; text: string };
@@ -276,22 +317,33 @@ export type MacroCalcResult = {
   /** Mifflin-St Jeor for comparison (null without height or age). */
   bmrMifflin: number | null;
   tdee: number;
+  /** The pace the suggestion used (lb a week, 0.5 steps): the pick, capped for a loss at about 1% of body weight. */
+  rateLbPerWeek: number;
+  /** Daily kcal from that pace. */
   adjustment: number;
+  /** The suggestion: TDEE + adjustment rounded to 50, never under the minimum. */
   calories: number;
   minimum: number;
   percents: MacroPercents;
   grams: MacroGrams;
   warnings: GoalWarning[];
+  /** Why the suggestion differs from the plain math (empty when it doesn't). */
+  notes: SuggestionNote[];
 };
 
-/** The whole calculation, or null when there is not enough to work with (no body fat and no height or age). */
+/**
+ * The whole calculation, or null when there is not enough to work with (no body fat and no height or age), or the
+ * numbers can't give one (weight not a positive number, BMR not finite).
+ */
 export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
+  if (!Number.isFinite(input.weightKg) || input.weightKg <= 0) return null;
   const lbmTyped = input.leanMassKg ?? null;
   const method = pickBmrMethod({ bodyFatPct: input.bodyFatPct, leanMassKg: lbmTyped });
-  const mifflin =
+  const mifflinRaw =
     input.heightCm !== null && input.age !== null
       ? Math.round(mifflinStJeor({ weightKg: input.weightKg, heightCm: input.heightCm, age: input.age, sex: input.sex }))
       : null;
+  const mifflin = mifflinRaw !== null && Number.isFinite(mifflinRaw) ? mifflinRaw : null;
   let lean: number | null = null;
   let bmr: number;
   if (method === 'katch_mcardle') {
@@ -303,9 +355,17 @@ export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
     if (mifflin === null) return null;
     bmr = mifflin;
   }
+  if (!Number.isFinite(bmr)) return null;
   const t = tdee(bmr, input.activity);
-  const adjustment = calorieAdjustment(input.direction, input.rateLbPerWeek);
-  const calories = roundCalories(t + adjustment);
+  const picked = input.direction === 'maintain' ? 0 : snapRate(input.rateLbPerWeek);
+  const rate = suggestedRateLb(input.weightKg, input.direction, input.rateLbPerWeek);
+  const adjustment = calorieAdjustment(input.direction, rate);
+  const minimum = recommendedMinimum(bmr, input.sex);
+  const plain = roundCalories(t + adjustment);
+  const calories = plain < minimum ? minimumSuggestion(minimum) : plain;
+  const notes: SuggestionNote[] = [];
+  if (rate < picked) notes.push({ code: 'rate_capped', rateLb: rate });
+  if (calories !== plain) notes.push({ code: 'raised_to_minimum', calories });
   const preset = MACRO_PRESETS.find((p) => p.key === input.preset);
   const percents = preset?.percents ?? input.customPercents ?? BALANCED;
   return {
@@ -314,12 +374,14 @@ export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
     bmr,
     bmrMifflin: mifflin,
     tdee: t,
+    rateLbPerWeek: rate,
     adjustment,
     calories,
-    minimum: recommendedMinimum(bmr, input.sex),
+    minimum,
     percents,
     grams: gramsFromPercents(calories, percents),
-    warnings: goalWarnings({ calories, bmr, sex: input.sex, weightKg: input.weightKg, direction: input.direction, rateLbPerWeek: input.rateLbPerWeek }),
+    warnings: goalWarnings({ calories, bmr, sex: input.sex, weightKg: input.weightKg, direction: input.direction, rateLbPerWeek: rate }),
+    notes,
   };
 }
 

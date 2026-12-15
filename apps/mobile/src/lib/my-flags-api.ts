@@ -1,5 +1,5 @@
-import type { FlagSide, FlagType, IsoDate, MyFlag } from '@caltracker/shared';
-import { rowToMyFlag, type MyFlagRow } from './my-flags-logic';
+import type { FlagSide, FlagType, IsoDate, MyFlag, HoldFlag } from '@caltracker/shared';
+import { holdFlagsFromRows, rowToMyFlag, type MyFlagRow } from './my-flags-logic';
 import { supabase } from './supabase';
 
 // The client's injuries & limitations (You tab). Everything goes through the four functions in
@@ -12,11 +12,24 @@ export const MY_FLAG_SAVE_FAILED = 'Could not save that. Check your connection a
 
 const failed = (what: string, code: string | undefined) => new Error(`${what} failed${code ? ` (${code})` : ''}`);
 
-/** The client's flags with this coach, newest first. Throws when they can't be read. */
-export async function fetchMyFlags(workspaceId: string): Promise<MyFlag[]> {
+let revision = 0;
+/** Goes up when the client changes a flag here, so cached Auto progression (held by flags) is read again. */
+export const flagsRevision = (): number => revision;
+
+async function fetchMyFlagRows(workspaceId: string): Promise<MyFlagRow[]> {
   const { data, error } = await supabase.rpc('my_client_flags', { p_workspace_id: workspaceId });
   if (error) throw failed('flags read', error.code);
-  return (data as MyFlagRow[]).flatMap((r) => rowToMyFlag(r) ?? []);
+  return data;
+}
+
+/** The client's flags with this coach, newest first. Throws when they can't be read. */
+export async function fetchMyFlags(workspaceId: string): Promise<MyFlag[]> {
+  return (await fetchMyFlagRows(workspaceId)).flatMap((r) => rowToMyFlag(r) ?? []);
+}
+
+/** The same flags for the weight hold, which must also see rows this version can't show. */
+export async function fetchMyHoldFlags(workspaceId: string): Promise<HoldFlag[]> {
+  return holdFlagsFromRows(await fetchMyFlagRows(workspaceId));
 }
 
 export type MyFlagInput = { region: string; side: FlagSide; type: FlagType; since: IsoDate; note: string };
@@ -33,6 +46,7 @@ export async function saveMyFlag(workspaceId: string, input: MyFlagInput, id?: s
     ...(id ? { p_flag_id: id } : {}),
   });
   if (error) throw failed('flag save', error.code);
+  revision += 1;
   return data;
 }
 
@@ -40,10 +54,12 @@ export async function saveMyFlag(workspaceId: string, input: MyFlagInput, id?: s
 export async function setMyFlagHealed(id: string, healed: boolean, today: IsoDate): Promise<void> {
   const { error } = await supabase.rpc('set_my_client_flag_healed', { p_flag_id: id, p_healed: healed, p_on: today });
   if (error) throw failed('flag heal', error.code);
+  revision += 1;
 }
 
 /** Deletes a flag the client added. */
 export async function deleteMyFlag(id: string): Promise<void> {
   const { error } = await supabase.rpc('delete_my_client_flag', { p_flag_id: id });
   if (error) throw failed('flag delete', error.code);
+  revision += 1;
 }
