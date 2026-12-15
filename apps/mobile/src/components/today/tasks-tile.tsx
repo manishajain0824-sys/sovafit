@@ -46,12 +46,12 @@ function MetaIcon({ icon, color }: { icon: TaskMeta['icon']; color: ColorValue }
   );
 }
 
-/** "Overdue · Thu 19 Nov" (red, with a warning icon), "Today · repeats daily", "Due Fri 27 Nov". */
+/** "Past due · Thu 19 Nov" (plain ink, a calendar icon), "Today · repeats daily", "Due Fri 27 Nov". */
 export function TaskMetaLine({ state, today }: { state: TaskState; today: IsoDate }) {
   const { text } = useTheme();
   const meta = taskMeta(state, today, 'client');
   if (!meta) return null;
-  const color = meta.tone === 'overdue' ? palette.danger : palette.ink;
+  const color = palette.ink;
   return (
     <View style={styles.metaRow}>
       <MetaIcon icon={meta.icon} color={color} />
