@@ -12,6 +12,7 @@ import {
   calculateMacros,
   ratePercentOfWeight,
   safeRateLb,
+  suggestionNotes,
   cmToFeetInches,
   feetInchesToCm,
   checkNumber,
@@ -174,7 +175,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
   const calculated: NutritionGoal | null = result ? { calories: result.calories, ...result.grams } : null;
   const goal = edited ?? calculated;
   const percents = goal ? percentsFromGrams(goal) : null;
-  const warnings = result && goal && sex !== '' && weightKg !== null ? goalWarnings({ calories: goal.calories, bmr: result.bmr, sex, weightKg, direction, rateLbPerWeek: rate }) : [];
+  const warnings = result && goal && sex !== '' && weightKg !== null ? goalWarnings({ calories: goal.calories, bmr: result.bmr, sex, weightKg, direction, rateLbPerWeek: result.rateLbPerWeek }) : [];
   const ranges = goal && weightKg !== null ? macroRanges(goal.calories, weightKg) : null;
   const shownPreset: MacroPreset = edited ? 'custom' : preset;
 
@@ -208,7 +209,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
           measurementId: prefill?.scan?.id ?? null,
           activity,
           direction,
-          rateLbPerWeek: direction === 'maintain' ? 0 : rate,
+          rateLbPerWeek: result.rateLbPerWeek,
           preset: shownPreset,
           bmr: result.bmr,
           tdee: result.tdee,
@@ -333,9 +334,9 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
             {direction !== 'maintain' ? <PillSelect label="Rate" name="rate" value={String(rate)} onChange={(v) => setRate(Number(v))} options={RATE_OPTIONS} /> : null}
             <p className={calc.muted} data-ph-safe="">
               {weightKg !== null && direction !== 'maintain'
-                ? `${rate} lb a week is ${ratePercentOfWeight(weightKg, rate)}% of body weight. Safe for this client: up to ${safeRateLb(weightKg, direction)} lb a week (${direction === 'lose' ? '1' : '0.5'}% of body weight). `
-                : 'Safe: lose up to 1% of body weight a week, gain up to 0.5%. '}
-              Calories stay above BMR (or 1,200 kcal women / 1,500 men).
+                ? `${rate} lb a week is ${ratePercentOfWeight(weightKg, rate)}% of body weight. Suggested pace for this client: up to ${safeRateLb(weightKg, direction)} lb a week (${direction === 'lose' ? '1' : '0.5'}% of body weight). `
+                : 'Suggested pace: lose up to 1% of body weight a week, gain up to 0.5%. '}
+              The suggestion stays at or above BMR or 1,200 kcal women / 1,500 men, whichever is higher. You can type a lower number by hand.
             </p>
           </fieldset>
         </form>
@@ -378,7 +379,9 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                     onChange={(e) => editGoal(setGoalCalories(goal, Number(e.target.value.replace(/[^\d]/g, '')) || 0))}
                   />
                   <span>
-                    {groupNumber(result.tdee)} {result.adjustment < 0 ? '−' : '+'} {groupNumber(Math.abs(result.adjustment))}, rounded to 50
+                    {result.notes.some((n) => n.code === 'raised_to_minimum')
+                      ? 'Recommended minimum'
+                      : `${groupNumber(result.tdee)} ${result.adjustment < 0 ? '−' : '+'} ${groupNumber(Math.abs(result.adjustment))}, rounded to 50`}
                   </span>
                 </div>
               </div>
@@ -390,6 +393,13 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                     : 'No body fat, so from height, weight, age and sex.'}
                 </span>
               </p>
+              {!edited
+                ? suggestionNotes(result.notes, 'coach').map((t) => (
+                    <p key={t} className={calc.muted} role="status">
+                      {t}
+                    </p>
+                  ))
+                : null}
               {warnings.map((w) => (
                 <p key={w.code} className={styles.warning} role="status">
                   {w.text}

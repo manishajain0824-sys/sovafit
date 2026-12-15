@@ -25,6 +25,8 @@ import {
   ratePercentOfWeight,
   roundCalories,
   safeRateLb,
+  suggestedRateLb,
+  suggestionNotes,
   setMacroGrams,
   setMacroPercent,
   tdee,
@@ -327,11 +329,13 @@ describe('calculateMacros', () => {
     expect(calculateMacros({ ...clientA, bodyFatPct: null, age: null })).toBeNull();
   });
 
-  it('warns (but still gives a number) when the goal goes below the minimum', () => {
+  it('never suggests below the recommended minimum (audit-04 F5): raised and noted, no below_minimum warning', () => {
     const r = calculateMacros({ ...clientA, activity: 'sedentary', rateLbPerWeek: 2 })!;
-    expect(r).not.toBeNull();
-    expect(r.calories).toBeLessThan(r.minimum);
-    expect(r.warnings.map((w) => w.code)).toContain('below_minimum');
+    expect(r.calories).toBeGreaterThanOrEqual(r.minimum);
+    expect(r.calories).toBe(1500); // minimum 1,488 (BMR), rounded up to the next 50
+    expect(r.warnings.map((w) => w.code)).not.toContain('below_minimum');
+    expect(r.notes.map((n) => n.code)).toContain('raised_to_minimum');
+    expect(kcalFromGrams(r.grams)).toBe(r.calories);
   });
 
   it('Custom keeps the given percents', () => {
@@ -415,5 +419,88 @@ describe('safe rate for this client', () => {
   it('a rate as % of body weight a week', () => {
     expect(ratePercentOfWeight(72.4, 1)).toBe(0.63);
     expect(ratePercentOfWeight(72.4, 0)).toBe(0);
+  });
+});
+
+const smallWoman: MacroCalcInput = {
+  weightKg: 45,
+  bodyFatPct: null,
+  heightCm: 150,
+  age: 60,
+  sex: 'female',
+  activity: 'sedentary',
+  direction: 'lose',
+  rateLbPerWeek: 2,
+  preset: 'balanced',
+};
+
+describe('suggestion floor and pace cap (audit-04 F5)', () => {
+  it('45 kg woman, 150 cm, 60 y, sedentary, lose 2 lb a week: 1,200 kcal, not 100', () => {
+    const r = calculateMacros(smallWoman)!;
+    expect(r.bmr).toBe(927);
+    expect(r.tdee).toBe(1112);
+    expect(r.minimum).toBe(1200);
+    expect(r.calories).toBe(1200);
+    expect(r.rateLbPerWeek).toBe(0.5); // 1% of 99.2 lb is 0.99 lb, so the 0.5 lb step
+    expect(r.adjustment).toBe(-250);
+    expect(r.warnings).toEqual([]);
+    expect(r.notes.map((n) => n.code)).toEqual(['rate_capped', 'raised_to_minimum']);
+    expect(r.grams).toEqual({ protein: 90, carbs: 120, fat: 40 });
+    expect(kcalFromGrams(r.grams)).toBe(1200);
+  });
+
+  it('a man never gets below 1,500 kcal', () => {
+    const r = calculateMacros({ ...smallWoman, sex: 'male' })!;
+    expect(r.minimum).toBe(1500);
+    expect(r.calories).toBe(1500);
+  });
+
+  it('BMR is the minimum when it is higher than the sex floor', () => {
+    const big = { ...smallWoman, weightKg: 120, heightCm: 190, age: 30, sex: 'male' as const };
+    const r = calculateMacros(big)!;
+    expect(r.minimum).toBe(r.bmr);
+    expect(r.calories).toBeGreaterThanOrEqual(r.bmr);
+  });
+
+  it('the loss pace is capped at the 0.5 lb step at or under 1% of body weight', () => {
+    expect(suggestedRateLb(45, 'lose', 2)).toBe(0.5);
+    expect(suggestedRateLb(72.4, 'lose', 2)).toBe(1.5); // 1% = 1.6 lb
+    expect(suggestedRateLb(100, 'lose', 2)).toBe(2); // 1% = 2.2 lb
+    expect(suggestedRateLb(25, 'lose', 2)).toBe(0.5); // lightest allowed weight: 1% = 0.55 lb
+    expect(suggestedRateLb(72.4, 'lose', 1)).toBe(1); // under the cap: unchanged
+    expect(suggestedRateLb(45, 'gain', 2)).toBe(2); // gain is only warned about, not capped
+    expect(suggestedRateLb(45, 'maintain', 2)).toBe(0);
+  });
+
+  it('no notes when the pick is within pace and above the minimum (Client A)', () => {
+    const r = calculateMacros(clientA)!;
+    expect(r.rateLbPerWeek).toBe(1);
+    expect(r.notes).toEqual([]);
+  });
+
+  it('maintaining under the minimum is raised too', () => {
+    const r = calculateMacros({ ...smallWoman, direction: 'maintain' })!;
+    expect(r.calories).toBe(1200);
+    expect(r.notes.map((n) => n.code)).toEqual(['raised_to_minimum']);
+  });
+
+  it('a coach can still type a lower number by hand: a warning, never a block', () => {
+    const r = calculateMacros(smallWoman)!;
+    const w = goalWarnings({ calories: 1000, bmr: r.bmr, sex: 'female', weightKg: 45, direction: 'lose', rateLbPerWeek: r.rateLbPerWeek });
+    expect(w.map((x) => x.code)).toEqual(['below_minimum']);
+  });
+
+  it('note wording: neutral, coach can type by hand, client is pointed to the coach, never safe/unsafe', () => {
+    const r = calculateMacros(smallWoman)!;
+    const coach = suggestionNotes(r.notes, 'coach');
+    const client = suggestionNotes(r.notes, 'client');
+    expect(coach).toHaveLength(2);
+    expect(coach.join(' ')).toContain('1,200 kcal');
+    expect(coach.join(' ')).toContain('0.5 lb');
+    expect(coach.every((t) => /by hand/.test(t))).toBe(true);
+    expect(client.every((t) => /talk to your coach/i.test(t))).toBe(true);
+    for (const t of [...coach, ...client]) {
+      expect(t).not.toMatch(/\b(un)?safe\b|dangerous|too low|must|should/i);
+    }
   });
 });
