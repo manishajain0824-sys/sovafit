@@ -1,3 +1,4 @@
+import { TRIAL_LENGTH } from '@/lib/marketing/trial-copy';
 import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
@@ -592,7 +593,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.headRow}>
             <div className={s.head}>
               <h2 className={s.h2}>Pay for the clients you coach</h2>
-              <p className={s.sub}>Free for 1 month with up to 15 clients. After that, stay free with up to 5.</p>
+              <p className={s.sub}>Free for {TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.</p>
             </div>
             <a className={s.link} href={href('/pricing')}>
               See all plans
