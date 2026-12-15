@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accentLarge, accentSmall, chartTheme, colors, contrastRatio, mixHex, pill, shadow, toCssVariables, toThemedCssVariables, type ChartMetric, type PillVariant } from '../src/index';
+import { cardLevels, groupSpace, iconButtonSize, pillSize, typeLadder, accentLarge, accentSmall, chartTheme, colors, contrastRatio, mixHex, pill, shadow, toCssVariables, toThemedCssVariables, type ChartMetric, type PillVariant } from '../src/index';
 
 const themes = ['light', 'dark'] as const;
 
@@ -19,7 +19,7 @@ describe('shadow tokens', () => {
     }
   });
   it('Dark keeps a faint light top edge so the lift shows on near-black', () => {
-    for (const k of ['sm', 'md', 'lg'] as const) expect(shadow[k].dark).toMatch(/^inset 0 1px 0 rgba\(255,255,255,\.\d+\)/);
+    for (const k of ['sm', 'md', 'lg'] as const) expect(shadow[k].dark).toMatch(/^inset 0 1px 0 rgba\(243,233,222,\.07\)/);
   });
   it('is emitted as --ct-shadow-* variables', () => {
     expect(toCssVariables('light')).toContain(`--ct-shadow-md:${shadow.md.light};`);
@@ -134,5 +134,28 @@ describe.each(themes)('palette-white text on tinted surfaces in %s', (t) => {
   it('side tint and track tokens exist', () => {
     expect(c.side).toBe(t === 'dark' ? '#121415' : '#FFFFFF');
     expect(c.track).toBe(t === 'dark' ? '#33363A' : '#E6EBEF');
+  });
+});
+
+describe('rule 26/27 tokens', () => {
+  it('card levels match the mockup values', () => {
+    expect(cardLevels.dark).toMatchObject({ edge: '#38393A', nest: '#2C2E30', nestBd: '#3A3C3F', heroBorder: 'rgba(226, 125, 61, 0.5)', heroGlow: 'rgba(226, 125, 61, 0.22)' });
+    expect(cardLevels.light).toMatchObject({ edge: '#CED5DB', nest: '#F3F5F7', nestBd: '#DCE2E6', heroBorder: 'rgba(78, 98, 117, 0.55)', heroGlow: 'rgba(78, 98, 117, 0.16)' });
+  });
+  it('shadows are the rule-26 scale, with the Dark lg accent ring', () => {
+    expect(shadow.md.light).toBe('0 1px 2px rgba(41,60,80,.08), 0 6px 16px -6px rgba(41,60,80,.20), 0 16px 28px -18px rgba(41,60,80,.28)');
+    expect(shadow.lg.dark).toContain('0 0 0 1px rgba(226,125,61,.10)');
+    expect(shadow.sm.light).not.toContain('inset');
+  });
+  it('type ladder uses only the allowed sizes', () => {
+    expect(Object.values(typeLadder).map((s) => s.size).sort((a, b) => a - b)).toEqual([11, 12, 12, 13, 13, 14, 15, 20, 30, 32]);
+    expect(typeLadder.pageTitle).toMatchObject({ family: 'serif', size: 30, lineHeight: 33 });
+    expect(typeLadder.heroValue).toMatchObject({ size: 32, lineHeight: 34 });
+    expect(typeLadder.cardTitle).toMatchObject({ family: 'sans', weight: 800, size: 15, lineHeight: 20 });
+  });
+  it('pills are 34 visual / 44 hit; icon buttons 44 hit; spacing scale', () => {
+    expect(pillSize).toMatchObject({ visual: 34, hit: 44 });
+    expect(iconButtonSize.hit).toBe(44);
+    expect(groupSpace).toMatchObject({ betweenCards: 10, betweenSections: 28, labelToCard: 8, headerToLabel: 12, gutter: 16 });
   });
 });
