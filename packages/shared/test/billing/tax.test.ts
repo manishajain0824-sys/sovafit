@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { financialYear, gstSplit, invoiceNumber, proRataRefund } from './tax';
+import { financialYear, gstSplit, invoiceNumber, proRataRefund } from '../../src/billing/tax';
 
 describe('gstSplit', () => {
   it('splits Rs1,499 (149900 paise) at 18% inclusive', () => {
@@ -78,8 +78,10 @@ describe('financialYear and invoiceNumber', () => {
     expect(n.length).toBeLessThanOrEqual(16);
   });
 
-  it('test numbers get the TEST/ prefix', () => {
-    expect(invoiceNumber({ fy: '2026-27', seq: 42, test: true })).toBe('TEST/26-27/000042');
+  it('test numbers get the TST/ prefix and also fit 16 characters', () => {
+    const n = invoiceNumber({ fy: '2026-27', seq: 42, test: true });
+    expect(n).toBe('TST/26-27/000042');
+    expect(n.length).toBeLessThanOrEqual(16);
   });
 
   it('rejects a bad sequence or year', () => {

@@ -1,5 +1,6 @@
 // Subscription state transitions (billing plan §1.4). Pure: the database function billing_apply mirrors this table.
 // An intent is what a re-fetched Razorpay subscription/payment means for us; it is never read from the event body.
+import { instantMs } from '../awards/ladder';
 import type { IntervalCode } from './tax';
 import type { BillingStatus } from './trial';
 import type { TierCode } from './price-book';
@@ -33,7 +34,8 @@ export type TransitionResult =
   | { ok: false; reason: 'stale' | 'unknown_plan' | 'invalid' };
 
 const PAID: readonly BillingStatus[] = ['active', 'past_due'];
-const NO_PLAN = { tier: null, interval: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, pastDueSince: null } as const;
+// currentPeriodEnd is kept on purpose: it is the last paid period, so a late or duplicate charge for it stays stale.
+const NO_PLAN = { tier: null, interval: null, cancelAtPeriodEnd: false, pastDueSince: null } as const;
 
 const same = (s: BillingSnapshot): TransitionResult => ({ ok: true, next: { ...s } });
 
@@ -49,8 +51,15 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
 
     case 'charged': {
       if (!intent.tier || !intent.interval) return { ok: false, reason: 'unknown_plan' };
-      if (s.currentPeriodEnd && Date.parse(intent.periodEnd) < Date.parse(s.currentPeriodEnd)) {
-        return { ok: false, reason: 'stale' };
+      if (s.currentPeriodEnd) {
+        const incoming = instantMs(intent.periodEnd);
+        const known = instantMs(s.currentPeriodEnd);
+        if (Number.isNaN(incoming) || Number.isNaN(known)) return { ok: false, reason: 'invalid' };
+        // Active/past_due: the same period again is a harmless duplicate. Lapsed/cancelled: only a strictly later one.
+        const ended = s.status === 'lapsed' || s.status === 'cancelled';
+        if (ended ? incoming <= known : incoming < known) return { ok: false, reason: 'stale' };
+      } else if (Number.isNaN(instantMs(intent.periodEnd))) {
+        return { ok: false, reason: 'invalid' };
       }
       return {
         ok: true,

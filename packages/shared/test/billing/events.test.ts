@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { razorpayEventIntent } from './events';
+import { razorpayEventIntent } from '../../src/billing/events';
 
 describe('razorpayEventIntent', () => {
   it.each([

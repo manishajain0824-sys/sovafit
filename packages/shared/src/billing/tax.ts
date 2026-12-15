@@ -61,9 +61,9 @@ export function financialYear(date: Date): string {
   return `${start}-${String(start + 1).slice(2)}`;
 }
 
-/** SOV/26-27/000001 (16 characters, the GST limit). Test invoices: TEST/26-27/000001. */
+/** SOV/26-27/000001 (16 characters, the GST limit). Test invoices: TST/26-27/000001. */
 export function invoiceNumber(input: { fy: string; seq: number; test: boolean }): string {
   if (!/^\d{4}-\d{2}$/.test(input.fy)) throw new Error('financial year must look like 2026-27');
   if (!Number.isInteger(input.seq) || input.seq < 1 || input.seq > 999_999) throw new Error('invoice sequence out of range');
-  return `${input.test ? 'TEST' : 'SOV'}/${input.fy.slice(2)}/${String(input.seq).padStart(6, '0')}`;
+  return `${input.test ? 'TST' : 'SOV'}/${input.fy.slice(2)}/${String(input.seq).padStart(6, '0')}`;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBillingIntent, type BillingSnapshot } from './transitions';
+import { applyBillingIntent, type BillingSnapshot } from '../../src/billing/transitions';
 
 const base: BillingSnapshot = {
   status: 'active',
@@ -50,6 +50,29 @@ describe('applyBillingIntent', () => {
   it('refuses a charge older than the period of a cancelled plan', () => {
     const r = applyBillingIntent(snap({ status: 'cancelled' }), charged('2026-12-20T00:00:00Z'), NOW);
     expect(r).toMatchObject({ ok: false, reason: 'stale' });
+  });
+
+  it.each(['refund_full', 'dispute_lost', 'halted', 'cancelled', 'completed'] as const)(
+    'after %s, a late or duplicate charge for the same period stays stale',
+    (kind) => {
+      const ended = applyBillingIntent(base, { kind }, NOW);
+      if (!ended.ok) throw new Error('setup');
+      expect(ended.next.currentPeriodEnd).toBe(base.currentPeriodEnd);
+      expect(applyBillingIntent(ended.next, charged(base.currentPeriodEnd!), NOW)).toMatchObject({ ok: false, reason: 'stale' });
+      expect(applyBillingIntent(ended.next, charged('2026-12-20T00:00:00Z'), NOW)).toMatchObject({ ok: false, reason: 'stale' });
+    },
+  );
+
+  it('after a lapse, a strictly later charge re-activates', () => {
+    const ended = applyBillingIntent(base, { kind: 'refund_full' }, NOW);
+    if (!ended.ok) throw new Error('setup');
+    expect(applyBillingIntent(ended.next, charged('2027-02-10T00:00:00Z'), NOW)).toMatchObject({ ok: true, next: { status: 'active' } });
+  });
+
+  it('a bad date on either side is refused as invalid', () => {
+    expect(applyBillingIntent(base, charged('not a date'), NOW)).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(applyBillingIntent(snap({ currentPeriodEnd: 'garbage' }), charged('2027-02-10T00:00:00Z'), NOW)).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(applyBillingIntent(snap({ status: 'free', ...empty }), charged('nope'), NOW)).toMatchObject({ ok: false, reason: 'invalid' });
   });
 
   it('active + pending becomes past_due and keeps the tier', () => {
