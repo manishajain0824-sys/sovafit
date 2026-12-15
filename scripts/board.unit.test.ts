@@ -85,6 +85,12 @@ describe('board.sh', () => {
   it('rejects bad options and reports a gh failure', () => {
     expect(run(['--stale', 'x']).status).toBe(2);
     expect(run(['--nope']).status).toBe(2);
+    for (const flag of ['--owner', '--stale']) {
+      const r = run([flag]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('Usage: board.sh');
+      expect(r.stderr).not.toContain('unbound');
+    }
     expect(run([], { FAKE_FAIL: '1' }).status).toBe(2);
   });
 });

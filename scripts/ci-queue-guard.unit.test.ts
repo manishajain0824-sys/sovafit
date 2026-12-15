@@ -52,6 +52,7 @@ describe('ci-queue-guard.sh', () => {
     expect(run('ls -la').status).toBe(0);
     expect(run('grep -rn update-branch docs/').status).toBe(0);
     expect(run('echo "git push"').status).toBe(0);
+    expect(run('echo "gh pr update-branch 12"').status).toBe(0);
   });
 
   it('blocks updating a branch from main', () => {
@@ -59,6 +60,42 @@ describe('ci-queue-guard.sh', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('only the merge session');
     expect(run('gh api -X PUT repos/o/r/pulls/12/update-branch').status).toBe(2);
+    expect(run('gh api -X PUT "repos/o/r/pulls/12/update-branch"').status).toBe(2);
+    expect(run('git status && gh pr update-branch 12').status).toBe(2);
+  });
+
+  describe('checks the repo the push runs in, not the session cwd', () => {
+    let other: string;
+    beforeEach(() => {
+      // `other` is an unstamped repo; `repo` is stamped.
+      other = join(dir, 'other');
+      mkdirSync(other);
+      spawnSync('git', ['init', '-q', '-b', 'feature/y'], { cwd: other });
+      spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'o'], {
+        cwd: other,
+      });
+      stamp();
+    });
+
+    it('follows a leading cd', () => {
+      expect(run(`cd ${repo} && git push`, {}, undefined, other).status).toBe(0);
+      expect(run(`cd ${other} && git push`).status).toBe(2);
+      expect(run(`cd "${other}"; git push -u origin HEAD`).status).toBe(2);
+      expect(run('cd ~/other && git push').status).toBe(2);
+    });
+
+    it('follows git -C', () => {
+      expect(run(`git -C ${repo} push`, {}, undefined, other).status).toBe(0);
+      expect(run(`git -C ${other} push`).status).toBe(2);
+      expect(run(`cd ${dir} && git -C other push`).status).toBe(2);
+    });
+
+    it('fails open when the directory cannot be resolved', () => {
+      expect(run('git -C "$WT" push', {}, undefined, other).status).toBe(0);
+      expect(run('cd $(mktemp -d) && git push', {}, undefined, other).status).toBe(0);
+      expect(run(`cd ${dir}/missing && git push`, {}, undefined, other).status).toBe(0);
+      expect(run(`pnpm check && cd ${repo} && git push`, {}, undefined, other).status).toBe(0);
+    });
   });
 
   it('lets the merge session through', () => {

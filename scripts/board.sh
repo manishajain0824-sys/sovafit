@@ -5,17 +5,18 @@
 # Source: ~/sovafit-ops/reviews/chat-setup-fable.md 4.4 (installed copy: ~/sovafit-ops/bin/board.sh).
 set -euo pipefail
 R=manishajain0824-sys/sovafit; own=""; ready=false; unowned=false; stale=0
+usage() { echo "board.sh: $1" >&2; sed -n 2p "$0" | sed 's/^# //' >&2; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --owner) own="owner:${2#owner:}"; [ -n "${2:-}" ] || { echo "board.sh: --owner needs a label" >&2; exit 2; }; shift 2 ;;
+    --owner) [ -n "${2:-}" ] || usage "--owner needs a label"; own="owner:${2#owner:}"; shift 2 ;;
     --ready) ready=true; shift ;;
     --unowned) unowned=true; shift ;;
-    --stale) stale="${2:-}"; shift 2 ;;
+    --stale) [ -n "${2:-}" ] || usage "--stale needs a number of hours"; stale=$2; shift 2 ;;
     -h | --help) sed -n 2,4p "$0" | sed 's/^# //'; exit 0 ;;
-    *) echo "board.sh: unknown option $1" >&2; exit 2 ;;
+    *) usage "unknown option $1" ;;
   esac
 done
-[[ "$stale" =~ ^[0-9]+$ ]] || { echo "board.sh: --stale needs a number of hours" >&2; exit 2; }
+[[ "$stale" =~ ^[0-9]+$ ]] || usage "--stale needs a number of hours"
 json=$(gh pr list -R $R --state open --limit 100 \
   --json number,isDraft,labels,mergeStateStatus,headRefOid,updatedAt,statusCheckRollup,comments) \
   || { echo "board.sh: gh pr list failed" >&2; exit 2; }

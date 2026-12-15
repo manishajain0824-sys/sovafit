@@ -27,6 +27,13 @@ rename counts as risky if its old or new path is risky.
 2. Only if it never would merge something you would refuse: run with `--execute`.
 3. Start with the default of 1 merge per run, run by hand.
 
+## Merge session and the CI queue guard
+`.claude/hooks/ci-queue-guard.sh` (PreToolUse on Bash) blocks `gh pr update-branch`, unstamped pushes and pushes into a
+busy CI queue. The merge session is the one chat allowed to update branches from `main`, so it starts Claude Code
+with the guard off: `SOVAFIT_MERGE_SESSION=1 claude` (launch time only). Setting it inside a command
+(`SOVAFIT_MERGE_SESSION=1 git push`) does nothing: the hook runs before the command, with the session's environment.
+Builder chats never launch with it. The guard is a speed bump; the ruleset and required checks still apply.
+
 ## Roll back / stop
 - Stop everything now: `touch ~/sovafit-ops/merge-coordinator/PAUSE` (resume: delete it).
 - It also pauses itself: if `gh pr merge`, `gh pr list` or reading a PR fails unexpectedly (not a normal refusal), an `--execute` run writes `PAUSE` (time and reason), logs a `paused` line in `audit.log` and exits 2. Dry runs never pause. Resume: read `audit.log`, fix the cause, then delete `PAUSE`.
