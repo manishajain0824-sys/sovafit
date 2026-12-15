@@ -49,7 +49,7 @@ export async function encodeUnder(toBlob: ToBlob, maxBytes: number): Promise<Enc
     const out = await encodeWithFallback(toBlob, quality);
     if (out.blob.size <= maxBytes) return out;
   }
-  throw new Error('the picture is too big');
+  throw new PhotoError('That photo is too large. Please choose a smaller one.');
 }
 
 export type ProcessedAvatar = { avatar: Blob; thumb: Blob; ext: AvatarExt };

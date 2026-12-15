@@ -138,9 +138,15 @@ async function exactUnread(supabase: Db, conversationId: string, me: string, rea
  * Unread messages in the group chats. A failure counts as 0: it must not take the 1:1 badge down with it (and the
  * function is missing until the group chat migrations are deployed).
  */
-async function loadGroupUnreadTotal(supabase: Db): Promise<number> {
-  const { data, error } = await supabase.rpc('group_unread_counts');
-  return error ? 0 : (data ?? []).reduce((n, r) => n + r.unread, 0);
+async function loadGroupUnreadTotal(supabase: Db, workspaceId: string): Promise<number> {
+  // The function counts every workspace the coach is in; the badge is for the one on screen.
+  const [counts, groups] = await Promise.all([
+    supabase.rpc('group_unread_counts'),
+    supabase.from('group_chats').select('id').eq('workspace_id', workspaceId),
+  ]);
+  if (counts.error || groups.error) return 0;
+  const mine = new Set(groups.data.map((g) => g.id));
+  return (counts.data ?? []).reduce((n, r) => n + (mine.has(r.group_id) ? r.unread : 0), 0);
 }
 
 /**
@@ -165,7 +171,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
     return q;
   };
   const [groupUnread, members, conversations, reads, quick] = await Promise.all([
-    loadGroupUnreadTotal(supabase),
+    loadGroupUnreadTotal(supabase, workspaceId),
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
     supabase.from('conversations').select('id, client_id').eq('workspace_id', workspaceId),
     supabase.from('conversation_reads').select('conversation_id, last_read_at').eq('user_id', me),

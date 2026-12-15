@@ -72,6 +72,6 @@ describe('encodeUnder', () => {
     expect((await encodeUnder(sized(100), 60)).blob.size).toBe(55);
   });
   it('gives up when even the lowest quality is too big', async () => {
-    await expect(encodeUnder(sized(100), 10)).rejects.toThrow('too big');
+    await expect(encodeUnder(sized(100), 10)).rejects.toThrow('That photo is too large');
   });
 });

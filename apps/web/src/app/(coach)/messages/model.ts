@@ -124,3 +124,11 @@ export function buildGroupRows(input: {
       a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
   );
 }
+
+/** Sent on the window when an open group chat is marked read: group reads have no Realtime event of their own. */
+export const GROUP_READ_EVENT = 'sovafit:group-read';
+
+/** The unread count a group row shows: none for the open group, or one opened since the list was read. */
+export function shownGroupUnread(group: { id: string; unread: number }, openId: string | null | undefined, seen: ReadonlySet<string>): number {
+  return group.id === openId || seen.has(group.id) ? 0 : group.unread;
+}
