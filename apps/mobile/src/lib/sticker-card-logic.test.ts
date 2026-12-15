@@ -459,6 +459,15 @@ describe('the info sheet\u2019s fun fact', () => {
       expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toContain(s.fact);
     }
   });
+  it('does not repeat a fact the info line already ends with (real card output: a light animal, Sova)', () => {
+    for (const key of ['mouse', 'sova']) {
+      const card = feedStickerCard({ kind: 'sticker', stickerKey: key, shiny: false, count: 1, volumeKg: 0, setCount: 4 }, 'kg', 'Pat')!;
+      const fact = STICKERS.find((x) => x.key === key)!.fact;
+      const body = cardInfoSheet(card).body;
+      expect(card.info.map((p) => p.text).join(''), key).toContain(fact);
+      expect(body.split(fact).length - 1, key).toBe(1);
+    }
+  });
   it('an unknown or missing sticker falls back to the info line alone', () => {
     expect(cardInfoSheet({ title: 'x', info, stickerKey: 'nope' }).body).toBe('For reaching 10 workouts');
     expect(cardInfoSheet({ title: 'x', info }).body).toBe('For reaching 10 workouts');

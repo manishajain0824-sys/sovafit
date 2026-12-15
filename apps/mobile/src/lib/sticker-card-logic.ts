@@ -499,7 +499,8 @@ export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
 export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string }): { title: string; body: string } {
   const fact = STICKERS.find((s) => s.key === card.stickerKey)?.fact;
   const meaning = cardInfoText(card);
-  return { title: card.title, body: fact ? `${meaning}\n\n${fact}` : meaning };
+  // Some cards (light animals, Sova, a first with no special wording) already end their info line with the fact.
+  return { title: card.title, body: fact && !meaning.includes(fact) ? `${meaning}\n\n${fact}` : meaning };
 }
 
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {
