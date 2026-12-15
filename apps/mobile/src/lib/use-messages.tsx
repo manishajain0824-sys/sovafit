@@ -118,9 +118,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setMyReadAt((prev) => later(prev, reads.mine));
       setTheirReadAt((prev) => later(prev, reads.theirs));
       setStatus('ready');
+      recentFetch.succeeded();
       return true;
     } catch {
-      recentFetch.reset(); // a failed read must not stop the channel join from trying again
+      // A join refetch skipped while this ran gets its turn now, once (a new run clears the flag: no loop).
+      if (recentFetch.reset()) void refetch(id);
       return false;
     }
   }, [me, recentFetch]);

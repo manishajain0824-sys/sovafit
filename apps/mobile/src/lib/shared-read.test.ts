@@ -64,12 +64,60 @@ describe('createRecentGuard', () => {
     expect(g.recentlyRan()).toBe(false);
   });
 
-  it('a failed run (reset) lets the join reload run; a successful one still dedupes', () => {
+  // The screens' wiring: a load that runs, a channel join that asks for another one, and what a failure owes.
+  function screen(g: ReturnType<typeof createRecentGuard>, outcomes: boolean[]) {
+    const runs: number[] = [];
+    const run = (): boolean => {
+      g.mark();
+      runs.push(runs.length);
+      return outcomes[runs.length - 1] ?? true;
+    };
+    const finish = (ok: boolean) => {
+      if (ok) g.succeeded();
+      else if (g.reset()) finish(run());
+    };
+    const join = () => {
+      if (!g.recentlyRan()) finish(run());
+    };
+    return { runs, run, finish, join };
+  }
+
+  it('join skipped while a load runs, then the load fails: the reload runs once', () => {
+    const s = screen(createRecentGuard(4000, () => 0), [false, true]);
+    const ok = s.run();
+    s.join(); // skipped
+    expect(s.runs).toHaveLength(1);
+    s.finish(ok);
+    expect(s.runs).toHaveLength(2);
+  });
+
+  it('no loop: the reload fails too and nothing more runs', () => {
+    const s = screen(createRecentGuard(4000, () => 0), [false, false, false]);
+    s.finish(s.run()); // fails, owes nothing (no join was skipped)
+    expect(s.runs).toHaveLength(1);
+    const s2 = screen(createRecentGuard(4000, () => 0), [false, false, false]);
+    const ok = s2.run();
+    s2.join();
+    s2.finish(ok);
+    expect(s2.runs).toHaveLength(2);
+  });
+
+  it('failure with no skipped join does not reload; success keeps the dedupe and clears the flag', () => {
     const g = createRecentGuard(4000, () => 0);
     g.mark();
-    g.reset();
-    expect(g.recentlyRan()).toBe(false);
+    expect(g.reset()).toBe(false);
     g.mark();
-    expect(g.recentlyRan()).toBe(true);
+    expect(g.recentlyRan()).toBe(true); // a join is skipped
+    g.succeeded();
+    expect(g.recentlyRan()).toBe(true); // still deduped within the window
+    g.succeeded();
+    expect(g.reset()).toBe(false); // nothing owed after a success
+  });
+
+  it('a join after the failure runs on its own', () => {
+    const g = createRecentGuard(4000, () => 0);
+    g.mark();
+    expect(g.reset()).toBe(false);
+    expect(g.recentlyRan()).toBe(false);
   });
 });

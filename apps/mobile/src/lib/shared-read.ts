@@ -29,14 +29,32 @@ export function createSharedRead<T>(ttlMs: number, now: () => number = Date.now)
 /** "Did this just run?": lets a second trigger (the channel joining) skip a reload the screen's focus just did. */
 export function createRecentGuard(windowMs: number, now: () => number = Date.now) {
   let last = -Infinity;
+  let skipped = false;
   return {
+    /** A run is starting (a new run forgets any earlier skipped call). */
     mark: () => {
       last = now();
+      skipped = false;
     },
-    /** Call when the run failed: the next trigger must run, not be skipped. */
+    /** True when a recent run makes this trigger redundant; that skipped call is remembered for reset(). */
+    recentlyRan: () => {
+      const recent = now() - last < windowMs;
+      if (recent) skipped = true;
+      return recent;
+    },
+    /** The run succeeded: dedupe stays for the window, but nothing is owed to a skipped call. */
+    succeeded: () => {
+      skipped = false;
+    },
+    /**
+     * The run failed: the next trigger must run. Returns true when a trigger was skipped while it was running, so
+     * the caller runs once now (a new run clears the flag, so a second failure does not loop).
+     */
     reset: () => {
+      const owed = skipped;
       last = -Infinity;
+      skipped = false;
+      return owed;
     },
-    recentlyRan: () => now() - last < windowMs,
   };
 }
