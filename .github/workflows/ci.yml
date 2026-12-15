@@ -153,8 +153,9 @@ jobs:
   # build. Fails unless the fingerprint is listed in apps/mobile/release/live-fingerprints.json. A PR that is MEANT to
   # change native code (a new build will ship) carries the `native` label, which skips the check. The label is read
   # live from the API, so adding it and re-running the job is enough.
+  # Also runs (as a no-op that passes) on push to main, because `db` and `e2e` need it: a skipped need would skip them.
   mobile-fingerprint:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -164,9 +165,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
@@ -203,7 +206,10 @@ jobs:
           fi
 
   db:
-    needs: changes
+    # Waits for `check` (typecheck, lint, unit tests) and the fingerprint guard: no point starting Supabase when those
+    # fail. If one fails this job is skipped and the required `db` check stays pending, which still blocks the merge
+    # (fail closed); "Re-run failed jobs" re-runs it. Never add always()/!cancelled() here: that could turn it green.
+    needs: [changes, check, mobile-fingerprint]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -280,12 +286,13 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Always called, so the
-  # required check `e2e / e2e` always reports: on docs-only changes (full=false) the suite's jobs skip and the
-  # aggregate `e2e` job passes. A newer push cancels the run still in progress for the same PR; main runs are never
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Called whenever `check`
+  # and the fingerprint guard pass, so the required check `e2e / e2e` reports: on docs-only changes (full=false) the
+  # suite's jobs skip and the aggregate `e2e` job passes. If check or the fingerprint guard fails, this call is skipped
+  # and `e2e / e2e` stays pending (blocks the merge, fail closed) until they are re-run green. No always()/full:false. A newer push cancels the run still in progress for the same PR; main runs are never
   # cancelled.
   e2e:
-    needs: changes
+    needs: [changes, check, mobile-fingerprint]
     concurrency:
       group: full-e2e-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
