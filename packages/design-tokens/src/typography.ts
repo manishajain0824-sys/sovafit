@@ -36,3 +36,32 @@ export const typeScale: Record<TypeRole, TypeStyle> = {
   // Coach and app notes: the app font in bold, not handwriting, so they are easy to read (PO, 2026-11-09).
   hand: { family: 'sans', weight: 700, size: same(17) },
 };
+
+export type LadderRole = 'pageTitle' | 'heroValue' | 'cardValue' | 'cardTitle' | 'cardTitleSmall' | 'secondary' | 'meta' | 'eyebrow' | 'sectionLabel' | 'link';
+
+export interface LadderStyle {
+  family: 'sans' | 'serif';
+  weight: 600 | 700 | 800;
+  size: number;
+  lineHeight: number;
+  trackingEm?: number;
+  uppercase?: boolean;
+}
+
+/**
+ * The painter type ladder (rule 27, "no other sizes"): page title Playfair 700 30/33; hero value 32/34 (one per screen);
+ * card value 20/24; card title Bricolage 800 15/20 (14 in tiles), sentence case; secondary 600 13/18 text2; meta 600 12/16
+ * text2; eyebrow 800 11/14 caps .07em (hero only); section label 800 12 caps .08em text2 (rule 26); link 800 13.
+ */
+export const typeLadder: Record<LadderRole, LadderStyle> = {
+  pageTitle: { family: 'serif', weight: 700, size: 30, lineHeight: 33 },
+  heroValue: { family: 'serif', weight: 700, size: 32, lineHeight: 34 },
+  cardValue: { family: 'serif', weight: 700, size: 20, lineHeight: 24 },
+  cardTitle: { family: 'sans', weight: 800, size: 15, lineHeight: 20 },
+  cardTitleSmall: { family: 'sans', weight: 800, size: 14, lineHeight: 19 },
+  secondary: { family: 'sans', weight: 600, size: 13, lineHeight: 18 },
+  meta: { family: 'sans', weight: 600, size: 12, lineHeight: 16 },
+  eyebrow: { family: 'sans', weight: 800, size: 11, lineHeight: 14, trackingEm: 0.07, uppercase: true },
+  sectionLabel: { family: 'sans', weight: 800, size: 12, lineHeight: 16, trackingEm: 0.08, uppercase: true },
+  link: { family: 'sans', weight: 800, size: 13, lineHeight: 18 },
+};
