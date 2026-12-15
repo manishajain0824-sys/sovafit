@@ -83,6 +83,7 @@ export type { LibraryMuscleWord } from './exercises/muscle-map';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
 export { flagHoldHint } from './progression/flag-hold';
+export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -910,8 +911,11 @@ export {
 } from './progression/program-progress';
 export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
 export {
+  CLIENT_HOLD_NOTE,
   dropSetWeightKg,
   exerciseRegion,
+  heldHintForLogExercise,
+  heldHintsForWorkout,
   nextSuggestion,
   prefillLastTime,
   prescriptionOfLogExercise,

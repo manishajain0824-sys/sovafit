@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PUSH_GROUP_TITLES, PUSH_MIN_BUILD, PUSH_TYPES, notificationCatalogue, tokensFor } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
-  it('has the 13 keys, all on by default', () => {
-    expect(PUSH_TYPES).toHaveLength(13);
+  it('has the 16 keys, all on by default', () => {
+    expect(PUSH_TYPES).toHaveLength(16);
     expect(PUSH_TYPES.every((t) => notificationCatalogue[t].defaultOn)).toBe(true);
     expect(Object.keys(notificationCatalogue).sort()).toEqual([...PUSH_TYPES].sort());
   });
@@ -23,6 +23,9 @@ describe('notificationCatalogue', () => {
       'community_activity',
       'task_due',
       'form_request',
+      'checkin_sent',
+      'checkin_reminder',
+      'nudge',
     ]);
   });
 
