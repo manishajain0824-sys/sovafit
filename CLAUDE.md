@@ -66,6 +66,10 @@ GitHub runs 20 jobs at once for the whole account and one full push uses 14. Eve
 - Manager and Parv's chat start a fresh session every day and after each release. State lives in the files above, not in chat memory.
 - Only the Manager asks the owner for decisions; each decision is one dated line in `~/sovafit-ops/decisions-log.md` (`date +%F`).
 
+## Production fast-track (owner, 15 Dec 2026)
+- Standing yes for non-destructive prod migration deploys when ALL hold: Opus approve on the head; lint passes without `allow_destructive`; backup under 26 h old; not auth or billing; 30 min of clean DB before an OTA. Otherwise the owner's direct yes.
+- One combined phone check after several merge trains.
+
 ## Sessions, context and models (owner, Phase 1, 8 Dec 2026; token budget 9 Dec: `docs/runbooks/token-budget.md`)
 - Start sessions in `~/sovafit` or a worktree, never the home folder (project agents, hooks and permissions load only in the repo).
 - Main session: Sonnet by default (`.claude/settings.json`); `/model opusplan` for complex planning. Auto-compact window 200k (150k thrashed: startup ~105k; planning sessions may use `CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000`).
