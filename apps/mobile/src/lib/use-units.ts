@@ -6,6 +6,7 @@ import { unitPrefs, type DistanceUnit, type UnitPrefs, type Units } from '@caltr
 import { within } from './active-log-logic';
 import { deviceRegion } from './device-region';
 import { useSession } from './session';
+import { createSharedRead } from './shared-read';
 import { publishDistanceUnit, publishUnits, subscribeDistanceUnit, subscribeUnits } from './units-bus';
 import { fetchMyDistanceUnit, fetchMyUnits, setMyDistanceUnit, setMyUnits } from './workouts-api';
 
@@ -13,13 +14,23 @@ const key = (userId: string) => `caltracker.units.${userId}`;
 /** Poor signal must not hold the logging screen on a spinner: after this, use the saved value or lb. */
 const UNITS_WAIT_MS = 4000;
 
+// In-memory copies shared by every screen's hook (each used to read the profile on its own: ~7 reads per app open).
+// Per user; cleared on sign-out and dropped when the unit is saved. The 60 s limit lets a change made elsewhere in.
+const SHARED_MS = 60_000;
+const unitsRead = createSharedRead<Units>(SHARED_MS);
+const distanceRead = createSharedRead<DistanceUnit | null>(SHARED_MS);
+
 /** Null until known. New accounts default to lb, so that is the fallback when nothing can be read. */
 export function useUnits(): Units | null {
   const userId = useSession().session?.user.id ?? null;
   const [units, setUnits] = useState<Units | null>(null);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      unitsRead.clear();
+      distanceRead.clear();
+      return;
+    }
     let alive = true;
     void (async () => {
       let known = false;
@@ -32,7 +43,7 @@ export function useUnits(): Units | null {
       } catch {
         // fall through to the network
       }
-      const fetching = fetchMyUnits();
+      const fetching = unitsRead.get(userId, fetchMyUnits);
       // A slow answer still lands when it comes; the fallback only stops the wait.
       void fetching
         .then(async (fresh) => {
@@ -63,6 +74,7 @@ export function useSaveUnits(): (units: Units) => Promise<void> {
     async (units: Units) => {
       if (!userId) return;
       await setMyUnits(units);
+      unitsRead.invalidate(userId);
       publishUnits(userId, units);
       await AsyncStorage.setItem(key(userId), units).catch(() => undefined);
     },
@@ -92,7 +104,7 @@ function useSavedDistanceUnit(): DistanceUnit | null | undefined {
       } catch {
         // fall through to the network
       }
-      const fetching = fetchMyDistanceUnit();
+      const fetching = distanceRead.get(userId, fetchMyDistanceUnit);
       // A slow answer still lands when it comes; the fallback only stops the wait.
       void fetching
         .then(async (fresh) => {
@@ -134,6 +146,7 @@ export function useSaveDistanceUnit(): (distanceUnit: DistanceUnit) => Promise<v
     async (distanceUnit: DistanceUnit) => {
       if (!userId) return;
       await setMyDistanceUnit(distanceUnit);
+      distanceRead.invalidate(userId);
       publishDistanceUnit(userId, distanceUnit);
       await AsyncStorage.setItem(distanceKey(userId), distanceUnit).catch(() => undefined);
     },

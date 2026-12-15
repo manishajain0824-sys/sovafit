@@ -2,7 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { publicSupabaseKey, type Database } from '@caltracker/shared';
 import { authStorageKey, pkceVerifierKey } from './auth-keys';
 import type { VerifierStore } from './confirm-link';
+import { createLimitedFetch } from './request-limiter';
 import { largeSecureStore } from './secure-storage';
+
+const MAX_IN_FLIGHT = 5;
+const REQUEST_TIMEOUT_MS = 20_000;
 
 // Only the public URL and the public key ship in the app (access is enforced by RLS): the publishable key
 // (sb_publishable_…, build 17 on) or, for older .env.local files, the legacy anon key (docs/runbooks/supabase-api-keys.md).
@@ -33,6 +37,9 @@ export const supabase = createClient<Database>(url, publicKey, {
     // a sign-up that started in this app (no injected tokens).
     flowType: 'pkce',
   },
+  // At most 5 requests in flight from this phone and a real 20 s timeout (request-limiter.ts). Storage uploads and
+  // the realtime socket are exempt. A timeout reaches callers as an ordinary fetch error (offline handling as before).
+  global: { fetch: createLimitedFetch((...args) => fetch(...args), { max: MAX_IN_FLIGHT, timeoutMs: REQUEST_TIMEOUT_MS }) },
 });
 
 // The PKCE verifier key supabase-js reads when exchanging a code without a flow id (our case).

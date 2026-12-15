@@ -23,6 +23,7 @@ import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
 import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { createRecentGuard } from '@/lib/shared-read';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
@@ -125,12 +126,20 @@ export default function Today() {
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
 
+  // When a load last started: the channel joining right after the focus load must not read Today a second time.
+  const recentLoad = useRef(createRecentGuard(4000)).current;
   const load = useCallback(async () => {
+    recentLoad.mark();
     const ticket = latest.next();
     const day = localToday();
     setLoading(true);
     try {
       const next = await loadToday(day);
+      // A load that only produced the offline copy must not stop the channel join from trying again.
+      // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
+      if (next.kind === 'today' && (next.offline || next.logsStale)) {
+        if (recentLoad.reset()) void load();
+      } else recentLoad.succeeded();
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
       const uid = userIdRef.current;
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
@@ -160,6 +169,8 @@ export default function Today() {
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
+      const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
+      if (owed) void load(); // once: the new load clears the flag, so a second failure does not loop
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       setLoading(false);
@@ -282,8 +293,8 @@ export default function Today() {
       // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
       // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
-      void load();
-    }, [load]),
+      if (!recentLoad.recentlyRan()) void load();
+    }, [load, recentLoad]),
   );
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
