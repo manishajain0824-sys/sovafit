@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
-import { copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
+import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, mealsToCopy, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -124,5 +124,23 @@ describe('logNowLabel', () => {
     expect(logNowLabel('Tuna wrap', { day: TODAY, minutes: 795 }, TODAY)).toBe('Log Tuna wrap for lunch today');
     expect(logNowLabel('Oats', { day: '2026-11-18', minutes: 480 }, TODAY)).toBe('Log Oats for breakfast yesterday');
     expect(logNowLabel('Pasta', { day: '2026-11-16', minutes: 1140 }, TODAY)).toBe('Log Pasta for dinner on Mon 16 Nov');
+  });
+});
+
+describe('addStartWhen (Add food opened from a meal card)', () => {
+  const now = local(2026, 11, 19, 12, 40);
+  it('preselects the meal: now when it is that meal today, its usual time otherwise', () => {
+    expect(addStartWhen({ meal: 'Lunch' }, TODAY, now)).toEqual({ day: TODAY, minutes: 12 * 60 + 40 });
+    expect(addStartWhen({ meal: 'Dinner' }, TODAY, now)).toEqual({ day: TODAY, minutes: 19 * 60 });
+    expect(addStartWhen({ meal: 'Breakfast', day: '2026-11-17' }, TODAY, now)).toEqual({ day: '2026-11-17', minutes: 8 * 60 });
+  });
+  it('keeps the old behaviour without a meal: a past day starts at noon, today follows the clock', () => {
+    expect(addStartWhen({ day: '2026-11-17' }, TODAY, now)).toEqual({ day: '2026-11-17', minutes: 12 * 60 });
+    expect(addStartWhen({ day: TODAY }, TODAY, now)).toBeNull();
+    expect(addStartWhen({}, TODAY, now)).toBeNull();
+  });
+  it('ignores an unknown meal and a future day', () => {
+    expect(addStartWhen({ meal: 'Brunch' }, TODAY, now)).toBeNull();
+    expect(addStartWhen({ meal: 'Lunch', day: '2026-11-25' }, TODAY, now)).toEqual({ day: TODAY, minutes: 12 * 60 + 40 });
   });
 });
