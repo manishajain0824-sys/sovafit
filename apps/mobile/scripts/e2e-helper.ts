@@ -45,7 +45,8 @@
 //   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
+import { join } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { connect, createServer as createNetServer, type Server, type Socket } from 'node:net';
@@ -126,6 +127,8 @@ async function vouchForSession(signedIn: ReturnType<typeof createClient<Database
   if (error) throw error;
 }
 
+// Refuses production before any client is made (scripts/assert-not-production.sh).
+execFileSync('bash', [join(__dirname, '..', '..', '..', 'scripts', 'assert-not-production.sh')], { stdio: 'inherit' });
 const admin = serviceClient();
 
 async function findUserId(email: string): Promise<string | undefined> {
