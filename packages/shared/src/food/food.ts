@@ -203,7 +203,7 @@ export function mealMacroLine(m: MealMacros): string {
 export type KcalCard = {
   /** The big number: kcal left or over (with a calorie target), otherwise the day's total. */
   headline: string;
-  /** The words after it: "kcal left today", "kcal over on Tue 3 Nov", "kcal today". */
+  /** The words after it: "kcal left today", "kcal above target on Tue 3 Nov", "kcal today". */
   caption: string;
   /** `eaten` and `target` are the grams as text ("98", "150"; target null when none is set): the N3 row reads "98 / 150 g". */
   bars: Array<{ key: 'protein' | 'carbs' | 'fat'; text: string; eaten: string; target: string | null; fraction: number | null }>;
@@ -223,7 +223,7 @@ export function kcalCard(totals: DailyTotals, targets: MacroTargets | null, day:
   } else {
     const diff = Math.round(kcalTarget - totals.calories);
     headline = group(Math.abs(diff));
-    caption = diff < 0 ? `kcal over ${when}` : `kcal left ${when}`;
+    caption = diff < 0 ? `kcal above target ${when}` : `kcal left ${when}`;
   }
   const bars = (['protein', 'carbs', 'fat'] as const).map((key) => {
     const total = totals[key];
@@ -235,7 +235,7 @@ export function kcalCard(totals: DailyTotals, targets: MacroTargets | null, day:
       key,
       eaten: group(total),
       target: group(target),
-      text: `${group(total)} / ${group(target)} g · ${group(diff)} ${total > target ? 'over' : 'left'}`,
+      text: `${group(total)} / ${group(target)} g · ${group(diff)} ${total > target ? 'above' : 'left'}`,
       fraction: p.fraction ?? (total > 0 ? 1 : 0),
     };
   });

@@ -38,6 +38,10 @@ const schemas = {
     minutes: z.number().int().positive(),
     reminder: z.boolean(),
   }),
+  // A1 automations: the check-in opens its form (build 11+); title/body are the coach-approved client wording.
+  checkin_sent: z.object({ actorName: Name, formId: Uuid, title: z.string().max(80).optional(), body: z.string().max(400).optional() }),
+  checkin_reminder: z.object({ actorName: Name, formId: Uuid, title: z.string().max(80).optional(), body: z.string().max(400).optional() }),
+  nudge: z.object({ key: Name, title: z.string().max(80), body: z.string().max(400), workoutId: Uuid.nullish() }),
 } satisfies Record<ServerPushType, z.ZodType>;
 
 /** Per-type data shapes: `PushData['message']`. */

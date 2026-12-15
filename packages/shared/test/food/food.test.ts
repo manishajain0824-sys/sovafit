@@ -280,8 +280,8 @@ describe('kcalCard', () => {
   });
   it('says how far over', () => {
     const c = kcalCard(totals(2220, 180), targets, '2026-11-09', '2026-11-09');
-    expect([c.headline, c.caption]).toEqual(['120', 'kcal over today']);
-    expect(c.bars[0]).toMatchObject({ text: '180 / 170 g · 10 over', fraction: 1 });
+    expect([c.headline, c.caption]).toEqual(['120', 'kcal above target today']);
+    expect(c.bars[0]).toMatchObject({ text: '180 / 170 g · 10 above', fraction: 1 });
   });
   it('names an earlier day', () => {
     expect(kcalCard(totals(1240), targets, '2026-11-03', '2026-11-09').caption).toBe('kcal left on Tue 3 Nov');

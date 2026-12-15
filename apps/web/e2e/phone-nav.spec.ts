@@ -10,7 +10,7 @@ const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 // Assessments is the first tile (AS1).
 const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
 // The current tab (TH8, dark is the coach site's default): copper text and icon, a brand bar along the top.
-const COPPER_TEXT = 'rgb(226, 125, 61)';
+const COPPER_TEXT = 'rgb(215, 126, 71)';
 // A seeded demo client (supabase/seed.sql).
 const CLIENT_ID = '00000000-0000-4000-8000-0000000000c2';
 
