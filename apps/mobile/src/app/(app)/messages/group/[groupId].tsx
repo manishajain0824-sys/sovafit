@@ -151,7 +151,8 @@ export default function GroupThread() {
               keyExtractor={(r) => r.key}
               refreshControl={<RefreshControl refreshing={thread.refreshing} onRefresh={thread.refresh} />}
               ListEmptyComponent={
-                <View style={[styles.center, styles.flip]}>
+                // Offline, the banner says why there is nothing: don't also claim the group is empty.
+                thread.status === 'offline' ? undefined : <View style={[styles.center, styles.flip]}>
                   <Text style={text('body')}>No messages yet. Say hello to the group.</Text>
                 </View>
               }
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
   list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
   day: { alignSelf: 'center', paddingVertical: space[1], color: palette.text2 },
-  more: { alignSelf: 'center', padding: space[3] },
-  banner: { padding: space[3], backgroundColor: palette.warningBg },
+  more: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, padding: space[3] },
+  banner: { minHeight: 44, justifyContent: 'center', padding: space[3], backgroundColor: palette.warningBg },
   readOnly: { textAlign: 'center', padding: space[4] },
 });

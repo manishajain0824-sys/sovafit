@@ -75,7 +75,10 @@ export default function GroupMembers() {
         {state === 'loading' ? (
           <ActivityIndicator color={palette.ink} accessibilityLabel="Loading members" />
         ) : !info ? (
-          <Text style={[text('body'), styles.note]}>{state === 'gone' ? 'You’re no longer in this group.' : 'Couldn’t load the members. Please try again.'}</Text>
+          <View style={styles.content}>
+            <Text style={[text('body'), styles.note]}>{state === 'gone' ? 'You’re no longer in this group.' : 'Couldn’t load the members. Please try again.'}</Text>
+            {state === 'failed' ? <Button title="Try again" variant="secondary" onPress={load} /> : null}
+          </View>
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
             <View style={[styles.card, lift()]}>

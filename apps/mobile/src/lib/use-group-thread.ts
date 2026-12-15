@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mergeById } from '@caltracker/shared';
-import { replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow } from './group-logic';
+import { isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow } from './group-logic';
 import { GROUP_PAGE_SIZE, loadGroup, loadGroupMessages, markGroupRead, type GroupInfo } from './groups-api';
 import { shouldMarkRead } from './read-rules';
 import { subscribeChanges } from './realtime';
@@ -117,12 +117,14 @@ export function useGroupThread(groupId: string) {
     if (rows.length < GROUP_PAGE_SIZE) setHasMore(false);
   }, [groupId, messages]);
 
-  /** A photo that can't be signed any more: show its message as removed, then read again. */
+  /**
+   * A photo that can't be signed: its message may have been removed, so read again (that drops it). Once per set of
+   * paths: a file that is simply missing comes back with the same paths, and its message keeps its text.
+   */
+  const seenLost = useRef(new Set<string>());
   const lostPhotos = useCallback(
     (paths: string[]) => {
-      const lost = new Set(paths);
-      setMessages((prev) => prev.map((m) => (m.imagePaths.some((p) => lost.has(p)) ? { ...m, removed: true, body: '', imagePaths: [] } : m)));
-      void refetch();
+      if (isNewLostSet(seenLost.current, paths)) void refetch();
     },
     [refetch],
   );

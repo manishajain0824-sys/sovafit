@@ -56,7 +56,11 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
       setPhotos((prev) => [...prev, ...done].slice(0, maxPhotos));
       if (res.assets.length > room) setError({ code: 'message_photo_limit', ...(maxPhotos !== MAX_PHOTOS ? { text: `You can add up to ${maxPhotos} photos to a message.` } : {}) });
     } catch (e) {
-      setError(e instanceof PhotoError || e instanceof PhotoTooBigError ? { code: 'photo_unusable', text: e.message } : { code: 'photo_prepare_failed' });
+      setError(
+        e instanceof PhotoTooBigError
+          ? { code: 'photo_unusable', text: 'That photo is too large. Please choose a smaller one.' }
+          : e instanceof PhotoError ? { code: 'photo_unusable', text: e.message } : { code: 'photo_prepare_failed' },
+      );
     } finally {
       setBusy(false);
     }

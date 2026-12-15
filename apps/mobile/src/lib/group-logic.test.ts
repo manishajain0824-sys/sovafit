@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { canActOn, replaceThread, groupPreview, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { canActOn, isNewLostSet, replaceThread, groupPreview, senderName, toGroupMessage, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -51,5 +51,14 @@ describe('groupPreview', () => {
     expect(groupPreview({ body: 'hi', imagePaths: [], removed: false })).toBe('hi');
     expect(groupPreview({ body: '', imagePaths: ['x'], removed: false })).toBe('Photo');
     expect(groupPreview({ body: '', imagePaths: [], removed: true })).toBe('Message removed');
+  });
+});
+
+describe('isNewLostSet (photos that will not sign)', () => {
+  it('asks for one reload per set of paths, in any order', () => {
+    const seen = new Set<string>();
+    expect(isNewLostSet(seen, ['b', 'a'])).toBe(true);
+    expect(isNewLostSet(seen, ['a', 'b'])).toBe(false);
+    expect(isNewLostSet(seen, ['a', 'b', 'c'])).toBe(true);
   });
 });

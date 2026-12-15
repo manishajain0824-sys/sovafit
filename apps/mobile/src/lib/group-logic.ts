@@ -50,3 +50,11 @@ export function groupPreview(m: { body: string; imagePaths: string[]; removed: b
   if (m.removed) return 'Message removed';
   return m.body || (m.imagePaths.length > 0 ? 'Photo' : '');
 }
+
+/** True the first time a set of unsignable paths is seen (and remembers it), so a lasting failure reloads only once. */
+export function isNewLostSet(seen: Set<string>, paths: readonly string[]): boolean {
+  const key = [...paths].sort().join('|');
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return true;
+}

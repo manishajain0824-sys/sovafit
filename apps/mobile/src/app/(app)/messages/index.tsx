@@ -89,6 +89,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[4], borderRadius: 20, backgroundColor: palette.card, minHeight: 48 },
   rowText: { flex: 1, gap: space[1] },
   preview: { color: palette.text2 },
-  badge: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: space[2], alignItems: 'center', justifyContent: 'center', backgroundColor: palette.ink },
+  badge: { minWidth: 24, minHeight: 24, paddingVertical: 2, borderRadius: 12, paddingHorizontal: space[2], alignItems: 'center', justifyContent: 'center', backgroundColor: palette.ink },
   badgeText: { color: palette.bg },
 });

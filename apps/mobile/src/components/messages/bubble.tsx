@@ -112,7 +112,7 @@ export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, 
         {seen ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
         {onLongPress && !removed ? (
           // The visible (and VoiceOver) way to what a long press on the bubble does.
-          <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Message options, from ${sender ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14}>
             <Text style={text('caption')}>···</Text>
           </Pressable>
         ) : null}
