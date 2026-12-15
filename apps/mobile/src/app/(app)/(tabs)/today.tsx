@@ -23,6 +23,7 @@ import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
 import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { createRecentGuard } from '@/lib/shared-read';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
@@ -125,7 +126,10 @@ export default function Today() {
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
 
+  // When a load last started: the channel joining right after the focus load must not read Today a second time.
+  const recentLoad = useRef(createRecentGuard(4000)).current;
   const load = useCallback(async () => {
+    recentLoad.mark();
     const ticket = latest.next();
     const day = localToday();
     setLoading(true);
@@ -282,8 +286,8 @@ export default function Today() {
       // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
       // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
-      void load();
-    }, [load]),
+      if (!recentLoad.recentlyRan()) void load();
+    }, [load, recentLoad]),
   );
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
