@@ -1,7 +1,7 @@
 -- Ecosystem A1 (20261214700000_a1_automations): feel back-fill, settings / schedules / runs access, the save functions'
 -- refusals, and the tick (dedupe, paused and former clients, caps and quiet hours, auto-cancel, missed session).
 begin;
-select plan(104);
+select plan(111);
 
 create function tests.a1_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -35,6 +35,8 @@ select tests.create_user('a1-c3@t.local', 'Client Former') as c3 \gset
 select tests.create_user('a1-c4@t.local', 'Client Missed') as c4 \gset
 select tests.create_user('a1-c5@t.local', 'Client Submits') as c5 \gset
 select tests.create_user('a1-c6@t.local', 'Client Caps') as c6 \gset
+select tests.create_user('a1-c7@t.local', 'Client Long') as c7 \gset
+select tests.create_user('a1-c8@t.local', 'Client Broken') as c8 \gset
 select tests.create_user('a1-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('a1-b1@t.local', 'Client B1') as b1 \gset
 select tests.create_workspace('A1 Workspace A', :'coach_a') as ws_a \gset
@@ -45,9 +47,11 @@ select tests.add_client(:'ws_a', :'c3');
 select tests.add_client(:'ws_a', :'c4');
 select tests.add_client(:'ws_a', :'c5');
 select tests.add_client(:'ws_a', :'c6');
+select tests.add_client(:'ws_a', :'c7');
+select tests.add_client(:'ws_a', :'c8');
 select tests.add_client(:'ws_b', :'b1');
 update public.profiles set time_zone = 'Europe/London'
-where id in (:'coach_a', :'c1', :'c2', :'c3', :'c4', :'c5', :'c6', :'coach_b', :'b1');
+where id in (:'coach_a', :'c1', :'c2', :'c3', :'c4', :'c5', :'c6', :'c7', :'c8', :'coach_b', :'b1');
 select id as tpl_a from public.form_templates where workspace_id = :'ws_a' limit 1 \gset
 select id as tpl_b from public.form_templates where workspace_id = :'ws_b' limit 1 \gset
 
@@ -227,6 +231,8 @@ select is((select count(*)::int from public.client_forms where client_id in (:'c
   + (select count(*)::int from public.push_outbox where user_id in (:'c2', :'c3')), 0, 'paused and former clients get no form or push');
 select is((select status || ':' || reason from public.automation_runs where client_id = :'c3' and key = 'checkin'),
   'skipped:not_client', 'former client: skipped');
+select ok((select not enabled and next_run_at is null from public.checkin_schedules where client_id = :'c3'),
+  'a former client''s check-in is switched off');
 select is((select count(*)::int from public.automation_runs where client_id = :'c3' and key = 'quiet_week'), 0,
   'former client gets no nudge');
 select is((select status || ':' || reason from public.automation_runs where client_id = :'c2' and key = 'quiet_week'),
@@ -271,6 +277,36 @@ select is((select count(*)::int from public.push_outbox where user_id = :'c4' an
   'deleting the form takes back its push');
 select is((select status || ':' || coalesce(form_id::text, 'null') from public.automation_runs where client_id = :'c4' and key = 'checkin'),
   'cancelled:null', 'and marks the run cancelled');
+
+-- One bad row never stops the tick (audit M1). c7: custom text with {workout} four times and a 100-character name
+-- (over 400 once filled in) is cut to fit. c8: every run insert fails (a test-only trigger): the others still go out.
+insert into public.automation_settings (workspace_id, client_id, key, enabled, wording) values
+  (:'ws_a', :'c7', 'missed_session', true, '{"title": "Hey", "body": "{workout} {workout} {workout} {workout}"}'),
+  (:'ws_a', :'c8', 'missed_session', true, '{}');
+insert into public.workouts (workspace_id, client_id, scheduled_on, name) values
+  (:'ws_a', :'c4', '2027-01-18', 'Upper B'), (:'ws_a', :'c7', '2027-01-18', repeat('W', 100)),
+  (:'ws_a', :'c8', '2027-01-18', 'Legs');
+create function tests.a1_break() returns trigger language plpgsql as $$
+begin
+  if new.client_id = current_setting('tests.a1_broken')::uuid then
+    raise exception 'test: broken row';
+  end if;
+  return new;
+end;
+$$;
+select set_config('tests.a1_broken', :'c8', true);
+create trigger a1_break before insert on public.automation_runs for each row execute function tests.a1_break();
+select is(private.automation_tick('2027-01-19 09:05+00') ->> 'errors', '1', 'a failing client is counted, not fatal');
+select ok((select char_length(body) <= 400 and status = 'done' from public.automation_runs
+           where client_id = :'c7' and key = 'missed_session'), 'an over-long filled-in text is cut to fit');
+select is((select status from public.automation_runs where client_id = :'c4' and dedupe_key like 'missed_session:%:2027-01-18'),
+  'delivered', 'other clients still get theirs in the same tick');
+select is((select count(*)::int from public.automation_runs where client_id = :'c8'), 0,
+  'the broken client is skipped (its error row fails too here, and is best effort)');
+drop trigger a1_break on public.automation_runs;
+select is(private.automation_tick('2027-01-19 09:20+00') ->> 'errors', '0', 'once fixed, the next tick runs clean');
+select ok(exists (select 1 from public.automation_runs where client_id = :'c8' and key = 'missed_session'),
+  'and sends the broken client''s nudge');
 
 -- Caps over a week and quiet hours, directly
 insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, pushed, created_at) values
