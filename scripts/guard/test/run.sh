@@ -11,7 +11,6 @@ run() {
   out=$(env -i PATH="$PATH" "$@" 2>&1); rc=$?
   [ "$rc" -ne 0 ] && rc=1
   if [ "$rc" = "$want" ]; then PASS=$((PASS+1)); echo "  ok   $name"; else FAIL=$((FAIL+1)); echo "  FAIL $name (exit $rc, wanted $want): $out"; fi
-  case "$out" in *"$REF"*) if [ "$want" = 1 ]; then : ; fi ;; esac
 }
 for v in SUPABASE_URL NEXT_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_URL DATABASE_URL SUPABASE_DB_URL STAGING_SUPABASE_PROJECT_REF POSTGRES_URL SUPABASE_PROJECT_REF; do
   run "$v with production url refuses" 1 "$v=https://$REF.supabase.co" bash "$G"
@@ -36,4 +35,29 @@ for f in apps/web/e2e/global-setup.ts apps/admin/e2e/global-setup.ts apps/web/pl
   apps/mobile/scripts/mobile-e2e.sh apps/mobile/scripts/run-e2e.sh apps/mobile/scripts/ci-sim-run.sh; do
   if grep -q "assert-not-production" "$ROOT/$f"; then PASS=$((PASS+1)); echo "  ok   guarded: $f"; else FAIL=$((FAIL+1)); echo "  FAIL not guarded: $f"; fi
 done
+# percent-encoded, PGUSER with a generic pooler host
+HEXREF=$(printf %s "$REF" | od -An -v -tx1 | tr -s ' 
+' '  ' | sed 's/^ *//; s/ *$//; s/ /%/g; s/^/%/')
+run "percent-encoded ref refuses" 1 "SUPABASE_URL=https://$HEXREF.supabase.co" bash "$G"
+run "percent-encoded host in arg refuses" 1 bash "$G" "postgresql://postgres:x@db.$HEXREF.supabase.co/postgres"
+run "PGUSER postgres.<ref> with generic pooler host refuses" 1 "PGUSER=postgres.$REF" PGHOST=aws-0-eu-west-1.pooler.supabase.com bash "$G"
+run "PGUSER postgres (no ref) passes" 0 PGUSER=postgres PGHOST=127.0.0.1 bash "$G"
+# linked project: a throwaway copy of the script tree with supabase/.temp/project-ref pointing at production
+T=$(mktemp -d); mkdir -p "$T/scripts/guard" "$T/supabase/.temp"
+cp "$G" "$T/scripts/"; cp "$(dirname "$G")/guard/production-ref.txt" "$T/scripts/guard/"
+echo "$REF" > "$T/supabase/.temp/project-ref"
+run "linked production project refuses" 1 bash "$T/scripts/assert-not-production.sh"
+echo ebyatnchismchxdlgjnl > "$T/supabase/.temp/project-ref"
+run "linked staging project passes" 0 bash "$T/scripts/assert-not-production.sh"
+rm -rf "$T"
+# the one narrow production-smoke path: needs the flag AND the variable
+run "smoke flag + PRODUCTION_SMOKE_TARGET=production allows" 0 PRODUCTION_SMOKE_TARGET=production "SUPABASE_URL=https://$REF.supabase.co" bash "$G" --production-smoke
+run "smoke flag alone refuses" 1 "SUPABASE_URL=https://$REF.supabase.co" bash "$G" --production-smoke
+run "smoke variable alone refuses (tests, seeds, db:reset)" 1 PRODUCTION_SMOKE_TARGET=production "SUPABASE_URL=https://$REF.supabase.co" bash "$G"
+run "smoke variable + url arg refuses" 1 PRODUCTION_SMOKE_TARGET=production bash "$G" "https://$REF.supabase.co"
+run "smoke variable other value refuses" 1 PRODUCTION_SMOKE_TARGET=staging "SUPABASE_URL=https://$REF.supabase.co" bash "$G" --production-smoke
+for f in scripts/import-exercises.ts scripts/provision-coach.ts scripts/vitest.global-setup.ts apps/web/e2e/global-setup.ts apps/admin/e2e/global-setup.ts apps/mobile/scripts/e2e-helper.ts; do
+  if grep -q -- "--production-smoke" "$ROOT/$f"; then FAIL=$((FAIL+1)); echo "  FAIL smoke flag must only be in the smoke config: $f"; else PASS=$((PASS+1)); echo "  ok   no smoke flag in $f"; fi
+done
+grep -q -- "--production-smoke" "$ROOT/apps/web/playwright.staging.config.ts" && { PASS=$((PASS+1)); echo "  ok   smoke config passes the flag"; } || { FAIL=$((FAIL+1)); echo "  FAIL smoke config passes the flag"; }
 echo "guard tests: $PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
