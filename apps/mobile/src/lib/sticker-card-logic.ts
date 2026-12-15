@@ -492,9 +492,14 @@ export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
 /** The feed card's "i" is about 23 pt; this grows its tap area to at least 44 x 44. */
 export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
 
-/** What the card's "i" explains: the card's title and its info line. */
-export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'>): { title: string; body: string } {
-  return { title: card.title, body: cardInfoText(card) };
+/**
+ * What the card's "i" explains: the card's title, its info line (what the sticker means) and, when the catalogue has
+ * one for the sticker, its fun fact (docs/design/animal-facts.md, kept in STICKERS). An unknown sticker keeps the info line alone.
+ */
+export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string }): { title: string; body: string } {
+  const fact = STICKERS.find((s) => s.key === card.stickerKey)?.fact;
+  const meaning = cardInfoText(card);
+  return { title: card.title, body: fact ? `${meaning}\n\n${fact}` : meaning };
 }
 
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {
