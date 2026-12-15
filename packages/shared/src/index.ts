@@ -889,6 +889,8 @@ export {
 export type { ReactionChange, ReactionInfo, ReactionKey, ReactionRow, ReactionSummary } from './community/reactions';
 export { badgeLabel, groupNotifications, notificationText, unreadNotificationCount } from './community/notifications';
 export type { NotificationItem, NotificationKind, NotificationRow } from './community/notifications';
+export { NOTIFICATION_FILTERS, filterNotifications, notificationAction, notificationBadge, notificationWho, postTitle, sectionNotifications } from './community/notification-feed';
+export type { NotificationFilter, NotificationSection, NotificationSectionKey } from './community/notification-feed';
 export { firstYoutubeId, splitLinks } from './community/links';
 export type { TextSegment } from './community/links';
 export {
