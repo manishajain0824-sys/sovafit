@@ -22,6 +22,8 @@ export type ClientFlag = {
   id: string;
   /** A catalogue id (muscles.ts), or null for a General flag (a note moved over from the old free-text field). */
   region: BodyRegionId | null;
+  /** The row names a body part this version does not know (region reads as null). It still holds weight increases. */
+  unknownRegion?: boolean;
   side: FlagSide;
   type: FlagType;
   since: IsoDate;
