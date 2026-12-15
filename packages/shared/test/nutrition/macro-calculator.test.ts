@@ -324,6 +324,20 @@ describe('calculateMacros', () => {
     expect(r.bmrMifflin).toBeNull();
   });
 
+  it('null for a weight that is not a positive number (NaN, Infinity, 0, negative)', () => {
+    for (const weightKg of [Number.NaN, Number.POSITIVE_INFINITY, 0, -10]) {
+      expect(calculateMacros({ ...clientA, weightKg })).toBeNull();
+      expect(calculateMacros({ ...clientA, bodyFatPct: null, weightKg })).toBeNull();
+    }
+  });
+
+  it('null when the BMR is not finite (NaN body fat, lean mass, height or age)', () => {
+    expect(calculateMacros({ ...clientA, bodyFatPct: Number.NaN })).toBeNull();
+    expect(calculateMacros({ ...clientA, bodyFatPct: null, leanMassKg: Number.NaN })).toBeNull();
+    expect(calculateMacros({ ...clientA, bodyFatPct: null, heightCm: Number.NaN })).toBeNull();
+    expect(calculateMacros({ ...clientA, bodyFatPct: null, age: Number.POSITIVE_INFINITY })).toBeNull();
+  });
+
   it('null when there is not enough to work with', () => {
     expect(calculateMacros({ ...clientA, bodyFatPct: null, heightCm: null })).toBeNull();
     expect(calculateMacros({ ...clientA, bodyFatPct: null, age: null })).toBeNull();

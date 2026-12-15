@@ -379,7 +379,7 @@ export function MacroCalculator({ units, clientList, initialClientId = null }: {
                     onChange={(e) => editGoal(setGoalCalories(goal, Number(e.target.value.replace(/[^\d]/g, '')) || 0))}
                   />
                   <span>
-                    {result.notes.some((n) => n.code === 'raised_to_minimum')
+                    {!edited && result.notes.some((n) => n.code === 'raised_to_minimum')
                       ? 'Recommended minimum'
                       : `${groupNumber(result.tdee)} ${result.adjustment < 0 ? '−' : '+'} ${groupNumber(Math.abs(result.adjustment))}, rounded to 50`}
                   </span>

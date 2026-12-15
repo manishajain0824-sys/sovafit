@@ -331,14 +331,19 @@ export type MacroCalcResult = {
   notes: SuggestionNote[];
 };
 
-/** The whole calculation, or null when there is not enough to work with (no body fat and no height or age). */
+/**
+ * The whole calculation, or null when there is not enough to work with (no body fat and no height or age), or the
+ * numbers can't give one (weight not a positive number, BMR not finite).
+ */
 export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
+  if (!Number.isFinite(input.weightKg) || input.weightKg <= 0) return null;
   const lbmTyped = input.leanMassKg ?? null;
   const method = pickBmrMethod({ bodyFatPct: input.bodyFatPct, leanMassKg: lbmTyped });
-  const mifflin =
+  const mifflinRaw =
     input.heightCm !== null && input.age !== null
       ? Math.round(mifflinStJeor({ weightKg: input.weightKg, heightCm: input.heightCm, age: input.age, sex: input.sex }))
       : null;
+  const mifflin = mifflinRaw !== null && Number.isFinite(mifflinRaw) ? mifflinRaw : null;
   let lean: number | null = null;
   let bmr: number;
   if (method === 'katch_mcardle') {
@@ -350,6 +355,7 @@ export function calculateMacros(input: MacroCalcInput): MacroCalcResult | null {
     if (mifflin === null) return null;
     bmr = mifflin;
   }
+  if (!Number.isFinite(bmr)) return null;
   const t = tdee(bmr, input.activity);
   const picked = input.direction === 'maintain' ? 0 : snapRate(input.rateLbPerWeek);
   const rate = suggestedRateLb(input.weightKg, input.direction, input.rateLbPerWeek);
