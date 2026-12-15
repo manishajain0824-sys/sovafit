@@ -1,5 +1,5 @@
 begin;
-select plan(172);
+select plan(177);
 
 -- Group chats (spec ~/sovafit-ops plans group-chat-stage1 §2-6, §8; migrations 20261214800100..800300). A coach's
 -- groups of their own clients: only the workspace's coaches (with two-step) and the group's current client members
@@ -280,6 +280,16 @@ select is(tests.gc_files(), 0, 'nobody else sees a file before it is sent');
 reset role;
 select tests.act_as(:'kim');
 select is(tests.gc_post(:'grp', '', array[:'kim_file']), 'ok', 'she sends it');
+select is(tests.gc_post(:'grp', 'Again', array[:'kim_file']), '23514:', 'a photo already sent cannot be sent again');
+select gen_random_uuid() as f2 \gset
+select :'ws' || '/' || :'grp' || '/' || :'kim' || '/' || :'f2' || '.webp' as kim_file2 \gset
+select is(tests.gc_put(:'kim_file2'), 'ok', 'she uploads another photo');
+select is(tests.gc_post(:'grp', '', array[:'kim_file2', :'kim_file2']), '23514:', 'nor the same photo twice in one message');
+select client_msg_id as kim_cmid from public.group_messages where image_paths = array[:'kim_file'] \gset
+select is(tests.gc_err(format(
+  'insert into public.group_messages (group_id, body, image_paths, client_msg_id) values (%L, %L, %L, %L) on conflict do nothing',
+  :'grp', '', array[:'kim_file'], :'kim_cmid')), 'ok', 'a retry of the same send is still a quiet no-op');
+select is((select count(*)::int from public.group_messages where image_paths && array[:'kim_file']), 1, 'and adds nothing');
 reset role;
 select tests.act_as(:'coach');
 select is(tests.gc_files(), 2, 'the coach sees the photo and its thumbnail once sent');
@@ -312,7 +322,7 @@ reset role;
 delete from public.paused_clients where user_id = :'kim';
 update public.app_config set billing_enforced = false, billing_lock_min_build = null;
 select tests.act_as(:'kim');
-select is(tests.gc_files(), 2, 'unpaused, she sees the photos again');
+select is(tests.gc_files(), 3, 'unpaused, she sees the photos again (and her unsent one)');
 reset role;
 
 -- ---------- Reports and moderation ----------
@@ -359,7 +369,8 @@ select is((select count(*)::int from public.group_messages where id = :'kim_phot
 select is(tests.gc_files(), 0, 'nor its photos');
 reset role;
 select tests.act_as(:'kim');
-select is(tests.gc_files(), 0, 'its sender can no longer read the removed photo');
+select is((select count(*)::int from storage.objects where name in (:'kim_file', :'kim_thumb')), 0,
+  'its sender can no longer read the removed photo');
 select is(tests.gc_post(:'grp', '', array[:'kim_file']), '23514:', 'nor post it again');
 reset role;
 set local role service_role;

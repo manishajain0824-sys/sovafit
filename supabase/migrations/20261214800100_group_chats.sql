@@ -266,6 +266,15 @@ begin
   if exists (select 1 from private.group_photo_trash t where t.name = any (new.image_paths)) then
     raise exception 'That photo was removed' using errcode = '23514';
   end if;
+  -- A photo belongs to one message: never twice in a message, never in another one (so a sender can't revive a photo
+  -- or keep the prune from deleting it). A retry of the same send (same client_msg_id) is not a second use.
+  if cardinality(new.image_paths) > 0 and (
+    (select count(distinct p) from unnest(new.image_paths) p) <> cardinality(new.image_paths)
+    or exists (select 1 from public.group_messages gm
+               where gm.image_paths && new.image_paths
+                 and not (gm.sender_id = new.sender_id and gm.client_msg_id = new.client_msg_id))) then
+    raise exception 'That photo was already sent' using errcode = '23514';
+  end if;
   if v_uid is not null and not private.rate_take('group_msgs:' || new.group_id::text, interval '1 minute', 60) then
     raise exception 'rate_limited' using errcode = 'PT429',
       detail = 'This group is very busy right now. Try again in a minute.', hint = 'Wait a minute and try again.';
