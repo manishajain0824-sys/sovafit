@@ -1488,6 +1488,7 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
@@ -1495,6 +1496,7 @@ export {
   SOVAFIT_COFID_CREDIT,
   COFID_DISH_SLUGS,
   OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
