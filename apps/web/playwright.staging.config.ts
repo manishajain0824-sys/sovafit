@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+
+// Staging only: refuses production (scripts/assert-not-production.sh), including a STAGING_URL aimed at the production project.
+execFileSync('bash', [join(__dirname, '..', '..', 'scripts', 'assert-not-production.sh'), process.env.STAGING_URL ?? ''], { stdio: 'inherit' });
 
 // Smoke tests against the deployed staging site. Separate from playwright.config.ts so `pnpm test:e2e`
 // never touches the network. Run with `pnpm --filter web test:e2e:staging`.
