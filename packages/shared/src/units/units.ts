@@ -56,6 +56,9 @@ export function groupThousands(text: string): string {
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 }
 
+/** toKg keeps 3 decimals, so a pound weight is at most half a gram-step (0.0005 kg) off, stored or still unrounded. */
+const ENTERED_IN_LB_TOLERANCE_KG = 0.0005 + 1e-9;
+
 /**
  * True when a stored weight was entered in pounds: it is exactly what toKg keeps (3 decimals) for a whole or half
  * pound, so a kg weight that only sits close (53.75 kg against 118.5 lb = 53.751) is not. A typed kg weight on the
@@ -64,7 +67,7 @@ export function groupThousands(text: string): string {
  */
 function enteredInLb(kg: number): boolean {
   const lb = Math.round((kg / KG_PER_LB) * 2) / 2;
-  if (Math.abs(toKg(lb, 'lb') - kg) > 1e-9) return false;
+  if (Math.abs(lb * KG_PER_LB - kg) > ENTERED_IN_LB_TOLERANCE_KG) return false;
   const onKgGrid = Math.abs(kg * 20 - Math.round(kg * 20)) < 1e-9;
   return !onKgGrid || lb % 2.5 === 0;
 }

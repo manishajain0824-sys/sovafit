@@ -36,6 +36,8 @@ export type TodayData =
       /** Today's extra workouts (not on the plan: extra-logs.ts), in progress or finished. */
       extras: ExtraLog[];
       offline: boolean;
+      /** Today's logs could not be read and the copy saved on the phone stands in (the screen may reload once). */
+      logsStale?: boolean;
       /** The saved copies offline; online the plans arrive later (`plansLater`), so Today never waits on them. */
       plans: Plans;
       /** `fresh`: read from the server just now, not the copy saved on the phone. */
@@ -78,12 +80,12 @@ const settle = <T,>(p: Promise<T>): Promise<Settled<T>> =>
  * Today's logs of planned workouts and extra workouts, each read on its own: the copy saved on the phone stands in for
  * whichever can't be read, and whatever was read is saved for next time.
  */
-async function readTodayLogs(today: IsoDate): Promise<{ logs: LogForDay[]; extras: ExtraLog[] }> {
+async function readTodayLogs(today: IsoDate): Promise<{ logs: LogForDay[]; extras: ExtraLog[]; stale: boolean }> {
   const [l, x] = await Promise.all([settle(fetchLogsForDays(today, today)), settle(fetchExtraLogs(today, today))]);
   const logs = l.ok ? l.value : await readCachedTodayLogs(today);
   const extras = x.ok ? x.value : await readCachedTodayExtras(today);
   if (l.ok || x.ok) void cacheTodayLogs(today, logs, extras).catch(() => undefined);
-  return { logs, extras };
+  return { logs, extras, stale: !l.ok || !x.ok };
 }
 
 /** `today` is the phone's own date, never the server's. */
@@ -115,8 +117,8 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
   const nextAnswer = await nextRead;
   if (workouts.length === 0 && !nextAnswer.ok) throw nextAnswer.error;
   const next = workouts.length === 0 && nextAnswer.ok ? nextAnswer.value : null;
-  const { logs, extras } = await logsRead;
-  return { kind: 'today', workouts, next, logs, extras, offline: false, plans: {}, plansLater };
+  const { logs, extras, stale } = await logsRead;
+  return { kind: 'today', workouts, next, logs, extras, offline: false, logsStale: stale, plans: {}, plansLater };
 }
 
 /**
