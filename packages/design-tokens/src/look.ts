@@ -86,5 +86,5 @@ export type StatusTone = keyof (typeof status)['light'];
 /** Planner muscle coverage: functional green (covered) / red (missing, also hatched), not brand colours. Keep in cards. */
 export const coverage = {
   light: { covered: '#397146', missing: '#A8432F' },
-  dark: { covered: '#72B87C', missing: '#E07A6A' },
+  dark: { covered: '#6FBF8A', missing: '#E07A6A' },
 } as const;
