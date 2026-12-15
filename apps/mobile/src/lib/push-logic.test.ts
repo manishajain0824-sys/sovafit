@@ -50,6 +50,10 @@ describe('tapTarget', () => {
     expect(tapTarget({ route: `/community/${L}`, type: 'community_coach_post' }, new Set())).toBe(`/community/${L}`);
     expect(tapTarget({ route: `/form/${L}`, type: 'form_request' }, new Set())).toBe(`/form/${L}`);
     expect(tapTarget({ route: '/tasks', type: 'task_due' }, new Set())).toBe('/tasks');
+    // A1 automations: the check-in opens its form, a nudge opens Today.
+    expect(tapTarget({ route: `/form/${L}`, type: 'checkin_sent' }, new Set())).toBe(`/form/${L}`);
+    expect(tapTarget({ route: `/form/${L}`, type: 'checkin_reminder' }, new Set())).toBe(`/form/${L}`);
+    expect(tapTarget({ route: '/today', type: 'nudge' }, new Set())).toBe('/today');
   });
   it('a route this build does not know is ignored, never opened', () =>
     expect(tapTarget({ route: `/plan/${L}/edit`, type: 'workout_assigned' }, new Set())).toBeNull());

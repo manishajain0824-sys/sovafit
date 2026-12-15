@@ -1,4 +1,5 @@
-import { FLAG_SIDES, FLAG_TYPES, isBodyRegionId, openFlagsNewestFirst, type MyFlag } from '@caltracker/shared';
+import { FLAG_SIDES, FLAG_TYPES, isBodyRegionId, openFlagsNewestFirst, type MyFlag, type HoldFlag,
+} from '@caltracker/shared';
 
 /** A row as my_client_flags returns it (supabase/migrations/20261124002000_client_flags_client_access.sql). */
 export type MyFlagRow = {
@@ -14,6 +15,21 @@ export type MyFlagRow = {
   added_by_me: boolean | null;
   added_by_name: string | null;
 };
+
+/**
+ * The rows as the weight hold reads them: nothing that might hold is dropped. A body part this version does not know is
+ * marked, and an unknown type or status counts as an open injury.
+ */
+export function holdFlagsFromRows(rows: readonly MyFlagRow[]): HoldFlag[] {
+  return rows.map((r) => ({
+    region: isBodyRegionId(r.region) ? r.region : null,
+    ...(r.region !== null && !isBodyRegionId(r.region) ? { unknownRegion: true } : {}),
+    side: (FLAG_SIDES as readonly string[]).includes(r.side) ? (r.side as HoldFlag['side']) : 'both',
+    type: (FLAG_TYPES as readonly string[]).includes(r.type) ? (r.type as HoldFlag['type']) : 'injury',
+    status: r.status === 'resolved' ? 'resolved' : 'open',
+    note: '',
+  }));
+}
 
 /**
  * A row as the app uses it, or null for one it can't show (a region, side or type from a newer catalogue): unknown
