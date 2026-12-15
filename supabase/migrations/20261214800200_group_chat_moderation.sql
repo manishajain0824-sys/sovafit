@@ -128,13 +128,13 @@ alter table public.push_outbox drop constraint push_outbox_type_check;
 alter table public.push_outbox add constraint push_outbox_type_check check (type in (
   'workout_assigned', 'workout_changed', 'daily_reminder', 'coach_logged', 'message', 'workout_comment',
   'meal_comment', 'food_targets', 'community_coach_post', 'community_activity', 'test', 'task_due', 'form_request',
-  'group_message'
+  'checkin_sent', 'checkin_reminder', 'nudge', 'group_message'
 ));
 alter table public.notification_prefs drop constraint notification_prefs_disabled_check;
 alter table public.notification_prefs add constraint notification_prefs_disabled_check check (disabled <@ array[
   'workout_assigned', 'workout_changed', 'daily_reminder', 'coach_logged', 'still_training', 'message',
   'workout_comment', 'meal_comment', 'food_targets', 'community_coach_post', 'community_activity', 'task_due',
-  'form_request', 'group_message'
+  'form_request', 'checkin_sent', 'checkin_reminder', 'nudge', 'group_message'
 ]::text[]);
 
 -- A new group message: one push per current client member who is not the sender, has not muted the group and has
