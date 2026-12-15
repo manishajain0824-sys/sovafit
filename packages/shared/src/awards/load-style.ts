@@ -11,6 +11,9 @@ export type LoadStyle = 'weight' | 'added' | 'assisted';
 
 const ASSISTED = /\bassist(ed|ance)?\b/i;
 const MACHINE = /\bmachine\b/i;
+// A band on a pull-up or dip takes weight off (on a push-up it adds resistance, so push-ups are not listed).
+const BAND = /\bband(ed|s)?\b/i;
+const BAND_HELPS = /\b(pull|chin|muscle)[\s-]?ups?\b|\bdips?\b/i;
 const BODYWEIGHT = /\b(pull|chin|push|muscle)[\s-]?ups?\b|\bdips?\b|\binverted rows?\b|\bbody ?weight\b|\bpistol squats?\b|\bnordic\b|\bhanging leg raises?\b|\bback extensions?\b/i;
 
 /**
@@ -37,7 +40,7 @@ const ADDED_LOAD_NAMES: ReadonlySet<string> = new Set([
 
 /** The load style for an exercise from its name (logs keep no equipment). An unknown name is plain `weight`. */
 export function loadStyleOf(name: string): LoadStyle {
-  if (ASSISTED.test(name)) return 'assisted';
+  if (ASSISTED.test(name) || (BAND.test(name) && BAND_HELPS.test(name))) return 'assisted';
   if (ADDED_LOAD_NAMES.has(name.trim().toLowerCase())) return 'added';
   // A machine version (Dip Machine, Back Extension Machine) loads a stack, not the body.
   if (MACHINE.test(name)) return 'weight';
