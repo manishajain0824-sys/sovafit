@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { clientWorkoutPageTitle } from '@/lib/page-titles';
 import { notFound, redirect } from 'next/navigation';
-import { suggestionsForWorkout, weightUnitOf } from '@caltracker/shared';
+import { heldHintsForWorkout, suggestionsForWorkout, weightUnitOf } from '@caltracker/shared';
 import { ProgressionCard } from '@/components/progression-card';
 import { ParentLink } from '@/components/ui';
 import { WorkoutBuilder } from '@/components/workout-builder/workout-builder';
@@ -45,15 +45,16 @@ export default async function ClientWorkoutPage({ params }: { params: Promise<{ 
   if (done.data) redirect(`/clients/${client.id}/logs/${done.data.id}`);
   // Auto progression's suggestions (none when the program has it off). Only a hint: never fail the page over it.
   const exerciseIds = loaded.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-  const progression = await loadProgression(supabase, workoutId, exerciseIds).catch(() => ({}));
-  const suggestions = suggestionsForWorkout(loaded.doc, progression, weightUnitOf(units));
   const [prefs, flags] = await Promise.all([loadExercisePrefs(supabase, workspaceId), getOpenClientFlags(client.id)]);
+  const progression = await loadProgression(supabase, workoutId, exerciseIds, flags).catch(() => ({}));
+  const suggestions = suggestionsForWorkout(loaded.doc, progression, weightUnitOf(units));
+  const held = heldHintsForWorkout(loaded.doc, progression, weightUnitOf(units), client.firstName || 'your client');
 
   return (
     <div className={styles.page}>
       {/* Back to the days around this workout, in the coach's own calendar view (remembered in a cookie). */}
       <ParentLink href={`/clients/${client.id}/training?from=${loaded.scheduledOn}`} label={`${client.name}'s calendar`} />
-      <ProgressionCard doc={loaded.doc} suggestions={suggestions} units={weightUnitOf(units)} />
+      <ProgressionCard doc={loaded.doc} suggestions={suggestions} held={held} units={weightUnitOf(units)} />
       {/* key: opening a different workout starts a fresh builder. */}
       <WorkoutBuilder
         key={loaded.doc.id}
