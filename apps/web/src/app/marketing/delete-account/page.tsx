@@ -15,8 +15,8 @@ const SECTIONS: LegalSection[] = [
     title: 'In the app',
     body: (
       <p>
-        Open Sovafit, then Settings › Privacy &amp; delete account › Delete account. Your account and everything in it is
-        erased from Sovafit right away.
+        <b>Clients:</b> open Sovafit, then Settings › Privacy &amp; delete account › Delete account. Your account and
+        everything in it is erased from Sovafit right away.
       </p>
     ),
   },
@@ -25,8 +25,8 @@ const SECTIONS: LegalSection[] = [
     title: 'Without the app',
     body: (
       <p>
-        Email <Mail /> from your account’s email address with the subject “Delete my account”. We delete your account
-        within 30 days.
+        <b>Coaches</b> (and anyone without the app): email <Mail /> from your account’s email address with the subject
+        “Delete my account”. We cancel any subscription first, then delete your account and your space within 30 days.
       </p>
     ),
   },
@@ -39,10 +39,15 @@ const SECTIONS: LegalSection[] = [
           Deleted: your profile, workouts, meals, photos, body and health data (including Apple Health and Health Connect
           readings), form answers, messages and community posts.
         </li>
-        <li>Copies in our usage statistics are gone within 30 days, and in our encrypted backups when they expire, within 12 months.</li>
         <li>
-          Kept: a coach’s billing and invoice records, for the period Indian tax law requires (see section 9 of the{' '}
-          <a href="/privacy">Privacy Policy</a>).
+          Copies in our usage statistics are gone within 30 days, and in our encrypted backups when they expire, within 12
+          months.
+        </li>
+        <li>
+          Kept after deletion: a coach’s billing and invoice records (up to 8 years, as tax law requires); the coach
+          free-trial record (3 years); emails to support (24 months); the staff action log, which then holds only a random
+          account number; and any records Indian law requires us to keep, for only as long as it requires. Full list: section
+          9 of the <a href="/privacy">Privacy Policy</a>.
         </li>
       </ul>
     ),

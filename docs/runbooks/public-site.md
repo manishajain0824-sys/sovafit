@@ -86,6 +86,8 @@ the token logs every previewer out.
      the content rules every three months.
    - Publish `sovafit.app/delete-account` and enter it in Play Console › Data safety; update the Play Data safety and
      App Store privacy labels in the same release.
+   - Terms §5 promises that coaches can add their GSTIN in Settings › Subscription and are emailed GST tax invoices. Neither
+     is built yet (billing PR 7): soften or remove those sentences until it ships.
    - Set `SITE_GST_REGISTERED=true` only when GST invoices are actually being issued.
    - File the Letter of Undertaking before the first USD charge.
    - In PostHog (project settings), confirm "Discard client IP data" is on and retention is 12 months. The privacy page
