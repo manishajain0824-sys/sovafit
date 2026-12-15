@@ -29,6 +29,10 @@ rest=$cmd
 grep -qE '(^|[;&|(][[:space:]]*)(cd|pushd)([[:space:]]|$)' <<<"$rest" && exit 0
 cre='git[[:space:]]+-C[[:space:]]+([^[:space:];&|]+)[[:space:]]+push'
 [[ $cmd =~ $cre ]] && cdto "${BASH_REMATCH[1]}"
+# Another repo (origin is not this one, or none): not ours to guard, allow.
+url=$(git remote get-url origin 2>/dev/null) || exit 0
+url=$(tr '[:upper:]' '[:lower:]' <<<"${url%/}"); url=${url%.git}
+case "$url" in *[/:]"$R") ;; *) exit 0 ;; esac
 tree=$(git rev-parse 'HEAD^{tree}' 2>/dev/null) || exit 0
 gcd=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
 grep -qx "$tree" "$gcd/check-ok" 2>/dev/null || {
