@@ -82,6 +82,8 @@ export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
 export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
 export type { RuleReview } from './assessment/rule-review';
+export { SPLIT_TEMPLATES, pickSplit } from './programs/splits';
+export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/splits';
 export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
@@ -977,6 +979,8 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export { mealGroups } from './food/meal-groups';
+export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
   COACH_MEAL_CHIPS,
   filterCoachMeals,
@@ -1231,6 +1235,7 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export type { BalanceHint } from './workouts/balance';
 export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
 export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';

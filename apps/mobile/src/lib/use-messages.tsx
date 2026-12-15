@@ -25,6 +25,7 @@ import { createOutbox, type Outbox, type OutboxEntry, type OutboxPhoto } from '.
 import { deletePhotoFiles, persistPhoto, photoUri } from './outbox-files';
 import { shouldMarkRead } from './read-rules';
 import { useSession } from './session';
+import { createRecentGuard } from './shared-read';
 
 export type ThreadItem = Message | OutboxItem;
 export type Draft = { body: string; photos: OutboxPhoto[] };
@@ -81,6 +82,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const convRef = useRef<string | null>(null);
   const boxRef = useRef<Outbox | null>(null);
   const markingRef = useRef(false);
+  const recentFetch = useRef(createRecentGuard(4000)).current;
 
   const addMessages = useCallback((rows: Message[]) => setMessages((prev) => mergeById(prev, rows)), []);
 
@@ -108,6 +110,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   /** Reads the latest page and both read marks. Never throws. */
   const refetch = useCallback(async (id: string): Promise<boolean> => {
+    recentFetch.mark();
     try {
       const [rows, reads] = await Promise.all([loadMessages(id), loadReads(id, me)]);
       setMessages((prev) => mergeById(prev, rows.map(toMessage)));
@@ -115,11 +118,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setMyReadAt((prev) => later(prev, reads.mine));
       setTheirReadAt((prev) => later(prev, reads.theirs));
       setStatus('ready');
+      recentFetch.succeeded();
       return true;
     } catch {
+      // A join refetch skipped while this ran gets its turn now, once (a new run clears the flag: no loop).
+      if (recentFetch.reset()) void refetch(id);
       return false;
     }
-  }, [me]);
+  }, [me, recentFetch]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -169,7 +175,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         },
         // Joined (or rejoined after a drop): catch up on what was missed and send what is waiting.
         onReady: () => {
-          void refetch(conversationId);
+          // Skipped when the thread was read a moment ago (the first read and the first join land together at open).
+          if (!recentFetch.recentlyRan()) void refetch(conversationId);
           void boxRef.current?.flush();
         },
       },
