@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PUSH_GROUP_TITLES, PUSH_MIN_BUILD, PUSH_TYPES, notificationCatalogue, tokensFor } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
-  it('has the 13 keys, all on by default', () => {
-    expect(PUSH_TYPES).toHaveLength(13);
+  it('has the 17 keys, all on by default', () => {
+    expect(PUSH_TYPES).toHaveLength(17);
     expect(PUSH_TYPES.every((t) => notificationCatalogue[t].defaultOn)).toBe(true);
     expect(Object.keys(notificationCatalogue).sort()).toEqual([...PUSH_TYPES].sort());
   });
@@ -23,12 +23,17 @@ describe('notificationCatalogue', () => {
       'community_activity',
       'task_due',
       'form_request',
+      'checkin_sent',
+      'checkin_reminder',
+      'nudge',
+      'group_message',
     ]);
   });
 
-  it('hides meal comments until they exist', () => {
+  it('hides meal comments until they exist, and group chats until the app has them', () => {
     expect(notificationCatalogue.meal_comment.available).toBe(false);
-    expect(PUSH_TYPES.filter((t) => !notificationCatalogue[t].available)).toEqual(['meal_comment']);
+    expect(PUSH_TYPES.filter((t) => !notificationCatalogue[t].available)).toEqual(['meal_comment', 'group_message']);
+    expect(notificationCatalogue.group_message).toMatchObject({ group: 'community', label: 'Group chats', defaultOn: true });
   });
 
   it('uses the approved labels and groups', () => {

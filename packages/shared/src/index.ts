@@ -83,6 +83,7 @@ export type { LibraryMuscleWord } from './exercises/muscle-map';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
 export { flagHoldHint } from './progression/flag-hold';
+export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -910,8 +911,11 @@ export {
 } from './progression/program-progress';
 export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
 export {
+  CLIENT_HOLD_NOTE,
   dropSetWeightKg,
   exerciseRegion,
+  heldHintForLogExercise,
+  heldHintsForWorkout,
   nextSuggestion,
   prefillLastTime,
   prescriptionOfLogExercise,
@@ -1224,6 +1228,8 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
@@ -1492,6 +1498,7 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
@@ -1499,6 +1506,7 @@ export {
   SOVAFIT_COFID_CREDIT,
   COFID_DISH_SLUGS,
   OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
