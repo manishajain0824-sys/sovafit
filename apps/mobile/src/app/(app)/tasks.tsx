@@ -81,7 +81,7 @@ export default function Tasks() {
         scanSaved.saved ? (
           <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
         ) : toastTask ? (
-          <TaskUndoBar coach={first} onUndo={() => tasks.undo(toastTask)} />
+          <TaskUndoBar coach={first} onUndo={() => tasks.undo(toastTask)} onDismiss={tasks.hideToast} />
         ) : undefined
       }
     >
