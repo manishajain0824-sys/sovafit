@@ -7,6 +7,7 @@ import type { LogExerciseDoc, WorkoutLogDoc } from '../logs/schema';
 import { kgToInput, toKg, type Units } from '../units/units';
 import type { SetType, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { countsWeightTimesReps } from '../workouts/targets';
+import { flagHoldHint, type HoldFlag } from './flag-hold';
 
 /** Which step an exercise progresses by: see STEP. 'isolation' is a small-muscle lift, 'upper'/'lower' the big ones. */
 export type BodyRegion = 'upper' | 'lower' | 'isolation';
@@ -36,7 +37,13 @@ export type ProgressionSession = {
   endedAt?: string | null;
 };
 /** An exercise's recent sessions, most recent first, and its body region. */
-export type ExerciseHistory = { region: BodyRegion; sessions: readonly ProgressionSession[] };
+export type ExerciseHistory = {
+  region: BodyRegion;
+  sessions: readonly ProgressionSession[];
+  /** What the open-flag hold (flag-hold.ts) reads. Required, so no loader can leave the hold out. */
+  primaryMuscles: readonly string[];
+  flags: readonly HoldFlag[];
+};
 export type ProgressionHistory = Record<string, ExerciseHistory>;
 
 export type PrescribedSet = { setType: SetType; repsMin: number | null; repsMax: number | null; weightKg: number | null };
@@ -52,8 +59,10 @@ export type Suggestion = {
   /** The heaviest working weight of the last session. */
   fromWeightKg: number;
   weightKg: number;
-  /** The change in the client's units (+5, −15), for the hint. */
+  /** The real change from the last weight in the client's units (+5, −15), for the hint. */
   delta: number;
+  /** The weights are the plates on each side, so the hint says so. */
+  perSide?: true;
 };
 
 /** The step up as a share of the last weight (owner approved 14 Dec): about 2.5% upper and isolation, 5% lower. */
@@ -139,7 +148,8 @@ function missedBottom(s: ProgressionSession, r: Range[]): boolean {
  *   heaviest working weight.
  * - Down: the last two sessions, both at the same heaviest weight, each had a done working set below the bottom of its
  *   range: −10%, rounded to the nearest 5 lb / 2.5 kg.
- * The last weight is first put on the plate grid (onPlates), so a weight logged in other units snaps to plates.
+ * The last weight is first put on the plate grid (onPlates), so a weight logged in other units snaps to plates; the
+ * rise from what was actually lifted is never more than the step (4 kg goes to 6.25, not 7.5).
  * Only weight-and-reps exercises with a rep range on every working set and a weight lifted last time qualify, and a
  * weight the coach typed on any working set always wins (no suggestion).
  */
@@ -162,30 +172,69 @@ export function nextSuggestion(
 
   if (allAtTop(last, r)) {
     if (holdUp) return null;
-    const delta = stepUp(from, units, region, prescription.weightPerSide);
-    return { change: 'up', fromWeightKg, weightKg: toKg(from + delta, units), delta };
+    const step = stepUp(from, units, region, prescription.weightPerSide);
+    const actual = liftedWeight(fromWeightKg, units);
+    const half = PLATE[units] / 2;
+    let to = from + step;
+    if (to - actual > step + 1e-9) to = Math.floor((actual + step) / half + 1e-9) * half;
+    return to > actual ? suggestion('up', fromWeightKg, to, units, prescription) : null;
   }
   const before = history[1];
   // Two misses in a row at the same weight: a miss just after a drop (at the new weight) doesn't count twice.
   if (before && heaviest(before) === fromWeightKg && missedBottom(last, r) && missedBottom(before, r)) {
     const plate = PLATE[units];
     const to = Math.round((from * DELOAD) / plate) * plate;
-    if (to <= 0 || to >= from) return null;
-    return { change: 'down', fromWeightKg, weightKg: toKg(to, units), delta: Math.round((to - from) * 100) / 100 };
+    if (to <= 0 || to >= from || to >= liftedWeight(fromWeightKg, units)) return null;
+    return suggestion('down', fromWeightKg, to, units, prescription);
   }
   return null;
 }
 
-/** "↑ +5 lb", "↓ −15 lb". */
+/** How far a snap may move a weight and still be the same load (45 kg reads 99 lb, loaded as 100). */
+const SAME_LOAD = 0.011;
+
+/**
+ * The weight last lifted, in the client's units, for measuring the change: the plate weight when the snap is only unit
+ * conversion rounding, else what was really lifted.
+ */
+export function liftedWeight(fromWeightKg: number, units: Units): number {
+  const shown = kgToInput(fromWeightKg, units);
+  const snapped = onPlates(fromWeightKg, units);
+  return Math.abs(snapped - shown) <= shown * SAME_LOAD ? snapped : shown;
+}
+
+/** A suggestion of `to` (in the client's units) after lifting `fromWeightKg`, with the real change for the hint. */
+export function suggestion(change: 'up' | 'down', fromWeightKg: number, to: number, units: Units, p: Prescription): Suggestion {
+  const delta = Math.round((to - liftedWeight(fromWeightKg, units)) * 100) / 100;
+  return { change, fromWeightKg, weightKg: toKg(to, units), delta, ...(p.weightPerSide ? { perSide: true as const } : {}) };
+}
+
+/** "↑ +5 lb", "↓ −15 lb", "↑ +2.5 lb per side". */
 export function progressionHint(s: Suggestion, units: Units): string {
-  return s.delta >= 0 ? `↑ +${s.delta} ${units}` : `↓ −${-s.delta} ${units}`;
+  const side = s.perSide ? ' per side' : '';
+  return s.delta >= 0 ? `↑ +${s.delta} ${units}${side}` : `↓ −${-s.delta} ${units}${side}`;
+}
+
+/** A lighter working set scaled with the heaviest: on plates (half plates when a full one would be more than the step). */
+function scaledSetKg(kg: number, rawKg: number, s: Suggestion, units: Units): number {
+  const half = PLATE[units] / 2;
+  const was = kgToInput(kg, units);
+  const up = s.change === 'up';
+  let to = onPlates(rawKg, units);
+  if (to <= 0) return kg;
+  const tooFar = () => up && to - was > s.delta + 1e-9;
+  const wrongWay = () => (up ? to < was : to > was);
+  if (tooFar() || wrongWay()) to = Math.round(kgToInput(rawKg, units) / half) * half;
+  if (tooFar()) to = Math.floor((was + s.delta) / half + 1e-9) * half;
+  return to > 0 && !wrongWay() ? toKg(to, units) : kg;
 }
 
 /**
  * Last time with the suggestion applied, for the shared pre-fill (resolveSetValues rule 6): the heaviest working set
  * gets the suggested weight and every other working set is scaled by the same share, so a pyramid keeps its shape
  * (reps stay what was done). A set that would round to zero keeps its weight; working sets with no weight
- * get the suggested weight. With units, the scaled lighter sets are put back on the plate grid (onPlates). Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
+ * get the suggested weight. With units, the scaled lighter sets are put back on the plate grid (half plates when a full one would jump further
+ * than the step). Warm-ups and drops are untouched. The coach's numbers and the client's own changes still
  * come first.
  */
 export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | null, units?: Units): readonly ResultSet[] {
@@ -200,8 +249,7 @@ export function withSuggestion(lastTime: readonly ResultSet[], s: Suggestion | n
     const raw = w === heaviestKg ? s.weightKg : Math.round(w * scale * 1e6) / 1e6;
     if (!(raw > 0)) return r;
     if (w === heaviestKg || !units) return { ...r, actualWeightKg: raw };
-    const snapped = toKg(onPlates(raw, units), units);
-    return snapped > 0 ? { ...r, actualWeightKg: snapped } : r;
+    return { ...r, actualWeightKg: scaledSetKg(w, raw, s, units) };
   });
   if (!out.some((r) => r.setType === 'normal')) {
     out.push({ setType: 'normal', actualReps: null, actualWeightKg: s.weightKg, actualDurationS: null, actualDistanceM: null });
@@ -232,8 +280,8 @@ const num = (v: unknown): number | null => (v === null || v === undefined || v =
  * The rows of the progression_history database function, grouped per exercise id. Rows arrive ordered by exercise,
  * session (1 = most recent) and set; numbers may arrive as text.
  */
-export function progressionHistoryFromRows(rows: unknown): ProgressionHistory {
-  const out: Record<string, { region: BodyRegion; sessions: Array<{ sets: ProgressionSet[] }> }> = {};
+export function progressionHistoryFromRows(rows: unknown, flags: readonly HoldFlag[]): ProgressionHistory {
+  const out: Record<string, Omit<ExerciseHistory, 'sessions'> & { sessions: Array<{ sets: ProgressionSet[] }> }> = {};
   if (!Array.isArray(rows)) return out;
   for (const raw of rows as Array<Record<string, unknown>>) {
     const id = raw.exercise_id;
@@ -241,7 +289,7 @@ export function progressionHistoryFromRows(rows: unknown): ProgressionHistory {
     const setType = raw.set_type as SetType;
     if (typeof id !== 'string' || session === null || session < 1 || !SET_TYPE_VALUES.includes(setType)) continue;
     const muscles = Array.isArray(raw.primary_muscles) ? raw.primary_muscles.filter((m): m is string => typeof m === 'string') : [];
-    const entry = (out[id] ??= { region: exerciseRegion(muscles), sessions: [] });
+    const entry = (out[id] ??= { region: exerciseRegion(muscles), primaryMuscles: muscles, flags, sessions: [] });
     while (entry.sessions.length < session) entry.sessions.push({ sets: [] });
     entry.sessions[session - 1]!.sets.push({
       setType,
@@ -253,12 +301,36 @@ export function progressionHistoryFromRows(rows: unknown): ProgressionHistory {
   return out;
 }
 
-type LogExerciseLike = Pick<LogExerciseDoc, 'exerciseId' | 'trackingType' | 'sets' | 'weightPerSide'>;
+type ExerciseLike = Pick<LogExerciseDoc, 'exerciseId' | 'exerciseName'>;
+type LogExerciseLike = ExerciseLike & Pick<LogExerciseDoc, 'trackingType' | 'sets' | 'weightPerSide'>;
+
+/** The open-flag hold's coach hint for this exercise, or null when nothing holds it. */
+const holdOf = (ex: ExerciseLike, h: ExerciseHistory, clientFirstName: string): string | null =>
+  flagHoldHint({ name: ex.exerciseName, primaryMuscles: h.primaryMuscles }, h.flags, clientFirstName);
+
+/** The hint when an increase was due and an open flag holds it, else null. */
+function heldHint(ex: ExerciseLike, h: ExerciseHistory, p: Prescription, units: Units, clientFirstName: string): string | null {
+  return nextSuggestion(h.sessions, p, h.region, units)?.change === 'up' ? holdOf(ex, h, clientFirstName) : null;
+}
+
+/** The one place a history becomes a suggestion, so every caller passes the open-flag hold. */
+function heldSuggestion(ex: ExerciseLike, h: ExerciseHistory, p: Prescription, units: Units): Suggestion | null {
+  return nextSuggestion(h.sessions, p, h.region, units, holdOf(ex, h, '') !== null);
+}
+
+/** What a client reads when their increase is held: no reason, swap or coach wording. */
+export const CLIENT_HOLD_NOTE = 'Weight held: you have an open injury or pain note. Check with your coach before adding weight.';
 
 /** The suggestion for one log exercise (the exercise actually being done), or null. */
 export function suggestionForLogExercise(ex: LogExerciseLike, history: ProgressionHistory, units: Units): Suggestion | null {
   const h = history[ex.exerciseId];
-  return h ? nextSuggestion(h.sessions, prescriptionOfLogExercise(ex), h.region, units) : null;
+  return h ? heldSuggestion(ex, h, prescriptionOfLogExercise(ex), units) : null;
+}
+
+/** The coach's line when this log exercise's increase is held by an open flag, else null. */
+export function heldHintForLogExercise(ex: LogExerciseLike, history: ProgressionHistory, units: Units, clientFirstName: string): string | null {
+  const h = history[ex.exerciseId];
+  return h ? heldHint(ex, h, prescriptionOfLogExercise(ex), units, clientFirstName) : null;
 }
 
 /** Last time as the pre-fill should read it for this log exercise: withSuggestion of its suggestion. */
@@ -286,8 +358,24 @@ export function suggestionsForWorkout(doc: Pick<WorkoutDoc, 'blocks'>, history: 
   const out: Record<string, Suggestion> = {};
   for (const ex of doc.blocks.flatMap((b) => b.exercises)) {
     const h = history[ex.exerciseId];
-    const s = h ? nextSuggestion(h.sessions, prescriptionOfWorkoutExercise(ex), h.region, units) : null;
+    const s = h ? heldSuggestion(ex, h, prescriptionOfWorkoutExercise(ex), units) : null;
     if (s) out[ex.id] = s;
+  }
+  return out;
+}
+
+/** The coach's held lines for a planned workout, keyed by workout exercise id. */
+export function heldHintsForWorkout(
+  doc: Pick<WorkoutDoc, 'blocks'>,
+  history: ProgressionHistory,
+  units: Units,
+  clientFirstName: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const ex of doc.blocks.flatMap((b) => b.exercises)) {
+    const h = history[ex.exerciseId];
+    const hint = h ? heldHint(ex, h, prescriptionOfWorkoutExercise(ex), units, clientFirstName) : null;
+    if (hint) out[ex.id] = hint;
   }
   return out;
 }

@@ -77,6 +77,22 @@ export function refAttribution(sourceId: string): string | null {
   return null;
 }
 
+/** The licence name inside the CoFID credit, shown as a link. */
+const OGL_V3_NAME = 'Open Government Licence v3.0';
+export interface CreditPart { text: string; href?: string }
+/** A credit line split into pieces; the OGL v3 name carries its link (OGL_V3_URL). */
+export function creditParts(line: string | null): CreditPart[] {
+  if (!line) return [];
+  const i = line.indexOf(OGL_V3_NAME);
+  if (i < 0) return [{ text: line }];
+  const parts: CreditPart[] = [];
+  if (i > 0) parts.push({ text: line.slice(0, i) });
+  parts.push({ text: OGL_V3_NAME, href: OGL_V3_URL });
+  const rest = line.slice(i + OGL_V3_NAME.length);
+  if (rest) parts.push({ text: rest });
+  return parts;
+}
+
 function servingsOf(v: unknown): ServingOption[] {
   if (!Array.isArray(v)) return [];
   const out: ServingOption[] = [];
