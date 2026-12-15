@@ -139,7 +139,10 @@ create table public.automation_runs (
     check (key in ('checkin', 'checkin_reminder', 'missed_session', 'quiet_week', 'rescan')),
   dedupe_key text not null constraint automation_runs_dedupe unique check (char_length(dedupe_key) <= 200),
   status text not null check (status in ('triggered', 'done', 'delivered', 'cancelled', 'skipped')),
-  reason text check (reason in ('paused', 'not_client', 'quiet_hours', 'cap', 'submitted', 'no_template', 'no_zone')),
+  -- error: the tick failed for this client (logged as a warning with the SQL state). Reminders and nudges are tried
+  -- again on the next tick; a failed check-in is not (its next_run_at has moved on) and waits for its next run.
+  reason text check (reason in ('paused', 'not_client', 'quiet_hours', 'cap', 'submitted', 'no_template', 'no_zone',
+    'error')),
   pushed boolean not null default false,
   -- No foreign key: push_outbox rows are cleaned up hourly; this stays as history.
   push_id uuid,
@@ -546,7 +549,7 @@ begin
   insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, reason, form_id, workout_id,
     title, body, created_at, updated_at)
   values (p_ws, p_client, p_key, p_dedupe, case when p_skip is null then 'triggered' else 'skipped' end, p_skip,
-    p_form, p_workout, p_text ->> 'title', p_text ->> 'body', p_now, p_now)
+    p_form, p_workout, left(p_text ->> 'title', 60), left(p_text ->> 'body', 400), p_now, p_now)
   on conflict on constraint automation_runs_dedupe do nothing
   returning id into v_run;
   if v_run is null or p_skip is not null then
@@ -570,7 +573,28 @@ $$;
 revoke execute on function private.automation_record(uuid, uuid, text, text, text, timestamptz, boolean, text, jsonb,
   jsonb, uuid, uuid, text) from public, anon, authenticated, service_role;
 
+-- One client's step failed: a 'skipped / error' run (at most one per client, rule and day; never the real dedupe key,
+-- so a reminder or nudge is tried again on the next tick, while a check-in waits for its next scheduled run, as its
+-- next_run_at was already moved) and a warning with the SQL state only (no client data in the log).
+create function private.automation_error(p_ws uuid, p_client uuid, p_key text, p_now timestamptz, p_state text)
+returns void language plpgsql set search_path = '' as $$
+begin
+  raise warning 'automation_tick: % failed for one client (SQLSTATE %)', p_key, p_state;
+  begin
+    insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, reason, created_at, updated_at)
+    values (p_ws, p_client, p_key, 'error:' || p_key || ':' || p_ws || ':' || p_client || ':' || (p_now at time zone 'UTC')::date,
+      'skipped', 'error', p_now, p_now)
+    on conflict on constraint automation_runs_dedupe do nothing;
+  exception when others then
+    null; -- the history row is best effort; the tick goes on
+  end;
+end;
+$$;
+revoke execute on function private.automation_error(uuid, uuid, text, timestamptz, text)
+  from public, anon, authenticated, service_role;
+
 -- Runs from pg_cron as the migration owner; no one signed in may call it. p_now is only for tests.
+-- Each client's step runs in its own sub-transaction: one failing row is recorded and skipped, never the whole tick.
 create function private.automation_tick(p_now timestamptz default now()) returns jsonb
 language plpgsql set search_path = '' as $$
 declare
@@ -593,6 +617,7 @@ declare
   v_checkins integer := 0;
   v_reminders integer := 0;
   v_nudges integer := 0;
+  v_errors integer := 0;
 begin
   -- One tick at a time (pg_cron does not overlap a job, but a manual run could).
   if not pg_try_advisory_xact_lock(hashtextextended('automation_tick', 0)) then
@@ -609,6 +634,7 @@ begin
       then private.checkin_next_run(v_zone, s.weekday, s.local_time, p_now, s.every_weeks - 1) end;
     update public.checkin_schedules set next_run_at = coalesce(v_next, next_run_at + interval '7 days'), last_run_at = p_now
     where id = s.id;
+    begin
     v_dedupe := 'checkin:' || s.id || ':' || (s.next_run_at at time zone coalesce(v_zone, 'UTC'))::date;
     v_skip := case
       when not exists (select 1 from public.workspace_members m
@@ -623,6 +649,10 @@ begin
     if v_skip is not null then
       perform private.automation_record(s.workspace_id, s.client_id, 'checkin', v_dedupe, v_zone, p_now, false, null,
         null, null, p_skip => v_skip);
+      if v_skip = 'not_client' then
+        -- A former client: switch the schedule off so it neither logs every week nor resumes silently on re-adding.
+        update public.checkin_schedules set enabled = false, next_run_at = null where id = s.id;
+      end if;
       continue;
     end if;
     if exists (select 1 from public.automation_runs x where x.dedupe_key = v_dedupe) then
@@ -640,6 +670,10 @@ begin
       'checkin_sent', private.automation_text('checkin'),
       jsonb_build_object('actorName', coalesce(private.push_first_name(v_actor), ''), 'formId', v_form), v_form);
     v_checkins := v_checkins + 1;
+    exception when others then
+      v_errors := v_errors + 1;
+      perform private.automation_error(s.workspace_id, s.client_id, 'checkin', p_now, sqlstate);
+    end;
   end loop;
 
   -- A1-2 reminders: a check-in sent by the tick, still not submitted after the delay. Quiet hours wait (no row yet).
@@ -650,6 +684,7 @@ begin
     where run.key = 'checkin' and run.status in ('done', 'delivered') and run.created_at > p_now - interval '4 days'
       and not exists (select 1 from public.automation_runs x where x.dedupe_key = 'checkin_reminder:' || run.form_id)
   loop
+    begin
     select * into v_eff from private.automation_effective(r.workspace_id, r.client_id, 'checkin_reminder');
     if not v_eff.enabled or r.created_at + make_interval(hours => (v_eff.params ->> 'delay_hours')::integer) > p_now then
       continue;
@@ -684,6 +719,10 @@ begin
       jsonb_build_object('actorName', coalesce(private.push_first_name(r.created_by), ''), 'formId', r.form_id,
         'title', v_text ->> 'title', 'body', v_text ->> 'body'), r.form_id);
     v_reminders := v_reminders + 1;
+    exception when others then
+      v_errors := v_errors + 1;
+      perform private.automation_error(r.workspace_id, r.client_id, 'checkin_reminder', p_now, sqlstate);
+    end;
   end loop;
 
   -- A1-3..5 nudges, 9:00-10:00 client time, for current clients with the automation on (client row, else all-clients row).
@@ -697,6 +736,7 @@ begin
                     and (a.client_id = m.user_id or a.client_id is null))
     order by m.workspace_id, m.user_id, array_position(array['missed_session', 'quiet_week', 'rescan'], k.key)
   loop
+    begin
     select * into v_eff from private.automation_effective(c.workspace_id, c.client_id, c.key);
     if not v_eff.enabled then
       continue;
@@ -722,7 +762,8 @@ begin
       order by w.created_at, w.id limit 1;
       if v_workout is not null then
         v_dedupe := 'missed_session:' || c.workspace_id || ':' || c.client_id || ':' || (v_local::date - 1);
-        v_text := jsonb_set(v_text, '{body}', to_jsonb(replace(v_text ->> 'body', '{workout}', v_name)));
+        -- Cut to the saved-text limit once the name is in (a text may hold {workout} more than once).
+        v_text := jsonb_set(v_text, '{body}', to_jsonb(left(replace(v_text ->> 'body', '{workout}', v_name), 280)));
       end if;
     elsif c.key = 'quiet_week' then
       v_last := greatest(
@@ -756,9 +797,13 @@ begin
          null, v_workout) is not null then
       v_nudges := v_nudges + 1;
     end if;
+    exception when others then
+      v_errors := v_errors + 1;
+      perform private.automation_error(c.workspace_id, c.client_id, c.key, p_now, sqlstate);
+    end;
   end loop;
 
-  return jsonb_build_object('checkins', v_checkins, 'reminders', v_reminders, 'nudges', v_nudges);
+  return jsonb_build_object('checkins', v_checkins, 'reminders', v_reminders, 'nudges', v_nudges, 'errors', v_errors);
 end;
 $$;
 revoke execute on function private.automation_tick(timestamptz) from public, anon, authenticated, service_role;
