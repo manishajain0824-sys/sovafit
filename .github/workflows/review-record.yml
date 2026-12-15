@@ -143,7 +143,6 @@ jobs:
           # Only people with write, maintain or admin permission count (anyone can comment on a public repo).
           writers=" " others=" "
           can_write() {
-            [ "$1" = "@bot" ] && return 0
             case "$writers" in *" $1 "*) return 0 ;; esac
             case "$others" in *" $1 "*) return 1 ;; esac
             case "$(gh api "repos/$REPO/collaborators/$1/permission" --jq .role_name 2>/dev/null || echo none)" in
@@ -155,21 +154,18 @@ jobs:
           # "<sha> <scope> <verdict> <reviewer> <bot|human>" per writer's record on PR $1, in comment order, appended to
           # $file. Record lines in comment order are "<login> Review-Record: ...". ($u is jq, not shell.)
           # shellcheck disable=SC2016
-          # Stage 1 ("bot OR writers"): a record also counts when it is by the reviewer bot, identified by its numeric user id AND
-          # type Bot (never by name). The bot is mapped to "@bot", which is not a valid login, so no user can claim it.
+          # Only repo writers' records count. The removed reviewer bot (PR #344) is no longer trusted.
           collect() {
-            local lines records login sha reviewer scope verdict src
+            local lines records login sha reviewer scope verdict
             lines=$(gh api --paginate "repos/$REPO/issues/$1/comments" \
-              --jq '.[] | (if .user.id == 367076882 and .user.type == "Bot" then "@bot" else .user.login end) as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
+              --jq '.[] | .user.login as $u | .body | gsub("\r"; "") | split("\n")[] | "\($u) \(.)"') \
               || unverified "PR comments"
             records=$(grep -E '^[^ ]+ Review-Record: sha=[0-9a-f]{40} reviewer=[^[:space:]]+ scope=(full|scoped|security) verdict=(approve|fix-first) *$' \
               <<<"$lines" || true)
             [ -n "$records" ] || return 0
             while read -r login _ sha reviewer scope verdict; do
               can_write "$login" || continue
-              src=human
-              [ "$login" = "@bot" ] && src=bot
-              echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=} $src" >> "$file"
+              echo "${sha#sha=} ${scope#scope=} ${verdict#verdict=} ${reviewer#reviewer=} human" >> "$file"
             done <<<"$records"
           }
 

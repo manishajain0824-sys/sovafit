@@ -77,6 +77,7 @@ import {
   type WorkoutLogDoc,
   type UnitsLike,
   weightUnitOf,
+  type ClientFlag,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -107,6 +108,7 @@ import { AddExercisePicker, SwapPicker } from './swap-picker';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
+import { FlagReminder } from './flag-reminder';
 import styles from './session.module.css';
 
 type SaveState =
@@ -579,7 +581,10 @@ export function SessionLogger({
   progression,
   workspaceId,
   onProgress,
+  flags = [],
 }: {
+  /** The client's open flags: a coach-only reminder on the exercises that work the same area. */
+  flags?: readonly ClientFlag[];
   client: { id: string; firstName: string; name: string };
   /** The coach's workspace: Swap searches its exercises. */
   workspaceId: string;
@@ -1207,6 +1212,7 @@ export function SessionLogger({
       />
 
       <div ref={currentRef} className={styles.current} aria-label="Current exercise">
+        {block ? <FlagReminder logId={log.id} exercises={block.exercises} flags={flags} clientFirstName={client.firstName} /> : null}
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}
         <fieldset disabled={locked} className={styles.fieldset}>
           {block ? (
