@@ -18,6 +18,7 @@ export const PUSH_TYPES: Record<string, string> = {
   checkin_sent: 'Weekly check-in',
   checkin_reminder: 'Check-in reminder',
   nudge: 'Gentle nudge',
+  group_message: 'Group chat messages',
   test: 'Test notification',
 };
 

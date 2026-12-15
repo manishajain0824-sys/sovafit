@@ -42,6 +42,7 @@ function SessionPaneView({ pane, units, coachId, workspaceId, onProgress }: { pa
         progression={pane.progression}
         workspaceId={workspaceId}
         onProgress={report}
+        flags={pane.flags}
       />
     </div>
   );

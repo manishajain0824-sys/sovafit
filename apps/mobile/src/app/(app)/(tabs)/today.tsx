@@ -488,6 +488,7 @@ export default function Today() {
           <UndoBar
             message={`Swapped to ${swapState.undoName ?? ''}`}
             onUndo={() => void swapState.undo()}
+            onDismiss={swapState.dismissUndo}
             testID="swap-undo-bar"
             undoTestID="swap-undo"
             undoLabel="Undo swap"
@@ -495,7 +496,7 @@ export default function Today() {
         ) : scanSaved.saved ? (
           <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
         ) : toastTask ? (
-          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} />
+          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} onDismiss={tasks.hideToast} />
         ) : undefined
       }
     >

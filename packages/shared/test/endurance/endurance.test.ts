@@ -69,6 +69,10 @@ describe('Apple Health double count', () => {
     expect(isAppleHealthDuplicate(far, manual)).toBe(false);
     expect(isAppleHealthDuplicate(near, e({ id: 'm0', durationS: null }))).toBe(true);
   });
+  it('treats an Infinity duration as missing', () => {
+    const inf = e({ id: 'h', source: 'apple_health', durationS: Infinity, startMs: T0 + 40 * 60_000 });
+    expect(isAppleHealthDuplicate(inf, manual)).toBe(false);
+  });
   it('matches 1:1: one manual entry cancels only one of two imports', () => {
     const i1 = e({ id: 'i1', source: 'apple_health' });
     const i2 = e({ id: 'i2', source: 'apple_health' });

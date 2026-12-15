@@ -80,6 +80,7 @@ export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './e
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
 export { flagHoldHint } from './progression/flag-hold';
@@ -1228,6 +1229,8 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
@@ -1377,6 +1380,9 @@ export {
   pickBmrMethod,
   ratePercentOfWeight,
   recommendedMinimum,
+  minimumSuggestion,
+  suggestedRateLb,
+  suggestionNotes,
   roundCalories,
   safeRateLb,
   setGoalCalories,
@@ -1394,6 +1400,7 @@ export type {
   GoalField,
   GoalTyping,
   GoalWarning,
+  SuggestionNote,
   MacroCalcInput,
   MacroCalcResult,
   MacroGramKey,
@@ -1492,6 +1499,7 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
@@ -1499,6 +1507,7 @@ export {
   SOVAFIT_COFID_CREDIT,
   COFID_DISH_SLUGS,
   OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
@@ -1596,3 +1605,21 @@ export {
   remainingInUnit,
 } from './endurance/endurance';
 export type { DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';
+
+export {
+  BROADCAST_MAX_RECIPIENTS,
+  GROUP_MAX_CLIENTS,
+  GROUP_MAX_PHOTOS,
+  GROUP_NAME_MAX,
+  GROUP_PHOTO_MAX_BYTES,
+  broadcastAudienceProblem,
+  broadcastSummary,
+  groupNameProblem,
+  groupPhotoPaths,
+  groupRefusal,
+  isMuted,
+  muteUntil,
+  sortGroups,
+  unreadGroupTotal,
+  type MuteChoice,
+} from './messages/group';

@@ -49,7 +49,10 @@ export function validDistanceM(d: number | null | undefined): number | null {
 export interface DistanceEntry {
   id: string;
   source: 'manual' | 'apple_health';
-  /** The exercise's tracking type; only types in COUNTED_TRACKING_TYPES count. */
+  /**
+   * The exercise's resolved kind: libraryKind(tracking_type, tracking_type_v2), so sled/yoke rows read
+   * 'weight_distance' rather than their older 'distance' fallback. Only COUNTED_TRACKING_TYPES count.
+   */
   trackingType: string;
   /** Start time, epoch ms. */
   startMs: number;
@@ -67,6 +70,10 @@ export const DUPLICATE_DISTANCE_TOLERANCE = 0.3;
 /** Time overlap needed, as a share of the shorter activity. */
 export const DUPLICATE_MIN_OVERLAP = 0.5;
 
+function validDuration(s: number | null): number | null {
+  return s !== null && Number.isFinite(s) && s > 0 ? s * 1000 : null;
+}
+
 /**
  * Apple Health double-count rule (not in the spec; needs owner approval).
  * Pure matching only: nothing is imported yet. An Apple Health workout is a
@@ -81,8 +88,8 @@ export function isAppleHealthDuplicate(imported: DistanceEntry, manual: Distance
   const b = validDistanceM(manual.distanceM);
   if (a === null || b === null) return false;
   if (Math.abs(a - b) / Math.max(a, b) > DUPLICATE_DISTANCE_TOLERANCE) return false;
-  const da = imported.durationS && imported.durationS > 0 ? imported.durationS * 1000 : null;
-  const db = manual.durationS && manual.durationS > 0 ? manual.durationS * 1000 : null;
+  const da = validDuration(imported.durationS);
+  const db = validDuration(manual.durationS);
   if (da === null || db === null) return Math.abs(imported.startMs - manual.startMs) <= DUPLICATE_START_WINDOW_MS;
   const overlap = Math.min(imported.startMs + da, manual.startMs + db) - Math.max(imported.startMs, manual.startMs);
   return overlap >= DUPLICATE_MIN_OVERLAP * Math.min(da, db);
