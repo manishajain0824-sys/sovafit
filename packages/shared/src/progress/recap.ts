@@ -5,7 +5,19 @@ import { beatsWeight, epley1rm, heavierLift } from '../awards/prs';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
-import { formatDistance, formatDuration, formatSideWeight, formatTotalWeight, fromKg, groupThousands, weightUnitOf, type UnitsLike } from '../units/units';
+import {
+  displayWeight,
+  distanceUnitFor,
+  formatDistance,
+  formatDuration,
+  formatSideWeight,
+  formatTotalWeight,
+  fromKg,
+  fromMeters,
+  groupThousands,
+  weightUnitOf,
+  type UnitsLike,
+} from '../units/units';
 import { showsWeightPerSide } from '../workouts/measurements';
 import { countsWeightTimesReps } from '../workouts/targets';
 import { loadText } from './heaviest';
@@ -29,6 +41,20 @@ export type RecapTone = 'up' | 'down' | 'same' | 'first';
 export type RecapBadge = { text: string; tone: RecapTone };
 
 type Set_ = { weightKg: number; reps: number };
+
+/**
+ * Optional rules on top of the recap's (all off by default, so the recap reads as it always has). The painter Workout
+ * Summary (workouts/session-compare.ts) turns them on with SUMMARY_RULES:
+ * - asShown: compare what the screen shows: weights through displayWeight (an lb-entered weight viewed in kg goes to
+ *   0.5 kg), a distance change too small for the unit (a few metres in miles) is Same, seconds whole; when the shown
+ *   weight is equal the reps decide the tone.
+ * - bandByReps: a band that isn't helping (band pull-apart, banded row) is measured by reps, never by its "weight".
+ * - percentDecimals: the overall percentage's decimals (default 1: "+5.8%").
+ */
+export type RecapRules = { asShown?: boolean; bandByReps?: boolean; percentDecimals?: number };
+export const SUMMARY_RULES: Readonly<RecapRules> = { asShown: true, bandByReps: true, percentDecimals: 0 };
+
+const BAND = /\bband(ed|s)?\b/i;
 
 /** What one exercise did in one log (completed sets, warm-ups left out). */
 export type ExerciseTally = {
@@ -89,8 +115,8 @@ export function exerciseTallies(log: WorkoutLogDoc): Map<string, ExerciseTally> 
 }
 
 /** How an exercise is measured: its load, else reps, else distance, else time (null: nothing to measure). */
-export function metricOf(t: ExerciseTally): RecapMetric | null {
-  if (t.best && t.style !== 'assisted') return 'load';
+export function metricOf(t: ExerciseTally, rules: RecapRules = {}): RecapMetric | null {
+  if (t.best && t.style !== 'assisted' && !(rules.bandByReps && BAND.test(t.name))) return 'load';
   if (t.bestReps > 0) return 'reps';
   if (t.meters > 0) return 'distance';
   if (t.bestSeconds > 0) return 'time';
@@ -105,7 +131,8 @@ export function metricValue(t: ExerciseTally, metric: RecapMetric): number {
   return t.bestSeconds;
 }
 
-const shown = (kg: number, units: UnitsLike) => Math.round(fromKg(kg, weightUnitOf(units)) * 10) / 10;
+const shown = (kg: number, units: UnitsLike, rules: RecapRules = {}) =>
+  Math.round((rules.asShown ? displayWeight(kg, weightUnitOf(units)) : fromKg(kg, weightUnitOf(units))) * 10) / 10;
 const signed = (n: number, text: string) => `${n > 0 ? '+' : '−'}${text}`;
 const repsText = (n: number) => `${Math.abs(n)} ${Math.abs(n) === 1 ? 'rep' : 'reps'}`;
 const weightText = (n: number, units: UnitsLike) => `${groupThousands(String(Math.abs(n)))} ${weightUnitOf(units)}`;
@@ -127,33 +154,38 @@ const byDiff = (d: number): RecapTone => (d > 0 ? 'up' : d < 0 ? 'down' : 'same'
 /**
  * The badge against the last time: "+10 lb", "+2 reps", "Same", "−20 lb", or "First time" (never done, or measured
  * another way last time: weighted now, bodyweight before). Its colour is the exercise's one measure (metricValue).
+ * `rules`: see RecapRules (off by default).
  */
-export function recapBadge(cur: ExerciseTally, prev: ExerciseTally | null, units: UnitsLike): RecapBadge {
-  const metric = metricOf(cur);
-  if (!prev || !metric || metricOf(prev) !== metric) return { text: 'First time', tone: 'first' };
+export function recapBadge(cur: ExerciseTally, prev: ExerciseTally | null, units: UnitsLike, rules: RecapRules = {}): RecapBadge {
+  const metric = metricOf(cur, rules);
+  if (!prev || !metric || metricOf(prev, rules) !== metric) return { text: 'First time', tone: 'first' };
   if (metric === 'load' && cur.best && prev.best) {
-    const diff = Math.round((shown(cur.best.weightKg, units) - shown(prev.best.weightKg, units)) * 10) / 10;
+    const diff = Math.round((shown(cur.best.weightKg, units, rules) - shown(prev.best.weightKg, units, rules)) * 10) / 10;
     const reps = cur.best.reps - prev.best.reps;
     if (diff === 0 && reps === 0) return { text: 'Same', tone: 'same' };
     const now = metricValue(cur, metric);
     const then = metricValue(prev, metric);
-    const tone: RecapTone = now > then ? 'up' : now < then ? 'down' : 'same';
+    let tone: RecapTone = now > then ? 'up' : now < then ? 'down' : 'same';
+    // As shown: an equal shown weight lets the reps decide; a changed weight with an equal estimate goes by the weight.
+    if (rules.asShown) tone = diff === 0 ? byDiff(reps) : now === then ? byDiff(diff) : tone;
     return { text: diff !== 0 ? signed(diff, weightText(diff, units)) : signed(reps, repsText(reps)), tone };
   }
   if (metric === 'reps') {
     const d = cur.bestReps - prev.bestReps;
     if (d !== 0) return { text: signed(d, repsText(d)), tone: byDiff(d) };
     if (cur.style === 'assisted' && cur.best && prev.best) {
-      const diff = Math.round((shown(cur.best.weightKg, units) - shown(prev.best.weightKg, units)) * 10) / 10;
+      const diff = Math.round((shown(cur.best.weightKg, units, rules) - shown(prev.best.weightKg, units, rules)) * 10) / 10;
       if (diff !== 0) return { text: `${signed(diff, weightText(diff, units))} assist`, tone: diff < 0 ? 'up' : 'down' };
     }
     return { text: 'Same', tone: 'same' };
   }
   if (metric === 'distance') {
     const d = Math.round(cur.meters - prev.meters);
-    return d === 0 ? { text: 'Same', tone: 'same' } : { text: signed(d, formatDistance(Math.abs(d), units)), tone: byDiff(d) };
+    // As shown: a change below what miles show (a few metres) is the same distance.
+    const hidden = rules.asShown && distanceUnitFor(units) === 'mi' && fromMeters(Math.abs(d), 'mi') === 0;
+    return d === 0 || hidden ? { text: 'Same', tone: 'same' } : { text: signed(d, formatDistance(Math.abs(d), units)), tone: byDiff(d) };
   }
-  const d = cur.bestSeconds - prev.bestSeconds;
+  const d = rules.asShown ? Math.round(cur.bestSeconds) - Math.round(prev.bestSeconds) : cur.bestSeconds - prev.bestSeconds;
   return d === 0 ? { text: 'Same', tone: 'same' } : { text: signed(d, formatDuration(Math.abs(d))), tone: byDiff(d) };
 }
 
@@ -220,7 +252,8 @@ export function previousComparableLog(log: WorkoutLogDoc, logs: readonly Workout
   );
 }
 
-function totalOf(log: WorkoutLogDoc, metric: 'load' | 'reps'): number {
+/** The workout's Total load (kg, the one volume rule) or Total reps (completed, no warm-ups). */
+export function totalOf(log: WorkoutLogDoc, metric: 'load' | 'reps'): number {
   if (metric === 'load') return logVolumeKg(log);
   let n = 0;
   for (const b of log.blocks)
@@ -229,7 +262,8 @@ function totalOf(log: WorkoutLogDoc, metric: 'load' | 'reps'): number {
   return n;
 }
 
-function totalText(n: number, metric: 'load' | 'reps', units: UnitsLike): { value: string; unit: string; text: string } {
+/** A total as the big number reads: { value: "27,780", unit: "lb", text: "27,780 lb" } or "12 reps". */
+export function totalText(n: number, metric: 'load' | 'reps', units: UnitsLike): { value: string; unit: string; text: string } {
   if (metric === 'load') {
     const text = formatTotalWeight(n, units);
     const unit = weightUnitOf(units);
@@ -244,16 +278,16 @@ function totalText(n: number, metric: 'load' | 'reps', units: UnitsLike): { valu
  * The recap for a finished log. `history` is the client's earlier finished logs (this log is ignored if there), or
  * null while they aren't known: then nothing is compared (no badges, no last-time bars, no percentage).
  */
-export function progressRecap(log: WorkoutLogDoc, history: RecapHistory | null, units: UnitsLike): ProgressRecap {
+export function progressRecap(log: WorkoutLogDoc, history: RecapHistory | null, units: UnitsLike, rules: RecapRules = {}): ProgressRecap {
   const before = history ? earlierThan(log, history.logs) : null;
   const talliesBefore = (before ?? []).map(exerciseTallies);
   const exercises: RecapExercise[] = [];
   for (const cur of exerciseTallies(log).values()) {
-    const metric = metricOf(cur)!;
+    const metric = metricOf(cur, rules)!;
     const prev = talliesBefore.find((m) => m.has(cur.exerciseId))?.get(cur.exerciseId) ?? null;
     // Not found and the history may be cut short: unknown, never "First time".
     const known = history !== null && (prev !== null || history.complete);
-    const badge = known ? recapBadge(cur, prev, units) : null;
+    const badge = known ? recapBadge(cur, prev, units, rules) : null;
     const previous = badge && badge.tone !== 'first' && prev ? metricValue(prev, metric) : null;
     exercises.push({
       exerciseId: cur.exerciseId,
@@ -283,13 +317,14 @@ export function progressRecap(log: WorkoutLogDoc, history: RecapHistory | null, 
     previousText: previous !== null ? totalText(previous, metric, units).text : null,
     up: previous !== null && current > previous,
   };
-  return { total, exercises, overall: previous !== null ? overallChange(current, previous) : null, compared };
+  return { total, exercises, overall: previous !== null ? overallChange(current, previous, rules.percentDecimals) : null, compared };
 }
 
-/** "+5.8%", "−3.2%", "0%": the total against last time, to one decimal; null when last time had none. */
-export function overallChange(current: number, previous: number): RecapOverall | null {
+/** "+5.8%", "−3.2%", "0%": the total against last time, to `decimals` (default one); null when last time had none. */
+export function overallChange(current: number, previous: number, decimals = 1): RecapOverall | null {
   if (!(previous > 0)) return null;
-  const percent = Math.round(((current - previous) / previous) * 1000) / 10;
+  const f = 10 ** decimals;
+  const percent = Math.round(((current - previous) / previous) * (100 * f)) / f;
   if (percent === 0) return { percent: 0, text: '0%', tone: 'same' };
   return { percent, text: `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%`, tone: percent > 0 ? 'up' : 'down' };
 }

@@ -3,7 +3,8 @@ import { strengthSeriesAll } from '../../src/awards/strength-series';
 import type { TrackingType } from '../../src/exercises/tracking';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { toKg } from '../../src/units/units';
-import { compareWithLastSession, percentChange } from '../../src/workouts/session-compare';
+import { SUMMARY_RULES, overallChange, progressRecap } from '../../src/progress/recap';
+import { compareWithLastSession } from '../../src/workouts/session-compare';
 import { uuid } from '../logs/fixture';
 
 const TARGET = { repsMin: null, repsMax: null, weightKg: null, durationS: null, distanceM: null, inclinePct: null, level: null, toFailure: false, restSeconds: null };
@@ -277,12 +278,55 @@ describe('compareWithLastSession: Heaviest yet', () => {
   });
 });
 
-describe('percentChange', () => {
+describe('whole-percent change (overallChange with SUMMARY_RULES)', () => {
   it('rounds to a whole percent and signs it', () => {
-    expect(percentChange(14220, 13400)).toEqual({ percent: 6, text: '+6%', tone: 'up' });
-    expect(percentChange(13000, 13400)).toEqual({ percent: -3, text: '−3%', tone: 'down' });
-    expect(percentChange(13401, 13400)).toEqual({ percent: 0, text: '0%', tone: 'same' });
-    expect(percentChange(100, null)).toBeNull();
-    expect(percentChange(100, 0)).toBeNull();
+    const d = SUMMARY_RULES.percentDecimals;
+    expect(overallChange(14220, 13400, d)).toEqual({ percent: 6, text: '+6%', tone: 'up' });
+    expect(overallChange(13000, 13400, d)).toEqual({ percent: -3, text: '−3%', tone: 'down' });
+    expect(overallChange(13401, 13400, d)).toEqual({ percent: 0, text: '0%', tone: 'same' });
+    expect(overallChange(100, 0, d)).toBeNull();
+    // The recap's default stays one decimal.
+    expect(overallChange(14220, 13400)?.text).toBe('+6.1%');
+  });
+});
+
+describe('compareWithLastSession agrees with the recap read with SUMMARY_RULES', () => {
+  const prev = log(LAST, [
+    { id: BENCH, name: 'Bench Press', sets: [{ lb: 45, reps: 8 }] },
+    { id: BAND, name: 'Band Pull-Apart', sets: [{ lb: 30, reps: 15 }] },
+    { id: PLANK, name: 'Plank', type: 'time', sets: [{ s: 45.4 }] },
+    { id: RUN, name: 'Run', type: 'cardio', sets: [{ m: 5000, s: 1800 }] },
+    { id: ROW, name: 'Barbell Row', sets: [{ lb: 135, reps: 10 }] },
+  ]);
+  const cur = log(NOW, [
+    { id: BENCH, name: 'Bench Press', sets: [{ lb: 50, reps: 8 }] },
+    { id: BAND, name: 'Band Pull-Apart', sets: [{ lb: 50, reps: 18 }] },
+    { id: PLANK, name: 'Plank', type: 'time', sets: [{ s: 45.2 }] },
+    { id: RUN, name: 'Run', type: 'cardio', sets: [{ m: 4996, s: 1800 }] },
+    { id: SWAP, name: 'Leg Press', sets: [{ lb: 400, reps: 10 }] },
+  ]);
+
+  for (const units of [{ weight: 'kg', distance: 'mi' }, { weight: 'lb', distance: 'mi' }, { weight: 'kg', distance: 'km' }] as const) {
+    it(`same badges, total and percent (${units.weight}/${units.distance})`, () => {
+      const c = compareWithLastSession(cur, prev, units);
+      const r = progressRecap(cur, { logs: [prev], complete: true }, units, SUMMARY_RULES);
+      expect(c.exercises.map((e) => ({ id: e.exerciseId, text: e.text, tone: e.status }))).toEqual(
+        r.exercises.map((e) => ({ id: e.exerciseId, text: e.badge?.text, tone: e.badge?.tone })),
+      );
+      expect(c.total?.thisTime.text).toBe(r.total?.text);
+      expect(c.total?.lastTime?.text).toBe(r.total?.previousText);
+      expect(c.total?.percentText).toBe(r.overall?.text);
+    });
+  }
+
+  it('covers the summary rules: lb -> kg at 0.5, band by reps, metres hidden in miles, whole seconds', () => {
+    const c = compareWithLastSession(cur, prev, { weight: 'kg', distance: 'mi' });
+    expect(c.exercises.map((e) => [e.name, e.text])).toEqual([
+      ['Bench Press', '+2 kg'], // 45 lb -> 20.5 kg, 50 lb -> 22.5 kg (not +2.3)
+      ['Band Pull-Apart', '+3 reps'],
+      ['Plank', 'Same'],
+      ['Run', 'Same'],
+      ['Leg Press', 'First time'],
+    ]);
   });
 });
