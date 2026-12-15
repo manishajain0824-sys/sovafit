@@ -1,5 +1,5 @@
 begin;
-select plan(29);
+select plan(31);
 
 -- Group chat icon (migration 20261215500000): only a coach of the group's workspace uploads or sets it; the group's
 -- members and coaches read it; nobody else (other workspace, non-member client, anon) reads or writes it.
@@ -107,6 +107,18 @@ select is(tests.gi_files(), 0, 'a client outside the group reads no icon files')
 reset role;
 select tests.act_as(:'lee');
 select is(tests.gi_files(), 0, 'nor a client of another workspace');
+reset role;
+
+select tests.act_as(:'coach2');
+select is(tests.gi_files(), 0, 'another workspace''s coach cannot read the icon files');
+reset role;
+
+-- A removed member loses the icon files at once
+select tests.act_as(:'coach');
+select public.remove_group_member(:'grp', :'sam');
+reset role;
+select tests.act_as(:'sam');
+select is(tests.gi_files(), 0, 'a removed member cannot read the icon files');
 reset role;
 
 -- Remove and prune
