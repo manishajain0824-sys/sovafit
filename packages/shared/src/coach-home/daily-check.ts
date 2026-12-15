@@ -149,7 +149,7 @@ export function checkClient(client: HomeClient, input: DailyCheckInput, bests?: 
   const assignments = effectiveAssignments(input.assignments.filter((a) => a.clientId === client.id));
   const reasons: AttentionReason[] = [];
 
-  const missed = missedReason(workouts, today, client.joinedOn);
+  const missed = missedReason(workouts, client.today ?? today, client.joinedOn);
   if (missed) reasons.push(missed);
   const ending = endingPrograms(assignments, today)[0];
   if (ending) {

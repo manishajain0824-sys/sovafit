@@ -1,7 +1,7 @@
-import type { StrengthPoint } from '../awards/strength-series';
+import { isEarlierPoint, type StrengthPoint } from '../awards/strength-series';
 import { localDay } from '../awards/streak';
 import { loadStyleOf, type LoadStyle } from '../awards/load-style';
-import { epley1rm, heavierLift } from '../awards/prs';
+import { beatsWeight, epley1rm, heavierLift } from '../awards/prs';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
@@ -302,17 +302,21 @@ export function overallChange(current: number, previous: number): RecapOverall |
 export function weightRecords(
   log: WorkoutLogDoc,
   history: ReadonlyMap<string, readonly StrengthPoint[]> | null,
-  timeZone = 'UTC',
+  timeZone: string,
 ): Set<string> {
   const out = new Set<string>();
   if (!history) return out;
   const day = localDay(log.finishedAt ?? log.lastActivityAt, timeZone);
   for (const t of exerciseTallies(log).values()) {
     if (t.heaviestKg === null) continue;
-    const earlier = (history.get(t.exerciseId) ?? []).filter((p) => p.logId !== log.id && p.date <= day);
+    const earlier = (history.get(t.exerciseId) ?? []).filter((p) => isEarlierPoint(p, log, day));
     if (earlier.length === 0) continue;
     const kgs = earlier.map((p) => (p.heaviestSet ?? p.bestSet).weightKg);
-    const record = t.style === 'assisted' ? t.heaviestKg < Math.min(...kgs) : t.heaviestKg > Math.max(...kgs);
+    // The best that stands, oldest first, as the stored records build it: rounding-sized steps don't move it. Assisted:
+    // less help is better, so compare with the signs flipped.
+    const sign = t.style === 'assisted' ? -1 : 1;
+    const standing = kgs.map((kg) => kg * sign).reduce((best, kg) => (beatsWeight(kg, best) ? kg : best));
+    const record = beatsWeight(t.heaviestKg * sign, standing);
     if (record) out.add(t.exerciseId);
   }
   return out;
