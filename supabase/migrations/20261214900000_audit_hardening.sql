@@ -78,14 +78,15 @@ where d.token = r.token and r.n > 10;
 -- 4. Push dispatch (07 cheap fix 2) ------------------------------------------------------------------------------------
 -- The every-minute 'send' job called send-push even with nothing to send (43,200 Edge Function calls a month per
 -- project). Now it calls only when a row is due, with the same rule claim_push_batch uses. The Vault check still runs
--- first, so missing secrets keep failing loudly. 'reminders' always calls (it builds new rows).
+-- first, so missing secrets keep failing loudly. 'reminders' and 'group-photo-prune' always call (they build or prune
+-- their own work). Same as 20261214800300_group_chat_deletion.sql plus the skip.
 create or replace function public.push_dispatch(p_job text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   v_url text;
   v_secret text;
 begin
-  if p_job is null or p_job not in ('send', 'reminders') then
+  if p_job is null or p_job not in ('send', 'reminders', 'group-photo-prune') then
     raise exception 'push_dispatch: unknown job %', coalesce(p_job, '(null)') using errcode = '22023';
   end if;
   select s.decrypted_secret into v_url from vault.decrypted_secrets s where s.name = 'send_push_url';

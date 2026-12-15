@@ -2,7 +2,7 @@
 -- shares_workspace_with is no longer callable, the invite preview reveals nothing for a used or expired invite,
 -- a user keeps at most 10 push devices, and the every-minute push dispatch skips the HTTP call when nothing is due.
 begin;
-select plan(21);
+select plan(23);
 
 select tests.create_user('ah-coach@t.local', 'Coach') as coach \gset
 select tests.create_workspace('AH Coaching', :'coach') as ws \gset
@@ -125,6 +125,11 @@ select is((select count(*)::int from net.http_request_queue where url = 'http://
 select public.push_dispatch('reminders');
 select is((select count(*)::int from net.http_request_queue where url = 'http://ah.test/functions/v1/send-push'
   and convert_from(body, 'utf8')::jsonb ->> 'job' = 'reminders'), 1, 'the reminders job always calls');
+select public.push_dispatch('group-photo-prune');
+select is((select count(*)::int from net.http_request_queue where url = 'http://ah.test/functions/v1/send-push'
+  and convert_from(body, 'utf8')::jsonb ->> 'job' = 'group-photo-prune'), 1,
+  'the group-photo-prune job always calls, even with an empty outbox');
+select throws_ok($$select public.push_dispatch('bogus')$$, '22023', null, 'an unknown job is still refused');
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'sam', :'ws', 'message', 'ah-due');
 select public.push_dispatch('send');
 select is((select count(*)::int from net.http_request_queue where url = 'http://ah.test/functions/v1/send-push'
