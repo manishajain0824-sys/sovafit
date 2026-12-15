@@ -8,6 +8,7 @@ import { taskMeta, taskOpensScan, type ClientTask, type IsoDate, type TaskMeta, 
 import { CoachAvatar } from '@/components/coach-avatar';
 import { useReduceMotion } from '@/components/ui/button';
 import { ChevronIcon } from '@/components/ui/icons';
+import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
 import { fromLine, moreLine, undoToastText, type TileModel } from '@/lib/tasks-logic';
 import { palette, pressedOpacity, smallPrimary, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -222,31 +223,36 @@ export function TasksTile({
 }
 
 /** The dark Undo bar after a tick (TK3): "Done · Luca will see it" and a lime Undo. */
-export function TaskUndoBar({ coach, onUndo }: { coach: string | null; onUndo: () => void }) {
-  return <UndoBar message={undoToastText(coach)} onUndo={onUndo} testID="task-undo-bar" undoTestID="task-undo" />;
+export function TaskUndoBar({ coach, onUndo, onDismiss }: { coach: string | null; onUndo: () => void; onDismiss: () => void }) {
+  return <UndoBar message={undoToastText(coach)} onUndo={onUndo} onDismiss={onDismiss} testID="task-undo-bar" undoTestID="task-undo" />;
 }
 
 /** The ink bar with one copper Undo (≥ 44 pt), shown in a screen's footer for a short while after an undoable action. */
 export function UndoBar({
   message,
   onUndo,
+  onDismiss,
   testID,
   undoTestID,
   undoLabel = 'Undo',
 }: {
   message: string;
   onUndo: () => void;
+  /** Swiped away (sideways or down). */
+  onDismiss: () => void;
   testID: string;
   undoTestID: string;
   /** What a screen reader says for the button ("Undo swap"). */
   undoLabel?: string;
 }) {
   const { text, space, radius } = useTheme();
+  const swipe = useSwipeDismiss(onDismiss);
   return (
-    <View
+    <Animated.View
       testID={testID}
       accessibilityLiveRegion="polite"
-      style={[styles.row, styles.undoBar, { borderRadius: radius.card, paddingVertical: space[2], paddingLeft: space[4], paddingRight: space[2], gap: space[3] }]}
+      {...swipe.handlers}
+      style={[styles.row, styles.undoBar, swipe.style, { borderRadius: radius.card, paddingVertical: space[2], paddingLeft: space[4], paddingRight: space[2], gap: space[3] }]}
     >
       <Text style={[text('body'), styles.flex, styles.onInk, styles.bold]}>{message}</Text>
       <Pressable
@@ -258,7 +264,7 @@ export function UndoBar({
       >
         <Text style={[text('button'), styles.bold, styles.onPrimary]}>Undo</Text>
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
