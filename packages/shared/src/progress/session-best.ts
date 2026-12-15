@@ -7,7 +7,7 @@ import { showsWeightPerSide } from '../workouts/measurements';
 import { liveExercises } from '../logs/flow';
 import type { Units } from '../units/units';
 import { heaviestSessions, setText, type LiftSet } from './heaviest';
-import type { StrengthPoint } from '../awards/strength-series';
+import { isEarlierPoint, type StrengthPoint } from '../awards/strength-series';
 import { localDay } from '../awards/streak';
 
 /**
@@ -55,7 +55,7 @@ export function sessionBestRows(
   history: ReadonlyMap<string, readonly StrengthPoint[]> | null,
   units: Units,
   /** Which calendar day a workout belongs to (as the strength series reads it). */
-  timeZone = 'UTC',
+  timeZone: string,
 ): SessionBestRow[] {
   const names = exerciseNames(log);
   // Weight per side: the best set reads "60 lb / side × 8" (the plates on one side, never a total).
@@ -74,7 +74,7 @@ export function sessionBestRows(
     const points = history?.get(exerciseId);
     if (history) {
       // Earlier workouts only (never this one, which may already be in the saved series).
-      const earlier = (points ?? []).filter((p) => p.logId !== log.id && p.date <= day);
+      const earlier = (points ?? []).filter((p) => isEarlierPoint(p, log, day));
       const mine: StrengthPoint = { date: day, e1rmKg: 0, bestSet: set, heaviestSet: set, logId: log.id };
       const sessions = heaviestSessions([...earlier, mine], style);
       const prev = sessions.length > 1 ? sessions[sessions.length - 2]!.heaviest : null;
