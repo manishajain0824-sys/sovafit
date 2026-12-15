@@ -63,6 +63,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.pushCardDismissals.',
   // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
   'caltracker.dobCardDismissed.',
+  // A1: Today's gentle nudges put away with x (per account, forgotten on Sign out).
+  'caltracker.nudgesDismissed.',
   'caltracker.conversation.',
   'caltracker.foodRegionAsked.',
   'caltracker.units.',
@@ -98,6 +100,7 @@ const KNOWN_WRITERS = new Set([
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
+  'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>
   'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
   'theme/android-start.ts', // caltracker.android.* in SecureStore (Android's theme at start)
