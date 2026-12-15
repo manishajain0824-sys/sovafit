@@ -16,6 +16,9 @@ export const PUSH_TYPES = [
   'community_activity',
   'task_due',
   'form_request',
+  'checkin_sent',
+  'checkin_reminder',
+  'nudge',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -65,6 +68,10 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   task_due: entry('coach', 'Tasks due today', 'At 9 am on the due day'),
   // Questionnaires (board QN6): a form sent, and each Remind. Never the answers.
   form_request: entry('coach', 'Forms from your coach', 'When a form is sent, and reminders'),
+  // Automations (A1): the weekly check-in, its one reminder, and the gentle nudges. Never answers or health data.
+  checkin_sent: entry('coach', 'Weekly check-in', 'When your coach sends it'),
+  checkin_reminder: entry('coach', 'Check-in reminder', 'One reminder if it is still waiting'),
+  nudge: entry('coach', 'Gentle nudges', 'A friendly note, never more than a few a week'),
 };
 
 export function isPushType(value: unknown): value is PushType {
@@ -72,7 +79,7 @@ export function isPushType(value: unknown): value is PushType {
 }
 
 /** The oldest iOS build that can open a push type, where an older one can't (tasks first ship in build 10, forms in 11). */
-export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10, form_request: 11 };
+export const PUSH_MIN_BUILD: Partial<Record<ServerPushType, number>> = { task_due: 10, form_request: 11, checkin_sent: 11, checkin_reminder: 11 };
 
 /**
  * The device tokens a push of `type` goes to: every one, unless the type needs a newer app; then only the devices on
