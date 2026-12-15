@@ -135,6 +135,15 @@ async function exactUnread(supabase: Db, conversationId: string, me: string, rea
 }
 
 /**
+ * Unread messages in the group chats. A failure counts as 0: it must not take the 1:1 badge down with it (and the
+ * function is missing until the group chat migrations are deployed).
+ */
+async function loadGroupUnreadTotal(supabase: Db): Promise<number> {
+  const { data, error } = await supabase.rpc('group_unread_counts');
+  return error ? 0 : (data ?? []).reduce((n, r) => n + r.unread, 0);
+}
+
+/**
  * Unread messages across the coach's current clients (the sidebar badge, loaded on every dashboard page). It uses
  * the same rule as the inbox rows (unreadCount: the other person's messages after my last read, current clients
  * only) but a lean read: three small queries plus one of (conversation_id, sender_id, created_at) for the clients'
@@ -155,7 +164,8 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
     if (after !== null) q = q.gt('created_at', after);
     return q;
   };
-  const [members, conversations, reads, quick] = await Promise.all([
+  const [groupUnread, members, conversations, reads, quick] = await Promise.all([
+    loadGroupUnreadTotal(supabase),
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
     supabase.from('conversations').select('id, client_id').eq('workspace_id', workspaceId),
     supabase.from('conversation_reads').select('conversation_id, last_read_at').eq('user_id', me),
@@ -168,7 +178,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
   const current = new Set(members.data.map((m) => m.user_id));
   // Past clients' conversations stay readable but never count.
   const live = conversations.data.filter((c) => current.has(c.client_id));
-  if (live.length === 0) return 0;
+  if (live.length === 0) return groupUnread;
   const readAt = new Map(reads.data.map((r) => [r.conversation_id, r.last_read_at]));
 
   // Nothing older than the oldest read mark can be unread (and a conversation never read has no such bound).
@@ -203,7 +213,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
       return Promise.resolve(unreadCount(by.get(c.id) ?? [], me, read));
     }),
   );
-  return counts.reduce((a, b) => a + b, 0);
+  return counts.reduce((a, b) => a + b, groupUnread);
 }
 
 /** Every current client as an inbox row (server side; names come from profiles). */

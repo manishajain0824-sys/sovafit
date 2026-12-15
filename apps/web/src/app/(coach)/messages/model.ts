@@ -85,3 +85,42 @@ export function canSendDraft(body: string, photoCount: number, startedWith = '')
   const text = body.trim();
   return text !== '' && text !== startedWith.trim();
 }
+
+export const REMOVED_PREVIEW = 'Message removed';
+
+export type GroupRow = {
+  id: string;
+  name: string;
+  lastMessageAt: string | null;
+  preview: string;
+  lastFromMe: boolean;
+  unread: number;
+  archived: boolean;
+};
+
+/** Group chats as inbox rows: live ones first (latest message first, then by name), archived ones last. */
+export function buildGroupRows(input: {
+  me: string;
+  groups: { id: string; name: string; lastMessageAt: string | null; archivedAt: string | null }[];
+  latest: ReadonlyMap<string, LatestMessage & { removed: boolean }>;
+  unread: ReadonlyMap<string, number>;
+}): GroupRow[] {
+  const rows = input.groups.map((g): GroupRow => {
+    const last = input.latest.get(g.id);
+    return {
+      id: g.id,
+      name: g.name,
+      lastMessageAt: g.lastMessageAt,
+      preview: !last ? '' : last.removed ? REMOVED_PREVIEW : previewOf(last.body, last.imagePaths),
+      lastFromMe: last ? last.senderId === input.me : false,
+      unread: g.archivedAt ? 0 : (input.unread.get(g.id) ?? 0),
+      archived: g.archivedAt !== null,
+    };
+  });
+  return rows.sort(
+    (a, b) =>
+      Number(a.archived) - Number(b.archived) ||
+      Date.parse(b.lastMessageAt ?? '1970-01-01') - Date.parse(a.lastMessageAt ?? '1970-01-01') ||
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  );
+}

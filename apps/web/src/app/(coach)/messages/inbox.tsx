@@ -1,15 +1,18 @@
 'use client';
 
-import { useRouter, useSelectedLayoutSegment } from 'next/navigation';
+import { useRouter, useSelectedLayoutSegments } from 'next/navigation';
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { dayLabel } from '@caltracker/shared';
-import { ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
+import { dayLabel, smartFilter } from '@caltracker/shared';
+import { Button, ButtonLink, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { initials } from '../clients/avatar';
-import { badgeText, filterInbox, type InboxRow } from './model';
+import { BroadcastDialog } from './broadcast-dialog';
+import { badgeText, filterInbox, type GroupRow, type InboxRow } from './model';
+import { NewGroupDialog } from './new-group-dialog';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
 import styles from './messages.module.css';
+import groupStyles from './group.module.css';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 /** Today shows the time; any other day shows its short label ("Yesterday", "Mon 2 Nov"). */
@@ -17,6 +20,15 @@ function RowTime({ iso, now }: { iso: string; now: string }) {
   const timeZone = useTimeZone();
   const label = dayLabel(iso, now, timeZone);
   return <time dateTime={iso} className={styles.rowTime}>{label === 'Today' ? clockTime(iso, timeZone) : label}</time>;
+}
+
+function Unread({ count }: { count: number }) {
+  return count > 0 ? (
+    <span className={styles.count}>
+      {badgeText(count)}
+      <span className={styles.srOnly}> unread</span>
+    </span>
+  ) : null;
 }
 
 /** How many conversations have unread messages, for the empty pane beside the inbox. */
@@ -32,17 +44,27 @@ export const FirstConversationContext = createContext<string | null>(null);
  */
 export function MessagesShell({
   rows,
+  groups,
+  clients,
+  openReports,
   userId,
   workspaceId,
   children,
 }: {
   rows: InboxRow[];
+  groups: GroupRow[];
+  /** Current clients, for a new group or a broadcast. */
+  clients: { id: string; name: string }[];
+  openReports: number;
   userId: string;
   workspaceId: string;
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const segment = useSelectedLayoutSegment();
+  const segments = useSelectedLayoutSegments();
+  const segment = segments[0] ?? null;
+  const openGroup = segment === 'group' ? segments[1] : null;
+  const [dialog, setDialog] = useState<'broadcast' | 'group' | null>(null);
   const supabase = useBrowserSupabase();
   const [unreadOnly, setUnreadOnly] = useState(false);
   // In the address (?q=), like the other searches: Back and a reload keep it.
@@ -82,7 +104,38 @@ export function MessagesShell({
   const shown = useMemo(() => filterInbox(rows, { unreadOnly, query: debounced }), [rows, unreadOnly, debounced]);
   // A wide screen opens the latest conversation in the list shown (Unread filter and search applied), but only when
   // nothing there is unread: then the empty pane says how many are waiting and the coach picks.
-  const firstConversation = shown.some((r) => r.unread > 0) ? null : (shown.find((r) => r.lastMessageAt !== null)?.clientId ?? null);
+  const shownGroups = useMemo(() => smartFilter(unreadOnly ? groups.filter((g) => g.unread > 0) : groups, debounced, (g) => g.name), [groups, unreadOnly, debounced]);
+  const liveGroups = shownGroups.filter((g) => !g.archived);
+  const archivedGroups = shownGroups.filter((g) => g.archived);
+  const firstConversation = shown.some((r) => r.unread > 0) || groups.some((g) => g.unread > 0) ? null : (shown.find((r) => r.lastMessageAt !== null)?.clientId ?? null);
+
+  const groupList = (label: string, list: GroupRow[]) => (
+    <RowList aria-label={label} className={styles.list}>
+      {list.map((g) => (
+        <ListRow
+          key={g.id}
+          href={`/messages/group/${g.id}`}
+          current={openGroup === g.id}
+          emphasis={g.unread > 0}
+          className={styles.row}
+          leading={
+            <span aria-hidden="true" className={styles.avatar}>
+              {initials(g.name)}
+            </span>
+          }
+          title={g.name}
+          meta={<span className={styles.preview}>{g.preview ? `${g.lastFromMe ? 'You: ' : ''}${g.preview}` : 'No messages yet'}</span>}
+          end={
+            <>
+              {g.lastMessageAt ? <RowTime iso={g.lastMessageAt} now={now} /> : null}
+              <Unread count={g.unread} />
+            </>
+          }
+          linkProps={{ 'data-unread': g.unread }}
+        />
+      ))}
+    </RowList>
+  );
 
   return (
     <div className={styles.shell} data-screen={segment ? 'thread' : 'list'}>
@@ -99,7 +152,38 @@ export function MessagesShell({
             </span>
           </div>
           <SearchBox label="Search clients" value={query} onChange={setQuery} />
+          <div className={groupStyles.actions}>
+            <Button variant="secondary" size="compact" onClick={() => setDialog('broadcast')} phSafe>
+              Broadcast
+            </Button>
+            <Button variant="secondary" size="compact" onClick={() => setDialog('group')} phSafe>
+              + New group
+            </Button>
+            {openReports > 0 ? (
+              <ButtonLink href="/messages/reports" variant="quiet" size="compact" phSafe>
+                {`Reports (${openReports})`}
+              </ButtonLink>
+            ) : null}
+          </div>
         </div>
+        <div className={groupStyles.scroll}>
+        {liveGroups.length + archivedGroups.length > 0 ? (
+          <div>
+            <div className={groupStyles.listHead}>
+              <h2 data-ph-safe="">Groups</h2>
+            </div>
+            {groupList('Groups', liveGroups)}
+            {archivedGroups.length > 0 ? (
+              <details className={groupStyles.archived}>
+                <summary>{`Archived (${archivedGroups.length})`}</summary>
+                {groupList('Archived groups', archivedGroups)}
+              </details>
+            ) : null}
+            <div className={groupStyles.listHead}>
+              <h2 data-ph-safe="">Clients</h2>
+            </div>
+          </div>
+        ) : null}
         {shown.length === 0 ? (
           // With Unread on, say "Nothing unread" when the search alone would find someone.
           rows.length > 0 && debounced.trim() !== '' && (!unreadOnly || filterInbox(rows, { unreadOnly: false, query: debounced }).length === 0) ? (
@@ -126,12 +210,7 @@ export function MessagesShell({
                 end={
                   <>
                     {r.lastMessageAt ? <RowTime iso={r.lastMessageAt} now={now} /> : null}
-                    {r.unread > 0 ? (
-                      <span className={styles.count}>
-                        {badgeText(r.unread)}
-                        <span className={styles.srOnly}> unread</span>
-                      </span>
-                    ) : null}
+                    <Unread count={r.unread} />
                   </>
                 }
                 linkProps={{ 'data-unread': r.unread }}
@@ -139,7 +218,10 @@ export function MessagesShell({
             ))}
           </RowList>
         )}
+        </div>
       </section>
+      {dialog === 'broadcast' ? <BroadcastDialog clients={clients} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'group' ? <NewGroupDialog clients={clients} onClose={() => setDialog(null)} /> : null}
       <section className={cx(styles.pane, styles.threadPane)} aria-label="Conversation">
         <UnreadPeopleContext.Provider value={unreadCount}>
           <FirstConversationContext.Provider value={firstConversation}>{children}</FirstConversationContext.Provider>

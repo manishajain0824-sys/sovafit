@@ -1,0 +1,73 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { REPORT_REASON_LABELS, memberName, postAge, type ReportReason } from '@caltracker/shared';
+import { Card, ParentLink } from '@/components/ui';
+import { requireCoach } from '@/lib/auth';
+import { renderTime } from '@/lib/live-refresh';
+import { pageTitle } from '@/lib/page-titles';
+import { createServerSupabase } from '@/lib/supabase/server';
+import styles from '../group.module.css';
+import { ChatReportActions } from './report-actions';
+
+export const metadata: Metadata = pageTitle('Reports', 'Messages');
+
+/** Reported group chat messages (the community has its own queue). Open reports first. */
+export default async function ChatReportsPage() {
+  const coach = await requireCoach();
+  const supabase = await createServerSupabase();
+  const now = renderTime();
+  const reports = await supabase
+    .from('chat_reports')
+    .select('id, group_id, group_message_id, reporter_id, target_author_id, target_body, target_image_count, reason, note, created_at, resolved_at, resolution')
+    .eq('workspace_id', coach.workspaceId)
+    .order('resolved_at', { ascending: false, nullsFirst: true })
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (reports.error) throw new Error(`Could not load reports: ${reports.error.message}`);
+  const ids = [...new Set(reports.data.flatMap((r) => [r.reporter_id, r.target_author_id]).filter((x): x is string => Boolean(x)))];
+  const profiles = ids.length ? await supabase.from('profiles').select('id, first_name, last_name').in('id', ids) : { data: [], error: null };
+  const names = new Map((profiles.data ?? []).map((p) => [p.id, memberName({ firstName: p.first_name, lastName: p.last_name })]));
+  const nameOf = (id: string | null) => (id ? (names.get(id) ?? 'Former member') : 'Former member');
+  const groups = await supabase.from('group_chats').select('id, name').eq('workspace_id', coach.workspaceId);
+  const groupName = new Map((groups.data ?? []).map((g) => [g.id, g.name]));
+  const open = reports.data.filter((r) => !r.resolved_at);
+  const closed = reports.data.filter((r) => r.resolved_at);
+
+  return (
+    <div className={styles.reports}>
+      <ParentLink href="/messages" label="Messages" />
+      <h2 className={styles.reportsTitle}>Reports</h2>
+      <p className={styles.caption}>Group messages your clients reported. Remove them, or keep them if they’re fine.</p>
+      <h3 className={styles.sectionTitle}>Open ({open.length})</h3>
+      {open.length === 0 ? <p className={styles.caption}>Nothing to review.</p> : null}
+      {open.map((r) => (
+        <Card key={r.id}>
+          <article aria-label={`Report about ${nameOf(r.target_author_id)}’s message`} data-testid="chat-report" className={styles.form}>
+            <p className={styles.caption}>
+              {nameOf(r.reporter_id)} reported {nameOf(r.target_author_id)}’s message
+              {r.group_id ? ` in ${groupName.get(r.group_id) ?? 'a group'}` : ''} · {postAge(r.created_at, now)}
+            </p>
+            <p>{REPORT_REASON_LABELS[r.reason as ReportReason] ?? r.reason}</p>
+            {r.note ? <p className={styles.caption}>“{r.note}”</p> : null}
+            <blockquote className={styles.quote}>
+              {r.target_body || <em>No text</em>}
+              {r.target_image_count > 0 ? <span className={styles.caption}> · {r.target_image_count} photo(s)</span> : null}
+            </blockquote>
+            {!r.group_message_id ? <p className={styles.caption}>Already deleted.</p> : r.group_id ? <p className={styles.caption}><Link href={`/messages/group/${r.group_id}`}>Open the group</Link></p> : null}
+            <ChatReportActions reportId={r.id} />
+          </article>
+        </Card>
+      ))}
+      {closed.length > 0 ? (
+        <>
+          <h3 className={styles.sectionTitle}>Handled</h3>
+          {closed.map((r) => (
+            <p key={r.id} className={styles.caption}>
+              {nameOf(r.target_author_id)}’s message: {r.resolution === 'removed' ? 'removed' : 'kept'} · {REPORT_REASON_LABELS[r.reason as ReportReason] ?? r.reason}
+            </p>
+          ))}
+        </>
+      ) : null}
+    </div>
+  );
+}

@@ -57,6 +57,10 @@ function fakeDb(tables: Record<string, Row[]>) {
       return q;
     },
   };
+  (db as Record<string, unknown>).rpc = (name: string) => {
+    if (name !== 'group_unread_counts') throw new Error(`unexpected rpc ${name}`);
+    return Promise.resolve(tables.group_unread ? { data: tables.group_unread, error: null } : { data: null, error: { message: 'no' } });
+  };
   return { db: db as unknown as SupabaseClient<Database>, calls };
 }
 
@@ -108,6 +112,17 @@ describe('loadUnreadTotal (the sidebar badge)', () => {
       expect(c.columns).not.toMatch(/body|image_paths/);
     }
     expect(messageReads[0]!.columns).toBe('conversation_id, sender_id, created_at');
+  });
+
+  it('adds the unread group messages', async () => {
+    const w = { ...world(), group_unread: [{ group_id: 'g1', unread: 4 }, { group_id: 'g2', unread: 0 }] };
+    expect(await loadUnreadTotal(fakeDb(w).db, WS, ME)).toBe(7);
+  });
+
+  it('counts group messages with no current clients too (an empty group the coaches post in)', async () => {
+    const w = { ...world(), group_unread: [{ group_id: 'g1', unread: 2 }] };
+    w.workspace_members = [];
+    expect(await loadUnreadTotal(fakeDb(w).db, WS, ME)).toBe(2);
   });
 
   it('is 0 with no current clients', async () => {
