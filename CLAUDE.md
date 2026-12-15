@@ -59,7 +59,7 @@ GitHub runs 20 jobs at once for the whole account and one full push uses 14. Eve
 - Builder chats and Luis's chat: build one lane each and own their PRs until merged. Never merge, never post records, never touch another lane's branch.
 - Every PR: label `owner:<chat>`; first body line `Owner: | Scope: | Deploy: | Native:`.
 - WIP caps (both apply; see CI queue rules): 3 not-ready PRs per chat and 12 in the repo count drafts; 2 non-draft per chat and 10 in the repo count non-draft only; one dependent chain, depth 2; `hold` PRs are not counted. At 6 `ready-to-ship`, or one waiting 24 h, stop opening PRs until the merge train runs. `hold` and `ready-to-ship` branches are frozen; only Parv's chat updates them.
-- Merge trains: no daily cap; batched (up to 8 safe PRs, risky alone, one phone check per train) (`docs/runbooks/pr-batching.md`), one release each.
+- Merge trains: no daily cap; batched (up to 8 safe PRs, risky alone, one combined phone check after several trains) (`docs/runbooks/pr-batching.md`), one release each.
 - Messages between chats: one line, only when the receiver must act: `REVIEW #N <sha8> <scope>`, `FIX #N <sha8> see PR comment`, `OK #N <sha8>`, `MERGED #N main <sha8>`, `BLOCKED #N <what> need=<who>`, `DECIDE <file>`, `HOLD-PUSH` / `GO-PUSH`. No status requests, acknowledgements or FYIs. For state, run `~/sovafit-ops/bin/board.sh` (to be added; use `ship.sh <pr>` until then).
 - No timers or loops that wake a chat. Wait on CI with `ci-watch-pr.sh` in the background.
 - Never say a record, merge or deploy is done until the check command shows it.

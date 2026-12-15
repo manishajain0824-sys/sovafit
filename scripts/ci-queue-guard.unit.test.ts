@@ -1,5 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +17,8 @@ const hook = join(__dirname, '..', '.claude', 'hooks', 'ci-queue-guard.sh');
 let dir: string;
 let repo: string;
 let bin: string;
-const git = (...args: string[]) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' }).stdout.trim();
+const git = (...args: string[]) =>
+  spawnSync('git', args, { cwd: repo, encoding: 'utf8' }).stdout.trim();
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ci-guard-'));
@@ -32,19 +40,52 @@ esac
   );
   chmodSync(join(bin, 'gh'), 0o755);
   spawnSync('git', ['init', '-q', '-b', 'feature/x'], { cwd: repo });
-  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/manishajain0824-sys/sovafit.git'], { cwd: repo });
-  spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x'], {
-    cwd: repo,
-  });
+  spawnSync(
+    'git',
+    [
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/manishajain0824-sys/sovafit.git',
+    ],
+    { cwd: repo },
+  );
+  spawnSync(
+    'git',
+    [
+      '-c',
+      'user.email=t@t',
+      '-c',
+      'user.name=t',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'x',
+    ],
+    {
+      cwd: repo,
+    },
+  );
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const stamp = () => writeFileSync(join(repo, '.git', 'check-ok'), `${git('rev-parse', 'HEAD^{tree}')}\n`);
-const run = (command: string, env: Record<string, string> = {}, input?: string, cwd = repo) =>
+const stamp = () =>
+  writeFileSync(
+    join(repo, '.git', 'check-ok'),
+    `${git('rev-parse', 'HEAD^{tree}')}\n`,
+  );
+const run = (
+  command: string,
+  env: Record<string, string> = {},
+  input?: string,
+  cwd = repo,
+) =>
   spawnSync('/bin/bash', [hook], {
     cwd,
     encoding: 'utf8',
-    input: input ?? JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+    input:
+      input ?? JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
     env: { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: dir, ...env },
   });
 
@@ -60,8 +101,12 @@ describe('ci-queue-guard.sh', () => {
     const r = run('gh pr update-branch 12');
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('only the merge session');
-    expect(run('gh api -X PUT repos/o/r/pulls/12/update-branch').status).toBe(2);
-    expect(run('gh api -X PUT "repos/o/r/pulls/12/update-branch"').status).toBe(2);
+    expect(run('gh api -X PUT repos/o/r/pulls/12/update-branch').status).toBe(
+      2,
+    );
+    expect(run('gh api -X PUT "repos/o/r/pulls/12/update-branch"').status).toBe(
+      2,
+    );
     expect(run('git status && gh pr update-branch 12').status).toBe(2);
   });
 
@@ -72,15 +117,40 @@ describe('ci-queue-guard.sh', () => {
       other = join(dir, 'other');
       mkdirSync(other);
       spawnSync('git', ['init', '-q', '-b', 'feature/y'], { cwd: other });
-      spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/manishajain0824-sys/sovafit.git'], { cwd: other });
-      spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'o'], {
-        cwd: other,
-      });
+      spawnSync(
+        'git',
+        [
+          'remote',
+          'add',
+          'origin',
+          'https://github.com/manishajain0824-sys/sovafit.git',
+        ],
+        { cwd: other },
+      );
+      spawnSync(
+        'git',
+        [
+          '-c',
+          'user.email=t@t',
+          '-c',
+          'user.name=t',
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          'o',
+        ],
+        {
+          cwd: other,
+        },
+      );
       stamp();
     });
 
     it('follows a leading cd', () => {
-      expect(run(`cd ${repo} && git push`, {}, undefined, other).status).toBe(0);
+      expect(run(`cd ${repo} && git push`, {}, undefined, other).status).toBe(
+        0,
+      );
       expect(run(`cd ${other} && git push`).status).toBe(2);
       expect(run(`cd "${other}"; git push -u origin HEAD`).status).toBe(2);
       expect(run('cd ~/other && git push').status).toBe(2);
@@ -94,14 +164,23 @@ describe('ci-queue-guard.sh', () => {
 
     it('fails open when the directory cannot be resolved', () => {
       expect(run('git -C "$WT" push', {}, undefined, other).status).toBe(0);
-      expect(run('cd $(mktemp -d) && git push', {}, undefined, other).status).toBe(0);
-      expect(run(`cd ${dir}/missing && git push`, {}, undefined, other).status).toBe(0);
-      expect(run(`pnpm check && cd ${repo} && git push`, {}, undefined, other).status).toBe(0);
+      expect(
+        run('cd $(mktemp -d) && git push', {}, undefined, other).status,
+      ).toBe(0);
+      expect(
+        run(`cd ${dir}/missing && git push`, {}, undefined, other).status,
+      ).toBe(0);
+      expect(
+        run(`pnpm check && cd ${repo} && git push`, {}, undefined, other)
+          .status,
+      ).toBe(0);
     });
   });
 
   it('lets the merge session through', () => {
-    expect(run('gh pr update-branch 12', { SOVAFIT_MERGE_SESSION: '1' }).status).toBe(0);
+    expect(
+      run('gh pr update-branch 12', { SOVAFIT_MERGE_SESSION: '1' }).status,
+    ).toBe(0);
     expect(run('git push', { SOVAFIT_MERGE_SESSION: '1' }).status).toBe(0);
   });
 
@@ -121,7 +200,11 @@ describe('ci-queue-guard.sh', () => {
     stamp();
     writeFileSync(join(repo, 'f'), 'x');
     git('add', 'f');
-    spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'y'], { cwd: repo });
+    spawnSync(
+      'git',
+      ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'y'],
+      { cwd: repo },
+    );
     expect(run('git push').status).toBe(2);
   });
 
@@ -138,8 +221,13 @@ describe('ci-queue-guard.sh', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('RED');
     expect(run('git push', { FAKE_QUEUED: '7', FAKE_PR: 'ok' }).status).toBe(0);
-    expect(run('git push', { FAKE_QUEUED: '7', FAKE_PR: 'owner:b1\nready-to-ship' }).status).toBe(0);
-    expect(run('git push', { FAKE_QUEUED: '5', FAKE_PR: 'owner:b1' }).status).toBe(0);
+    expect(
+      run('git push', { FAKE_QUEUED: '7', FAKE_PR: 'owner:b1\nready-to-ship' })
+        .status,
+    ).toBe(0);
+    expect(
+      run('git push', { FAKE_QUEUED: '5', FAKE_PR: 'owner:b1' }).status,
+    ).toBe(0);
   });
 
   it('fails open when gh errors', () => {
@@ -148,10 +236,33 @@ describe('ci-queue-guard.sh', () => {
   });
 
   it('allows pushes in a repo whose origin is not this one', () => {
-    spawnSync('git', ['remote', 'set-url', 'origin', 'https://github.com/someone/other.git'], { cwd: repo });
+    spawnSync(
+      'git',
+      ['remote', 'set-url', 'origin', 'https://github.com/someone/other.git'],
+      { cwd: repo },
+    );
     expect(run('git push').status).toBe(0);
     spawnSync('git', ['remote', 'remove', 'origin'], { cwd: repo });
     expect(run('git push').status).toBe(0);
+  });
+
+  it("matches only this repo's origin (ssh, https, any case), not the sibling sovafit-ops", () => {
+    for (const u of [
+      'git@github.com:manishajain0824-sys/sovafit.git',
+      'https://github.com/manishajain0824-sys/sovafit.git',
+      'https://github.com/manishajain0824-sys/sovafit',
+      'https://github.com/ManishaJain0824-SYS/Sovafit.git',
+    ]) {
+      spawnSync('git', ['remote', 'set-url', 'origin', u], { cwd: repo });
+      expect(run('git push').status, u).toBe(2);
+    }
+    for (const u of [
+      'git@github.com:manishajain0824-sys/sovafit-ops.git',
+      'https://github.com/manishajain0824-sys/sovafit-ops',
+    ]) {
+      spawnSync('git', ['remote', 'set-url', 'origin', u], { cwd: repo });
+      expect(run('git push').status, u).toBe(0);
+    }
   });
 
   it('fails open on bad input, outside a repo, or without jq', () => {
@@ -160,7 +271,9 @@ describe('ci-queue-guard.sh', () => {
     const nojq = join(dir, 'nojq');
     mkdirSync(nojq);
     for (const t of ['git', 'grep']) {
-      const p = spawnSync('bash', ['-c', `command -v ${t}`], { encoding: 'utf8' }).stdout.trim();
+      const p = spawnSync('bash', ['-c', `command -v ${t}`], {
+        encoding: 'utf8',
+      }).stdout.trim();
       symlinkSync(p, join(nojq, t));
     }
     expect(run('git push', { PATH: nojq }).status).toBe(0);
