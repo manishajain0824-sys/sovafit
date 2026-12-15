@@ -977,6 +977,8 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export { mealGroups } from './food/meal-groups';
+export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
   COACH_MEAL_CHIPS,
   filterCoachMeals,
@@ -1591,6 +1593,24 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export {
+  COUNTED_TRACKING_TYPES,
+  MAX_ENTRY_DISTANCE_M,
+  DUPLICATE_MIN_OVERLAP,
+  countsTowardEndurance,
+  tierThresholdInUnit,
+  validDistanceM,
+  DUPLICATE_DISTANCE_TOLERANCE,
+  DUPLICATE_START_WINDOW_MS,
+  ENDURANCE_TIERS,
+  cumulativeDistanceM,
+  dedupeDistanceEntries,
+  enduranceProgress,
+  isAppleHealthDuplicate,
+  remainingInUnit,
+} from './endurance/endurance';
+export type { DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';
+
 export {
   BROADCAST_MAX_RECIPIENTS,
   GROUP_MAX_CLIENTS,

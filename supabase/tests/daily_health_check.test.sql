@@ -31,9 +31,9 @@ select is(array[private.health_drop_status(1, 2, 3, 0.5), private.health_drop_st
 select is(array[private.health_push_status(9, 1, 0), private.health_push_status(10, 0.3, 0), private.health_push_status(10, 0.5, 0.3),
     private.health_push_status(10, 0.6, 0.3), private.health_push_status(19, 1, 0), private.health_push_status(20, 0.9, 0)],
   array['ok', 'warn', 'ok', 'warn', 'warn', 'fail'], 'push outcomes: minimum counts, 2x baseline, fail at 20 pushes and 90%');
-select is(array[private.health_cron_interval('* * * * *'), private.health_cron_interval('*/15 * * * *'),
+select is(array[private.health_cron_interval('* * * * *'), private.health_cron_interval('*/15 * * * *'), private.health_cron_interval('1,16,31,46 * * * *'),
     private.health_cron_interval('17 * * * *'), private.health_cron_interval('40 6 * * *'), private.health_cron_interval('0 3 * * 1')],
-  array[1, 15, 60, 1440, 10080], 'cron expressions give an interval');
+  array[1, 15, 15, 60, 1440, 10080], 'cron expressions give an interval');
 
 -- 3. Signals compute ---------------------------------------------------------------------------------------------------
 select tests.create_user('hc-ann@t.local', 'Ann Coach') as ann \gset
