@@ -1,6 +1,6 @@
 # CI
 
-The repo is public, so GitHub Actions minutes are free. Best practice: **every pull request runs the full test suite
+Best practice: **every pull request runs the full test suite
 before it is merged**, and every merge to `main` runs it again before Deploy staging.
 
 ## What runs when
@@ -39,13 +39,33 @@ reusable). The visual regression job compares screenshots with committed baselin
 
 ## Habits
 
+The rules are in `CLAUDE.md` ("CI queue rules"); the reasons are below.
+
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
-- Keep PRs small and focused; merge to staging when reviewed and green.
-- Fewer pushes beat faster tests: PRs average ~3 CI runs each (Dec 9 baseline) and every extra run overlaps other runs and queues (avg 121 s, max 316 s on Dec 10). Keep the PR a draft (drafts run nothing) until `pnpm check` and the relevant e2e specs pass locally, then mark it ready; batch review fixes into one push.
-- A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
+- Open every PR as a draft (drafts run nothing). Mark it ready once, after `pnpm check:stamp` (once the tooling PR adds it; until then `pnpm check`) passed on that exact commit (plus `supabase test db` for DB changes and the e2e specs you touched).
+- One push per review round: fix every finding, check locally, push once. Never push while your own run is still going, unless it has already failed.
+- Never update a PR from main (`gh pr update-branch`, the Update branch button, merging or rebasing on `origin/main`). "Behind main" is normal. Only the merge session does it, on the PR it merges next.
+- WIP cap: at most 2 non-draft PRs per builder chat and 10 non-draft in the repo (not counting `hold`). The chat caps (3 not-ready per chat, 12 in the repo, drafts counted) apply too.
+- Run `~/sovafit-ops/bin/ci-queue.sh` before a push or a ready-flip. GREEN: go. AMBER: only fixes to `ready-to-ship` PRs. RED: only the merge session pushes.
+- A red check: read it with `ci-fail.sh`. Rerun failed jobs once (`gh run rerun <run id> --failed`), only for an infra or flaky failure, and add a line to `~/sovafit-ops/flakes.log` (date, PR, job, test). A test logged twice in 7 days gets a quarantine PR.
 - A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
   each merge commit is tested on its own.
-- User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
+- User-facing releases (TestFlight builds, coach announcements) are batched, and so are code merges (see Merge windows).
+
+## Queue discipline (why)
+A full push = 14 jobs for ~10 min; the account gets 20 at a time. Two pushes at once queue the third, and the
+1-minute `review-record` check waits behind them. Measured 12-15 Dec: 415 job-minutes per merged PR against a floor
+of ~172; 40% of PR-side CI was re-runs after "update branch"; 29% of runs were cancelled by a newer push.
+
+## Merge windows
+The merge session runs `~/sovafit-ops/bin/batch-plan.sh <ready PRs>` when 4 or more PRs are `ready-to-ship` or 4 hours
+have passed, builds one batch (`build-batch.sh --push --open-pr`), waits for its CI, re-checks `review-record` on
+the batch head, and merges it with a merge commit. Risky PRs follow, one at a time, with `scripts/merge-train.sh`.
+At most two merge trains a day. Nobody else merges or updates branches during a window (`main-merge` lock).
+
+## Weekly numbers (merge session, Mondays)
+`ci-baseline.py --from <7 days ago>`; record in `docs/metrics/`: job-min per merged PR, update-from-main commits per
+merged PR, cancelled share, `main` runs per day, p90 wait for the last shard, open non-draft PRs.
 
 ## Security properties (keep them)
 
