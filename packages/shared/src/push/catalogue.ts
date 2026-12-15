@@ -19,6 +19,7 @@ export const PUSH_TYPES = [
   'checkin_sent',
   'checkin_reminder',
   'nudge',
+  'group_message',
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number];
@@ -72,6 +73,9 @@ export const notificationCatalogue: Record<PushType, CatalogueEntry> = {
   checkin_sent: entry('coach', 'Weekly check-in', 'When your coach sends it'),
   checkin_reminder: entry('coach', 'Check-in reminder', 'One reminder if it is still waiting'),
   nudge: entry('coach', 'Gentle nudges', 'A friendly note, never more than a few a week'),
+  // Group chats (stage 1): one grouped push per group, never the text or who wrote it. Hidden until the app has the
+  // group screens (PR-3 sets available).
+  group_message: entry('community', 'Group chats', 'Grouped per group', false),
 };
 
 export function isPushType(value: unknown): value is PushType {
