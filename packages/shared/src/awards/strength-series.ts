@@ -1,6 +1,7 @@
 import type { IsoDate } from '../dates/dates';
 import { MONTHS_SHORT } from '../dates/format';
 import type { WorkoutLogDoc } from '../logs/schema';
+import { instantMs } from './ladder';
 import { loadStyleOf } from './load-style';
 import { bestE1rmLift, epley1rm, exerciseNames, heavierLift, liftsByExercise } from './prs';
 import { localDay } from './streak';
@@ -53,7 +54,7 @@ export function strengthSeriesAll(logs: readonly WorkoutLogDoc[], timeZone = 'UT
       out.set(exerciseId, list);
     }
   }
-  return new Map([...out].map(([id, list]) => [id, list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))]));
+  return new Map([...out].map(([id, list]) => [id, list.sort((a, b) => instantMs(a.at) - instantMs(b.at))]));
 }
 
 /**
@@ -62,7 +63,7 @@ export function strengthSeriesAll(logs: readonly WorkoutLogDoc[], timeZone = 'UT
  */
 export function isEarlierPoint(p: StrengthPoint, log: WorkoutLogDoc, day: IsoDate): boolean {
   if (p.logId === log.id) return false;
-  return p.at ? Date.parse(p.at) < Date.parse(log.finishedAt ?? log.lastActivityAt) : p.date <= day;
+  return p.at ? instantMs(p.at) < instantMs(log.finishedAt ?? log.lastActivityAt) : p.date <= day;
 }
 
 /** One exercise's series (strengthSeriesAll); call strengthSeriesAll when you need several. */

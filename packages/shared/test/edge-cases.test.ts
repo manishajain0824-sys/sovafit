@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { clientStatsAt, replayRecords } from '../src/awards/history';
+import { describe, expect, it, vi } from 'vitest';
+import { clientStatsAt, mergeRecords, replayRecords } from '../src/awards/history';
 import { loadStyleOf } from '../src/awards/load-style';
 import { detectPrs, logBests } from '../src/awards/prs';
 import { strengthSeriesAll } from '../src/awards/strength-series';
@@ -144,5 +144,53 @@ describe('F15: a band on a pull-up or dip is help', () => {
   it('leaves resisted and other band moves alone', () => {
     expect(loadStyleOf('Banded Push-Up')).toBe('added');
     expect(loadStyleOf('Band Pull Apart')).toBe('weight');
+  });
+});
+
+describe('small steps are not hidden', () => {
+  it('earns a record once the steps add up past the tolerance', () => {
+    const logs = [100, 100.25, 100.5, 100.75].map((w, i) => at(`2026-11-0${i + 2}T10:00:00Z`, w));
+    const { prs } = replayRecords(logs);
+    expect(prs.get(logs[2]!.id)!.map((p) => p.kind)).toContain('heaviest');
+    expect(mergeRecords(mergeRecords([], logs[0]!), logs[1]!).find((r) => r.kind === 'heaviest')!.valueKg).toBe(100);
+    // "Heaviest yet" on the finish screen follows the same rule.
+    expect(weightRecords(logs[2]!, strengthSeriesAll(logs), 'UTC').size).toBe(1);
+    expect(weightRecords(logs[1]!, strengthSeriesAll(logs), 'UTC').size).toBe(0);
+  });
+});
+
+describe('a workout over Monday midnight does not empty the week it finished in', () => {
+  it('keeps the streak when it is the only workout of that week', () => {
+    const logs = [
+      at('2026-10-28T19:00:00Z'),
+      // Sunday 1 Nov 23:40 to Monday 2 Nov 00:20 in Los Angeles: the only workout of the week of 2 Nov.
+      at('2026-11-02T08:20:00Z', 100, 5, '2026-11-02T07:40:00Z'),
+      at('2026-11-11T19:00:00Z'),
+    ];
+    expect(clientStatsAt(logs, 'America/Los_Angeles', '2026-11-12T19:00:00Z', 0).streak).toBe(3);
+  });
+});
+
+describe('a weight entered in pounds that lands on the 0.05 kg grid', () => {
+  it('still shows as pounds (320 lb = 145.15 kg)', () => {
+    expect(displayWeight(toKg(320, 'lb'), 'kg')).toBe(145);
+  });
+});
+
+describe('database timestamps on the phone (Hermes reads no microseconds)', () => {
+  it('orders records, series and sessions, and keeps earlier points', () => {
+    const real = Date.parse;
+    const spy = vi.spyOn(Date, 'parse').mockImplementation((s) => (/\.\d{4,}/.test(s) ? Number.NaN : real(s)));
+    try {
+      const later = at('2026-12-01 10:00:00.123456+00', 110);
+      const earlier = at('2026-12-01 09:00:00.654321+00', 100);
+      expect(replayRecords([later, earlier]).prs.get(later.id)!.length).toBeGreaterThan(0);
+      const history = strengthSeriesAll([later, earlier]);
+      expect(history.get(EX_A)!.map((p) => p.logId)).toEqual([earlier.id, later.id]);
+      expect(exerciseSessions([earlier, later], EX_A, 'UTC', 5).map((x) => x.logId)).toEqual([later.id, earlier.id]);
+      expect(weightRecords(later, history, 'UTC').size).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
