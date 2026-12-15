@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { SUPPORT_EMAIL } from '@caltracker/shared';
 import { LEGAL_IDENTITY, LEGAL_IDENTITY_IS_PLACEHOLDER, type LegalIdentityField } from '@/lib/marketing/legal-identity';
+import { SELLER_ENV_NAMES, sellerFromProcessEnv, type SellerField } from '@/lib/marketing/seller';
 import { cx } from './cx';
 import { SiteShell, type SitePage } from './shell';
 import type { Site } from './site';
@@ -23,6 +24,36 @@ export function Ph({ children }: { children: ReactNode }) {
 export function Who({ field }: { field: LegalIdentityField }) {
   const value = LEGAL_IDENTITY[field];
   return LEGAL_IDENTITY_IS_PLACEHOLDER ? <Ph>{value}</Ph> : <>{value}</>;
+}
+
+/**
+ * One seller detail (legal name, address, phone, GSTIN) from the NEXT_PUBLIC_SELLER_* variables (lib/marketing/seller.ts).
+ * Never committed: the repo is public. While a variable is unset a visible pill names it, and the go-live gate stays shut.
+ */
+export function SellerValue({ field }: { field: SellerField }) {
+  const value = sellerFromProcessEnv()[field];
+  return value ? <>{value}</> : <Ph>[set {SELLER_ENV_NAMES[field]}]</Ph>;
+}
+
+/** Who we are, in the form the E-Commerce Rules ask for: legal name, address, phone, email, GSTIN. */
+export function SellerBlock() {
+  return (
+    <>
+      <SellerValue field="legalName" />, a sole proprietor trading as <Who field="name" /> (“Sovafit”, “we”, “us”),{' '}
+      <SellerValue field="address" />. Phone: <SellerValue field="phone" /> (Monday to Friday, 10:00 to 18:00 IST). Email:{' '}
+      <Mail />. GSTIN: <SellerValue field="gstin" />.
+    </>
+  );
+}
+
+/** The Grievance Officer line: name, designation, address, email, phone. */
+export function GrievanceLine() {
+  return (
+    <>
+      <Who field="grievanceOfficer" />, <SellerValue field="address" />. Email: <GrievanceMail />. Phone:{' '}
+      <SellerValue field="phone" /> (Monday to Friday, 10:00 to 18:00 IST).
+    </>
+  );
 }
 
 /** The Grievance Officer's address as a mailto link. */

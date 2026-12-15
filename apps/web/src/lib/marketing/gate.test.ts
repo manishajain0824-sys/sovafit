@@ -79,6 +79,9 @@ describe('decideSite: public', () => {
     expect(ask(live, '/')).toEqual({ kind: 'render', rewrite: '/marketing', noindex: false });
     expect(ask(live, '/refund')).toEqual({ kind: 'render', rewrite: '/marketing/refund', noindex: false });
   });
+  it('serves the public delete-account page (Google Play needs a web link)', () => {
+    expect(ask(live, '/delete-account')).toEqual({ kind: 'render', rewrite: '/marketing/delete-account', noindex: false });
+  });
   it('keeps the complete privacy policy and terms at their App Store addresses until the site’s legal text is final', () => {
     expect(ask(live, '/privacy')).toEqual({ kind: 'legacy-legal' });
     expect(ask(live, '/terms')).toEqual({ kind: 'legacy-legal' });
@@ -124,10 +127,13 @@ describe('sameSecret', () => {
 
 describe('legal text go-live guard', () => {
   it('never puts the site legal text live while the business identity is a placeholder', () => {
-    expect(legalTextLive(true, true)).toBe(false);
-    expect(legalTextLive(false, true)).toBe(false);
-    expect(legalTextLive(false, false)).toBe(false);
-    expect(legalTextLive(true, false)).toBe(true);
+    expect(legalTextLive(true, true, true)).toBe(false);
+    expect(legalTextLive(false, true, true)).toBe(false);
+    expect(legalTextLive(false, false, true)).toBe(false);
+    expect(legalTextLive(true, false, true)).toBe(true);
+  });
+  it('stays blocked while any seller detail (name, address, phone, GSTIN) is unset', () => {
+    expect(legalTextLive(true, false, false)).toBe(false);
   });
   it('SITE_LEGAL_FINAL is not switched on while legal-identity.ts still holds made-up values', () => {
     expect(SITE_LEGAL_FINAL && LEGAL_IDENTITY_IS_PLACEHOLDER).toBe(false);

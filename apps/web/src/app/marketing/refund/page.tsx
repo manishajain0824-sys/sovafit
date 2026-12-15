@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { GrievanceMail, LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceLine, LegalDoc, Mail, SellerValue, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -17,7 +17,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         Coaches who pay for a Sovafit plan. Clients never pay for Sovafit, and the iPhone and Android app has no purchases. This
-        policy is part of our <a href="/terms">Terms of Service</a>.
+        policy is part of our <a href="/terms">Terms of Service</a>. Sovafit is an online service. Nothing is shipped: your
+        plan starts as soon as your payment is confirmed.
       </p>
     ),
   },
@@ -103,7 +104,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           If you think a charge is wrong, please email us first: we can usually fix it faster than your bank. If you dispute
-          a payment with your bank, your plan moves to the Free plan’s limits while the dispute is open.
+          a payment with your bank, your plan moves to the Free plan’s limits while the dispute is open. If the dispute is decided in our favour or you withdraw it, your plan is restored for the rest of the paid period.
         </p>
       </>
     ),
@@ -119,7 +120,7 @@ const SECTIONS: LegalSection[] = [
           days to show it.
         </li>
         <li>
-          For rupee payments, the refund includes the GST you paid, and we issue a credit note <Ph>[pending CA: once GST-registered]</Ph>. We don’t charge GST to coaches outside India, so there is no GST to refund on those payments.
+          For rupee payments, the refund includes the GST you paid and we send you a GST credit note. Dollar payments carry no Indian GST, so there is none to refund.
         </li>
         <li>We can’t refund fees your own bank charged you, or changes in exchange rates.</li>
       </ul>
@@ -135,7 +136,7 @@ const SECTIONS: LegalSection[] = [
           receipt. We acknowledge within 48 hours and decide within 30 days.
         </p>
         <p>
-          If you are not happy with the answer, write to our Grievance Officer: <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />.
+          If you are not happy with the answer, write to our Grievance Officer: <GrievanceLine />
         </p>
       </>
     ),
@@ -146,16 +147,19 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li>
-          <b>Seller:</b> <Who field="name" />, trading as Sovafit
+          <b>Seller:</b> <SellerValue field="legalName" />, a sole proprietor trading as <Who field="name" />
         </li>
         <li>
-          <b>Address:</b> <Who field="address" />
+          <b>Address:</b> <SellerValue field="address" />
         </li>
         <li>
-          <b>GSTIN:</b> <Ph>[GSTIN: pending CA]</Ph>
+          <b>Phone:</b> <SellerValue field="phone" /> (Monday to Friday, 10:00 to 18:00 IST)
         </li>
         <li>
           <b>Email:</b> <Mail />
+        </li>
+        <li>
+          <b>GSTIN:</b> <SellerValue field="gstin" />
         </li>
         <li>
           <b>Payments processed by:</b> Razorpay

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { GrievanceMail, LegalDoc, Mail, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceLine, LegalDoc, Mail, SellerBlock, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -18,8 +18,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Sovafit is run by <Who field="name" />, trading as Sovafit, <Who field="address" />. For anything
-          about your data, email <Mail />.
+          Sovafit is run by <SellerBlock /> For anything about your data, email <Mail />.
         </p>
         <p>Two kinds of data are in Sovafit, and different people are responsible for each:</p>
         <ul>
@@ -27,7 +26,7 @@ const SECTIONS: LegalSection[] = [
             <b>Coaching data</b> is what a coach records about their clients, and what clients log for their coach:
             workouts, food, body data, injuries, assessments, notes, forms and messages. The coach decides what to record
             and why, so the coach is responsible for it (under India’s Digital Personal Data Protection Act, 2023, the
-            coach is the “data fiduciary”). We store and process it for the coach, as their “data processor”.
+            coach is the “data fiduciary”). We store and process it for the coach, as their “data processor”. Sovafit is itself responsible for account data, sign-in security, billing and usage statistics, and for honouring a client’s own requests to see or delete their data, even where that removes records a coach holds in Sovafit.
           </li>
           <li>
             <b>Our own data</b> is what we need to run Sovafit as a business: accounts and sign-in, security, billing,
@@ -299,7 +298,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         Sovafit’s data is stored in the United States (Supabase on Amazon Web Services, US East), and some providers above
-        work from other countries. Payment details are handled by Razorpay in India. Indian law allows this transfer; we
+        work from other countries. Payment details are handled by Razorpay in India. Indian law currently allows this transfer; we
         will follow any restrictions the Government of India sets on transfers to particular countries.
       </p>
     ),
@@ -337,9 +336,14 @@ const SECTIONS: LegalSection[] = [
             Kept for 3 years.
           </li>
           <li>
-            <b>Billing, invoice and transaction records:</b> 6 years, because Indian tax and accounting law requires us to keep
-            them, even after an account is deleted. This applies only to these records; the rest of your data is handled as
+            <b>Billing, invoice and transaction records:</b> up to 8 years from the payment, because Indian tax law requires us
+            to keep them for six years after the yearly tax return for that year is due, even after an account is deleted. This applies only to these records; the rest of your data is handled as
             described above and is deleted when you ask or delete your account.
+          </li>
+          <li>
+            <b>Records the law requires:</b> where Indian law requires us to keep logs or records for a set time (for
+            example for security or lawful requests), we keep only what it requires, for only that time, even after an
+            account is deleted.
           </li>
           <li>
             <b>Notifications waiting to be sent:</b> 30 days. <b>Scrambled connection codes</b> used for limits: about 2
@@ -371,7 +375,8 @@ const SECTIONS: LegalSection[] = [
           community posts and stickers, and what your coach recorded about you. Your coach gets an email saying you have left.
           Copies in our usage statistics are gone within 30 days, and in our backups when they expire, within 12 months
           (section 9). If your
-          coach has paused your account, you can still delete it, or email <Mail /> and we will do it for you.
+          coach has paused your account, you can still delete it, or email <Mail /> and we will do it for you. If you no longer
+          have the app, use <a href="/delete-account">sovafit.app/delete-account</a>.
         </p>
         <p>
           <b>Coaches:</b> email <Mail /> to close your account. We cancel any subscription, then erase your account, your
@@ -379,7 +384,7 @@ const SECTIONS: LegalSection[] = [
           Payment records and the free-trial record are kept as section 9 says.
         </p>
         <p>
-          <b>Withdrawing consent:</b> you can turn off Apple Health, Health Connect or notifications at any time in the app or in your phone's settings, turn off usage statistics with the switch in Settings, or delete your account.
+          <b>Withdrawing consent:</b> you can turn off Apple Health, Health Connect or notifications at any time in the app or in your phone’s settings, turn off usage statistics with the switch in Settings, or delete your account.
           Withdrawing consent doesn’t affect what was done before.
         </p>
       </>
@@ -407,7 +412,7 @@ const SECTIONS: LegalSection[] = [
           for using them.
         </p>
         <p>
-          <b>In India</b>, if you are not happy with our answer, you can complain to the Data Protection Board of India.{' '}
+          <b>In India</b>, write to our Grievance Officer first (section 17). If you are not satisfied with the answer, or hear nothing within 30 days, you can complain to the Data Protection Board of India. To nominate someone to act for you if you die or become unable to, email us their name and contact details from your account’s email address.{' '}
           <b>In the United States</b>, we don’t sell or share personal data for targeted advertising, so there is nothing
           to opt out of. If your state gives you privacy rights, use the same email address, and if we refuse a request you
           can ask us to look at it again.{' '}
@@ -466,10 +471,11 @@ const SECTIONS: LegalSection[] = [
           backups are encrypted with a key only we hold.
         </p>
         <p>
-          No system is perfectly secure. If a breach affects your personal data, we will tell you without undue delay, with
-          what happened, what it means for you and what we are doing. We will also report it to the Data Protection Board of
-          India and to CERT-In as Indian law requires, and, where US law requires, to affected people and regulators in
-          the United States. We also tell affected coaches so they can inform their clients.
+          No system is perfectly secure. If a breach affects your personal data, we will tell you without delay, in the app
+          or by email: what happened, what it means for you, what we are doing and what you can do. We report it to the
+          Data Protection Board of India (in detail within 72 hours) and to CERT-In, as Indian law requires, and to
+          regulators and affected people elsewhere where their law requires it. We tell affected coaches so they can
+          inform their clients.
         </p>
       </>
     ),
@@ -515,8 +521,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         Sovafit is for people aged 18 and over. Coaches agree not to invite anyone under 18. We don’t knowingly collect
-        data from anyone younger. If you think a child is using Sovafit, email <Mail /> and we
-        will delete the account.
+        data from anyone younger. If we learn that someone under 18 has an account, we delete it and tell their coach. If you think a child is using
+        Sovafit, email <Mail />.
       </p>
     ),
   },
@@ -535,7 +541,8 @@ const SECTIONS: LegalSection[] = [
     title: '17. Contact and grievance officer',
     body: (
       <p>
-        Privacy questions, requests and complaints go to our Grievance Officer: <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />. We acknowledge within 48 hours and reply within 30 days.
+        Privacy questions, requests and complaints go to our Grievance Officer: <GrievanceLine /> We acknowledge within 48
+        hours and reply within one month (30 days).
       </p>
     ),
   },

@@ -8,12 +8,13 @@
 // and from then on that browser sees the site. Hidden or previewed, every site page says noindex (header and meta).
 
 import { LEGAL_IDENTITY_IS_PLACEHOLDER } from './legal-identity';
+import { sellerCompleteFromProcessEnv } from './seller';
 
 /** The root domain. */
 export const SITE_HOST = 'sovafit.app';
 
 /** The pages of the public site, by their address on the root domain. */
-export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/terms', '/privacy', '/refund'] as const;
+export const SITE_PATHS = ['/', '/pricing', '/features', '/gyms', '/signup', '/contact', '/terms', '/privacy', '/refund', '/delete-account'] as const;
 export type SitePath = (typeof SITE_PATHS)[number];
 
 /** Where those pages live in the app (app/marketing/…). Only reachable through the proxy's rewrite on the root domain. */
@@ -35,11 +36,14 @@ export const LEGACY_LEGAL_PATHS: readonly string[] = ['/privacy', '/terms'];
 export const SITE_LEGAL_FINAL = false;
 
 /**
- * Whether the site's legal pages replace the existing ones. Never while the business name and address in
- * legal-identity.ts are made-up placeholders, whatever SITE_LEGAL_FINAL says.
+ * Whether the site's legal pages replace the existing ones. Never while legal-identity.ts is still a draft,
+ * or while any seller detail (legal name, address, phone, GSTIN: NEXT_PUBLIC_SELLER_*, see seller.ts) is unset, whatever
+ * SITE_LEGAL_FINAL says.
  */
-export function legalTextLive(final: boolean = SITE_LEGAL_FINAL, placeholder: boolean = LEGAL_IDENTITY_IS_PLACEHOLDER): boolean {
-  return final && !placeholder;
+export function legalTextLive(final: boolean = SITE_LEGAL_FINAL, placeholder: boolean = LEGAL_IDENTITY_IS_PLACEHOLDER,
+  sellerSet: boolean = sellerCompleteFromProcessEnv(),
+): boolean {
+  return final && !placeholder && sellerSet;
 }
 
 /** The preview cookie: holds the preview token, httpOnly, two weeks. */

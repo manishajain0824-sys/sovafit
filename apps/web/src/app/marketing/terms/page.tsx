@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { GrievanceMail, LegalDoc, Mail, Ph, Who, type LegalSection } from '@/components/site/legal-doc';
+import { GrievanceLine, LegalDoc, Mail, SellerBlock, Who, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
 export const metadata: Metadata = {
@@ -17,8 +17,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Sovafit is run by <Who field="name" />, trading as Sovafit, <Who field="address" /> (“Sovafit”,
-          “we”, “us”). You can reach us at <Mail />.
+          Sovafit is run by <SellerBlock />
         </p>
         <p>
           These terms are an agreement between you and us. They cover the Sovafit coach website, the Sovafit iPhone and Android app
@@ -186,9 +185,11 @@ const SECTIONS: LegalSection[] = [
             us, through Razorpay, to take each renewal payment. Your bank may send you a notice before each payment.
           </li>
           <li>
-            Rupee prices include GST. GSTIN: <Ph>[GSTIN: pending CA]</Ph>. Dollar prices are for coaches outside India. We don’t charge GST to coaches outside India; you are
-            responsible for any taxes that apply where you are. We email a receipt{' '}
-            <Ph>[pending CA: or a tax invoice, once GST-registered]</Ph> for every payment.
+            Rupee prices include 18% GST. We email a GST tax invoice for every rupee payment; add your own GSTIN in
+            Settings › Subscription before you pay if you want it on the invoice. Dollar prices are for coaches outside
+            India: these sales are exports, we add no Indian GST, and we email an invoice for every payment. Dollar
+            prices do not include any sales tax, VAT or similar tax of your country; if one applies you are responsible
+            for it, unless the law makes us collect it, in which case we will tell you before you pay.
           </li>
           <li>
             If a payment fails, Razorpay tries again and we email you. If it still hasn’t worked when Razorpay stops
@@ -259,10 +260,12 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>Be respectful. When you use Sovafit, including messages and the community, you must not post or share anything that:</p>
         <ul>
-          <li>is hateful, harassing, threatening, sexual, violent, defamatory or otherwise unlawful;</li>
-          <li>is harmful to children, or shows anyone else’s private information or photos without their permission;</li>
-          <li>infringes someone else’s copyright, trademark or other rights;</li>
-          <li>pretends to be someone else, or is knowingly false or misleading;</li>
+          <li>is hateful, harassing, threatening, obscene, pornographic, sexual, violent, defamatory, or insulting on grounds of gender, race or ethnicity;</li>
+          <li>is harmful to children, invades anyone’s privacy (including bodily privacy), or shows someone’s private information or photos without permission;</li>
+          <li>infringes copyright, trademark, patent or other rights;</li>
+          <li>pretends to be someone else, or is knowingly false or misleading, including fake or altered images, audio or video of real people;</li>
+          <li>promotes gambling, money laundering or anything illegal, or breaks any law in force;</li>
+          <li>threatens the unity, security or sovereignty of India, friendly relations with other countries or public order, or incites an offence;</li>
           <li>contains viruses or other harmful code, or is spam or advertising.</li>
         </ul>
         <p>
@@ -270,8 +273,10 @@ const SECTIONS: LegalSection[] = [
           (for example by making extra accounts for more free trials or seats), or resell it.
         </p>
         <p>
-          Coaches can remove posts in their community. We can remove content and suspend or close accounts that break these
-          rules. You can report a post in the app or email <Mail />. We act on reports and lawful orders as Indian law
+          Coaches can remove posts in their community. If you break these rules we may remove or block the content and
+          suspend or close your account straight away. Posting unlawful content can also make you liable to penalties
+          under the Information Technology Act, 2000 and other laws, and where the law requires it we report offences to
+          the authorities. We will remind you of these rules at least every three months. You can report a post in the app or email <Mail />. We act on reports and lawful orders as Indian law
           requires.
         </p>
       </>
@@ -282,10 +287,16 @@ const SECTIONS: LegalSection[] = [
     title: '9. Not medical advice',
     body: (
       <p>
-        Sovafit is not a medical device and does not diagnose or treat anything. Plans and advice in Sovafit come from your
-        coach, who is responsible for them. Talk to a doctor before starting a new training or eating plan, especially if
-        you have an injury or a health condition, and stop if something hurts. Numbers from body scans, Apple Health, Health Connect and
-        other devices can be wrong. In an emergency, call your local emergency number.
+        Sovafit is not a medical device and does not diagnose, treat, cure or prevent any medical condition. It does not
+        give medical, nutrition or physiotherapy advice. Workouts, food targets and advice in Sovafit come from your
+        coach, who is independent of us and responsible for them. We do not check coaches’ qualifications, insurance or
+        the plans they write. Health questionnaires and injury notes in Sovafit help your coach plan; they are not a
+        medical assessment. Talk to a doctor before starting or changing a training or eating plan, especially if you are
+        pregnant, have an injury, a heart, blood-pressure or other health condition, or take medication. Stop and get
+        medical help if you feel pain, dizziness, chest discomfort or shortness of breath. Numbers from body scans,
+        Apple Health, Health Connect and other devices are estimates and can be wrong; never use them for medical
+        decisions. Exercise carries a risk of injury, which you accept by training. In an emergency, call your local
+        emergency number.
       </p>
     ),
   },
@@ -361,7 +372,8 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Our total liability to you for any claim about Sovafit is limited to the fees you paid us in the 12 months
-          before the claim, or ₹5,000 (US$100 if you pay in dollars) if that is more.
+          before the claim, or ₹5,000 (US$100 if you pay in dollars) if that is more. This limit does not reduce any refund
+          you are owed under the Refund and Cancellation Policy.
         </p>
         <p>
           Nothing in these terms limits liability for fraud, for death or personal injury caused by negligence, or anything
@@ -415,7 +427,7 @@ const SECTIONS: LegalSection[] = [
             you confirm you are not in a country under a US government embargo and not on a US government list of
             prohibited or restricted parties;
           </li>
-          <li>Apple and its subsidiaries may enforce these terms against you.</li>
+          <li>Apple and its subsidiaries are third-party beneficiaries of these terms and may enforce them against you.</li>
         </ul>
         <p>Where these terms say nothing, Apple’s standard licence for App Store apps applies.</p>
       </>
@@ -428,13 +440,14 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Questions or complaints about Sovafit, these terms or content in Sovafit go to our Grievance Officer:{' '}
-          <Who field="grievanceOfficer" />, <Who field="address" />, email <GrievanceMail />.
+          <GrievanceLine />
         </p>
         <p>We acknowledge every complaint within 48 hours and resolve it within one month (30 days).</p>
         <p>
-          Complaints about content in messages or the community: we acknowledge within 24 hours and resolve within 15 days.
-          If a post shows someone’s private or intimate images without consent, we remove it within 24 hours of being
-          told.
+          Complaints about content in messages or the community: we acknowledge within 24 hours and resolve within 7 days.
+          A request to remove unlawful content is acted on within 36 hours. If a post shows someone’s private or intimate
+          images, or a fake or altered image of them, we remove it within 2 hours of being told. We act on a court or
+          government order within 3 hours of receiving it.
         </p>
       </>
     ),
