@@ -21,7 +21,7 @@ export function messagePreviewBody(p: MessagePreview): string {
  * The coach is named by first name, or "your coach" when the name is empty.
  */
 export function pushText(group: OutboxGroup, preview?: MessagePreview): PushText {
-  const coach = (group.type === 'daily_reminder' ? '' : group.data.actorName).trim();
+  const coach = (group.type === 'daily_reminder' || group.type === 'nudge' || group.type === 'group_message' ? '' : group.data.actorName).trim();
   const Coach = coach || 'Your coach';
   const coachLower = coach || 'your coach';
   switch (group.type) {
@@ -71,6 +71,17 @@ export function pushText(group: OutboxGroup, preview?: MessagePreview): PushText
       }
       return { title: `${Coach} sent you a form`, body: name ? `${name} · ${min}` : `New form from ${coachLower} · ${min}` };
     }
+    case 'checkin_sent':
+    case 'checkin_reminder': {
+      // The coach-approved wording when the row carries it (the database checked it); else the built-in line.
+      const sent = group.type === 'checkin_sent';
+      return {
+        title: group.data.title || (sent ? 'Your weekly check-in' : 'Check-in'),
+        body: group.data.body || (sent ? `${Coach} sent your weekly check-in.` : 'Your check-in is waiting whenever you have a minute.'),
+      };
+    }
+    case 'nudge':
+      return { title: group.data.title, body: group.data.body };
     case 'task_due': {
       // Never the task text: it could be about the client's health.
       const from = coach ? ` from ${coach}` : ' from your coach';
@@ -79,6 +90,11 @@ export function pushText(group: OutboxGroup, preview?: MessagePreview): PushText
         title: coach ? `Due today, from ${coach}` : 'Due today',
         body: n > 1 ? `You have ${n} tasks${from} due today.` : `You have a task${from} due today.`,
       };
+    }
+    case 'group_message': {
+      // Never the text or who wrote it: the lock screen may be seen by others, and members' names stay in the app.
+      const name = group.data.groupName.trim();
+      return { title: name || 'Group chat', body: name ? `New messages in ${name}.` : 'New messages in your group.' };
     }
   }
 }

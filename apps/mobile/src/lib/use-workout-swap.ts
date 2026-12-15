@@ -62,6 +62,8 @@ export type WorkoutSwapState = {
   choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
   /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
+  /** Swiped away: the bar goes, the swap stays. */
+  dismissUndo: () => void;
   /**
    * Forgets the workout chosen for `workoutId` (on this screen at once, and on the server; a failure is ignored): "Build
    * my own" started instead, and its swap log wins on the card anyway.
@@ -326,6 +328,7 @@ export function useWorkoutSwap(
     choose,
     undo,
     clear,
+    dismissUndo: useCallback(() => showUndo(null, 0), [showUndo]),
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
     busy,
