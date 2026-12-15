@@ -375,6 +375,10 @@ export default function Workouts() {
           <UndoBar
             message={dayUndo.message}
             onUndo={() => void tradeDays(dayUndo.a, dayUndo.b, true)}
+            onDismiss={() => {
+              if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
+              setDayUndo(null);
+            }}
             testID="day-swap-undo-bar"
             undoTestID="day-swap-undo"
             undoLabel="Undo day swap"
@@ -383,6 +387,7 @@ export default function Workouts() {
           <UndoBar
             message={`Swapped to ${swapState.undoName ?? ''}`}
             onUndo={() => void swapState.undo()}
+            onDismiss={swapState.dismissUndo}
             testID="swap-undo-bar"
             undoTestID="swap-undo"
             undoLabel="Undo swap"
