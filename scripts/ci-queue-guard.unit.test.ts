@@ -32,6 +32,7 @@ esac
   );
   chmodSync(join(bin, 'gh'), 0o755);
   spawnSync('git', ['init', '-q', '-b', 'feature/x'], { cwd: repo });
+  spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/manishajain0824-sys/sovafit.git'], { cwd: repo });
   spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x'], {
     cwd: repo,
   });
@@ -143,6 +144,13 @@ describe('ci-queue-guard.sh', () => {
   it('fails open when gh errors', () => {
     stamp();
     expect(run('git push', { FAKE_FAIL: '1' }).status).toBe(0);
+  });
+
+  it('allows pushes in a repo whose origin is not this one', () => {
+    spawnSync('git', ['remote', 'set-url', 'origin', 'https://github.com/someone/other.git'], { cwd: repo });
+    expect(run('git push').status).toBe(0);
+    spawnSync('git', ['remote', 'remove', 'origin'], { cwd: repo });
+    expect(run('git push').status).toBe(0);
   });
 
   it('fails open on bad input, outside a repo, or without jq', () => {

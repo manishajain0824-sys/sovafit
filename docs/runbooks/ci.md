@@ -61,7 +61,7 @@ of ~172; 40% of PR-side CI was re-runs after "update branch"; 29% of runs were c
 The merge session runs `~/sovafit-ops/bin/batch-plan.sh <ready PRs>` when 4 or more PRs are `ready-to-ship` or 4 hours
 have passed, builds one batch (`build-batch.sh --push --open-pr`), waits for its CI, re-checks `review-record` on
 the batch head, and merges it with a merge commit. Risky PRs follow, one at a time, with `scripts/merge-train.sh`.
-At most two merge trains a day. Nobody else merges or updates branches during a window (`main-merge` lock).
+No daily cap on merge trains. Batching stays: up to 8 safe PRs per batch, risky PRs alone, one phone check per train (changed screens only). Nobody else merges or updates branches during a window (`main-merge` lock).
 
 ## Weekly numbers (merge session, Mondays)
 `ci-baseline.py --from <7 days ago>`; record in `docs/metrics/`: job-min per merged PR, update-from-main commits per
