@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { AccentEdge } from '@/components/ui/accent-edge';
 import {
   DAY_KIND_LABELS,
   DAY_STATUS_LABELS,
@@ -163,8 +164,9 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
       accessible
       accessibilityLabel={rowLabel(r, floor)}
       testID={`food-week-row-${r.date}`}
-      style={[styles.row, today && [styles.todayRow, { backgroundColor: colors.selectedTint, borderLeftColor: colors.accentText }]]}
+      style={[styles.row, today && [styles.todayRow, { backgroundColor: colors.selectedTint }]]}
     >
+      {today ? <AccentEdge radius={10} width={3} tint={colors.accentText} /> : null}
       <Text style={[font(800, 14), styles.dow, { color: colors.text }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
         {r.dow}
       </Text>
@@ -190,10 +192,11 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
       testID="food-week-card"
       style={[
         styles.card,
-        { backgroundColor: tileFill, borderLeftColor: colors.accentText, backgroundImage: longCardImage(scheme) },
+        { backgroundColor: tileFill, backgroundImage: longCardImage(scheme) },
         lift('card'),
       ]}
     >
+      <AccentEdge radius={20} width={6} tint={colors.accentText} />
       <View style={styles.head}>
         <View style={[styles.iconTile, { backgroundColor: onGradientTileFill(scheme) }]}>
           <CalendarIcon color={colors.accentText} />
@@ -236,14 +239,14 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  card: { borderRadius: 20, borderLeftWidth: 6, padding: 16, gap: 12, overflow: 'hidden' },
+  card: { borderRadius: 20, padding: 16, paddingLeft: 22, gap: 12, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, borderWidth: 1.5, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 },
   arrowChip: { paddingHorizontal: 9, paddingVertical: 3 },
   kindMark: { width: 8, height: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
-  todayRow: { borderLeftWidth: 3 },
+  todayRow: { overflow: 'hidden', paddingLeft: 9 },
   dow: { minWidth: 36 },
   // Fits the widest chip ("Training") up to the chips' 1.4x text cap.
   chipCol: { width: 104 },

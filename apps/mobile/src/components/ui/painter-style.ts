@@ -1,7 +1,7 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
 import { hexAlpha, accentLong, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
-import type { TextStyle, ViewStyle } from 'react-native';
+import type { ColorValue, TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
 export type PainterCardVariant = 'l1' | 'hero' | 'row' | 'tile' | 'nested';
@@ -35,26 +35,43 @@ const ACCENT_REACH = 16;
 
 /**
  * Accent line (rules 4, 15, 20, 21): wide cards (row, or l1 with `accent`) get a curved LEFT-edge line, small tiles a curved
- * BOTTOM-edge line, both the primary token. The line is one border of a rounded box, so it follows the card radius and tapers
+ * BOTTOM-edge line (`tileBottomLine`), both the primary token. The line is one border of a rounded box, so it follows the card radius and tapers
  * to nothing at the corners; `clip` cuts the box to the first 16 px so it never runs along the straight edge into content.
  * Returns null for cards without a line. Drawn by overlays with pointerEvents none.
  */
 export function accentLine(variant: PainterCardVariant, scheme: ThemeName, accent: boolean = false): { clip: ViewStyle; line: ViewStyle } | null {
   const a = accentSmall[scheme];
-  const r = cardRadius(variant) - 1; // inside the 1 px card border
-  if (variant === 'row' || (variant === 'l1' && accent)) {
-    return {
-      clip: { position: 'absolute', top: 0, bottom: 0, left: 0, width: ACCENT_REACH, overflow: 'hidden' },
-      line: { position: 'absolute', top: 0, bottom: 0, left: 0, width: r * 2, borderRadius: r, borderLeftWidth: a.lineWidth, borderColor: a.line },
-    };
-  }
-  if (variant === 'tile') {
-    return {
-      clip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: ACCENT_REACH, overflow: 'hidden' },
-      line: { position: 'absolute', left: 0, right: 0, bottom: 0, height: r * 2, borderRadius: r, borderBottomWidth: a.tile.lineWidth, borderColor: a.tile.line },
-    };
-  }
+  if (variant === 'row' || (variant === 'l1' && accent)) return leftEdgeLine(cardRadius(variant) - 1, a.lineWidth, a.line); // inside the 1 px card border
   return null;
+}
+
+/** The curved LEFT line for any rounded card: `r` = the card's inner radius, `width` the line, `color` its colour. Kit cards and food/progress cards share it. */
+export function leftEdgeLine(r: number, width: number, color: ColorValue): { clip: ViewStyle; line: ViewStyle } {
+  return {
+    clip: { position: 'absolute', top: 0, bottom: 0, left: 0, width: ACCENT_REACH, overflow: 'hidden' },
+    line: { position: 'absolute', top: 0, bottom: 0, left: 0, width: r * 2, borderRadius: r, borderLeftWidth: width, borderColor: color },
+  };
+}
+
+/**
+ * The tile's curved BOTTOM line (rule 4): a strip along the straight bottom plus a quarter-crescent in each bottom corner, so the
+ * line follows the card's corner arc and tapers to nothing up the side, exactly as the left line does at the top and bottom of a row.
+ * `corner` boxes are r x r SVGs (outer arc = the card's inner corner, inner edge a curve `width` higher in the middle).
+ */
+export function tileBottomLine(scheme: ThemeName): { r: number; width: number; color: string; left: ViewStyle; right: ViewStyle; strip: ViewStyle; leftPath: string; rightPath: string } {
+  const r = cardRadius('tile') - 1;
+  const { lineWidth: width, line: color } = accentSmall[scheme].tile;
+  const box: ViewStyle = { position: 'absolute', bottom: 0, width: r, height: r };
+  return {
+    r,
+    width,
+    color,
+    left: { ...box, left: 0 },
+    right: { ...box, right: 0 },
+    strip: { position: 'absolute', left: r, right: r, bottom: 0, height: width, backgroundColor: color },
+    leftPath: `M0 0 A${r} ${r} 0 0 0 ${r} ${r} L${r} ${r - width} Q0 ${r - width} 0 0 Z`,
+    rightPath: `M${r} 0 A${r} ${r} 0 0 1 0 ${r} L0 ${r - width} Q${r} ${r - width} ${r} 0 Z`,
+  };
 }
 
 /** L1 = card fill, `edge` hairline, shadow.md. hero = accent border, shadow.lg. row = a list row (L1 look, sm shadow, 12 padding). tile = small card (md, 12). nested = nest fill, nestBd hairline, sm, radius = parent minus 6. */

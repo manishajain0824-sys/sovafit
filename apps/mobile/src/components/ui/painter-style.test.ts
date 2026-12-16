@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { longCardImage, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -38,11 +38,20 @@ describe.each(themes)('Card variants in %s', (t) => {
     expect(accentLine('l1', t)).toBeNull();
     expect(accentLine('l1', t, true)?.line).toMatchObject({ borderLeftWidth: 3.5, borderColor: c.primary });
   });
-  it('tile: curved bottom-edge line in the primary token next to the upward wash, hugging the 18 radius', () => {
-    const a = accentLine('tile', t)!;
-    expect(a.line).toMatchObject({ borderBottomWidth: 3.5, borderColor: c.primary, borderRadius: 17, bottom: 0 });
-    expect(a.line.borderLeftWidth).toBeUndefined();
-    expect(a.clip).toMatchObject({ bottom: 0, height: 16, overflow: 'hidden' });
+  it('tile: curved bottom line = two corner crescents hugging the 18 radius + a strip, primary token, same 3.5 thickness', () => {
+    expect(accentLine('tile', t)).toBeNull();
+    const b = tileBottomLine(t);
+    expect(b).toMatchObject({ r: 17, width: accentSmall[t].tile.lineWidth, color: accentSmall[t].tile.line });
+    expect(b.leftPath).toContain('A17 17 0 0 0 17 17');
+    expect(b.rightPath).toContain('A17 17 0 0 1 0 17');
+    expect(b.strip).toMatchObject({ left: 17, right: 17, bottom: 0, height: b.width });
+    expect(b.left).toMatchObject({ left: 0, bottom: 0, width: 17, height: 17 });
+    expect(b.right).toMatchObject({ right: 0, bottom: 0 });
+  });
+  it('leftEdgeLine: the shared curved left line for hand-built cards', () => {
+    const e = leftEdgeLine(18, 5, c.primary);
+    expect(e.line).toMatchObject({ borderLeftWidth: 5, borderColor: c.primary, borderRadius: 18, left: 0, top: 0, bottom: 0 });
+    expect(e.clip).toMatchObject({ left: 0, width: 16, overflow: 'hidden' });
   });
   it('hero and nested have no accent line', () => {
     expect(accentLine('hero', t, true)).toBeNull();
