@@ -20,6 +20,7 @@ export function TrialBanner({ state }: { state: TrialState }) {
   if (state.kind === 'none') return null;
   return (
     <div role="status" className={state.kind === 'ended' ? `${styles.banner} ${styles.ended}` : styles.banner} data-ph-safe="">
+      {state.kind === 'ended' ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={styles.icon}><path d="M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.5h.01" /></svg> : null}
       <span>{trialBannerText(state)}</span>
       <Link href="/subscription" className={styles.link}>
         {state.kind === 'ended' ? 'See plans' : 'Subscription'}

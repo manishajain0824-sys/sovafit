@@ -66,6 +66,38 @@ export async function fetchAnyWorkout(): Promise<WorkoutSummary[]> {
   return summaries(data);
 }
 
+type WorkoutDetail = { doc: WorkoutDoc; scheduledOn: IsoDate; videoUrls: Record<string, string> };
+
+/**
+ * Several of the client's workouts in ONE request (Today read one request per workout). Same rows and shape as
+ * fetchWorkoutDetail, in the order of `ids`; missing or not theirs are left out. If PostgREST refuses the embedded
+ * videos (a shape error) it falls back to reading them one by one, as before.
+ */
+export async function fetchWorkoutDetails(ids: readonly string[]): Promise<WorkoutDetail[]> {
+  const valid = [...new Set(ids.filter((i) => UUID.test(i)))];
+  if (valid.length === 0) return [];
+  if (valid.length === 1) {
+    const one = await fetchWorkoutDetail(ids.find((i) => i === valid[0]) ?? '');
+    return one ? [one] : [];
+  }
+  const me = await myId();
+  const res = await supabase.from('workouts').select(`${WORKOUT_DETAIL_SELECT}, workspace_id`).in('id', valid).eq('client_id', me);
+  if (res.error) {
+    if (!isPostgrestShapeError(res.error)) throw failed('workout details', res.error);
+    const each = await Promise.all(valid.map((i) => fetchWorkoutDetail(i)));
+    return each.filter((d): d is WorkoutDetail => d !== null);
+  }
+  const rows = res.data as unknown as Array<WorkoutTreeRow & { workspace_id: string }>;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.flatMap((id) => {
+    const row = byId.get(id);
+    if (!row) return [];
+    const doc = workoutRowToDoc(row);
+    const { own, pinned } = embeddedVideoRows(row, row.workspace_id);
+    return [{ doc, scheduledOn: row.scheduled_on ?? '', videoUrls: resolveVideoUrls(doc.blocks.flatMap((b) => b.exercises), own, pinned) }];
+  });
+}
+
 /** One of the client's workouts with its form-video link per exercise, or null when missing or not theirs. */
 export async function fetchWorkoutDetail(
   id: string,

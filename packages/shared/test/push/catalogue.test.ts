@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PUSH_GROUP_TITLES, PUSH_MIN_BUILD, PUSH_TYPES, notificationCatalogue, tokensFor } from '../../src/push/catalogue';
 
 describe('notificationCatalogue', () => {
-  it('has the 16 keys, all on by default', () => {
-    expect(PUSH_TYPES).toHaveLength(16);
+  it('has the 17 keys, all on by default', () => {
+    expect(PUSH_TYPES).toHaveLength(17);
     expect(PUSH_TYPES.every((t) => notificationCatalogue[t].defaultOn)).toBe(true);
     expect(Object.keys(notificationCatalogue).sort()).toEqual([...PUSH_TYPES].sort());
   });
@@ -26,12 +26,14 @@ describe('notificationCatalogue', () => {
       'checkin_sent',
       'checkin_reminder',
       'nudge',
+      'group_message',
     ]);
   });
 
-  it('hides meal comments until they exist', () => {
+  it('hides meal comments until they exist, and shows group chats', () => {
     expect(notificationCatalogue.meal_comment.available).toBe(false);
     expect(PUSH_TYPES.filter((t) => !notificationCatalogue[t].available)).toEqual(['meal_comment']);
+    expect(notificationCatalogue.group_message).toMatchObject({ group: 'community', label: 'Group chats', defaultOn: true });
   });
 
   it('uses the approved labels and groups', () => {
@@ -53,6 +55,11 @@ describe('notificationCatalogue', () => {
 describe('tokensFor', () => {
   it('sends most types to every device', () => {
     expect(tokensFor('message', ['a', 'b'], [9, null])).toEqual(['a', 'b']);
+  });
+
+  it('sends a group push only to builds that have the group screens', () => {
+    expect(PUSH_MIN_BUILD.group_message).toBe(19);
+    expect(tokensFor('group_message', ['b18', 'b19'], [18, 19])).toEqual(['b19']);
   });
 
   it('sends a task push only to devices on build 10 or later', () => {

@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from 'react';
 import type { BillingState, TrialState } from '@caltracker/shared';
 import { BillingBanner } from '@/components/billing/billing-banner';
-import { CoachAvatar } from '@/components/coach-avatar';
 import { DiscardToast } from '@/components/forms/discard-toast';
 import { LegalLinks } from '@/components/legal-links';
 import { LightRefreshSync } from '@/components/light-refresh-sync';
@@ -65,7 +64,7 @@ export type CoachChromeProps = {
   children: ReactNode;
 };
 
-export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avatarUrl, unread, notificationCount, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
+export function CoachChrome({ userId, workspaceId, workspaceName, unread, notificationCount, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
   return (
     <AnalyticsProvider person={person}>
     {/* The light-theme refresh's switch (internal accounts first): lib/light-refresh.ts. */}
@@ -89,7 +88,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
           <Logo className={styles.logoFull} />
           <Logo variant="mark" className={styles.logoMark} />
           <p className={styles.workspace}>{workspaceName}</p>
-          {/* Desktop: beside the logo. iPad and iPhone: in each page header; the iPad rail's only where a page has none
+          {/* Desktop: top right of the page. iPad and iPhone: in each page header; the iPad rail's only where a page has none
               (bell.tsx). */}
           <NotificationBell placement="sidebar" />
           <NotificationBell placement="rail" />
@@ -112,7 +111,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, fullName, avat
         <div className={styles.bottom}>
           {/* Sign out is on the Profile page (it asks first). */}
           <NavLink href="/help" label="Help" icon="help" />
-          <NavLink href="/profile" label="Profile" leading={<CoachAvatar url={avatarUrl} name={fullName} seed={userId} />} />
+          <NavLink href="/profile" label="Profile" icon="profile" />
           <LegalLinks className={styles.legal} />
         </div>
       </CoachSidebar>

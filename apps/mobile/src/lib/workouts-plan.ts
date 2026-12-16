@@ -161,6 +161,12 @@ export function selectedHeading(date: IsoDate, today: IsoDate): string {
   return date === today ? `Today · ${weekdayShort(date)} ${dayNum(date)}` : formatDayLabel(date);
 }
 
+/** The day card's eyebrow (Today card info): "Today's workout · Week 2 · Day 1", other days "Thu 17 Dec · Week 2 · Day 3". */
+export function cardEyebrow(date: IsoDate, today: IsoDate, programDay: ProgramDay | null): string {
+  const day = date === today ? "Today's workout" : formatDayLabel(date);
+  return programDay ? `${day} · Week ${programDay.week} · Day ${programDay.day}` : day;
+}
+
 /** "Wed 11 Nov · Strength Block · Week 2 · Day 2", leaving out what isn't known. */
 export function previewSubtitle(date: IsoDate, programName: string | null, programDay: ProgramDay | null): string {
   return [formatDayLabel(date), programName, programDay ? `Week ${programDay.week} · Day ${programDay.day}` : null]
@@ -189,6 +195,12 @@ export function compactPlanExtras(badges: readonly string[], rest: string | null
 /** "Last time: 10 reps" shortened to "Last: 10 reps" for the compact preview row (screen readers keep the long one). */
 export function shortLastLine(line: string | null): string | null {
   return line ? line.replace(/^Last time: /, 'Last: ') : null;
+}
+
+/** The preview's per-exercise line: "Last time 70 lb × 8", or "First time" when history was read and has none; null while unread. */
+export function lastTimeText(line: string | null, historyRead: boolean): string | null {
+  if (line) return line.replace(/^Last time: /, 'Last time ');
+  return historyRead ? 'First time' : null;
 }
 
 /** A planned set's targets in the shape openPick reads. */

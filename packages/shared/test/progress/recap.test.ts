@@ -262,7 +262,7 @@ describe('weightRecords', () => {
       [CALF, [point('2026-12-01', 100, 8, 'a'), point('2026-12-08', 110, 8, today.id)]],
       [CURL, [point('2026-11-24', 90, 8, 'a'), point('2026-12-01', 100, 8, 'b')]],
     ]);
-    expect([...weightRecords(today, history)]).toEqual([CALF]);
-    expect(weightRecords(today, null).size).toBe(0);
+    expect([...weightRecords(today, history, 'UTC')]).toEqual([CALF]);
+    expect(weightRecords(today, null, 'UTC').size).toBe(0);
   });
 });

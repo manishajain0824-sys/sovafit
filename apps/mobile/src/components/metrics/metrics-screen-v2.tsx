@@ -1,16 +1,18 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupMetrics, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricGroupId, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
+import { MetricGroupHeader } from '@/components/metrics/metric-group-header';
 import { MetricMeaning, MetricTrend } from '@/components/metrics/metric-meaning';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { LineChart } from '@/components/charts/line-chart';
@@ -25,6 +27,7 @@ import { HEALTH } from '@/lib/health-source';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
+import { metricGroupsKey, parseCollapsed, toggleCollapsed } from '@/lib/metric-groups-state';
 import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useMySex } from '@/lib/profile-sex-api';
 import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricHistory, metricLoggable, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
@@ -106,6 +109,29 @@ export function MetricsScreenV2() {
     [entries, units, range, today, coachFirst, shownDefs],
   );
   const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
+  const groups = useMemo(() => (rows ? groupMetrics(rows, (r) => r.key) : []), [rows]);
+  // Folded groups, remembered on this phone per user (corrupt data reads as all open).
+  const [collapsed, setCollapsed] = useState<MetricGroupId[]>([]);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    AsyncStorage.getItem(metricGroupsKey(userId))
+      .then((raw) => live && setCollapsed(parseCollapsed(raw)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const toggleGroup = useCallback(
+    (id: MetricGroupId) => {
+      setCollapsed((prev) => {
+        const next = toggleCollapsed(prev, id);
+        if (userId) AsyncStorage.setItem(metricGroupsKey(userId), JSON.stringify(next)).catch(() => undefined);
+        return next;
+      });
+    },
+    [userId],
+  );
 
   useEffect(() => {
     if (!logNext) return;
@@ -216,33 +242,43 @@ export function MetricsScreenV2() {
               value={range}
               onChange={setRange}
             />
-            {/* Light-theme refresh: the metric rows sit in one lifted (elevated) card instead of on the page. */}
-            <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
-              {refresh ? null : <Divider edge="top" />}
-              {rows.map((r) => (
-                <MetricRowView
-                  key={r.key}
-                  row={r}
-                  expanded={open === r.key}
-                  onToggle={() => {
-                    // A metric of the client's own always opens (its ⋯ is there), even before its first value.
-                    if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
-                    else setSheet({ key: r.key, editing: null });
-                  }}
-                  history={open === r.key && entries ? (metricLoggable(r.def) ? earlierEntries(entries, r.key, r.latest) : metricHistory(entries, r.key)) : []}
-                  onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
-                  onDelete={confirmDeleteEntry}
-                  onLog={() => setSheet({ key: r.key, editing: null })}
-                  onMore={(anchor) => setMenu({ row: r, anchor })}
-                  coachFirst={coachFirst}
-                  today={today}
-                  range={range}
-                  trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today), new Date().getHours()) : null}
-                  age={age}
-                  sex={sex}
-                />
-              ))}
-            </View>
+            {groups.map((g) => {
+              const isOpen = !collapsed.includes(g.id);
+              return (
+                <View key={g.id} testID={`metric-group-section-${g.id}`}>
+                  <MetricGroupHeader id={g.id} title={g.title} count={g.count} expanded={isOpen} onToggle={() => toggleGroup(g.id)} />
+                  {isOpen ? (
+                    /* Light-theme refresh: the metric rows sit in one lifted (elevated) card per group instead of on the page. */
+                    <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
+                      {refresh ? null : <Divider edge="top" />}
+                      {g.items.map((r) => (
+                      <MetricRowView
+                        key={r.key}
+                        row={r}
+                        expanded={open === r.key}
+                        onToggle={() => {
+                          // A metric of the client's own always opens (its ⋯ is there), even before its first value.
+                          if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
+                          else setSheet({ key: r.key, editing: null });
+                        }}
+                        history={open === r.key && entries ? (metricLoggable(r.def) ? earlierEntries(entries, r.key, r.latest) : metricHistory(entries, r.key)) : []}
+                        onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
+                        onDelete={confirmDeleteEntry}
+                        onLog={() => setSheet({ key: r.key, editing: null })}
+                        onMore={(anchor) => setMenu({ row: r, anchor })}
+                        coachFirst={coachFirst}
+                        today={today}
+                        range={range}
+                        trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today), new Date().getHours()) : null}
+                        age={age}
+                        sex={sex}
+                      />
+                    ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
             {userId && workspace && units ? (
               <Button testID="metric-add-open" variant="secondary" title="+ Add metric" onPress={() => setAddOpen(true)} />
             ) : null}

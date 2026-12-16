@@ -61,6 +61,8 @@ describe('pushText', () => {
     ['task_due', { actorName: 'Luca', count: 1 }, 'Due today, from Luca', 'You have a task from Luca due today.'],
     ['task_due', { actorName: 'Luca', count: 3 }, 'Due today, from Luca', 'You have 3 tasks from Luca due today.'],
     ['task_due', { actorName: '', count: 1 }, 'Due today', 'You have a task from your coach due today.'],
+    ['group_message', { groupId: F, groupName: 'Morning runners' }, 'Morning runners', 'New messages in Morning runners.'],
+    ['group_message', { groupId: F, groupName: ' ' }, 'Group chat', 'New messages in your group.'],
     [
       'community_coach_post',
       { actorName: 'Luca', postId: P, communityName: 'Luca Banks Coaching' },

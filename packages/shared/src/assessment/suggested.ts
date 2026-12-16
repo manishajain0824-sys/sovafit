@@ -1,3 +1,5 @@
+import type { ClientFlag } from '../anatomy/flags';
+import { exerciseCautions } from '../safety/contraindications';
 import { isMuscleId, type MuscleId } from '../anatomy/muscles';
 import type { TrackingType } from '../exercises/tracking';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
@@ -31,6 +33,8 @@ export type CorrectiveChoice = {
   correctiveId: string | null;
   /** Built-ins only. */
   builtinKey: string | null;
+  /** The library's muscle words, for the flag cautions. */
+  primaryMuscles?: readonly string[];
   evidence: EvidenceLevel | null;
 };
 
@@ -38,7 +42,13 @@ export type ExerciseOption = CorrectiveChoice & {
   yours: boolean;
   /** For a recommended built-in, the finding it is for ("knees cave in"). */
   forLabel: string | null;
+  /** The open flag that calls for a look at this exercise, or null. */
+  caution: CautionFlag | null;
+  /** An open flag this exercise could not be checked against (unrecognised, or only a draft rule), or null. */
+  unchecked: CautionFlag | null;
 };
+
+type CautionFlag = Pick<ClientFlag, 'region' | 'side' | 'type' | 'status' | 'note'>;
 
 export type OptionGroup = ConfirmedGroup & { options: ExerciseOption[] };
 
@@ -60,9 +70,19 @@ export function exerciseOptions(
   coach: readonly CorrectiveChoice[],
   builtins: readonly CorrectiveChoice[],
   labels: Readonly<Record<string, string>> = {},
+  /** The client's flags: built-ins that are cautioned or unchecked go after the others and are always listed. */
+  flags: readonly CautionFlag[] = [],
 ): OptionGroup[] {
+  const regional = flags.find((f) => f.status === 'open' && f.region !== null) ?? null;
+  const checkOf = (c: CorrectiveChoice): Pick<ExerciseOption, 'caution' | 'unchecked'> => {
+    const { checked, cautions } = exerciseCautions({ name: c.name, primaryMuscles: c.primaryMuscles ?? [] }, flags);
+    const caution = cautions.find((x) => x.signedOff)?.flag ?? null;
+    const draft = cautions[0]?.flag ?? null;
+    return { caution, unchecked: caution ? null : (draft ?? (checked ? null : regional)) };
+  };
+  const order = (o: Pick<ExerciseOption, 'caution' | 'unchecked'>) => (o.caution ? 2 : o.unchecked ? 1 : 0);
   return groups.map((g) => {
-    const yours = coach.filter((c) => tagged(c, g)).map((c): ExerciseOption => ({ ...c, yours: true, forLabel: null }));
+    const yours = coach.filter((c) => tagged(c, g)).map((c): ExerciseOption => ({ ...c, yours: true, forLabel: null, ...checkOf(c) }));
     const taken = new Set(yours.map((o) => o.exerciseId));
     // Rank a built-in by where the group's findings recommend it (best first); not recommended = after, list order.
     const rank = (key: string | null): { at: number; source: string | null } => {
@@ -75,10 +95,14 @@ export function exerciseOptions(
     };
     const ranked = builtins
       .filter((b) => tagged(b, g) && !taken.has(b.exerciseId))
-      .map((b, i) => ({ b, i, r: rank(b.builtinKey) }))
-      .sort((x, y) => x.r.at - y.r.at || x.i - y.i);
+      .map((b, i) => ({ b, i, r: rank(b.builtinKey), check: checkOf(b) }))
+      .sort((x, y) => order(x.check) - order(y.check) || x.r.at - y.r.at || x.i - y.i);
     const room = Math.max(1, MAX_OPTIONS - yours.length);
-    const builtinOptions = ranked.slice(0, room).map(({ b, r }): ExerciseOption => ({
+    const builtinOptions = [
+      ...ranked.filter((x) => order(x.check) === 0).slice(0, room),
+      ...ranked.filter((x) => order(x.check) > 0),
+    ].map(({ b, r, check }): ExerciseOption => ({
+      ...check,
       ...b,
       yours: false,
       forLabel: r.source ? lowerFirst(labels[r.source] ?? '') || null : null,
@@ -90,11 +114,11 @@ export function exerciseOptions(
 /** A pick: an exercise chosen for one muscle and status, in the order picked within the group. */
 export type CorrectivePick = { muscleId: MuscleId; status: 'over' | 'under'; exerciseId: string };
 
-/** Before the coach picks: all their own options, or the top built-in where they have none (board AS5 note 2). */
+/** Before the coach picks: their own options, or the top built-in (board AS5 note 2); never a cautioned one, nor an unchecked built-in. */
 export function defaultPicks(groups: readonly OptionGroup[]): CorrectivePick[] {
   return groups.flatMap((g) => {
-    const yours = g.options.filter((o) => o.yours);
-    const chosen = yours.length > 0 ? yours : g.options.slice(0, 1);
+    const yours = g.options.filter((o) => o.yours && o.caution === null);
+    const chosen = yours.length > 0 ? yours : g.options.filter((o) => !o.yours && o.caution === null && o.unchecked === null).slice(0, 1);
     return chosen.map((o) => ({ muscleId: g.muscleId, status: g.status, exerciseId: o.exerciseId }));
   });
 }
