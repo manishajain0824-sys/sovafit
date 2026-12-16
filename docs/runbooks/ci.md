@@ -3,11 +3,31 @@
 Best practice: **every pull request runs the full test suite
 before it is merged**, and every merge to `main` runs it again before Deploy staging.
 
+## Two-tier CI (F7)
+
+A normal PR push runs only `check` and `db` (`ci.yml`). The full e2e suite (8 web shards + admin + visual) runs:
+
+- on a PR when the label **`ready-to-ship`** is applied (`e2e-ready.yml`, trigger `labeled`), and again on every new head
+  while the label stays on (`synchronize`); other labels do nothing;
+- on a **batch PR** (`ci.yml`): recognised by its head branch being in this repo and named `batch/*` (what `build-batch.sh`
+  creates); the label is not needed there, and `e2e-ready.yml` skips such PRs so only one run exists;
+- on push to `main` and on a manual run (`ci.yml`).
+
+`e2e / e2e` stays a required check (with `check`, `db`, `review-record`). On a normal push the caller job is skipped, and a
+skipped reusable-workflow call creates **no check run**, so the check stays **pending** (never green by skip) until it has run
+on that exact head. Nothing merges untested: a new head has no e2e run, so it is pending again until the label is applied
+(or re-applied: remove and add it) or, if the label is already on, until the `synchronize` run finishes. Removing the label
+does not leave a stale green on a later head (check runs belong to one sha); the run on an earlier head says nothing about
+the new one. Docs-only PRs also wait for the label (the run is then cheap: every suite job skips and the aggregate passes).
+No `always()`/`!cancelled()` on the e2e callers. Draft PRs run nothing. Do not label real PRs outside the ship process.
+
 ## What runs when
 
 | Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
-| Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
+| Push to a normal PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | no: `e2e / e2e` stays pending until label `ready-to-ship` is applied (see Two-tier CI) |
+| Push to a batch PR (`batch/*`) | yes | yes |
+| Label `ready-to-ship` applied (or a new head while it is on) | none (`e2e-ready.yml` only) | yes, on that head |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
 | Docs-only change (`docs/**`, `*.md`, `.claude/**`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
 | Isolated dev-tooling PR (`scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.sh` and its `.unit.test.ts`, plus docs) | check only (on a PR `check` runs turbo `--affected` plus `test:review-bot`, `test:batch`, `test:sessions`) | no: same skip as docs; `e2e / e2e` still reports success |
@@ -61,7 +81,7 @@ of ~172; 40% of PR-side CI was re-runs after "update branch"; 29% of runs were c
 The merge session runs `~/sovafit-ops/bin/batch-plan.sh <ready PRs>` when 4 or more PRs are `ready-to-ship` or 4 hours
 have passed, builds one batch (`build-batch.sh --push --open-pr`), waits for its CI, re-checks `review-record` on
 the batch head, and merges it with a merge commit. Risky PRs follow, one at a time, with `scripts/merge-train.sh`.
-At most two merge trains a day. Nobody else merges or updates branches during a window (`main-merge` lock).
+No daily cap on merge trains. Batching stays: up to 8 safe PRs per batch, risky PRs alone, one combined phone check after several trains (changed screens only). Nobody else merges or updates branches during a window (`main-merge` lock).
 
 ## Weekly numbers (merge session, Mondays)
 `ci-baseline.py --from <7 days ago>`; record in `docs/metrics/`: job-min per merged PR, update-from-main commits per

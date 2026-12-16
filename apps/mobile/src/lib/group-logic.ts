@@ -58,3 +58,16 @@ export function isNewLostSet(seen: Set<string>, paths: readonly string[]): boole
   seen.add(key);
   return true;
 }
+
+/** Signed icon links by path, kept for `ttlMs` (shorter than the link's life) so a list does not sign the same icon on every render. */
+export function createIconUrlCache(ttlMs: number) {
+  const items = new Map<string, { url: string; at: number }>();
+  return {
+    get: (path: string, now: number): string | undefined => {
+      const hit = items.get(path);
+      return hit && now - hit.at <= ttlMs ? hit.url : undefined;
+    },
+    set: (path: string, url: string, now: number): void => void items.set(path, { url, at: now }),
+    drop: (path: string): void => void items.delete(path),
+  };
+}

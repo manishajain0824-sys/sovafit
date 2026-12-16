@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { CONTRAINDICATIONS } from '../../src/safety/contraindications';
+import { defaultPicks, exerciseOptions, type CorrectiveChoice } from '../../src/assessment/suggested';
+
+const builtin = (key: string, name: string): CorrectiveChoice => ({
+  exerciseId: key,
+  name,
+  trackingType: 'weight_reps',
+  imageUrl: null,
+  direction: 'under',
+  muscles: [{ muscleId: 'glute_medius', side: 'L' }],
+  dose: { sets: 3, reps: 8, seconds: null, eachSide: true },
+  correctiveId: null,
+  builtinKey: key,
+  evidence: 'moderate',
+});
+const choices = [builtin('step_down', 'Step-Down'), builtin('side_lying', 'Side Lying Leg Raise')];
+const groups = [{ muscleId: 'glute_medius' as const, status: 'under' as const, sides: ['L' as const], sources: [] }];
+const knee = { region: 'knee', side: 'L', type: 'pain', status: 'open', note: '' } as const;
+const options = (flags: Parameters<typeof exerciseOptions>[4]) => exerciseOptions(groups, [], choices, {}, flags);
+
+describe('correctives and flags', () => {
+  it('keeps list order and picks the first with no flags', () => {
+    expect(options([])[0]!.options.map((o) => [o.exerciseId, o.caution])).toEqual([['step_down', null], ['side_lying', null]]);
+    expect(defaultPicks(options([]))[0]!.exerciseId).toBe('step_down');
+  });
+
+  it('demotes, marks and does not default-pick Step-Down with an open knee flag', () => {
+    const out = options([knee]);
+    expect(out[0]!.options.map((o) => o.exerciseId)).toEqual(['side_lying', 'step_down']);
+    expect(out[0]!.options[1]!.caution).toEqual(knee);
+    expect(defaultPicks(out)[0]!.exerciseId).toBe('side_lying');
+  });
+
+  it('picks nothing when every built-in is cautioned', () => {
+    expect(defaultPicks(exerciseOptions(groups, [], choices.slice(0, 1), {}, [knee]))).toEqual([]);
+  });
+
+  it('ignores a resolved flag', () => {
+    const out = options([{ ...knee, status: 'resolved' }]);
+    expect(out[0]!.options.map((o) => [o.exerciseId, o.caution, o.unchecked])).toEqual([['step_down', null, null], ['side_lying', null, null]]);
+  });
+
+  it('does not default-pick an unrecognised built-in under an open regional flag, and sorts it after checked ones', () => {
+    const out = exerciseOptions(groups, [], [builtin('odd', 'Mystery Drill'), ...choices], {}, [knee]);
+    expect(out[0]!.options.map((o) => o.exerciseId)).toEqual(['side_lying', 'odd', 'step_down']);
+    expect(out[0]!.options[1]!.unchecked).toEqual(knee);
+    expect(defaultPicks(exerciseOptions(groups, [], [builtin('odd', 'Mystery Drill')], {}, [knee]))).toEqual([]);
+  });
+
+  it('treats a match on an unsigned row as not checked', () => {
+    const rows = CONTRAINDICATIONS as unknown as { signedOff: boolean }[];
+    const before = rows.map((r) => r.signedOff);
+    try {
+      rows.forEach((r) => (r.signedOff = false));
+      const step = options([knee])[0]!.options.find((o) => o.exerciseId === 'step_down')!;
+      expect([step.caution, step.unchecked]).toEqual([null, knee]);
+    } finally {
+      rows.forEach((r, i) => (r.signedOff = before[i]!));
+    }
+  });
+
+  it("does not default-pick the coach's own cautioned exercise", () => {
+    const out = exerciseOptions(groups, [{ ...builtin('mine', 'Step-Down'), builtinKey: null }], choices.slice(1), {}, [knee]);
+    expect(defaultPicks(out).map((p) => p.exerciseId)).toEqual(['side_lying']);
+  });
+
+  it('never pushes a cautioned option out of the list', () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => builtin(k, 'Side Lying Leg Raise'));
+    const out = exerciseOptions(groups, [], [...many, builtin('step_down', 'Step-Down')], {}, [knee]);
+    expect(out[0]!.options.at(-1)!.exerciseId).toBe('step_down');
+  });
+});

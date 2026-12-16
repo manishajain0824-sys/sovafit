@@ -38,7 +38,7 @@ import {
   workoutFacts,
   zooHref,
 } from '@/lib/today-logic';
-import { fetchAward } from '@/lib/awards';
+import { fetchAwardBatched } from '@/lib/awards';
 import { newBestCount } from '@/lib/awards-logic';
 import { fetchLog } from '@/lib/log-api';
 import { useActiveLog } from '@/lib/use-active-log';
@@ -295,7 +295,7 @@ function DoneRow({
   useEffect(() => {
     let alive = true;
     if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    void fetchAward(logId).then((a) => alive && setBests(a ? newBestCount(a) : null));
+    void fetchAwardBatched(logId).then((a) => alive && setBests(a ? newBestCount(a) : null));
     return () => {
       alive = false;
     };

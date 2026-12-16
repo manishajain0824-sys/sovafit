@@ -94,8 +94,11 @@ export async function loadClientNames(supabase: Db, workspaceId: string): Promis
 
 export type GroupDetail = {
   id: string;
+  workspaceId: string;
   name: string;
   archived: boolean;
+  /** Stored path of the group's icon in group-chat-icons, or null. */
+  iconPath: string | null;
   /** Current clients in the group. */
   members: { id: string; name: string }[];
   /** Current clients who are not in it (to add). */
@@ -107,7 +110,7 @@ export type GroupDetail = {
 
 /** Everything a group's page needs, or null when the coach has no such group. */
 export async function loadGroupDetail(supabase: Db, workspaceId: string, groupId: string): Promise<GroupDetail | null> {
-  const group = await supabase.from('group_chats').select('id, name, archived_at').eq('workspace_id', workspaceId).eq('id', groupId).maybeSingle();
+  const group = await supabase.from('group_chats').select('id, name, archived_at, icon_path').eq('workspace_id', workspaceId).eq('id', groupId).maybeSingle();
   if (group.error) throw new Error(`Could not load the group: ${group.error.message}`);
   if (!group.data) return null;
   const [profiles, clients, rows] = await Promise.all([
@@ -123,8 +126,10 @@ export async function loadGroupDetail(supabase: Db, workspaceId: string, groupId
   for (const c of clients) senderNames[c.id] = c.name;
   return {
     id: group.data.id,
+    workspaceId,
     name: group.data.name,
     archived: group.data.archived_at !== null,
+    iconPath: group.data.icon_path,
     members: [...inGroup].map((id) => ({ id, name: fullName.get(id) ?? senderNames[id] ?? 'Client' })).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
     others: clients.filter((c) => !inGroup.has(c.id)),
     senderNames,

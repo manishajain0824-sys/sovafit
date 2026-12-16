@@ -1,6 +1,6 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
-import { cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
+import { accentSmall, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
 import type { TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
@@ -23,6 +23,37 @@ export function tileWashImage(scheme: ThemeName): string {
 export function cardOverlay(variant: PainterCardVariant, scheme: ThemeName): { backgroundImage: string } | null {
   if (variant === 'hero') return { backgroundImage: heroGlowImage(scheme) };
   if (variant === 'tile') return { backgroundImage: tileWashImage(scheme) };
+  return null;
+}
+
+/** Radius of each variant's card (the accent line hugs it). */
+export const cardRadius = (variant: PainterCardVariant, parentRadius: number = radius.card): number =>
+  variant === 'tile' ? TILE_RADIUS : variant === 'nested' ? parentRadius - nestedRadiusInset : radius.card;
+
+/** Length of the stretch of curve the accent line keeps at each end; the rest of the edge is clipped (rules 4, 20). */
+const ACCENT_REACH = 16;
+
+/**
+ * Accent line (rules 4, 15, 20, 21): wide cards (row, or l1 with `accent`) get a curved LEFT-edge line, small tiles a curved
+ * BOTTOM-edge line, both the primary token. The line is one border of a rounded box, so it follows the card radius and tapers
+ * to nothing at the corners; `clip` cuts the box to the first 16 px so it never runs along the straight edge into content.
+ * Returns null for cards without a line. Drawn by overlays with pointerEvents none.
+ */
+export function accentLine(variant: PainterCardVariant, scheme: ThemeName, accent: boolean = false): { clip: ViewStyle; line: ViewStyle } | null {
+  const a = accentSmall[scheme];
+  const r = cardRadius(variant) - 1; // inside the 1 px card border
+  if (variant === 'row' || (variant === 'l1' && accent)) {
+    return {
+      clip: { position: 'absolute', top: 0, bottom: 0, left: 0, width: ACCENT_REACH, overflow: 'hidden' },
+      line: { position: 'absolute', top: 0, bottom: 0, left: 0, width: r * 2, borderRadius: r, borderLeftWidth: a.lineWidth, borderColor: a.line },
+    };
+  }
+  if (variant === 'tile') {
+    return {
+      clip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: ACCENT_REACH, overflow: 'hidden' },
+      line: { position: 'absolute', left: 0, right: 0, bottom: 0, height: r * 2, borderRadius: r, borderBottomWidth: a.tile.lineWidth, borderColor: a.tile.line },
+    };
+  }
   return null;
 }
 

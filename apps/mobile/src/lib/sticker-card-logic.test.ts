@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KG_PER_LB } from '@caltracker/shared';
+import { KG_PER_LB, STICKERS } from '@caltracker/shared';
 import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
@@ -444,6 +444,33 @@ describe('the info sheet behind the card\u2019s "i"', () => {
       title: 'Landmark',
       body: 'Four weeks in a row, nice',
     });
+  });
+});
+
+describe('the info sheet\u2019s fun fact', () => {
+  const info = [{ text: 'For reaching 10 workouts' }];
+  it('adds the catalogue fact under the meaning for a known sticker', () => {
+    const s = STICKERS.find((x) => x.key === 'axolotl')!;
+    expect(cardInfoSheet({ title: 'The Axolotl', info, stickerKey: 'axolotl' }).body).toBe(`For reaching 10 workouts\n\n${s.fact}`);
+  });
+  it('every sticker in the catalogue has a fact the sheet shows', () => {
+    for (const s of STICKERS) {
+      expect(s.fact.length, s.key).toBeGreaterThan(0);
+      expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toContain(s.fact);
+    }
+  });
+  it('does not repeat a fact the info line already ends with (real card output: a light animal, Sova)', () => {
+    for (const key of ['mouse', 'sova']) {
+      const card = feedStickerCard({ kind: 'sticker', stickerKey: key, shiny: false, count: 1, volumeKg: 0, setCount: 4 }, 'kg', 'Pat')!;
+      const fact = STICKERS.find((x) => x.key === key)!.fact;
+      const body = cardInfoSheet(card).body;
+      expect(card.info.map((p) => p.text).join(''), key).toContain(fact);
+      expect(body.split(fact).length - 1, key).toBe(1);
+    }
+  });
+  it('an unknown or missing sticker falls back to the info line alone', () => {
+    expect(cardInfoSheet({ title: 'x', info, stickerKey: 'nope' }).body).toBe('For reaching 10 workouts');
+    expect(cardInfoSheet({ title: 'x', info }).body).toBe('For reaching 10 workouts');
   });
 });
 

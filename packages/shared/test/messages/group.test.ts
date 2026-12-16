@@ -4,6 +4,7 @@ import {
   broadcastAudienceProblem,
   broadcastSummary,
   groupNameProblem,
+  groupIconPaths,
   groupPhotoPaths,
   groupRefusal,
   thumbPathOf, isMuted, muteUntil, sortGroups, unreadGroupTotal } from '../../src';
@@ -91,5 +92,17 @@ describe('sortGroups', () => {
     expect(
       sortGroups([g('b', null), g('old', '2026-12-01T00:00:00Z'), g('a', null), g('new', '2026-12-02T00:00:00Z')]).map((x) => x.id),
     ).toEqual(['new', 'old', 'a', 'b']);
+  });
+});
+
+describe('group icon', () => {
+  it('builds the icon and thumbnail paths under the group folder', () => {
+    expect(groupIconPaths('w', 'g', 'i')).toEqual({ full: 'w/g/i.webp', thumb: 'w/g/i-thumb.webp' });
+    expect(groupIconPaths('w', 'g', 'i', 'jpg')).toEqual({ full: 'w/g/i.jpg', thumb: 'w/g/i-thumb.jpg' });
+    expect(thumbPathOf('w/g/i.jpg')).toBe('w/g/i-thumb.jpg');
+  });
+  it('names the icon refusals', () => {
+    expect(groupRefusal({ hint: 'bad_icon' })).toBe('group_icon_invalid');
+    expect(groupRefusal({ hint: 'too_many_files' })).toBe('group_icon_limit');
   });
 });
