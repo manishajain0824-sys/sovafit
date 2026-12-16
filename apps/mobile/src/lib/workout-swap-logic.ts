@@ -247,6 +247,18 @@ export const undoWindowMs = (screenReader: boolean): number => (screenReader ? S
 /** The workout chosen for a planned workout, not started yet: a past log ('past') or a coach workout ('coach'). */
 export type PlannedSwap = { workoutId: string; sourceKind: PlannedSwapKind; sourceId: string; name: string };
 
+export type PreviewRoute = { pathname: '/plan/[id]'; params: { id: string; swapFor: string; source?: 'past' } };
+
+/**
+ * Where a card showing the workout chosen instead opens: the preview of a coach's workout, or of the past one (its
+ * log's plan, source=past). Never the finished summary (that is View summary); an alternate has no preview (null).
+ */
+export function chosenPreviewRoute(plannedId: string, s: Pick<PlannedSwap, 'sourceKind' | 'sourceId'>): PreviewRoute | null {
+  if (s.sourceKind === 'coach') return { pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } };
+  if (s.sourceKind === 'past') return { pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId, source: 'past' } };
+  return null;
+}
+
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 /** A planned_swaps row (or set_planned_swap's answer) as a PlannedSwap; anything malformed is null. */

@@ -77,6 +77,19 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   return logRowToDoc(data as unknown as LogTreeRow);
 }
 
+/** The client's last finished logs, newest first, in one read (the preview's History). Throws when the server can't be reached. */
+export async function fetchRecentFinishedLogs(limit: number): Promise<WorkoutLogDoc[]> {
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select(LOG_TREE_SELECT)
+    .eq('status', 'completed')
+    .not('finished_at', 'is', null)
+    .order('finished_at', { ascending: false })
+    .limit(limit);
+  if (error) throw failed('recent logs', error);
+  return (data as unknown as LogTreeRow[]).map(logRowToDoc);
+}
+
 /** How many earlier workouts the summary's progress recap reads (each exercise's last time is usually among them). */
 const RECAP_LOGS = 40;
 

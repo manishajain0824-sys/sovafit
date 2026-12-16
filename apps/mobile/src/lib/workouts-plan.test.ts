@@ -9,6 +9,8 @@ import {
   swapCalendarDays,
   firstSelectedDay,
   lastTimeLine,
+  cardEyebrow,
+  lastTimeText,
   planRowLabel,
   muscleTags,
   planLineParts,
@@ -413,5 +415,21 @@ describe('swapCalendarDays (Luis #49)', () => {
   });
   it('marks no day when nothing is being swapped', () => {
     expect(swapCalendarDays('2026-12-11', week, null, dow).some((d) => d.swapping)).toBe(false);
+  });
+});
+
+describe('cardEyebrow', () => {
+  it("reads \"Today's workout\" for today and the day for others, with the program week and day", () => {
+    expect(cardEyebrow('2026-12-14', '2026-12-14', { week: 2, day: 1 })).toBe("Today's workout · Week 2 · Day 1");
+    expect(cardEyebrow('2026-12-17', '2026-12-14', { week: 2, day: 3 })).toMatch(/^Thu 17 Dec · Week 2 · Day 3$/);
+    expect(cardEyebrow('2026-12-14', '2026-12-14', null)).toBe("Today's workout");
+  });
+});
+
+describe('lastTimeText', () => {
+  it('words the preview line: Last time, First time once history was read, nothing before', () => {
+    expect(lastTimeText('Last time: 70 lb × 8', true)).toBe('Last time 70 lb × 8');
+    expect(lastTimeText(null, true)).toBe('First time');
+    expect(lastTimeText(null, false)).toBeNull();
   });
 });
