@@ -80,8 +80,6 @@ export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './e
 export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
 export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
 export type { LibraryMuscleWord } from './exercises/muscle-map';
-export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
-export type { RuleReview } from './assessment/rule-review';
 export { SPLIT_TEMPLATES, pickSplit } from './programs/splits';
 export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/splits';
 export { sessionReminders, type SessionReminder } from './safety/session-reminder';
