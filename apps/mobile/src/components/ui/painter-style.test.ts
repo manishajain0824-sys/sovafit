@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+import { accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -27,6 +27,26 @@ describe.each(themes)('Card variants in %s', (t) => {
   it('tile: 18 radius, 12 padding, 10% wash gone by 55%', () => {
     expect(painterCardStyle('tile', t)).toMatchObject({ borderRadius: 18, padding: 12, boxShadow: shadow.md[t] });
     expect(cardOverlay('tile', t)?.backgroundImage).toBe(`linear-gradient(0deg, ${tileWash[t].from}, ${tileWash[t].to} 55%)`);
+  });
+  it('row: curved left-edge line in the primary token, clipped to 16 px, hugging the 20 radius', () => {
+    const a = accentLine('row', t)!;
+    expect(a.line).toMatchObject({ borderLeftWidth: 3.5, borderColor: c.primary, borderRadius: 19, left: 0, top: 0, bottom: 0 });
+    expect(a.line.borderColor).toBe(accentSmall[t].line);
+    expect(a.clip).toMatchObject({ left: 0, width: 16, overflow: 'hidden' });
+  });
+  it('l1: left line only with the accent prop', () => {
+    expect(accentLine('l1', t)).toBeNull();
+    expect(accentLine('l1', t, true)?.line).toMatchObject({ borderLeftWidth: 3.5, borderColor: c.primary });
+  });
+  it('tile: curved bottom-edge line in the primary token next to the upward wash, hugging the 18 radius', () => {
+    const a = accentLine('tile', t)!;
+    expect(a.line).toMatchObject({ borderBottomWidth: 3.5, borderColor: c.primary, borderRadius: 17, bottom: 0 });
+    expect(a.line.borderLeftWidth).toBeUndefined();
+    expect(a.clip).toMatchObject({ bottom: 0, height: 16, overflow: 'hidden' });
+  });
+  it('hero and nested have no accent line', () => {
+    expect(accentLine('hero', t, true)).toBeNull();
+    expect(accentLine('nested', t, true)).toBeNull();
   });
   it('nested: nest fill and hairline, sm shadow, radius = parent minus 6', () => {
     expect(painterCardStyle('nested', t)).toMatchObject({ backgroundColor: lv.nest, borderColor: lv.nestBd, borderRadius: 14, boxShadow: shadow.sm[t] });
@@ -92,6 +112,7 @@ describe('painter kit sources', () => {
   it('overlays never take touches', () => {
     expect(readFileSync(join(dir, 'card.tsx'), 'utf8')).toMatch(/pointerEvents="none" style=\{\[StyleSheet\.absoluteFill/);
     const m = readFileSync(join(dir, 'mountain-header.tsx'), 'utf8');
+    expect(readFileSync(join(dir, 'card.tsx'), 'utf8').match(/<View pointerEvents="none"/g)?.length).toBeGreaterThanOrEqual(3);
     expect(m.match(/<View pointerEvents="none"/g)?.length).toBe(2);
   });
 });

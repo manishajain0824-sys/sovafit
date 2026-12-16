@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { elevatedFill, featureFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { cardOverlay, painterCardStyle, type PainterCardVariant } from './painter-style';
+import { accentLine, cardOverlay, painterCardStyle, type PainterCardVariant } from './painter-style';
 
 /**
  * How a card sits on the page. Today all three are the card colour with no border and no shadow (UI rules §2.8). With
@@ -27,6 +27,7 @@ export function Card({
   testID,
   variant = 'card',
   parentRadius,
+  accent = false,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -34,14 +35,22 @@ export function Card({
   variant?: CardVariant | PainterCardVariant;
   /** `nested` only: the parent card's radius (default 20). */
   parentRadius?: number;
+  /** `l1` only: add the curved left accent line (`row` always has it, `tile` has the curved bottom line). */
+  accent?: boolean;
 }) {
   const { radius, space, device, lift, scheme } = useTheme();
   if (PAINTER.has(variant)) {
     const v = variant as PainterCardVariant;
     const overlay = cardOverlay(v, scheme);
+    const line = accentLine(v, scheme, accent);
     return (
       <View testID={testID} style={[painterCardStyle(v, scheme, parentRadius), style]}>
         {overlay ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, overlay]} testID={testID ? `${testID}-overlay` : undefined} /> : null}
+        {line ? (
+          <View pointerEvents="none" style={line.clip} testID={testID ? `${testID}-accent` : undefined}>
+            <View pointerEvents="none" style={line.line} />
+          </View>
+        ) : null}
         {children}
       </View>
     );
