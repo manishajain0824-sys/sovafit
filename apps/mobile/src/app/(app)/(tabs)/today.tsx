@@ -131,8 +131,8 @@ export default function Today() {
 
   // When a load last started: the channel joining right after the focus load must not read Today a second time.
   const recentLoad = useRef(createRecentGuard(4000)).current;
-  // Automatic reloads (focus, a fresh open, a finished upload, the channel joining or the app back in front): at most one
-  // per RELOAD_GAP_MS, and after failures not until the backoff passed. Pull-to-refresh and the first load skip it.
+  // Automatic reloads (focus, a fresh open, the channel joining or the app back in front): at most one per RELOAD_GAP_MS,
+  // and after failures not until the backoff passed. A channel join only waits for the backoff. Pull-to-refresh skips it.
   const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
   const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busyRetried = useRef(false);

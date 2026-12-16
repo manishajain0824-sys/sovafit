@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { badgeLabel } from '@caltracker/shared';
-import { DARK_REFRESH_PHOTO_OPACITY, heroButtonFill, heroDateText, palette, pressedOpacity, space as SPACE, TITLE_MAX_SCALE, todayHeroScrim } from '@/theme/theme';
+import { heroButtonFill, heroDateText, palette, pressedOpacity, space as SPACE, TITLE_MAX_SCALE } from '@/theme/theme';
 import { OfflineTitle } from '@/components/ui';
+import { MountainHeader } from '@/components/ui/mountain-header';
 import { CountBadge } from '@/components/ui/count-badge';
 import { PhotoCircle, useMyPhotoUrl } from '@/components/profile/profile-photo';
 import { accountInitials } from '@/lib/settings-logic';
@@ -18,8 +19,6 @@ import { useSession } from '@/lib/session';
 import { TODAY_TOP } from '@/lib/today-nav';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
-import mountainDark from '../../../assets/images/today/mountain-dark.webp';
-import mountainLight from '../../../assets/images/today/mountain-light.webp';
 
 const CHAT = 'M20 11.5c0 4.1-3.6 7.5-8 7.5-1.2 0-2.3-.2-3.3-.6L4 20l1.3-3.6C4.5 15 4 13.3 4 11.5 4 7.4 7.6 4 12 4s8 3.4 8 7.5z';
 const BELL = ['M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'];
@@ -32,9 +31,6 @@ export const TODAY_HEADER_MIN = 204;
 const CARD_OVERLAP = 74;
 /** The gap between Today's cards (today.tsx). */
 export const TODAY_GAP = SPACE[3.5];
-/** The cropped photo's shape (height / width) and where its highest peak sits in it (0 = top). */
-const PHOTO_ASPECT = 1100 / 1024;
-const PHOTO_PEAK = 0.574;
 
 /**
  * Today's hero (TD1, ui-rules §2.10): our own mountain photo, full bleed behind the greeting and under the status bar,
@@ -42,25 +38,8 @@ const PHOTO_PEAK = 0.574;
  * and in Dark a left-side fade keeps the greeting readable. Decorative: VoiceOver skips it.
  */
 export function TodayBackdrop() {
-  const { scheme, refresh, darkRefresh } = useTheme();
-  const { width } = useWindowDimensions();
   const top = useSafeAreaInsets().top;
-  const height = top + SPACE[1] + TODAY_HEADER_MIN + TODAY_GAP + CARD_OVERLAP;
-  // On a phone the photo is drawn a little wider than the screen (TD1's crop); on iPad it just covers the width.
-  const photoWidth = width < 600 ? width * 1.18 : width;
-  const photoHeight = photoWidth * PHOTO_ASPECT;
-  const photoTop = Math.min(0, height * 0.57 - photoHeight * PHOTO_PEAK);
-  return (
-    <View style={[styles.backdrop, { height }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="today-hero">
-      <Image
-        source={scheme === 'dark' ? mountainDark : mountainLight}
-        // Dark-theme refresh: the mountain is dimmed (restrained, like the website's assessment photo).
-        style={{ position: 'absolute', right: 0, top: photoTop, width: photoWidth, height: photoHeight, ...(darkRefresh && { opacity: DARK_REFRESH_PHOTO_OPACITY }) }}
-        resizeMode="cover"
-      />
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: todayHeroScrim(scheme, refresh, darkRefresh) }]} />
-    </View>
-  );
+  return <MountainHeader height={top + SPACE[1] + TODAY_HEADER_MIN + TODAY_GAP + CARD_OVERLAP} testID="today-hero" />;
 }
 
 /**
@@ -166,7 +145,6 @@ export function TodayHeader({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   end: { justifyContent: 'flex-end' },
-  backdrop: { width: '100%', overflow: 'hidden' },
   date: { fontSize: 15, color: heroDateText, fontFamily: fontFamilyFor('sans', 700) },
   greeting: { fontSize: 44, letterSpacing: -0.4 },
   // Light/dark-theme refresh: a moderate greeting (34 pt, the mockups).

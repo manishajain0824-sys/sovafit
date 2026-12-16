@@ -3,7 +3,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { ActivityIndicator, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  IsoDateSchema,
   compactMacroLine,
   formatMacro,
   localToday,
@@ -36,7 +35,7 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { copyItem, copyLabel, logNowLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -54,11 +53,10 @@ export default function AddMealScreen() {
   const router = useRouter();
   const food = useFood();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ day?: string }>();
+  const params = useLocalSearchParams<{ day?: string; meal?: string }>();
   const [today] = useState(() => localToday());
-  const startDay = IsoDateSchema.safeParse(params.day).success && params.day && params.day < today ? params.day : null;
-  // An untouched time on today follows the clock (a + logs at the moment it is tapped).
-  const [picked, setPicked] = useState<When | null>(() => (startDay ? { day: startDay, minutes: 12 * 60 } : null));
+  // An untouched time on today follows the clock (a + logs at the moment it is tapped); a meal card's + preselects its meal.
+  const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
   const [undo, setUndo] = useState<Undo | null>(null);

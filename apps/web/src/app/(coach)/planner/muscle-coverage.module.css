@@ -20,6 +20,10 @@
 .rowOn { border-color: var(--ct-text); }
 .rowName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowCount { color: var(--ct-text2); }
+.weekly { flex: none; color: var(--ct-text2); white-space: nowrap; }
+.guide { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
+.balance { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-space-1) var(--ct-space-4); font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.balance li[data-uneven] { color: var(--ct-text); font-weight: var(--ct-weight-button); }
 .mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
 .mark[data-kind='covered'] { background: var(--ct-success-bg); color: var(--ct-success); }
 .mark[data-kind='missing'] { background: var(--ct-error-bg); color: var(--ct-error); }

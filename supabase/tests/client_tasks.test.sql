@@ -47,7 +47,7 @@ select ok(not has_function_privilege('authenticated', 'private.client_task_compl
 select ok(not has_function_privilege('authenticated', 'private.enqueue_task_reminders(timestamptz)', 'execute')
   and not has_function_privilege('anon', 'private.enqueue_task_reminders(timestamptz)', 'execute'),
   'nobody signed in can queue reminders');
-select is((select count(*)::int from cron.job where jobname = 'push-task-reminders' and schedule = '*/15 * * * *'), 1,
+select is((select count(*)::int from cron.job where jobname = 'push-task-reminders' and schedule = '9,24,39,54 * * * *'), 1,
   'the reminder job runs every 15 minutes');
 
 -- ---------- The coach creates tasks for current clients ----------

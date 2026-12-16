@@ -11,21 +11,21 @@ export const pressDepth = 2;
 export const shadow = {
   sticker: '0 2px 6px rgba(0,0,0,.2)',
   /**
-   * Painter soft shadows (rules 2, 9, 10): sm = chips and pills, md = small cards and buttons, lg = large cards.
-   * Low opacity, wide blur, small y. Light is tinted with the approved mockups' cool Sumi (29, 38, 48). Dark adds a
-   * faint 1 px light top edge (inset) to the black shadow, so the lift still shows on near-black.
+   * Painter shadow scale (rule 26, mockups today-you.html): sm = pills, chips, nested items and icon buttons; md = L1 cards
+   * and small cards; lg = the hero card only. Light is tinted cool slate (41, 60, 80). Dark is black plus the inset top
+   * highlight (`highlightDark`); Dark lg adds a faint accent ring.
    */
   sm: {
-    light: '0 1px 1.5px rgba(29,38,48,.12), 0 3px 7px -2px rgba(29,38,48,.14)',
-    dark: 'inset 0 1px 0 rgba(255,255,255,.06), 0 1px 2px rgba(0,0,0,.4), 0 4px 10px -3px rgba(0,0,0,.6)',
+    light: '0 1px 2px rgba(41,60,80,.10), 0 3px 8px -3px rgba(41,60,80,.14)',
+    dark: 'inset 0 1px 0 rgba(243,233,222,.07), 0 1px 1px rgba(0,0,0,.35), 0 3px 8px -3px rgba(0,0,0,.45)',
   },
   md: {
-    light: '0 1px 1.7px rgba(29,38,48,.14), 0 4px 8.5px -2px rgba(29,38,48,.14), 0 14px 26px -8.5px rgba(29,38,48,.31)',
-    dark: 'inset 0 1px 0 rgba(255,255,255,.08), 0 2px 3.4px rgba(0,0,0,.47), 0 12px 24px -7px rgba(0,0,0,.72)',
+    light: '0 1px 2px rgba(41,60,80,.08), 0 6px 16px -6px rgba(41,60,80,.20), 0 16px 28px -18px rgba(41,60,80,.28)',
+    dark: 'inset 0 1px 0 rgba(243,233,222,.07), 0 1px 1px rgba(0,0,0,.35), 0 6px 14px -4px rgba(0,0,0,.50), 0 18px 30px -18px rgba(0,0,0,.70)',
   },
   lg: {
-    light: '0 2px 3px rgba(29,38,48,.14), 0 8px 16px -4px rgba(29,38,48,.16), 0 22px 38px -10px rgba(29,38,48,.34)',
-    dark: 'inset 0 1px 0 rgba(255,255,255,.1), 0 3px 5px rgba(0,0,0,.5), 0 18px 34px -8px rgba(0,0,0,.78)',
+    light: '0 2px 4px rgba(41,60,80,.08), 0 12px 28px -10px rgba(41,60,80,.30), 0 28px 44px -26px rgba(41,60,80,.36)',
+    dark: 'inset 0 1px 0 rgba(243,233,222,.07), 0 2px 2px rgba(0,0,0,.40), 0 14px 30px -8px rgba(0,0,0,.60), 0 32px 48px -24px rgba(0,0,0,.80), 0 0 0 1px rgba(226,125,61,.10)',
   },
 } as const;
 /** Dark's faint light rim (the mockups' `--elev-bd`) drawn as the card edge, so a card shows even where a black shadow vanishes. */
@@ -44,3 +44,9 @@ export const focusRing = { width: 2, offset: 2 } as const;
  * `webSidebarCollapse` are legacy: delete them once nothing uses them.
  */
 export const breakpoints = { tablet: 600, desktop: 1200, split: 1000, webSidebarCollapse: 900 } as const;
+
+/** Painter controls (rules 21, 26): a pill is 34 px tall to the eye with a 44 px hit area; an icon button is 36 visual, 44 hit. */
+export const pillSize = { visual: 34, hit: 44, fontSize: 13, paddingY: 6, paddingX: 14 } as const;
+export const iconButtonSize = { visual: 36, hit: 44 } as const;
+/** Grouping scale (rule 26, px): 10 between cards in a section, 28 from the last card to the next label, 8 label to first card, 12 header to first label. */
+export const groupSpace = { insideRows: 8, cardPadding: 16, cardPaddingSmall: 12, betweenCards: 10, betweenSections: 28, labelToCard: 8, headerToLabel: 12, gutter: 16 } as const;
