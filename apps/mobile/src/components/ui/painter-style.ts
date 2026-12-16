@@ -1,6 +1,6 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
-import { accentSmall, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
+import { hexAlpha, accentSmall, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
 import type { TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
@@ -164,3 +164,23 @@ export const segmentTrackStyle = (scheme: ThemeName): ViewStyle => ({ flexDirect
 
 /** Skeleton: the loading fill, no shadow, no border. */
 export const skeletonStyle = (scheme: ThemeName, width: ViewStyle['width'], height: number, round: number = 8): ViewStyle => ({ width, height, borderRadius: round, backgroundColor: colors[scheme].loading });
+
+/** Add pill (rule 28, `.btn-add`): 44 high, radius 99, filled primary, 13/800, a 16 px plus first, padding 0 x 18, sh-sm. One style for every "Add ..." action. */
+export function addPillStyle(scheme: ThemeName): { box: ViewStyle; text: TextStyle; hitSlop: number } {
+  const c = colors[scheme];
+  return {
+    box: { minHeight: 44, borderRadius: pill.radius, paddingHorizontal: 18, gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary, boxShadow: shadow.sm[scheme] },
+    text: { fontFamily: fontFamilyFor('sans', 800), fontSize: 13, lineHeight: 18, color: c.onPrimary },
+    hitSlop: 0,
+  };
+}
+
+/** Section hairline (rule 29): a whole-pixel 2 px box (1 px of text2 at 30%, 1 px at 6%), after the label, reaching the card edge. */
+export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: ViewStyle; soft: ViewStyle } {
+  const t2 = colors[scheme].text2;
+  return {
+    box: { flex: 1, height: 2, marginLeft: 8, marginRight: -4 },
+    strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
+    soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
+  };
+}

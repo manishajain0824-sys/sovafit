@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { badgeLabel } from '@caltracker/shared';
+import { GroupIcon } from '@/components/messages/group-icon';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { useGroups } from '@/lib/use-groups';
@@ -58,6 +59,7 @@ export default function GroupList() {
                   onPress={() => router.push(`/messages/group/${g.id}`)}
                   style={({ pressed }) => [styles.row, lift(), pressed && { opacity: pressedOpacity }]}
                 >
+                  <GroupIcon name={g.name} iconPath={g.iconPath} />
                   <View style={styles.rowText}>
                     <Text style={text('sectionHeading')} numberOfLines={1}>{g.name}</Text>
                     <Text style={[text('body'), styles.preview]} numberOfLines={1}>

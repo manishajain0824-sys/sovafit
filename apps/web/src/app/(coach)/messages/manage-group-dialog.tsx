@@ -2,18 +2,23 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { GROUP_MAX_CLIENTS, GROUP_NAME_MAX, groupNameProblem, type ErrorCode } from '@caltracker/shared';
+import { GROUP_MAX_CLIENTS, GROUP_NAME_MAX, GROUP_PHOTO_MAX_BYTES, groupIconPaths, groupNameProblem, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
+import { compressPhoto, PhotoError } from '@/lib/image-resize';
 import type { Outcome } from './actions';
 import { ClientPicker } from './client-picker';
-import { addMembers, archiveGroup, removeMember, renameGroup } from './group-actions';
+import { addMembers, archiveGroup, removeMember, renameGroup, setGroupIcon } from './group-actions';
 import type { GroupDetail } from './group-data';
+import { GroupIcon } from './group-icon';
+import { useBrowserSupabase } from './use-realtime';
 import styles from './group.module.css';
 
 /** Name, members and archive of one group. Removing and archiving ask again in place (no pop-up over a pop-up). */
 export function ManageGroupDialog({ group, onClose }: { group: GroupDetail; onClose: () => void }) {
   const router = useRouter();
+  const supabase = useBrowserSupabase();
+  const fileRef = useRef<HTMLInputElement>(null);
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [name, setName] = useState(group.name);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -41,6 +46,28 @@ export function ManageGroupDialog({ group, onClose }: { group: GroupDetail; onCl
     });
   }
 
+  /** Compresses the picture here (1600 px, plus a thumbnail), uploads both files, then points the group at the new one. */
+  function chooseIcon(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    run(async () => {
+      try {
+        const { full, thumb, ext } = await compressPhoto(file, GROUP_PHOTO_MAX_BYTES);
+        const paths = groupIconPaths(group.workspaceId, group.id, crypto.randomUUID(), ext);
+        const type = full.type;
+        const up = await supabase.storage.from('group-chat-icons').upload(paths.full, full, { contentType: type, upsert: false });
+        if (up.error) return { ok: false, code: 'upload_failed' };
+        const upThumb = await supabase.storage.from('group-chat-icons').upload(paths.thumb, thumb, { contentType: type, upsert: false });
+        if (upThumb.error) return { ok: false, code: 'upload_failed' };
+        return await setGroupIcon(group.id, paths.full);
+      } catch (e) {
+        return { ok: false, code: e instanceof PhotoError ? 'avatar_unusable' : 'upload_failed' };
+      } finally {
+        if (fileRef.current) fileRef.current.value = '';
+      }
+    });
+  }
+
   return (
     <AdaptiveDialog
       ref={ref}
@@ -57,6 +84,20 @@ export function ManageGroupDialog({ group, onClose }: { group: GroupDetail; onCl
     >
       <div className={styles.form}>
         {error ? <ErrorText code={error} /> : null}
+        {group.archived ? null : (
+          <div className={styles.iconRow}>
+            <GroupIcon name={group.name} iconPath={group.iconPath} />
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" className={styles.fileInput} tabIndex={-1} aria-label="Choose an icon picture" disabled={pending} onChange={(e) => chooseIcon(e.target.files?.[0])} />
+            <Button variant="secondary" size="compact" disabled={pending} onClick={() => fileRef.current?.click()} phSafe>
+              {group.iconPath ? 'Change icon' : 'Add icon'}
+            </Button>
+            {group.iconPath ? (
+              <Button variant="quiet" size="compact" disabled={pending} onClick={() => run(() => setGroupIcon(group.id, null))} phSafe>
+                Remove icon
+              </Button>
+            ) : null}
+          </div>
+        )}
         {group.archived ? null : (
           <div className={styles.inline}>
             <TextField label="Group name" value={name} maxLength={GROUP_NAME_MAX} onChange={(e) => setName(e.target.value)} />

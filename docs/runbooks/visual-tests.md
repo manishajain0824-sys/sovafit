@@ -86,6 +86,20 @@ pixels in red. Only pictures of made-up data go in it; no traces or cookies.
 
 A new screen: add it to the spec, run the update for it, check the new picture and commit it.
 
+## Building baselines on GitHub (no Docker Mac)
+
+Actions -> **Visual baselines** -> Run workflow, choosing your branch (it refuses `main`). It runs the same pinned browser
+image and CI stack as the `visual regression` job, writes new baselines (`pnpm test:visual:update`) and uploads them as the
+`visual-baselines` artifact (7 days): `baselines.tgz` (all pictures, repo-relative paths) and `CHANGED.txt` (the pictures
+that differ from the branch). It never commits or pushes. Then:
+
+```bash
+gh run download <run-id> -n visual-baselines -D /tmp/vb && tar -xzf /tmp/vb/baselines.tgz   # from the repo root, on your branch
+git status                                                                                  # only the screens you meant to change
+```
+
+Review every changed picture, commit them with the change, push. Same rules as "Accepting an intentional change".
+
 ## Upgrading Playwright
 
 The Docker image is pinned by its linux/amd64 digest in `scripts/visual-tests.sh` (`pinned_version`,

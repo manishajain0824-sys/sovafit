@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { tapTarget } from '@caltracker/design-tokens';
 import { flagPins, flagTitle, openFlagsNewestFirst, type MyFlag } from '@caltracker/shared';
+import { AddPill } from '@/components/ui/kit-parts';
 import { ChevronRight } from '@/components/today/icons';
 import { youCardChips } from '@/lib/my-flags-logic';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -58,15 +58,13 @@ export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | nu
           </View>
         </View>
       </Pressable>
-      <Pressable
+      <AddPill
         testID="you-flags-add"
-        accessibilityRole="button"
+        label="Add"
         accessibilityLabel="Add an injury or limitation"
         onPress={() => router.push({ pathname: INJURIES_HREF, params: { add: '1' } })}
-        style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
-      >
-        <Text style={[text('sectionHeading'), styles.addText]}>+ Add</Text>
-      </Pressable>
+        style={styles.add}
+      />
     </View>
   );
 }
@@ -80,6 +78,5 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   chip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill, paddingVertical: 4 },
   chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text, flexShrink: 1 },
-  add: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'flex-start' },
-  addText: { color: palette.copperText },
+  add: { alignSelf: 'flex-start' },
 });

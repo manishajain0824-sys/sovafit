@@ -85,6 +85,8 @@ export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/
 export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
+export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
+export type { RuleReview } from './assessment/rule-review';
 export { flagHoldHint } from './progression/flag-hold';
 export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
@@ -1595,6 +1597,12 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { applyBillingIntent } from './billing/transitions';
+export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
+export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
+export { razorpayEventIntent } from './billing/events';
+export type { EventIntent, EventIntentKind } from './billing/events';
 export {
   COUNTED_TRACKING_TYPES,
   MAX_ENTRY_DISTANCE_M,
@@ -1621,6 +1629,7 @@ export {
   GROUP_PHOTO_MAX_BYTES,
   broadcastAudienceProblem,
   broadcastSummary,
+  groupIconPaths,
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,

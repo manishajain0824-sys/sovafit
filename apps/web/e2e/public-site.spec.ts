@@ -9,12 +9,12 @@ const SITE = `http://127.0.0.1:${port}`;
 const E2E_PREVIEW_TOKEN = process.env.E2E_PREVIEW_TOKEN ?? 'e2e-preview-token-0123456789abcdef';
 
 const PAGES: [path: string, heading: RegExp][] = [
-  ['/', /Write the program/],
+  ['/', /Any app can log a workout/],
   ['/pricing', /Pay for the clients you coach/],
   ['/features', /What you and your clients get/],
   ['/gyms', /Gym plans are coming soon/],
-  // Request access while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
-  ['/signup', /(Request|Start) your 30.day free trial/],
+  // Start free trial while billing is off; coach-signup.spec.ts switches it on briefly, and may run alongside.
+  ['/signup', /Start your free trial/],
   ['/contact', /Talk to us/],
   ['/terms', /^Terms$/],
   ['/privacy', /Privacy/],
@@ -112,11 +112,11 @@ test('copy makes only claims that are true today', async ({ page }) => {
 test('forms: request access, contact and gym plans have labelled fields; Log in goes to the coach site', async ({ page }) => {
   await preview(page);
   await page.goto(`${SITE}/signup`);
-  // Request access while billing is off; coach-signup.spec.ts switches billing on briefly and may run alongside (it
-  // checks the Request access form exactly while billing is off). Both forms have these labelled fields.
-  const form = page.getByRole('form', { name: /Request your free trial|Start your 30-day free trial/ });
+  // Start free trial while billing is off; coach-signup.spec.ts switches billing on briefly and may run alongside (it
+  // checks the Start free trial form exactly while billing is off). Both forms have these labelled fields.
+  const form = page.getByRole('form', { name: /Start your free trial/ });
   for (const label of ['Your name', 'Business name', 'Email']) await expect(form.getByLabel(label, { exact: true })).toBeVisible();
-  await expect(form.getByRole('button', { name: /Request access|Start 30-day free trial/ })).toBeVisible();
+  await expect(form.getByRole('button', { name: /Start free trial/ })).toBeVisible();
   await page.goto(`${SITE}/contact`);
   await expect(page.getByRole('form', { name: 'Send us a message' }).getByLabel('Message')).toBeVisible();
   await page.goto(`${SITE}/gyms`);
