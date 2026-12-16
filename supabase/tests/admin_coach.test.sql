@@ -64,7 +64,7 @@ select is(
 -- Every bucket is either listed by admin_coach_delete_files by workspace folder, or holds no workspace files.
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
+        'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
         'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket with workspace folders must be added to admin_coach_delete_files)');
 

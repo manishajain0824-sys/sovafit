@@ -386,16 +386,20 @@ async function reminderSetup(zone: string, prefs: Record<string, unknown> = {}) 
 
 t('group-photo-prune removes the listed files page by page through the Storage API', async () => {
   const pages = [Array.from({ length: 100 }, (_, i) => `ws/g/u/${i}.webp`), ['ws/g/u/last.webp']];
+  const iconPages = [['ws/g/old-icon.webp', 'ws/g/old-icon-thumb.webp']];
   const removed: string[][] = [];
+  const removedFrom: string[] = [];
   const fake = {
     rpc: (fn: string, args?: Record<string, unknown>) => {
-      assertEquals([fn, args], ['group_photo_files_to_prune', { p_limit: 100 }]);
-      return Promise.resolve({ data: pages.shift() ?? [], error: null });
+      assertEquals(args, { p_limit: 100 });
+      if (fn === 'group_photo_files_to_prune') return Promise.resolve({ data: pages.shift() ?? [], error: null });
+      assertEquals(fn, 'group_icon_files_to_prune');
+      return Promise.resolve({ data: iconPages.shift() ?? [], error: null });
     },
     storage: {
       from: (bucket: string) => ({
         remove: (names: string[]) => {
-          assertEquals(bucket, 'group-chat-images');
+          removedFrom.push(bucket);
           removed.push(names);
           return Promise.resolve({ data: [], error: null });
         },
@@ -404,8 +408,9 @@ t('group-photo-prune removes the listed files page by page through the Storage A
   } as unknown as SupabaseClient;
   const res = await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' });
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { removed: 101 });
-  assertEquals(removed.map((r) => r.length), [100, 1]);
+  assertEquals(await res.json(), { removed: 103 });
+  assertEquals(removed.map((r) => r.length), [100, 1, 2]);
+  assertEquals(removedFrom, ['group-chat-images', 'group-chat-images', 'group-chat-icons']);
 });
 
 t('group-photo-prune reports a failed removal', async () => {
