@@ -83,3 +83,16 @@ describe('toThemedCssVariables', () => {
     expect(css).toContain('--ct-family-body:var(--ct-font-sans),system-ui,sans-serif;');
   });
 });
+
+describe('painter kit variables (P3)', () => {
+  it('light and dark each carry the card levels and the action pill', () => {
+    const light = toCssVariables('light');
+    expect(light).toContain('--ct-card-edge:#CED5DB;');
+    expect(light).toContain('--ct-card-nest:#F3F5F7;');
+    expect(light).toContain('--ct-pill-action-bg:#4E6275;');
+    const themed = toThemedCssVariables();
+    expect(themed).toContain('--ct-card-edge:#38393A;');
+    expect(themed).toContain('--ct-hero-border:rgba(226, 125, 61, 0.5);');
+    expect(themed).not.toContain('undefined');
+  });
+});

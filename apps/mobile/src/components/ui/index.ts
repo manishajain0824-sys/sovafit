@@ -8,6 +8,6 @@ export { ErrorText, TextField, type TextFieldHandle } from './text-field';
 export { Toast, TOAST_MS } from './toast';
 export { OfflineTitle } from './offline-title';
 export { Divider } from './divider';
-export { Chip, IconButton, IconTile, Pill, SectionLabel, Segment } from './kit-parts';
+export { AddPill, Chip, IconButton, IconTile, Pill, SectionLabel, Segment } from './kit-parts';
 export { MountainHeader } from './mountain-header';
 export { Skeleton, UpdatingChip } from './skeleton';

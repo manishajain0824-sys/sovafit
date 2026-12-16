@@ -18,6 +18,9 @@ export function mixHex(base: string, over: string, alpha: number): string {
 
 const rgba = (c: string, a: number) => `rgba(${hex(c).join(', ')}, ${a})`;
 
+/** `c` (#RRGGBB) at alpha `a` as an rgba() string. */
+export const hexAlpha = rgba;
+
 /**
  * Small accent card (rules 1, 4): a 3 px accent line that follows the card's own corner radius (an overlay with the
  * card's radius and only a left border, tapering at the corners, never a square bar) plus a gradient from the left
