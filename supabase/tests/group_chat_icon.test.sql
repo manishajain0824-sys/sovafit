@@ -1,7 +1,7 @@
 begin;
 select plan(31);
 
--- Group chat icon (migration 20261215500000): only a coach of the group's workspace uploads or sets it; the group's
+-- Group chat icon (migration 20261216100000): only a coach of the group's workspace uploads or sets it; the group's
 -- members and coaches read it; nobody else (other workspace, non-member client, anon) reads or writes it.
 
 create function tests.gi_err(p_sql text) returns text language plpgsql as $$
