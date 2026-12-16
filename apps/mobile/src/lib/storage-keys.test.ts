@@ -65,6 +65,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.dobCardDismissed.',
   // A1: Today's gentle nudges put away with x (per account, forgotten on Sign out).
   'caltracker.nudgesDismissed.',
+  'caltracker.metricGroupsCollapsed.',
   'caltracker.conversation.',
   'caltracker.foodRegionAsked.',
   'caltracker.units.',
@@ -101,6 +102,7 @@ const KNOWN_WRITERS = new Set([
   'lib/use-access.ts',
   'components/today/push-card.tsx',
   'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>
+  'components/metrics/metrics-screen-v2.tsx', // caltracker.metricGroupsCollapsed.<user>
   'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
   'theme/android-start.ts', // caltracker.android.* in SecureStore (Android's theme at start)
