@@ -24,8 +24,9 @@
    inset is 0 in a desktop browser and in Safari's own window, so there the layout is exactly as without them. The
    sidebar column grows by the left inset (a phone on its side, notch on the left) and pads its own content past it. */
 .shell {
+  --coach-bell-top: 28px; /* the page's top gutter and the bell's top, one value */
   display: grid;
-  grid-template-columns: calc(232px + env(safe-area-inset-left)) minmax(0, 1fr);
+  grid-template-columns: calc(96px + env(safe-area-inset-left)) minmax(0, 1fr);
   min-height: 100dvh;
 }
 
@@ -50,9 +51,9 @@
 }
 
 .brand { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 var(--ct-space-2) var(--ct-space-2); }
-/* Desktop: the notification bell sits at the brand's top right, beside the logo (notifications/bell.module.css). */
+/* Desktop (1200 and up): the page gutter keeps clear of the bell, which sits top right of the page (notifications/bell.module.css). */
 @media (min-width: 1200px) {
-  .brand { padding-right: calc(var(--ct-tap-min) + var(--ct-space-1)); }
+  .content { --coach-bell-room: calc(var(--ct-tap-min) + var(--ct-space-3)); }
 }
 .logoMark { display: none; }
 .workspace {
@@ -90,25 +91,13 @@
 }
 .navItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .navItem svg { flex: none; }
-/* The page you are on (TH8): raised fill, text colour, a copper icon and a thin brand bar at the menu's left edge. */
-/* Light refresh (lib/light-refresh.ts): a white chip with a soft lift, a bright-orange icon, a burnt-orange bar. */
-/* Dark refresh (lib/dark-refresh.ts): a copper-tinted chip, a copper icon, a light-copper label, no bar. */
+/* The page you are on (painter G7, rule 12): a filled rounded tile (selected fill, primary hairline, soft lift) with the icon in the accent colour. */
 .navItemCurrent,
-.navItemCurrent:hover { background: var(--ctx-nav-current, var(--ct-fill)); box-shadow: var(--ctx-nav-current-shadow, none); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); }
-.navItemCurrent svg { color: var(--ctx-nav-icon, var(--ct-copper-text)); }
-.navItemCurrent::before {
-  content: '';
-  position: absolute;
-  left: calc(-1 * var(--ct-space-3-5));
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand)));
-}
+.navItemCurrent:hover { background: var(--ct-selected-tint); box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--ct-primary) 40%, transparent); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.navItemCurrent svg { color: var(--ct-copper-text); }
 
-/* iPad rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
-@media (min-width: 600px) and (max-width: 1199.98px) {
+/* Rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
+@media (min-width: 600px) {
   .sidebar:has([data-library-button][aria-expanded='true']) .navItemCurrent:not([data-library-button]) { background: transparent; color: var(--ct-text2); }
   .sidebar:has([data-library-button][aria-expanded='true']) .navItemCurrent:not([data-library-button]) svg { color: inherit; }
 }
@@ -156,7 +145,7 @@
 
 .content {
   /* The page gutters, as properties: full-bleed bands (the Training now row, the live header) undo exactly these. */
-  --coach-content-top: 28px;
+  --coach-content-top: var(--coach-bell-top);
   --coach-content-x: var(--ct-space-10);
   min-width: 0;
   /* Plus the safe areas (0 outside a home-screen app): the page starts below the status bar and clear of a notch on the
@@ -165,50 +154,47 @@
     var(--ct-space-12) var(--coach-content-x);
 }
 
-/* Below 1200 px (iPad portrait and landscape, small laptops) the sidebar becomes a 76 px rail so the calendar, program
+/* From 600 px up (painter G7: the icon rail on every screen, desktop too) the menu is a 96 px rail so the calendar, program
    grid and builder get the width. Each item keeps a short label under its icon (touch has no hover tooltips). The rail
    still scrolls, so Profile stays reachable on short screens (zoom, split view). */
-@media (max-width: 1199.98px) {
-  .shell { grid-template-columns: calc(76px + env(safe-area-inset-left)) minmax(0, 1fr); }
-  .sidebar {
-    --coach-sidebar-top: var(--ct-space-3-5);
-    padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-1)
-      calc(var(--ct-space-3-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-1) + env(safe-area-inset-left));
-    align-items: center;
-    gap: var(--ct-space-3);
-  }
-  .brand { padding: 0; align-items: center; gap: var(--ct-space-3); }
-  .logoFull, .workspace { display: none; }
-  .logoMark { display: inline-flex; font-size: 22px; }
-  .nav, .bottom { width: 100%; }
-  .navItem {
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    width: 72px;
-    min-height: 56px;
-    padding: var(--ct-space-1) 0;
-    margin: 0 auto;
-    font-size: 12px;
-    font-weight: var(--ct-weight-section-heading);
-    text-align: center;
-  }
-  .navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ctx-sidebar, var(--ct-bg)); }
-  /* The rail has no room for the edge bar: the raised fill and copper icon mark the page. */
-  .navItemCurrent::before { display: none; }
-  .legal { flex-direction: column; align-items: center; padding: 0; }
-  .legal a { justify-content: center; min-width: var(--ct-tap-min); }
-  .navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
-  /* "Assessments" is too wide for the rail: it breaks at its soft hyphen ("Assess-" / "ments"), as AS1 draws it. */
-  .navLabelFull { display: none; }
-  .navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }
+.shell { grid-template-columns: calc(96px + env(safe-area-inset-left)) minmax(0, 1fr); }
+.sidebar {
+  --coach-sidebar-top: var(--ct-space-3-5);
+  padding: calc(var(--coach-sidebar-top) + env(safe-area-inset-top) + min(env(safe-area-inset-top), var(--ct-space-2))) var(--ct-space-1)
+    calc(var(--ct-space-3-5) + env(safe-area-inset-bottom)) calc(var(--ct-space-1) + env(safe-area-inset-left));
+  align-items: center;
+  gap: var(--ct-space-3);
 }
-/* The iPad rail only (600-1199 px; the phone's More sheet reuses these classes and keeps its own look). Every item is
+.brand { padding: 0; align-items: center; gap: var(--ct-space-3); }
+.logoFull, .workspace { display: none; }
+.logoMark { display: inline-flex; font-size: 22px; }
+.nav, .bottom { width: 100%; }
+.navItem {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  width: 72px;
+  min-height: 56px;
+  padding: var(--ct-space-1) 0;
+  margin: 0 auto;
+  font-size: 12px;
+  font-weight: var(--ct-weight-section-heading);
+  text-align: center;
+}
+.navBadge { position: absolute; top: 2px; right: 2px; margin: 0; box-shadow: 0 0 0 2px var(--ctx-sidebar, var(--ct-bg)); }
+.legal { flex-direction: column; align-items: center; padding: 0; }
+.legal a { justify-content: center; min-width: var(--ct-tap-min); }
+.navLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+/* "Assessments" is too wide for the rail: it breaks at its soft hyphen ("Assess-" / "ments"), as AS1 draws it. */
+.navLabelFull { display: none; }
+.navLabelRail { display: inline; white-space: normal; hyphens: manual; text-overflow: clip; }
+
+/* The rail (600 px up; the phone's More sheet reuses these classes and keeps its own look). Every item is
    the same box (Luca, iPad): 52 px tall, which still fits the two-line "Assess-ments", and the rail's width less 2 px
    each side (it was 72 px in a 67 px space, so it hung over the rail's edge). The same 4 px gap runs through both
-   groups. The rail stays 76 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
+   groups. The rail is 96 px (a wider one squeezes the program grid), and the whole rail fits a landscape iPad in
    Safari (1180 x 746) with a clear gap before Help. */
-@media (min-width: 600px) and (max-width: 1199.98px) {
+@media (min-width: 600px) {
   .sidebar { --coach-sidebar-top: var(--ct-space-2); padding-left: env(safe-area-inset-left); padding-right: 0; }
   /* The owl at the top, centred, at the rail's own size (22 px, above). The notification bell is in each page's header on
      iPad; a page without one gets the rail's, on its own row under the owl, never beside it (notifications/bell.tsx). */
@@ -222,7 +208,7 @@
 }
 /* A landscape iPad in Safari (1180 x 746) is short: with Coaching Plans in the list the 52 px items no longer fit, so
    they shrink a little (the two-line "Assess-ments" still fits) and the whole rail stays on screen. */
-@media (min-width: 600px) and (max-width: 1199.98px) and (max-height: 760px) {
+@media (min-width: 600px) and (max-height: 760px) {
   .navItem { height: 47px; gap: 1px; }
 }
 /* Page gutters: 40 px (28 px on top) on desktop and a landscape iPad, 24 px from 900 px down, 16 px (8 px on top) on a
@@ -281,19 +267,12 @@
   }
   .tabIcon { display: flex; align-items: center; justify-content: center; width: 48px; height: 28px; border-radius: var(--ct-radius-pill); }
   .tabIcon svg { width: 24px; height: 24px; }
-  /* The tab you are on (TH8): copper text and icon, a thin brand bar along the top edge. */
-  .tabOn { color: var(--ct-copper-text); }
-  .tabOn .tabIcon { color: var(--ctx-nav-icon, inherit); }
-  .tabOn::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 50%;
-    width: 28px;
-    height: 3px;
-    margin-left: -14px;
-    border-radius: 0 0 2px 2px;
-    background: var(--ct-brand);
+  /* The tab you are on (painter G7): the same filled tile as the rail's, behind the icon, and the label in the text colour. */
+  .tabOn { color: var(--ct-text); }
+  .tabOn .tabIcon {
+    background: var(--ct-selected-tint);
+    box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--ct-primary) 40%, transparent);
+    color: var(--ct-copper-text);
   }
   .tab:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -4px; border-radius: 12px; }
   .tabBadge {
@@ -345,7 +324,6 @@
     border-radius: 26px 26px 0 0;
     background: var(--ct-bg);
   }
-  .sidebarOpen .navItemCurrent::before { display: none; }
   .grabHandle {
     display: block;
     grid-column: 1 / -1;

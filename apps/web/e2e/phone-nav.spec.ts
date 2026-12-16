@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serviceClient, signInAsCoach, expectHome } from './helpers';
 
 // iPhone-width coach menu (round 2, "Option B"): below the 600 px tablet breakpoint the side rail gives way to a tab
@@ -9,8 +9,15 @@ const IPHONE = { width: 390, height: 844 };
 const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 // Assessments is the first tile (AS1).
 const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
-// The current tab (TH8, dark is the coach site's default): copper text and icon, a brand bar along the top.
+// The current tab (painter G7, dark is the coach site's default): ivory label, a copper icon on a filled tile (the selected tint).
+const TEXT = 'rgb(243, 233, 222)';
 const COPPER_TEXT = 'rgb(215, 126, 71)';
+const TILE = 'rgb(58, 47, 40)';
+const expectLit = async (tab: Locator) => {
+  await expect(tab).toHaveCSS('color', TEXT);
+  await expect(tab.locator('svg').first()).toHaveCSS('color', COPPER_TEXT);
+  await expect(tab.locator('svg').first().locator('..')).toHaveCSS('background-color', TILE);
+};
 // A seeded demo client (supabase/seed.sql).
 const CLIENT_ID = '00000000-0000-4000-8000-0000000000c2';
 
@@ -55,7 +62,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     const clients = tabBar(page).getByRole('link', { name: 'Clients' });
     await expect(clients).toHaveAttribute('aria-current', 'page');
-    await expect(clients).toHaveCSS('color', COPPER_TEXT);
+    await expectLit(clients);
     await expect(tabBar(page).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current', 'page');
     await tabBar(page).getByRole('link', { name: 'Home' }).click();
     await expectHome(page);
@@ -67,7 +74,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     await more(page).click();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(more(page)).toHaveCSS('color', COPPER_TEXT);
+    await expectLit(more(page));
     const dialog = sheet(page);
     await expect(dialog).toBeVisible();
     const tiles = dialog.locator('a[aria-label]:visible');
@@ -98,7 +105,7 @@ test.describe('on an iPhone', () => {
     await expect(page).toHaveURL(/\/meals$/);
     await expect(sheet(page)).toBeHidden();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(more(page)).toHaveCSS('color', COPPER_TEXT);
+    await expectLit(more(page));
     await more(page).click();
     await expect(sheet(page).getByRole('link', { name: 'Meals' })).toHaveAttribute('aria-current', 'page');
   });
@@ -107,7 +114,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     await libraryTab(page).click();
     await expect(libraryTab(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(libraryTab(page)).toHaveCSS('color', COPPER_TEXT);
+    await expectLit(libraryTab(page));
     const dialog = librarySheet(page);
     await expect(dialog).toBeVisible();
     const choices = dialog.getByRole('link');
@@ -144,7 +151,7 @@ test.describe('on an iPhone', () => {
     await expect(page).toHaveURL(/\/programs$/);
     await expect(dialog).toBeHidden();
     await expect(libraryTab(page)).toHaveAttribute('aria-current', 'true');
-    await expect(libraryTab(page)).toHaveCSS('color', COPPER_TEXT);
+    await expectLit(libraryTab(page));
     // The row at the top switches between the three without the sheet.
     const sections = page.getByRole('navigation', { name: 'Library sections' });
     await expect(sections.getByRole('link', { name: 'Programs' })).toHaveAttribute('aria-current', 'page');
