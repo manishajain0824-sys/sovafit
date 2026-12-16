@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COFID_DISH_SLUGS, foodNorm } from '@caltracker/shared';
-import { MAX_ALIASES, REVISION_1_CHANGED, REVISION_1_NEW, RESTAURANT_BRAND, compute, migrationSql, parseDishes, parseIngredients, revisionSql, validate, versionTuple, type Dish } from './india-dishes';
+import { MAX_ALIASES, REVISION_1_CHANGED, REVISION_1_NEW, RESTAURANT_BRAND, VARIANTS_1_NEW, compute, migrationSql, parseDishes, parseIngredients, revisionSql, validate, variantsSql, versionTuple, type Dish } from './india-dishes';
 
 const dir = join(import.meta.dirname, 'india');
 const ingredients = parseIngredients(readFileSync(join(dir, 'ingredients.csv'), 'utf8'));
@@ -22,7 +22,7 @@ describe('India dish data (reviewed CSV)', () => {
   });
   it('has about 200 dishes, some flagged as restaurant estimates', () => {
     expect(dishes.length).toBeGreaterThanOrEqual(190);
-    expect(dishes.length).toBeLessThanOrEqual(230);
+    expect(dishes.length).toBeLessThanOrEqual(260);
     expect(dishes.filter((d) => d.restaurant).length).toBeGreaterThan(20);
   });
   it('passes every validation rule (grams, macros, aliases, unique sov-in source ids)', () => {
@@ -87,7 +87,8 @@ describe('nutrition audit fixes (14 Dec 2026)', () => {
     expect(p?.per100g.fat).toBeLessThanOrEqual(26);
   });
   it('every paneer dish is below the old protein (paneer protein fell from 26 to 20) and plausible', () => {
-    const paneerDishes = dishes.filter((d) => d.ingredients.some((i) => i.key === 'paneer'));
+    // Sandesh (a later variant) also uses the paneer row as its chhena stand-in; it has no older version to compare with.
+    const paneerDishes = dishes.filter((d) => !VARIANTS_1_NEW.includes(d.slug) && d.ingredients.some((i) => i.key === 'paneer'));
     expect(paneerDishes.length).toBe(12);
     for (const d of paneerDishes) expect(REVISION_1_CHANGED).toContain(d.slug);
     expect(get('palak-paneer').protein).toBeLessThan(7.2);
@@ -188,7 +189,7 @@ describe('migration SQL', () => {
   });
   const v1 = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql'), 'utf8');
   it('the frozen v1 migration still holds every dish the audit did not touch, byte for byte (nothing drifted)', () => {
-    const touched = new Set([...REVISION_1_CHANGED, ...REVISION_1_NEW]);
+    const touched = new Set([...REVISION_1_CHANGED, ...REVISION_1_NEW, ...VARIANTS_1_NEW]);
     const untouched = computed.filter((c) => !touched.has(c.slug));
     expect(untouched.length).toBeGreaterThan(180);
     for (const c of untouched) expect(v1, c.slug).toContain(versionTuple(c));
@@ -224,4 +225,60 @@ describe('revision migration SQL (audit fixes)', () => {
       expect(rev).toContain(versionTuple(c, 2));
     }
   });
+});
+
+describe('regional variants migration SQL', () => {
+  const sql = variantsSql(computed);
+  const file = join(import.meta.dirname, '../../supabase/migrations/20261216110000_india_dishes_variants.sql');
+  const v1 = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql'), 'utf8');
+  it('equals the committed migration (regenerate after any CSV change)', () => {
+    expect(readFileSync(file, 'utf8')).toBe(sql);
+  });
+  it('adds about 30 dishes, all new (not in v1 or the audit fixes)', () => {
+    expect(VARIANTS_1_NEW.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(VARIANTS_1_NEW).size).toBe(VARIANTS_1_NEW.length);
+    const audit = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261215100000_india_dishes_audit_fixes.sql'), 'utf8');
+    for (const slug of VARIANTS_1_NEW) {
+      expect(v1, slug).not.toContain(`'sov-in:${slug}'`);
+      expect(audit, slug).not.toContain(`'sov-in:${slug}'`);
+      expect(sql, slug).toContain(`'sov-in:${slug}'`);
+    }
+  });
+  it('covers the dishes the audit named as missing', () => {
+    for (const slug of ['malabar-parotta', 'appam', 'puttu', 'litti-chokha', 'dal-baati-churma', 'dabeli', 'gatte-ki-sabzi', 'chole-bhature', 'rajma-chawal', 'dal-chawal', 'chicken-kathi-roll', 'hyderabadi-dum-biryani', 'kolkata-biryani', 'lucknowi-biryani'])
+      expect(VARIANTS_1_NEW).toContain(slug);
+  });
+  it('is add-only: only inserts and the first current-version link, never a delete, drop or version update', () => {
+    expect(sql).not.toMatch(/\b(drop|delete|truncate|alter|create)\b\s/i);
+    expect(sql).not.toMatch(/update\s+public\.food_versions/i);
+    expect(sql.match(/on conflict do nothing;/g)?.length).toBe(3);
+    expect(sql).toContain('f.current_version_id is null');
+  });
+  it('is licensed sovafit, region IN, and never mentions a copied database as a source', () => {
+    expect(sql).toContain("'sovafit'");
+    expect(sql).toContain("'{IN}'");
+    expect(sql.split('\n').filter((l) => !l.startsWith('--')).join('\n')).not.toMatch(/ifct|indb|nin\b/i);
+  });
+  it('gives each variant the food and version ids of a first (generation 1) version', () => {
+    for (const slug of VARIANTS_1_NEW) {
+      const c = computed.find((x) => x.slug === slug);
+      if (!c) throw new Error(slug);
+      expect(sql, slug).toContain(versionTuple(c));
+    }
+  });
+  it('each variant has a Devanagari and a Hinglish alias and sensible servings (checked by validate)', () => {
+    for (const slug of VARIANTS_1_NEW) {
+      const c = computed.find((x) => x.slug === slug);
+      expect(c?.aliases.some((a) => a.lang === 'hi'), slug).toBe(true);
+      expect(c?.aliases.some((a) => a.lang === 'hi-Latn'), slug).toBe(true);
+      expect(c?.servings.length, slug).toBeGreaterThanOrEqual(1);
+    }
+  });
+  const words = (t: string) => foodNorm(t).split(' ');
+  const finds = (q: string, slug: string) => {
+    const c = computed.find((x) => x.slug === slug);
+    const qs = words(q);
+    return !!c && [c.name, ...c.aliases.map((a) => a.alias)].some((t) => qs.every((w) => words(t).some((tw) => tw.startsWith(w))));
+  };
+  it.each([['porotta', 'malabar-parotta'], ['palappam', 'appam'], ['litti choka', 'litti-chokha'], ['dal bati churma', 'dal-baati-churma'], ['kutchi dabeli', 'dabeli'], ['frankie', 'chicken-kathi-roll'], ['hyderabad biryani', 'hyderabadi-dum-biryani'], ['calcutta biryani', 'kolkata-biryani'], ['awadhi biryani', 'lucknowi-biryani'], ['chhole bhature', 'chole-bhature'], ['sondesh', 'sandesh']])('"%s" finds %s', (q, slug) => expect(finds(q, slug)).toBe(true));
 });
