@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Image, Platform, Pressable, StyleSheet, Te
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { badgeLabel, thumbPathOf } from '@caltracker/shared';
+import { thumbPathOf } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
 import { CommentCard } from '@/components/messages/comment-card';
@@ -99,21 +99,6 @@ export default function CoachChat() {
       {/* A 1 pt line, not borderBottomColor: iOS draws per-side border colours in the wrong theme after a re-render
           when the in-app Appearance differs from the phone's. */}
       <View style={styles.divider} />
-      {groups?.groups && groups.groups.length > 0 ? (
-        <>
-          <Pressable
-            testID="coach-chat-groups"
-            onPress={() => router.push('/messages')}
-            accessibilityRole="button"
-            accessibilityLabel={groups.unread > 0 ? `Group chats, ${groups.unread} unread` : 'Group chats'}
-            style={({ pressed }) => [styles.groups, pressed && styles.pressed]}
-          >
-            <Text style={text('sectionHeading')}>Group chats</Text>
-            <Text style={[text('body'), styles.headerSub]}>{groups.unread > 0 ? `${badgeLabel(groups.unread)} unread ›` : '›'}</Text>
-          </Pressable>
-          <View style={styles.divider} />
-        </>
-      ) : null}
     </View>
   );
 
@@ -223,7 +208,6 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: palette.divider },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
   pressed: { opacity: pressedOpacity },
-  groups: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, paddingHorizontal: space[4] },
   headerText: { flex: 1 },
   headerName: { fontSize: 18 },
   headerSub: { fontSize: 14, color: palette.text2 },

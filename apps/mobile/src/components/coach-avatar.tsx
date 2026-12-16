@@ -14,6 +14,7 @@ export function CoachAvatar({
   size = 52,
   ring = 0,
   self = false,
+  radius,
 }: {
   name: string;
   url: string | null;
@@ -21,14 +22,16 @@ export function CoachAvatar({
   ring?: number;
   /** The client themself: a different tint, so their initials never look like the coach's (e.g. both "DC"). */
   self?: boolean;
+  /** A rounded square (this corner radius) instead of a circle: group chats. */
+  radius?: number;
 }) {
   const { text, restyled, lift } = useTheme();
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showPhoto = url !== null && failedUrl !== url;
-  const box = { width: size, height: size, borderRadius: size / 2 };
+  const box = { width: size, height: size, borderRadius: radius ?? size / 2 };
   // Light/dark-theme refresh: a soft hairline ring instead of the heavy ink one.
   const outline = ring > 0 ? { borderWidth: ring, borderColor: restyled ? palette.divider : palette.line } : null;
-  const inner = { width: size - 2 * ring, height: size - 2 * ring, borderRadius: (size - 2 * ring) / 2 };
+  const inner = { width: size - 2 * ring, height: size - 2 * ring, borderRadius: radius === undefined ? (size - 2 * ring) / 2 : Math.max(0, radius - ring) };
 
   return (
     <View
