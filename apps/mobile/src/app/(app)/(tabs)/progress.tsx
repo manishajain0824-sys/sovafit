@@ -86,7 +86,7 @@ export default function ProgressScreen() {
     ? [
         { big: week.workoutsValue, small: week.planned + week.extra === 1 ? 'workout' : 'workouts' },
         { big: String(week.prs), small: week.prs === 1 ? 'new PR' : 'new PRs' },
-        { big: `${week.streak} wk`, small: 'streak' },
+        { big: String(week.streak), small: week.streak === 1 ? 'week streak' : 'weeks streak' },
       ]
     : null;
   const rows = model.rows;
@@ -126,6 +126,7 @@ export default function ProgressScreen() {
         </Text>
       </Card>
 
+      <SectionLabel>Injuries and goal</SectionLabel>
       {/* Injuries & limitations (coach Luca's request, mockup approved 2026-11-24): below This week. */}
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
 
@@ -152,6 +153,7 @@ export default function ProgressScreen() {
         </Card>
       ) : null}
 
+      <SectionLabel>Progress</SectionLabel>
       <View style={[styles.grid, { gap: space[2.5] }]}>
         {rows.map((r) => {
           const split = r.key === 'strength' ? splitWeight(r.value) : null;
