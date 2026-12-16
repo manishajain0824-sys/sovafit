@@ -171,6 +171,8 @@ describe('summary view: first time and unknown history', () => {
   it('first ever: Steady, no comparison words, a stub bar and the first-time note', () => {
     const v = view(thisSession, []);
     expect(v.hero?.headline).toBe('Steady session');
+    expect(v.hero?.ringText).toBe('—');
+    expect(v.hero?.ringFraction).toBe(0);
     expect(v.hero?.sentence).toBe('This is your first time doing this workout. Next time you’ll see how it compares.');
     expect(v.stats?.changeText).toBe('—');
     expect(v.compare?.bars[0]).toMatchObject({ valueText: '—', stub: true });
@@ -205,5 +207,46 @@ describe('compareCard bar sizes', () => {
     expect(c.bars[0].height).toBe(80);
     expect(c.bars[1].height).toBeLessThan(80);
     expect(c.bars[1].height).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('summary view: exactly half improved', () => {
+  it('half up with the total up: Stronger', () => {
+    const prev = log(LAST, [
+      { id: BENCH, name: 'Bench Press', sets: times(3, { lb: 185, reps: 8 }) },
+      { id: SQUAT, name: 'Back Squat', sets: times(4, { lb: 225, reps: 5 }) },
+    ]);
+    const now = log(NOW, [
+      { id: BENCH, name: 'Bench Press', sets: times(3, { lb: 190, reps: 8 }) },
+      { id: SQUAT, name: 'Back Squat', sets: times(4, { lb: 225, reps: 5 }) },
+    ]);
+    const v = view(now, [prev]);
+    expect(v.hero?.ringText).toBe('1/2');
+    expect(v.hero?.headline).toBe('Stronger session');
+    expect(v.stats?.changeTone).toBe('up');
+  });
+  it('half up with the total the same: still Stronger, no "increased" claim', () => {
+    const prev = log(LAST, [
+      { id: BENCH, name: 'Bench Press', sets: times(1, { lb: 100, reps: 10 }) },
+      { id: SQUAT, name: 'Back Squat', sets: times(3, { lb: 100, reps: 10 }) },
+    ]);
+    const now = log(NOW, [
+      { id: BENCH, name: 'Bench Press', sets: times(1, { lb: 200, reps: 10 }) },
+      { id: SQUAT, name: 'Back Squat', sets: times(2, { lb: 100, reps: 10 }) },
+    ]);
+    const v = view(now, [prev]);
+    expect(v.stats?.changeTone).toBe('same');
+    expect(v.hero?.headline).toBe('Stronger session');
+    expect(v.hero?.sentence).toBe('You improved 1 of 2 exercises.');
+  });
+});
+
+describe('summary view: Steady wording follows the data', () => {
+  it('did worse or all new: no "matched last time" claim', () => {
+    const prev = log(LAST, [{ id: BENCH, name: 'Bench Press', sets: times(3, { lb: 200, reps: 8 }) }]);
+    const worse = log(NOW, [{ id: BENCH, name: 'Bench Press', sets: times(3, { lb: 150, reps: 8 }) }]);
+    expect(view(worse, [prev]).hero?.sentence).toBe('Steady work builds strength.');
+    const fresh = log(NOW, [{ id: SQUAT, name: 'Back Squat', sets: times(3, { lb: 150, reps: 8 }) }]);
+    expect(view(fresh, [prev]).hero?.sentence).toBe('Steady work builds strength.');
   });
 });

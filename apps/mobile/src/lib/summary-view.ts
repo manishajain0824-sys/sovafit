@@ -76,7 +76,10 @@ const measureWord = (t: SessionTotalCompare | null): string => (t?.metric === 'r
 /** The plain sentence under the headline; positive and neutral in every variant. */
 export function summarySentence(c: LastSessionCompare, tone: SummaryTone): string {
   if (!c.hasPrevious) return 'This is your first time doing this workout. Next time you’ll see how it compares.';
-  if (tone === 'steady') return 'You matched last time on most exercises. Steady work builds strength.';
+  if (tone === 'steady') {
+    const same = c.exercises.filter((e) => e.status === 'same').length;
+    return same * 2 >= c.improved.total ? 'You matched last time on most exercises. Steady work builds strength.' : 'Steady work builds strength.';
+  }
   const { count, total } = c.improved;
   const up =
     c.total?.tone === 'up' && c.total.percentText ? ` and increased ${measureWord(c.total)} by ${c.total.percentText.replace(/^\+/, '')}` : '';
@@ -90,8 +93,9 @@ export function summaryHero(c: LastSessionCompare): SummaryHeroView | null {
     tone,
     headline: tone === 'stronger' ? 'Stronger session' : 'Steady session',
     sentence: summarySentence(c, tone),
-    ringText: c.improved.text,
-    ringFraction: c.improved.count / c.improved.total,
+    // Nothing to compare with the first time: no "0/8 improved".
+    ringText: c.hasPrevious ? c.improved.text : '—',
+    ringFraction: c.hasPrevious ? c.improved.count / c.improved.total : 0,
   };
 }
 

@@ -75,7 +75,12 @@ export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
   const circ = 2 * Math.PI * r;
   return (
     <Card variant="hero" testID="summary-hero" style={styles.heroRow}>
-      <View accessible accessibilityRole="image" accessibilityLabel={`${hero.ringText.replace('/', ' of ')} exercises improved`} style={styles.ring}>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={hero.ringText === '—' ? 'No comparison yet' : `${hero.ringText.replace('/', ' of ')} exercises improved`}
+        style={styles.ring}
+      >
         <Svg width={RING} height={RING} {...hidden}>
           <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={c.track} strokeWidth={RING_STROKE} fill="none" />
           <Circle
