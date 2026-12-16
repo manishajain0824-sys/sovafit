@@ -9,13 +9,14 @@
   margin: 0 0 var(--ct-space-6);
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 1px solid var(--ct-card-edge);
-  border-radius: 14px;
+  border-radius: var(--ct-radius-tile);
   background: var(--ct-card);
   box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
 }
 /* Painter G7: one card for both tones; the warning one takes the error colour on its border (the words carry it too). */
 .banner[data-tone='warning'] { border-color: var(--ct-error); }
+.bannerIcon { flex: none; color: var(--ct-error); }
 
 .bannerText {
   flex: 1 1 280px;

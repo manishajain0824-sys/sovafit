@@ -39,7 +39,7 @@
    header bell of its own (a detail page, a form) gets the rail's, on its own row under the owl: bell.tsx renders it only
    then, so there is exactly one bell on every page. */
 /* Desktop: fixed at the top right of the page, clear of the status bar and a right notch (the page header keeps room: --coach-bell-room). */
-.sidebar { position: fixed; z-index: 20; top: calc(28px + env(safe-area-inset-top)); right: calc(var(--ct-space-10) + env(safe-area-inset-right)); }
+.sidebar { position: fixed; z-index: 20; top: calc(var(--coach-bell-top, 28px) + env(safe-area-inset-top)); right: calc(var(--ct-space-10) + env(safe-area-inset-right)); }
 .phone, .rail { display: none; }
 @media (max-width: 1199.98px) {
   .sidebar { display: none; }

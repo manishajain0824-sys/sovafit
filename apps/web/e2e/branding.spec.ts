@@ -141,8 +141,8 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await signInAsDemoCoach(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.locator('[data-coach-sidebar]');
-  // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
-  expect((await sidebar.boundingBox())!.width).toBe(76);
+  // A 96 px rail (painter G7) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
+  expect((await sidebar.boundingBox())!.width).toBe(96);
   // Luca (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
   const items = await sidebar.evaluate((rail) => {
     const r = rail.getBoundingClientRect();
@@ -198,11 +198,11 @@ test('on a short screen the icon rail scrolls, so Help and Profile stay reachabl
   await expect(sidebar.getByRole('link', { name: 'Help' })).toBeVisible();
 });
 
-test('coach shell keeps the full sidebar on iPad landscape and laptop', async ({ page }) => {
+test('coach shell keeps the same 96 px icon rail on iPad landscape and laptop (painter G7)', async ({ page }) => {
   await signInAsDemoCoach(page);
   for (const [width, height] of [[1366, 1024], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
-    expect((await page.locator('[data-coach-sidebar]').boundingBox())!.width).toBeGreaterThan(150);
+    expect((await page.locator('[data-coach-sidebar]').boundingBox())!.width).toBe(96);
   }
 });
 

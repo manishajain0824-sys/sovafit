@@ -24,6 +24,7 @@
    inset is 0 in a desktop browser and in Safari's own window, so there the layout is exactly as without them. The
    sidebar column grows by the left inset (a phone on its side, notch on the left) and pads its own content past it. */
 .shell {
+  --coach-bell-top: 28px; /* the page's top gutter and the bell's top, one value */
   display: grid;
   grid-template-columns: calc(96px + env(safe-area-inset-left)) minmax(0, 1fr);
   min-height: 100dvh;
@@ -144,7 +145,7 @@
 
 .content {
   /* The page gutters, as properties: full-bleed bands (the Training now row, the live header) undo exactly these. */
-  --coach-content-top: 28px;
+  --coach-content-top: var(--coach-bell-top);
   --coach-content-x: var(--ct-space-10);
   min-width: 0;
   /* Plus the safe areas (0 outside a home-screen app): the page starts below the status bar and clear of a notch on the

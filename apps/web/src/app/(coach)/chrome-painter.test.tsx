@@ -83,9 +83,16 @@ describe('chrome styles follow the G7 mockup', () => {
 
   it('the bell is a round card button, fixed top right of the page on desktop, and the page header keeps room for it', () => {
     expect(bell).toMatch(/\.bell \{[^}]*background: var\(--ct-card\)[^}]*border: 1px solid var\(--ct-card-edge\)[^}]*var\(--ct-shadow-sm\)/);
-    expect(bell).toMatch(/\.sidebar \{ position: fixed;[^}]*top: calc\(28px \+ env\(safe-area-inset-top\)\)/);
+    expect(bell).toMatch(/\.sidebar \{ position: fixed;[^}]*top: calc\(var\(--coach-bell-top, 28px\) \+ env\(safe-area-inset-top\)\)/);
+    expect(coach).toContain('--coach-bell-top: 28px');
     expect(coach).toContain('--coach-bell-room');
     expect(css('../../components/ui/layout.module.css')).toContain('padding-right: var(--coach-bell-room, 0px)');
+  });
+
+  it('warning banners keep an icon and their words, not only a border colour', () => {
+    expect(readFileSync(new URL('../../components/billing/billing-banner.tsx', import.meta.url), 'utf8')).toMatch(/tone === 'warning' \? <svg[^>]*aria-hidden/);
+    expect(readFileSync(new URL('../../components/trial-banner.tsx', import.meta.url), 'utf8')).toMatch(/'ended' \? <svg[^>]*aria-hidden/);
+    for (const f of ['../../components/trial-banner.module.css', '../../components/billing/billing.module.css']) expect(css(f)).toContain('border-radius: var(--ct-radius-tile)');
   });
 
   it('banners are the card with the hairline and lift; toasts are inverted', () => {

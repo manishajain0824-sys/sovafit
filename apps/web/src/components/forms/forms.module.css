@@ -168,7 +168,7 @@
   padding: 0 var(--ct-space-2) 0 var(--ct-space-4);
   /* Painter G7: the inverted toast (text colour as the fill) with the large lift. */
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--ct-radius-tile);
   background: var(--ct-text);
   color: var(--ct-bg);
   box-shadow: var(--ct-shadow-lg);
