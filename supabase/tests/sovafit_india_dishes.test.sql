@@ -85,7 +85,7 @@ select ok((select b.kcal - n.kcal > 20 from (select v.kcal from public.foods f j
   (select v.kcal from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:naan') n), 'butter naan is clearly richer than plain naan');
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Regional variants (20261215200000_india_dishes_variants.sql): 33 new dishes, first versions only
+-- Regional variants (20261216110000_india_dishes_variants.sql): 33 new dishes, first versions only
 -- ---------------------------------------------------------------------------------------------------------------
 select cmp_ok((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'), '>=', 240::bigint, 'the regional variants are loaded on top of the original dishes');
 select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id in ('sov-in:malabar-parotta', 'sov-in:appam', 'sov-in:puttu', 'sov-in:idiyappam', 'sov-in:avial', 'sov-in:pesarattu',

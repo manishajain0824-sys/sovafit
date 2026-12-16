@@ -17,7 +17,7 @@ import { parseCsv, uuidOf } from './usda-ref';
 //   The per-100 g values are worked out with the shared recipe function (recipeSnapshot), like a coach's own recipe.
 //
 //   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts migration --out ../supabase/migrations --start 20261214600000
-//   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts variants --out ../supabase/migrations --start 20261215200000  (the ~33 regional variants)
+//   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts variants --out ../supabase/migrations --start 20261216110000  (the ~33 regional variants)
 //   writes ONE add-only data migration (foods, versions, current-version link, aliases); re-running writes the same ids.
 //   NOTE: 20261214600000 is FROZEN (deployed). Later data fixes go through `revision` (new versions, see revisionSql), never by regenerating v1.
 //   pnpm --filter @caltracker/scripts exec tsx food-seed/india-dishes.ts revision --out ../supabase/migrations --start 20261215100000

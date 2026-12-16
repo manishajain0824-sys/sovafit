@@ -229,7 +229,7 @@ describe('revision migration SQL (audit fixes)', () => {
 
 describe('regional variants migration SQL', () => {
   const sql = variantsSql(computed);
-  const file = join(import.meta.dirname, '../../supabase/migrations/20261215200000_india_dishes_variants.sql');
+  const file = join(import.meta.dirname, '../../supabase/migrations/20261216110000_india_dishes_variants.sql');
   const v1 = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261214600000_sovafit_india_dishes.sql'), 'utf8');
   it('equals the committed migration (regenerate after any CSV change)', () => {
     expect(readFileSync(file, 'utf8')).toBe(sql);
