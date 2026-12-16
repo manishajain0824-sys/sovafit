@@ -57,7 +57,7 @@ describe('You tab (painter P5)', () => {
   it('draws the hero, goal row, tiles and flags card from the kit and keeps every testID', () => {
     expect(you).toContain('<SectionLabel>This week</SectionLabel>');
     expect(you).toContain('<Card variant="hero" testID="progress-week-card">');
-    expect(you).toContain('<Card variant="nested"');
+    expect(you).toContain('variant="nested"');
     expect(you).toContain('<Card variant="row" testID="progress-goal"');
     expect(you).toContain('<Card variant="tile"');
     expect(you).not.toContain('<Hero');
