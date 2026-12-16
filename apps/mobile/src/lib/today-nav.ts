@@ -4,7 +4,7 @@
  * the initials open Profile (the old Settings screen).
  */
 export const TODAY_TOP = {
-  coach: '/coach/chat',
+  coach: '/messages',
   notifications: '/community/notifications',
   profile: '/settings',
 } as const;

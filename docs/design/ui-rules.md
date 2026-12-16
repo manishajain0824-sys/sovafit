@@ -12,8 +12,8 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 | Size | Width | Shell | Gutter (sides / top) |
 |---|---|---|---|
 | Phone | < 600 | bottom tab bar + More sheet | 16 / 8 (`--ct-space-4` / `--ct-space-2`) |
-| Tablet | 600–1199 | 76px icon rail: equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
-| Desktop | ≥ 1200 | 232px sidebar with labels | 40 / 28 (`--ct-space-10`) |
+| Tablet | 600–1199 | 96px icon rail (painter G7): equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling; the bell is in each page header | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
+| Desktop | ≥ 1200 | the same 96px icon rail (no labelled sidebar since painter G7); the bell is fixed top right of the page and page headers keep room for it (`--coach-bell-room`) | 40 / 28 (`--ct-space-10`) |
 
 The gutters live in `coach.module.css` `.content` as `--coach-content-x` / `--coach-content-top`; full-bleed bands (Training now, the live header) undo exactly those, never their own numbers. 48 (`--ct-space-12`) on desktop is the target once pages are checked at that width.
 
@@ -131,10 +131,9 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS. Small action pills
 5. **Exception to the header rule (PO/coach request, Luca):** on tablet/desktop the builder header keeps Reorder, "+ Pick one" and "+ Section" visible as `secondary` (outline) buttons beside "+ Exercise". "+" marks any add action; only the main add ("+ Exercise") is copper (primary). On phone they live in the More sheet.
 
 **Library menu**
-1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs, Calculators as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
-2. Tablet (icon rail): a small **menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
-3. Phone: the Library sheet (tab bar).
-4. Labels: "Workouts", "Exercise library", "Programs", "Calculators" everywhere, each with its line icon (dumbbell, book, calendar, calculator; `NAV_ICONS`), never a letter badge. Library has only these four (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
+1. Desktop and tablet (the 96px icon rail from 600 px up; painter G7 removed the labelled sidebar and its in-place expansion): a small **pop-over menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
+2. Phone: the Library sheet (tab bar).
+3. Labels: "Workouts", "Exercise library", "Programs", "Calculators" everywhere, each with its line icon (dumbbell, book, calendar, calculator; `NAV_ICONS`), never a letter badge. Library has only these four (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
 
 **Back and swipe-back go exactly one step**
 1. Every full-screen editor, sheet or pop-up that covers the page **pushes a history entry** (e.g. `?exercise=<id>`, `?sheet=assign`), so Back / iOS swipe-back closes that layer and returns to the page under it — never jumps to the previous page.

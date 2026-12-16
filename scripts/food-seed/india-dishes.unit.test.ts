@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COFID_DISH_SLUGS, foodNorm } from '@caltracker/shared';
-import { MAX_ALIASES, REVISION_1_CHANGED, REVISION_1_NEW, RESTAURANT_BRAND, VARIANTS_1_NEW, compute, migrationSql, parseDishes, parseIngredients, revisionSql, validate, variantsSql, versionTuple, type Dish } from './india-dishes';
+import { MAX_ALIASES, REVISION_1_CHANGED, REVISION_1_NEW, RESTAURANT_BRAND, VARIANTS_1_NEW, compute, migrationSql, parseDishes, parseIngredients, frozenV1, revisionSql, revision2Sql, validate, variantsSql, versionTuple, type Dish } from './india-dishes';
 
 const dir = join(import.meta.dirname, 'india');
 const ingredients = parseIngredients(readFileSync(join(dir, 'ingredients.csv'), 'utf8'));
@@ -263,7 +263,7 @@ describe('regional variants migration SQL', () => {
     for (const slug of VARIANTS_1_NEW) {
       const c = computed.find((x) => x.slug === slug);
       if (!c) throw new Error(slug);
-      expect(sql, slug).toContain(versionTuple(c));
+      expect(sql, slug).toContain(versionTuple(frozenV1(c)));
     }
   });
   it('each variant has a Devanagari and a Hinglish alias and sensible servings (checked by validate)', () => {
@@ -281,4 +281,30 @@ describe('regional variants migration SQL', () => {
     return !!c && [c.name, ...c.aliases.map((a) => a.alias)].some((t) => qs.every((w) => words(t).some((tw) => tw.startsWith(w))));
   };
   it.each([['porotta', 'malabar-parotta'], ['palappam', 'appam'], ['litti choka', 'litti-chokha'], ['dal bati churma', 'dal-baati-churma'], ['kutchi dabeli', 'dabeli'], ['frankie', 'chicken-kathi-roll'], ['hyderabad biryani', 'hyderabadi-dum-biryani'], ['calcutta biryani', 'kolkata-biryani'], ['awadhi biryani', 'lucknowi-biryani'], ['chhole bhature', 'chole-bhature'], ['sondesh', 'sandesh']])('"%s" finds %s', (q, slug) => expect(finds(q, slug)).toBe(true));
+});
+
+describe('revision 2 migration SQL (chole bhature plate fat)', () => {
+  const sql = revision2Sql(computed);
+  const file = join(import.meta.dirname, '../../supabase/migrations/20261216300000_india_dishes_chole_bhature_fat.sql');
+  it('equals the committed migration (regenerate after any CSV change)', () => {
+    expect(readFileSync(file, 'utf8')).toBe(sql);
+  });
+  it('the plate has about 36 g fat (our own chole + 2 bhatura rows), up from about 18 g', () => {
+    const c = computed.find((x) => x.slug === 'chole-bhature');
+    const fatG = ((c?.fat ?? 0) * 440) / 100;
+    expect(fatG).toBeGreaterThan(33);
+    expect(fatG).toBeLessThan(40);
+  });
+  it('is add-only: a new version (generation 3), old version id kept for the link guard, never updates food_versions', () => {
+    const c = computed.find((x) => x.slug === 'chole-bhature');
+    if (!c) throw new Error('chole-bhature');
+    expect(sql).not.toMatch(/\b(drop|delete|truncate|alter|create)\b\s/i);
+    expect(sql).not.toMatch(/update\s+public\.food_versions/i);
+    expect(sql).toContain(versionTuple(c, 3));
+    expect(sql).toContain('current_version_id = l.old_ver');
+  });
+  it('the deployed variants migration still holds the first numbers (frozen)', () => {
+    const variants = readFileSync(join(import.meta.dirname, '../../supabase/migrations/20261216110000_india_dishes_variants.sql'), 'utf8');
+    expect(variants).toContain("'Chole bhature plate', 'Restaurant estimate', 195, 6.25, 33.32, 4.16,");
+  });
 });
