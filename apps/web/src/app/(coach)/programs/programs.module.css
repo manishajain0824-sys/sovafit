@@ -319,6 +319,11 @@
 @media (hover: none) and (pointer: coarse) {
   .grid .chipMenuButton { display: none; }
 }
+/* iPad portrait: the 96 px rail (painter G7) took 20 px from the seven days, so a workout name gets 4 px less padding a
+   side and "Conditioning" still stays whole in a day cell. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .grid .chipHandle { padding-inline: var(--ct-space-1); }
+}
 .dragging { opacity: 0.4; }
 .overlayChip {
   display: inline-flex;

@@ -17,6 +17,7 @@ set -euo pipefail
 
 MOBILE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$MOBILE/../.." && pwd)"
+bash "$ROOT/scripts/assert-not-production.sh" || exit 1   # refuses production, before the lock wait
 HEAVY_LOCK=/tmp/sovafit-heavy.lock
 DB_LOCK=/tmp/sovafit-localdb.lock
 

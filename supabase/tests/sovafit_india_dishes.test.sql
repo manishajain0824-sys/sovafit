@@ -1,5 +1,5 @@
 begin;
-select plan(34);
+select plan(57);
 
 -- Regional food PR 4 (20261214600000_sovafit_india_dishes.sql): ~200 Sovafit-made Indian dishes (kind ref, regions {IN}, license sovafit).
 -- Data only: no new table or policy. The access rules are tested in regional_food_db.test.sql; here we prove the data is
@@ -24,9 +24,11 @@ select is((select count(*) from public.foods f where f.kind = 'ref' and f.source
 select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
   where f.kind = 'ref' and f.source_id like 'sov-in:%' and (v.license is distinct from 'sovafit' or v.food_id <> f.id or v.name <> f.name
     or v.brand is distinct from f.brand or v.created_by is not null)), 0::bigint, 'every dish version is licensed sovafit and matches its food');
-select is((select count(*) from public.food_versions v join public.foods f on f.id = v.food_id
-  where f.kind = 'ref' and f.source_id like 'sov-in:%'), (select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'),
-  'one version per dish');
+select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id like 'sov-in:%'
+  and (select count(*) from public.food_versions v where v.food_id = f.id) not between 1 and 2), 0::bigint,
+  'every dish has its first version, and at most one audit-fix version after it');
+select is((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'), (select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%' and current_version_id is not null),
+  'every dish points at a current version');
 select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
   where f.kind = 'ref' and f.source_id like 'sov-in:%' and (v.kcal < 5 or v.kcal > 700 or v.protein_g + v.carbs_g + v.fat_g > 100.5)), 0::bigint,
   'nutrients per 100 g are sane (5-700 kcal, macros within 100 g)');
@@ -53,6 +55,57 @@ select is((select count(*) from public.food_aliases a join public.foods f on f.i
 select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id like 'sov-in:%'
   and exists (select 1 from public.food_aliases a where a.food_id = f.id and a.norm = private.food_norm(f.name))), 0::bigint,
   'no alias just repeats its dish name after normalising');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Nutrition audit fixes (20261215100000_india_dishes_audit_fixes.sql): new versions, old ones kept so logged meals do not move
+-- ---------------------------------------------------------------------------------------------------------------
+select is((select count(*) from public.foods f where f.source_id = 'sov-in:palak-paneer' and (select count(*) from public.food_versions v where v.food_id = f.id) = 2), 1::bigint,
+  'palak paneer has two versions: the original is kept (logged meals still point at it)');
+select ok((select v.protein_g < 7.2 and v.kcal < 146 from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:palak-paneer'),
+  'palak paneer now uses the corrected paneer (protein under 7.2, kcal under 146 per 100 g)');
+select ok((select min(v.protein_g) < 7 from public.foods f join public.food_versions v on v.food_id = f.id where f.source_id = 'sov-in:palak-paneer')
+  and (select max(v.protein_g) > 9 from public.foods f join public.food_versions v on v.food_id = f.id where f.source_id = 'sov-in:palak-paneer'),
+  'the original palak paneer version (about 10 g protein) is untouched next to the corrected one');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
+  where f.source_id in ('sov-in:paneer-butter-masala', 'sov-in:kadai-paneer', 'sov-in:shahi-paneer', 'sov-in:matar-paneer', 'sov-in:paneer-bhurji', 'sov-in:paneer-tikka',
+    'sov-in:paneer-do-pyaza', 'sov-in:chilli-paneer', 'sov-in:navratan-korma', 'sov-in:malai-kofta', 'sov-in:paneer-paratha', 'sov-in:palak-paneer')
+  and exists (select 1 from public.food_versions o where o.food_id = f.id and o.id <> v.id and o.protein_g > v.protein_g)), 12::bigint,
+  'all 12 paneer dishes now have less protein than their original version');
+select is((select name from public.foods where source_id = 'sov-in:kadhi'), 'Kadhi (no pakora)', 'Punjabi kadhi without pakoras is renamed');
+select ok(exists (select 1 from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:kadhi-pakora' and f.name = 'Punjabi kadhi pakora' and v.kcal > 100),
+  'Punjabi kadhi pakora exists and is richer than plain kadhi');
+select is((select name from public.foods where source_id = 'sov-in:pav-bhaji'), 'Pav bhaji (bhaji only)', 'pav bhaji is labelled bhaji only');
+select ok((select round(v.kcal * (s ->> 'grams')::numeric / 100) between 450 and 750 from public.foods f join public.food_versions v on v.id = f.current_version_id, jsonb_array_elements(v.servings) s
+  where f.source_id = 'sov-in:pav-bhaji-plate' and s ->> 'label' like '1 plate%'), 'pav bhaji with 2 pav: one plate is about 600 kcal');
+select ok((select jsonb_path_exists(v.servings, '$[*] ? (@.label == "1 large samosa" && @.grams == 110)') from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:samosa'),
+  'samosa has a large 110 g serving');
+select ok((select jsonb_path_exists(v.servings, '$[*] ? (@.label == "1 plate (4 pieces)" && @.grams == 260)') and jsonb_path_exists(v.servings, '$[*] ? (@.label == "1 piece" && @.grams == 65)')
+  from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:tandoori-chicken'), 'tandoori chicken: 4 pieces = 4 x 65 g');
+select ok((select b.kcal - n.kcal > 20 from (select v.kcal from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:butter-naan') b,
+  (select v.kcal from public.foods f join public.food_versions v on v.id = f.current_version_id where f.source_id = 'sov-in:naan') n), 'butter naan is clearly richer than plain naan');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Regional variants (20261216110000_india_dishes_variants.sql): 33 new dishes, first versions only
+-- ---------------------------------------------------------------------------------------------------------------
+select cmp_ok((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%'), '>=', 240::bigint, 'the regional variants are loaded on top of the original dishes');
+select is((select count(*) from public.foods f where f.kind = 'ref' and f.source_id in ('sov-in:malabar-parotta', 'sov-in:appam', 'sov-in:puttu', 'sov-in:idiyappam', 'sov-in:avial', 'sov-in:pesarattu',
+  'sov-in:chettinad-chicken', 'sov-in:tamarind-kuzhambu', 'sov-in:luchi', 'sov-in:shukto', 'sov-in:dalma', 'sov-in:mishti-doi', 'sov-in:sandesh', 'sov-in:litti-chokha', 'sov-in:thukpa',
+  'sov-in:dabeli', 'sov-in:fafda', 'sov-in:handvo', 'sov-in:undhiyu', 'sov-in:zunka', 'sov-in:usal', 'sov-in:chicken-vindaloo', 'sov-in:xacuti', 'sov-in:dal-baati-churma',
+  'sov-in:gatte-ki-sabzi', 'sov-in:chole-bhature', 'sov-in:rajma-chawal', 'sov-in:dal-chawal', 'sov-in:chicken-kathi-roll', 'sov-in:egg-kathi-roll',
+  'sov-in:hyderabadi-dum-biryani', 'sov-in:kolkata-biryani', 'sov-in:lucknowi-biryani')), 33::bigint, 'all 33 variants exist');
+select is((select count(*) from public.foods f join public.food_versions v on v.id = f.current_version_id
+  where f.source_id in ('sov-in:malabar-parotta', 'sov-in:appam', 'sov-in:puttu', 'sov-in:dal-baati-churma', 'sov-in:hyderabadi-dum-biryani', 'sov-in:sandesh')
+  and (v.license is distinct from 'sovafit' or f.regions is distinct from array['IN'] or (select count(*) from public.food_versions x where x.food_id = f.id) <> 1)), 0::bigint,
+  'variants are sovafit-licensed, region IN, with exactly one version');
+select is((select count(*) from public.foods f where f.source_id in ('sov-in:malabar-parotta', 'sov-in:litti-chokha', 'sov-in:hyderabadi-dum-biryani', 'sov-in:chicken-kathi-roll') and f.brand = 'Restaurant estimate'), 4::bigint,
+  'restaurant-style variants are flagged "Restaurant estimate"');
+select ok((select round(v.kcal * (s ->> 'grams')::numeric / 100) between 450 and 900 from public.foods f join public.food_versions v on v.id = f.current_version_id, jsonb_array_elements(v.servings) s
+  where f.source_id = 'sov-in:hyderabadi-dum-biryani' and s ->> 'label' = '1 plate'), 'a plate of Hyderabadi biryani is a plausible 450 to 900 kcal');
+select ok((select round(v.kcal * (s ->> 'grams')::numeric / 100) between 100 and 250 from public.foods f join public.food_versions v on v.id = f.current_version_id, jsonb_array_elements(v.servings) s
+  where f.source_id = 'sov-in:appam' and s ->> 'label' = '1 appam'), 'one appam is a plausible 100 to 250 kcal');
+select ok(exists (select 1 from public.food_aliases a join public.foods f on f.id = a.food_id where f.source_id = 'sov-in:litti-chokha' and a.lang = 'hi' and a.alias = 'लिट्टी चोखा'), 'litti chokha has its Devanagari alias');
+select is((select count(*) from public.foods where kind = 'ref' and source_id like 'sov-in:%' and name in ('Hyderabadi dum biryani', 'Kolkata biryani', 'Lucknowi mutton biryani')), 3::bigint,
+  'the three biryani styles exist as their own dishes next to the generic ones');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Reading and writing: any signed-in user (any workspace, coach or client) reads; nobody writes
@@ -84,8 +137,14 @@ select ok(exists (select 1 from public.search_ref_foods('दाल तड़क�
 select ok(exists (select 1 from public.search_ref_foods('chapati', null, 10) where source_id = 'sov-in:roti'), 'chapati finds Roti');
 select ok(exists (select 1 from public.search_ref_foods('panir makhani', null, 10) where source_id = 'sov-in:paneer-butter-masala'), 'panir makhani finds Paneer butter masala');
 select ok(exists (select 1 from public.search_ref_foods('biriyani', null, 10) where source_id = 'sov-in:chicken-biryani'), 'biriyani finds the biryanis');
+select ok(exists (select 1 from public.search_ref_foods('kadhi pakora', null, 10) where source_id = 'sov-in:kadhi-pakora')
+  and exists (select 1 from public.search_ref_foods('pav bhaji plate', null, 10) where source_id = 'sov-in:pav-bhaji-plate'), 'the new dishes are found by search');
 select ok(exists (select 1 from public.search_ref_foods('idly', null, 10) where source_id = 'sov-in:idli'), 'idly finds Idli');
 select ok(exists (select 1 from public.search_ref_foods('chhole', null, 10) where source_id = 'sov-in:chole'), 'chhole finds Chole');
+select ok(exists (select 1 from public.search_ref_foods('porotta', null, 10) where source_id = 'sov-in:malabar-parotta')
+  and exists (select 1 from public.search_ref_foods('frankie', null, 10) where source_id = 'sov-in:chicken-kathi-roll'), 'porotta finds Malabar parotta, frankie finds the kathi roll');
+select ok(exists (select 1 from public.search_ref_foods('calcutta biryani', null, 10) where source_id = 'sov-in:kolkata-biryani')
+  and exists (select 1 from public.search_ref_foods('दाल बाटी चूरमा', null, 10) where source_id = 'sov-in:dal-baati-churma'), 'calcutta biryani and the Devanagari dal baati churma are found');
 select is((select score from public.search_ref_foods('daal tadka', array['IN'], 10) where source_id = 'sov-in:dal-tadka')
   - (select score from public.search_ref_foods('daal tadka', null, 10) where source_id = 'sov-in:dal-tadka'), 0.7::numeric,
   'a client who chose India gets the +0.5 region boost');

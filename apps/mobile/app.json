@@ -53,14 +53,14 @@
         "expo-image-picker",
         {
           "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
-          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
+          "cameraPermission": "Scan food barcodes and take progress photos",
           "microphonePermission": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
+          "cameraPermission": "Scan food barcodes and take progress photos",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

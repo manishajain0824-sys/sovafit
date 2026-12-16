@@ -2,18 +2,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { signInAsCoach } from './helpers';
 
 // iPad and desktop: Workouts, Exercises and Programs sit behind one Library item in the side menu (ui-rules §8
-// "Library menu"). Desktop (labelled sidebar, 1200 and up): Library opens in place with the three indented under it,
-// and is open on any library page. iPad (icon rail): a small menu beside the icon, no dimming. Each of the three lists
+// "Library menu"). Icon rail on iPad and desktop (painter G7): a small menu beside the icon, no dimming. Each of the three lists
 // has a Workouts | Exercises | Programs row at the top. The iPhone's Library tab and sheet are in phone-nav.spec.ts.
 
 const library = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' });
 const menu = (page: Page) => page.getByRole('menu', { name: 'Library' });
-const sub = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name: 'Library' });
 const SHOTS = process.env.LIBRARY_SHOTS_DIR;
 
 for (const [device, size] of [
   ['iPad portrait', { width: 820, height: 1180 }],
   ['iPad landscape', { width: 1180, height: 820 }],
+  ['desktop', { width: 1440, height: 900 }],
 ] as const) {
   test(`on ${device} the Library icon opens a small menu beside it, without dimming, and a choice opens that page`, async ({ page }) => {
     await page.setViewportSize(size);
@@ -91,43 +90,6 @@ for (const [device, size] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
   });
 }
-
-test('on desktop Library opens in place in the sidebar, open and lit on library pages', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await signInAsCoach(page);
-  // Not on a library page: folded, no pop-up of any kind.
-  await expect(library(page)).toHaveAttribute('aria-expanded', 'false');
-  await expect(sub(page)).toHaveCount(0);
-  await library(page).click();
-  await expect(library(page)).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('menu')).toHaveCount(0);
-  const items = sub(page).getByRole('link');
-  await expect(items).toHaveText(['Workouts', 'Exercise library', 'Programs', 'Calculators', 'Planner']);
-  // Indented under Library.
-  const lib = (await library(page).boundingBox())!;
-  const first = (await items.nth(0).boundingBox())!;
-  expect(first.x).toBeGreaterThan(lib.x + 8);
-  expect(first.y).toBeGreaterThan(lib.y);
-
-  await items.nth(2).click();
-  await expect(page).toHaveURL(/\/programs$/);
-  await expect(sub(page).getByRole('link', { name: 'Programs' })).toHaveAttribute('aria-current', 'page');
-  await expect(library(page)).toHaveAttribute('aria-expanded', 'true');
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/library-1440.png` });
-
-  // Folds away and opens again on a click.
-  await library(page).click();
-  await expect(sub(page)).toHaveCount(0);
-  await library(page).click();
-  await expect(sub(page).getByRole('link', { name: 'Programs' })).toHaveAttribute('aria-current', 'page');
-
-  // A detail page: still open, its list lit.
-  await page.goto('/workouts/new');
-  await expect(sub(page).getByRole('link', { name: 'Workouts' })).toHaveAttribute('aria-current', 'page');
-  await page.goto('/clients');
-  await expect(sub(page)).toHaveCount(0);
-});
 
 test('Library stays lit on a detail page, and the old addresses still open', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

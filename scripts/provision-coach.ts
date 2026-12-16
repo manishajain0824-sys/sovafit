@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -136,6 +137,8 @@ export function parseProvisionArgs(args: string[]): Required<ProvisionInput> {
 }
 
 async function main(): Promise<void> {
+  // Seeds never run on production (scripts/assert-not-production.sh).
+  execFileSync('bash', [fileURLToPath(new URL('./assert-not-production.sh', import.meta.url))], { stdio: 'inherit' });
   const input = parseProvisionArgs(process.argv.slice(2));
   const url = requireEnv('SUPABASE_URL');
   // The secret key (sb_secret_…) when set, else the legacy service_role key (docs/runbooks/supabase-api-keys.md).

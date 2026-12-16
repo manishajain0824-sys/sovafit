@@ -51,7 +51,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const look = await refreshLook();
   const lookDark = await darkRefreshLook();
   return (
-    <html lang="en" data-theme={appearance} data-look={look} data-look-dark={lookDark} className={`${sans.variable} ${serif.variable} ${hand.variable}`}>
+    // suppressHydrationWarning: the public home page pins Light/Dark on <html> (data-sf-theme) before React loads.
+    <html suppressHydrationWarning lang="en" data-theme={appearance} data-look={look} data-look-dark={lookDark} className={`${sans.variable} ${serif.variable} ${hand.variable}`}>
       <head>
         <style id="ct-tokens">{TOKENS_CSS}</style>
       </head>

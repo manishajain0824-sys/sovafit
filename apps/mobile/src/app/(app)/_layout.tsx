@@ -8,6 +8,7 @@ import { LightThemeSync } from '@/lib/light-theme-flag';
 import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
 import { MessagesProvider } from '@/lib/use-messages';
+import { GroupsProvider } from '@/lib/use-groups';
 import { ActiveLogProvider } from '@/lib/use-active-log';
 import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
@@ -49,6 +50,7 @@ export default function AppLayout() {
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
     <LockCardBridge />
     <MessagesProvider>
+    <GroupsProvider>
     <CommunityProvider>
     <FoodProvider>
     <FormsProvider>
@@ -63,6 +65,9 @@ export default function AppLayout() {
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
         <Stack.Screen name="coach" />
+        <Stack.Screen name="messages/index" />
+        <Stack.Screen name="messages/group/[groupId]" />
+        <Stack.Screen name="messages/members/[groupId]" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />
         <Stack.Screen name="history" />
@@ -108,6 +113,7 @@ export default function AppLayout() {
     </FormsProvider>
     </FoodProvider>
     </CommunityProvider>
+    </GroupsProvider>
     </MessagesProvider>
     </ActiveLogProvider>
   );

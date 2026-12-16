@@ -1,0 +1,42 @@
+name: E2E on ready-to-ship
+
+# Two-tier CI (F7, docs/runbooks/ci.md). A normal PR push runs only `check` and `db` (ci.yml). The full e2e suite runs
+# here, on the PR head, when the label `ready-to-ship` is applied, and again on every new head while the label is on.
+# The required check `e2e / e2e` is the caller job below calling e2e.yml, so it carries the same name as before. On any
+# other event the job is skipped, a skipped reusable-workflow call creates no check run, and `e2e / e2e` stays pending:
+# no green without a run on that exact head. Removing the label or pushing a new head leaves no green behind (check runs
+# belong to one sha). Batch PRs (branch batch/*) are run by ci.yml, so this workflow skips them.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: >-
+      github.event.pull_request.draft != true
+      && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-ship')
+      && contains(github.event.pull_request.labels.*.name, 'ready-to-ship')
+      && !(github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/'))
+    permissions:
+      contents: read
+    uses: ./.github/workflows/changes.yml
+
+  # No always()/!cancelled(): if `changes` is skipped or fails this call is skipped and `e2e / e2e` stays pending.
+  e2e:
+    needs: [changes]
+    concurrency:
+      group: full-e2e-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      full: ${{ needs.changes.outputs.full == 'true' }}
+      web: ${{ needs.changes.outputs.web == 'true' }}
+      admin: ${{ needs.changes.outputs.admin == 'true' }}
+      visual: ${{ needs.changes.outputs.visual == 'true' }}
+      web_specs: ${{ needs.changes.outputs.web_specs || 'all' }}
+      web_shards: ${{ needs.changes.outputs.web_shards || '[1,2,3,4,5,6,7,8]' }}

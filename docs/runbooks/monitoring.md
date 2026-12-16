@@ -176,3 +176,24 @@ Plan for the next TestFlight build (build 20 or later):
 
 Free alternative to compare at that time: PostHog's own native crash capture (`@posthog/react-native-plugin`, also
 a native build), which keeps everything in one tool and one processor.
+
+## API 5xx and memory alerts (free options, checked 15 Dec 2026)
+
+Spike on 15 Dec 2026: many pg_cron jobs fired together on :00/:15/:30/:45. Jobs are now staggered
+(`supabase/migrations/20261215600000_stagger_cron_jobs.sql`; the table of old and new minutes is in its header). Add a
+new job on an unused minute, never on a quarter-hour mark, and keep every schedule unique.
+
+Plainly: **on the Supabase free plan there is no automatic alert for API 5xx errors or database memory/CPU.** What
+exists, all free:
+
+| Need | Option | Automatic? |
+|---|---|---|
+| See API 5xx rate | Supabase dashboard → Reports → API Gateway (status-code chart) and Logs → API Edge Logs, filter `status >= 500` | No, look by hand |
+| See memory and CPU | Supabase dashboard → Reports → Database (memory, CPU, connections) | No, look by hand |
+| Slow or stuck jobs | Daily health check (`health-check`, 06:40 UTC): flags a cron job that stopped succeeding or fell behind its schedule; read it in the admin app | Yes, once a day |
+| Site or database down | UptimeRobot + the existing `outage` GitHub issue (table above) | Yes |
+
+Routine: after any release, and whenever a coach reports slowness, open Reports → API Gateway and Reports → Database
+for the last 24 hours (about 2 minutes). Supabase's own emails for project resource problems go to the project owner's
+address; they are not configurable on the free plan, so do not rely on them. Metric-based alert rules would need a paid
+plan or an external service, so none is set up; adding a scheduled GitHub Actions job to poll is not allowed.
