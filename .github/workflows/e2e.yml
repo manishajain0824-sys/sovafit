@@ -115,7 +115,8 @@ jobs:
           SMTP_PORT=$CI_SMTP_PORT
           EOF
       - name: Restore the Next.js build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: nextcache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/.next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}
@@ -123,6 +124,15 @@ jobs:
             nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter web build
+      # Saved only from main (one shard): PR pushes used to save a ~280 MB entry each and filled the 10 GB cache,
+      # evicting the Playwright and pnpm caches. PRs restore main's newest entry through restore-keys.
+      # github.event_name is the caller's event inside a reusable workflow, so `push` = push to main.
+      - name: Save the Next.js build cache (main only)
+        if: github.event_name == 'push' && matrix.shard == 1 && steps.nextcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: ${{ steps.nextcache.outputs.cache-primary-key }}
       - name: End-to-end tests
         run: |
           set -eo pipefail
@@ -309,7 +319,7 @@ jobs:
           bash apps/web/scripts/write-local-env.sh
           bash apps/admin/scripts/write-local-env.sh
       - name: Restore the Next.js build cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/.next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/src/**', 'apps/web/public/**', 'apps/web/next.config.ts', 'packages/*/src/**') }}

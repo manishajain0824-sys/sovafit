@@ -12,6 +12,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
+bash scripts/assert-not-production.sh || exit 1   # refuses production
 
 version="$(node -p "require('./apps/web/package.json').devDependencies['@playwright/test']")"
 # The image is pinned by its linux/amd64 digest, so a re-pushed tag can never change the pixels. Upgrading Playwright:

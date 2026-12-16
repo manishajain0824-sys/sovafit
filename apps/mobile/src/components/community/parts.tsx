@@ -4,6 +4,7 @@ import { AppState, type ColorValue, Linking, Pressable, StyleSheet, Text, View }
 import { Modal } from '@/components/ui/app-modal';
 import { cardText, splitLinks, type CommunityCard, type Units } from '@caltracker/shared';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
+import { Button } from '@/components/ui';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
 import { infoSheetNext } from '@/lib/photo-carousel';
@@ -107,6 +108,7 @@ function StickerWithInfo({ data, bare }: { data: NonNullable<ReturnType<typeof f
               {info.title}
             </Text>
             <Text style={[text('body'), { color: palette.ink }]}>{info.body}</Text>
+            <Button variant="secondary" title="Close" testID="card-info-close" onPress={() => setOpen((o) => infoSheetNext(o, 'dismiss'))} />
           </View>
         </Pressable>
       </Modal>

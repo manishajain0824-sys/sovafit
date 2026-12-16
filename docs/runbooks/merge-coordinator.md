@@ -1,5 +1,7 @@
 # Merge coordinator (unattended, OFF by default)
 
+**Parked.** `MERGE_RECORD_AUTHORS=sovafit-reviewer` below refers to the removed bot account; do not enable this coordinator as written. Parv's chat is the only merger.
+
 Implements `docs/proposals/merge-automation.md` (b). Script: `scripts/merge/coordinator.sh`. Tests: `pnpm test:merge`.
 No launchd job, no GitHub Actions, no new App is installed by this change: it is a script a human session or a
 later, separately reviewed launchd job runs.
@@ -26,6 +28,13 @@ rename counts as risky if its old or new path is risky.
    `bash scripts/merge/coordinator.sh`. It only prints and logs `would-merge`. Compare `audit.log` with your own merges.
 2. Only if it never would merge something you would refuse: run with `--execute`.
 3. Start with the default of 1 merge per run, run by hand.
+
+## Merge session and the CI queue guard
+`.claude/hooks/ci-queue-guard.sh` (PreToolUse on Bash) blocks `gh pr update-branch`, unstamped pushes and pushes into a
+busy CI queue. The merge session is the one chat allowed to update branches from `main`, so it starts Claude Code
+with the guard off: `SOVAFIT_MERGE_SESSION=1 claude` (launch time only). Setting it inside a command
+(`SOVAFIT_MERGE_SESSION=1 git push`) does nothing: the hook runs before the command, with the session's environment.
+Builder chats never launch with it. The guard is a speed bump; the ruleset and required checks still apply.
 
 ## Roll back / stop
 - Stop everything now: `touch ~/sovafit-ops/merge-coordinator/PAUSE` (resume: delete it).

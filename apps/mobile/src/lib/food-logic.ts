@@ -3,6 +3,7 @@
 // The macro maths (totals, targets, hints) lives in @caltracker/shared.
 import {
   MACRO_KEYS,
+  MEAL_TYPES,
   USUAL_MEAL_MINUTES,
   addDays,
   foodDayLabel,
@@ -370,6 +371,17 @@ export function copyItem(m: HistoryMeal): MealSearchItem {
     lastEatenAt: m.eatenAt,
     lastEatenOn: m.eatenOn,
   };
+}
+
+/**
+ * Where Add food starts: a meal card's + passes its meal (Breakfast…Snack) and the day; an earlier day alone starts at
+ * noon; null = untouched, following the clock. A future or bad day falls back to today.
+ */
+export function addStartWhen(params: { day?: string; meal?: string }, today: IsoDate, now: Date = new Date()): When | null {
+  const day = typeof params.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.day) && params.day <= today ? (params.day) : today;
+  const type = MEAL_TYPES.find((t) => t === params.meal);
+  if (type) return whenFor(type, day, now);
+  return day < today ? { day, minutes: 12 * 60 } : null;
 }
 
 /** Route params carrying a When to the meal form. */

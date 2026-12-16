@@ -2,6 +2,7 @@
 // asks the award-workout Edge Function what a finished workout earned, keeps the answers it could not show in
 // a small per-user queue ("Surprise!" on the next app open), and keeps the profile's time zone current.
 // The rules and the words are in awards-logic.ts and @caltracker/shared; the function is the only writer.
+import { chunk, createBatcher } from './batch-logic';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import type { AwardResult, LadderAward } from '@caltracker/shared';
@@ -226,6 +227,26 @@ export async function fetchAward(logId: string): Promise<AwardResult | null> {
   try {
     const { data, error } = await supabase.from('awards').select('result').eq('log_id', logId).maybeSingle();
     return error || !data ? null : (data.result as unknown as AwardResult);
+  } catch {
+    return null;
+  }
+}
+
+// The Done cards on Today each asked for their own award: asks in the same moment share one read.
+const awardBatcher = createBatcher<AwardResult>(async (ids) => {
+  const out = new Map<string, AwardResult>();
+  for (const part of chunk(ids, 50)) {
+    const { data, error } = await supabase.from('awards').select('log_id, result').in('log_id', part);
+    if (error) throw new Error(error.message);
+    for (const r of data) out.set(r.log_id, r.result as unknown as AwardResult);
+  }
+  return out;
+});
+
+/** Same answer as fetchAward (null on a miss or any failure), but cards asking together make one request. */
+export async function fetchAwardBatched(logId: string): Promise<AwardResult | null> {
+  try {
+    return await awardBatcher.get(logId);
   } catch {
     return null;
   }

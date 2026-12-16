@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeText, buildInbox, canSendDraft, filterInbox, previewOf } from './model';
+import { badgeText, buildGroupRows, buildInbox, canSendDraft, filterInbox, previewOf, shownGroupUnread } from './model';
 
 const ME = 'coach';
 
@@ -108,5 +108,40 @@ describe('canSendDraft', () => {
     expect(canSendDraft(start.trim(), 0, start)).toBe(false);
     expect(canSendDraft(`${start}nice!`, 0, start)).toBe(true);
     expect(canSendDraft(start, 1, start)).toBe(true);
+  });
+});
+
+describe('buildGroupRows', () => {
+  const group = (id: string, name: string, lastMessageAt: string | null, archivedAt: string | null = null) => ({ id, name, lastMessageAt, archivedAt });
+  it('lists live groups, latest message first, with preview, unread and who sent it', () => {
+    const rows = buildGroupRows({
+      me: 'coach',
+      groups: [group('g1', 'Alpha', null), group('g2', 'Beta', '2026-11-05T10:00:00Z'), group('g3', 'Old', '2026-11-05T11:00:00Z', '2026-11-06T00:00:00Z')],
+      latest: new Map([['g2', { body: 'hi  there', imagePaths: [], senderId: 'coach', removed: false }]]),
+      unread: new Map([['g2', 3]]),
+    });
+    expect(rows.map((r) => r.id)).toEqual(['g2', 'g1', 'g3']);
+    expect(rows[0]).toMatchObject({ preview: 'hi there', lastFromMe: true, unread: 3, archived: false });
+    expect(rows[2]).toMatchObject({ archived: true, unread: 0 });
+  });
+  it('says when the latest message was removed', () => {
+    const rows = buildGroupRows({
+      me: 'coach',
+      groups: [group('g1', 'Alpha', '2026-11-05T10:00:00Z')],
+      latest: new Map([['g1', { body: '', imagePaths: [], senderId: 'x', removed: true }]]),
+      unread: new Map(),
+    });
+    expect(rows[0]!.preview).toBe('Message removed');
+  });
+});
+
+describe('shownGroupUnread', () => {
+  const g = { id: 'g1', unread: 3 };
+  it('is 0 for the open group and for one opened since the list was read', () => {
+    expect(shownGroupUnread(g, 'g1', new Set())).toBe(0);
+    expect(shownGroupUnread(g, null, new Set(['g1']))).toBe(0);
+  });
+  it('is the count otherwise', () => {
+    expect(shownGroupUnread(g, 'g2', new Set())).toBe(3);
   });
 });

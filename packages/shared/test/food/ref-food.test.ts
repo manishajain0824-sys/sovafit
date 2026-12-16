@@ -8,6 +8,7 @@ import {
   orderRefFoods,
   parseRefRows,
   refAttribution,
+  creditParts,
   regionServingHint,
   suggestFoodRegion,
   toggleFoodRegion,
@@ -39,11 +40,12 @@ describe('credits', () => {
     expect(refAttribution('other')).toBeNull();
   });
   it('only dishes with a CoFID ingredient credit UK CoFID 2021 (OGL v3, carbs exclude fibre)', () => {
-    const line = refAttribution('sov-in:paneer-butter-masala') ?? '';
+    const line = refAttribution('sov-in:macher-jhol') ?? '';
     expect(line).toContain('USDA');
     expect(line).toContain('Contains public sector information licensed under the Open Government Licence v3.0 (UK CoFID 2021, PHE/OHID).');
     expect(line).toContain('fibre');
     expect(refAttribution('sov-in:methi-thepla')).toBe(line);
+    expect(refAttribution('sov-in:paneer-butter-masala')).toBe('Sovafit estimate, worked out from USDA ingredients');
     expect(refAttribution('sov-in:dal-tadka')).toBe('Sovafit estimate, worked out from USDA ingredients');
     expect(OGL_V3_URL).toBe('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/');
     expect(refAttribution('sov-br:x')).toBe('Sovafit estimate, worked out from USDA ingredients');
@@ -108,5 +110,17 @@ describe('dropUsdaDuplicates', () => {
   });
   it('no refs keeps every hit', () => {
     expect(dropUsdaDuplicates([], [hit('1'), hit('2')])).toEqual([hit('1'), hit('2')]);
+  });
+});
+
+describe('creditParts', () => {
+  it('turns the licence name into a link to the OGL v3 page', () => {
+    const parts = creditParts(refAttribution('sov-in:methi-thepla'));
+    expect(parts.map((p) => p.text).join('')).toBe(refAttribution('sov-in:methi-thepla'));
+    expect(parts.filter((p) => p.href)).toEqual([{ text: 'Open Government Licence v3.0', href: OGL_V3_URL }]);
+  });
+  it('leaves other credits as one plain piece', () => {
+    expect(creditParts('Data from Open Food Facts')).toEqual([{ text: 'Data from Open Food Facts' }]);
+    expect(creditParts(null)).toEqual([]);
   });
 });
