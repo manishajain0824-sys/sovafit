@@ -1,3 +1,6 @@
+import { movementPattern, type MovementPattern } from '../exercises/patterns';
+import { weeklySets, type SetEntry, type WeeklySets } from '../volume/weekly-sets';
+import { balanceHints, type BalanceHint } from './balance';
 import { isCardio } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { COVERAGE_GROUP_IDS, coverageGroupsOf } from '../anatomy/exercise-muscles';
@@ -52,6 +55,10 @@ export type ProgramAnalytics = {
   coverage: { targeted: CoverageGroupId[]; missing: CoverageGroupId[] };
   /** Library exercises with no muscle tags at all (they add to totals but to no group). */
   untaggedExerciseIds: string[];
+  /** Week and full program only (null for picked workouts): fractional sets, days and guide band per group, a week. */
+  weekly: WeeklySets[] | null;
+  /** Working sets a week of opposing movement patterns; empty for picked workouts. */
+  balance: BalanceHint[];
 };
 
 const NON_RESISTANCE: readonly TrackingType[] = ['time', 'distance'];
@@ -95,6 +102,8 @@ export function programAnalytics(input: {
   const volume = new Map<CoverageGroupId, SetSplit>(COVERAGE_GROUP_IDS.map((g) => [g, emptySplit()]));
   const hits = new Map<CoverageGroupId, CoverageHit[]>(COVERAGE_GROUP_IDS.map((g) => [g, []]));
   const untagged = new Set<string>();
+  const entries: SetEntry[] = [];
+  const patternSets = new Map<MovementPattern, number>();
 
   for (const { doc, occurrences } of docs) {
     const times = scope === 'picked' ? 1 : Math.max(0, occurrences);
@@ -110,6 +119,10 @@ export function programAnalytics(input: {
           split.total += 1;
         }
         addSplit(totalSets, split, times);
+        const pattern = movementPattern({ name: ex.exerciseName, primaryMuscles: muscles(ex.exerciseId)?.primary ?? [] });
+        if (pattern) patternSets.set(pattern, (patternSets.get(pattern) ?? 0) + (split.working * times) / weeks);
+        const own = muscles(ex.exerciseId);
+        if (own) for (let i = 0; i < times; i += 1) entries.push({ day: `${doc.id}#${i}`, muscles: own, sets: split.working });
 
         const m = muscles(ex.exerciseId);
         const primary = coverageGroupsOf(m?.primary ?? []);
@@ -148,5 +161,7 @@ export function programAnalytics(input: {
       missing: groups.filter((g) => !g.targeted).map((g) => g.id),
     },
     untaggedExerciseIds: [...untagged],
+    weekly: scope === 'picked' ? null : weeklySets(entries, weeks),
+    balance: scope === 'picked' ? [] : balanceHints(patternSets),
   };
 }

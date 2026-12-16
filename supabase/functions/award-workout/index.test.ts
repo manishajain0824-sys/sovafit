@@ -254,6 +254,37 @@ t('a caller with no valid JWT or secret gets 401', async () => {
   assertEquals(await awardRows(logId), []);
 });
 
+t('a client sending recompute: true for their own log gets the stored award; only a coach or cron recomputes', async () => {
+  const { ws, exerciseId } = await makeWorkspace();
+  const client = await addClient(ws);
+  const { logId } = await makeLog(ws, client.id, exerciseId, five(60));
+  const first = (await (await call(handlerWith(), { logId }, asUser(client.token))).json()) as AwardResult;
+
+  const rpcs: string[] = [];
+  const spy = new Proxy(admin, {
+    get(target, prop) {
+      if (prop === 'rpc') {
+        return (name: string, args?: Record<string, unknown>) => {
+          rpcs.push(name);
+          return target.rpc(name, args);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as SupabaseClient;
+  const spied = createHandler({ supabaseAdmin: spy, cronSecret: SECRET, rng: () => 0.5 });
+
+  const res = await call(spied, { logId, recompute: true }, asUser(client.token));
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()) as AwardResult, first, 'the stored award, unchanged');
+  assertEquals(rpcs.includes('apply_award'), false, "a client's recompute flag is ignored (no rewrite)");
+
+  rpcs.length = 0;
+  assertEquals((await call(spied, { logId, recompute: true }, { 'x-award-secret': SECRET })).status, 200);
+  assertEquals(rpcs.includes('apply_award'), true, 'cron may still recompute');
+});
+
 t("another client's log gets 403, and so does the coach outside a recompute", async () => {
   const { ws, coach, exerciseId } = await makeWorkspace();
   const owner = await addClient(ws);

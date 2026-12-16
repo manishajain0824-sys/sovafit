@@ -212,7 +212,7 @@ export function foodLine(meals: ReadonlyArray<{ macros: MealMacros }>, targets: 
     parts.push(
       diff === 0
         ? { strong: 'Calories', rest: ' on target' }
-        : { strong: formatMacro('calories', Math.abs(diff)), rest: diff > 0 ? ' left' : ' over' },
+        : { strong: formatMacro('calories', Math.abs(diff)), rest: diff > 0 ? ' left' : ' above target' },
     );
   } else {
     parts.push({ strong: formatMacro('calories', totals.calories), rest: '' });

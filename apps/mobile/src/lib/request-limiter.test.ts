@@ -1,0 +1,182 @@
+/* eslint-disable @typescript-eslint/require-await -- test doubles return promises without awaiting */
+import { describe, expect, it } from 'vitest';
+import { createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
+
+const deferred = <T = void>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('createLimiter', () => {
+  it('never runs more than the cap at once and starts queued tasks in order', async () => {
+    const limiter = createLimiter(2);
+    const started: number[] = [];
+    let active = 0;
+    let peak = 0;
+    const gates = [0, 1, 2, 3, 4].map(() => deferred());
+    const runs = gates.map((g, i) =>
+      limiter.run(async () => {
+        started.push(i);
+        active++;
+        peak = Math.max(peak, active);
+        await g.promise;
+        active--;
+        return i;
+      }),
+    );
+    await tick();
+    expect(started).toEqual([0, 1]);
+    gates[0].resolve();
+    await tick();
+    expect(started).toEqual([0, 1, 2]);
+    gates[1].resolve();
+    gates[2].resolve();
+    await tick();
+    gates[3].resolve();
+    gates[4].resolve();
+    expect(await Promise.all(runs)).toEqual([0, 1, 2, 3, 4]);
+    expect(started).toEqual([0, 1, 2, 3, 4]);
+    expect(peak).toBe(2);
+  });
+
+  it('frees the slot when a task rejects', async () => {
+    const limiter = createLimiter(1);
+    await expect(limiter.run(() => Promise.reject(new Error('x')))).rejects.toThrow('x');
+    await expect(limiter.run(async () => 'ok')).resolves.toBe('ok');
+    expect(limiter.active()).toBe(0);
+  });
+
+  it('frees the slot when a task throws synchronously', async () => {
+    const limiter = createLimiter(1);
+    await expect(
+      limiter.run(() => {
+        throw new Error('sync');
+      }),
+    ).rejects.toThrow('sync');
+    await expect(limiter.run(async () => 1)).resolves.toBe(1);
+  });
+
+  it('drops a queued task whose signal aborts before it starts, without holding a slot', async () => {
+    const limiter = createLimiter(1);
+    const gate = deferred();
+    const first = limiter.run(() => gate.promise);
+    const ctl = new AbortController();
+    let ran = false;
+    const queued = limiter.run(async () => {
+      ran = true;
+    }, ctl.signal);
+    const after = limiter.run(async () => 'after');
+    ctl.abort();
+    await expect(queued).rejects.toThrow(/abort/i);
+    gate.resolve();
+    await first;
+    await expect(after).resolves.toBe('after');
+    expect(ran).toBe(false);
+    expect(limiter.active()).toBe(0);
+    expect(limiter.queued()).toBe(0);
+  });
+});
+
+describe('mergeSignals', () => {
+  it('aborts when either source aborts', () => {
+    const a = new AbortController();
+    const b = new AbortController();
+    const m = mergeSignals([a.signal, b.signal]);
+    expect(m.signal.aborted).toBe(false);
+    b.abort();
+    expect(m.signal.aborted).toBe(true);
+    m.cleanup();
+  });
+  it('is aborted at once when a source already is', () => {
+    const a = new AbortController();
+    a.abort();
+    expect(mergeSignals([a.signal]).signal.aborted).toBe(true);
+  });
+});
+
+describe('shouldLimit', () => {
+  it('exempts storage uploads and realtime', () => {
+    expect(shouldLimit('https://x.supabase.co/rest/v1/profiles?select=*')).toBe(true);
+    expect(shouldLimit('https://x.supabase.co/auth/v1/token')).toBe(true);
+    expect(shouldLimit('https://x.supabase.co/storage/v1/object/avatars/a.jpg')).toBe(false);
+    expect(shouldLimit('https://x.supabase.co/realtime/v1/api/broadcast')).toBe(false);
+  });
+});
+
+describe('createLimitedFetch', () => {
+  const ok = () => new Response('{}');
+
+  it('caps in-flight requests', async () => {
+    let active = 0;
+    let peak = 0;
+    const gates: Array<ReturnType<typeof deferred<void>>> = [];
+    const base = async () => {
+      active++;
+      peak = Math.max(peak, active);
+      const g = deferred();
+      gates.push(g);
+      await g.promise;
+      active--;
+      return ok();
+    };
+    const f = createLimitedFetch(base, { max: 3, timeoutMs: 1000 });
+    const all = Array.from({ length: 8 }, (_, i) => f(`https://x/rest/v1/t${i}`));
+    for (let i = 0; i < 8; i++) {
+      await tick();
+      gates[i]?.resolve();
+    }
+    await Promise.all(all);
+    expect(peak).toBe(3);
+  });
+
+  it('aborts on timeout, surfaces a fetch error and frees the slot', async () => {
+    const base = (_u: unknown, init?: RequestInit) =>
+      new Promise<Response>((_res, rej) => {
+        init?.signal?.addEventListener('abort', () => rej(new Error('Network request failed')));
+      });
+    const f = createLimitedFetch(base, { max: 1, timeoutMs: 20 });
+    await expect(f('https://x/rest/v1/a')).rejects.toThrow();
+    // The slot is free again: a second request starts (and also times out) instead of waiting forever.
+    await expect(f('https://x/rest/v1/b')).rejects.toThrow();
+  });
+
+  it('passes the caller signal through (abort cancels the request)', async () => {
+    const base = (_u: unknown, init?: RequestInit) =>
+      new Promise<Response>((_res, rej) => {
+        init?.signal?.addEventListener('abort', () => rej(new Error('aborted')));
+      });
+    const f = createLimitedFetch(base, { max: 1, timeoutMs: 1000 });
+    const ctl = new AbortController();
+    const p = f('https://x/rest/v1/a', { signal: ctl.signal });
+    await tick();
+    ctl.abort();
+    await expect(p).rejects.toThrow();
+    await expect(f('https://x/rest/v1/b', { signal: AbortSignal.abort() })).rejects.toThrow();
+  });
+
+  it('frees the slot when the request fails', async () => {
+    const base = async () => {
+      throw new Error('Network request failed');
+    };
+    const f = createLimitedFetch(base, { max: 1, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) await expect(f('https://x/rest/v1/a')).rejects.toThrow('Network request failed');
+  });
+
+  it('leaves storage uploads alone: no cap, no timeout, same init', async () => {
+    let seen: RequestInit | undefined;
+    const base = async (_u: unknown, init?: RequestInit) => {
+      seen = init;
+      return ok();
+    };
+    const f = createLimitedFetch(base, { max: 1, timeoutMs: 1 });
+    const init = { method: 'POST' };
+    await f('https://x/storage/v1/object/a/b.jpg', init);
+    expect(seen).toBe(init);
+  });
+});

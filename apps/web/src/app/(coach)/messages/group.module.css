@@ -1,0 +1,33 @@
+/* Group chats, broadcasts and their reports. Colours, radii and sizes only via var(--ct-*). */
+.form { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.form p { margin: 0; }
+.picker { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.caption { margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
+.choices { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.choice { display: flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); cursor: pointer; }
+.choice input { width: 20px; height: 20px; accent-color: var(--ct-selected); }
+.audience { margin: 0; padding: 0; border: 0; }
+.audience legend { padding: 0; font-weight: var(--ct-weight-button); }
+.inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ct-space-2); }
+.member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); min-height: var(--ct-tap-min); border-bottom: 1px solid var(--ct-divider); overflow-wrap: anywhere; }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.sectionTitle { margin: var(--ct-space-3) 0 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.quote { margin: 0; padding: var(--ct-space-2-5) var(--ct-space-3-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reports { display: flex; flex-direction: column; gap: var(--ct-space-3); min-height: 0; overflow-y: auto; padding: var(--ct-space-4); }
+.reportsTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: var(--ct-size-screen-title); }
+
+/* ---------- Inbox ---------- */
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.listHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); padding: var(--ct-space-2) var(--ct-space-4); }
+.listHead h2 { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.archived summary { min-height: var(--ct-tap-min); padding: var(--ct-space-3) var(--ct-space-4); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); cursor: pointer; }
+
+@media (max-width: 599.98px) {
+  .scroll { overflow: visible; }
+  .listHead, .archived summary { padding-left: 0; padding-right: 0; }
+  .reports { overflow: visible; }
+}
+
+.iconRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; }

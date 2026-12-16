@@ -40,9 +40,9 @@ export const REFRESH_EXTRA_DARK = {
   /** Each screen's feature card: Iron Stone. */
   feature: '#2C2E30',
   /** Warm Sand on the feature card (8.3 : 1). */
-  onFeature: '#DBC6B4',
+  onFeature: '#F3E9DE',
   /** Muted text on the feature card (5.2 : 1). */
-  onFeature2: '#A79F97',
+  onFeature2: '#C9C0B7',
   /** Copper words on the feature card (4.7 : 1). */
   orangeOnFeature: '#E27D3D',
   /** Progress tracks and bar backgrounds. */
@@ -60,7 +60,7 @@ export const REFRESH_EXTRA_DARK = {
   /** The tab bar: one tonal step above the page. */
   tabBar: '#1D1F21',
   /** A selected chip, tab, day or segment: copper 16% over the card (Warm Sand label 8.5 : 1) … */
-  selectedTint: '#42332B',
+  selectedTint: '#3A2F28',
   /** … with a copper hairline. */
   selectedEdge: '#E27D3D',
   /** The feature card's copper hairline. */

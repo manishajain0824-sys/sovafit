@@ -22,6 +22,8 @@ import { secretKey } from '../_shared/keys.ts';
 //   { job: 'send' }      every minute: claim due push_outbox rows, apply preferences / quiet hours / grouping
 //                        (planBatch, pure), send to every device, report back with finish_push_batch.
 //   { job: 'reminders' } every 15 minutes: enqueue the daily workout reminder for clients whose time has come.
+//   { job: 'group-photo-prune' } nightly: delete group chat photo files older than 90 days through the Storage API
+//                        (their messages were already marked expired by private.group_photo_expire).
 // verify_jwt is off (supabase/config.toml): the cron job has no user JWT; the shared secret is checked here.
 // APNs secrets: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC, APNS_ENV (sandbox | production; TestFlight and
 // App Store builds use production, a local Debug build gets sandbox tokens). See docs/runbooks/environments.md.
@@ -353,6 +355,37 @@ export function createHandler({
     return json({ enqueued });
   }
 
+  /**
+   * Group chat files to delete, listed by the database (service role only) and removed in pages of 100: photos older
+   * than 90 days (bucket group-chat-images) and icons that are no group's current icon (bucket group-chat-icons).
+   */
+  async function groupPhotoPruneJob(): Promise<Response> {
+    let removed = 0;
+    const sources = [
+      { rpc: 'group_photo_files_to_prune', bucket: 'group-chat-images' },
+      { rpc: 'group_icon_files_to_prune', bucket: 'group-chat-icons' },
+    ];
+    for (const src of sources) {
+      for (let page = 0; page < 50; page++) {
+        const { data, error } = await admin.rpc(src.rpc, { p_limit: 100 });
+        if (error) {
+          logFailure('group photo prune list', error);
+          return fail('prune failed', 500);
+        }
+        const names = ((data ?? []) as unknown[]).filter((n): n is string => typeof n === 'string');
+        if (names.length === 0) break;
+        const del = await admin.storage.from(src.bucket).remove(names);
+        if (del.error) {
+          logFailure('group photo prune remove', del.error);
+          return fail('prune failed', 500);
+        }
+        removed += names.length;
+        if (names.length < 100) break;
+      }
+    }
+    return json({ removed });
+  }
+
   async function handle(req: Request): Promise<Response> {
     if (req.method !== 'POST') return fail('Method not allowed', 405);
     const secret = req.headers.get('x-push-secret');
@@ -361,10 +394,11 @@ export function createHandler({
     try {
       job = ((await req.json()) as { job?: unknown } | null)?.job;
     } catch {
-      return fail("Send { job: 'send' | 'reminders' }.", 400);
+      return fail("Send { job: 'send' | 'reminders' | 'group-photo-prune' }.", 400);
     }
     if (job === 'reminders') return remindersJob();
-    if (job !== 'send') return fail("Send { job: 'send' | 'reminders' }.", 400);
+    if (job === 'group-photo-prune') return groupPhotoPruneJob();
+    if (job !== 'send') return fail("Send { job: 'send' | 'reminders' | 'group-photo-prune' }.", 400);
     if (!apns && fcm.kind === 'unset') {
       console.error('send-push: neither APNs nor FCM secrets are set (docs/runbooks/environments.md); nothing sent');
       return fail('APNs is not configured', 503);

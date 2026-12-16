@@ -384,6 +384,43 @@ async function reminderSetup(zone: string, prefs: Record<string, unknown> = {}) 
   return { client, today };
 }
 
+t('group-photo-prune removes the listed files page by page through the Storage API', async () => {
+  const pages = [Array.from({ length: 100 }, (_, i) => `ws/g/u/${i}.webp`), ['ws/g/u/last.webp']];
+  const iconPages = [['ws/g/old-icon.webp', 'ws/g/old-icon-thumb.webp']];
+  const removed: string[][] = [];
+  const removedFrom: string[] = [];
+  const fake = {
+    rpc: (fn: string, args?: Record<string, unknown>) => {
+      assertEquals(args, { p_limit: 100 });
+      if (fn === 'group_photo_files_to_prune') return Promise.resolve({ data: pages.shift() ?? [], error: null });
+      assertEquals(fn, 'group_icon_files_to_prune');
+      return Promise.resolve({ data: iconPages.shift() ?? [], error: null });
+    },
+    storage: {
+      from: (bucket: string) => ({
+        remove: (names: string[]) => {
+          removedFrom.push(bucket);
+          removed.push(names);
+          return Promise.resolve({ data: [], error: null });
+        },
+      }),
+    },
+  } as unknown as SupabaseClient;
+  const res = await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' });
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { removed: 103 });
+  assertEquals(removed.map((r) => r.length), [100, 1, 2]);
+  assertEquals(removedFrom, ['group-chat-images', 'group-chat-images', 'group-chat-icons']);
+});
+
+t('group-photo-prune reports a failed removal', async () => {
+  const fake = {
+    rpc: () => Promise.resolve({ data: ['ws/g/u/a.webp'], error: null }),
+    storage: { from: () => ({ remove: () => Promise.resolve({ data: null, error: { message: 'nope' } }) }) },
+  } as unknown as SupabaseClient;
+  assertEquals((await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' })).status, 500);
+});
+
 t('reminders job enqueues once per day', async () => {
   const { client, today } = await reminderSetup('America/New_York');
   const h = handlerWith();

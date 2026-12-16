@@ -518,3 +518,4 @@
   .runBar > div:last-child { flex: 1 1 auto; flex-wrap: wrap-reverse; justify-content: flex-end; }
   .runBar > div:last-child > * { flex: 1 1 auto; }
 }
+.caution { display: block; font-size: var(--ct-size-caption); color: var(--ct-text); font-weight: var(--ct-weight-button); }
