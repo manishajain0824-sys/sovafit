@@ -27,7 +27,7 @@ export function RowActionToast({ pending, error, pendingText }: { pending: boole
           {pendingText}
         </div>
       ) : error ? (
-        <div className={styles.toast}>
+        <div className={`${styles.toast} ${styles.toastError}`}>
           <ErrorText code={error} className={styles.error} />
           <Button variant="secondary" size="compact" onClick={() => setDismissed(error)}>
             Dismiss
