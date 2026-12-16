@@ -7,6 +7,8 @@ import type { Database } from '@caltracker/shared';
 // Seeds the 20-exercise fixture (idempotent), resets the demo coach to kg, and exposes service-role env to tests.
 export default async function globalSetup() {
   const root = join(__dirname, '..', '..', '..');
+  // Refuses production (scripts/assert-not-production.sh): once on the inherited env, again after the local keys are set below.
+  execFileSync('bash', [join(root, 'scripts', 'assert-not-production.sh')], { stdio: 'inherit' });
   // The local auth container runs out of ports under a full run; tune it (not needed on GitHub-hosted runners, but needed
   // on a Mac, including the self-hosted CI runner). It targets this checkout's stack. A missing docker is a warning only.
   if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
@@ -26,6 +28,7 @@ export default async function globalSetup() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = env.SERVICE_ROLE_KEY;
   // For specs that act as a real user (a phone or a coach outside the browser), as the apps do.
   process.env.SUPABASE_ANON_KEY = env.ANON_KEY;
+  execFileSync('bash', [join(root, 'scripts', 'assert-not-production.sh')], { stdio: 'inherit' });
   // The web app's cookie secret (written by scripts/write-local-env.sh): trustThisDevice() signs a trusted-device cookie
   // with it, as the app does after "Trust this device for 30 days".
   const localEnv = join(__dirname, '..', '.env.local');

@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Image, Platform, Pressable, StyleSheet, Te
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { thumbPathOf } from '@caltracker/shared';
+import { badgeLabel, thumbPathOf } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
 import { CommentCard } from '@/components/messages/comment-card';
@@ -12,10 +12,12 @@ import { Composer } from '@/components/messages/composer';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
 import { buildChatRows, coachFirstName, type WorkoutComment } from '@/lib/coach-tab';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
+import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
 import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -36,6 +38,8 @@ export default function CoachChat() {
   const coachName = coach?.name.trim() || null;
   const first = coachFirstName(coachName);
   const chat = useMessages();
+  const groups = useGroups();
+  const refreshGroups = groups?.refresh;
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
   const [comments, setComments] = useState<WorkoutComment[]>([]);
   const timeZone = useMemo(zone, []);
@@ -46,6 +50,7 @@ export default function CoachChat() {
   useFocusEffect(
     useCallback(() => {
       setViewing?.(true);
+      void refreshGroups?.();
       let alive = true;
       fetchMyWorkoutComments()
         .then((c) => alive && setComments(c))
@@ -54,7 +59,7 @@ export default function CoachChat() {
         alive = false;
         setViewing?.(false);
       };
-    }, [setViewing]),
+    }, [setViewing, refreshGroups]),
   );
 
   const items = chat?.items;
@@ -94,6 +99,21 @@ export default function CoachChat() {
       {/* A 1 pt line, not borderBottomColor: iOS draws per-side border colours in the wrong theme after a re-render
           when the in-app Appearance differs from the phone's. */}
       <View style={styles.divider} />
+      {groups?.groups && groups.groups.length > 0 ? (
+        <>
+          <Pressable
+            testID="coach-chat-groups"
+            onPress={() => router.push('/messages')}
+            accessibilityRole="button"
+            accessibilityLabel={groups.unread > 0 ? `Group chats, ${groups.unread} unread` : 'Group chats'}
+            style={({ pressed }) => [styles.groups, pressed && styles.pressed]}
+          >
+            <Text style={text('sectionHeading')}>Group chats</Text>
+            <Text style={[text('body'), styles.headerSub]}>{groups.unread > 0 ? `${badgeLabel(groups.unread)} unread ›` : '›'}</Text>
+          </Pressable>
+          <View style={styles.divider} />
+        </>
+      ) : null}
     </View>
   );
 
@@ -117,7 +137,9 @@ export default function CoachChat() {
       {header}
       {chat.status === 'offline' ? (
         <View style={styles.banner}>
-          <Text style={text('caption')} testID="coach-offline">Couldn’t reach the server. Messages you write will send when you’re back online.</Text>
+          <Text style={text('caption')} testID="coach-offline">
+            {chat.busy ? `${SERVER_BUSY}. Messages you write will send when it’s back.` : 'Couldn’t reach the server. Messages you write will send when you’re back online.'}
+          </Text>
           <Button title="Try again" variant="secondary" onPress={chat.reload} />
         </View>
       ) : null}
@@ -201,6 +223,7 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: palette.divider },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
   pressed: { opacity: pressedOpacity },
+  groups: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, paddingHorizontal: space[4] },
   headerText: { flex: 1 },
   headerName: { fontSize: 18 },
   headerSub: { fontSize: 14, color: palette.text2 },

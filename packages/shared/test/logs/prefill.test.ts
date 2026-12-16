@@ -241,4 +241,12 @@ describe('resolveSetValues with the client\'s units: the pre-fill is the rounded
     expect(displayWeight(16, 'lb')).toBe(35);
     expect(prefillWeightKg(16, 'lb')).toBe(lb35);
   });
+
+  it('an unrounded lb weight (45 lb = 20.41165665 kg) reads and pre-fills as 20.5 kg; 53.75 kg stays exact', () => {
+    const lb45 = 45 * 0.45359237;
+    expect(displayWeight(lb45, 'kg')).toBe(20.5);
+    expect(prefillWeightKg(lb45, 'kg')).toBe(20.5);
+    expect(displayWeight(toKg(45, 'lb'), 'kg')).toBe(20.5);
+    expect(prefillWeightKg(53.75, 'kg')).toBe(53.75);
+  });
 });

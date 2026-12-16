@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -262,6 +263,8 @@ function requireEnv(name: string): string {
 }
 
 async function main(): Promise<void> {
+  // Seeds never run on production (scripts/assert-not-production.sh).
+  execFileSync('bash', [fileURLToPath(new URL('./assert-not-production.sh', import.meta.url))], { stdio: 'inherit' });
   const { values } = parseArgs({ options: { fixture: { type: 'string' } } });
   const admin = createClient<Database>(requireEnv('SUPABASE_URL'), secretSupabaseKey(process.env.SUPABASE_SECRET_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY), {
     auth: { persistSession: false, autoRefreshToken: false },

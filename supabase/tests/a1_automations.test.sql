@@ -76,7 +76,7 @@ select ok(not has_function_privilege('authenticated', 'private.automation_tick(t
   and not has_function_privilege('service_role', 'private.automation_tick(timestamptz)', 'execute')
   and not has_function_privilege('authenticated', 'private.automation_retention()', 'execute'),
   'only the cron job runs the tick and the clean-up');
-select is((select schedule from cron.job where jobname = 'automation-tick'), '*/15 * * * *', 'tick every 15 minutes');
+select is((select schedule from cron.job where jobname = 'automation-tick'), '1,16,31,46 * * * *', 'tick every 15 minutes, off the quarter hour');
 select is((select schedule || ' ' || command from cron.job where jobname = 'automation-retention'),
   '25 3 * * * select private.automation_retention()', 'the run clean-up is a daily job of its own');
 select is((select command from cron.job where jobname = 'privacy-retention'), 'select private.privacy_retention()',
