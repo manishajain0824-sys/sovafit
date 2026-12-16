@@ -56,6 +56,13 @@ export async function fetchProgressPhotos(workspaceId: string, userId: string): 
   };
 }
 
+/** For the paused screen (a paused client reads no rows): whether the caller is opted in or still has photos here. */
+export async function hasProgressPhotos(workspaceId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('has_progress_photos', { p_workspace_id: workspaceId });
+  if (error) throw fail(error, 'read');
+  return data === true;
+}
+
 /** Removes files from the bucket. True when they are gone; never throws (left-overs are swept later). */
 export async function removePhotoFiles(paths: readonly string[]): Promise<boolean> {
   if (paths.length === 0) return true;

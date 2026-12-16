@@ -90,7 +90,7 @@ describe('opt-out always reachable', () => {
 describe('afterRemoveMessage', () => {
   it('says nothing when the files are gone', () => {
     expect(afterRemoveMessage('photo', true)).toBeNull();
-    expect(afterRemoveMessage('all', true)).toBeNull();
+    expect(afterRemoveMessage('all', true)).toBe('Progress photos are off. Nothing is shared with your coach now.');
   });
   it('says the files will be removed later when Storage could not remove them', () => {
     expect(afterRemoveMessage('photo', false)).toMatch(/^Photo deleted\..*removed next time/);
