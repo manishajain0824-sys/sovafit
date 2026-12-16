@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { canActOn, isNewLostSet, replaceThread, groupPreview, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { canActOn, createIconUrlCache, isNewLostSet, replaceThread, groupPreview, senderName, toGroupMessage, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -60,5 +60,21 @@ describe('isNewLostSet (photos that will not sign)', () => {
     expect(isNewLostSet(seen, ['b', 'a'])).toBe(true);
     expect(isNewLostSet(seen, ['a', 'b'])).toBe(false);
     expect(isNewLostSet(seen, ['a', 'b', 'c'])).toBe(true);
+  });
+});
+
+describe('createIconUrlCache', () => {
+  it('keeps a signed link until it is near expiry, then asks again', () => {
+    const cache = createIconUrlCache(8 * 60_000);
+    expect(cache.get('w/g/i-thumb.webp', 0)).toBeUndefined();
+    cache.set('w/g/i-thumb.webp', 'https://x/1', 0);
+    expect(cache.get('w/g/i-thumb.webp', 7 * 60_000)).toBe('https://x/1');
+    expect(cache.get('w/g/i-thumb.webp', 8 * 60_000 + 1)).toBeUndefined();
+  });
+  it('forgets a link when told it cannot load', () => {
+    const cache = createIconUrlCache(1000);
+    cache.set('p', 'u', 0);
+    cache.drop('p');
+    expect(cache.get('p', 1)).toBeUndefined();
   });
 });

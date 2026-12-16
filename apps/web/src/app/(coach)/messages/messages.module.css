@@ -65,6 +65,7 @@
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
 }
+.avatarImage { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .row :global(a) { min-height: 64px; }
 .rowTime { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: nowrap; }
 .preview { display: block; min-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

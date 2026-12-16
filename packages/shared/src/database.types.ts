@@ -4249,6 +4249,7 @@ export type Database = {
           archived_at: string | null
           created_at: string
           created_by: string | null
+          icon_path: string | null
           id: string
           last_message_at: string | null
           name: string
@@ -4258,6 +4259,7 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           created_by?: string | null
+          icon_path?: string | null
           id?: string
           last_message_at?: string | null
           name: string
@@ -4267,6 +4269,7 @@ export type Database = {
           archived_at?: string | null
           created_at?: string
           created_by?: string | null
+          icon_path?: string | null
           id?: string
           last_message_at?: string | null
           name?: string
@@ -7430,6 +7433,7 @@ export type Database = {
         Returns: boolean
       }
       can_read_group: { Args: { p_group_id: string }; Returns: boolean }
+      can_read_group_icon: { Args: { p_name: string }; Returns: boolean }
       can_read_group_image: { Args: { p_name: string }; Returns: boolean }
       can_read_profile: { Args: { p_user: string }; Returns: boolean }
       can_read_progress_photo_file: {
@@ -7438,6 +7442,7 @@ export type Database = {
       }
       can_see_person: { Args: { p_user: string }; Returns: boolean }
       can_upload_community_image: { Args: { p_name: string }; Returns: boolean }
+      can_upload_group_icon: { Args: { p_name: string }; Returns: boolean }
       can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
@@ -7736,6 +7741,10 @@ export type Database = {
       give_progress_photo_consent: {
         Args: { p_workspace_id: string }
         Returns: string
+      }
+      group_icon_files_to_prune: {
+        Args: { p_limit?: number }
+        Returns: string[]
       }
       group_member_profiles: {
         Args: { p_group_id: string }
@@ -8257,6 +8266,10 @@ export type Database = {
       }
       set_form_pin_order: {
         Args: { p_ids: string[]; p_workspace: string }
+        Returns: undefined
+      }
+      set_group_chat_icon: {
+        Args: { p_group_id: string; p_path: string }
         Returns: undefined
       }
       set_group_mute: {

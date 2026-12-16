@@ -5,7 +5,7 @@ import { GROUP_MAX_PHOTOS, GROUP_PHOTO_MAX_BYTES, groupPhotoPaths } from '@caltr
 import { Button, ParentLink } from '@/components/ui';
 import { messageDraftKey } from '@/lib/message-draft';
 import { useConfirm } from '../community/use-confirm';
-import { initials } from '../clients/avatar';
+import { GroupIcon } from './group-icon';
 import { PAGE_SIZE } from './data';
 import { GROUP_READ_EVENT } from './model';
 import { markGroupRead, removeGroupMessage, sendGroupMessage } from './group-actions';
@@ -52,7 +52,7 @@ export function GroupConversation({ group, workspaceId, me }: { group: GroupDeta
     <>
       <header className={styles.threadHead}>
         <ParentLink href="/messages" label="Messages" className={styles.back} />
-        <span aria-hidden="true" className={styles.avatar}>{initials(group.name)}</span>
+        <GroupIcon name={group.name} iconPath={group.iconPath} />
         <div className={styles.threadWho}>
           <h2 className={styles.threadTitle}>{group.name}</h2>
           <p className={styles.threadSub}>{group.archived ? `${members} · Archived` : members}</p>
