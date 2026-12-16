@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  barcodeLookupChain,
+  canEditCustomFood,
+  cleanBarcode,
+  customFoodFormFrom,
+  customFoodLabel,
+  isValidBarcode,
+  pickWorkspaceBarcodeFood,
+  type BarcodeFoodRow,
+} from '../../src/nutrition/barcode-foods';
+import { customFoodPayload, emptyCustomFoodForm, foodErrorMessage, type LoggableFood } from '../../src/nutrition/food-client';
+
+const ME = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
+
+const version = (id: string, name: string) => ({
+  id,
+  food_id: `f-${id}`,
+  name,
+  brand: null,
+  kcal: 400,
+  protein_g: '10',
+  carbs_g: 60,
+  fat_g: 12,
+  fiber_g: null,
+  sugar_g: 5,
+  sat_fat_g: 2,
+  sodium_mg: 300,
+  micros: {},
+  servings: [{ label: '1 bar', grams: 40 }],
+});
+
+const row = (over: Partial<BarcodeFoodRow>): BarcodeFoodRow => ({
+  id: 'f1',
+  owner_id: ME,
+  owner_role: 'client',
+  barcode: '8901234567890',
+  created_at: '2026-12-16T10:00:00Z',
+  food_versions: version('v1', 'Mine'),
+  ...over,
+});
+
+describe('isValidBarcode / cleanBarcode', () => {
+  it('accepts 8 to 14 digits only', () => {
+    expect(isValidBarcode('12345678')).toBe(true);
+    expect(isValidBarcode('12345678901234')).toBe(true);
+    expect(isValidBarcode('1234567')).toBe(false);
+    expect(isValidBarcode('123456789012345')).toBe(false);
+    expect(isValidBarcode('1234567a')).toBe(false);
+    expect(isValidBarcode(' 12345678')).toBe(false);
+    expect(isValidBarcode('١٢٣٤٥٦٧٨')).toBe(false); // other digit scripts
+    expect(isValidBarcode(12345678)).toBe(false);
+    expect(isValidBarcode(null)).toBe(false);
+  });
+  it('trims scanner whitespace and refuses anything else', () => {
+    expect(cleanBarcode(' 8901234567890\n')).toBe('8901234567890');
+    expect(cleanBarcode('https://x.test')).toBeNull();
+    expect(cleanBarcode(undefined)).toBeNull();
+  });
+});
+
+describe('pickWorkspaceBarcodeFood', () => {
+  it('returns null when nothing usable is saved', () => {
+    expect(pickWorkspaceBarcodeFood([], ME)).toBeNull();
+    expect(pickWorkspaceBarcodeFood([row({ food_versions: null })], ME)).toBeNull();
+    expect(pickWorkspaceBarcodeFood(null, ME)).toBeNull();
+  });
+  it('prefers my own entry over the coach pantry, then the newest', () => {
+    const coach = row({ id: 'fc', owner_id: OTHER, owner_role: 'coach', created_at: '2026-12-16T12:00:00Z', food_versions: version('vc', 'Coach') });
+    const mine = row({ id: 'fm', food_versions: version('vm', 'Mine') });
+    const picked = pickWorkspaceBarcodeFood([coach, mine], ME);
+    expect(picked?.versionId).toBe('vm');
+    expect(picked?.ownerId).toBe(ME);
+    expect(picked?.barcode).toBe('8901234567890');
+    expect(picked?.source).toBe('custom');
+    expect(picked?.foodId).toBe('f-vm');
+    const older = row({ id: 'fc2', owner_id: OTHER, owner_role: 'coach', created_at: '2026-12-15T12:00:00Z', food_versions: version('vc2', 'Old') });
+    expect(pickWorkspaceBarcodeFood([older, coach], ME)?.versionId).toBe('vc');
+  });
+  it('skips rows with a malformed barcode', () => {
+    expect(pickWorkspaceBarcodeFood([row({ barcode: '12' })], ME)).toBeNull();
+  });
+});
+
+describe('barcodeLookupChain', () => {
+  const food = { versionId: 'v' } as LoggableFood;
+  it('asks the workspace first and never calls Open Food Facts on a hit', async () => {
+    const external = vi.fn(() => Promise.resolve(null));
+    const look = barcodeLookupChain(() => Promise.resolve(food), external);
+    await expect(look('12345678')).resolves.toBe(food);
+    expect(external).not.toHaveBeenCalled();
+  });
+  it('falls through to Open Food Facts on a workspace miss', async () => {
+    const off = { versionId: 'off' } as LoggableFood;
+    const external = vi.fn(() => Promise.resolve(off));
+    await expect(barcodeLookupChain(() => Promise.resolve(null), external)('12345678')).resolves.toBe(off);
+    expect(external).toHaveBeenCalledWith('12345678');
+  });
+  it('returns null when neither knows it', async () => {
+    await expect(barcodeLookupChain(() => Promise.resolve(null), () => Promise.resolve(null))('12345678')).resolves.toBeNull();
+  });
+  it('does not hide a workspace failure behind an external call', async () => {
+    const external = vi.fn(() => Promise.resolve(null));
+    await expect(barcodeLookupChain(() => Promise.reject(new Error('offline')), external)('12345678')).rejects.toThrow('offline');
+    expect(external).not.toHaveBeenCalled();
+  });
+  it('never sends an invalid code anywhere', async () => {
+    const ws = vi.fn(() => Promise.resolve(null));
+    const external = vi.fn(() => Promise.resolve(null));
+    await expect(barcodeLookupChain(ws, external)('12ab')).resolves.toBeNull();
+    expect(ws).not.toHaveBeenCalled();
+    expect(external).not.toHaveBeenCalled();
+  });
+});
+
+describe('customFoodLabel / canEditCustomFood', () => {
+  const base = { source: 'custom' as const, foodId: 'f1' };
+  it('labels and allows editing only my own custom food', () => {
+    expect(customFoodLabel({ ...base, ownerId: ME }, ME)).toBe('Created by you');
+    expect(canEditCustomFood({ ...base, ownerId: ME }, ME)).toBe(true);
+    expect(customFoodLabel({ ...base, ownerId: OTHER }, ME)).toBeNull();
+    expect(canEditCustomFood({ ...base, ownerId: OTHER }, ME)).toBe(false);
+    expect(customFoodLabel({ ...base, ownerId: null }, ME)).toBeNull();
+    expect(canEditCustomFood({ ...base, ownerId: ME }, null)).toBe(false);
+    expect(canEditCustomFood({ source: 'off', foodId: null, ownerId: ME }, ME)).toBe(false);
+    expect(canEditCustomFood({ ...base, foodId: null, ownerId: ME }, ME)).toBe(false);
+  });
+});
+
+describe('customFoodFormFrom', () => {
+  it('fills the form from a saved food (per 100 g), blanks for unknown values', () => {
+    const picked = pickWorkspaceBarcodeFood([row({})], ME);
+    if (!picked) throw new Error('expected a food');
+    const form = customFoodFormFrom(picked);
+    expect(form).toEqual({
+      ...emptyCustomFoodForm(),
+      name: 'Mine',
+      kcal: '400',
+      protein: '10',
+      carbs: '60',
+      fat: '12',
+      fiber: '',
+      sugar: '5',
+      satFat: '2',
+      sodium: '300',
+      servingLabel: '1 bar',
+      servingGrams: '40',
+    });
+    // Round trip: the same numbers go back to the server.
+    expect(customFoodPayload(form, 'ws', 'f-v1')).toMatchObject({ food: { id: 'f-v1', kcal: 400, protein: 10, servings: [{ label: '1 bar', grams: 40 }] } });
+  });
+});
+
+describe('customFoodPayload with a barcode', () => {
+  const ok = { ...emptyCustomFoodForm(), name: 'Bar', kcal: '400', protein: '10', carbs: '60', fat: '12' };
+  it('sends a valid barcode with a new food', () => {
+    expect(customFoodPayload(ok, 'ws', null, '8901234567890')).toMatchObject({ food: { barcode: '8901234567890' } });
+  });
+  it('leaves the barcode out when there is none (an edit keeps the saved one)', () => {
+    const r = customFoodPayload(ok, 'ws', 'fid');
+    expect('food' in r && 'barcode' in r.food).toBe(false);
+  });
+  it('refuses a malformed barcode', () => {
+    expect(customFoodPayload(ok, 'ws', null, '12ab')).toEqual({ errors: ['That barcode is not valid. Scan it again.'] });
+  });
+});
+
+describe('foodErrorMessage for a duplicate barcode', () => {
+  it('explains the duplicate', () => {
+    expect(foodErrorMessage('23505')).toBe('You already saved a food for this barcode. Scan it to find it.');
+  });
+});

@@ -55,7 +55,15 @@ export type LoggableFood = {
   foodId: string | null;
   /** From Recents: the serving and amount it was last logged with (the detail screen starts there). */
   last?: { servingLabel: string; quantity: number };
+  /** Custom foods from My foods or a barcode scan: who made it (labels "Created by you", gates edit) and its barcode. */
+  ownerId?: string | null;
+  barcode?: string | null;
 };
+
+/** Product barcodes: 8 to 14 ASCII digits (EAN-8, UPC-A, EAN-13, GTIN-14). Same rule as the database check on foods.barcode. */
+export const BARCODE_PATTERN = /^[0-9]{8,14}$/;
+
+export const isValidBarcode = (v: unknown): v is string => typeof v === 'string' && BARCODE_PATTERN.test(v);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
@@ -254,14 +262,17 @@ export function customFoodPayload(
   form: CustomFoodForm,
   workspaceId: string,
   existingId?: string | null,
+  barcode?: string | null,
 ): { food: Record<string, unknown> } | { errors: string[] } {
   const errors: string[] = [];
+  // A barcode from a scan that missed: saved with the food so the next scan finds it. Left out, an edit keeps the saved one.
+  if (barcode != null && !isValidBarcode(barcode)) return { errors: ['That barcode is not valid. Scan it again.'] };
   const name = form.name.trim();
   const brand = form.brand.trim();
   if (name === '') errors.push('Give the food a name.');
   else if (name.length > 120) errors.push('Keep the name to 120 characters.');
   if (brand.length > 80) errors.push('Keep the brand to 80 characters.');
-  const food: Record<string, unknown> = { workspace_id: workspaceId, name, ...(brand ? { brand } : {}), ...(existingId ? { id: existingId } : {}) };
+  const food: Record<string, unknown> = { workspace_id: workspaceId, name, ...(brand ? { brand } : {}), ...(existingId ? { id: existingId } : {}), ...(barcode ? { barcode } : {}) };
   const keyOf: Record<string, string> = { kcal: 'kcal', protein: 'protein', carbs: 'carbs', fat: 'fat', fiber: 'fiber', sugar: 'sugar', satFat: 'sat_fat', sodium: 'sodium' };
   for (const f of NUMBER_FIELDS) {
     const text = form[f.key].trim().replace(',', '.');
@@ -304,6 +315,8 @@ export function foodErrorMessage(code: string | null | undefined, offline = fals
       return "You can't change this any more. Pull down to refresh and try again.";
     case '22023':
       return 'That amount or serving is not valid.';
+    case '23505':
+      return 'You already saved a food for this barcode. Scan it to find it.';
     case 'not_configured':
     case 'quota_unavailable':
     case 'upstream_unavailable':
