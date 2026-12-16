@@ -1,0 +1,28 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { headerIconIds } from './header-icon-ids';
+
+const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
+
+describe('shared header icons (Today, Food, You)', () => {
+  it('keeps the Today testIDs the flows use and suffixes them per tab', () => {
+    expect(headerIconIds('today')).toEqual({
+      bubble: 'today-coach-bubble',
+      badge: 'today-coach-badge',
+      bell: 'today-bell',
+      dot: 'today-bell-dot',
+      settings: 'today-settings',
+      photo: 'today-profile-photo',
+    });
+    const all = ['today', 'food', 'you'].flatMap((p) => Object.values(headerIconIds(p)));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('is used by all three tabs, not duplicated', () => {
+    expect(read('today-header.tsx')).toContain('<HeaderIcons idPrefix="today" />');
+    expect(read('../../app/(app)/(tabs)/food.tsx')).toContain('<HeaderIcons idPrefix="food" />');
+    expect(read('../../app/(app)/(tabs)/progress.tsx')).toContain('<HeaderIcons idPrefix="you" />');
+    expect(read('today-header.tsx')).not.toContain('CountBadge');
+  });
+});

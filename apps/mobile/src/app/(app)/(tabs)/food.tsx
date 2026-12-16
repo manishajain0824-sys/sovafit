@@ -15,6 +15,7 @@ import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
+import { HeaderIcons } from '@/components/today/header-icons';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -140,6 +141,7 @@ export default function FoodScreen() {
             <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
           </Pressable>
         ) : null}
+        <HeaderIcons idPrefix="food" />
       </View>
 
       <DayStrip
