@@ -3,9 +3,9 @@
 // copy first), so one slow read never holds up the rest.
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { borderWidth, tapTarget, typeScale } from '@caltracker/design-tokens';
+import { borderWidth, tapTarget, typeScale, type ThemeName } from '@caltracker/design-tokens';
 import {
   formatLogDuration,
   localToday,
@@ -18,6 +18,7 @@ import {
 } from '@caltracker/shared';
 import { Sticker } from '@/components/stickers/sticker';
 import { Divider } from '@/components/ui';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
@@ -54,7 +55,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon } from '@/components/ui/icons';
-import { swappedLine, type SwapCardView, type SwapLog } from '@/lib/workout-swap-logic';
+import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
@@ -145,7 +146,7 @@ export function WorkoutCard({
   /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
   onPreview?: () => void;
 }) {
-  const { text, space, radius, lift, restyled, hairline } = useTheme();
+  const { text, space, radius, lift, restyled, hairline, scheme } = useTheme();
   const router = useRouter();
   const photo = useCardPhoto(photoIn);
   const totals = doc ? planTotals(doc) : null;
@@ -170,7 +171,7 @@ export function WorkoutCard({
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   return (
-    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature'), photo && [styles.photoShade, styles.photoEdge]]}>
+    <View testID={`today-workout-${workout.id}`} style={[styles.photoCard, { padding: space[4.5] + 2 }, lift('feature'), heroEdge(scheme), photo && [styles.photoShade, styles.photoEdge]]}>
       {photo ? <CardPhoto photo={photo} testID={`today-photo-${workout.id}`} /> : null}
       <Pressable
         testID={`view-workout-${workout.id}`}
@@ -258,6 +259,15 @@ export function WorkoutCard({
   );
 }
 
+/** Painter hero edge (rule 27): the accent border and the large shadow on the hero card only. */
+const heroEdge = (scheme: ThemeName): ViewStyle => {
+  const hero = painterCardStyle('hero', scheme);
+  return { borderColor: hero.borderColor, borderWidth: hero.borderWidth, boxShadow: hero.boxShadow };
+};
+
+/** Painter L1 card (rule 26): card fill, edge hairline, shadow.md (kit style, no hand colours). */
+const l1Card = (scheme: ThemeName): ViewStyle => painterCardStyle('l1', scheme);
+
 /** "Lower Body done · 17 of 19 sets · 2 new bests · View log ›": the finished workout, one tap from its summary. */
 function DoneRow({
   workout,
@@ -279,7 +289,7 @@ function DoneRow({
   /** The workout's photo, the same one as on its Workouts card (workout-photos.ts); null: the plain card. */
   photo?: WorkoutPhoto | null;
 }) {
-  const { text, space, lift, restyled } = useTheme();
+  const { text, space, restyled, scheme } = useTheme();
   const photo = useCardPhoto(photoIn);
   // Over the photo (a dark card in both themes, theme.ts onPhoto): the title keeps to PHOTO_TITLE_EDGE of the card,
   // the sets line and View log to PHOTO_TEXT_EDGE, over the stronger half of the shade.
@@ -313,8 +323,8 @@ function DoneRow({
       style={({ pressed }) => [
         styles.row,
         styles.top,
+        !upNext && l1Card(scheme),
         { padding: space[4.5], gap: space[3], minHeight: 64 },
-        !upNext && [styles.quiet, styles.doneCard, lift('elevated')],
         photo && !upNext && [styles.photoDone, styles.photoEdge],
         pressed && styles.pressed,
       ]}
@@ -341,7 +351,7 @@ function DoneRow({
   // All done today: the next planned workout sits inside the same card, under a hairline (approved Up next board). With
   // a photo, it spans both rows.
   return (
-    <View style={[styles.quiet, styles.doneCard, styles.clip, lift('elevated'), photo && [styles.photoShade, styles.photoEdge]]}>
+    <View style={[l1Card(scheme), styles.clip, photo && [styles.photoShade, styles.photoEdge]]}>
       {photo ? <CardPhoto photo={photo} testID={`today-done-photo-${workout.id}`} /> : null}
       {summary}
       <UpNextRow upNext={upNext} overPhoto={photo !== null} />
@@ -405,10 +415,11 @@ function Moon() {
 }
 
 /**
- * Today's planned workout after a swap (approved swap mockup): it stays on today marked "Swapped", with what the client
- * did instead and Continue (still going) or View log (done).
+ * Today's planned workout after a swap: no separate "Swapped" card (owner, 15 Dec 2026). What the client did instead
+ * shows like any other workout of today: the done row (its summary is one tap away; the swap info lives in View log) or,
+ * still going, the going card with Continue.
  */
-export function SwappedCard({
+export function SwapLogCard({
   workout,
   swap,
   onOpen,
@@ -421,27 +432,19 @@ export function SwappedCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
-  const going = swap.status === 'in_progress';
+  if (swap.status === 'completed') {
+    return <DoneRow workout={{ id: workout.id, name: swap.name }} logId={swap.logId} durationS={0} onView={onView} upNext={null} />;
+  }
   return (
-    <View testID={`today-swapped-${workout.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
-      <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-        <Text style={[text('caption'), styles.ink, styles.bold]}>Swapped</Text>
-      </View>
-      <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
-        {workout.name}
-      </Text>
-      <Text style={[text('body'), styles.muted]}>{`${swappedLine(swap)}. Still in your plan.`}</Text>
-      <Pressable
-        testID={going ? `today-swap-continue-${workout.id}` : `today-swap-view-${workout.id}`}
-        onPress={() => (going ? onOpen(swap.logId) : onView(swap.logId))}
-        accessibilityRole="button"
-        accessibilityLabel={going ? `Continue ${swap.name}` : `View ${swap.name}`}
-        style={({ pressed }) => [styles.smallButton, restyled && styles.whitePill, lift('button'), { paddingHorizontal: space[4.5], marginTop: space[1] }, pressed && styles.pressed]}
-      >
-        <Text style={text('sectionHeading')}>{going ? 'Continue workout ›' : 'View log ›'}</Text>
-      </Pressable>
-    </View>
+    <WorkoutCard
+      workout={{ ...workout, name: swap.name }}
+      doc={null}
+      status={{ kind: 'in_progress', logId: swap.logId }}
+      progress={null}
+      starting={false}
+      onStart={() => onOpen(swap.logId)}
+      onView={onView}
+    />
   );
 }
 
@@ -464,12 +467,12 @@ export function ExtraCard({
   /** Opens its summary. */
   onView: (logId: string) => void;
 }) {
-  const { text, space, radius, lift, restyled, darkRefresh } = useTheme();
+  const { text, space, radius, lift, restyled, scheme } = useTheme();
   if (extra.status === 'completed') {
     return <DoneRow workout={{ id: extra.id, name: extra.name }} logId={extra.id} durationS={extraDurationS(extra)} onView={onView} upNext={null} withTime photo={photo} />;
   }
   return (
-    <View testID={`today-extra-${extra.id}`} style={[styles.quiet, styles.doneCard, { padding: space[4.5], gap: space[2] }, darkRefresh ? [styles.standard, lift('card')] : lift('elevated')]}>
+    <View testID={`today-extra-${extra.id}`} style={[l1Card(scheme), { padding: space[4.5], gap: space[2] }]}>
       <View style={[styles.swappedChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
         <Text style={[text('caption'), styles.ink, styles.bold]}>In progress</Text>
       </View>

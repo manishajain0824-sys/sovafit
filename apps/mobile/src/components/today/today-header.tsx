@@ -29,8 +29,8 @@ const { coach: COACH_HREF, notifications: NOTIFICATIONS_HREF, profile: PROFILE_H
 export const TODAY_HEADER_MIN = 204;
 /** How far the first card sits over the bottom of the photo (TD1). */
 const CARD_OVERLAP = 74;
-/** The gap between Today's cards (today.tsx). */
-export const TODAY_GAP = SPACE[3.5];
+/** The gap between Today's cards: 10 inside a section; SectionLabel adds the 28 above and 8 below (painter rule 26). */
+export const TODAY_GAP = SPACE[2.5];
 
 /**
  * Today's hero (TD1, ui-rules §2.10): our own mountain photo, full bleed behind the greeting and under the status bar,
