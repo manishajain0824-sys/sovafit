@@ -321,7 +321,11 @@ export async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
     const imgs = Array.from(document.images);
-    for (const img of imgs) img.loading = 'eager';
+    for (const img of imgs) {
+      img.loading = 'eager';
+      // Async decoding can leave a tall full-page capture with photos not yet painted.
+      img.decoding = 'sync';
+    }
     await Promise.all(
       imgs
         .filter((img) => !img.complete)
