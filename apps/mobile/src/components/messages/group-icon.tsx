@@ -10,7 +10,7 @@ const cache = createIconUrlCache(8 * 60_000);
  * A group's icon, or the name's initials when it has none or can't load. Decorative (hidden from screen readers): the
  * group's name always sits beside it, and the picture is never described.
  */
-export function GroupIcon({ name, iconPath, size = 44 }: { name: string; iconPath: string | null; size?: number }) {
+export function GroupIcon({ name, iconPath, size = 44, radius }: { name: string; iconPath: string | null; size?: number; radius?: number }) {
   const [loaded, setLoaded] = useState<{ path: string; url: string | null } | null>(null);
   useEffect(() => {
     if (!iconPath) return;
@@ -29,5 +29,5 @@ export function GroupIcon({ name, iconPath, size = 44 }: { name: string; iconPat
     };
   }, [iconPath]);
   const url = iconPath && loaded?.path === iconPath ? loaded.url : null;
-  return <CoachAvatar name={name} url={url} size={size} />;
+  return <CoachAvatar name={name} url={url} size={size} radius={radius} />;
 }
