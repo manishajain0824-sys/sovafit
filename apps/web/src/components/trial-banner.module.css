@@ -7,15 +7,18 @@
   gap: var(--ct-space-2) var(--ct-space-4);
   margin-bottom: var(--ct-space-4);
   padding: var(--ct-space-3) var(--ct-space-4);
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-fill);
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 14px;
+  box-shadow: var(--ct-shadow-sm);
+  background: var(--ct-card);
   color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: 600;
 }
 
+/* Painter G7: the same card, the border carries the tone (never colour alone: the words say it too). */
 .ended {
-  background: var(--ct-warning-bg);
+  border-color: var(--ct-error);
 }
 
 .link {

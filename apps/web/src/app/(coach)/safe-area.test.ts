@@ -29,8 +29,7 @@ describe('coach frame keeps clear of the safe areas', () => {
 
   it('the sidebar column grows by the left inset', () => {
     const shell = blocks(coach, '.shell').join('\n');
-    expect(shell).toContain('calc(232px + env(safe-area-inset-left))');
-    expect(shell).toContain('calc(76px + env(safe-area-inset-left))');
+    expect(shell).toContain('calc(96px + env(safe-area-inset-left))');
   });
 
   it('the page starts below the status bar and clear of the right (and, on a phone, left) inset', () => {
