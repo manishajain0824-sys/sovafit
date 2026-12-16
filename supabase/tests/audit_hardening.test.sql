@@ -1,4 +1,4 @@
--- Audit hardening (migration 20261215400000_audit_hardening.sql; audits 01-db-rls L1, L2, L6 and 07 cost fix 2):
+-- Audit hardening (migration 20261216120000_audit_hardening.sql; audits 01-db-rls L1, L2, L6 and 07 cost fix 2):
 -- shares_workspace_with is no longer callable, the invite preview reveals nothing for a used or expired invite,
 -- a user keeps at most 10 push devices, and the every-minute push dispatch skips the HTTP call when nothing is due.
 begin;
