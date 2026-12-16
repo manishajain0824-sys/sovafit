@@ -55,11 +55,14 @@ export function TodayHeader({
   greeting,
   offline = false,
   updating = false,
+  busy = false,
 }: {
   date: string;
   greeting: string;
   offline?: boolean;
   updating?: boolean;
+  /** With `offline`: the pill says "Server busy" (slow server) instead of Offline. */
+  busy?: boolean;
   workspaceName?: string;
   onSignOut?: () => void;
 }) {
@@ -126,7 +129,7 @@ export function TodayHeader({
         </Pressable>
       </View>
       <View style={{ paddingHorizontal: space[1], gap: space[1] }}>
-        <OfflineTitle offline={offline} updating={updating}>
+        <OfflineTitle offline={offline} updating={updating} busy={busy}>
           <Text style={[text('screenTitle'), styles.greeting, restyled && styles.greetingRefresh]} accessibilityRole="header" testID="today-greeting" maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
             {greeting}
           </Text>
