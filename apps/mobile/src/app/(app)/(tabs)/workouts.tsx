@@ -971,7 +971,7 @@ function SwapButton({ name, onPress, testID, onPhoto: overPhoto = false }: { nam
 }
 
 function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: () => void }) {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space } = useTheme();
   const meta = planMeta(planTotals(workout.doc), false);
   const day = Number(workout.scheduledOn.slice(8, 10));
   return (
@@ -981,23 +981,19 @@ function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: (
       accessibilityRole="button"
       accessibilityLabel={`${workout.doc.name}, ${weekdayShort(workout.scheduledOn)} ${day}, ${meta}`}
       accessibilityHint="Opens the preview"
-      style={({ pressed }) => [
-        styles.row,
-        styles.comingUp,
-        lift(),
-        { borderRadius: radius.button, paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => pressed && styles.pressed}
     >
-      <View style={styles.dateCol}>
-        <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
-        <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
-      </View>
-      <View style={styles.flex}>
-        <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
-        <Text style={text('caption')}>{meta}</Text>
-      </View>
-      <ChevronIcon size={18} />
+      <Card variant="row" testID={`coming-up-${workout.doc.id}-card`} style={[styles.comingUp, { paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] }]}>
+        <View style={styles.dateCol}>
+          <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
+          <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
+        </View>
+        <View style={styles.flex}>
+          <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
+          <Text style={text('caption')}>{meta}</Text>
+        </View>
+        <ChevronIcon size={18} />
+      </Card>
     </Pressable>
   );
 }
@@ -1067,7 +1063,7 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   restCard: {},
   weekChip: { backgroundColor: palette.fill },
-  comingUp: { minHeight: 60, backgroundColor: palette.card },
+  comingUp: { minHeight: 60 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   swapButton: {
     minHeight: tapTarget.min,

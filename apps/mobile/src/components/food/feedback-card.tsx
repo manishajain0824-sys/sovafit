@@ -3,6 +3,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { Feedback } from '@caltracker/shared';
 import { tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { AccentEdge } from '@/components/ui/accent-edge';
 import { font } from './food-type';
 
 // N3 PR5 (mockup nutrition-n3 v63, frame 6): the praise / reassurance / hint card on the Food tab. An accent card:
@@ -32,10 +33,11 @@ export function FeedbackCard({ feedback, testID }: { feedback: Feedback; testID:
       testID={testID}
       style={[
         styles.card,
-        { backgroundColor: tileFill, borderLeftColor: colors.accentText, backgroundImage: `linear-gradient(90deg, ${tint(colors.accentText, '1F')} 0%, ${tint(colors.accentText, '00')} 45%)` },
+        { backgroundColor: tileFill, backgroundImage: `linear-gradient(90deg, ${tint(colors.accentText, '1F')} 0%, ${tint(colors.accentText, '00')} 45%)` },
         lift('card'),
       ]}
     >
+      <AccentEdge radius={20} width={6} tint={colors.accentText} />
       <View style={[styles.iconTile, { backgroundColor: tint(colors.accentText, '24') }]}>
         <Mark praise={feedback.kind === 'praise'} color={colors.accentText} />
       </View>
@@ -53,6 +55,6 @@ export function FeedbackCard({ feedback, testID }: { feedback: Feedback; testID:
 
 const styles = StyleSheet.create({
   flex: { flex: 1, gap: 2 },
-  card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 20, borderLeftWidth: 6, padding: 14, overflow: 'hidden' },
+  card: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 20, padding: 14, paddingLeft: 20, overflow: 'hidden' },
   iconTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });
