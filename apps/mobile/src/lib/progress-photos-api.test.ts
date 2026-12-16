@@ -162,6 +162,20 @@ describe('addProgressPhoto', () => {
   });
 });
 
+describe('turnOffProgressPhotos while paused', () => {
+  it('a paused client can opt out: the database allows it and every file is removed', async () => {
+    h.rpc.revoke_progress_photo_consent = { data: [PHOTO, THUMB], error: null };
+    await expect(turnOffProgressPhotos(WS)).resolves.toEqual({ filesRemoved: true });
+    expect(removes()).toEqual([['remove', 'progress-photos', [PHOTO, THUMB]]]);
+    expect(h.paused).toBe(0);
+  });
+  it('reports files left in storage (no signal) instead of failing', async () => {
+    h.rpc.revoke_progress_photo_consent = { data: [PHOTO, THUMB], error: null };
+    h.removeThrows = true;
+    await expect(turnOffProgressPhotos(WS)).resolves.toEqual({ filesRemoved: false });
+  });
+});
+
 describe('sweepStrayPhotoFiles', () => {
   it('removes old files no photo uses (a remove that failed earlier)', async () => {
     const now = Date.parse('2026-12-14T12:00:00Z');
