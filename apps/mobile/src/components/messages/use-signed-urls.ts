@@ -6,7 +6,10 @@ import { signedUrls } from '@/lib/messages-api';
 const RESIGN_AFTER_MS = 50 * 60 * 1000;
 
 /** Short-lived signed links for private photos, renewed before they run out and when the app returns. */
-export function useSignedUrls(paths: string[]): Record<string, string> {
+export function useSignedUrls(
+  paths: string[],
+  { sign = signedUrls, resignAfterMs = RESIGN_AFTER_MS }: { sign?: (paths: string[]) => Promise<Record<string, string>>; resignAfterMs?: number } = {},
+): Record<string, string> {
   const [signed, setSigned] = useState<Record<string, { url: string; at: number }>>({});
   const ref = useRef(signed);
   const [tick, setTick] = useState(0);
@@ -22,11 +25,11 @@ export function useSignedUrls(paths: string[]): Record<string, string> {
     const wanted = key ? key.split('|') : [];
     const stale = wanted.filter((p) => {
       const have = ref.current[p];
-      return !have || Date.now() - have.at > RESIGN_AFTER_MS;
+      return !have || Date.now() - have.at > resignAfterMs;
     });
     if (stale.length === 0) return;
     let alive = true;
-    void signedUrls(stale).then((urls) => {
+    void sign(stale).then((urls) => {
       if (!alive) return;
       const at = Date.now();
       setSigned((prev) => {
@@ -38,7 +41,7 @@ export function useSignedUrls(paths: string[]): Record<string, string> {
     return () => {
       alive = false;
     };
-  }, [key, tick]);
+  }, [key, tick, sign, resignAfterMs]);
   const out: Record<string, string> = {};
   for (const [p, v] of Object.entries(signed)) out[p] = v.url;
   return out;

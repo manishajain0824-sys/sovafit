@@ -14,7 +14,7 @@ type Photo = { file: File; url: string };
 const BODY_MAX = 4000;
 
 /**
- * The reply box: Enter sends, Shift+Enter adds a line, 📎 adds up to 4 photos shown as removable thumbnails.
+ * The reply box: Enter sends, Shift+Enter adds a line, 📎 adds up to 4 photos (2 in a group) shown as removable thumbnails.
  * `initialBody` starts the box with text (and focuses it at the end), e.g. "Reply about this meal" from the Food tab.
  * `draftKey` names this conversation's unsent text in sessionStorage (lib/message-draft): it comes back after Back,
  * switching conversations or a reload, and goes once sent (or on sign-out). Nothing is lost, so leaving never asks.
@@ -23,10 +23,12 @@ export function Composer({
   onSend,
   initialBody = '',
   draftKey,
+  maxPhotos = MAX_PHOTOS,
 }: {
   onSend: (draft: Draft) => void;
   initialBody?: string | undefined;
   draftKey?: string | undefined;
+  maxPhotos?: number | undefined;
 }) {
   const [body, setBody] = useState(initialBody.slice(0, BODY_MAX));
   // Starts when the coach begins typing, so just opening a thread is not counted as a reply given up.
@@ -81,9 +83,9 @@ export function Composer({
     if (!list) return;
     const picked = [...list];
     const images = picked.filter((f) => f.type.startsWith('image/'));
-    const room = MAX_PHOTOS - photos.length;
+    const room = maxPhotos - photos.length;
     if (images.length < picked.length) setError('message_photos_only');
-    else if (images.length > room) setError('message_photo_limit');
+    else if (images.length > room) setError(maxPhotos === MAX_PHOTOS ? 'message_photo_limit' : 'group_photo_limit');
     else setError(null);
     setPhotos((prev) => [...prev, ...images.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }))]);
     if (picker.current) picker.current.value = '';
@@ -140,7 +142,7 @@ export function Composer({
           type="button"
           className={styles.attach}
           aria-label="Add photos"
-          disabled={photos.length >= MAX_PHOTOS}
+          disabled={photos.length >= maxPhotos}
           onClick={() => picker.current?.click()}
         >
           <span aria-hidden="true">📎</span>

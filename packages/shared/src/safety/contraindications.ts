@@ -4,7 +4,7 @@
  * rules do not know the exercise at all.
  *
  * A row is a draft until the head coach signs it off (`signedOff`); screens must say so for unsigned rows.
- * All rows below were approved as written by the head coach on 15 Dec 2026. A new or changed row needs a new sign-off.
+ * All rows below were approved as written by the head coach on 14 Dec 2026. A new or changed row needs a new sign-off.
  */
 
 import type { ClientFlag, FlagType } from '../anatomy/flags';
@@ -45,7 +45,7 @@ const row = (region: BodyRegionId, { suffix, ...d }: Draft): ContraindicationRow
   source: CONTRAINDICATION_SOURCE,
   signedOff: true,
   reviewedBy: 'Luis',
-  reviewedOn: '2026-12-15',
+  reviewedOn: '2026-12-14',
   ...d,
 });
 
