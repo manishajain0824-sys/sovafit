@@ -15,6 +15,13 @@ import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { Pill, SectionLabel } from '@/components/ui/kit-parts';
+import { HistorySheet } from '@/components/plan/history-sheet';
+import { HistoryIcon } from '@/components/ui/icons';
+import { buildPreviewHistory } from '@/lib/preview-history';
+import { fetchPreviewSessions } from '@/lib/preview-history-api';
+import { deviceTimeZone } from '@/lib/awards';
+import { plannedFromLog } from '@/lib/past-preview';
 import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -22,6 +29,7 @@ import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
   fetchLastResults,
+  fetchLog,
   fetchLogsForDays,
   readCachedDetail,
   readCachedTodayLogs,
@@ -50,7 +58,7 @@ import {
   planRowLabel,
   planTotals,
   previewMetaLine,
-  shortLastLine,
+  lastTimeText,
   supersetPlanInfo,
   usualRest,
   type PlannedWorkout,
@@ -114,16 +122,18 @@ export default function PlanPreview() {
   // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
   // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
   // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
-  const { id, swapFor: swapForParam } = useLocalSearchParams<{ id: string; swapFor?: string }>();
+  // `source=past`: `id` is a finished log (the swap's chosen workout), previewed from its own plan.
+  const { id, swapFor: swapForParam, source } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string }>();
+  const fromPast = source === 'past';
   // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
   const withoutStart = useSwapWithoutStart();
   const swapFor = withoutStart ? swapForParam : undefined;
-  const { text, space, radius } = useTheme();
+  const { text, space } = useTheme();
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
+  const { starting, openLog, openSummary, startPlanned, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
@@ -132,6 +142,9 @@ export default function PlanPreview() {
   // Null until read, or when history can't be read (then no "Last time" lines at all).
   const [last, setLast] = useState<LastResults | null>(null);
   const [infoFor, setInfoFor] = useState<WorkoutExerciseDoc | null>(null);
+  // History sheet: read when it is first opened; null until then, or when it can't be read (shown as no history).
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sessions, setSessions] = useState<Awaited<ReturnType<typeof fetchPreviewSessions>> | null>(null);
   // A copy is on screen already (coming back to the screen): the saved one is not needed again.
   const shown = useRef(false);
 
@@ -147,6 +160,19 @@ export default function PlanPreview() {
     // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
     const sameAs = (a: PlannedWorkout, b: PlannedWorkout) =>
       a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
+    if (fromPast) {
+      try {
+        const log = await fetchLog(id ?? '');
+        if (!log) return setLoaded({ kind: 'missing' });
+        const w = plannedFromLog(log, deviceTimeZone());
+        shown.current = true;
+        setLoaded({ kind: 'ok', workout: w });
+        void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
+      } catch {
+        setLoaded({ kind: 'failed' });
+      }
+      return;
+    }
     let answered = false;
     let early: PlannedWorkout | null = null;
     const savedRead = savedWorkout(id ?? '')
@@ -175,7 +201,7 @@ export default function PlanPreview() {
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
-  }, [id]);
+  }, [id, fromPast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -223,8 +249,12 @@ export default function PlanPreview() {
         title="Start workout"
         testID="plan-start"
         ph-label="log_start_workout"
-        onPress={() => void startCoachPlan(workout.doc, swapFor)}
-        busy={starting === `coach:${workout.doc.id}`}
+        onPress={() =>
+          void (fromPast
+            ? startSwapped(swapFor, { workoutId: swapFor, sourceKind: 'past', sourceId: workout.doc.id, name: workout.doc.name }, null)
+            : startCoachPlan(workout.doc, swapFor))
+        }
+        busy={starting === (fromPast ? `past:${workout.doc.id}` : `coach:${workout.doc.id}`)}
       />
     ) : swapAction?.kind === 'summary' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
@@ -257,7 +287,22 @@ export default function PlanPreview() {
 
   return (
     <Screen footer={footer}>
-      <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+      <View style={styles.topRow}>
+        <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+        {workout ? (
+          <Pill
+            testID="plan-history"
+            variant="action"
+            label="History"
+            icon={<HistoryIcon size={16} />}
+            accessibilityHint="Opens your last sessions of this workout"
+            onPress={() => {
+              setHistoryOpen(true);
+              if (sessions === null) void fetchPreviewSessions().then(setSessions, () => setSessions([]));
+            }}
+          />
+        ) : null}
+      </View>
 
       {loaded.kind === 'loading' ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
       {loaded.kind === 'failed' ? (
@@ -276,7 +321,7 @@ export default function PlanPreview() {
         // Compact (head coach, 9 Dec: too much scrolling): tighter gaps than the Screen's own, so about twice as many
         // exercises fit on a screen.
         <View style={{ gap: space[2] }}>
-          <View style={{ gap: 2 }}>
+          <Card variant="hero" testID="plan-hero" style={{ gap: 2 }}>
             {/* "Updating…" only while it shows: kept in place when hidden it took a line of its own under the title. */}
             <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
               {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
@@ -293,16 +338,17 @@ export default function PlanPreview() {
             {usualRest(workout.doc.blocks) ? (
               <Text testID="plan-usual-rest" style={[text('caption'), styles.muted]}>{`${usualRest(workout.doc.blocks)} between sets`}</Text>
             ) : null}
-          </View>
-
           {workout.doc.notes ? (
-            <View testID="plan-note" style={[styles.note, { borderRadius: radius.input, padding: space[2.5], gap: 2 }]}>
-              <Text style={[text('caption'), styles.noteLabel]}>
+            <Card variant="nested" testID="plan-note" style={{ gap: 2, marginTop: space[2] }}>
+              <Text style={[text('caption'), styles.ink, styles.bold]}>
                 {`Note from ${coachFirstName(coach?.name) ?? 'your coach'}`}
               </Text>
               <Text style={[text('body'), styles.ink, styles.noteBody]}>{workout.doc.notes}</Text>
-            </View>
+            </Card>
           ) : null}
+          </Card>
+
+          <SectionLabel>Planned</SectionLabel>
 
           {sectionRuns(workout.doc.blocks, workout.doc.sections).map((run, r) => (
             <Fragment key={run.section?.id ?? `none-${r}`}>
@@ -330,6 +376,20 @@ export default function PlanPreview() {
         </View>
       ) : null}
 
+      <HistorySheet
+        visible={historyOpen}
+        history={
+          sessions && workout
+            ? buildPreviewHistory(
+                sessions,
+                workout.doc.blocks.flatMap((b) => b.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.exerciseName }))),
+                units,
+                deviceTimeZone(),
+              )
+            : null
+        }
+        onClose={() => setHistoryOpen(false)}
+      />
       <ExerciseInfoSheet
         name={infoFor?.exerciseName ?? null}
         detail={infoFor ? details[infoFor.exerciseId] : undefined}
@@ -443,7 +503,7 @@ function ExerciseRow({
   const rest = own !== usual ? own : null;
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
   const badges = exerciseBadges(exercise);
-  const lastShort = shortLastLine(lastLine);
+  const lastShort = lastTimeText(lastLine, last !== null);
   const maxLines = useMaxLines();
   return (
     <Pressable
@@ -515,6 +575,7 @@ const PLAN_THUMB = 38;
 const ROW_PAD = 6;
 
 const styles = StyleSheet.create({
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
   rowCentre: { flexDirection: 'row', alignItems: 'center' },
   detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },

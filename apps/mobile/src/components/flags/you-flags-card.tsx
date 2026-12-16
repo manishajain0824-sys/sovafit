@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { flagPins, flagTitle, openFlagsNewestFirst, type MyFlag } from '@caltracker/shared';
+import { Card } from '@/components/ui/card';
 import { AddPill } from '@/components/ui/kit-parts';
 import { ChevronRight } from '@/components/today/icons';
 import { youCardChips } from '@/lib/my-flags-logic';
@@ -17,14 +18,14 @@ export const INJURIES_HREF = '/progress-detail/injuries' as const;
  * add sheet up.
  */
 export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | null; loading: boolean }) {
-  const { text, space, radius, colors, lift } = useTheme();
+  const { text, space, radius, colors } = useTheme();
   const router = useRouter();
   const open = openFlagsNewestFirst(flags ?? []);
   const { shown, more } = youCardChips(flags ?? []);
   const summary = open.length === 0 ? (loading ? 'Loading' : 'Nothing flagged') : open.map(flagTitle).join(', ');
 
   return (
-    <View testID="you-flags-card" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[2] }, lift()]}>
+    <Card variant="l1" testID="you-flags-card" style={{ gap: space[2] }}>
       <Pressable
         testID="you-flags-open"
         accessibilityRole="button"
@@ -65,12 +66,11 @@ export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | nu
         onPress={() => router.push({ pathname: INJURIES_HREF, params: { add: '1' } })}
         style={styles.add}
       />
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.card },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
   body: { flexDirection: 'row', alignItems: 'center' },

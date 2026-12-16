@@ -10,7 +10,7 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { cardSwapState, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
+import { cardSwapState, chosenPreviewRoute, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
@@ -403,13 +403,12 @@ export default function Today() {
     const detail = await fetchWorkoutDetail(id).catch(() => null);
     if (detail) await doCoachPlan(detail.doc);
   }
-  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or a past one's, never the finished summary.
   // An alternate (a library workout) has no preview the client can open: Start is on the card.
   function previewChosen(plannedId: string) {
     const s = planned[plannedId];
-    if (!s) return;
-    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else if (s.sourceKind === 'past') openSummary(s.sourceId);
+    const route = s ? chosenPreviewRoute(plannedId, s) : null;
+    if (route) router.push(route);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
