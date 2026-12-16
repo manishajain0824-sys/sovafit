@@ -129,6 +129,11 @@ test.describe('coach profile', () => {
     // Painter G7: the rail's Profile item is always the person icon; the photo shows on the Profile page.
     await expect(sidebarProfile().locator('img')).toHaveCount(0);
     await expect(sidebarProfile().locator('svg')).toHaveCount(1);
+    // The Profile page's preview (the photo row around the picker) shows it, and the private file really loads through
+    // its signed link.
+    const preview = page.getByLabel('Choose a photo').locator('xpath=ancestor::div[2]').locator('img');
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
     const files = await admin.storage.from('avatars').list(ids.userId);
     expect(files.data?.map((f) => f.name).sort()).toEqual(['avatar-thumb.webp', 'avatar.webp']);
@@ -137,10 +142,13 @@ test.describe('coach profile', () => {
 
     await page.reload();
     await expect(sidebarProfile().locator('img')).toHaveCount(0);
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Remove photo' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Photo removed.' })).toBeVisible();
     await expect(sidebarProfile().locator('img')).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
     await expect(sidebarProfile().locator('svg')).toHaveCount(1);
     const after = await admin.from('profiles').select('avatar_path').eq('id', ids.userId).single();
     expect(after.data?.avatar_path).toBeNull();
