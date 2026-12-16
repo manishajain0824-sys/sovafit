@@ -4,6 +4,10 @@ import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlan
 // Coach-added substitutes (spec: docs/superpowers/specs/2026-11-06-substitutes-design.md): the builder adds,
 // edits and removes them; the logged workout page says when the client did one.
 const admin = serviceClient();
+
+// These specs drive the builder's cards. With the 96 px rail (painter G7) a 1280 px window gives the builder 1104 px, which
+// is two panes (1000 px and up, wide-builder.spec.ts); 1120 px keeps it at 944 px, the cards, as 1280 px did with the old menu.
+test.use({ viewport: { width: 1120, height: 720 } });
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 const createdLogs: string[] = [];
 

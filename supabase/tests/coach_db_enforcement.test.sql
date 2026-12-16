@@ -55,6 +55,7 @@ select is(
     'get_my_coach_profile',        -- a client's own coach
     'group_unread_counts',         -- counts only for groups in my_coach_workspaces (two-step built in) or my_group_ids
     'has_blocked',                 -- the caller's own blocks
+    'has_progress_photos',         -- client-only yes/no on the caller's own consent/photos (auth.uid()); not coach-callable, reads nobody else's
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
     'leave_group_chat',            -- the caller's own group membership (as the client)

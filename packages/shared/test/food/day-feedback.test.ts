@@ -63,7 +63,7 @@ describe('selectFeedback', () => {
   it('lose / maintain: over is an optional hint, under is reassurance', () => {
     const over = selectFeedback('week', [day(2100 + 80), day(2300), day(2200)], 'lose', on);
     expect(over).toMatchObject({ key: 'over_lose', kind: 'hint', title: 'Right on track' });
-    expect(over?.body).toContain('680 kcal over across 3 days is small');
+    expect(over?.body).toContain('680 kcal above target across 3 days is small');
     const under = selectFeedback('week', [day(1800), day(1700), day(1900)], 'lose', on);
     expect(under).toMatchObject({ key: 'under_lose', kind: 'reassure' });
     expect(under?.body).toBe('You are 600 kcal under plan on the days you logged. Nothing to change.');
@@ -83,7 +83,7 @@ describe('selectFeedback', () => {
   });
   it('only logged days count toward the gap', () => {
     const r = selectFeedback('week', [day(2300), day(null), day(2300), day(2300)], 'lose', on);
-    expect(r?.body).toContain('900 kcal over across 3 days');
+    expect(r?.body).toContain('900 kcal above target across 3 days');
   });
 });
 

@@ -7951,6 +7951,10 @@ export type Database = {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: boolean
       }
+      has_progress_photos: {
+        Args: { p_workspace_id: string }
+        Returns: boolean
+      }
       invite_for_join: {
         Args: { token: string }
         Returns: {

@@ -10,7 +10,7 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { cardSwapState, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
+import { cardSwapState, chosenPreviewRoute, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
 import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
@@ -22,12 +22,13 @@ import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
-import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwapLogCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
 import { backoffDelay, createLoadGate, RELOAD_GAP_MS, SERVER_BUSY } from '@/lib/backoff';
 import { createRecentGuard } from '@/lib/shared-read';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
+import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
@@ -402,13 +403,12 @@ export default function Today() {
     const detail = await fetchWorkoutDetail(id).catch(() => null);
     if (detail) await doCoachPlan(detail.doc);
   }
-  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or a past one's, never the finished summary.
   // An alternate (a library workout) has no preview the client can open: Start is on the card.
   function previewChosen(plannedId: string) {
     const s = planned[plannedId];
-    if (!s) return;
-    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else if (s.sourceKind === 'past') openSummary(s.sourceId);
+    const route = s ? chosenPreviewRoute(plannedId, s) : null;
+    if (route) router.push(route);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -515,8 +515,6 @@ export default function Today() {
       model={tile}
       today={tasks.today}
       coach={coachFirstName}
-      coachName={coach?.name ?? null}
-      coachAvatarUrl={coach?.avatarUrl ?? null}
       onTick={tasks.tick}
       onOpenScan={(t) => setScanTask(t)}
     />
@@ -598,6 +596,7 @@ export default function Today() {
         {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
+            <SectionLabel>Today</SectionLabel>
             {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
             {extras.map((x) => (
               <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} />
@@ -608,16 +607,19 @@ export default function Today() {
               compact={extras.length > 0}
               onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
             />
+            <SectionLabel>Your progress</SectionLabel>
             <TodayTiles refreshKey={refreshKey} />
             {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
             {tasksTile}
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
+            <SectionLabel>Nutrition</SectionLabel>
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
           </>
         ) : null}
 
         {/* More than one workout today: one card each, stacked (TD4 states). */}
+        {data?.kind === 'today' ? <SectionLabel>Today</SectionLabel> : null}
         {data?.kind === 'today'
           ? cards.map((card, i) => {
               if (card.kind === 'rest-next' || card.kind === 'rest-none') {
@@ -658,7 +660,7 @@ export default function Today() {
               const swapped = swaps[w.id];
               const shows = cardSwapState({ status: statuses[w.id] ?? null, swapLog: swapped ?? null, planned: planned[w.id] ?? null, scheduledOn: w.scheduledOn, today });
               if (shows === 'swap-log' && swapped) {
-                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
+                return <SwapLogCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
               }
               const chosen = shows === 'planned' ? planned[w.id] : undefined;
               if (chosen) {
@@ -704,6 +706,7 @@ export default function Today() {
           : null}
 
         {/* Streak and the newest sticker, side by side under the workout (TD1). */}
+        {data?.kind === 'today' ? <SectionLabel>Your progress</SectionLabel> : null}
         {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
@@ -713,8 +716,10 @@ export default function Today() {
             The notifications banner sits under the workout card, never above it (approved Main board). */}
         {data?.kind === 'today' ? (
           <>
+            <SectionLabel>Nutrition</SectionLabel>
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
+            <SectionLabel>Community</SectionLabel>
             <CommunityPeek units={units} refreshKey={refreshKey} />
           </>
         ) : null}

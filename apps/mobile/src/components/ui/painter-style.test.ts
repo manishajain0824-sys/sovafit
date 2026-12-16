@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -114,5 +114,21 @@ describe('painter kit sources', () => {
     const m = readFileSync(join(dir, 'mountain-header.tsx'), 'utf8');
     expect(readFileSync(join(dir, 'card.tsx'), 'utf8').match(/<View pointerEvents="none"/g)?.length).toBeGreaterThanOrEqual(3);
     expect(m.match(/<View pointerEvents="none"/g)?.length).toBe(2);
+  });
+});
+
+describe.each(themes)('Add pill and section hairline in %s', (t) => {
+  it('add pill: 44 high, radius 99, filled primary, 13/800, 18 side padding, sh-sm', () => {
+    const a = addPillStyle(t);
+    expect(a.box).toMatchObject({ minHeight: 44, borderRadius: pill.radius, paddingHorizontal: 18, backgroundColor: colors[t].primary, boxShadow: shadow.sm[t] });
+    expect(a.text).toMatchObject({ fontSize: 13, color: colors[t].onPrimary, fontFamily: 'sans-800' });
+  });
+  it('section hairline: a whole-pixel 2 px box of two 1 px rows, text2 at 30% then 6%', () => {
+    const r = sectionRuleStyle(t);
+    expect(r.box.height).toBe(2);
+    expect(r.strong.height).toBe(1);
+    expect(r.soft.height).toBe(1);
+    expect(r.strong.backgroundColor).toMatch(/, 0\.3\)$/);
+    expect(r.soft.backgroundColor).toMatch(/, 0\.06\)$/);
   });
 });

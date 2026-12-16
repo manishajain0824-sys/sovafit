@@ -1,79 +1,135 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { badgeLabel } from '@caltracker/shared';
+import { CoachAvatar } from '@/components/coach-avatar';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import {
+  buildChatRows,
+  chatRowLabel,
+  coachChatInput,
+  emptyCopy,
+  filterCounts,
+  filterRows,
+  type ChatFilter,
+  type ChatRow,
+} from '@/lib/chats-list-logic';
+import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
+import { useMessages } from '@/lib/use-messages';
+import { colors, radius, shadow } from '@caltracker/design-tokens';
+import { ladderText } from '@/components/ui/painter-style';
+import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
-/** The group chats I am in. The coach adds people; there is nothing to create here. */
-export default function GroupList() {
-  const { text, lift } = useTheme();
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const FILTERS: { key: ChatFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'groups', label: 'Groups' },
+];
+const AVATAR = 48;
+const GROUP_RADIUS = radius.button;
+
+/**
+ * Chats: the coach conversation and every group chat in one list (WhatsApp-style), newest activity first, with
+ * All / Unread / Groups filters. Everything comes from what use-messages and use-groups already hold: opening the list
+ * costs the one batched group refresh it always did, and no request per row.
+ */
+export default function ChatsList() {
+  const { text, scheme } = useTheme();
+  const c = colors[scheme];
   const router = useRouter();
   const state = useGroups();
+  const chat = useMessages();
+  const coachProfile = useCoachProfile();
   const refresh = state?.refresh;
+  const [filter, setFilter] = useState<ChatFilter>('all');
   useFocusEffect(
     useCallback(() => {
       void refresh?.();
     }, [refresh]),
   );
   const groups = state?.groups ?? null;
+  const items = chat?.items;
+  const unreadCoach = chat?.unread ?? 0;
+  const profileName = coachProfile?.name;
+  const profileAvatar = coachProfile?.avatarUrl ?? null;
+  const timeZone = useMemo(zone, []);
+
+  const rows = useMemo(
+    () =>
+      buildChatRows({
+        coach: chat ? coachChatInput(items ?? [], profileName === undefined ? null : { name: profileName, avatarUrl: profileAvatar }, unreadCoach) : null,
+        groups: groups ?? [],
+        now: new Date().toISOString(),
+        timeZone,
+      }),
+    [chat, items, profileName, profileAvatar, unreadCoach, groups, timeZone],
+  );
+  const counts = filterCounts(rows);
+  const shown = filterRows(rows, filter);
+  const loading = groups === null && !state?.failed;
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
         <View style={styles.header}>
           <BackButton testID="groups-back" accessibilityLabel="Back" fallback="/today" />
-          <Text accessibilityRole="header" style={text('sectionHeading')}>Group chats</Text>
         </View>
-        {groups === null ? (
+        <Text accessibilityRole="header" style={[ladderText('pageTitle', scheme), styles.title]}>Chats</Text>
+        <View style={styles.filters} accessibilityRole="tablist">
+          {FILTERS.map((f) => {
+            const on = filter === f.key;
+            const count = f.key === 'unread' ? counts.unread : f.key === 'groups' ? counts.groups : 0;
+            return (
+              <Pressable
+                key={f.key}
+                testID={`chats-filter-${f.key}`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={count > 0 ? `${f.label}, ${count}` : f.label}
+                onPress={() => setFilter(f.key)}
+                hitSlop={{ top: 6, bottom: 6 }}
+                style={({ pressed }) => [
+                  styles.pill,
+                  on ? { backgroundColor: c.selectedTint, borderWidth: 1.5, borderColor: c.selectedEdge } : { backgroundColor: c.card, borderWidth: 1, borderColor: c.divider },
+                  { boxShadow: shadow.sm[scheme] },
+                  pressed && { opacity: pressedOpacity },
+                ]}
+              >
+                <Text style={[styles.pillText, { color: on ? c.accentText : c.text2 }]}>{f.label}</Text>
+                {count > 0 ? <Text style={[styles.pillText, { color: c.accentText }]}>{count}</Text> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+        {loading ? (
           <View style={styles.center}>
-            {state?.failed ? (
-              <>
-                <Text style={text('body')}>Couldn’t load your group chats.</Text>
-                <Button title="Try again" variant="secondary" onPress={() => void refresh?.()} />
-              </>
-            ) : (
-              <ActivityIndicator color={palette.ink} accessibilityLabel="Loading group chats" />
-            )}
+            <ActivityIndicator color={palette.ink} accessibilityLabel="Loading chats" />
           </View>
         ) : (
           <FlatList
-            testID="group-list"
-            data={groups}
-            keyExtractor={(g) => g.id}
+            testID="chat-list"
+            data={shown}
+            keyExtractor={(r) => `${r.kind}:${r.id}`}
             contentContainerStyle={styles.list}
             refreshControl={<RefreshControl refreshing={false} onRefresh={() => void refresh?.()} />}
-            ListEmptyComponent={<Text style={[text('body'), styles.empty]}>No group chats yet. Your coach can add you to one.</Text>}
-            renderItem={({ item: g }) => {
-              const unread = badgeLabel(g.unread);
-              return (
-                <Pressable
-                  testID="group-row"
-                  accessibilityRole="button"
-                  accessibilityLabel={[g.name, unread ? `${g.unread} unread` : '', g.archived ? 'Archived' : '', g.preview].filter(Boolean).join(', ')}
-                  onPress={() => router.push(`/messages/group/${g.id}`)}
-                  style={({ pressed }) => [styles.row, lift(), pressed && { opacity: pressedOpacity }]}
-                >
-                  <GroupIcon name={g.name} iconPath={g.iconPath} />
-                  <View style={styles.rowText}>
-                    <Text style={text('sectionHeading')} numberOfLines={1}>{g.name}</Text>
-                    <Text style={[text('body'), styles.preview]} numberOfLines={1}>
-                      {g.archived ? 'Archived' : g.preview || 'No messages yet'}
-                    </Text>
+            ListHeaderComponent={
+              <>
+                {state?.failed && groups === null ? (
+                  <View style={styles.failed}>
+                    <Text style={text('body')}>Couldn’t load your group chats.</Text>
+                    <Button title="Try again" variant="secondary" onPress={() => void refresh?.()} />
                   </View>
-                  {unread ? (
-                    <View style={styles.badge}>
-                      <Text style={[text('caption'), styles.badgeText]}>{unread}</Text>
-                    </View>
-                  ) : null}
-                </Pressable>
-              );
-            }}
+                ) : null}
+              </>
+            }
+            ListEmptyComponent={<Text testID="chat-list-empty" style={[text('body'), styles.empty]}>{emptyCopy(filter)}</Text>}
+            renderItem={({ item }) => <Row row={item} onOpen={() => router.push(item.href)} />}
           />
         )}
       </View>
@@ -81,16 +137,61 @@ export default function GroupList() {
   );
 }
 
+function Row({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
+  const { scheme } = useTheme();
+  const c = colors[scheme];
+  const unread = row.unread > 0;
+  return (
+    <Pressable
+      testID={row.kind === 'coach' ? 'chat-row-coach' : 'group-row'}
+      accessibilityRole="button"
+      accessibilityLabel={chatRowLabel(row)}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.row, pressed && { opacity: pressedOpacity }]}
+    >
+      {row.kind === 'coach' ? (
+        <CoachAvatar name={row.name} url={row.avatarUrl} size={AVATAR} />
+      ) : (
+        <GroupIcon name={row.name} iconPath={row.iconPath} size={AVATAR} radius={GROUP_RADIUS} />
+      )}
+      <View style={styles.textCol}>
+        <View style={styles.line}>
+          <Text style={[ladderText('cardTitle', scheme), styles.name, { color: c.text }]} numberOfLines={1}>{row.name}</Text>
+          <Text style={[ladderText('meta', scheme), { color: unread ? c.accentText : c.text2 }, unread && styles.timeUnread]} numberOfLines={1}>{row.timeLabel}</Text>
+        </View>
+        <View style={styles.line}>
+          <Text style={[ladderText('secondary', scheme), styles.preview, { color: c.text2 }]} numberOfLines={1}>{row.preview}</Text>
+          {unread ? (
+            <View style={[styles.badge, { backgroundColor: c.primary }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Text style={[styles.badgeText, { color: c.onPrimary }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{row.unreadLabel}</Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={[styles.separator, { backgroundColor: c.divider }]} />
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingVertical: space[2] },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[3], padding: space[6] },
-  list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[3] },
-  empty: { textAlign: 'center', padding: space[6] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[4], borderRadius: 20, backgroundColor: palette.card, minHeight: 48 },
-  rowText: { flex: 1, gap: space[1] },
-  preview: { color: palette.text2 },
-  badge: { minWidth: 24, minHeight: 24, paddingVertical: 2, borderRadius: 12, paddingHorizontal: space[2], alignItems: 'center', justifyContent: 'center', backgroundColor: palette.ink },
-  badgeText: { color: palette.bg },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space[4], paddingVertical: space[2] },
+  title: { paddingHorizontal: space[4], paddingBottom: space[3] },
+  filters: { flexDirection: 'row', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space[1], minHeight: 36, paddingHorizontal: space[3.5], borderRadius: radius.pill },
+  pillText: { fontSize: 14, fontFamily: fontFamilyFor('sans', 800) },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
+  failed: { alignItems: 'center', gap: space[3], padding: space[6] },
+  list: { paddingBottom: space[6] },
+  empty: { textAlign: 'center', padding: space[6], color: palette.text2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingLeft: space[4], minHeight: 72 },
+  textCol: { flex: 1, justifyContent: 'center', gap: space[1], paddingTop: space[2.5], paddingRight: space[4] },
+  line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  name: { flex: 1 },
+  timeUnread: { fontFamily: fontFamilyFor('sans', 800) },
+  preview: { flex: 1 },
+  badge: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontSize: 12, fontFamily: fontFamilyFor('sans', 800) },
+  separator: { height: StyleSheet.hairlineWidth, marginTop: space[2.5] },
 });

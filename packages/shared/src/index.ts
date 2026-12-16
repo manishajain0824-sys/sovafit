@@ -893,6 +893,8 @@ export {
 export type { ReactionChange, ReactionInfo, ReactionKey, ReactionRow, ReactionSummary } from './community/reactions';
 export { badgeLabel, groupNotifications, notificationText, unreadNotificationCount } from './community/notifications';
 export type { NotificationItem, NotificationKind, NotificationRow } from './community/notifications';
+export { NOTIFICATION_FILTERS, filterNotifications, notificationAction, notificationBadge, notificationWho, postTitle, sectionNotifications } from './community/notification-feed';
+export type { NotificationFilter, NotificationSection, NotificationSectionKey } from './community/notification-feed';
 export { firstYoutubeId, splitLinks } from './community/links';
 export type { TextSegment } from './community/links';
 export {
@@ -1199,6 +1201,8 @@ export type {
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
+export { METRIC_GROUP_IDS, METRIC_GROUP_TITLES, groupMetrics, metricGroupOf } from './metrics/groups';
+export type { MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
