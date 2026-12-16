@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { tapTarget } from '@caltracker/design-tokens';
 import { flagPins, flagTitle, openFlagsNewestFirst, type MyFlag } from '@caltracker/shared';
+import { Card } from '@/components/ui/card';
+import { AddPill } from '@/components/ui/kit-parts';
 import { ChevronRight } from '@/components/today/icons';
 import { youCardChips } from '@/lib/my-flags-logic';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -17,14 +18,14 @@ export const INJURIES_HREF = '/progress-detail/injuries' as const;
  * add sheet up.
  */
 export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | null; loading: boolean }) {
-  const { text, space, radius, colors, lift } = useTheme();
+  const { text, space, radius, colors } = useTheme();
   const router = useRouter();
   const open = openFlagsNewestFirst(flags ?? []);
   const { shown, more } = youCardChips(flags ?? []);
   const summary = open.length === 0 ? (loading ? 'Loading' : 'Nothing flagged') : open.map(flagTitle).join(', ');
 
   return (
-    <View testID="you-flags-card" style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[2] }, lift()]}>
+    <Card variant="l1" testID="you-flags-card" style={{ gap: space[2] }}>
       <Pressable
         testID="you-flags-open"
         accessibilityRole="button"
@@ -58,21 +59,18 @@ export function YouFlagsCard({ flags, loading }: { flags: readonly MyFlag[] | nu
           </View>
         </View>
       </Pressable>
-      <Pressable
+      <AddPill
         testID="you-flags-add"
-        accessibilityRole="button"
+        label="Add"
         accessibilityLabel="Add an injury or limitation"
         onPress={() => router.push({ pathname: INJURIES_HREF, params: { add: '1' } })}
-        style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
-      >
-        <Text style={[text('sectionHeading'), styles.addText]}>+ Add</Text>
-      </Pressable>
-    </View>
+        style={styles.add}
+      />
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.card },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
   body: { flexDirection: 'row', alignItems: 'center' },
@@ -80,6 +78,5 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   chip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill, paddingVertical: 4 },
   chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text, flexShrink: 1 },
-  add: { minHeight: tapTarget.min, justifyContent: 'center', alignSelf: 'flex-start' },
-  addText: { color: palette.copperText },
+  add: { alignSelf: 'flex-start' },
 });

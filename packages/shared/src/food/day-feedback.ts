@@ -56,10 +56,10 @@ export const WORDING_B: Record<FeedbackKey, FeedbackText & { kind: FeedbackKind 
   over_lose: {
     kind: 'hint',
     title: 'Right on track',
-    body: "{kcal} kcal over across {days} is small. One day does not change your week. Keep following each day's target.",
+    body: "{kcal} kcal above target across {days} is small. One day does not change your week. Keep following each day's target.",
   },
   under_lose: { kind: 'reassure', title: 'Under plan is fine', body: 'You are {kcal} kcal under plan on the days you logged. Nothing to change.' },
-  over_gain: { kind: 'reassure', title: 'Ahead of plan, great', body: 'You are {kcal} kcal over plan on the days you logged. Nothing to change.' },
+  over_gain: { kind: 'reassure', title: 'Ahead of plan, great', body: 'You are {kcal} kcal above target on the days you logged. Nothing to change.' },
   under_gain: {
     kind: 'hint',
     title: 'You have some calories left.',
