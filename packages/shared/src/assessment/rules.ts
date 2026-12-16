@@ -12,7 +12,7 @@ import type { MuscleId } from '../anatomy/muscles';
  * in `alsoConsider` instead. Muscles with no map region (serratus anterior, foot muscles, upper-back extensors) are
  * named in `alsoConsider` too.
  *
- * Rules marked `needsReview` were drafted for step 2 (checkpoints the draft has no table for: the three new tests,
+ * Rules still pending in rule-review.ts include those drafted for step 2 (checkpoints the draft has no table for: the three new tests,
  * shoulder hike, knees bow out, overhead-squat head forward) and still need Luis's sign-off, like the rest of the list.
  * Posture checkpoints (record-only) have no rules on purpose: posture is never linked to muscles automatically; the
  * coach can link one by hand ("+ Add muscle", from a finding).
@@ -100,7 +100,6 @@ export type FindingRule = {
    * but "the other leg lifts" points at the tight hip flexor (and weak glute) of the leg that stays down.
    */
   side?: 'opposite';
-  needsReview?: true;
 };
 
 const rule = (r: FindingRule): FindingRule => r;
@@ -149,7 +148,6 @@ const SHOULDER_HIKE = rule({
   checks: [],
   exercises: ['prone_y_raise', 'wall_slide', 'side_lying_external_rotation', 'upper_trap_stretch'],
   evidence: 'limited',
-  needsReview: true,
 });
 
 const SLHH_GLUTE_MED = rule({
@@ -159,7 +157,6 @@ const SLHH_GLUTE_MED = rule({
   checks: ['trunk_control'],
   exercises: ['side_lying_hip_abduction', 'clamshell', 'side_plank', 'banded_lateral_walk', 'foam_roll_tfl'],
   evidence: 'limited',
-  needsReview: true,
 });
 
 const HIP_IR = rule({
@@ -169,7 +166,6 @@ const HIP_IR = rule({
   checks: ['hip_rotation'],
   exercises: ['quadruped_rock_back', 'figure_four_stretch', 'foam_roll_glutes'],
   evidence: 'expert_opinion',
-  needsReview: true,
 });
 
 /** Checkpoint id (step 1's library, e.g. `ohs.knee_valgus`) → its rule. Checkpoints not listed suggest nothing. */
@@ -199,7 +195,6 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     checks: ['foot_posture'],
     exercises: ['half_kneeling_adductor_stretch', 'goblet_squat', 'split_squat'],
     evidence: 'expert_opinion',
-    needsReview: true,
   }),
   'ohs.weight_shift': rule({
     over: ['adductors', 'tfl'],
@@ -233,7 +228,7 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     exercises: ['thoracic_extension_foam_roller', 'kneeling_lat_stretch', 'wall_slide', 'prone_y_raise', 'doorway_pec_stretch', 'foam_roll_lats'],
     evidence: 'limited',
   }),
-  'ohs.head_forward': { ...HEAD_FORWARD, needsReview: true },
+  'ohs.head_forward': HEAD_FORWARD,
 
   // Single-leg squat (content: sls_*). The side is the standing leg.
   'sls.knee_valgus': rule({
@@ -315,7 +310,6 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     checks: ['trunk_control'],
     exercises: ['side_lying_hip_abduction', 'side_plank', 'clamshell', 'childs_pose'],
     evidence: 'limited',
-    needsReview: true,
   }),
   'slhh.toes_turn_up': { ...SLHH_GLUTE_MED, over: ['hip_flexors'] },
 
@@ -327,7 +321,6 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     checks: ['upper_back_mobility'],
     exercises: ['dead_bug', 'wall_slide', 'kneeling_lat_stretch', 'front_plank', 'childs_pose'],
     evidence: 'expert_opinion',
-    needsReview: true,
   }),
   'wsf.elbow_bend': rule({
     over: ['lats'],
@@ -336,7 +329,6 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     checks: ['upper_back_mobility'],
     exercises: ['kneeling_lat_stretch', 'foam_roll_lats', 'thoracic_extension_foam_roller'],
     evidence: 'expert_opinion',
-    needsReview: true,
   }),
   'wsf.arm_drifts_out': rule({
     over: ['lats', 'chest'],
@@ -345,7 +337,6 @@ export const FINDING_RULES: Readonly<Record<string, FindingRule>> = {
     checks: ['upper_back_mobility'],
     exercises: ['kneeling_lat_stretch', 'doorway_pec_stretch', 'wall_slide', 'prone_y_raise'],
     evidence: 'limited',
-    needsReview: true,
   }),
   'wsf.shoulder_hike': SHOULDER_HIKE,
 

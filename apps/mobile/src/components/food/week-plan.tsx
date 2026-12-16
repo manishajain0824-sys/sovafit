@@ -97,7 +97,7 @@ export function dayKindNote(kind: DayKind | null): string | null {
     case 'lower':
       return 'Lower day in your weekly plan.';
     case 'training':
-      return 'Training day: a workout is scheduled.';
+      return 'Training day: a workout is scheduled today.';
     case 'rest':
       return 'Rest day in your weekly plan.';
     default:

@@ -15,7 +15,7 @@ import type { S } from './helpers';
 
 // A completed log of EX_A finished at the given instant, with the given sets.
 const at = (finishedAt: string, sets: S[], exerciseId = EX_A) =>
-  mkLog([{ exerciseId, sets }], { finishedAt, lastActivityAt: finishedAt });
+  mkLog([{ exerciseId, sets }], { startedAt: finishedAt, finishedAt, lastActivityAt: finishedAt });
 
 describe('safeTimeZone', () => {
   it('keeps a valid IANA zone', () => {

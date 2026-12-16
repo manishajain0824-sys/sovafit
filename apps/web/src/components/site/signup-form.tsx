@@ -91,7 +91,7 @@ export function SignupForm({ siteKey, country, legal }: Props) {
     <div className={cx('sgform')}>
       <form
         className={cx('formcard')}
-        aria-label="Start your 30-day free trial"
+        aria-label="Start your free trial"
         action={start}
         onSubmit={needsToken(detailsToken)}
         hidden={step !== 'details'}
@@ -141,7 +141,7 @@ export function SignupForm({ siteKey, country, legal }: Props) {
         ) : null}
         {siteKey && step === 'details' ? <Turnstile ref={detailsTurnstile} siteKey={siteKey} action="sign_up" onToken={setDetailsToken} /> : null}
         <button className={cx('btn')} type="submit" disabled={starting}>
-          {starting ? 'Sending your code…' : 'Start 30-day free trial'}
+          {starting ? 'Sending your code…' : 'Start free trial'}
         </button>
         <p className={cx('nc')}>No card needed</p>
         <p role="status" id={step === 'details' ? 'signup-status' : undefined}>

@@ -16,9 +16,10 @@ import {
   type LogForDay,
 } from './log-api';
 import type { ExtraLog } from './extra-logs';
+import { isServerBusy } from './backoff';
 import { isOfflineError } from './network-failure';
 import { isFirstTimeClient, type WorkoutSummary } from './workouts';
-import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutsBetween } from './workouts-api';
+import { fetchAnyWorkout, fetchMyCoachName, fetchNextWorkout, fetchWorkoutDetail, fetchWorkoutDetails, fetchWorkoutsBetween } from './workouts-api';
 
 /** Whole plans of today's workouts by id, for the card's time and muscle groups. */
 export type Plans = Record<string, WorkoutDoc>;
@@ -36,6 +37,8 @@ export type TodayData =
       /** Today's extra workouts (not on the plan: extra-logs.ts), in progress or finished. */
       extras: ExtraLog[];
       offline: boolean;
+      /** Today's logs could not be read and the copy saved on the phone stands in (the screen may reload once). */
+      logsStale?: boolean;
       /** The saved copies offline; online the plans arrive later (`plansLater`), so Today never waits on them. */
       plans: Plans;
       /** `fresh`: read from the server just now, not the copy saved on the phone. */
@@ -58,7 +61,7 @@ const summaryOf = (d: CachedDetail): WorkoutSummary => ({
  */
 async function cacheToday(today: IsoDate, workouts: WorkoutSummary[]): Promise<{ plans: Plans; fresh: boolean }> {
   try {
-    const details = (await Promise.all(workouts.map((w) => fetchWorkoutDetail(w.id)))).filter((d): d is CachedDetail => d !== null);
+    const details: CachedDetail[] = await fetchWorkoutDetails(workouts.map((w) => w.id));
     await cacheTodayDetail(today, details);
     return { plans: plansOf(details), fresh: true };
   } catch {
@@ -78,12 +81,12 @@ const settle = <T,>(p: Promise<T>): Promise<Settled<T>> =>
  * Today's logs of planned workouts and extra workouts, each read on its own: the copy saved on the phone stands in for
  * whichever can't be read, and whatever was read is saved for next time.
  */
-async function readTodayLogs(today: IsoDate): Promise<{ logs: LogForDay[]; extras: ExtraLog[] }> {
+async function readTodayLogs(today: IsoDate): Promise<{ logs: LogForDay[]; extras: ExtraLog[]; stale: boolean }> {
   const [l, x] = await Promise.all([settle(fetchLogsForDays(today, today)), settle(fetchExtraLogs(today, today))]);
   const logs = l.ok ? l.value : await readCachedTodayLogs(today);
   const extras = x.ok ? x.value : await readCachedTodayExtras(today);
   if (l.ok || x.ok) void cacheTodayLogs(today, logs, extras).catch(() => undefined);
-  return { logs, extras };
+  return { logs, extras, stale: !l.ok || !x.ok };
 }
 
 /** `today` is the phone's own date, never the server's. */
@@ -115,8 +118,8 @@ export async function loadToday(today: IsoDate): Promise<TodayData> {
   const nextAnswer = await nextRead;
   if (workouts.length === 0 && !nextAnswer.ok) throw nextAnswer.error;
   const next = workouts.length === 0 && nextAnswer.ok ? nextAnswer.value : null;
-  const { logs, extras } = await logsRead;
-  return { kind: 'today', workouts, next, logs, extras, offline: false, plans: {}, plansLater };
+  const { logs, extras, stale } = await logsRead;
+  return { kind: 'today', workouts, next, logs, extras, offline: false, logsStale: stale, plans: {}, plansLater };
 }
 
 /**
@@ -145,6 +148,15 @@ export function createLoadTickets() {
  * (a refusal, a bug): the error card (which reports itself to analytics), the saved list staying visible but not
  * labelled offline.
  */
-export function afterLoadFailure(fromSaved: boolean, error: unknown): 'offline' | 'error' {
+export function failureView(fromSaved: boolean, error: unknown): 'saved-busy' | 'busy-card' | 'offline' | 'error' {
+  const kind = afterLoadFailure(fromSaved, error);
+  if (kind !== 'busy') return kind;
+  // A saved copy on screen stays (its pill says Server busy); only with nothing saved does the card say it.
+  return fromSaved ? 'saved-busy' : 'busy-card';
+}
+
+export function afterLoadFailure(fromSaved: boolean, error: unknown): 'busy' | 'offline' | 'error' {
+  // A slow or overloaded server (504, PGRST003, a timeout) is not "no signal": say it is busy, whatever is on screen.
+  if (isServerBusy(error)) return 'busy';
   return fromSaved && isOfflineError(error) ? 'offline' : 'error';
 }

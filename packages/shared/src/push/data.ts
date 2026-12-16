@@ -42,6 +42,8 @@ const schemas = {
   checkin_sent: z.object({ actorName: Name, formId: Uuid, title: z.string().max(80).optional(), body: z.string().max(400).optional() }),
   checkin_reminder: z.object({ actorName: Name, formId: Uuid, title: z.string().max(80).optional(), body: z.string().max(400).optional() }),
   nudge: z.object({ key: Name, title: z.string().max(80), body: z.string().max(400), workoutId: Uuid.nullish() }),
+  // The group's id and name only: never the message text or who wrote it (members' names stay inside the app).
+  group_message: z.object({ groupId: Uuid, groupName: Name }),
 } satisfies Record<ServerPushType, z.ZodType>;
 
 /** Per-type data shapes: `PushData['message']`. */

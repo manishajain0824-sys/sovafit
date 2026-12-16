@@ -53,6 +53,26 @@ Deno.test('a skipped row never triggers a read', async () => {
   assertEquals(reads, 0);
 });
 
+Deno.test('a group chat push never reads message text and names no one', async () => {
+  let reads = 0;
+  const G = '55555555-5555-4555-8555-555555555555';
+  const groupRow: SenderRow = {
+    id: '00000000-0000-4000-8000-999999999999',
+    userId: U1,
+    type: 'group_message',
+    groupKey: `group_message:${G}`,
+    data: { groupId: G, groupName: 'Morning runners' },
+    createdAt: '2026-11-09T11:59:00.000Z',
+    attempts: 0,
+  };
+  const { sends } = await planWithPreviews([groupRow], new Map([[U1, { ...user(), builds: [19] }]]), noon, () => {
+    reads++;
+    return Promise.resolve(new Map());
+  });
+  assertEquals(reads, 0);
+  assertEquals([sends[0]!.payload.title, sends[0]!.payload.body], ['Morning runners', 'New messages in Morning runners.']);
+});
+
 function fakeAdmin(calls: Array<Record<string, string>>, result: { data: unknown; error: { message: string } | null } | 'throw') {
   const q: Record<string, string> = {};
   const chain: Record<string, unknown> = {
