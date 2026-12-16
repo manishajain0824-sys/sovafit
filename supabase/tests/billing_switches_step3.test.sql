@@ -1,4 +1,4 @@
--- Billing Step 3, PR 2 (20261216400000_billing_apply.sql): the new switches start off; while billing_enabled is off
+-- Billing Step 3, PR 2 (20261216600000_billing_apply.sql): the new switches start off; while billing_enabled is off
 -- every new function refuses; USD checkout is refused while billing_usd_checkout is off; the checkout guards take the
 -- plan only from the workspace's market and refuse staff, comped and already-paying workspaces.
 begin;

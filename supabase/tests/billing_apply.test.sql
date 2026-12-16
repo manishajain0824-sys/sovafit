@@ -1,4 +1,4 @@
--- Billing Step 3, PR 2 (20261216400000_billing_apply.sql): billing_apply is the only writer of subscription state and
+-- Billing Step 3, PR 2 (20261216600000_billing_apply.sql): billing_apply is the only writer of subscription state and
 -- mirrors packages/shared/src/billing/transitions.ts. Every row of the plan's §1.4 table; out-of-order and repeated
 -- events change nothing; a plan of the wrong market, a subscription or payment of another workspace and a currency
 -- mismatch are refused; comped is never downgraded; a lapse rebalances.
