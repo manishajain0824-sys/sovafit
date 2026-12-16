@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +12,7 @@ import { Button, Screen } from '@/components/ui';
 import { Modal } from '@/components/ui/app-modal';
 import { MenuSheet, type MenuSheetItem } from '@/components/ui/menu-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { clearPhotoCaches } from '@/lib/clear-photo-cache';
 import { compressProgressPhoto, PhotoError } from '@/lib/compress-photo';
 import { clearPhotoFiles } from '@/lib/progress-photos-local';
 import {
@@ -154,7 +156,8 @@ function ProgressPhotosScreen() {
         onPress: () => {
           setViewing(null);
           void deleteProgressPhoto(p.id)
-            .then((r) => {
+            .then(async (r) => {
+              await clearPhotoCaches();
               setMessage(afterRemoveMessage('photo', r.filesRemoved));
               return read();
             })
@@ -173,7 +176,8 @@ function ProgressPhotosScreen() {
         onPress: () => {
           if (!workspaceId) return;
           void turnOffProgressPhotos(workspaceId)
-            .then((r) => {
+            .then(async (r) => {
+              await clearPhotoCaches();
               setMessage(afterRemoveMessage('all', r.filesRemoved));
               return read();
             })
@@ -282,7 +286,7 @@ function ProgressPhotosScreen() {
                         onPress={() => (p ? setViewing(p) : setPicking(angle))}
                         style={({ pressed }) => [styles.slot, tile, p ? styles.slotPhoto : [styles.slotAdd, { borderColor: colors.copperText }], pressed && { opacity: pressedOpacity }]}
                       >
-                        {p && url ? <Image source={{ uri: url }} style={[StyleSheet.absoluteFill, { borderRadius: radius.input }]} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+                        {p && url ? <Image source={{ uri: url }} cachePolicy="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.input }]} contentFit="cover" accessibilityIgnoresInvertColors /> : null}
                         {saving === angle && d.day === today ? (
                           <ActivityIndicator color={palette.ink} accessibilityLabel="Saving" />
                         ) : !p ? (
@@ -341,7 +345,7 @@ function PhotoViewer({ photo, onClose, onDelete }: { photo: ProgressPhoto | null
         </View>
         <View style={[styles.flex, styles.centre]}>
           {url ? (
-            <Image source={{ uri: url }} style={styles.full} resizeMode="contain" accessibilityIgnoresInvertColors accessibilityLabel="Progress photo" />
+            <Image source={{ uri: url }} cachePolicy="none" style={styles.full} contentFit="contain" accessibilityIgnoresInvertColors accessibilityLabel="Progress photo" />
           ) : (
             <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
           )}

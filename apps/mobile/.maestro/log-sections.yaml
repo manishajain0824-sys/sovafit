@@ -7,7 +7,7 @@
 # The finisher is one page with a switch (switchable until a set is ticked, then locked); finish, the reveal, and a
 # summary that counts only the picked option's sets and lists the pick.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

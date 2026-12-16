@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { customFoodPayload, emptyCustomFoodForm, foodErrorMessage, type CustomFoodForm } from '@caltracker/shared';
@@ -6,6 +6,7 @@ import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { cleanBarcode } from '@/lib/barcode-scan';
 import { FoodCallError, saveCustomFood } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useSession } from '@/lib/session';
@@ -38,6 +39,8 @@ const SERVING: Field[] = [
 /** Create a food: blocks in order (basics, numbers per 100 g, more nutrition, serving). Needs a signal. */
 export default function CustomFoodScreen() {
   const router = useRouter();
+  // Set when opened from a scan that found nothing: the digits are shown so the person knows which pack this is for.
+  const barcode = cleanBarcode(useLocalSearchParams<{ barcode?: string }>().barcode);
   const { lift } = useTheme();
   const { workspace } = useSession();
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
@@ -109,6 +112,14 @@ export default function CustomFoodScreen() {
       }
       footer={<Button title={busy ? 'Saving…' : 'Save food'} onPress={() => void save()} disabled={busy} testID="custom-save" />}
     >
+      {barcode ? (
+        <View style={[styles.block, lift()]} testID="custom-barcode">
+          <Text style={foodText.overline}>Barcode</Text>
+          <Text style={font(700, 17)} accessibilityLabel={`Barcode ${barcode.split('').join(' ')}`}>
+            {barcode}
+          </Text>
+        </View>
+      ) : null}
       {block('Food', BASICS)}
       {block('Nutrition per 100 g', PER_100, 'Read it off the label, per 100 g.')}
       {block('More nutrition (optional)', MORE)}

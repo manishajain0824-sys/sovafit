@@ -1,7 +1,7 @@
 # A coach (workspace owner, no client role) signing into the client app sees "This is a coach account" (CA1), not
 # "Ask your coach for an invite": no Check again, a button to the coach site, and Sign out.
 # Uses the seed coach from supabase/seed.sql.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: coach@demo.local
   PASSWORD: demo-password-123

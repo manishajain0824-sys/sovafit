@@ -1,4 +1,4 @@
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - stopApp
 - launchApp

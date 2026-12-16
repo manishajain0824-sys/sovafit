@@ -4,7 +4,7 @@
 # "Lock-screen card" switch hides it. The card is read from Notification Center (the lock-screen view; Maestro can't
 # lock the simulator). Needs an iOS 17+ simulator with Live Activities allowed.
 # Run via `pnpm --filter mobile e2e .maestro/lock-card.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

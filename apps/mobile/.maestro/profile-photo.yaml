@@ -2,7 +2,7 @@
 # "Profile photo" sheet: Take photo and Choose photo (no Remove photo while the demo client has none), then Cancel.
 # "Choose photo" opens iOS's own picker (as in photo-picker.yaml); it is cancelled, so nothing is uploaded.
 # Run via `pnpm --filter mobile e2e .maestro/profile-photo.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -37,7 +37,7 @@ env:
   # The production Supabase project (plugins/release-env.js refuses any other for a production build).
   PRODUCTION_SUPABASE_URL: https://vfjnnofocxbpnhwpvkva.supabase.co
   # Must match teamID in apps/mobile/ios-export/ExportOptions-upload.plist.
-  EXPECTED_TEAM_ID: 88L5M6CC34
+  EXPECTED_TEAM_ID: 2FLKGUL793
 
 defaults:
   run:
@@ -127,6 +127,7 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          TESTFLIGHT_BETA_GROUP_ID: ${{ secrets.TESTFLIGHT_BETA_GROUP_ID }}
         run: |
           set -euo pipefail
           source scripts/ci-asc-key.sh
@@ -188,10 +189,10 @@ jobs:
       # and uploads with the App Store Connect API key.
       - name: Archive
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID_NEW }}
         run: |
           set -euo pipefail
-          [ "$APPLE_TEAM_ID" = "$EXPECTED_TEAM_ID" ] || { echo "::error::APPLE_TEAM_ID does not match the team in ExportOptions-upload.plist"; exit 1; }
+          [ "$APPLE_TEAM_ID" = "$EXPECTED_TEAM_ID" ] || { echo "::error::APPLE_TEAM_ID_NEW does not match the team in ExportOptions-upload.plist"; exit 1; }
           OUT="$RUNNER_TEMP/build"; mkdir -p "$OUT"
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$OUT/Sovafit.xcarchive" \
@@ -228,6 +229,7 @@ jobs:
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          TESTFLIGHT_BETA_GROUP_ID: ${{ secrets.TESTFLIGHT_BETA_GROUP_ID }}
         run: |
           set -euo pipefail
           source scripts/ci-asc-key.sh
