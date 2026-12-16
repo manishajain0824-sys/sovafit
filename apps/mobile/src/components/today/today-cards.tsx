@@ -51,7 +51,7 @@ import { useFood } from '@/lib/use-food';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
-import { elevatedFill, moonColors, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, smallPrimary, tileFill, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
+import { moonColors, onPhoto, palette, PHOTO_TEXT_EDGE, PHOTO_TITLE_EDGE, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
@@ -825,7 +825,6 @@ const styles = StyleSheet.create({
   heavy: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   small: { fontSize: 14 },
   // Cards sit on the card colour: no border, no shadow (UI rules §2.8).
-  card: { backgroundColor: palette.card, borderRadius: radius.card },
   // The photo card: dark in both themes, the workout's photo across it under the subtle shade (CardPhoto).
   photoCard: { backgroundColor: photoCard.bg, borderRadius: HERO_RADIUS_LOCAL, overflow: 'hidden', minHeight: 204 },
   cardPressed: { backgroundColor: photoCard.track, opacity: 0.25 },
@@ -878,11 +877,6 @@ const styles = StyleSheet.create({
   moon: { position: 'absolute', right: 4, top: 2 },
   onSuccess: { color: palette.onSuccess },
   doneTick: { width: DONE_TICK, height: DONE_TICK, borderRadius: DONE_TICK / 2, backgroundColor: palette.success, alignItems: 'center', justifyContent: 'center' },
-  // The done card: the screen's key card, so it is the elevated (white in the light-theme refresh) one.
-  quiet: { backgroundColor: elevatedFill },
-  // The dark refresh: a Swapped or extra workout card is a standard card (only the hero is elevated).
-  standard: { backgroundColor: tileFill },
-  doneCard: { borderRadius: HERO_RADIUS_LOCAL },
   // Before the card is measured: about PHOTO_TEXT_EDGE and PHOTO_TITLE_EDGE of a phone card (the text column starts 70 pt in).
   doneTextFallback: { maxWidth: '52%' },
   doneTitleFallback: { maxWidth: '57%' },
@@ -897,7 +891,6 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 17 },
   foodStack: { flexDirection: 'column', alignItems: 'flex-start' },
-  addMeal: { minHeight: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   barText: { fontSize: 14, color: palette.text },
   track: { height: 8, borderRadius: 4, backgroundColor: trackFill, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4, backgroundColor: palette.meter },
@@ -905,7 +898,6 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 16 },
   tile: { minHeight: 132 },
   tileCentred: { alignItems: 'center' },
-  tileWell: { width: 32, height: 32, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tileTitle: { fontSize: 14, flexShrink: 1 },
   tileBig: { fontSize: 24, marginTop: 6 },
   stickerHero: { alignItems: 'center' },
@@ -915,7 +907,6 @@ const styles = StyleSheet.create({
   marks: { marginTop: 'auto', paddingTop: 8 },
   mark: { flex: 1, height: 6, borderRadius: 3, backgroundColor: trackFill },
   markOn: { backgroundColor: palette.meter },
-  well44: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   newDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: palette.brand },
   smallButton: {
     alignSelf: 'flex-start',
@@ -932,8 +923,4 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */
   doneTitleRefresh: { fontFamily: fontFamilyFor('serif', 700), fontSize: 22 },
-  /** Light-theme refresh: the small Add meal was a burnt-orange button with a white label (5.8 : 1). The dark
-   * refresh keeps it the charcoal secondary chip (mockup). */
-  addMealRefresh: { backgroundColor: smallPrimary },
-  onSmallPrimary: { color: palette.onPrimary },
 });

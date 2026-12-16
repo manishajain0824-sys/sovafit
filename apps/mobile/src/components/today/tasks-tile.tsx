@@ -151,8 +151,6 @@ export function TasksTile({
   model: TileModel;
   today: IsoDate;
   coach: string | null;
-  coachName: string | null;
-  coachAvatarUrl: string | null;
   onTick: (task: ClientTask) => void;
   /** An InBody scan task: opens the scan form (tapping the task or its "Add scan"). */
   onOpenScan: (task: ClientTask) => void;
@@ -271,7 +269,6 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   pressed: { opacity: pressedOpacity },
   tile: { padding: 0, gap: 0 },
-  from: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
   title: { color: palette.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   meta: { fontFamily: fontFamilyFor('sans', 700) },
@@ -290,7 +287,6 @@ const styles = StyleSheet.create({
   undoBar: { alignSelf: 'stretch', backgroundColor: palette.ink, minHeight: 56 },
   onInk: { color: white },
   onPrimary: { color: palette.onPrimary },
-  scanButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
   markDone: { minHeight: 44, justifyContent: 'center' },
   underline: { textDecorationLine: 'underline' },
   undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },

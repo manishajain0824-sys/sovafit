@@ -516,8 +516,6 @@ export default function Today() {
       model={tile}
       today={tasks.today}
       coach={coachFirstName}
-      coachName={coach?.name ?? null}
-      coachAvatarUrl={coach?.avatarUrl ?? null}
       onTick={tasks.tick}
       onOpenScan={(t) => setScanTask(t)}
     />
