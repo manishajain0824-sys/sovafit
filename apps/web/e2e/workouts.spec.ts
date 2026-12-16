@@ -5,6 +5,10 @@ import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsC
 // changes the shared demo coach's units while other files run alongside it.
 
 const admin = serviceClient();
+
+// These specs drive the builder's cards. With the 96 px rail (painter G7) a 1280 px window gives the builder 1104 px, which
+// is two panes (1000 px and up, wide-builder.spec.ts); 1120 px keeps it at 944 px, the cards, as 1280 px did with the old menu.
+test.use({ viewport: { width: 1120, height: 720 } });
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
 test('build a workout with warm-up, drop and superset, then reload and delete it', async ({ page }) => {

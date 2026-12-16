@@ -1,5 +1,5 @@
 import { CoachAvatar } from '@/components/coach-avatar';
-import { Card, PageHeader } from '@/components/ui';
+import { ButtonLink, Card, PageHeader } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
 import { loadSecurityRow } from '@/lib/coach-security/server';
@@ -76,6 +76,16 @@ export default async function ProfilePage() {
       </Card>
 
       <AppearanceCard initial={appearance} fallback={fallback} />
+
+      <Card className={styles.card}>
+        <h2 className={styles.sectionHeading}>Automations</h2>
+        <p className={styles.caption}>Reminders and friendly nudges that go out to your clients by themselves. All off until you switch them on.</p>
+        <div className={styles.actions}>
+          <ButtonLink href="/automations" variant="secondary" phSafe>
+            Open Automations
+          </ButtonLink>
+        </div>
+      </Card>
 
       <Card className={styles.card}>
         <h2 className={styles.sectionHeading}>Your details</h2>

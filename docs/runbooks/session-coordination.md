@@ -3,12 +3,12 @@
 Goal: several sessions (desktop, cloud, Remote Control) work at once without colliding or rebasing. Same Mac only; Luis or cloud sessions use PR file lists (below) instead of claims.
 
 ## Who owns what
-- **Coordinator (main session)** batches, updates branches and merges PRs. Other sessions open ONE PR each and never merge.
+- **Parv's chat (release lane)** is the only merger: it batches, updates branches and merges PRs. Other sessions never merge; caps: 3 not-ready PRs per chat and 12 in the repo (drafts counted), plus 2 non-draft per chat and 10 non-draft in the repo; both apply.
 - Each session owns disjoint files, named in its brief. Don't edit `CLAUDE.md`, `.claude/**`, `.github/workflows/**` or `bin/batch-*` unless your brief says so; put the exact line you need in the PR description.
 - Releases, migrations and deploys use `~/sovafit-ops/bin/lock.sh` (`migrations`, `release`, `deploy`).
 
 ## Claim before you edit
-Helper: `~/sovafit-ops/bin/claim.sh` (source and tests: `scripts/sessions/`; copy `claim.sh` and `lock.sh` to `~/sovafit-ops/bin/` after changing them).
+Helper (optional now that each chat owns one lane; use it when two chats may touch the same paths): `~/sovafit-ops/bin/claim.sh` (source and tests: `scripts/sessions/`; copy `claim.sh` and `lock.sh` to `~/sovafit-ops/bin/` after changing them).
 ```bash
 ~/sovafit-ops/bin/claim.sh claim docs/runbooks apps/web/app/plan --owner pr-batch --branch feature/x --task "plan screen" --ttl 4h
 ~/sovafit-ops/bin/claim.sh status            # live and STALE claims

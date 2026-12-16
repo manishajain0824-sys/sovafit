@@ -240,7 +240,7 @@ select set_eq($$select group_key from public.push_outbox where group_key in ('ol
 select results_eq($$select jobname::text, schedule::text, command::text from cron.job
   where jobname in ('push-send', 'push-reminders', 'push-cleanup') order by jobname$$,
   $$values ('push-cleanup', '17 * * * *', 'select public.push_cleanup()'),
-    ('push-reminders', '*/15 * * * *', 'select public.push_dispatch(''reminders'')'),
+    ('push-reminders', '4,19,34,49 * * * *', 'select public.push_dispatch(''reminders'')'),
     ('push-send', '* * * * *', 'select public.push_dispatch(''send'')')$$, 'cron jobs are scheduled once');
 
 select * from finish();

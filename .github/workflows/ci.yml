@@ -1,7 +1,7 @@
 name: CI
 
-# Policy (docs/runbooks/ci.md): `check` always runs. The db job and the e2e suite (8 web shards, admin e2e, visual) run
-# unless the changed files are all docs, Claude Code config, isolated dev tooling or the mobile app (scripts/ci/classify-changes.sh decides,
+# Policy (docs/runbooks/ci.md): `check` always runs. The db job runs, and the e2e suite (8 web shards, admin e2e, visual) runs
+# on main, a manual run and a batch PR (branch batch/*) but on any other PR only once label `ready-to-ship` is applied (e2e-ready.yml), unless the changed files are all docs, Claude Code config, isolated dev tooling or the mobile app (scripts/ci/classify-changes.sh decides,
 # failing closed). A web-UI-only PR skips the admin e2e, an admin-UI-only PR skips the web shards (feature-level selection). Draft PRs run nothing until marked ready. Deploy staging waits for this workflow on main.
 on:
   pull_request:
@@ -35,69 +35,13 @@ env:
   CI_SITE_URL: http://localhost:3300
 
 jobs:
-  # Decides which jobs this run needs, from the changed files (scripts/ci/classify-changes.sh, tested by
-  # scripts/ci/test-classify-changes.sh). Fails closed: a manual run, a new branch, a git error or any path the script
-  # does not know runs everything. Shared files (lockfile, root config, workflows, packages, scripts, supabase) always do.
+  # Decides which jobs this run needs (reusable changes.yml: scripts/ci/classify-changes.sh, tested by
+  # scripts/ci/test-classify-changes.sh). Fails closed. A draft PR runs nothing; marking it ready for review starts the run.
   changes:
-    # A draft PR runs nothing; marking it ready for review starts the run (see `on:` above).
     if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
       contents: read
-    outputs:
-      db: ${{ steps.classify.outputs.db }}
-      # The e2e suite: any of it (full), and which parts (web shards, admin e2e, visual regression).
-      full: ${{ steps.classify.outputs.full }}
-      web: ${{ steps.classify.outputs.web }}
-      admin: ${{ steps.classify.outputs.admin }}
-      visual: ${{ steps.classify.outputs.visual }}
-      # Which web e2e specs and shards (scripts/ci/select-web-specs.sh): "all" and the 8 shards unless the change is a spec
-      # file or a leaf feature (scripts/ci/web-feature-map.tsv).
-      web_specs: ${{ steps.select.outputs.web_specs }}
-      web_shards: ${{ steps.select.outputs.web_shards }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Classify the changed files
-        id: classify
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -eo pipefail
-          # A PR run checks out the merge of the PR into main: its first parent is main, so this is the PR's own diff.
-          files=""; base=""
-          case "$EVENT" in
-            pull_request) base=HEAD^1 ;;
-            push) [ "$BEFORE" = 0000000000000000000000000000000000000000 ] || base="$BEFORE" ;;
-          esac
-          if [ -n "$base" ]; then
-            files="$(git diff --name-only --no-renames "$base" HEAD)" || files=""
-            # Symlink, submodule or file-mode changes can't be judged by path: add a marker path the classifier rejects.
-            # A failing git diff --raw (pipefail) counts as one too.
-            if odd="$(git diff --raw --no-renames "$base" HEAD | awk '{ a=substr($1,2); b=$2; if (a ~ /^1[26]0000$/ || b ~ /^1[26]0000$/ || (a != "000000" && b != "000000" && a != b)) print "x" }')"; then :; else odd=x; fi
-            [ -z "$odd" ] || files="$(printf '%s\n:non-regular-change' "$files")"
-          fi
-          # Empty (manual run, new branch, git error) makes the script run everything.
-          flag=""; [ "$EVENT" = push ] && flag=--main
-          printf '%s\n' "$files" | bash scripts/ci/classify-changes.sh $flag | tee -a "$GITHUB_OUTPUT"
-          # Same list for the web spec selection (next step).
-          printf '%s\n' "$files" > "$RUNNER_TEMP/changed-files.txt"
-      - name: Select the web e2e specs
-        id: select
-        env:
-          EVENT: ${{ github.event_name }}
-          DB: ${{ steps.classify.outputs.db }}
-        run: |
-          set -eo pipefail
-          # Narrows only within the web shards of a PR. Pushes to main, a db-affecting change and any doubt run all 8 shards.
-          flag=""; [ "$EVENT" = push ] && flag=--main
-          out="$(bash scripts/ci/select-web-specs.sh $flag < "$RUNNER_TEMP/changed-files.txt")"
-          if [ "$DB" = true ]; then out="$(printf '' | bash scripts/ci/select-web-specs.sh)"; fi
-          printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/changes.yml
 
   check:
     if: github.event.pull_request.draft != true
@@ -153,8 +97,9 @@ jobs:
   # build. Fails unless the fingerprint is listed in apps/mobile/release/live-fingerprints.json. A PR that is MEANT to
   # change native code (a new build will ship) carries the `native` label, which skips the check. The label is read
   # live from the API, so adding it and re-running the job is enough.
+  # Also runs (as a no-op that passes) on push to main, because `db` and `e2e` need it: a skipped need would skip them.
   mobile-fingerprint:
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -164,9 +109,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
@@ -203,6 +150,9 @@ jobs:
           fi
 
   db:
+    # Deliberately NOT gated on `check`: a job skipped because a need failed reports conclusion "skipped", which GitHub
+    # can count as satisfying the required `db` check. Only the e2e caller below is gated (a skipped reusable-workflow
+    # caller creates no check run, so `e2e / e2e` stays pending).
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -280,12 +230,16 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Always called, so the
-  # required check `e2e / e2e` always reports: on docs-only changes (full=false) the suite's jobs skip and the
-  # aggregate `e2e` job passes. A newer push cancels the run still in progress for the same PR; main runs are never
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e, visual and the merged report. Two-tier CI (F7): a
+  # normal PR push does NOT run it. This call is skipped, and a skipped reusable-workflow call creates no check run, so the
+  # required check `e2e / e2e` stays PENDING (never green via skip) until e2e-ready.yml runs it on that exact head (label
+  # `ready-to-ship`). It runs here for: push to main, a manual run, and a batch PR (same-repo branch `batch/*`, see
+  # docs/runbooks/ci.md). Needs check and the fingerprint guard; if one fails this call is skipped and the check stays
+  # pending. No always()/!cancelled(). A newer push cancels the run still in progress for the same PR; main runs are never
   # cancelled.
   e2e:
-    needs: changes
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/'))
+    needs: [changes, check, mobile-fingerprint]
     concurrency:
       group: full-e2e-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}

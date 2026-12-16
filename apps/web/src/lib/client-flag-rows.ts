@@ -35,6 +35,7 @@ export function rowToFlag(r: FlagRow): ClientFlag {
   return {
     id: r.id,
     region: r.region !== null && isBodyRegionId(r.region) ? r.region : null,
+    ...(r.region !== null && !isBodyRegionId(r.region) ? { unknownRegion: true } : {}),
     side: r.side as ClientFlag['side'],
     type: r.type as ClientFlag['type'],
     since: r.since,
