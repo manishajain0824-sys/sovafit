@@ -61,6 +61,10 @@ export function createBreaker({
       heldUntil = 0;
       probing = false;
     },
+    /** The probe ended without telling us anything (the caller cancelled it): let the next read probe instead. */
+    releaseProbe() {
+      probing = false;
+    },
     isOpen: () => heldUntil !== 0,
   };
 }
@@ -68,7 +72,7 @@ export function createBreaker({
 /** A 504 or 503 answer (PGRST003 comes as one of them) means the server is struggling, not that one request is bad. */
 export const isServerBusyStatus = (status: number): boolean => status === 504 || status === 503;
 
-const READ_RPC = /^(get_|my_|search_|preview_|recent_|last_|progression_|group_unread_counts$|group_member_profiles$|birth_dates$|profile_sexes$|swap_alternates$|workout_log_logger$)/;
+const READ_RPC = /^(get_(?!or_)|my_|search_|preview_|recent_|last_|progression_|group_unread_counts$|group_member_profiles$|birth_dates$|profile_sexes$|swap_alternates$|workout_log_logger$)/;
 
 /** Reads can be held, dropped or reordered; anything that changes data (and any rpc not known to be a read) is a write. */
 export function requestKind(method: string | undefined, url: string): RequestKind {

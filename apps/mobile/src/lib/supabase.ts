@@ -60,6 +60,11 @@ export const supabase = createClient<Database>(url, publicKey, {
   global: { fetch: guarded.fetch },
 });
 
+// Signing out: nothing queued or held for the previous user carries over to the next one.
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT') guarded.reset();
+});
+
 // The PKCE verifier key supabase-js reads when exchanging a code without a flow id (our case).
 // completeConfirmation() restores it if a dropped connection made supabase-js delete it.
 const verifierKey = pkceVerifierKey(storageKey);

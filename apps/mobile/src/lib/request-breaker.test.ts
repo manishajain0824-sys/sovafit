@@ -100,6 +100,7 @@ describe('requestKind / isAuthUrl / buildId', () => {
     expect(requestKind('HEAD', 'https://x/rest/v1/foods')).toBe('read');
     expect(requestKind('POST', 'https://x/rest/v1/rpc/get_my_coach')).toBe('read');
     expect(requestKind('POST', 'https://x/rest/v1/rpc/group_unread_counts')).toBe('read');
+    expect(requestKind('POST', 'https://x/rest/v1/rpc/get_or_create_conversation')).toBe('write');
     expect(requestKind('POST', 'https://x/rest/v1/rpc/save_workout_log')).toBe('write');
     expect(requestKind('POST', 'https://x/rest/v1/rpc/some_new_thing')).toBe('write');
     expect(requestKind('POST', 'https://x/rest/v1/messages')).toBe('write');
@@ -356,6 +357,74 @@ describe('createGuardedFetch', () => {
     await g.fetch('https://x/auth/v1/token', { method: 'POST' });
     await g.fetch('https://x/storage/v1/object/a', { method: 'POST' });
     expect(seen).toEqual(['supabase-js-react-native/2 caltracker-ota/u1', 'caltracker-ota/u1', 'caltracker-ota/u1']);
+  });
+
+  it.each([500, 502])('a %i probe re-opens the breaker with the next hold (60 s), never stuck probing', async (code) => {
+    const c = clock();
+    let status = 504;
+    const g = createGuardedFetch(asFetch(async () => res(status)), opts(c));
+    for (let i = 0; i < 3; i++) await g.fetch('https://x/rest/v1/a');
+    c.advance(30_000);
+    status = code;
+    await g.fetch('https://x/rest/v1/probe');
+    await expect(g.fetch('https://x/rest/v1/a')).rejects.toThrow('Network request failed');
+    c.advance(59_999);
+    await expect(g.fetch('https://x/rest/v1/a')).rejects.toThrow('Network request failed');
+    c.advance(1);
+    status = 200;
+    await expect(g.fetch('https://x/rest/v1/a')).resolves.toBeTruthy(); // next probe goes out
+    expect(g.breakerOpen()).toBe(false);
+  });
+
+  it('a probe that throws or is cancelled by the caller never leaves the breaker stuck', async () => {
+    const c = clock();
+    let mode: 'busy' | 'throw' | 'hang' | 'ok' = 'busy';
+    const base = (_u: string, init?: RequestInit) => {
+      if (mode === 'busy') return Promise.resolve(res(504));
+      if (mode === 'throw') return Promise.reject(new TypeError('Network request failed'));
+      if (mode === 'ok') return Promise.resolve(res(200));
+      return new Promise<Response>((_r, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('x'))));
+    };
+    const g = createGuardedFetch(asFetch(base), opts(c));
+    for (let i = 0; i < 3; i++) await g.fetch('https://x/rest/v1/a');
+    c.advance(30_000);
+    mode = 'hang';
+    const ctl = new AbortController();
+    const p = g.fetch('https://x/rest/v1/a', { signal: ctl.signal }).catch(() => 0);
+    await tick();
+    ctl.abort();
+    await p;
+    mode = 'ok'; // cancelled probe released: the next read is the probe
+    await expect(g.fetch('https://x/rest/v1/a')).resolves.toBeTruthy();
+    expect(g.breakerOpen()).toBe(false);
+    mode = 'busy';
+    for (let i = 0; i < 3; i++) await g.fetch('https://x/rest/v1/a');
+    c.advance(30_000);
+    mode = 'throw';
+    await g.fetch('https://x/rest/v1/a').catch(() => 0); // failed probe re-opens
+    mode = 'ok';
+    await expect(g.fetch('https://x/rest/v1/a')).rejects.toThrow('Network request failed');
+    c.advance(60_000);
+    await expect(g.fetch('https://x/rest/v1/a')).resolves.toBeTruthy();
+  });
+
+  it('reset (sign-out) drops queued reads and closes the breaker', async () => {
+    const c = clock();
+    let status = 504;
+    const g = createGuardedFetch(asFetch(async () => res(status)), opts(c));
+    for (let i = 0; i < 3; i++) await g.fetch('https://x/rest/v1/a');
+    expect(g.breakerOpen()).toBe(true);
+    g.reset();
+    expect(g.breakerOpen()).toBe(false);
+    status = 200;
+    await expect(g.fetch('https://x/rest/v1/a')).resolves.toBeTruthy();
+    const base = () => new Promise<Response>(() => {});
+    const g2 = createGuardedFetch(asFetch(base), opts(c, { max: 1 }));
+    void g2.fetch('https://x/rest/v1/first');
+    const queued = g2.fetch('https://x/rest/v1/q').then(() => 'ok', () => 'dropped');
+    await tick();
+    g2.reset();
+    expect(await queued).toBe('dropped');
   });
 
   it('networkError reads as an offline failure and is marked not-retryable for postgrest-js', () => {

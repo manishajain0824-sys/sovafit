@@ -150,6 +150,8 @@ export interface GuardedFetch {
   /** App went to the background: queued reads are for screens nobody is looking at. */
   dropQueuedReads: () => number;
   breakerOpen: () => boolean;
+  /** Sign-out or user switch: nothing queued or held for the previous user carries over. */
+  reset: () => void;
 }
 
 function withBuildId(input: RequestInfo | URL, init: RequestInit | undefined, id: string | undefined): RequestInit | undefined {
@@ -195,8 +197,9 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
         try {
           const res = await base(input, { ...init, signal: merged.signal });
           if (counts) {
-            if (isServerBusyStatus(res.status)) breaker.failure();
-            else if (res.status < 500) breaker.success();
+            // Every 5xx means the server is struggling; anything below 500 shows it answers.
+            if (isServerBusyStatus(res.status) || res.status >= 500) breaker.failure();
+            else breaker.success();
           }
           return res;
         } catch (e) {
@@ -205,7 +208,11 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
             // Whatever name this JS engine gives an abort, the library must not retry it: ABORT_ERR says so.
             throw networkError(e);
           }
-          if (probe) breaker.failure();
+          if (probe) {
+            // A probe the caller cancelled says nothing about the server; any other failure re-opens the breaker.
+            if (callerSignal?.aborted) breaker.releaseProbe();
+            else breaker.failure();
+          }
           throw e;
         } finally {
           clearTimeout(timer);
@@ -217,7 +224,12 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
     );
   }) as typeof fetch;
 
-  return { fetch: fetchFn, dropQueuedReads: () => main.dropQueuedReads(), breakerOpen: () => breaker.isOpen() };
+  return { fetch: fetchFn, dropQueuedReads: () => main.dropQueuedReads(), breakerOpen: () => breaker.isOpen(),
+    reset: () => {
+      main.dropQueuedReads();
+      breaker.success();
+    },
+  };
 }
 
 export interface LimitedFetchOptions {
