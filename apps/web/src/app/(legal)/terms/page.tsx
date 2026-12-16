@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { TERMS_LAST_UPDATED } from '../last-updated';
+import { TERMS_LAST_UPDATED, TERMS_DRAFT_UNDER_REVIEW } from '../last-updated';
 import { LegalHeading, LegalSection, SupportEmail } from '../legal-page';
 import styles from '../legal.module.css';
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Terms of use' };
 export default function TermsPage() {
   return (
     <>
-      <LegalHeading title="Terms of use" updated={TERMS_LAST_UPDATED} />
+      <LegalHeading title="Terms of use" updated={TERMS_LAST_UPDATED} draft={TERMS_DRAFT_UNDER_REVIEW} />
       <div className={styles.summary}>
         <p className={styles.summaryTitle}>The short version</p>
         <p>

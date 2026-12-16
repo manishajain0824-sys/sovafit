@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react';
 import { distanceUnitFor, followerHint, isCardio, showsAutoFilled, targetFieldsFor, type UnitsLike, weightUnitOf } from '@caltracker/shared';
 import type { PerSide, TrackingType, WorkoutSetDoc } from '@caltracker/shared';
+import { MAX_SETS } from '@caltracker/shared';
 import { SetRow, type SetPatch } from './set-row';
 import styles from './builder.module.css';
 
@@ -17,6 +18,8 @@ type Props = {
   errors: ReadonlyMap<string, string[]>;
   onUpdate: (setId: string, patch: SetPatch) => void;
   onRemove: (setId: string) => void;
+  /** "Add drop set after this" on a set's type menu: a drop under that set of this exercise only. */
+  onAddDrop?: (setId: string) => void;
   /** The phone exercise editor: smaller boxes, "Wt" at three or more boxes. */
   compact?: boolean;
   /** A dumbbell or kettlebell exercise: the weight is per dumbbell, "Weight (lb each)" (board WB4). */
@@ -37,7 +40,7 @@ type Props = {
  * `compact` (a phone): at three or more boxes the weight column is called "Wt". A dumbbell exercise's column says
  * "lb each" (may wrap in a narrow column).
  */
-export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, compact = false, weightEach = false, autoFill = false, perSide = null }: Props) {
+export function SetTable({ sets, names, trackingType, units, restShown, errors, onUpdate, onRemove, onAddDrop, compact = false, weightEach = false, autoFill = false, perSide = null }: Props) {
   const fields = targetFieldsFor(trackingType);
   const hasRest = sets.some((s, i) => restShown[i] && s.setType !== 'drop');
   const boxes = fields.length + (hasRest ? 1 : 0);
@@ -93,6 +96,8 @@ export function SetTable({ sets, names, trackingType, units, restShown, errors, 
           errors={errors.get(`set:${s.id}`) ?? []}
           onChange={(patch) => onUpdate(s.id, patch)}
           onRemove={() => onRemove(s.id)}
+          {...(onAddDrop ? { onAddDrop: () => onAddDrop(s.id) } : {})}
+          roomForDrop={sets.length < MAX_SETS}
           compact={compact}
           weightEach={weightEach}
           autoFilled={autoFill && showsAutoFilled(sets, si, trackingType)}

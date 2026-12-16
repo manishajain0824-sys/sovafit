@@ -156,8 +156,11 @@ export function swapHeadline(
   return { title: swap.plannedName ? `Swapped ${swap.plannedName} for ${doneName}` : `Swapped in: ${doneName}`, note: null };
 }
 
-/** Where a swap chosen ahead of time (not started yet) came from: one of the client's past workouts or another coach workout. */
-export type PlannedSwapKind = 'past' | 'coach';
+/**
+ * Where a swap chosen ahead of time (not started yet) came from: one of the client's past workouts, another of their
+ * coach's workouts, or an alternate the coach added to that program day (a library workout; 20261208950000).
+ */
+export type PlannedSwapKind = 'past' | 'coach' | 'alternate';
 
 /** How the coach sees a swap the client chose but hasn't done (see plannedSwapNote). */
 export type PlannedSwapNote = {

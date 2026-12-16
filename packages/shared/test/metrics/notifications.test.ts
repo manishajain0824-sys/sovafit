@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { customMetricDefinition } from '../../src/metrics/catalogue';
-import { coachNotificationLine, handBackRequestHref, handBackRequestLine, notificationWhen } from '../../src/metrics/notifications';
+import {
+  coachNotificationLine,
+  handBackRequestHref,
+  handBackRequestLine,
+  notificationWhen,
+  workoutSwappedHref,
+  workoutSwappedLine,
+} from '../../src/metrics/notifications';
 
 const hipsDef = customMetricDefinition({
   id: 'hips', name: 'Hips', kind: 'length', unit_label: 'cm', min: 1, max: 300, decimals: 1, archived_at: null, client_id: 'a1',
@@ -59,5 +66,18 @@ describe('hand back requests', () => {
   it('opens the planned workout\'s logging page, else the log\'s live view', () => {
     expect(handBackRequestHref('c1', 'l1', 'w1')).toBe('/clients/c1/log/w1');
     expect(handBackRequestHref('c1', 'l1', null)).toBe('/clients/c1/logs/l1');
+  });
+});
+
+describe('workout swaps', () => {
+  it('names the planned workout and the one swapped to', () => {
+    expect(workoutSwappedLine('Client A', 'Upper B – Pull', 'Zone 2 Cardio')).toBe('Client A swapped Upper B – Pull for Zone 2 Cardio');
+  });
+  it('falls back when a name or the planned workout is missing', () => {
+    expect(workoutSwappedLine(' ', null, 'Zone 2 Cardio')).toBe('A client swapped today’s workout for Zone 2 Cardio');
+    expect(workoutSwappedLine('Client A', '  ', ' ')).toBe('Client A swapped today’s workout for another workout');
+  });
+  it('leads to the client\'s Training tab', () => {
+    expect(workoutSwappedHref('c1')).toBe('/clients/c1/training');
   });
 });

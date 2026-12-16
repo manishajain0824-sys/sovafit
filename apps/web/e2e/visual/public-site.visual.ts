@@ -12,7 +12,7 @@ async function preview(page: Page) {
 }
 
 const PAGES: { name: string; path: string; heading: RegExp; viewports: readonly ViewportName[] }[] = [
-  { name: 'site-home', path: '/', heading: /Write the program/, viewports: ALL_VIEWPORTS },
+  { name: 'site-home', path: '/', heading: /Sovafit knows the body doing it/, viewports: ALL_VIEWPORTS },
   { name: 'site-features', path: '/features', heading: /What you and your clients get/, viewports: ['iphone', 'ipad-portrait', 'desktop'] },
   { name: 'site-pricing', path: '/pricing', heading: /Pay for the clients you coach/, viewports: ALL_VIEWPORTS },
 ];

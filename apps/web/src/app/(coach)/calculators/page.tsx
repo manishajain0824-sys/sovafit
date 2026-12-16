@@ -16,7 +16,7 @@ export default async function CalculatorsPage() {
     <div className={styles.page}>
       <PageHeader
         title="Calculators"
-        subtitle={<span className={styles.intro}>Quick estimates from tests you run with a client. Save a result to their Metrics.</span>}
+        subtitle={<span className={styles.intro}>Quick estimates from tests you run with a client. Save a result to their Metrics, or send macros as their goal.</span>}
         action={<NotificationBell placement="phone" />}
       />
       <LibraryTabs current="/calculators" />

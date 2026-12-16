@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { formatShortDate, localToday, parseScanForm, scanFields, type BuiltInMetricKey, type IsoDate, type ScanField } from '@caltracker/shared';

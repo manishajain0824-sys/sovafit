@@ -40,28 +40,35 @@ select is(
   (select array_agg(p.proname::text order by p.proname::text collate "C")
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
-     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation)'),
+     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation|can_read_group|can_post_group|group_for_coach|can_see_group_message)'),
   array[
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
+    'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
+    'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
     'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
+    'delete_progress_photo',       -- deletes only the caller's own progress photo (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach
     'get_my_coach_profile',        -- a client's own coach
+    'group_unread_counts',         -- counts only for groups in my_coach_workspaces (two-step built in) or my_group_ids
     'has_blocked',                 -- the caller's own blocks
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'leave_group_chat',            -- the caller's own group membership (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
+    'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
     'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
     'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
     'save_workout_log',            -- the caller logging their own workout as a client
+    'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
+    'set_group_mute',              -- the caller's own group membership (as the client)
     'set_share_usage',             -- the caller's own usage-statistics switch
-    'shares_workspace_with',       -- yes/no about one given person; no data
     'unregister_push_device'       -- the caller's own device
   ]::text[] collate "C",
   'every definer function callable by signed-in users checks two-step for coaches, or is on the reviewed list');

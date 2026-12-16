@@ -67,6 +67,17 @@ describe('parseStack', () => {
       expect(parseStack(`Error: ${only}`, only)).toEqual([]);
     });
 
+    it('a Hermes "... skipping N frames" line is part of the closing run, so the innermost frames are kept', () => {
+      const stack = 'Error: x\n    at inner (app:///index.bundle:1:2)\n    ... skipping 12 frames\n    at outer (app:///index.bundle:3:4)';
+      expect(parseStack(stack).map((f) => f.function)).toEqual(['outer', 'inner']);
+    });
+
+    it('accepted limit: a message whose last line is a valid frame with a line number can still be read as a frame', () => {
+      const message = 'Could not save\n    at Luca (diary:1:2)';
+      const frames = parseStack(`Error: ${message}\n    at real (app:///index.bundle:5:6)`);
+      expect(frames.map((f) => f.function)).toEqual(['real', 'Luca']);
+    });
+
     it('frames without a line number are skipped ("at gym (Luca)", "(native)", "(<anonymous>)")', () => {
       expect(parseStack('Error: x\n    at gym (Luca)\n    at f (native)\n    at new Promise (<anonymous>)')).toEqual([]);
     });
@@ -259,7 +270,7 @@ const LEAKS: [string, RegExp][] = [
 ];
 
 describe('area reports carry no message text (allowlist only)', () => {
-  const ALLOWED = ['$exception_list', 'error_source', 'code', 'where', 'screen', 'error_kind', 'error_code', 'http_status', 'fingerprint', 'extra', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version'];
+  const ALLOWED = ['$exception_list', 'error_source', 'code', 'where', 'screen', 'error_kind', 'error_code', 'http_status', 'fingerprint', 'extra', 'app_build', 'app_version', 'ota_update_id', 'ota_channel', 'ota_runtime_version', 'ios_version', 'os', 'os_version'];
 
   for (const [msg, leak] of LEAKS) {
     it(`nothing of this leaves: ${msg.slice(0, 45)}`, () => {
@@ -275,7 +286,7 @@ describe('area reports carry no message text (allowlist only)', () => {
   }
 
   it('an area report has exactly the allowlisted keys', () => {
-    const props = buildClientErrorProps({ error: Object.assign(new TypeError('boom'), { code: 'PGRST116', status: 404 }), where: 'app:push', screen: '/x', tags: { app_build: '1', app_version: '1.0', ota_update_id: 'a', ota_channel: 'p', ota_runtime_version: 'r', ios_version: '18' }, extra: { step: 'a' } });
+    const props = buildClientErrorProps({ error: Object.assign(new TypeError('boom'), { code: 'PGRST116', status: 404 }), where: 'app:push', screen: '/x', tags: { app_build: '1', app_version: '1.0', ota_update_id: 'a', ota_channel: 'p', ota_runtime_version: 'r', ios_version: '18', os: 'android', os_version: '35' }, extra: { step: 'a' } });
     expect(Object.keys(props ?? {}).sort()).toEqual([...ALLOWED].sort());
     expect(props?.error_kind).toBe('unknown');
     expect(props?.error_code).toBe('PGRST116');
@@ -380,6 +391,16 @@ describe('area reports carry no message text (allowlist only)', () => {
 });
 
 describe('classifyError kinds', () => {
+  it('an error whose code or status getter throws is still classified', () => {
+    const odd = new Proxy(new Error('Network request failed'), {
+      get(t, k): unknown {
+        if (k === 'code' || k === 'status') throw new Error('boom');
+        return Reflect.get(t, k) as unknown;
+      },
+    });
+    expect(classifyError(odd).kind).toBe('network');
+  });
+
   const kinds: [unknown, string][] = [
     [new Error('no valid "aps-environment" entitlement string found for application'), 'aps_entitlement_missing'],
     [new Error('Authorization not determined for type HKQuantityTypeIdentifierBodyMass'), 'health_not_authorized'],

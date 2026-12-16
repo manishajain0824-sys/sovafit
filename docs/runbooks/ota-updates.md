@@ -152,4 +152,22 @@ rollback or fix is published, then needs two opens (the first downloads it, the 
 ## Not set up (on purpose)
 - Code signing of updates (optional in Expo; needs a key pair and a certificate in the app). Updates are fetched over
   HTTPS from Expo with the project id; add signing if we ever host updates ourselves.
-- Android: no Android builds yet; the scripts publish iOS only.
+
+## Android
+The same script publishes to Android with `--platform android` (iOS stays the default, unchanged). One platform per
+run; to ship a JS change to both phones, run it twice:
+```bash
+pnpm --filter mobile update:staging "Fix the rest timer label"                      # iPhone (default)
+pnpm --filter mobile update:staging "Fix the rest timer label" --platform android   # Android
+pnpm --filter mobile update:production "Fix the rest timer label" --platform android
+```
+- Android has its own fingerprints: the `android` section of `apps/mobile/release/live-fingerprints.json`, per
+  channel (`production`, `staging`). It starts empty, so every Android publish is refused until a Play build's
+  fingerprint is listed. The Android Play build workflow prints the fingerprint in its run summary; add it when that
+  bundle ships on Play, remove it when nobody runs it.
+- Until the committed `app.json` uses the Play package (`app.sovafit.client`, PR #254), the fingerprint a publish
+  computes from `main` differs from the Play build's (the workflow sets the package in its CI copy only), so the guard
+  refuses: that is expected, not a bug.
+- The script bundles with `expo export --platform android`, checks `_expo/static/js/android` (same database checks
+  as iOS) and uploads with `eas update --platform android`.
+- Rolling back: the same commands as above with `--platform android`.

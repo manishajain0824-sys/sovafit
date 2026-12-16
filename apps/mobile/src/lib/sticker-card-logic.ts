@@ -106,6 +106,9 @@ function titleOf(key: string, def: StickerDef | undefined): string {
   return NO_THE.has(key) ? name : `The ${name}`;
 }
 
+/** The pill starts with a capital on the card ("By luck"); the spoken label keeps the sentence as it reads aloud. */
+export const capFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const plain = (text: string): CardTextPart => ({ text });
 const bold = (text: string): CardTextPart => ({ text, bold: true });
 const count = (n: number, one: string, many: string) => `${groupThousands(String(n))} ${n === 1 ? one : many}`;
@@ -302,6 +305,29 @@ function finish(key: string, def: StickerDef | undefined, body: Body, extra: Pic
 
 /** The card for a sticker a workout just earned (the reveal, the summary, and the saved image). */
 export function workoutStickerCard(src: CardSource, ctx: CardContext): StickerCardData {
+  const card = workoutStickerCardBody(src, ctx);
+  const sub = withTotal(card, ctx);
+  return sub === card.sub ? card : { ...card, sub, label: cardLabel({ ...card, sub }) };
+}
+
+/** The longest workout name said beside the total, so "· 18,860 lb lifted" always fits the card's two lines. */
+const NAME_WITH_TOTAL_MAX = 40;
+
+/**
+ * The workout's total under its name ("Monday Upper · 18,860 lb lifted", head coach feedback 8 Dec), on the workout's
+ * own card (the reveal, the summary and the saved picture). Left out when the pill already says the total, when
+ * nothing weighted was lifted (a bodyweight workout), and on a card without the workout's name (the Community feed).
+ */
+function withTotal(card: StickerCardData, ctx: CardContext): string | null {
+  const name = ctx.workoutName?.trim();
+  if (!name || !(ctx.volumeKg > 0)) return card.sub;
+  const lifted = total(ctx);
+  if (card.pill === lifted) return card.sub;
+  const short = name.length > NAME_WITH_TOTAL_MAX ? `${name.slice(0, NAME_WITH_TOTAL_MAX - 1).trimEnd()}…` : name;
+  return `${short} · ${lifted} lifted`;
+}
+
+function workoutStickerCardBody(src: CardSource, ctx: CardContext): StickerCardData {
   const def = byKey.get(src.key);
   const sub = ctx.workoutName?.trim() || null;
   const gold = src.type === 'legend' || def?.gold === true;
@@ -461,6 +487,19 @@ export function zooStickerCard(
 /** The info row as one string. */
 export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
   return card.info.map((p) => p.text).join('');
+}
+
+/** The feed card's "i" is about 23 pt; this grows its tap area to at least 44 x 44. */
+export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
+
+/**
+ * What the card's "i" says (owner, 2026-12-16): only the fun fact about the animal or place the card shows
+ * (docs/design/animal-facts.md, kept in STICKERS), never the award reason. A sticker with no fact in the catalogue
+ * keeps its info line. The fact is said once, even when the info line already carries it (light animals, Sova).
+ */
+export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string }): { title: string; body: string } {
+  const fact = STICKERS.find((s) => s.key === card.stickerKey)?.fact;
+  return { title: card.title, body: fact || cardInfoText(card) };
 }
 
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {

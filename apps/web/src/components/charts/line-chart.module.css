@@ -1,6 +1,7 @@
 /* Colours, sizes and weights only via var(--ct-*). */
 .wrap { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
-.chart { border-radius: var(--ct-radius-card); }
+.chart { border-radius: var(--ct-radius-card); cursor: crosshair; /* A vertical swipe still scrolls the page; a sideways drag scrubs. */ touch-action: pan-y; user-select: none; }
+.guide { stroke: var(--ct-text2); stroke-width: 1.5; stroke-dasharray: 4 4; }
 .chart:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
 .svg { display: block; width: 100%; height: auto; overflow: visible; }
 .axis { stroke: var(--ct-border); stroke-width: 2; }
@@ -18,3 +19,7 @@
 .swatch2 { display: inline-block; width: 16px; border-top: 2px dashed var(--ct-meter); }
 .readoutQuiet { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink); font-variant-numeric: tabular-nums; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* The chosen point's value bubble: inverted (text colour fill, page colour text), so it reads in Light and Dark. */
+.tip { fill: var(--ct-ink); }
+.tipValue { fill: var(--ct-bg); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); font-family: var(--ct-font-sans), system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.tipDate { fill: var(--ct-bg); opacity: 0.8; font-size: var(--ct-size-caption); font-family: var(--ct-font-sans), system-ui, sans-serif; }

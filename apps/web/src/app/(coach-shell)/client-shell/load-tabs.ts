@@ -23,6 +23,7 @@ import { loadFoodWeek, type FoodWeek } from '@/app/(coach)/clients/[clientId]/fo
 import { validTimeZone, weekFromParam } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { loadMetricEntries, loadMetricLayouts, loadRequiredMetrics, type MetricLayouts } from '@/app/(coach)/clients/[clientId]/metrics/load';
 import { loadProgress, type ProgressData } from '@/app/(coach)/clients/[clientId]/progress/load';
+import { loadProgressPhotos, type ProgressPhotosData } from '@/app/(coach)/clients/[clientId]/photos/load';
 import {
   loadAssessment,
   loadCycles,
@@ -38,6 +39,8 @@ import { isClientPaused, loadBilling } from '@/lib/billing-read';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadClientOverview, type ClientOverview } from '@/lib/client-overview';
 import { loadClientStrengthIn } from '@/lib/client-strength';
+import { loadNutritionTab, type NutritionTabData } from '@/lib/nutrition';
+import { loadAutomationRuns, loadCheckinSchedule, pickClientZone, type RunRow, type ScheduleRow } from '@/lib/automations';
 import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDetail, type ClientFormSummary } from '@/lib/forms';
 
 // The client page's reads (what its server layout and tab pages read), in the browser with the coach's own token: the
@@ -53,10 +56,19 @@ export type ClientCheck = Promise<{ client: ClientRef; details: ClientDetails } 
 export const checkClient = (supabase: Db, coach: ShellCoach, clientId: string): ClientCheck => loadClientWithDetails(supabase, coach.workspaceId, clientId);
 
 /** The bar's photo and the paused notice (the server layout's reads). Each fails soft: initials, no notice. */
-export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean };
+export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean; notificationsOff: boolean };
+
+/**
+ * True only when the database says this current client has push notifications off (no phone registered, or every type
+ * switched off). Unknown (an error, or null for a non-client) shows no tag: a missing tag is safer than a wrong one.
+ */
+export async function loadNotificationsOff(supabase: Db, workspaceId: string, clientId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('client_notifications_on', { p_workspace: workspaceId, p_client: clientId });
+  return !error && data === false;
+}
 
 export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: ClientRef): Promise<ClientFrame> {
-  const [avatarUrl, billing] = await Promise.all([
+  const [avatarUrl, billing, notificationsOff] = await Promise.all([
     client.avatarPath
       ? supabase.storage
           .from('avatars')
@@ -66,9 +78,11 @@ export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: C
       : Promise.resolve(null),
     // Coach billing step 4: a paused client's page says so (nothing while billing is not enforced).
     client.removedAt === null ? loadBilling(supabase, coach.workspaceId).catch(() => null) : Promise.resolve(null),
+    // "Notifications off" tag by the name: a current client only; fails soft (no tag).
+    client.removedAt === null ? loadNotificationsOff(supabase, coach.workspaceId, client.id).catch(() => false) : Promise.resolve(false),
   ]);
   const paused = billing ? await isClientPaused(supabase, coach.workspaceId, client.id, billing).catch(() => false) : false;
-  return { avatarUrl, billing, paused };
+  return { avatarUrl, billing, paused, notificationsOff };
 }
 
 /** Waits for the client check and the reads; null for a non-client (the reads' error is then dropped). */
@@ -129,11 +143,28 @@ export async function loadFood(
   return { monday, week: foodWeek, clientZone: validTimeZone(profile.data?.time_zone) };
 }
 
+/** Nutrition: the active goal against the coach's numbers, and the goal history. */
+export async function loadNutrition(supabase: Db, coach: ShellCoach, clientId: string, check: ClientCheck): Promise<NutritionTabData | null> {
+  const done = await afterCheck(check, loadNutritionTab(supabase, coach.workspaceId, clientId));
+  return done ? done.value : null;
+}
+
+async function loadCheckinZone(supabase: Db, workspaceId: string, clientId: string): Promise<string | null> {
+  const members = await supabase.from('workspace_members').select('user_id, role').eq('workspace_id', workspaceId).in('role', ['owner', 'staff']);
+  const ids = [clientId, ...(members.data ?? []).map((m) => m.user_id)];
+  const { data } = await supabase.from('profiles').select('id, time_zone').in('id', ids);
+  const zone = (id: string) => data?.find((p) => p.id === id)?.time_zone ?? null;
+  const of = (role: string) => (members.data ?? []).filter((m) => m.role === role).map((m) => zone(m.user_id));
+  return pickClientZone(zone(clientId), of('owner'), of('staff'));
+}
+
 export type FormsData = {
   forms: ClientFormSummary[];
   templates: { id: string; name: string; outline: string | null }[];
   /** One form's answers (/forms/<id>), else null. */
   detail: ClientFormDetail | null;
+  /** A1: the weekly check-in schedule (null: none yet), the client's time zone and what the automations did for them. */
+  checkin: { schedule: ScheduleRow | null; zone: string | null; runs: RunRow[] };
 };
 
 /** Forms: the client's forms and the coach's templates (for Send form); with `formId`, that form (null: not found). */
@@ -144,15 +175,19 @@ export async function loadForms(supabase: Db, coach: ShellCoach, clientId: strin
       loadClientForms(supabase, coach.workspaceId, clientId),
       loadFormTemplates(supabase, coach.workspaceId),
       formId ? loadClientForm(supabase, coach.workspaceId, clientId, formId) : Promise.resolve(null),
+      loadCheckinSchedule(supabase, coach.workspaceId, clientId),
+      loadAutomationRuns(supabase, coach.workspaceId, clientId, 15),
+      // Like client_zone() in the database: the client's own zone, else the owner's, else staff's (the next run is scheduled in it).
+      loadCheckinZone(supabase, coach.workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [forms, templates, detail] = done.value;
+  const [forms, templates, detail, schedule, runs, zone] = done.value;
   if (formId && !detail) return null;
   const sendable = templates
     .filter((t) => t.doc)
     .map((t) => ({ id: t.id, name: t.name, outline: t.doc ? `${formOutline(t.doc)} · about ${formMinutes(t.doc)} min` : null }));
-  return { forms, templates: sendable, detail };
+  return { forms, templates: sendable, detail, checkin: { schedule, zone, runs } };
 }
 
 export type LimitationsData = {
@@ -198,6 +233,7 @@ export type MetricsData = {
   /** The metrics the coach requires for this client (Client's metrics). */
   required: string[];
   progress: ProgressData;
+  photos: ProgressPhotosData;
   strengthRows: StrengthExerciseRow[];
 };
 
@@ -211,12 +247,13 @@ export async function loadMetrics(supabase: Db, coach: ShellCoach, clientId: str
       loadMetricLayouts(supabase, workspaceId, clientId),
       loadRequiredMetrics(supabase, workspaceId, clientId),
       loadProgress(supabase, workspaceId, clientId),
+      loadProgressPhotos(supabase, workspaceId, clientId),
       loadClientStrengthIn(supabase, workspaceId, clientId),
     ]),
   );
   if (!done) return null;
-  const [entries, layouts, required, progress, strength] = done.value;
-  return { entries, layouts, required, progress, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
+  const [entries, layouts, required, progress, photos, strength] = done.value;
+  return { entries, layouts, required, progress, photos, strengthRows: strengthExerciseRows(strength.exercises, units, localToday(strength.timeZone)) };
 }
 
 /** Settings: whether the client may swap today's workout (no row yet means off). A past client has none to read. */

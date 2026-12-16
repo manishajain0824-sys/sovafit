@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { inputFill, palette, pressedOpacity } from '@/theme/theme';
@@ -96,11 +96,12 @@ function FieldError({ code, text: copy, testID }: { code: ErrorCode; text?: stri
   const message = errorTextContent(code, copy);
   useEffect(() => {
     reportErrorShown(code);
-    // iOS has no live regions: say the new error out loud for VoiceOver (Android uses accessibilityLiveRegion).
-    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+    // Say the new error out loud on both platforms (VoiceOver has no live regions; TalkBack does not read a live region
+    // that appears with its text already in it, so the row has none: it would read twice when it did).
+    AccessibilityInfo.announceForAccessibility(message);
   }, [code, message]);
   return (
-    <View testID={testID} style={[styles.errorRow, { gap: space[1] }]} accessibilityLiveRegion="polite">
+    <View testID={testID} style={[styles.errorRow, { gap: space[1] }]}>
       <Text style={[text('sectionHeading'), styles.fieldError]} accessibilityElementsHidden importantForAccessibility="no">
         ⚠
       </Text>

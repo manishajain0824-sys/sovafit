@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { METRIC_KEYS } from '../../src/metrics/catalogue';
+import { MANUAL_METRIC_KEYS, METRIC_KEYS } from '../../src/metrics/catalogue';
 import type { CustomMetricRecord } from '../../src/metrics/catalogue';
 import {
   clientMetricItems,
   clientPrefsOf,
   moveClientMetric,
+  moveClientMetricTo,
   requirableMetrics,
   setClientMetricShown,
   shownClientMetrics,
@@ -70,6 +71,18 @@ describe('editing the items', () => {
     expect(keys(moveClientMetric(items, `custom:${OWN}`, 1))).toEqual(keys(items));
   });
 
+  it('drag to reorder: moves one item to a place, the others keep their order', () => {
+    const k = keys(items);
+    expect(keys(moveClientMetricTo(items, k[0]!, 2))).toEqual([k[1], k[2], k[0], ...k.slice(3)]);
+    expect(keys(moveClientMetricTo(items, k[3]!, 0))).toEqual([k[3], k[0], k[1], k[2], ...k.slice(4)]);
+    // Past either end: clamped to it.
+    expect(keys(moveClientMetricTo(items, k[1]!, 99)).at(-1)).toBe(k[1]);
+    expect(keys(moveClientMetricTo(items, k[1]!, -5))[0]).toBe(k[1]);
+    // Same place, or an unknown key: nothing changes.
+    expect(keys(moveClientMetricTo(items, k[1]!, 1))).toEqual(k);
+    expect(keys(moveClientMetricTo(items, 'nope', 0))).toEqual(k);
+  });
+
   it('hides a metric but never a required one', () => {
     expect(setClientMetricShown(items, 'smm_kg', false).find((i) => i.def.key === 'smm_kg')?.shown).toBe(false);
     expect(setClientMetricShown(items, 'weight_kg', false).find((i) => i.def.key === 'weight_kg')?.shown).toBe(true);
@@ -98,7 +111,7 @@ describe('requirableMetrics and toggleRequired', () => {
   const all = [...customs, custom(FOR_OTHER, 'Shin', { client_id: OTHER }), custom(OWN, 'Archived', { archived_at: '2026-12-01T00:00:00Z' })];
 
   it('lists the built-ins and the coach\'s active metrics for this client, never the client\'s own', () => {
-    expect(requirableMetrics(all, ME).map((d) => d.key)).toEqual([...METRIC_KEYS, `custom:${HIP}`, `custom:${HIDDEN_BY_COACH}`]);
+    expect(requirableMetrics(all, ME).map((d) => d.key)).toEqual([...MANUAL_METRIC_KEYS, `custom:${HIP}`, `custom:${HIDDEN_BY_COACH}`]);
   });
 
   it('keeps the list order and drops keys no longer listed', () => {

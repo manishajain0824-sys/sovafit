@@ -2,11 +2,13 @@ import Link from 'next/link';
 import { cx } from '@/components/ui/cx';
 import styles from './assessments.module.css';
 
-export type AssessmentsTab = 'clients' | 'in-person' | 'corrective' | 'forms';
+export type AssessmentsTab = 'clients' | 'in-person' | 'inbody' | 'corrective' | 'forms';
 
 const TABS: readonly { id: AssessmentsTab; href: string; label: string }[] = [
   { id: 'clients', href: '/assessments', label: 'Clients' },
   { id: 'in-person', href: '/assessments/in-person', label: 'In person' },
+  // The same screen as Clients › InBody scans (coach, Dec 8: reachable from both).
+  { id: 'inbody', href: '/assessments/inbody', label: 'InBody scans' },
   { id: 'corrective', href: '/assessments/corrective', label: 'Corrective' },
   { id: 'forms', href: '/assessments/forms', label: 'Forms' },
 ];

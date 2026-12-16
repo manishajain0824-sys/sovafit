@@ -3,7 +3,7 @@ import { parsePushData } from '../../src/push/data';
 import type { ServerPushType } from '../../src/push/data';
 import { groupOutbox } from '../../src/push/group';
 import type { OutboxGroup, OutboxRowInput } from '../../src/push/group';
-import { pushText } from '../../src/push/text';
+import { messagePreviewBody, pushText } from '../../src/push/text';
 
 const U = '00000000-0000-4000-8000-000000000001';
 const W = '11111111-1111-4111-8111-111111111111';
@@ -54,9 +54,15 @@ describe('pushText', () => {
     ['form_request', { actorName: '', formId: F, name: 'Intake', minutes: 1, reminder: false }, 'Your coach sent you a form', 'Intake · about 1 min'],
     ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: false }, 'Luca sent you a form', 'New form from Luca · about 4 min'],
     ['form_request', { actorName: 'Luca', formId: F, name: '', minutes: 4, reminder: true }, 'Reminder from Luca', 'A form from Luca is waiting for you · about 4 min'],
+    ['checkin_sent', { actorName: 'Luca', formId: F }, 'Your weekly check-in', 'Luca sent your weekly check-in.'],
+    ['checkin_sent', { actorName: '', formId: F, title: 'T', body: 'B' }, 'T', 'B'],
+    ['checkin_reminder', { actorName: 'Luca', formId: F }, 'Check-in', 'Your check-in is waiting whenever you have a minute.'],
+    ['nudge', { key: 'quiet_week', title: 'Checking in', body: 'Anything your coach can help with?', workoutId: null }, 'Checking in', 'Anything your coach can help with?'],
     ['task_due', { actorName: 'Luca', count: 1 }, 'Due today, from Luca', 'You have a task from Luca due today.'],
     ['task_due', { actorName: 'Luca', count: 3 }, 'Due today, from Luca', 'You have 3 tasks from Luca due today.'],
     ['task_due', { actorName: '', count: 1 }, 'Due today', 'You have a task from your coach due today.'],
+    ['group_message', { groupId: F, groupName: 'Morning runners' }, 'Morning runners', 'New messages in Morning runners.'],
+    ['group_message', { groupId: F, groupName: ' ' }, 'Group chat', 'New messages in your group.'],
     [
       'community_coach_post',
       { actorName: 'Luca', postId: P, communityName: 'Luca Banks Coaching' },
@@ -103,5 +109,33 @@ describe('pushText', () => {
     const fullMessageData = { actorName: 'Luca', conversationId: C, body: 'Your weigh-in was 82 kg', weightKg: 82 };
     expect(Object.keys(parsePushData('message', fullMessageData)!)).toEqual(['actorName', 'conversationId']);
     expect(JSON.stringify(pushText(one('message', fullMessageData)))).not.toContain('82');
+  });
+
+  describe('message preview', () => {
+    const C1 = { actorName: 'Luca', conversationId: C };
+    it('shows the text as the body', () => {
+      expect(pushText(one('message', C1), { text: 'Great job today!', photos: 0 })).toEqual({
+        title: 'Message from Luca',
+        body: 'Great job today!',
+      });
+    });
+    it('collapses newlines and trims', () => expect(messagePreviewBody({ text: '  a\n\n b\t c ', photos: 0 })).toBe('a b c'));
+    it('truncates long text with an ellipsis', () => {
+      const out = messagePreviewBody({ text: 'x'.repeat(300), photos: 0 });
+      expect([...out]).toHaveLength(140);
+      expect(out.endsWith('…')).toBe(true);
+      expect(messagePreviewBody({ text: 'y'.repeat(140), photos: 0 })).toBe('y'.repeat(140));
+    });
+    it('labels photo-only messages', () => {
+      expect(messagePreviewBody({ text: ' ', photos: 1 })).toBe('Sent a photo');
+      expect(messagePreviewBody({ text: '', photos: 3 })).toBe('Sent photos');
+    });
+    it('grouped: count plus the latest text', () => {
+      expect(pushText(msgs(3), { text: 'See you Monday', photos: 0 }).body).toBe('Luca sent 3 messages. Latest: See you Monday');
+    });
+    it('without a preview keeps the generic text', () => expect(pushText(one('message', C1)).body).toBe('Luca sent you a message.'));
+    it('other types ignore a preview', () => {
+      expect(pushText(one('food_targets', { actorName: 'Luca' }), { text: 'secret', photos: 0 }).body).not.toContain('secret');
+    });
   });
 });

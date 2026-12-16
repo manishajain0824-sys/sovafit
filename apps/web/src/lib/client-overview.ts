@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isClientAdded, resolvedPlanLinks } from './plan-links';
 import { OVERVIEW_METRICS, STICKERS, TASK_SELECT, rowToTask, addDays, doneSwapLogs, metricDailyEntries, plannedWorkoutSwaps, swapLogIdsOnPlan, readAllPages, toMetricEntries } from '@caltracker/shared';
-import type { ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
+import type { ProgramRun, ClientFlag, ClientTask, FlagChange, Database, TaskRow, HomeWorkout, IsoDate, OverviewScan } from '@caltracker/shared';
 import { FLAG_COLUMNS, rowToFlag } from './client-flag-rows';
 import { loadLiveLogs, type LiveLog } from './home-live';
 import { held } from './after-gate';
@@ -36,7 +36,13 @@ export type ClientOverview = {
   highlights: { stickers: number; volumeKg: number; personalBests: number; workouts: number };
   scans: OverviewScan[];
   events: OverviewEvent[];
-  profile: { email: string | null; timeZone: string | null; joinedAt: string | null };
+  profile: {
+    email: string | null;
+    timeZone: string | null;
+    joinedAt: string | null;
+    /** The client's date of birth (ISO), for their age; null when they haven't added one (or for a past client). */
+    dateOfBirth: string | null;
+  };
   goal: { goal: string; targetDate: IsoDate | null } | null;
   /** The coach's flags (pains, injuries, limitations), open and resolved, newest since first. */
   flags: ClientFlag[];
@@ -48,6 +54,8 @@ export type ClientOverview = {
   todayPrograms: Record<string, string | null>;
   /** The client's workouts in progress (the Today card's "Training now"). */
   live: LiveLog[];
+  /** Their program assignments still running or ahead (not ended before the window), for the Program progression card. */
+  programRuns: ProgramRun[];
 };
 
 
@@ -190,12 +198,23 @@ export async function loadClientOverview(
           .eq('status', 'submitted')
           .order('submitted_at', { ascending: false })
           .limit(UPDATES_SHOWN),
+        // Profile: the date of birth, for the age (birth_dates: only a client's own coaches can read it).
+        supabase.rpc('birth_dates', { p_people: [clientId] }),
+        // Program progression card: the assignments that haven't ended (the card picks the one running today).
+        supabase
+          .from('program_assignments')
+          .select('program_name, start_date, end_date, weeks, cancelled_on')
+          .eq('workspace_id', workspaceId)
+          .eq('client_id', clientId)
+          .gte('end_date', addDays(utcToday, -1))
+          .order('start_date', { ascending: false })
+          .limit(20),
       ]),
     ),
   ]);
   if (!found) return null;
   const { client, details } = found;
-  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent] = reads();
+  const [workouts, unplanned, stats, recentStickers, scans, recentScans, recentLogs, invite, goal, flags, notes, liveLogs, tasks, taskDone, formsSent, birth, assignments] = reads();
   // A past client can't be training.
   const live = client.removedAt === null ? liveLogs : [];
   for (const [what, r] of [
@@ -212,6 +231,7 @@ export async function loadClientOverview(
     ['tasks', tasks],
     ['done tasks', taskDone],
     ['sent forms', formsSent],
+    ['program', assignments],
   ] as const) {
     if (r.error) throw new Error(`Could not load ${what}: ${r.error.message}`);
   }
@@ -301,6 +321,8 @@ export async function loadClientOverview(
       // A removed client's profile is hidden from the coach, so their zone is unknown.
       timeZone: details.timeZone,
       joinedAt: details.joinedAt,
+      // Not an error worth failing Overview for: without it the card asks for the date of birth.
+      dateOfBirth: client.removedAt === null ? (birth.data?.[0]?.date_of_birth ?? null) : null,
     },
     goal: goal.data ? { goal: goal.data.goal, targetDate: goal.data.target_date } : null,
     flags: (flags.data ?? []).map(rowToFlag),
@@ -314,5 +336,12 @@ export async function loadClientOverview(
       ),
     ),
     live,
+    programRuns: (assignments.data ?? []).map((a) => ({
+      programName: a.program_name,
+      startDate: a.start_date,
+      endDate: a.end_date,
+      weeks: a.weeks,
+      cancelledOn: a.cancelled_on,
+    })),
   };
 }

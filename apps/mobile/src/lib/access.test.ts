@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
-import { PAUSED_COPY, accessKey, fetchAccess, isPausedRefusal, nextAccess, onPausedRefusal, parseStoredAccess, reportPausedRefusal } from './access';
+import { PAUSED_COPY, STORED_ACCESS_TIMEOUT_MS, accessKey, fetchAccess, isPausedRefusal, nextAccess, onPausedRefusal, parseStoredAccess, reportPausedRefusal } from './access';
 
 const src = (data: unknown, error: unknown = null) => ({ read: () => Promise.resolve({ data, error }) });
 
@@ -34,6 +34,10 @@ describe('nextAccess', () => {
     expect(nextAccess('paused', null)).toBe('paused');
     expect(nextAccess('paused', 'active')).toBe('active');
     expect(nextAccess('active', 'paused')).toBe('paused');
+    // Cold start: the server's answer ends 'checking'; a failed read leaves it to the stored answer (or its timeout).
+    expect(nextAccess('checking', 'paused')).toBe('paused');
+    expect(nextAccess('checking', null)).toBe('checking');
+    expect(STORED_ACCESS_TIMEOUT_MS).toBeLessThanOrEqual(1000);
   });
 });
 

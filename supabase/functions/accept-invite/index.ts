@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AcceptInviteRequest, type AcceptInviteResponse } from '@caltracker/shared';
+import { AcceptInviteRequest, checkBirthDate, type AcceptInviteResponse } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
 
@@ -34,6 +34,11 @@ function logFailure(step: string, err: unknown) {
   console.error(`accept-invite: ${step} failed`, err instanceof Error ? err.message : String(err));
 }
 
+/** Tomorrow's date in UTC (ISO): the latest "today" anywhere on Earth, give or take a few hours. */
+function utcTomorrow(): string {
+  return new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+}
+
 export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
   async function accountNowExists(token: string): Promise<boolean> {
     const { data } = await admin.rpc('invite_for_join', { token });
@@ -52,9 +57,19 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
     }
     const parsed = AcceptInviteRequest.safeParse(raw);
     if (!parsed.success) return refuse('invalid_request', 400);
-    const { token, password, firstName, lastName } = parsed.data;
+    const { token, password, firstName, lastName, dateOfBirth } = parsed.data;
+    // Sovafit is for adults 18 and over (8 Dec 2026). Checked against tomorrow in UTC, so an 18th birthday that has
+    // already begun in the client's time zone counts; the database trigger checks the same again.
+    // No date of birth and no tick (the schema allows only both or neither): an app binary from before the age gate
+    // running its built-in JS. Let the join through and mark the account dob_pending (app_metadata: only the server
+    // can set it), so Today's "Add your date of birth" card can't be put away until a date is saved.
+    // TODO: remove this fallback (and dob_pending) once the minimum supported binary has the date of birth form.
+    const legacy = dateOfBirth === undefined;
+    const birth = legacy ? null : checkBirthDate(dateOfBirth, utcTomorrow());
+    if (birth && !birth.ok) return refuse(birth.reason === 'under_18' ? 'under_18' : 'invalid_request', birth.reason === 'under_18' ? 200 : 400);
 
     const metadata = { first_name: firstName, last_name: lastName };
+    const appMetadata = legacy ? { dob_pending: true } : {};
 
     // Two passes at most: if someone else creates an account with this email between our lookup and our
     // createUser, look again and take the path that fits what now exists.
@@ -80,6 +95,7 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
           password,
           email_confirm: true,
           user_metadata: metadata,
+          app_metadata: appMetadata,
         });
         if (error) {
           if (error.code === 'weak_password') return refuse('weak_password');
@@ -98,6 +114,7 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
           password,
           email_confirm: true,
           user_metadata: metadata,
+          app_metadata: appMetadata,
         });
         if (error || !data.user) {
           if (error?.code === 'weak_password') return refuse('weak_password');
@@ -109,6 +126,19 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
         }
         userId = data.user.id;
         createdHere = true;
+      }
+
+      // The date of birth goes on the profile (never in user_metadata, which is copied into every session token).
+      const { error: dobError } = birth
+        ? await admin.from('profiles').update({ date_of_birth: birth.date }).eq('id', userId)
+        : { error: null };
+      if (dobError) {
+        logFailure('date of birth', dobError);
+        if (createdHere) {
+          const { error } = await admin.auth.admin.deleteUser(userId);
+          if (error) logFailure('remove unused account', error);
+        }
+        return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
       }
 
       const { data: outcome, error: acceptError } = await admin.rpc('accept_invite_for', {

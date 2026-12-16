@@ -10,7 +10,7 @@ import { STALE_DEPLOY_MESSAGE, failureCode, isStaleDeployError } from '@/lib/act
 import { usePageRefresh } from '@/lib/page-refresh';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import styles from '@/components/calendar/calendar.module.css';
-import { deleteClientWorkout, moveClientWorkout, saveToLibrary, swapClientWorkout } from './actions';
+import { deleteClientWorkout, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, swapClientWorkout } from './actions';
 import { SwapDialog, canSwap } from './swap-dialog';
 import type { CalendarEntry } from './client-calendar';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
@@ -51,7 +51,7 @@ export function WorkoutActionsMenu({
   const [deleting, setDeleting] = useState(false);
   const [copying, setCopying] = useState(false);
   const [swapping, setSwapping] = useState(false);
-  const [naming, setNaming] = useState<string | null>(null);
+  const [naming, setNaming] = useState<{ suggestion: string; asDone: boolean } | null>(null);
   const [returnFocus, setReturnFocus] = useState(false);
   // Deleted or moved here: when this menu leaves the page, focus moves on (onGone).
   const gone = useRef(false);
@@ -144,17 +144,18 @@ export function WorkoutActionsMenu({
     }
   }
 
-  async function toLibrary() {
+  // `asDone`: what the client did (from its log), not the plan; the plan's "In Library" doesn't change.
+  async function toLibrary(asDone = false) {
     const saved = (s: { id: string }) => say('Saved to Library', { href: `/workouts/${s.id}`, label: 'Open' });
     try {
-      const outcome = await saveToLibrary({ workoutId: entry.id });
+      const outcome = asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId }) : await saveToLibrary({ workoutId: entry.id });
       if (outcome.ok) {
         saved(outcome);
-        setInLibrary(true);
+        if (!asDone) setInLibrary(true);
       }
       else if (outcome.code === 'library_name_taken' && outcome.suggestion) {
         setReturnFocus(true);
-        setNaming(outcome.suggestion);
+        setNaming({ suggestion: outcome.suggestion, asDone });
       } else say(errorMessage(outcome.code));
     } catch (e) {
       const code = failureCode(e, 'library_save_failed');
@@ -174,6 +175,7 @@ export function WorkoutActionsMenu({
           onCopy={opening(() => setCopying(true))}
           onSaveToLibrary={() => void toLibrary()}
           inLibrary={inLibrary}
+          onSaveDoneToLibrary={() => void toLibrary(true)}
           onDelete={opening(() => setDeleting(true))}
         />
       ) : (
@@ -230,7 +232,8 @@ export function WorkoutActionsMenu({
       {naming !== null ? (
         <LibraryNameDialog
           entry={entry}
-          suggestion={naming}
+          suggestion={naming.suggestion}
+          asDone={naming.asDone}
           onSaved={(s) => say('Saved to Library', { href: `/workouts/${s.id}`, label: 'Open' })}
           onClose={() => setNaming(null)}
         />

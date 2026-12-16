@@ -15,13 +15,25 @@ export function unreadCommentCount(rows: ReadonlyArray<{ kind: string; readAt: s
   return rows.filter((r) => r.kind === 'comment' && r.readAt === null).length;
 }
 
+/** A JSON object string (Expo's data-only FCM shape sends `body` as one), parsed; anything else as it is. */
+function parsedBody(body: unknown): unknown {
+  if (typeof body !== 'string' || !body.startsWith('{')) return body;
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The data of a tapped notification. A local notification keeps its data in content.data; for an APNs push the
  * payload's custom keys (route, type) may be in content.data, under content.data.body, or only in the trigger's
- * payload, depending on the platform version. The first object with a route wins; else content.data as it is.
+ * payload, depending on the platform version. On Android an FCM message's data (route, type: strings) is in
+ * content.data, or only in the trigger's remoteMessage.data (push.ts passes that as the trigger payload).
+ * The first object with a route wins; else content.data as it is.
  */
 export function pushDataOf(contentData: unknown, triggerPayload: unknown): Obj | null {
-  const candidates = [contentData, isObj(contentData) ? contentData.body : undefined, triggerPayload];
+  const candidates = [contentData, isObj(contentData) ? parsedBody(contentData.body) : undefined, triggerPayload];
   const withRoute = candidates.find((c): c is Obj => isObj(c) && typeof c.route === 'string');
   if (withRoute) return withRoute;
   return isObj(contentData) && Object.keys(contentData).length > 0 ? contentData : null;

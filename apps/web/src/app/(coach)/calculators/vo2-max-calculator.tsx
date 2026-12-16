@@ -168,7 +168,16 @@ export function Vo2MaxCalculator({ units, clientList }: { units: Units; clientLi
           </p>
           <p data-ph-safe="">Categories: {VO2_CATEGORIES_SOURCE}, as reprinted in Heyward.</p>
         </details>
-        <SaveToClient metricKey="vo2_max" value={shown} clientList={clientList} waiting={waiting} />
+        <SaveToClient
+          metricKey="vo2_max"
+          value={shown}
+          clientList={clientList}
+          waiting={waiting}
+          // The picked client's age fills an empty Age box (from their date of birth); a typed age is kept.
+          onClientAge={(a) => {
+            if (a !== null) setAge((cur) => (cur.trim() ? cur : String(a)));
+          }}
+        />
       </section>
     </div>
   );

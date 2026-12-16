@@ -94,6 +94,17 @@ export function ClientNote({ text, label = "Client's note", caption = "Client's 
   );
 }
 
+/** "W" / "D" beside the set number (head coach feedback, 8 Dec: "1 · warm-up" wrapped), named in full on hover and to screen readers. */
+function SetTypeTag({ type }: { type: LogSetDoc['setType'] }) {
+  if (type !== 'warmup' && type !== 'drop') return null;
+  const name = type === 'warmup' ? 'Warm-up' : 'Drop set';
+  return (
+    <abbr className={styles.setTag} title={name} aria-label={name}>
+      {type === 'warmup' ? 'W' : 'D'}
+    </abbr>
+  );
+}
+
 function ExerciseHeading({ level, children }: { level: 3 | 4; children: string }) {
   return level === 4 ? <h4 className={styles.exerciseName}>{children}</h4> : <h3 className={styles.exerciseName}>{children}</h3>;
 }
@@ -150,6 +161,8 @@ export function PlannedVsActual({
                 // Only a log that followed a plan (even one deleted since) has added exercises; an unplanned one is
                 // all the client's own.
                 const added = addedLabel(log, ex);
+                // A planned exercise with no set ticked in a finished workout (head coach feedback, 8 Dec).
+                const skipped = log.status === 'completed' && !added && ex.sets.every((x) => x.completedAt === null);
                 return (
                   <section key={ex.id} className={styles.exercise}>
                     <header className={styles.exerciseHead}>
@@ -162,6 +175,7 @@ export function PlannedVsActual({
                       ) : null}
                       {swapped ? <Chip>Swapped from {swapped}</Chip> : null}
                       {added ? <Chip tone="info">{added}</Chip> : null}
+                      {skipped ? <Chip tone="warning">Skipped</Chip> : null}
                     </header>
                     <ClientNote
                       text={ex.note}
@@ -194,7 +208,7 @@ export function PlannedVsActual({
                             <tr key={set.id} className={done ? undefined : styles.notDone}>
                               <th scope="row">
                                 {i + 1}
-                                {set.setType === 'warmup' ? ' · warm-up' : set.setType === 'drop' ? ' · drop' : ''}
+                                <SetTypeTag type={set.setType} />
                               </th>
                               <td>{plannedText(set.target, ex.trackingType, units, side)}</td>
                               <td>

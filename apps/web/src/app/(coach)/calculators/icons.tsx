@@ -26,6 +26,14 @@ export const CALCULATOR_ICONS = {
       <path d="M6.5 12.5h3l1.5-2.5 2 4.5 1.5-2h3" />
     </Icon>
   ),
+  // A plate with a fork: macros (calories, protein, carbs, fat).
+  macros: (
+    <Icon>
+      <circle cx="13" cy="12" r="7" />
+      <circle cx="13" cy="12" r="3.5" />
+      <path d="M3 4v6M3 10v10M1.5 4v3.5a1.5 1.5 0 0 0 3 0V4" />
+    </Icon>
+  ),
 } as const;
 
 export type CalculatorIcon = keyof typeof CALCULATOR_ICONS;

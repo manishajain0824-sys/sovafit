@@ -1,4 +1,4 @@
-import { breakpoints, colors, radius, space, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, copper, edge, elevation, glow, radius, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 import { DARK_PAGE_RGB, REFRESH_DARK, REFRESH_EXTRA_DARK as XD } from './dark-refresh';
@@ -12,7 +12,7 @@ export type Device = 'phone' | 'tablet';
  * use `useTheme().colors`, which re-renders on a theme change.
  */
 export const palette = Object.fromEntries(
-  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k], REFRESH_LIGHT[k], REFRESH_DARK[k])]),
+  (Object.keys(colors.light) as ColorToken[]).map((k) => [k, dynamicColor(colors.light[k], colors.dark[k])]),
 ) as Record<ColorToken, ColorValue>;
 
 // ---- Light- and dark-theme refresh colours (light-refresh.ts, dark-refresh.ts) -----------------------------------
@@ -58,10 +58,16 @@ export const trackOnFeature = dynamicColor(colors.light.fill, colors.dark.fill, 
 /** Notifications' switches (ink track, page-coloured knob in both themes and the light refresh): button copper with a light knob in the dark refresh. */
 export const inkSwitchTrack = dynamicColor(colors.light.ink, colors.dark.ink, REFRESH_LIGHT.ink, REFRESH_DARK.primary);
 export const inkSwitchKnob = dynamicColor(colors.light.onSelected, colors.dark.onSelected, REFRESH_LIGHT.onSelected, REFRESH_DARK.text);
+/** Macro colours on the Food tab (N3 mockup): protein copper, carbs green, fat gold, each readable on the card in its theme. */
+export const macroColor = {
+  protein: dynamicColor('#A84920', '#D49A73'),
+  carbs: dynamicColor('#2F6B4F', '#8FB8A0'),
+  fat: dynamicColor('#8A6A1C', '#D2B86A'),
+};
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
 /** Primary buttons while pressed: today's primary (the press sinks the button); deep copper in the dark refresh. */
-export const primaryPressed = dynamicColor(colors.light.primary, colors.dark.primary, REFRESH_LIGHT.primary, XD.primaryPressed);
+export const primaryPressed = dynamicColor(colors.light.primaryPressed, colors.dark.primaryPressed);
 
 /**
  * A selected chip, filter, day tile or segment: the ink (light) / ivory (dark) fill with its contrasting label, as
@@ -178,6 +184,8 @@ export const photoCard = {
   primary: dynamicColor(colors.dark.primary, colors.dark.primary, REFRESH_LIGHT.primary, REFRESH_DARK.primary),
   onPrimary: dynamicColor(colors.dark.onPrimary, colors.dark.onPrimary, REFRESH_LIGHT.onPrimary, REFRESH_DARK.onPrimary),
   track: '#3A3532',
+  /** The "Swapped from X · Undo" tag on the photo: a dark wash so the text reads on any photo. */
+  tagFill: 'rgba(0,0,0,0.35)',
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
   meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
@@ -351,3 +359,86 @@ export const stickerCardColors = {
 
 /** The reveal's outlined "Save image" button on its always-dark screen: the Dark theme's strong line (3.9 : 1). */
 export const revealGhostBorder = '#85796F';
+
+// ---- Workout summary: the progress recap (head coach #46, 9 Dec 2026: sovafit-ops/feedback/media/2026-12-09-progress-*) --
+// Warm ivory page, two charcoal cards (Total Load, Overall Progress) and a light Exercise Progress card, each with a 1 px
+// copper edge and a soft shadow; brand copper #B8734F for bars, the underline and the icons (marks only, never words);
+// copper WORDS use a light copper on charcoal. Pale blue for progress, muted coral for a step back. The one gradient is
+// the soft copper glow in the page's top-right corner. Plain strings (SVG, shadows), picked by scheme: Dark uses the
+// dark refresh's charcoals (#201E1C cards, #292522 elevated) whatever its gate.
+
+const RECAP_LIGHT = {
+  copper,
+  glow: glow.light.color,
+  glowOpacity: glow.light.opacity,
+  card: surface.light.card,
+  cardEdge: edge.light.hairline,
+  cardShadow: elevation.light.card,
+  text: colors.light.text,
+  text2: colors.light.text2,
+  /** Last time's bar on the light card. */
+  prevBar: '#DCE2E6',
+  dark: surface.light.feature,
+  darkEdge: edge.light.copper,
+  darkShadow: elevation.light.feature,
+  onDark: '#F0F0ED',
+  onDark2: '#B9BEC2',
+  /** "Total Load", the big %: light slate words on charcoal. */
+  copperOnDark: '#9DB2C6',
+  /** Last time's bar on the charcoal card. */
+  prevBarOnDark: '#B9BEC2',
+  divider: colors.light.divider,
+  dividerOnDark: 'rgba(240, 240, 237, 0.16)',
+  upBg: status.light.done.bg,
+  upText: status.light.done.fg,
+  downBg: status.light.same.bg,
+  downText: status.light.same.fg,
+  sameBg: status.light.same.bg,
+  sameText: status.light.same.fg,
+  firstBg: status.light.first.bg,
+  firstText: status.light.first.fg,
+};
+
+export type RecapColors = { [K in keyof typeof RECAP_LIGHT]: K extends 'glowOpacity' ? number : string };
+
+const RECAP_DARK: RecapColors = {
+  copper,
+  glow: glow.dark.color,
+  glowOpacity: glow.dark.opacity,
+  card: surface.dark.card,
+  cardEdge: edge.dark.hairline,
+  cardShadow: elevation.dark.card,
+  text: colors.dark.text,
+  text2: colors.dark.text2,
+  prevBar: '#3A3D40',
+  // One step above the Exercise card (#201E1C) with a stronger copper edge, so the two charcoal cards stand apart.
+  dark: surface.dark.feature,
+  darkEdge: edge.dark.copper,
+  darkShadow: elevation.dark.feature,
+  onDark: colors.dark.text,
+  onDark2: colors.dark.text2,
+  copperOnDark: '#E27D3D',
+  prevBarOnDark: '#A79F97',
+  divider: colors.dark.divider,
+  dividerOnDark: 'rgba(219, 198, 180, 0.12)',
+  upBg: status.dark.done.bg,
+  upText: status.dark.done.fg,
+  downBg: status.dark.same.bg,
+  downText: status.dark.same.fg,
+  sameBg: status.dark.same.bg,
+  sameText: status.dark.same.fg,
+  firstBg: status.dark.first.bg,
+  firstText: status.dark.first.fg,
+};
+
+/** The summary's Done: the primary button (Dark copper, Light Deep Slate); the pressed fill is deeper and the label turns white. */
+export const copperButton = { fill: palette.primary, pressed: primaryPressed, label: palette.onPrimary } as const;
+
+/** The recap's colours for the theme on screen. */
+export function recapColors(scheme: 'light' | 'dark'): RecapColors {
+  return scheme === 'dark' ? RECAP_DARK : RECAP_LIGHT;
+}
+
+/** Food tab meal cards (N3 mockup): the copper-tinted icon tile and the kcal pill. */
+export const mealIconTile = dynamicColor('#F6E1CF', '#3A2A20');
+export const mealKcalPill = dynamicColor('#F3E8DC', '#332E2A');

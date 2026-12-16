@@ -86,7 +86,7 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
             <Text style={[text('sectionHeading'), styles.ink]} accessibilityRole="header" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6}>
               Your coach stopped logging
             </Text>
-            <Text style={[text('body'), styles.ink]}>{`Your coach stopped logging ${idle} min ago. You can carry on here.`}</Text>
+            <Text style={[text('body'), styles.ink]}>{`Idle for ${idle} min. You can carry on here.`}</Text>
             <Button title="Continue on my phone" testID="coach-logging-reclaim" busy={coach.reclaiming} onPress={() => void coach.reclaim()} />
           </>
         ) : (

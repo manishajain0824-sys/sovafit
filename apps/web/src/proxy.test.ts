@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase/middleware', () => ({
   },
 }));
 
-import { AASA_PATH, config, proxy, servedOnLegacyHost } from './proxy';
+import { AASA_PATH, ASSETLINKS_PATH, config, proxy, servedOnLegacyHost } from './proxy';
 import nextConfig from '../next.config';
 
 describe('proxy: Content-Security-Policy', () => {
@@ -75,6 +75,20 @@ describe('universal links on both hosts', () => {
     expect(AASA_PATH).toBe('/.well-known/apple-app-site-association');
     expect(config.matcher.join(' ')).toContain('.well-known/apple-app-site-association$');
     expect(runsOn(AASA_PATH)).toBe(false);
+  });
+
+  it('leaves Android’s assetlinks.json alone on every host (no session, no redirect)', async () => {
+    expect(ASSETLINKS_PATH).toBe('/.well-known/assetlinks.json');
+    expect(config.matcher.join(' ')).toContain('.well-known/assetlinks.json$');
+    expect(runsOn(ASSETLINKS_PATH)).toBe(false);
+    expect(runsOn('/.well-known/assetlinks.json-x')).toBe(true);
+    for (const host of [COACH_HOST, LEGACY_SITE_HOST, 'sovafit.app']) {
+      seen = null;
+      const res = await proxy(new NextRequest(`https://${host}${ASSETLINKS_PATH}`));
+      expect(res.status, host).toBe(200);
+      expect(res.headers.get('location'), host).toBeNull();
+      expect(seen, 'no session check').toBeNull();
+    }
   });
 
   it('the apex serves the file itself (no 307), and sends invite pages to the coach site', async () => {

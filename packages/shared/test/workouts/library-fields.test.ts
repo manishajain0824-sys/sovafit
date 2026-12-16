@@ -84,8 +84,10 @@ describe('machine level (bikes, rowers, ellipticals, stair machines)', () => {
 describe('weight and distance (sleds, carries)', () => {
   it('tracks weight and distance and reads "40 kg × 40 m"', () => {
     expect(targetFieldsFor('weight_distance')).toEqual(['weight', 'distance']);
-    expect(canPickMeasurements('weight_distance')).toBe(false);
-    expect(effectiveTrackingType('weight_reps', 'weight_distance')).toBe('weight_distance');
+    // Its measurements can be changed per workout (head coach, 8 Dec 2026: Time instead of Distance).
+    expect(canPickMeasurements('weight_distance')).toBe(true);
+    expect(effectiveTrackingType('weight_time', 'weight_distance')).toBe('weight_time');
+    expect(effectiveTrackingType(null, 'weight_distance')).toBe('weight_distance');
     expect(libraryKind('distance', 'weight_distance')).toBe('weight_distance');
     expect(measurementsLabel('weight_distance')).toBe('Weight · Distance');
     expect(setColumns('weight_distance', 'kg').map((c) => c.heading)).toEqual(['KG', 'KM']);

@@ -1,0 +1,50 @@
+# The non-drag way to move a day's workout (Luis #50): the "Move … workout" button under the strip, then the target day.
+# Same seeded week as day-drag-swap.yaml (run on a Thursday). Run via `scripts/mobile-e2e.sh day-drag-move-button.yaml`.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-day-swap, EMAIL: '${EMAIL}', NAME: 'on' }
+- runScript:
+    file: helpers/week-days.js
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-workouts
+- waitForAnimationToEnd
+- tapOn:
+    id: day-${output.fri}
+- assertVisible:
+    id: day-move-toggle
+- takeScreenshot: 01-move-button
+- tapOn:
+    id: day-move-toggle
+- assertVisible:
+    id: day-move-${output.sat}
+- takeScreenshot: 02-move-options
+# A rest day: the workout moves, with Undo.
+- tapOn:
+    id: day-move-${output.sat}
+- assertVisible: 'Moved Fri to Sat'
+- takeScreenshot: 03-moved-with-undo
+# A day with a workout: they trade.
+- tapOn:
+    id: day-${output.sat}
+- tapOn:
+    id: day-move-toggle
+- tapOn:
+    id: day-move-${output.sun}
+- assertVisible: 'Swapped Sat and Sun'
+- takeScreenshot: 04-swapped-with-undo
+# A past day has no button.
+- tapOn:
+    id: day-${output.wed}
+- assertNotVisible:
+    id: day-move-toggle

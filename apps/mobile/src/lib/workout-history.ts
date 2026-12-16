@@ -38,12 +38,13 @@ export type HistoryLog = {
 
 /**
  * The slim read History needs: times, who logged it, and per set only what volume counts (no targets, notes or
- * names). The pick-one fields are there so an unpicked option's sets are left out, as everywhere else.
+ * notes). The exercise name and weight-per-side flag are there because the shared volume rule reads them (assisted,
+ * bodyweight, per side). The pick-one fields are there so an unpicked option's sets are left out, as everywhere else.
  */
 export const HISTORY_LOG_SELECT =
   'id, name, started_at, finished_at, last_activity_at, logged_by, ' +
   'log_blocks(id, kind, picked_exercise_id, ' +
-  'log_exercises(id, tracking_type, exercises!log_exercises_exercise_id_fkey(tracking_type), ' +
+  'log_exercises(id, tracking_type, weight_per_side, exercises!log_exercises_exercise_id_fkey(tracking_type, name), ' +
   'log_sets(set_type, actual_reps, actual_weight_kg, completed_at)))';
 
 export type HistoryLogRow = {
@@ -61,7 +62,9 @@ export type HistoryLogRow = {
       id: string;
       /** What the workout measured when the coach picked other measurements (null: the library kind). */
       tracking_type?: TrackingType | null;
-      exercises: { tracking_type: TrackingType } | null;
+      /** Plates per side: the entered weight is one side (the volume counts both). */
+      weight_per_side?: boolean | null;
+      exercises: { tracking_type: TrackingType; name?: string } | null;
       log_sets: Array<{
         set_type: SetType;
         actual_reps: number | null;
@@ -87,6 +90,8 @@ export function historyLogFromRow(row: HistoryLogRow, clientId: string, prLogIds
       pickedExerciseId: b.picked_exercise_id,
       exercises: b.log_exercises.map((e) => ({
         id: e.id,
+        exerciseName: e.exercises?.name ?? '',
+        weightPerSide: e.weight_per_side === true,
         trackingType: toTrackingType(e.tracking_type ?? e.exercises?.tracking_type ?? 'weight_reps'),
         sets: e.log_sets.map((s) => ({
           setType: s.set_type,

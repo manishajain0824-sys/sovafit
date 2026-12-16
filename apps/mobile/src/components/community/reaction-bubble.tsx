@@ -85,7 +85,7 @@ export function ReactionBubbleProvider({ children }: { children: ReactNode }) {
 }
 
 function Bubble({ shown }: { shown: Shown }) {
-  const { text, radius } = useTheme();
+  const { radius } = useTheme();
   const reduceMotion = useReduceMotion();
   const pop = useRef(new Animated.Value(0)).current;
   const first = useRef<HostInstance>(null);
@@ -142,35 +142,21 @@ function Bubble({ shown }: { shown: Shown }) {
         ]}
       >
         {REACTIONS.map((r, i) => {
-          const isMine = mine.has(r.key);
-          const isHovered = hovered === i;
           return (
-            <Pressable
+            <BubbleItem
               key={r.key}
-              ref={i === 0 ? first : undefined}
-              testID={`bubble-${r.key}`}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isMine }}
-              accessibilityLabel={`${bubbleItemLabel(r, isMine)}, ${i + 1} of ${REACTIONS.length}`}
+              itemRef={i === 0 ? first : undefined}
+              reaction={r}
+              index={i}
+              isMine={mine.has(r.key)}
+              isHovered={hovered === i}
+              dimmed={hovered !== null && hovered !== i}
+              reduceMotion={reduceMotion}
               onPress={() => {
                 haptic.pick();
                 onPick(r.key);
               }}
-              style={({ pressed }) => [
-                styles.item,
-                { borderRadius: radius.pill },
-                isMine && styles.mine,
-                isHovered && !reduceMotion && styles.hovered,
-                pressed && { opacity: pressedOpacity },
-              ]}
-            >
-              {isHovered ? (
-                <View style={[styles.name, { borderRadius: radius.pill }]} pointerEvents="none">
-                  <Text style={[text('caption'), styles.nameText]}>{r.label[0].toUpperCase() + r.label.slice(1)}</Text>
-                </View>
-              ) : null}
-              <Text style={styles.emoji}>{r.emoji}</Text>
-            </Pressable>
+            />
           );
         })}
         {a11y ? (
@@ -180,6 +166,63 @@ function Bubble({ shown }: { shown: Shown }) {
         ) : null}
       </Animated.View>
     </View>
+  );
+}
+
+/** One emoji in the tray: the held one springs up to 1.4x (and lifts), the others dim a little and stay put. */
+function BubbleItem({
+  itemRef,
+  reaction: r,
+  index,
+  isMine,
+  isHovered,
+  dimmed,
+  reduceMotion,
+  onPress,
+}: {
+  itemRef?: RefObject<HostInstance | null>;
+  reaction: (typeof REACTIONS)[number];
+  index: number;
+  isMine: boolean;
+  isHovered: boolean;
+  dimmed: boolean;
+  reduceMotion: boolean;
+  onPress: () => void;
+}) {
+  const { text, radius } = useTheme();
+  const grow = useRef(new Animated.Value(isHovered ? 1 : 0)).current;
+  const lift = isHovered && !reduceMotion;
+  useEffect(() => {
+    const to = lift ? 1 : 0;
+    if (reduceMotion) grow.setValue(to);
+    else Animated.spring(grow, { toValue: to, useNativeDriver: true, speed: 30, bounciness: 8 }).start();
+  }, [grow, lift, reduceMotion]);
+  const scale = grow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.4] });
+  const translateY = grow.interpolate({ inputRange: [0, 1], outputRange: [0, -12] });
+  return (
+    <Pressable
+      ref={itemRef}
+      testID={`bubble-${r.key}`}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isMine }}
+      accessibilityLabel={`${bubbleItemLabel(r, isMine)}, ${index + 1} of ${REACTIONS.length}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.item, { borderRadius: radius.pill }, isMine && styles.mine, pressed && { opacity: pressedOpacity }]}
+    >
+      <Animated.View style={[styles.itemInner, { opacity: dimmed ? 0.6 : 1, transform: [{ translateY }, { scale }] }]}>
+        {isHovered ? (
+          // Wider than the 44 pt item and centred on it, so the word never wraps ("Hear/t"); the label's place is unchanged.
+          <View style={styles.nameWrap} pointerEvents="none">
+            <View style={[styles.name, { borderRadius: radius.pill }]}>
+              <Text style={[text('caption'), styles.nameText]} numberOfLines={1} allowFontScaling={false}>
+                {r.label[0].toUpperCase() + r.label.slice(1)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+        <Text style={styles.emoji}>{r.emoji}</Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -376,9 +419,10 @@ const styles = StyleSheet.create({
   item: { width: BUBBLE.item, height: BUBBLE.item, alignItems: 'center', justifyContent: 'center' },
   // Your current reaction(s): the mine fill and a copper ring.
   mine: { backgroundColor: palette.mine, borderWidth: 1.5, borderColor: palette.brand },
-  // The emoji under the finger grows and lifts (140%, 12 pt).
-  hovered: { transform: [{ translateY: -12 }, { scale: 1.4 }] },
+  itemInner: { width: BUBBLE.item, height: BUBBLE.item, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 26 },
-  name: { position: 'absolute', top: -26, paddingHorizontal: 8, paddingVertical: 1, backgroundColor: palette.selected },
+  // 120 pt wide, centred on the item; the pill inside sizes to its text and stays on one line.
+  nameWrap: { position: 'absolute', top: -26, left: (BUBBLE.item - 120) / 2, width: 120, alignItems: 'center' },
+  name: { paddingHorizontal: 8, paddingVertical: 1, backgroundColor: palette.selected },
   nameText: { color: palette.onSelected },
 });

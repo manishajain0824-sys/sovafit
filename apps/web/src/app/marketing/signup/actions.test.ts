@@ -82,7 +82,7 @@ const fd = (o: Record<string, string>) => {
   return f;
 };
 const details = (extra: Record<string, string> = {}) =>
-  fd({ name: 'Maya Torres', business: 'Maya Fit', email: 'Maya@Example.com', password: 'correct horse battery', timezone: 'Asia/Kolkata', 'cf-turnstile-response': 't', ...extra });
+  fd({ name: 'Maya Torres', business: 'Maya Fit', email: 'Maya@Example.com', password: 'correct horse battery', timezone: 'Asia/Kolkata', adult: 'on', 'cf-turnstile-response': 't', ...extra });
 
 beforeEach(() => {
   calls.length = 0;
@@ -200,7 +200,7 @@ describe('startSignup', () => {
 
 describe('finishSignup', () => {
   const code = (extra: Record<string, string> = {}) =>
-    fd({ signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com', code: '123 456', password: 'correct horse battery', 'cf-turnstile-response': 't', ...extra });
+    fd({ signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com', code: '123 456', password: 'correct horse battery', adult: 'on', 'cf-turnstile-response': 't', ...extra });
   const AT_CODE: SignupState = { ...START, step: 'code', signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com' };
 
   it('checks the code, creates the account, completes, welcomes, then sends the coach to sign in', async () => {
@@ -209,7 +209,7 @@ describe('finishSignup', () => {
     // No email in the address.
     expect((err as Redirect).url).toBe('https://coach.sovafit.app/sign-in?welcome=1');
     expect(calls).toEqual(['billingEnabled', 'turnstile', 'checkSignupCode', 'createCoachAccount', 'completeSignup', 'mail']);
-    expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres' });
+    expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres', dateOfBirth: null });
     expect(mailed[0]!.subject).toBe('Welcome to Sovafit');
   });
 
@@ -280,6 +280,16 @@ describe('finishSignup', () => {
     db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'exists' });
     expect((await finishSignup(AT_CODE, code())).message).toMatch(/already has an account/);
     expect(calls).not.toContain('completeSignup');
+  });
+
+  it('the age gate is checked again: a date of birth goes to the account, under 18 or no tick returns to the details', async () => {
+    await finishSignup(AT_CODE, code({ dob: '1988-06-01' })).catch(() => undefined);
+    expect(db.createCoachAccount.mock.calls[0]![0]).toMatchObject({ dateOfBirth: '1988-06-01' });
+    calls.length = 0;
+    const young = `${new Date().getUTCFullYear() - 12}-05-05`;
+    expect(await finishSignup(AT_CODE, code({ dob: young }))).toMatchObject({ step: 'details', field: 'dob', message: 'Sovafit is for adults 18 and over.' });
+    expect(await finishSignup(AT_CODE, code({ adult: '' }))).toMatchObject({ step: 'details', field: 'adult' });
+    expect(calls).not.toContain('createCoachAccount');
   });
 
   it('a weak password returns to the details step', async () => {

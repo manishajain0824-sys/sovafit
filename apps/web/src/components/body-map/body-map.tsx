@@ -1,13 +1,15 @@
 'use client';
 
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   FIGURE_AREAS,
-  FIGURE_HEAD,
+  FIGURE_BODY,
   FIGURE_HEIGHT,
+  FIGURE_HIT_PAD,
   FIGURE_MUSCLES,
-  FIGURE_SILHOUETTE,
+  FIGURE_NEUTRAL,
   FIGURE_WIDTH,
+  pathBoxCentre,
   isBodyRegionId,
   isMirrored,
   pathCentre,
@@ -93,6 +95,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   const svgRef = useRef<SVGSVGElement>(null);
   const left = viewerLeftSide(view);
   const shapes = FIGURE_MUSCLES[view];
+  const body = FIGURE_BODY[view];
   // Pins keep the same size on screen whatever the figure's size (drawing units per screen pixel).
   // Never below 1, so the number stays at least 12 px for the text-size rule.
   const k = Math.max(1, FIGURE_WIDTH / SIZE_PX[size]);
@@ -154,7 +157,17 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
   }
 
   const fillOf = (s: ReturnType<typeof paintFor>['fill']) =>
-    s === 'over' ? 'var(--ct-map-over)' : s === 'under' ? `url(#${hatchId})` : s === 'normal' ? 'var(--ct-map-normal)' : 'var(--ct-map-region)';
+    s === 'over'
+      ? 'var(--ct-map-over)'
+      : s === 'under'
+        ? `url(#${hatchId})`
+        : s === 'normal'
+          ? 'var(--ct-map-normal)'
+          : s === 'covered'
+            ? 'color-mix(in srgb, var(--ct-success) 62%, var(--ct-map-skin))'
+            : s === 'missing'
+              ? 'color-mix(in srgb, var(--ct-error) 62%, var(--ct-map-skin))'
+              : 'var(--ct-map-region)';
 
   /** One half's muscles, for the client's `side` (drawn mirrored when it is the viewer's right). */
   function half(side: BodySide) {
@@ -163,16 +176,24 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       const oneSided = m === 'abs';
       const regionSide: RegionSide = oneSided ? 'none' : side;
       const primary = !oneSided || side === left;
-      return (
+      const shape = (
         <path
-          key={id}
           d={d}
           fill={fillOf(paintFor(stateOf(states, m, regionSide)).fill)}
           className={cx(styles.region, (interactive || tappable) && styles.hit)}
           data-region={regionKey(m, regionSide)}
           data-state={stateOf(states, m, regionSide)}
-          {...buttonProps(m, regionSide, primary)}
+          {...(primary && interactive ? {} : buttonProps(m, regionSide, primary))}
         />
+      );
+      if (!(primary && interactive)) return <Fragment key={id}>{shape}</Fragment>;
+      // The radio is the shape plus a pad at its box centre (FIGURE_HIT_PAD), so a click there lands on it even where the shape is concave.
+      const c = pathBoxCentre(d);
+      return (
+        <g key={id} {...buttonProps(m, regionSide, true)} className={styles.radio}>
+          {shape}
+          <circle cx={c.x} cy={c.y} r={FIGURE_HIT_PAD} className={styles.pad} />
+        </g>
       );
     });
   }
@@ -227,18 +248,26 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
           <rect width="2.6" height="5" fill="var(--ct-info)" />
         </pattern>
         <clipPath id={clipId}>
-          <path d={FIGURE_SILHOUETTE} />
-          <path d={FIGURE_SILHOUETTE} transform={MIRROR} />
+          <path d={body.body} />
         </clipPath>
       </defs>
       <g aria-hidden="true">
-        <ellipse {...FIGURE_HEAD} className={styles.head} />
-        <path d={FIGURE_SILHOUETTE} className={styles.edge} />
-        <path d={FIGURE_SILHOUETTE} className={styles.edge} transform={MIRROR} />
-        <path d={FIGURE_SILHOUETTE} className={styles.skin} />
-        <path d={FIGURE_SILHOUETTE} className={styles.skin} transform={MIRROR} />
+        <path d={body.head} className={styles.head} />
+        {body.ears.map((d) => (
+          <path key={d} d={d} className={styles.head} />
+        ))}
+        <path d={body.body} className={styles.edge} />
+        <path d={body.body} className={styles.skin} />
       </g>
       <g clipPath={`url(#${clipId})`}>
+        <g aria-hidden="true" className={styles.neutral}>
+          {FIGURE_NEUTRAL[view].map((d) => (
+            <g key={d}>
+              <path d={d} />
+              <path d={d} transform={MIRROR} />
+            </g>
+          ))}
+        </g>
         <g>{half(left)}</g>
         <g transform={MIRROR}>{half(left === 'L' ? 'R' : 'L')}</g>
         {normals}
@@ -258,6 +287,11 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
             )),
           )
         : null}
+      <g aria-hidden="true">
+        {body.accents.map((d) => (
+          <path key={d} d={d} className={styles.accent} />
+        ))}
+      </g>
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (

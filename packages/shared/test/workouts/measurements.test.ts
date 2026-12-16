@@ -6,6 +6,7 @@ import {
   effectiveTrackingType,
   exerciseBadges,
   measurementsLabel,
+  measurementSwapHint,
   measurementsOf,
   setColumns,
   toggleMeasurement,
@@ -16,17 +17,21 @@ import { LIBRARY_TRACKING_TYPES, TRACKING_TYPES, isTrackingType } from '../../sr
 import { targetFieldsFor } from '../../src/workouts/targets';
 
 describe('measurements (Weight / Reps / Time per workout exercise)', () => {
-  it('lists the three choices in menu order', () => {
-    expect(MEASUREMENTS).toEqual(['weight', 'reps', 'time']);
+  it('lists the four choices in menu order', () => {
+    expect(MEASUREMENTS).toEqual(['weight', 'reps', 'time', 'distance']);
   });
 
-  it('reads each library kind as its measurements; distance has none to pick', () => {
+  it('reads each library kind as its measurements; only cardio has none to pick', () => {
     expect(measurementsOf('weight_reps')).toEqual(['weight', 'reps']);
     expect(measurementsOf('reps')).toEqual(['reps']);
     expect(measurementsOf('time')).toEqual(['time']);
     expect(measurementsOf('weight_time')).toEqual(['weight', 'time']);
-    expect(measurementsOf('distance')).toBeNull();
-    expect(canPickMeasurements('distance')).toBe(false);
+    expect(measurementsOf('distance')).toEqual(['distance']);
+    expect(measurementsOf('weight_distance')).toEqual(['weight', 'distance']);
+    expect(measurementsOf('cardio')).toBeNull();
+    expect(canPickMeasurements('distance')).toBe(true);
+    expect(canPickMeasurements('weight_distance')).toBe(true);
+    expect(canPickMeasurements('cardio_incline')).toBe(false);
     expect(canPickMeasurements('reps')).toBe(true);
   });
 
@@ -39,6 +44,8 @@ describe('measurements (Weight / Reps / Time per workout exercise)', () => {
       [['weight'], 'weight'],
       [['reps', 'time'], 'reps_time'],
       [['weight', 'reps', 'time'], 'weight_reps_time'],
+      [['distance'], 'distance'],
+      [['weight', 'distance'], 'weight_distance'],
     ];
     for (const [ms, tt] of combos) {
       expect(trackingTypeOf(ms!)).toBe(tt);
@@ -47,6 +54,9 @@ describe('measurements (Weight / Reps / Time per workout exercise)', () => {
     // Order doesn't matter; none is no type.
     expect(trackingTypeOf(['time', 'weight'])).toBe('weight_time');
     expect(trackingTypeOf([])).toBeNull();
+    // Distance goes with Weight only: no type for reps or time with distance.
+    expect(trackingTypeOf(['reps', 'distance'])).toBeNull();
+    expect(trackingTypeOf(['time', 'distance'])).toBeNull();
   });
 
   it('gives the new types the target columns they measure', () => {
@@ -67,12 +77,34 @@ describe('measurements (Weight / Reps / Time per workout exercise)', () => {
     expect(LIBRARY_TRACKING_TYPES).toEqual(['weight_reps', 'reps', 'time', 'distance', 'weight_time']);
   });
 
-  it('toggles one measurement, never leaving none, and leaves distance alone', () => {
+  it('toggles one measurement, never leaving none, and leaves cardio alone', () => {
     expect(toggleMeasurement('weight_reps', 'time')).toBe('weight_reps_time');
     expect(toggleMeasurement('weight_reps', 'reps')).toBe('weight');
     expect(toggleMeasurement('reps', 'reps')).toBe('reps');
     expect(toggleMeasurement('time', 'time')).toBe('time');
-    expect(toggleMeasurement('distance', 'reps')).toBe('distance');
+    expect(toggleMeasurement('cardio', 'reps')).toBe('cardio');
+  });
+
+  it('toggles Distance: it goes with Weight only, so Reps or Time replace it and it replaces them', () => {
+    // Suitcase Carry (head coach, 8 Dec): Time instead of Distance.
+    expect(toggleMeasurement('weight_distance', 'time')).toBe('weight_time');
+    expect(toggleMeasurement('weight_distance', 'reps')).toBe('weight_reps');
+    expect(toggleMeasurement('weight_distance', 'distance')).toBe('weight');
+    expect(toggleMeasurement('weight_distance', 'weight')).toBe('distance');
+    expect(toggleMeasurement('distance', 'time')).toBe('time');
+    expect(toggleMeasurement('distance', 'weight')).toBe('weight_distance');
+    expect(toggleMeasurement('distance', 'distance')).toBe('distance');
+    expect(toggleMeasurement('weight_time', 'distance')).toBe('weight_distance');
+    expect(toggleMeasurement('weight_reps_time', 'distance')).toBe('weight_distance');
+    expect(toggleMeasurement('reps', 'distance')).toBe('distance');
+  });
+
+  it('says on the chip which measurement turning it on replaces', () => {
+    expect(measurementSwapHint('weight_distance', 'time')).toBe('Replaces Distance');
+    expect(measurementSwapHint('weight_reps_time', 'distance')).toBe('Replaces Reps and Time');
+    expect(measurementSwapHint('weight_reps', 'time')).toBeNull();
+    expect(measurementSwapHint('weight_distance', 'weight')).toBeNull();
+    expect(measurementSwapHint('cardio', 'time')).toBeNull();
   });
 
   it('labels the pill with the active measurements joined by " · "', () => {
@@ -228,10 +260,21 @@ describe('applyExercisePrefs (the coach’s last choice for an exercise)', () =>
     expect(applyExercisePrefs(pick, { trackingType: null, eachSide: true })).toEqual({ ...pick, eachSide: true, weightPerSide: false });
   });
 
-  it('never overrides a distance exercise or uses distance / an unknown type as a choice', () => {
-    const run = { id: 'b', name: 'Run', trackingType: 'distance' as const };
-    expect(applyExercisePrefs(run, { trackingType: 'time', eachSide: false })).toEqual({ ...run, eachSide: false, weightPerSide: false });
-    expect(applyExercisePrefs(pick, { trackingType: 'distance', eachSide: false }).trackingType).toBe('weight_reps');
+  it('uses a remembered choice for a distance exercise, and distance as a choice', () => {
+    const carry = { id: 'b', name: 'Suitcase Carry', trackingType: 'weight_distance' as const };
+    expect(applyExercisePrefs(carry, { trackingType: 'weight_time', eachSide: false })).toEqual({
+      ...carry,
+      trackingType: 'weight_time',
+      eachSide: false,
+      weightPerSide: false,
+    });
+    expect(applyExercisePrefs(pick, { trackingType: 'distance', eachSide: false }).trackingType).toBe('distance');
+  });
+
+  it('never overrides a cardio exercise or uses cardio / an unknown type as a choice', () => {
+    const tread = { id: 'c', name: 'Treadmill', trackingType: 'cardio_incline' as const };
+    expect(applyExercisePrefs(tread, { trackingType: 'time', eachSide: false }).trackingType).toBe('cardio_incline');
+    expect(applyExercisePrefs(pick, { trackingType: 'cardio', eachSide: false }).trackingType).toBe('weight_reps');
     expect(applyExercisePrefs(pick, { trackingType: 'rowing' as never, eachSide: false }).trackingType).toBe('weight_reps');
   });
 });
@@ -256,11 +299,17 @@ describe('weight × reps counting for the new measurements', () => {
 });
 
 describe('effectiveTrackingType', () => {
-  it('uses the pick, keeps distance, and reads an unknown pick as the library kind', () => {
+  it('uses the pick (distance exercises too), keeps cardio, and reads an unknown pick as the library kind', () => {
     expect(effectiveTrackingType('weight', 'reps')).toBe('weight');
     expect(effectiveTrackingType(null, 'time')).toBe('time');
     expect(effectiveTrackingType(undefined, undefined)).toBe('weight_reps');
-    expect(effectiveTrackingType('weight', 'distance')).toBe('distance');
+    expect(effectiveTrackingType('weight', 'distance')).toBe('weight');
+    expect(effectiveTrackingType('weight_time', 'weight_distance')).toBe('weight_time');
+    expect(effectiveTrackingType('distance', 'weight_reps')).toBe('distance');
+    expect(effectiveTrackingType(null, 'weight_distance')).toBe('weight_distance');
+    expect(effectiveTrackingType('time', 'cardio_incline')).toBe('cardio_incline');
+    // A cardio type is never a pick, whatever a row says.
+    expect(effectiveTrackingType('cardio', 'weight_reps')).toBe('weight_reps');
     expect(effectiveTrackingType('sled_meters_per_minute', 'time')).toBe('time');
   });
 });

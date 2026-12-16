@@ -5,39 +5,48 @@
 // Who sees it: ONLY internal accounts (the owner, the head coach and the team): the same check, list and phone cache
 // as logger v2 (useInternalAccount in logger-v2-flag.ts: public.analytics_internal(), which compares SHA-256 hashes of
 // the signed-in email; no address is ever in the app). Every other client keeps today's dark theme. Light mode is not
-// touched (its refresh has its own switch). iOS only (iPhone and iPad): Android draws the light theme only.
-// - DARK_THEME_EVERYONE = true gives it to every iOS client: it is then applied when this module loads (the root
+// touched (its refresh has its own switch). iPhone, iPad and Android alike. Android's colours are made once, when the
+// app's code starts (theme/android-theme.ts), so there the answer is saved on the phone and used from the next start;
+// turning it on while Dark is on screen restarts the app's code once, at a safe moment (theme/restart-safety.ts).
+// - DARK_THEME_EVERYONE = true gives it to every client: it is then applied when this module loads (the root
 //   layout imports it), before the first frame: no internal-account check, no redraw, no remount. One OTA.
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
+import { savedDarkRefreshAnswer, saveDarkRefreshAnswer, START } from '../theme/android-start';
+import { darkRefreshStep } from '../theme/android-theme';
 import { setDarkRefresh } from '../theme/dark-refresh';
+import { DARK_THEME_EVERYONE } from '../theme/dark-theme-everyone';
 import { redrawScreens } from '../theme/use-appearance';
 import { useInternalAccount } from './logger-v2-flag';
+import { requestAutoRestart } from '../theme/restart-safety';
 import { useActiveLog } from './use-active-log';
 
-/** Every client gets the refreshed dark theme (not only internal accounts). False = internal accounts only. */
-export const DARK_THEME_EVERYONE = false;
+export { DARK_THEME_EVERYONE };
 
 /** Whether the refreshed dark theme is on (Dark only; useTheme() checks the scheme). */
-export function darkThemeOn({ everyone, internal, ios }: { everyone: boolean; internal: boolean; ios: boolean }): boolean {
-  return ios && (everyone || internal);
+export function darkThemeOn({ everyone, internal }: { everyone: boolean; internal: boolean }): boolean {
+  return everyone || internal;
 }
 
-/** Whether the refresh is on before anyone signs in (the whole rollout; internal accounts are only known later). */
-export function darkThemeAtLoad({ everyone, ios }: { everyone: boolean; ios: boolean }): boolean {
-  return darkThemeOn({ everyone, internal: false, ios });
+/**
+ * Whether the refresh is on before anyone signs in: the whole rollout (internal accounts are only known later). On
+ * Android also this phone's saved answer (`savedAndroid`), which its colours were made with (theme/android-start.ts).
+ */
+export function darkThemeAtLoad({ everyone, savedAndroid }: { everyone: boolean; savedAndroid: boolean }): boolean {
+  return everyone || savedAndroid;
 }
 
 // Rolled out to everyone: switch the colours on now, while the app's modules load, so the first frame (sign-in included)
 // already has the new look and DarkThemeSync never finds anything to change (no redraw, no remount, for anyone).
-if (darkThemeAtLoad({ everyone: DARK_THEME_EVERYONE, ios: Platform.OS === 'ios' })) setDarkRefresh(true);
+// Android: likewise when this phone's colours were made with it.
+if (darkThemeAtLoad({ everyone: DARK_THEME_EVERYONE, savedAndroid: Platform.OS === 'android' && START.darkRefresh })) setDarkRefresh(true);
 
 /** Rolled out to everyone, nobody needs the internal-account answer (no stored read, no server check). */
 const useInternalForTheme: () => boolean = DARK_THEME_EVERYONE ? () => false : useInternalAccount;
 
 /** Whether the refreshed dark theme is on for the signed-in user now (false while their internal answer is unknown). */
 export function useDarkThemeRefresh(): boolean {
-  return darkThemeOn({ everyone: DARK_THEME_EVERYONE, internal: useInternalForTheme(), ios: Platform.OS === 'ios' });
+  return darkThemeOn({ everyone: DARK_THEME_EVERYONE, internal: useInternalForTheme() });
 }
 
 /**
@@ -60,6 +69,15 @@ export function DarkThemeSync(): null {
   const on = useDarkThemeRefresh();
   const workoutStored = useActiveLog().log !== null;
   useEffect(() => {
+    if (Platform.OS === 'android') {
+      // Android's colours stay as made until the next start: save the answer, restart only to turn it on in Dark, and
+      // only at a safe moment (a tab's own screen, no sheet open, no workout stored; else at the next safe return).
+      const step = darkRefreshStep({ on, saved: savedDarkRefreshAnswer(), start: START });
+      if (step.save) saveDarkRefreshAnswer(on);
+      // Restart only once the answer is saved: unsaved, the next start would make the same colours again (a loop).
+      if (step.restart && savedDarkRefreshAnswer() === on) requestAutoRestart();
+      return;
+    }
     if (!canApplyDarkTheme({ workoutStored })) return;
     if (setDarkRefresh(on)) redrawScreens();
   }, [on, workoutStored]);

@@ -20,6 +20,10 @@ describe('unreadCommentCount', () => {
 
 describe('tapTarget', () => {
   it('opens a valid route', () => expect(tapTarget({ route: '/food', type: 'meal_comment' }, new Set())).toBe('/food'));
+  it('opens the group from a group message push', () => {
+    const route = '/messages/group/00000000-0000-4000-8000-000000000001';
+    expect(tapTarget({ route, type: 'group_message' }, new Set())).toBe(route);
+  });
   it('a message opens the chat itself, not the coach profile', () =>
     expect(tapTarget({ route: '/coach', type: 'message' }, new Set())).toBe('/coach/chat'));
   it('ignores foreign routes', () => expect(tapTarget({ route: 'https://x.y' }, new Set())).toBeNull());
@@ -46,6 +50,10 @@ describe('tapTarget', () => {
     expect(tapTarget({ route: `/community/${L}`, type: 'community_coach_post' }, new Set())).toBe(`/community/${L}`);
     expect(tapTarget({ route: `/form/${L}`, type: 'form_request' }, new Set())).toBe(`/form/${L}`);
     expect(tapTarget({ route: '/tasks', type: 'task_due' }, new Set())).toBe('/tasks');
+    // A1 automations: the check-in opens its form, a nudge opens Today.
+    expect(tapTarget({ route: `/form/${L}`, type: 'checkin_sent' }, new Set())).toBe(`/form/${L}`);
+    expect(tapTarget({ route: `/form/${L}`, type: 'checkin_reminder' }, new Set())).toBe(`/form/${L}`);
+    expect(tapTarget({ route: '/today', type: 'nudge' }, new Set())).toBe('/today');
   });
   it('a route this build does not know is ignored, never opened', () =>
     expect(tapTarget({ route: `/plan/${L}/edit`, type: 'workout_assigned' }, new Set())).toBeNull());
@@ -109,5 +117,33 @@ describe('openPushTarget', () => {
   it('pushes every other screen as before', () => {
     expect(openPushTarget(`/log/${L}/summary`, '/coach/chat')).toBe('push');
     expect(openPushTarget('/food', '/today')).toBe('push');
+  });
+});
+
+// FCM-shaped NotificationResponse data (Android plan, task B5): what expo-notifications hands over on Android.
+describe('pushDataOf: Android (FCM)', () => {
+  const WORKOUT = '33333333-3333-4333-8333-333333333333';
+  it('reads route and type from content.data (foreground or background tap)', () => {
+    expect(pushDataOf({ route: '/coach', type: 'message' }, undefined)).toEqual({ route: '/coach', type: 'message' });
+  });
+
+  it('reads remoteMessage.data when content.data is empty (tap that launched the app from killed)', () => {
+    const remoteData = { route: `/workout/${WORKOUT}`, type: 'workout_assigned' };
+    expect(pushDataOf({}, remoteData)).toEqual(remoteData);
+    expect(pushDataOf(null, remoteData)).toEqual(remoteData);
+  });
+
+  it('reads Expo\'s data-only shape (body as a JSON string)', () => {
+    expect(pushDataOf({ title: 'x', message: 'y', body: '{"route":"/today","type":"daily_reminder"}' }, undefined)).toEqual({
+      route: '/today',
+      type: 'daily_reminder',
+    });
+    expect(pushDataOf({ body: '{not json' }, undefined)).toEqual({ body: '{not json' });
+  });
+
+  it('routes an FCM tap the same as on iOS', () => {
+    const d = pushDataOf({}, { route: `/workout/${WORKOUT}`, type: 'workout_assigned' });
+    expect(tapTarget(d, new Set())).toBe(`/plan/${WORKOUT}`);
+    expect(tapTarget(pushDataOf({ route: '/coach', type: 'message' }, undefined), new Set())).toBe('/coach/chat');
   });
 });

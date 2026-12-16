@@ -19,7 +19,7 @@ import {
 } from './block-editor';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon } from './icons';
-import { MeasurementChips } from './measurements-menu';
+import { MeasurementChips, focusMeasurementChips } from './measurements-menu';
 import { SupersetAddSet } from './superset-add-set';
 import type { Link } from './superset-switch';
 import { useKeyboardOpen, useSheetKeyboardInset } from './use-keyboard-offset';
@@ -115,11 +115,11 @@ type EditorProps = {
 /**
  * iPhone: one exercise (or pick-one group) on its own screen. ‹ goes back to the list, ↑ ↓ to the exercise before or
  * after; Measurements are toggle chips; each set is a card with − / + beside its boxes; Tempo, each side and the note
- * fold away. "+ Set" and Done stay at the bottom (Done alone while the keyboard is open).
+ * are always shown. "+ Set" and Done stay at the bottom (Done alone while the keyboard is open).
  */
 export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, errors, actions, restOff, places, sectionTargets }: EditorProps) {
   const [moving, setMoving] = useState(false);
-  const optionsId = useId();
+  const chipsId = useId();
   // While typing in a box, the bottom bar steps aside so the rows keep the room above the keyboard.
   const keyboard = useKeyboardOpen();
   const { block, member } = card;
@@ -132,6 +132,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
     ...(!choice
       ? [{ label: 'Add substitute', disabled: first.substitutes.length >= MAX_SUBSTITUTES, onSelect: () => actions.onAddSubstitute(first.id) }]
       : []),
+    ...(!choice ? [{ label: 'Change metrics', onSelect: () => focusMeasurementChips(chipsId) }] : []),
     { label: member !== undefined ? 'Move superset to…' : 'Move to…', disabled: places.length < 2 && sectionTargets.length === 0, onSelect: () => setMoving(true) },
     {
       label: choice ? 'Delete pick-one group' : 'Delete exercise',
@@ -169,6 +170,7 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
         </div>
         {!choice ? (
           <MeasurementChips
+            id={chipsId}
             trackingType={first.trackingType}
             exerciseName={first.exerciseName}
             onToggle={(m) => actions.onToggleMeasurement(first.id, m)}
@@ -213,19 +215,15 @@ export function PhoneExerciseEditor({ card, place, count, onGo, onClose, units, 
               {choice ? (
                 <AddSetButton label={`Add a set to ${ex.exerciseName}`} trackingType={ex.trackingType} onClick={() => actions.onAddSet(ex.id)} />
               ) : null}
-              <details className={styles.phoneDetails} open={(errors.get(`tempo:${ex.id}`)?.length ?? 0) > 0 || undefined}>
-                <summary className={styles.phoneDetailsSummary} id={`${optionsId}-${ei}`}>
-                  Tempo, each side, note
-                </summary>
-                <div className={styles.phoneDetailsBody}>
-                  <ExerciseOptions
-                    exercise={ex}
-                    errors={errors.get(`tempo:${ex.id}`) ?? []}
-                    onChange={(patch) => actions.onExerciseOptions(ex.id, patch)}
-                  />
-                  <ExerciseNote exercise={ex} onChange={(note) => actions.onExerciseNote(ex.id, note)} />
-                </div>
-              </details>
+              {/* Always open (head coach, 8 Dec): with Tempo and Each side in sight, they don't get forgotten. */}
+              <div className={styles.phoneDetailsBody}>
+                <ExerciseOptions
+                  exercise={ex}
+                  errors={errors.get(`tempo:${ex.id}`) ?? []}
+                  onChange={(patch) => actions.onExerciseOptions(ex.id, patch)}
+                />
+                <ExerciseNote exercise={ex} onChange={(note) => actions.onExerciseNote(ex.id, note)} />
+              </div>
               <Substitutes block={block} ei={ei} units={units} errors={errors} actions={actions} restOff={restOff} stacked />
             </div>
           );

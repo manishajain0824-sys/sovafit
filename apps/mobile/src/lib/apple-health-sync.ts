@@ -1,4 +1,4 @@
-// The Apple Health import: the on/off state saved on the phone (per client and coach, under the Progress prefix so
+// The health-app import (Apple Health on iPhone, Health Connect on Android: health-source.ts): the on/off state saved on the phone (per client and coach, under the Progress prefix so
 // Sign out forgets it), a sync that reads what changed since the last one and sends it, and the hooks the screens use.
 // One step at a time (a sync and a switch never overlap), and every reading is saved on the phone before it is sent,
 // so no signal only delays it.
@@ -18,15 +18,16 @@ import {
   type AppleHealthMetric,
   type AppleHealthState,
 } from './apple-health-logic';
-import { appleHealthAvailable, askAppleHealth, readAppleHealth } from './apple-health';
+import { HEALTH } from './health-source';
 import { progressCachePrefix } from './device-cache-keys';
-import { deleteMyAppleHealthMetrics, syncAppleHealthMetrics } from './metrics-api';
+import { deleteMyHealthMetrics, syncHealthMetrics } from './metrics-api';
 import { isNetworkFailure } from './network-failure';
 import { reportError } from './error-reporting';
 import { useSession } from './session';
 import { supabase } from './supabase';
 
-const stateKey = (userId: string, workspaceId: string) => `${progressCachePrefix(userId)}appleHealth.${workspaceId}`;
+// iPhone: `appleHealth.` as before; Android: `healthConnect.`.
+const stateKey = (userId: string, workspaceId: string) => `${progressCachePrefix(userId)}${HEALTH.storageName}.${workspaceId}`;
 
 type Ids = { userId: string; workspaceId: string };
 type Listener = (ids: Ids, state: AppleHealthState, dataChanged: boolean) => void;
@@ -71,8 +72,8 @@ async function send(ids: Ids, state: AppleHealthState): Promise<{ state: AppleHe
     {
       userId: ids.userId,
       currentUserId: signedInId,
-      upsert: (samples) => syncAppleHealthMetrics(ids.workspaceId, samples, async () => (await signedInId()) === ids.userId),
-      remove: (externalIds) => deleteMyAppleHealthMetrics(ids.workspaceId, externalIds),
+      upsert: (samples) => syncHealthMetrics(ids.workspaceId, HEALTH.id, samples, async () => (await signedInId()) === ids.userId),
+      remove: (externalIds) => deleteMyHealthMetrics(ids.workspaceId, HEALTH.id, externalIds),
       isNetworkFailure: (e) => isNetworkFailure((e as { cause?: unknown }).cause ?? e),
     },
     new Date(),
@@ -89,10 +90,10 @@ export function syncAppleHealth(ids: Ids): Promise<AppleHealthState> {
     if (metrics.length === 0) return state;
     for (const metric of metrics) {
       try {
-        state = addRead(state, await readAppleHealth(metric, state.anchors[metric]));
+        state = addRead(state, await HEALTH.read(metric, state.anchors[metric]));
       } catch (e) {
-        console.warn(`[apple health] read ${metric}: ${e instanceof Error ? e.message : String(e)}`);
-        reportError('health', e, { metric });
+        console.warn(`[${HEALTH.name}] read ${metric}: ${e instanceof Error ? e.message : String(e)}`);
+        reportError('health', e, HEALTH.id === 'apple_health' ? { metric } : { metric, source: HEALTH.id });
       }
     }
     await save(ids, state);
@@ -108,7 +109,7 @@ export function syncAppleHealth(ids: Ids): Promise<AppleHealthState> {
  */
 export async function connectAppleHealth(ids: Ids, types: Record<AppleHealthMetric, boolean>): Promise<AppleHealthState> {
   await serial(async () => {
-    await save(ids, await connectWith(await load(ids), types, askAppleHealth));
+    await save(ids, await connectWith(await load(ids), HEALTH.supported(types), HEALTH.ask));
   });
   return syncAppleHealth(ids);
 }
@@ -116,7 +117,7 @@ export async function connectAppleHealth(ids: Ids, types: Record<AppleHealthMetr
 /** One metric's switch. Switching one on that iOS was never asked about shows the prompt (this runs from the tap). */
 export async function setAppleHealthMetric(ids: Ids, metric: AppleHealthMetric, on: boolean): Promise<AppleHealthState> {
   const next = await serial(async () => {
-    const s = await setMetricWith(await load(ids), metric, on, askAppleHealth);
+    const s = await setMetricWith(await load(ids), metric, on, HEALTH.ask);
     await save(ids, s);
     return s;
   });
@@ -132,7 +133,7 @@ export function turnOffAppleHealth(ids: Ids, removeImported: boolean): Promise<A
     const off = disconnect(await load(ids));
     await save(ids, off);
     if (removeImported) {
-      await deleteMyAppleHealthMetrics(ids.workspaceId);
+      await deleteMyHealthMetrics(ids.workspaceId, HEALTH.id);
       await save(ids, off, true);
     }
     return off;
@@ -142,7 +143,7 @@ export function turnOffAppleHealth(ids: Ids, removeImported: boolean): Promise<A
 /** Deletes every imported reading (e.g. when an earlier removal failed). */
 export function removeImportedAppleHealth(ids: Ids): Promise<void> {
   return serial(async () => {
-    await deleteMyAppleHealthMetrics(ids.workspaceId);
+    await deleteMyHealthMetrics(ids.workspaceId, HEALTH.id);
     const state = await load(ids);
     await save(ids, state, true);
   });
@@ -173,7 +174,7 @@ export function useAppleHealth() {
   const ids = useIds();
   const userId = ids?.userId ?? null;
   const workspaceId = ids?.workspaceId ?? null;
-  const [available] = useState(appleHealthAvailable);
+  const [available] = useState(HEALTH.available);
   const [state, setState] = useState<AppleHealthState | null>(null);
   useEffect(() => {
     if (!userId || !workspaceId) return;
@@ -213,7 +214,7 @@ export function useAppleHealthAutoSync(): void {
   const userId = ids?.userId ?? null;
   const workspaceId = ids?.workspaceId ?? null;
   useEffect(() => {
-    if (!userId || !workspaceId || !appleHealthAvailable()) return;
+    if (!userId || !workspaceId || !HEALTH.available()) return;
     const run = () => {
       void load({ userId, workspaceId }).then((s) => {
         if (shouldAutoSync(s, new Date(), lastTry.get(`${userId}:${workspaceId}`) ?? null)) void syncAppleHealth({ userId, workspaceId });

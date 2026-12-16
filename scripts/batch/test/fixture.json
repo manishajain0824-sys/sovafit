@@ -1,0 +1,14 @@
+[
+ {"number":1,"title":"small ui","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","labels":[],"files":[{"path":"apps/web/a.ts"}],
+  "comments":[{"body":"Review-Record: sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa reviewer=opus scope=scoped verdict=approve"}],"checks":[{"name":"lint","bucket":"pass"},{"name":"review-record","bucket":"pass"}]},
+ {"number":2,"title":"ui overlapping 1","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","labels":[{"name":"x"}],"files":[{"path":"apps/web/a.ts"},{"path":"apps/web/b.ts"}],
+  "comments":[{"body":"Review-Record: sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb reviewer=opus scope=full verdict=approve"}],"checks":[{"name":"lint","bucket":"pass"},{"name":"review-record","bucket":"pass"}]},
+ {"number":3,"title":"migration","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"cccccccccccccccccccccccccccccccccccccccc","labels":[],"files":[{"path":"supabase/migrations/20261210000000_x.sql"}],
+  "comments":[{"body":"Review-Record: sha=cccccccccccccccccccccccccccccccccccccccc reviewer=opus scope=security verdict=approve"}],"checks":[{"name":"lint","bucket":"pass"},{"name":"review-record","bucket":"pass"}]},
+ {"number":4,"title":"stale record","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"dddddddddddddddddddddddddddddddddddddddd","labels":[],"files":[{"path":"apps/web/c.ts"}],
+  "comments":[{"body":"Review-Record: sha=9999999999999999999999999999999999999999 reviewer=opus scope=full verdict=approve"}],"checks":[{"name":"lint","bucket":"pass"},{"name":"review-record","bucket":"fail"}]},
+ {"number":5,"title":"ci red + same migration","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","labels":[],"files":[{"path":"supabase/migrations/20261210000000_x.sql"}],
+  "comments":[{"body":"Review-Record: sha=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee reviewer=opus scope=security verdict=approve"}],"checks":[{"name":"e2e","bucket":"fail"}]},
+ {"number":6,"title":"on hold","state":"OPEN","isDraft":false,"baseRefName":"main","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","labels":[{"name":"hold"}],"files":[{"path":"docs/x.md"}],
+  "comments":[{"body":"Review-Record: sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa reviewer=opus scope=full verdict=approve"}],"checks":[{"name":"lint","bucket":"pass"},{"name":"review-record","bucket":"pass"}]}
+]

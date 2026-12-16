@@ -37,6 +37,8 @@ export type HomeClient = {
   lastName: string;
   joinedOn: IsoDate;
   lastFinishedOn: IsoDate | null;
+  /** The client's own today, when their time zone is known; else the coach's is used. */
+  today?: IsoDate;
 };
 export type HomeAssignment = {
   id: string;

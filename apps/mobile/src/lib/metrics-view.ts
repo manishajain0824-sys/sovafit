@@ -2,14 +2,20 @@
 // Numbers and units come from @caltracker/shared (metricSummary, formatMetricValue, metricToDisplay).
 import {
   METRIC_CATALOGUE,
-  METRIC_KEYS,
+  MANUAL_METRIC_KEYS,
+  addDays,
+  diffDays,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  formatMetricCompact,
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
+  groupThousands,
+  isDailyTotalKey,
   metricDailyEntries,
   metricDefinition,
+  metricRangeWindow,
   metricScopeChip,
   metricSummary,
   metricToDisplay,
@@ -25,10 +31,12 @@ import {
   type Units,
 } from '@caltracker/shared';
 import type { SeriesPoint } from '@caltracker/shared';
+import type { ChartPoint } from '@/components/charts/line-chart';
 
 /** Where a value came from, in the client's words: "logged by you", "logged by Luca", "InBody scan", "from Apple Health". */
 export function metricSourceLabel(entry: MetricEntry<string>, coachFirstName: string | null): string {
   if (entry.source === 'apple_health') return 'from Apple Health';
+  if (entry.source === 'health_connect') return 'from Health Connect';
   if (entry.source === 'inbody_scan') return 'InBody scan';
   return entry.enteredBy === 'client' ? 'logged by you' : `logged by ${coachFirstName ?? 'your coach'}`;
 }
@@ -54,10 +62,10 @@ export function clientCanDelete(entry: MetricEntry<string>): boolean {
   return canDeleteMetricEntry(entry, 'client') || clientEditKind(entry) === 'weighin';
 }
 
-/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"; "42", "reps"). */
+/** The value as the number and unit shown separately ("72.3", "kg"; "18.2", "%"; "12,597", "steps"). */
 export function metricParts(metric: MetricRef, stored: number, units: Units): { value: string; unit: string } {
   const def = metricDefinition(metric);
-  return { value: metricToDisplay(def, stored, units).toFixed(def.decimals), unit: metricUnit(def, units) };
+  return { value: groupThousands(metricToDisplay(def, stored, units).toFixed(def.decimals)), unit: metricUnit(def, units) };
 }
 
 /** The expanded custom tile's line about who made the metric. */
@@ -76,8 +84,10 @@ export interface MetricRow {
   unit: string;
   /** "12 Nov · InBody scan", or "Not logged yet". */
   meta: string;
-  /** "−1.5 kg" over the range, or null. */
+  /** "−1.5 kg" over the range, or null. A daily total (steps, sleep) runs to the last complete day, not today's. */
   change: string | null;
+  /** The latest value is today's running total of a daily-total metric: the meta says "Today so far". */
+  partialToday: boolean;
   /** The trend line's points in the range, oldest first (stored units). */
   points: SeriesPoint[];
   latest: MetricEntry<MetricTileKey> | null;
@@ -95,7 +105,7 @@ export function metricRows(
   coachFirstName: string | null,
   customTiles: readonly AnyMetricDefinition[] = [],
 ): MetricRow[] {
-  return metricRowsOf([...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles], entries, range, units, today, coachFirstName);
+  return metricRowsOf([...MANUAL_METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]), ...customTiles], entries, range, units, today, coachFirstName);
 }
 
 /**
@@ -110,7 +120,9 @@ export function metricRowsOf(
   today: IsoDate,
   coachFirstName: string | null,
 ): MetricRow[] {
-  return defs.map((def) => {
+  // An Apple Health reading (steps, sleep ...) has a row only once something was imported.
+  const shown = defs.filter((def) => def.sources.includes('manual') || metricDailyEntries(entries, def.key).length > 0);
+  return shown.map((def) => {
     const key = def.key;
     const latest = metricDailyEntries(entries, key).at(-1) ?? null;
     const summary = metricSummary(entries, key, range, today);
@@ -122,8 +134,11 @@ export function metricRowsOf(
       chip: metricScopeChip(def, 'client', ''),
       owner: def.custom ? (def.createdBy === 'client' ? 'you' : 'coach') : null,
       ...parts,
-      meta: latest ? `${dayLabel(latest.measuredOn, today)} · ${metricSourceLabel(latest, coachFirstName)}` : 'Not logged yet',
+      meta: latest
+        ? `${summary.partialToday ? 'Today so far' : dayLabel(latest.measuredOn, today)} · ${metricSourceLabel(latest, coachFirstName)}`
+        : 'Not logged yet',
       change: summary.change === null ? null : formatMetricDelta(def, summary.change, units),
+      partialToday: summary.partialToday,
       points: summary.points,
       latest,
     };
@@ -135,7 +150,7 @@ export function metricRowsOf(
  * tiles shown), with its definition for parsing the value.
  */
 export function logChoices(rows: readonly MetricRow[]): { key: MetricTileKey; label: string; def: AnyMetricDefinition }[] {
-  return rows.map((r) => ({ key: r.key, label: r.label, def: r.def }));
+  return rows.filter((r) => r.def.sources.includes('manual')).map((r) => ({ key: r.key, label: r.label, def: r.def }));
 }
 
 /** A metric just added whose log sheet should open; `reloadSeen` once the reload after Add has started. */
@@ -170,6 +185,11 @@ export function metricHistory<K extends string>(entries: readonly MetricEntry<K>
     );
 }
 
+/** Apple Health only (steps, sleep ...): nothing can be typed in, so the row offers no "+ Log" and lists every entry. */
+export function metricLoggable(def: Pick<AnyMetricDefinition, 'sources'>): boolean {
+  return def.sources.includes('manual');
+}
+
 /** A row's entries other than the latest one (which the row itself shows), newest first. */
 export function earlierEntries<K extends string>(entries: readonly MetricEntry<K>[], key: K, latest: MetricEntry<string> | null): MetricEntry<K>[] {
   return metricHistory(entries, key).filter((e) => !latest || e.origin !== latest.origin || e.id !== latest.id || e.metricKey !== latest.metricKey);
@@ -196,7 +216,7 @@ export function metricsTile(entries: readonly MetricEntry[], units: Units, today
   const { change } = metricSummary(entries, 'weight_kg', '3m', today);
   return {
     value: formatMetricValue('weight_kg', latest.value, units),
-    sub: ['Weight', change === null ? 'latest weigh-in' : `${formatMetricDelta('weight_kg', change, units)} in 3 months`, latest.source === 'apple_health' ? 'from Apple Health' : null]
+    sub: ['Weight', change === null ? 'latest weigh-in' : `${formatMetricDelta('weight_kg', change, units)} in 3 months`, latest.source === 'apple_health' ? 'from Apple Health' : latest.source === 'health_connect' ? 'from Health Connect' : null]
       .filter(Boolean)
       .join(' · '),
   };
@@ -258,4 +278,34 @@ export function deleteOwnMetricText(label: string, entryCount: number): { title:
 /** "Required by Luis" on a metric the coach requires ("Required by your coach" without a name). */
 export function requiredByText(coachFirstName: string | null): string {
   return `Required by ${coachFirstName?.trim() || 'your coach'}`;
+}
+
+const EPOCH = '2000-01-01';
+
+/**
+ * The full chart in an opened Metrics row (owner, 6 Dec): the row's points over the chosen range, an x-axis that
+ * spans the whole window (All: first value to today) and texts in the client's units. Null under 2 points.
+ */
+export function metricChart(row: Pick<MetricRow, 'def' | 'label' | 'points'>, range: MetricRange, units: Units, today: IsoDate) {
+  if (row.points.length < 2) return null;
+  // Oldest first, whatever order the row keeps, so the chart starts on the newest value.
+  const partial = isDailyTotalKey(row.def.key);
+  const points = [...row.points].sort((a, b) => a.date.localeCompare(b.date)).map<ChartPoint>((p) => ({
+    x: diffDays(EPOCH, p.date),
+    y: p.value,
+    label: `${formatShortDate(p.date, today)}${partial && p.date === today ? ' (so far)' : ''}: ${formatMetricValue(row.def, p.value, units)}`,
+  }));
+  const window = metricRangeWindow(range, today);
+  const xDomain: [number, number] = window ? [diffDays(EPOCH, window.from), diffDays(EPOCH, window.to)] : [points[0].x, diffDays(EPOCH, today)];
+  return {
+    points,
+    xDomain,
+    summary: `${row.label} over time: ${points.length} values`,
+    yLabel: (y: number) => formatMetricValue(row.def, y, units),
+    /** The y-axis: short ("12.6k steps"), so it fits beside the plot. */
+    yTick: (y: number) => formatMetricCompact(row.def, y, units),
+    /** Steps: one bar per day (a daily total reads as bars, like Apple Health); the rest a line. */
+    variant: row.def.key === 'steps_count' ? ('bars' as const) : ('line' as const),
+    xLabel: (x: number) => formatShortDate(addDays(EPOCH, x), today),
+  };
 }

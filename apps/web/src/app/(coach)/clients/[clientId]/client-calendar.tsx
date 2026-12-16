@@ -21,15 +21,16 @@ import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
 import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { AssignmentsPanel } from './assignments-panel';
+import { SeeProgram } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { CalendarBar, LastNextCards } from './last-next-cards';
+import { workoutLink } from '@/lib/workout-link';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 import Link from 'next/link';
@@ -47,6 +48,8 @@ export type CalendarEntry = CalendarItem & {
   /** A done one's finish time and length (from its log), for the Last workout card. */
   finishedAt?: string;
   durationS?: number;
+  /** A done one's exercises with a done set (added and swapped included), for the Last workout card. */
+  loggedExercises?: number;
 };
 export type AssignmentSummary = {
   id: string;
@@ -259,13 +262,14 @@ export function ClientCalendar({
     setToastLink(link);
   };
   // "Save to Library" whose name is already in the Library: the dialog asking for another name.
-  const [naming, setNaming] = useState<{ entry: CalendarEntry; suggestion: string } | null>(null);
+  const [naming, setNaming] = useState<{ entry: CalendarEntry; suggestion: string; asDone: boolean } | null>(null);
   const savedToLibrary = (saved: { id: string }) => say('Saved to Library', null, { href: `/workouts/${saved.id}`, label: 'Open' });
-  async function saveItemToLibrary(entry: CalendarEntry) {
+  // `asDone`: what the client did (from its log), not the plan.
+  async function saveItemToLibrary(entry: CalendarEntry, asDone = false) {
     try {
-      const outcome = await saveToLibrary({ workoutId: entry.id });
+      const outcome = asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId }) : await saveToLibrary({ workoutId: entry.id });
       if (outcome.ok) savedToLibrary(outcome);
-      else if (outcome.code === 'library_name_taken' && outcome.suggestion) setNaming({ entry, suggestion: outcome.suggestion });
+      else if (outcome.code === 'library_name_taken' && outcome.suggestion) setNaming({ entry, suggestion: outcome.suggestion, asDone });
       else say(errorMessage(outcome.code));
     } catch (e) {
       const code = failureCode(e, 'library_save_failed');
@@ -567,6 +571,7 @@ export function ClientCalendar({
         onCopy={via(() => setCopying({ ...item, date }))}
         onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
         inLibrary={(item as CalendarEntry).inLibrary === true}
+        onSaveDoneToLibrary={() => void saveItemToLibrary({ ...item, date }, true)}
         onDelete={via(() => setDeleting({ ...item, date }))}
       />
     ) : (
@@ -659,8 +664,16 @@ export function ClientCalendar({
             <p className={styles.caption}>Assign a program to plan weeks at once, or add a single workout to any day.</p>
           )}
         </div>
-        {readOnly ? null : (
+        {readOnly ? (
+          assignments.length > 0 ? (
+            <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
+              <SeeProgram assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
+            </div>
+          ) : null
+        ) : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
+            {/* The client's program(s), small, beside Assign program (#41): it replaced the wide programs row. */}
+            <SeeProgram assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
@@ -683,8 +696,7 @@ export function ClientCalendar({
             last={last}
             next={next}
             today={today}
-            // Where the calendar card goes: a done workout's log, any other workout's editor.
-            hrefOf={(w) => (w.logId ? logHref(w.logId) : `/clients/${client.id}/workouts/${w.id}`)}
+            clientId={client.id}
             // The calendar card's ⋯ options, on the cards too (Log session, Edit, Move, Copy, Save to Library, Delete).
             menuOf={cardMenu}
             className={phoneOpen ? pageStyles.phoneHidden : undefined}
@@ -701,9 +713,6 @@ export function ClientCalendar({
         />
       ) : null}
 
-      {/* Programs stay on screen with the calendar closed: on a phone they fold into one line. */}
-      <AssignmentsPanel assignments={assignments} today={today} readOnly={readOnly} onMessage={(m) => say(m)} />
-
       <p role="status" className={cx(styles.status, pageStyles.trainingStatus)}>
         {status}
       </p>
@@ -714,8 +723,9 @@ export function ClientCalendar({
         ) : (
           <MonthCalendar
             {...grid}
-            // Clicking a card: a done workout opens its log; any other opens it for editing, on a past day too.
-            itemHref={(item) => (item.logId ? logHref(item.logId) : `/clients/${client.id}/workouts/${item.id}`)}
+            // Clicking a card: a done workout opens its log; one in progress its live log (#43); any other opens it for
+            // editing, on a past day too.
+            itemHref={(item) => workoutLink(client.id, item).href}
             editableFrom={today}
             onDropItem={move}
             onAddToDay={(date) => setPicker({ date })}
@@ -860,6 +870,7 @@ export function ClientCalendar({
         <LibraryNameDialog
           entry={naming.entry}
           suggestion={naming.suggestion}
+          asDone={naming.asDone}
           onSaved={savedToLibrary}
           onClose={() => setNaming(null)}
         />

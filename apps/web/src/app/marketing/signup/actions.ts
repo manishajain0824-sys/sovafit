@@ -2,7 +2,7 @@
 
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { SUPPORT_EMAIL, renderSignupCodeEmail, renderSignupNoticeEmail, renderWelcomeEmail } from '@caltracker/shared';
+import { SUPPORT_EMAIL, UNDER_18_MESSAGE, renderSignupCodeEmail, renderSignupNoticeEmail, renderWelcomeEmail } from '@caltracker/shared';
 import { TURNSTILE_FIELD, hostnameOf, verifyTurnstile } from '@/lib/coach-security/turnstile';
 import { PREVIEW_COOKIE, decideSite, siteEnv } from '@/lib/marketing/gate';
 import { sendCoachEmail } from '@/lib/marketing/mailer';
@@ -10,6 +10,7 @@ import { visitorHash, visitorSalt } from '@/lib/marketing/quota';
 import {
   coachOrigin,
   newSignupCode,
+  parseCoachBirthDate,
   parseSignup,
   parseSignupCode,
   passwordProblem,
@@ -158,6 +159,10 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
   // The password was checked on the first step; a tampered one goes back there.
   const weak = passwordProblem(password);
   if (weak) return fail(weak, 'password', 'details');
+  // The age gate (8 Dec 2026), checked again: the box and the optional date of birth come back with the code.
+  const dob = parseCoachBirthDate(form.get('dob'));
+  if (!dob.ok) return fail(dob.message, 'dob', 'details');
+  if (form.get('adult') !== 'on') return fail('Tick the box to confirm you’re 18 or older.', 'adult', 'details');
   if (!code) return fail('Enter the 6-digit code from the email.', 'code');
   if (!(await verifyTurnstile(form.get(TURNSTILE_FIELD), clientIp(h), { hostname: hostnameOf(h.get('host')), action: 'sign_up_code' }))) {
     return fail('The security check did not pass. Wait for it to finish, then try again.');
@@ -176,8 +181,15 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
     return fail(`Sign-up isn’t working right now. ${TRY_AGAIN}`);
   }
 
-  const account = await createCoachAccount({ email: checked.email, password, firstName: checked.firstName, lastName: checked.lastName });
+  const account = await createCoachAccount({
+    email: checked.email,
+    password,
+    firstName: checked.firstName,
+    lastName: checked.lastName,
+    dateOfBirth: dob.date,
+  });
   if (!account.ok) {
+    if (account.reason === 'under_18') return fail(UNDER_18_MESSAGE, 'dob', 'details');
     if (account.reason === 'exists') return fail('This email already has an account. Sign in instead.');
     if (account.reason === 'weak_password') return fail('Choose a longer or less common password.', 'password', 'details');
     reportServerError({ code: 'signup_account_failed', where: WHERE });

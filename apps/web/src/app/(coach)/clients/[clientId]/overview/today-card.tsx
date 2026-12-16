@@ -6,7 +6,7 @@ import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoD
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
-import { clientToday, relativeDay } from '@/lib/client-today';
+import { canViewWorkout, clientToday, relativeDay } from '@/lib/client-today';
 import { useNowMinute } from './use-now';
 import { ActionToast, WorkoutActionsMenu, type ActionMessage } from '../workout-actions-menu';
 import styles from '../client-page.module.css';
@@ -21,12 +21,12 @@ export function TodayCard({ data, today, coachId, clientName }: { data: ClientOv
   // The ⋯ menu's messages live here, so "Deleted Legs." stays once the card has nothing planned.
   const [message, setMessage] = useState<ActionMessage | null>(null);
   const dismiss = useCallback(() => setMessage(null), []);
-  // A delete or move took the workout off the card (its menu is gone): focus goes to the card's first control now
-  // ("+ Add workout", or the next workout's ⋯), never to the page.
+  // A delete or move took the workout off the card (its menu is gone): focus goes to what replaced it ("+ Add workout",
+  // not the Last/Next lines above it, #4), or else the card's first control (the next workout's ⋯), never the page.
   const onGone = useCallback(() => {
     requestAnimationFrame(() => {
       const card = document.querySelector<HTMLElement>('section[aria-label="Today"][data-today]');
-      (card?.querySelector<HTMLElement>('a[href], button') ?? card)?.focus();
+      (card?.querySelector<HTMLElement>('[data-focus-after-gone]') ?? card?.querySelector<HTMLElement>('a[href], button') ?? card)?.focus();
     });
   }, []);
   return (
@@ -138,9 +138,17 @@ function TodayCardBody({
           {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'} className={styles.todayAction}>
-          {t.action.label}
-        </ButtonLink>
+        <div className={styles.todayActions}>
+          <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'}>
+            {t.action.label}
+          </ButtonLink>
+          {/* A live or finished workout opens its log instead, so no preview then. */}
+          {canViewWorkout(t.status, swapNote?.done === true) ? (
+            <ButtonLink href={`/clients/${data.clientId}/workouts/${t.workout.id}/view`} prefetch={false} variant="secondary">
+              View workout
+            </ButtonLink>
+          ) : null}
+        </div>
         {t.moreToday > 0 ? (
           <Link href={`/clients/${data.clientId}/training`} prefetch={false} className="tap-inline">
             +{t.moreToday} more {t.moreToday === 1 ? 'workout' : 'workouts'} today
@@ -159,16 +167,27 @@ function TodayCardBody({
         <h2 className={styles.todayTitle}>Nothing planned today</h2>
         {t.last ? (
           <p className={styles.caption}>
-            Last: {t.last.name} · {relativeDay(t.last.on, today)}
+            {/* Each line opens its workout (#4). */}
+            <Link href={t.last.href} prefetch={false} className={styles.nearLink}>
+              Last: {t.last.name} · {relativeDay(t.last.on, today)}
+            </Link>
           </p>
         ) : null}
         {t.next ? (
           <p className={styles.caption}>
-            Next: {t.next.name} · {relativeDay(t.next.on, today)}
+            <Link href={t.next.href} prefetch={false} className={styles.nearLink}>
+              Next: {t.next.name} · {relativeDay(t.next.on, today)}
+            </Link>
           </p>
         ) : null}
       </div>
-      <ButtonLink href={`/clients/${data.clientId}/training?add=workout`} prefetch={false} variant="big" className={styles.todayAction}>
+      <ButtonLink
+        href={`/clients/${data.clientId}/training?add=workout`}
+        prefetch={false}
+        variant="big"
+        className={styles.todayAction}
+        data-focus-after-gone=""
+      >
         + Add workout
       </ButtonLink>
     </section>

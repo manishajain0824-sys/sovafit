@@ -1,4 +1,4 @@
-import { METRIC_CATALOGUE, METRIC_KEYS, customMetricDefinition, customMetricKey, isMetricTileKey } from './catalogue';
+import { METRIC_CATALOGUE, METRIC_KEYS, MANUAL_METRIC_KEYS, customMetricDefinition, customMetricKey, isMetricTileKey } from './catalogue';
 import type { AnyMetricDefinition, CustomMetricRecord } from './catalogue';
 import { clientCustomTiles, type MetricLayout } from './layout';
 import { customMetricsForClient } from './scope';
@@ -93,6 +93,16 @@ export function moveClientMetric(items: readonly ClientMetricItem[], key: string
   return out;
 }
 
+/** Drag to reorder (coach, 8 Dec): moves one item to index `to` (clamped to the list); unknown key: nothing changes. */
+export function moveClientMetricTo(items: readonly ClientMetricItem[], key: string, to: number): ClientMetricItem[] {
+  const at = items.findIndex((i) => i.def.key === key);
+  if (at < 0) return [...items];
+  const out = [...items];
+  const [item] = out.splice(at, 1);
+  out.splice(Math.max(0, Math.min(out.length, to)), 0, item!);
+  return out;
+}
+
 /** Shows or hides one item; a required one always shows. */
 export function setClientMetricShown(items: readonly ClientMetricItem[], key: string, shown: boolean): ClientMetricItem[] {
   return items.map((i) => (i.def.key === key && !i.required ? { ...i, shown } : i));
@@ -109,7 +119,7 @@ export function withoutClientMetric(items: readonly ClientMetricItem[], key: str
  */
 export function requirableMetrics(customs: readonly CustomMetricRecord[], clientId: string): AnyMetricDefinition[] {
   return [
-    ...METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]),
+    ...MANUAL_METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]),
     ...customMetricsForClient(customs, clientId)
       .filter((c) => c.archived_at === null && (c.created_by_role ?? 'coach') === 'coach')
       .map(customMetricDefinition),

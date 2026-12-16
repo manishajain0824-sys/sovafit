@@ -22,7 +22,7 @@ import type { ExerciseOptionsPatch, Measurement, WorkoutBlockDoc, WorkoutExercis
 import { ErrorText } from '@/components/ui';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
 import { Icon, type IconName } from './icons';
-import { MeasurementChips } from './measurements-menu';
+import { MeasurementChips, focusMeasurementChips } from './measurements-menu';
 import { type SetPatch } from './set-row';
 import { SetTable } from './set-table';
 import { SupersetAddSet } from './superset-add-set';
@@ -81,6 +81,8 @@ export type BlockActions = {
   onAddRound: () => void;
   onRemoveSet: (exId: string, setId: string) => void;
   onUpdateSet: (exId: string, setId: string, patch: SetPatch) => void;
+  /** "Add drop set after this": one D row under that set of that exercise only (addDrop); a superset's others stay. */
+  onAddDrop: (exId: string, setId: string) => void;
   /** The measurements tab: one of Weight / Reps / Time on or off (see toggleExerciseMeasurement). */
   onToggleMeasurement: (exId: string, m: Measurement) => void;
   /** The Rest checkbox (see setExerciseRest). */
@@ -164,6 +166,7 @@ export function BlockEditor({
   const headingId = useId();
   const bodyId = useId();
   const noteId = useId();
+  const chipsId = useId();
   const [moving, setMoving] = useState(false);
   const inSuperset = member !== undefined;
   const choice = block.kind === 'choice' && !inSuperset;
@@ -193,6 +196,10 @@ export function BlockEditor({
     // After the card has unfolded.
     requestAnimationFrame(() => setTimeout(() => document.getElementById(noteId)?.focus(), 0));
   };
+  const changeMetrics = () => {
+    if (!unfolded) onToggle?.();
+    focusMeasurementChips(chipsId);
+  };
   const remove = inSuperset ? () => actions.onRemoveExercise(first.id) : actions.onRemoveBlock;
   const menuItems: MenuItem[] = [
     ...(!inSuperset ? [{ label: 'Move to top', disabled: place <= 0, onSelect: () => onMoveTo?.(siblings[0]!.index) }] : []),
@@ -207,6 +214,8 @@ export function BlockEditor({
           },
         ]
       : []),
+    // The coach's way to this exercise's measurements in this workout (Weight / Reps / Time / Distance, Rest).
+    ...(!choice ? [{ label: 'Change metrics', onSelect: changeMetrics }] : []),
     { label: 'Notes', onSelect: focusNote },
     { label: choice ? 'Delete pick-one group' : 'Delete exercise', danger: true, onSelect: remove },
   ];
@@ -320,6 +329,7 @@ export function BlockEditor({
       {!choice ? (
         // What the exercise measures: the same toggle chips on every size (rulebook §9.5).
         <MeasurementChips
+          id={chipsId}
           trackingType={first.trackingType}
           exerciseName={first.exerciseName}
           onToggle={(m) => actions.onToggleMeasurement(first.id, m)}
@@ -432,6 +442,7 @@ export function ExerciseSets({ block, ei, units, errors, actions, restOff, stack
         errors={errors}
         onUpdate={(setId, patch) => actions.onUpdateSet(ex.id, setId, patch)}
         onRemove={(setId) => actions.onRemoveSet(ex.id, setId)}
+        onAddDrop={(setId) => actions.onAddDrop(ex.id, setId)}
         compact={stacked}
         weightEach={weightIsEach(ex.equipment)}
         perSide={ex.perSide}

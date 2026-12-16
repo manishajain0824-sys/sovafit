@@ -530,9 +530,36 @@ export function addLogExerciseToSuperset(
     note: null,
     substituteId: null,
     substituteOptions: [],
+    ...(ex.perSide !== undefined ? { perSide: ex.perSide } : {}),
     sets: sets.slice(0, MAX_SETS),
   };
   return touch(log, log.blocks.map((b) => (b.id === blockId ? { ...b, exercises: [...b.exercises, added] } : b)), nowIso);
+}
+
+/** "Superset with a new exercise" is possible: the block is a single (straight) exercise. */
+export function canSupersetWithNew(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
+  const block = log.blocks.find((b) => b.id === blockId);
+  return block?.kind === 'straight' && block.exercises.length === 1;
+}
+
+/**
+ * "Superset with a new exercise" (exercise ••• menu, coach feedback 8 Dec): a single exercise and a library exercise
+ * become a 2-exercise superset in its place, for this session only. The block keeps its id, place and section (the
+ * screen stays on it), the exercise keeps everything it had; the new one joins as its second exercise exactly as "Add to
+ * this superset" adds one (one open working set per round, that round's rest and reps or time target copied).
+ * Refused (same object back) when canSupersetWithNew says no.
+ */
+export function supersetWithNewExercise(
+  log: WorkoutLogDoc,
+  ex: ExercisePick,
+  blockId: string,
+  makeId: () => string,
+  nowIso: string,
+): WorkoutLogDoc {
+  if (!canSupersetWithNew(log, blockId)) return log;
+  const asSuperset: WorkoutLogDoc = { ...log, blocks: log.blocks.map((b) => (b.id === blockId ? { ...b, kind: 'superset', pickedExerciseId: null } : b)) };
+  const out = addLogExerciseToSuperset(asSuperset, ex, blockId, makeId, nowIso);
+  return out === asSuperset ? log : out;
 }
 
 /**
@@ -574,6 +601,45 @@ export function supersetWithNext(log: WorkoutLogDoc, blockId: string, nowIso: st
   for (const b of log.blocks) {
     if (b.id === next.id) continue;
     blocks.push(b.id === blockId ? { ...b, kind: 'superset', pickedExerciseId: null, exercises: [...b.exercises, ...next.exercises] } : b);
+  }
+  return touch(log, blocks, nowIso);
+}
+
+/** One exercise "Superset with…" can pair this block with. `inSuperset`: it sits in another superset (the client is asked first). */
+export type SupersetPartner = { logExerciseId: string; blockId: string; name: string; inSuperset: boolean };
+
+/**
+ * "Superset with…": every exercise of the same section that can join `blockId`, in workout order. The block must be a
+ * single exercise or a superset with room for one more; the partners are exercises of other single blocks or other
+ * supersets (never a pick-one group, never across sections). Empty when the block can't take one.
+ */
+export function supersetPartners(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): SupersetPartner[] {
+  const block = log.blocks.find((b) => b.id === blockId);
+  if (!block || block.kind === 'choice') return [];
+  if (block.kind === 'straight' ? block.exercises.length !== 1 : block.exercises.length >= MAX_SUPERSET_EXERCISES) return [];
+  return log.blocks
+    .filter((b) => b.id !== blockId && b.sectionId === block.sectionId && (b.kind === 'straight' || b.kind === 'superset'))
+    .flatMap((b) => b.exercises.map((e) => ({ logExerciseId: e.id, blockId: b.id, name: e.exerciseName, inSuperset: b.kind === 'superset' })));
+}
+
+/**
+ * "Superset with…": the picked exercise joins `blockId` as a superset (a single exercise becomes a 2-exercise
+ * superset; a superset takes it as its last exercise). The block keeps its id and place (the screen stays on it);
+ * the exercise keeps its id, sets, ticks, drops and note. Taken from a single block, that block goes; taken from
+ * another superset, that superset shrinks (left with one exercise it becomes a single exercise). Refused (same
+ * object back) when supersetPartners doesn't list it.
+ */
+export function supersetWith(log: WorkoutLogDoc, blockId: string, logExerciseId: string, nowIso: string): WorkoutLogDoc {
+  const partner = supersetPartners(log, blockId).find((p) => p.logExerciseId === logExerciseId);
+  if (!partner) return log;
+  const picked = log.blocks.find((b) => b.id === partner.blockId)!.exercises.find((e) => e.id === logExerciseId)!;
+  const blocks: LogBlockDoc[] = [];
+  for (const b of log.blocks) {
+    if (b.id === blockId) blocks.push({ ...b, kind: 'superset', pickedExerciseId: null, exercises: [...b.exercises, picked] });
+    else if (b.id === partner.blockId) {
+      const rest = b.exercises.filter((e) => e.id !== logExerciseId);
+      if (rest.length > 0) blocks.push({ ...b, kind: rest.length === 1 ? 'straight' : 'superset', exercises: rest });
+    } else blocks.push(b);
   }
   return touch(log, blocks, nowIso);
 }
@@ -654,6 +720,14 @@ export function setExerciseNote(
   nowIso: string,
 ): WorkoutLogDoc {
   return mapExercise(log, logExerciseId, (ex) => ({ ...ex, note }), nowIso);
+}
+
+/**
+ * The set ••• menu's "Per side" (coach feedback 8 Dec): marks the exercise Each side for this session, like the coach's
+ * Each side option (the Sets card shows the "Each side" pill and "REPS EACH"). Same object back when nothing changes.
+ */
+export function setEachSide(log: WorkoutLogDoc, logExerciseId: string, on: boolean, nowIso: string): WorkoutLogDoc {
+  return mapExercise(log, logExerciseId, (ex) => ((ex.eachSide === true) === on ? ex : { ...ex, eachSide: on }), nowIso);
 }
 
 /**

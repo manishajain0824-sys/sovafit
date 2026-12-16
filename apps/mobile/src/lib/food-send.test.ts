@@ -75,6 +75,19 @@ describe('sendFoodOpWith', () => {
     await expect(sendFoodOpWith(refused.db, save())).rejects.toEqual(new OutboxSendError('refused', SAVE_REFUSED));
   });
 
+  it('keeps a queued delete the server refuses because the coach paused the account (never taken as done)', async () => {
+    const told = vi.fn();
+    const off = onPausedRefusal(told);
+    const paused = fakeDb({ deleteMeal: () => Promise.resolve({ code: 'PT429', message: 'client_paused', hint: 'client_paused' }) });
+    await expect(
+      sendFoodOpWith(paused.db, { opId: 'd', createdAt: '', state: 'sending', kind: 'delete', mealId: 'm', dropPaths: ['a.webp'] }),
+    ).rejects.toEqual(new OutboxSendError('network', CLIENT_PAUSED_MESSAGE));
+    // Its photo files stay too: the meal is still there.
+    expect(paused.calls).toEqual([]);
+    expect(told).toHaveBeenCalledTimes(1);
+    off();
+  });
+
   it('never drops a meal refused because the coach paused the account: it waits like no signal, and the paused screen is told', async () => {
     const told = vi.fn();
     const off = onPausedRefusal(told);

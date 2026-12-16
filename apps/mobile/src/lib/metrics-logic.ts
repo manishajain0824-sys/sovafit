@@ -1,6 +1,6 @@
 // The Metrics screen's plumbing that needs no phone: the saved copies, the database rows read as types, and the Apple
 // Health import batches. Pure, so it is unit tested. The numbers on the cards come from metricSummary in @caltracker/shared.
-import { isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toClientMetricPrefs, toMetricEntry, toMetricTileEntries } from '@caltracker/shared';
+import { type DeviceMetricSource, isCustomMetricKind, isMetricInRange, isMetricKey, metricAllowsSource, toClientMetricPrefs, toMetricEntry, toMetricTileEntries } from '@caltracker/shared';
 import type { ClientMetricPrefs, CustomMetricRecord, IsoDate, MetricEntry, MetricEntryRow, MetricKey, MetricLayout, MetricTileKey } from '@caltracker/shared';
 
 /** Everything the client's Metrics screen shows: their values, the custom metrics they can see, and their tile layout. */
@@ -168,19 +168,24 @@ function utcDate(iso: string): string {
 }
 
 /**
- * The samples the database will take, in batches of at most 500 for sync_apple_health_metrics: a known metric that
- * Apple Health can bring, inside its range, with an id, dated from 2000-01-01 to tomorrow (UTC), and a time no more
+ * The samples the database will take, in batches of at most 500 for sync_apple_health_metrics / sync_health_metrics: a
+ * known metric that `source` (Apple Health by default, or Health Connect) can bring, inside its range, with an id, dated from 2000-01-01 to tomorrow (UTC), and a time no more
  * than a day ahead and within a day of its date (as the database checks). The same id twice keeps the later one.
  * Anything else is skipped, so one odd reading never stops a whole batch.
  */
-export function appleHealthBatches(samples: readonly AppleHealthSample[], now = new Date(), size = APPLE_HEALTH_BATCH) {
+export function appleHealthBatches(
+  samples: readonly AppleHealthSample[],
+  now = new Date(),
+  size = APPLE_HEALTH_BATCH,
+  source: DeviceMetricSource = 'apple_health',
+) {
   const maxDate = latestDate(now);
   const maxTime = now.getTime() + 86_400_000;
   const byId = new Map<string, AppleHealthSample>();
   for (const s of samples) {
     if (
       !isMetricKey(s.metricKey) ||
-      !metricAllowsSource(s.metricKey, 'apple_health') ||
+      !metricAllowsSource(s.metricKey, source) ||
       !isMetricInRange(s.metricKey, s.value) ||
       s.externalId.length === 0 ||
       s.externalId.length > 200 ||

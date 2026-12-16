@@ -8,20 +8,28 @@
 // "Do my version" or "Coach's version". A workout done exactly as planned shows only under the coach.
 // Search (owner-approved, 2 Dec 2026): whenever any workout is listed, a field under the intro filters both groups live by the
 // workout's name and its exercises' names (workout-picker-search.ts); Build my own always stays.
-import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+// Workout swap (head coach, 8 Dec 2026; mockup luis-dec8/swap.html): when swapping, "Your coach's picks for today" (the
+// alternates the coach added for that program day) come first. With the coach's switch on, "From your program" (every
+// other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
+import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { didItLabel, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
-import { Button, ErrorText } from '@/components/ui';
+import { addDays, didItLabel, localToday, planChangesLine, planChangesParts, type WorkoutDoc } from '@caltracker/shared';
+import { Button, Divider, ErrorText } from '@/components/ui';
 import { ChevronIcon, CloseIcon } from '@/components/ui/icons';
 import { SearchIcon } from '@/components/food/icons';
 import { BackButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { PlusIcon } from '@/components/today/icons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { fetchPickerData, type PickerData } from '@/lib/workout-swap-api';
+import { fetchPickerData, fetchProgramChoices, type PickerData } from '@/lib/workout-swap-api';
+import { fetchPlannedBetween } from '@/lib/workouts-api';
+import { swapCalendarDays, type SwapCalendarDay } from '@/lib/workouts-plan';
+import { weekdayShort } from '@/lib/workouts';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { swapSheetCopy } from '@/lib/workout-swap-logic';
+import { exerciseCountLabel, swapSheetCopy, withoutAlternates, type ProgramChoice, type SwapAlternate } from '@/lib/workout-swap-logic';
 import { filterPicker, noMatchLine, planExerciseNames, searchWords, workoutSearchVisible } from '@/lib/workout-picker-search';
 import { changedTint, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -31,6 +39,7 @@ import { DEFAULT_UNPLANNED_NAME, NameForm, nameDirty } from './name-sheet';
 const PAST_FAILED = 'Couldn’t load your workouts. Check your connection and try again.';
 
 type Past = { state: 'loading' } | { state: 'error' } | ({ state: 'ready' } & PickerData);
+const NOTHING: PickerData = { coachFirstName: null, coach: [], repeat: [] };
 
 export function SwapSheet({
   visible,
@@ -41,6 +50,11 @@ export function SwapSheet({
   onPast,
   onCoachPlan,
   onClose,
+  swappingId = null,
+  alternates = [],
+  allowAll = true,
+  onAlternate,
+  onProgram,
 }: {
   visible: boolean;
   /** Today's planned workout being swapped, or null when nothing is planned (Log a workout: no swap). */
@@ -56,6 +70,15 @@ export function SwapSheet({
   onPast: (logId: string) => void;
   onCoachPlan: (plan: WorkoutDoc) => void;
   onClose: () => void;
+  /** The planned workout being swapped (its program gives "From your program"), or null. */
+  swappingId?: string | null;
+  /** The coach's alternates for that day: "Your coach's picks for today", first. */
+  alternates?: readonly SwapAlternate[];
+  /** The coach's switch: on, every choice; off, only the coach's picks (swapping only). */
+  allowAll?: boolean;
+  onAlternate?: (id: string) => void;
+  /** A workout from "From your program" (the client's own copy of it). */
+  onProgram?: (id: string) => void;
 }) {
   const { text, space, radius, colors, lift, caret } = useTheme();
   const [step, setStep] = useState<'choose' | 'name'>('choose');
@@ -64,6 +87,27 @@ export function SwapSheet({
   const [attempt, setAttempt] = useState(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [program, setProgram] = useState<ProgramChoice[]>([]);
+  // Tapping a pick or a program workout selects it; "Swap to X" confirms (mockup).
+  // The next 7 days with their workouts (Luis #49); best effort, empty until read.
+  const [calendar, setCalendar] = useState<SwapCalendarDay[]>([]);
+  // "Swap for a workout you did before" sits behind a ⋯ while swapping (Luis #51).
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [selected, setSelected] = useState<{ kind: 'alternate' | 'program'; id: string; name: string } | null>(null);
+  // Swapping with the switch off: only the coach's picks, nothing else is read.
+  const picksOnly = plannedName !== null && !allowAll;
+
+  // The search field (and the Swap button) stay above the keyboard: the page sheet starts below the top of the screen,
+  // so pad by what the keyboard covers (as the metric sheets) and scroll the field into view once it is up.
+  const keyboardPad = useKeyboardPad(visible);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const searchY = useRef(0);
+  useEffect(() => {
+    if (keyboardPad <= 0) return;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - space[3]), animated: true }), 250);
+    return () => clearTimeout(t);
+  }, [keyboardPad]);
 
   useEffect(() => {
     if (!visible) return;
@@ -71,20 +115,53 @@ export function SwapSheet({
     setDraft(DEFAULT_UNPLANNED_NAME);
     setOpenId(null);
     setQuery('');
+    setSelected(null);
+    setMoreOpen(false);
+    setHistoryOpen(false);
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible || plannedName === null) {
+      setCalendar([]);
+      return;
+    }
+    let alive = true;
+    const today = localToday();
+    void fetchPlannedBetween(today, addDays(today, 6)).then(
+      (rows) =>
+        alive &&
+        setCalendar(swapCalendarDays(today, rows.map((w) => ({ id: w.doc.id, name: w.doc.name, scheduledOn: w.scheduledOn })), swappingId, weekdayShort)),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [visible, plannedName, swappingId]);
 
   useEffect(() => {
     if (!visible) return;
     let alive = true;
+    setProgram([]);
+    if (picksOnly) {
+      setPast({ state: 'ready', ...NOTHING });
+      return;
+    }
     setPast({ state: 'loading' });
     void fetchPickerData(plannedId).then(
       (data) => alive && setPast({ state: 'ready', ...data }),
       () => alive && setPast({ state: 'error' }),
     );
+    // Best effort: without it the coach's planned workouts show as before. The workout chosen now is left out.
+    if (swappingId) {
+      void fetchProgramChoices(swappingId).then(
+        (rows) => alive && setProgram(rows.filter((r) => r.id !== plannedId)),
+        () => undefined,
+      );
+    }
     return () => {
       alive = false;
     };
-  }, [visible, attempt, plannedId]);
+  }, [visible, attempt, plannedId, picksOnly, swappingId]);
 
   const dirty = step === 'name' && nameDirty(draft);
   const close = () => closeAsking(dirty, onClose);
@@ -113,10 +190,70 @@ export function SwapSheet({
     if (noMatch) AccessibilityInfo.announceForAccessibility(noMatchLine(q));
   }, [noMatch]);
   const rowPadding = { borderRadius: radius.input, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] };
+  const swapping = plannedName !== null;
+  const picks = swapping ? alternates : [];
+  // "From your program" stands in for "From your coach" when the planned workout is from a program.
+  const programShown = swapping && !picksOnly ? withoutAlternates(program, picks) : [];
+  // Past workouts (the client's own) stay behind the ⋯ until asked for, when swapping a planned workout (Luis #51).
+  const historyHidden = swapping && !picksOnly && !historyOpen;
+  const repeatShown = historyHidden ? [] : shown.repeat;
+  const confirm = () => {
+    if (!selected) return;
+    if (selected.kind === 'alternate') onAlternate?.(selected.id);
+    else onProgram?.(selected.id);
+  };
+  // Build my own: first when logging a workout, last (under Other options) when swapping.
+  const buildOwn = (
+            <Pressable
+              testID="swap-build-own"
+              onPress={() => setStep('name')}
+              accessibilityRole="button"
+              accessibilityLabel="Build my own"
+              accessibilityHint="Add exercises as you go"
+              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, lift(), pressed && styles.pressed]}
+            >
+              <View style={[styles.optionIcon, { borderRadius: radius.input }]}>
+                <PlusIcon color={colors.copperText} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={text('sectionHeading')}>Build my own</Text>
+                <Text style={[text('caption'), styles.muted]}>Add exercises as you go</Text>
+              </View>
+              <ChevronIcon size={18} />
+            </Pressable>
+  );
+  const groupHeader = (id: string, title: string) => (
+    <Text testID={id} style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
+      {title}
+    </Text>
+  );
+  const choiceRow = (key: string, testID: string, title: string, caption: string, on: boolean, onPress: () => void) => (
+    <Pressable
+      key={key}
+      testID={testID}
+      onPress={onPress}
+      disabled={starting !== null}
+      accessibilityRole="radio"
+      accessibilityLabel={`${title}, ${caption}`}
+      accessibilityState={{ selected: on, checked: on, disabled: starting !== null }}
+      style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), on && styles.selectedRow, pressed && styles.pressed]}
+    >
+      <View style={[styles.flex, { gap: 2 }]}>
+        <Text style={[text('body'), styles.bold]} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={[text('caption'), styles.muted]} numberOfLines={1}>
+          {caption}
+        </Text>
+      </View>
+      <View style={[styles.radio, on && styles.radioOn]} />
+    </Pressable>
+  );
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={!dirty} onRequestClose={close}>
       <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
+        <View style={[styles.flex, { paddingBottom: keyboardPad }]}>
         {step === 'name' ? (
           <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
             <View style={[styles.row, { gap: space[2] }]}>
@@ -129,15 +266,90 @@ export function SwapSheet({
           </View>
         ) : (
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={[styles.column, { padding: space[4], gap: space[3] }]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             testID="swap-sheet"
           >
             <SheetHeader title={copy.title} closeTestID="swap-close" onClose={close} />
-            <Text style={[text('body'), styles.muted]}>{copy.intro}</Text>
+            <Text style={[text('body'), styles.muted]}>{picksOnly ? `Your coach added these for today. Pick one to do instead of ${plannedName}.` : copy.intro}</Text>
+            {calendar.length > 0 ? (
+              <View testID="swap-calendar" style={{ gap: space[1] }}>
+                {groupHeader('swap-calendar-header', 'Your coming days')}
+                <View style={[styles.calendar, { borderRadius: radius.input, padding: space[2], gap: space[1] }]}>
+                  {calendar.map((d) => (
+                    <View
+                      key={d.date}
+                      testID={`swap-day-${d.date}`}
+                      accessible
+                      accessibilityLabel={`${d.label}, ${d.names.length > 0 ? d.names.join(', ') : 'rest'}${d.swapping ? ', the workout you are swapping' : ''}`}
+                      style={[styles.row, styles.calendarRow, d.swapping && styles.calendarNow, { borderRadius: radius.input, paddingHorizontal: space[2], gap: space[2] }]}
+                    >
+                      <Text style={[text('caption'), styles.bold, styles.calendarDay]}>{d.label}</Text>
+                      <Text style={[text('body'), styles.flex, d.names.length === 0 && styles.muted, d.swapping && styles.bold]} numberOfLines={2}>
+                        {d.names.length > 0 ? d.names.join(' · ') : 'Rest'}
+                      </Text>
+                      {d.swapping ? <Text style={[text('caption'), styles.bold, styles.calendarTag]}>Swapping</Text> : null}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+            {picks.length > 0 ? groupHeader('picker-picks-header', 'Your coach’s picks for today') : null}
+            {picks.map((a) =>
+              choiceRow(a.id, `picker-alt-${a.id}`, a.name, exerciseCountLabel(a.exerciseCount), selected?.id === a.id, () =>
+                setSelected({ kind: 'alternate', id: a.id, name: a.name }),
+              ),
+            )}
+            {programShown.length > 0 ? groupHeader('picker-program-header', 'From your program') : null}
+            {programShown.map((w) =>
+              choiceRow(w.id, `picker-program-${w.id}`, w.name, `Day ${w.day} · ${exerciseCountLabel(w.exerciseCount)}`, selected?.id === w.id, () =>
+                setSelected({ kind: 'program', id: w.id, name: w.name }),
+              ),
+            )}
+            {swapping && !picksOnly ? (
+              <View style={[styles.row, { marginTop: space[2] }]}>
+                <View style={styles.flex}>{groupHeader('picker-other-header', 'Other options')}</View>
+                {past.state === 'ready' && past.repeat.length > 0 && historyHidden ? (
+                  <Pressable
+                    testID="swap-more"
+                    onPress={() => setMoreOpen((o) => !o)}
+                    accessibilityRole="button"
+                    accessibilityLabel="More options"
+                    accessibilityState={{ expanded: moreOpen }}
+                    hitSlop={4}
+                    style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+                  >
+                    <Text style={[text('sectionHeading'), styles.moreDots]} accessibilityElementsHidden importantForAccessibility="no">
+                      •••
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {moreOpen && historyHidden ? (
+              <Pressable
+                testID="swap-history-option"
+                onPress={() => {
+                  setHistoryOpen(true);
+                  setMoreOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Swap for a workout you did before"
+                style={({ pressed }) => [styles.past, styles.row, rowPadding, lift(), pressed && styles.pressed]}
+              >
+                <Text style={[text('body'), styles.bold, styles.flex]}>Swap for a workout you did before</Text>
+                <ChevronIcon size={18} />
+              </Pressable>
+            ) : null}
             {searchable ? (
-              <View style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}>
+              <View
+                style={[styles.search, { borderRadius: radius.input, paddingLeft: space[3], gap: space[2] }]}
+                onLayout={(e) => {
+                  searchY.current = e.nativeEvent.layout.y;
+                }}
+              >
                 <SearchIcon />
                 <TextInput
                   selectionColor={caret}
@@ -169,23 +381,7 @@ export function SwapSheet({
                 ) : null}
               </View>
             ) : null}
-            <Pressable
-              testID="swap-build-own"
-              onPress={() => setStep('name')}
-              accessibilityRole="button"
-              accessibilityLabel="Build my own"
-              accessibilityHint="Add exercises as you go"
-              style={({ pressed }) => [styles.option, styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, lift(), pressed && styles.pressed]}
-            >
-              <View style={[styles.optionIcon, { borderRadius: radius.input }]}>
-                <PlusIcon color={colors.copperText} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={text('sectionHeading')}>Build my own</Text>
-                <Text style={[text('caption'), styles.muted]}>Add exercises as you go</Text>
-              </View>
-              <ChevronIcon size={18} />
-            </Pressable>
+            {swapping ? null : buildOwn}
 
             {past.state === 'loading' ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading workouts" /> : null}
             {past.state === 'error' ? (
@@ -194,7 +390,7 @@ export function SwapSheet({
                 <Button variant="secondary" title="Try again" onPress={() => setAttempt((a) => a + 1)} />
               </View>
             ) : null}
-            {past.state === 'ready' && past.coach.length === 0 && past.repeat.length === 0 ? (
+            {past.state === 'ready' && !picksOnly && programShown.length === 0 && past.coach.length === 0 && past.repeat.length === 0 ? (
               <Text testID="swap-past-empty" style={[text('body'), styles.muted]}>
                 No workouts yet. Build your own instead.
               </Text>
@@ -205,12 +401,12 @@ export function SwapSheet({
                 <Text style={[text('caption'), styles.muted]}>Try another word, or tap Build my own to start from scratch.</Text>
               </View>
             ) : null}
-            {past.state === 'ready' && shown.coach.length > 0 ? (
+            {past.state === 'ready' && programShown.length === 0 && shown.coach.length > 0 ? (
               <Text testID="picker-coach-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
-                From your coach
+                Your program
               </Text>
             ) : null}
-            {past.state === 'ready'
+            {past.state === 'ready' && programShown.length === 0
               ? shown.coach.map((c) => {
                   const busy = starting === `coach:${c.plan.id}`;
                   const coach = past.coachFirstName ? `Coach ${past.coachFirstName}` : 'Your coach';
@@ -249,13 +445,13 @@ export function SwapSheet({
                   );
                 })
               : null}
-            {past.state === 'ready' && shown.repeat.length > 0 ? (
+            {past.state === 'ready' && repeatShown.length > 0 ? (
               <Text testID="picker-repeat-header" style={[text('caption'), styles.overline, { marginTop: space[2] }]} accessibilityRole="header">
                 Repeat what you did
               </Text>
             ) : null}
             {past.state === 'ready'
-              ? shown.repeat.map((p) => {
+              ? repeatShown.map((p) => {
                   const when = didItLabel(p.finishedAt, now);
                   const busy = starting === `past:${p.logId}`;
                   const changed = p.changes !== null && p.plan !== null;
@@ -376,8 +572,25 @@ export function SwapSheet({
                   );
                 })
               : null}
+            {swapping && !picksOnly ? buildOwn : null}
           </ScrollView>
         )}
+        {step === 'choose' && swapping && (picks.length > 0 || programShown.length > 0) ? (
+          <View style={[styles.column, styles.footer, { paddingHorizontal: space[4], paddingTop: space[3], gap: space[2] }]}>
+            <Divider edge="top" />
+            <Button
+              testID="swap-confirm"
+              title={selected ? `Swap to ${selected.name}` : 'Pick a workout above'}
+              disabled={selected === null || starting !== null}
+              busy={selected !== null && starting === `${selected.kind === 'alternate' ? 'alternate' : 'coach'}:${selected.id}`}
+              onPress={confirm}
+            />
+            <Text testID="swap-coach-sees" style={[text('caption'), styles.muted, styles.center]}>
+              Your coach will see that you swapped.
+            </Text>
+          </View>
+        ) : null}
+        </View>
       </SafeAreaView>
     </Modal>
   );
@@ -389,6 +602,11 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   muted: { color: palette.text2 },
+  center: { textAlign: 'center' },
+  footer: { paddingBottom: 4, backgroundColor: sheetFill },
+  selectedRow: { borderWidth: 1.5, borderColor: palette.primary },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: palette.text2 },
+  radioOn: { borderWidth: 6, borderColor: palette.primary },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   pressed: { opacity: pressedOpacity },
   overline: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
@@ -418,6 +636,13 @@ const styles = StyleSheet.create({
   choiceSecondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   choiceOff: { opacity: 0.7 },
   choiceLabel: { textAlign: 'center' },
+  more: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
+  moreDots: { color: palette.text2, letterSpacing: 2 },
+  calendar: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider },
+  calendarRow: { minHeight: 36, paddingVertical: 4 },
+  calendarNow: { backgroundColor: palette.fill },
+  calendarDay: { width: 52, color: palette.text2 },
+  calendarTag: { color: palette.copperText },
   diff: { backgroundColor: palette.warningBg, color: palette.text },
   search: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill },
   searchInput: { minHeight: 44, paddingVertical: 0, color: palette.text },

@@ -341,8 +341,14 @@ describe('summaryLines', () => {
 
   it('leaves the volume out when nothing weighted was lifted', () => {
     const ex = done.blocks[0].exercises[0];
+    const timed = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'time' as const }] }] };
+    expect(summaryLines(timed, 'kg').volume).toBeNull();
+  });
+
+  it('counts the added weight of a bodyweight reps exercise', () => {
+    const ex = done.blocks[0].exercises[0];
     const bodyweight = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, trackingType: 'reps' as const }] }] };
-    expect(summaryLines(bodyweight, 'kg').volume).toBeNull();
+    expect(summaryLines(bodyweight, 'kg').volume).toBe('480 kg lifted');
   });
 });
 
@@ -352,22 +358,24 @@ describe('summary lines (approved Summary board)', () => {
   const open = { ...ex.sets[0], id: '00000000-0000-4000-8000-000000000099', completedAt: null, actualReps: null };
   const partial = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, sets: [...ex.sets, open] }] }] };
 
-  it('says sets, skipped, time and weight lifted', () => {
-    expect(summaryHeadline(done, 'kg')).toBe('1 of 1 set · 46 min · 480 kg lifted');
-    expect(summaryHeadline(partial, 'kg')).toBe('1 of 2 sets · 1 skipped · 46 min · 480 kg lifted');
-    expect(unfinishedLines(partial)).toEqual(['Bench press: 1 of 2 sets']);
+  it('says sets, skipped and time (the weight shows in the recap)', () => {
+    expect(summaryHeadline(done)).toBe('1 of 1 set · 46 min');
+    expect(summaryHeadline(partial)).toBe('1 of 2 sets · 1 skipped · 46 min');
+    expect(unfinishedLines(partial)).toEqual([{ kind: 'partial', name: 'Bench press', detail: '1 of 2 sets' }]);
+    const none = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, sets: [open] }] }] };
+    expect(unfinishedLines(none)).toEqual([{ kind: 'skipped', name: 'Bench press' }]);
     expect(unfinishedLines(done)).toEqual([]);
   });
 
   it('leaves an added exercise that was never started out of skipped (the coach never planned it)', () => {
     const planned = { ...done, blocks: [{ ...done.blocks[0], exercises: [{ ...ex, plannedWorkoutExerciseId: '00000000-0000-4000-8000-000000000098' }] }] };
     const withAdded = addLogExercise(planned, { id: '00000000-0000-4000-8000-000000000097', name: 'Cable Fly', trackingType: 'weight_reps' }, makeId, NOW);
-    expect(summaryHeadline(withAdded, 'kg')).toBe('1 of 1 set · 46 min · 480 kg lifted');
+    expect(summaryHeadline(withAdded)).toBe('1 of 1 set · 46 min');
     expect(unfinishedLines(withAdded)).toEqual([]);
     const fly = withAdded.blocks[1].exercises[0];
     const started = completeSet(withAdded, fly.sets[0].id, NOW);
-    expect(unfinishedLines(started)).toEqual(['Cable Fly: 1 of 3 sets']);
-    expect(summaryHeadline(started, 'kg')).toContain('2 of 4 sets · 2 skipped');
+    expect(unfinishedLines(started)).toEqual([{ kind: 'partial', name: 'Cable Fly', detail: '1 of 3 sets' }]);
+    expect(summaryHeadline(started)).toContain('2 of 4 sets · 2 skipped');
   });
 
   it('heads the changes box by whether there was a plan', () => {

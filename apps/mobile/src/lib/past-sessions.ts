@@ -130,7 +130,7 @@ export function compareLabel(iso: string, now: Date = new Date()): string {
  * (`complete`); otherwise (an older one may exist past the list, or only the offline copy is here) no trend.
  */
 export function sheetPages(
-  ex: Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'>,
+  ex: Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'> & Pick<Partial<LogExerciseDoc>, 'weightPerSide'>,
   sessions: readonly PastSession[],
   units: UnitsLike,
   coachName: string | null,

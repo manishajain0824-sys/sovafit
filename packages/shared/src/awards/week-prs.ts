@@ -61,11 +61,23 @@ export function prsThisWeekByClient(
  * prsThisWeek, a lift that breaks several records in one workout counts once.
  */
 export function liftsImprovedBetween(events: readonly PrEvent[], from: IsoDate, to: IsoDate, timeZone: string): number {
+  return liftsImprovedListBetween(events, from, to, timeZone).length;
+}
+
+/**
+ * The lifts liftsImprovedBetween counts, one entry each (the first event for that client, workout and exercise), so a
+ * screen can list what the number is made of (Home's New PRs breakdown). Extra fields on the events are kept.
+ */
+export function liftsImprovedListBetween<T extends PrEvent>(events: readonly T[], from: IsoDate, to: IsoDate, timeZone: string): T[] {
   const seen = new Set<string>();
+  const out: T[] = [];
   for (const e of events) {
     const day = localDay(e.achievedAt, timeZone);
     if (day < from || day > to) continue;
-    seen.add(`${e.clientId}|${e.logId}|${e.exerciseId}`);
+    const key = `${e.clientId}|${e.logId}|${e.exerciseId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(e);
   }
-  return seen.size;
+  return out;
 }

@@ -2,7 +2,8 @@
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricKey, type MetricRange } from '@caltracker/shared';
@@ -14,6 +15,7 @@ import { Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
+import { HEALTH } from '@/lib/health-source';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { clientEditKind, earlierEntries, metricRows, metricSourceLabel, type MetricRow } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -101,7 +103,7 @@ export function MetricsScreenLegacy() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Apple Health connected"
+              title={`${HEALTH.name} connected`}
               sub={health.state.sawData || health.state.lastSyncAt === null ? appleHealthStatus(health.state, new Date()) : 'No readings found yet'}
               onPress={() => router.push('/apple-health')}
             />
@@ -109,7 +111,7 @@ export function MetricsScreenLegacy() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Connect Apple Health"
+              title={`Connect ${HEALTH.name}`}
               sub="Auto-fill weight and more"
               onPress={() => setConnectOpen(true)}
             />

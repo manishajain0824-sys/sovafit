@@ -9,11 +9,39 @@ import { createServerSupabase } from '@/lib/supabase/server';
 // current client (42501 otherwise).
 
 export type WorkoutSwapOutcome = { ok: true; on: boolean } | ActionFailure;
+export type WorkoutSwapAllOutcome = { ok: true; on: boolean; clients: number } | ActionFailure;
+
+/**
+ * "Apply to all clients…": swapping on or off for every current client of the coach's workspace, and with `newClients`
+ * for clients who join later too (set_workout_swap_for_all checks the caller coaches the workspace).
+ */
+export async function setWorkoutSwapForAll(on: boolean, newClients: boolean): Promise<WorkoutSwapAllOutcome> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:clients.setWorkoutSwapForAll';
+  if (typeof on !== 'boolean' || typeof newClients !== 'boolean') return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('set_workout_swap_for_all', { p_workspace: workspaceId, p_on: on, p_new_clients: newClients });
+  if (error) return fail('client_swap_save_failed', where);
+  return { ok: true, on, clients: data };
+}
+
+/** How many current clients the coach's workspace has (the "Apply to N clients" button). */
+export async function countWorkspaceClients(): Promise<number> {
+  const { workspaceId } = await requireCoach();
+  const supabase = await createServerSupabase();
+  const { count, error } = await supabase
+    .from('workspace_members')
+    .select('user_id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId)
+    .eq('role', 'client');
+  if (error) throw new Error(`Could not count clients: ${error.message}`);
+  return count ?? 0;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * "Let {first name} swap today's workout or build their own" on or off, saved at once. The client's app reads it the
+ * "Client can swap workouts" on or off, saved at once. The client's app reads it the
  * next time it opens (or comes back into view).
  */
 export async function setClientWorkoutSwap(clientId: string, on: boolean): Promise<WorkoutSwapOutcome> {

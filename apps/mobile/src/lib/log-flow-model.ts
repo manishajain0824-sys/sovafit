@@ -47,6 +47,8 @@ import {
   needsPick,
   openSetCount,
   pickChoice,
+  CLIENT_HOLD_NOTE,
+  heldHintForLogExercise,
   prefillLastTime,
   progressionHint,
   prefillWeightKg,
@@ -64,9 +66,11 @@ import {
   type ProgressionHistory,
   type SetValues,
   type StepField,
+  type PlanChangeItem,
   type WorkoutLogDoc,
   exerciseSetProgress,
   weightUnitOf,
+  blockHeading,
   type UnitsLike,
   cardioSpeed,
   inclineInput,
@@ -368,7 +372,7 @@ export type StartItem = {
 
 export type StartGroup =
   | { kind: 'straight'; key: string; item: StartItem }
-  | { kind: 'superset'; key: string; items: StartItem[] }
+  | { kind: 'superset'; key: string; items: StartItem[]; /** "SUPERSET · ROUND 1 OF 3" (shared blockHeading). */ heading: string }
   | { kind: 'choice'; key: string; items: StartItem[] };
 
 /** A log set as the plan's set, so the preview's one-line summary words it exactly the same. */
@@ -453,7 +457,7 @@ export function startGroups(log: WorkoutLogDoc, section: FlowSection, units: Uni
   return section.blockIndexes.map((bi) => {
     const block = log.blocks[bi];
     const items = block.exercises.map((ex, i) => startItem(ex, units, bi, i));
-    if (block.kind === 'superset') return { kind: 'superset', key: block.id, items };
+    if (block.kind === 'superset') return { kind: 'superset', key: block.id, items, heading: blockHeading(block) ?? 'SUPERSET' };
     if (block.kind === 'choice') return { kind: 'choice', key: block.id, items };
     return { kind: 'straight', key: block.id, item: items[0] };
   });
@@ -720,12 +724,15 @@ export function prefillSets(ex: LogExerciseDoc, last: LastResults, progression?:
 }
 
 /**
- * "Suggested 140 lb · ↑ +5 lb" for an exercise Auto progression moves, else null. Only while the first working set
+ * "Suggested 140 lb · ↑ +5 lb" for an exercise Auto progression moves (or CLIENT_HOLD_NOTE when a flag holds the
+ * increase), else null. The suggestion only while the first working set
  * actually shows that weight: a set ticked before the history loaded (offline, slow signal) carries its own weight
  * forward, and then the line would name a number the boxes don't use.
  */
 export function progressionLine(ex: LogExerciseDoc, last: LastResults, progression?: Progression): string | null {
   if (!progression) return null;
+  // An open flag holds the increase: say so in neutral words (never the coach's caution text).
+  if (heldHintForLogExercise(ex, progression.history, weightUnitOf(progression.units), '')) return CLIENT_HOLD_NOTE;
   const s = suggestionForLogExercise(ex, progression.history, weightUnitOf(progression.units));
   const first = ex.sets.find((x) => x.setType === 'normal');
   if (!s || !first) return null;
@@ -1084,7 +1091,7 @@ export const addRound = addLogRound;
 export { addDropSet, dropPlan };
 
 /**
- * A set row's menu (its ··· or a long press): Add drop set above Delete set (approved SS3 board). Delete set is always
+ * A set row's menu (its ···): Add drop set above Delete set (approved SS3 board). Delete set is always
  * there; on the exercise's last set it is off, with the reason (logger-changes board).
  */
 export function setMenu(
@@ -1457,29 +1464,30 @@ export function finishModel(log: WorkoutLogDoc): FinishModel {
 }
 
 /**
- * "Changes from the plan" on the summary: exercises done instead of the planned one, what was picked from each
- * pick-one group, and exercises added for this session only ("+ Added Cable Fly"). `nameOf` gives an exercise's name by id (the log keeps only the planned exercise's id).
+ * "Changes from the plan" on the summary, as items for describePlanChanges: exercises done instead of the planned one,
+ * what was picked from each pick-one group, and exercises added for this session only. `nameOf` gives an exercise's
+ * name by id (the log keeps only the planned exercise's id).
  */
-export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => string | null): string[] {
-  const out: string[] = [];
+export function planChanges(log: WorkoutLogDoc, nameOf: (exerciseId: string) => string | null): PlanChangeItem[] {
+  const out: PlanChangeItem[] = [];
   const sections = new Map(log.sections.map((s) => [s.id, s.name]));
   for (const b of log.blocks) {
     if (b.kind === 'choice') {
       const picked = b.exercises.find((e) => e.id === b.pickedExerciseId);
       if (picked && picked.sets.some((s) => s.completedAt !== null)) {
         const where = b.sectionId ? sections.get(b.sectionId) : null;
-        out.push(`${where ?? 'Pick one'}: picked ${picked.exerciseName}`);
+        out.push({ kind: 'picked', name: picked.exerciseName, detail: where ?? 'Pick one' });
       }
     }
     for (const { exercise: ex } of liveExercises(b)) {
       // Added (even if swapped since): it was never in the plan, so there is nothing it was done instead of.
       if (isAddedExercise(log, ex)) {
-        out.push(`+ Added ${ex.exerciseName}`);
+        out.push({ kind: 'added', name: ex.exerciseName });
         continue;
       }
       if (ex.swappedFromExerciseId === null) continue;
       const planned = substitutedFrom(ex)?.exerciseName ?? nameOf(ex.swappedFromExerciseId);
-      out.push(planned ? `⇄ Did ${ex.exerciseName} instead of ${planned}` : `⇄ Did ${ex.exerciseName} instead of the planned exercise`);
+      out.push({ kind: 'swapped', name: ex.exerciseName, detail: planned ?? 'the planned exercise' });
     }
   }
   return out;

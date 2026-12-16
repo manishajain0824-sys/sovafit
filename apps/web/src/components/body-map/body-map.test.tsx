@@ -1,8 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { FIGURE_MUSCLES, pathBoxCentre } from '@caltracker/shared';
 import { BodyMap, BodyMapLegend, parseRegionKey } from './body-map';
 
 describe('BodyMap', () => {
+  it('paints coverage states with token colours only (no hex)', () => {
+    const html = renderToStaticMarkup(<BodyMap view="front" label="Front" states={{ quads: 'covered', chest: 'missing' }} />);
+    expect(html).toMatch(/fill="color-mix\(in srgb, var\(--ct-success\)[^"]*"[^>]*data-region="quads.L" data-state="covered"/);
+    expect(html).toMatch(/fill="color-mix\(in srgb, var\(--ct-error\)[^"]*"[^>]*data-region="chest.L" data-state="missing"/);
+    expect(html).not.toMatch(/fill="#/);
+  });
+
   it('draws a picture (no buttons) when nothing can be picked, with states and pins', () => {
     const html = renderToStaticMarkup(
       <BodyMap view="back" label="Back of body" states={{ 'glute_medius.L': 'under', 'calves.R': 'over', 'lats.L': 'normal' }} pins={[{ key: 'k', label: '2', x: 79, y: 293 }]} />,
@@ -74,5 +82,17 @@ describe('BodyMap', () => {
     expect(html).toContain('Possibly overactive');
     expect(html).toContain('Possibly underactive');
     expect(html).toContain('Normal');
+  });
+
+  it('gives every muscle radio a hit pad at its bounding-box centre, in both views', () => {
+    for (const view of ['front', 'back'] as const) {
+      const html = renderToStaticMarkup(<BodyMap view={view} label={view} onSelect={() => {}} areas />);
+      for (const [id, d] of Object.entries(FIGURE_MUSCLES[view])) {
+        const c = pathBoxCentre(d);
+        // The radio holds the shape and, right after it, its pad on the box centre.
+        const radio = new RegExp(`data-region="${id}[^"]*"[^>]*></path><circle cx="${c.x}" cy="${c.y}" r="4"`);
+        expect(html, `${view} ${id}`).toMatch(radio);
+      }
+    }
   });
 });

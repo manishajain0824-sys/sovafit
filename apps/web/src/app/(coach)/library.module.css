@@ -20,13 +20,8 @@
 .subItem:hover { background: var(--ct-fill); color: var(--ct-text); }
 .subItem:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
 .subItemOn, .subItemOn:hover { background: var(--ctx-sub-current, var(--ct-fill)); color: var(--ctx-nav-label, var(--ct-text)); font-weight: var(--ct-weight-button); box-shadow: inset 3px 0 0 var(--ctx-nav-bar, var(--ctx-on-page-mark, var(--ct-brand))); }
-@media (min-width: 1200px) {
-  .caret { display: inline-flex; }
-  .subnav { display: flex; }
-  .libraryButton[aria-current] { font-weight: 800; }
-}
-/* iPad rail: while the Library menu is open, Library is the lit item (not the page you are on). */
-@media (min-width: 600px) and (max-width: 1199.98px) {
+/* Rail: while the Library menu is open, Library is the lit item (not the page you are on). */
+@media (min-width: 600px) {
   .libraryButton[aria-expanded='true'],
   .libraryButton[aria-expanded='true']:hover { background: var(--ct-fill); color: var(--ct-text); }
   .libraryButton[aria-expanded='true'] svg { color: var(--ct-copper-text); }
@@ -160,8 +155,20 @@
 .tabOn:hover { border-color: var(--ctx-selected-edge, var(--ct-text)); background: var(--ctx-selected-bg, var(--ct-card)); }
 
 @media (max-width: 599.98px) {
-  /* Four tabs (Workouts, Exercises, Programs, Calculators): a 2 × 2 grid. */
-  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-1); width: auto; align-self: stretch; padding: var(--ct-space-1); border-radius: 14px; }
-  .tabs li { display: contents; }
-  .tab { padding: 0 var(--ct-space-1); border-radius: 10px; font-size: 14px; }
+  /* Five tabs (Workouts, Exercises, Programs, Calculators, Planner): one row that scrolls sideways by itself (the page
+     never does), the current tab scrolled into view (LibraryTabs). */
+  .tabs {
+    gap: var(--ct-space-1);
+    width: auto;
+    align-self: stretch;
+    padding: var(--ct-space-1);
+    border-radius: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    position: relative;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs li { flex: none; }
+  .tab { padding: 0 var(--ct-space-3); border-radius: 10px; font-size: 14px; white-space: nowrap; }
 }

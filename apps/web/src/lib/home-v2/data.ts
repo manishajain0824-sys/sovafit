@@ -107,7 +107,7 @@ export async function loadPausedIds(supabase: Supabase, workspaceId: string): Pr
 const PRS_READ = 10;
 const PR_KINDS: readonly PrKind[] = ['heaviest', 'reps_at_weight', 'e1rm'];
 
-function awardPrs(clientId: string, result: unknown): ActivityPr[] {
+export function awardPrs(clientId: string, result: unknown): ActivityPr[] {
   const prs = typeof result === 'object' && result !== null ? (result as { prs?: unknown }).prs : null;
   if (!Array.isArray(prs)) return [];
   return prs.flatMap((p: unknown) => {

@@ -3,6 +3,7 @@
 // The macro maths (totals, targets, hints) lives in @caltracker/shared.
 import {
   MACRO_KEYS,
+  MEAL_TYPES,
   USUAL_MEAL_MINUTES,
   addDays,
   foodDayLabel,
@@ -13,6 +14,7 @@ import {
   type CoachMeal,
   type HistoryMeal,
   type IsoDate,
+  type LoggableFood,
   type MacroTargets,
   type MealMacros,
   type MealSearchItem,
@@ -371,6 +373,17 @@ export function copyItem(m: HistoryMeal): MealSearchItem {
   };
 }
 
+/**
+ * Where Add food starts: a meal card's + passes its meal (Breakfast…Snack) and the day; an earlier day alone starts at
+ * noon; null = untouched, following the clock. A future or bad day falls back to today.
+ */
+export function addStartWhen(params: { day?: string; meal?: string }, today: IsoDate, now: Date = new Date()): When | null {
+  const day = typeof params.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(params.day) && params.day <= today ? (params.day) : today;
+  const type = MEAL_TYPES.find((t) => t === params.meal);
+  if (type) return whenFor(type, day, now);
+  return day < today ? { day, minutes: 12 * 60 } : null;
+}
+
 /** Route params carrying a When to the meal form. */
 export function whenParams(when: When): { day: IsoDate; minutes: string } {
   return { day: when.day, minutes: String(when.minutes) };
@@ -389,4 +402,19 @@ export function logNowLabel(name: string, when: When, today: IsoDate): string {
   const label = foodDayLabel(when.day, today);
   const day = label === 'Today' ? 'today' : label === 'Yesterday' ? 'yesterday' : `on ${label}`;
   return `Log ${name} for ${mealTypeForMinutes(when.minutes).toLowerCase()} ${day}`;
+}
+
+/**
+ * Foods logged before that match what was typed in Add a meal: every typed word starts a word of the name or brand
+ * ("banana" finds "Bananas, raw"; "greek yog" finds "Yogurt, Greek"). At most 5, in the order given (most recent first).
+ */
+export function matchingRecentFoods(foods: readonly LoggableFood[], query: string, max = 5): LoggableFood[] {
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length === 0) return [];
+  return foods
+    .filter((f) => {
+      const have = `${f.snapshot.name} ${f.snapshot.brand ?? ''}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      return words.every((w) => have.some((h) => h.startsWith(w)));
+    })
+    .slice(0, max);
 }

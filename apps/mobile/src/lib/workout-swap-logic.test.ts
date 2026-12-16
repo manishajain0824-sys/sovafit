@@ -26,6 +26,7 @@ import {
   fromStoredSwapSource,
   nextStoredSwapSources,
   swapPreviewAction,
+  chosenPreviewRoute,
   swapSourceKey,
   swappedStartStep,
   toStoredSwapSource,
@@ -115,8 +116,8 @@ describe('words', () => {
   it('says what was done instead', () => {
     expect(swappedLine({ logId: 'l', name: 'Monday Upper', kind: 'past', status: 'completed' })).toBe('Swapped for Monday Upper');
     expect(swappedLine({ logId: 'l', name: 'Hotel gym', kind: 'own', status: 'in_progress' })).toBe('You built your own: Hotel gym');
-    expect(swapSheetIntro('Corrective A')).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout, and your coach can see the swap.');
-    expect(swapSheetCopy('Corrective A').intro).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout, and your coach can see the swap.');
+    expect(swapSheetIntro('Corrective A')).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout.');
+    expect(swapSheetCopy('Corrective A').intro).toBe('Pick a workout to do instead of Corrective A. It starts when you tap Start workout.');
     expect(swapSheetCopy(null).intro).toBe('Start one from your coach or repeat one you did. Your coach can see what you did.');
     // Switch off (#169: every non-internal client): a pick starts at once, so the line is the one from before #168.
     expect(swapSheetCopy('Corrective A', false).intro).toBe('Corrective A stays on today as “Swapped”, and your coach can see what you did instead.');
@@ -502,5 +503,19 @@ describe('swap without starting: the chosen workout saved on the phone, Start an
       expect(swapPreviewAction({ ...base, planned: swapB })).toEqual({ kind: 'none' });
       expect(swapPreviewAction({ ...base, planned: { ...swapA, sourceId: PAST_SRC } })).toEqual({ kind: 'none' });
     });
+  });
+});
+
+describe('chosenPreviewRoute (a swapped card opens a preview, never the finished summary)', () => {
+  it('opens a coach workout and a past log in the preview, as a swap of the planned workout', () => {
+    expect(chosenPreviewRoute('p1', { sourceKind: 'coach', sourceId: 'c1' })).toEqual({ pathname: '/plan/[id]', params: { id: 'c1', swapFor: 'p1' } });
+    expect(chosenPreviewRoute('p1', { sourceKind: 'past', sourceId: 'l1' })).toEqual({
+      pathname: '/plan/[id]',
+      params: { id: 'l1', swapFor: 'p1', source: 'past' },
+    });
+  });
+
+  it('has no preview for an alternate (Start is on the card)', () => {
+    expect(chosenPreviewRoute('p1', { sourceKind: 'alternate', sourceId: 'a1' })).toBeNull();
   });
 });

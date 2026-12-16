@@ -72,8 +72,9 @@ it('redraws the signed-in screens when the in-app Appearance changes', () => {
   expect(layout).toMatch(/const (\w+) = useAppearanceKey\(\);[\s\S]*<Stack\s+key=\{\1\}/);
   const appearance = readFileSync(join(SRC, 'theme', 'use-appearance.ts'), 'utf8');
   expect(appearance).toMatch(/if \(needsRedraw\(before, shown\(next\)\)\) generation \+= 1;\s*listeners\.forEach/);
-  expect(appearance).toMatch(/export async function setAppearance[^{]*\{\s*apply\(next\);/);
-  expect(appearance).toMatch(/export async function loadAppearance[^{]*\{\s*apply\(await readAppearance/);
+  // iOS applies in place; Android restarts the app's code instead (theme/android-theme.ts).
+  expect(appearance).toMatch(/export async function setAppearance[^{]*\{\s*if \(android\) return setAppearanceAndroid\(next\);\s*apply\(next\);/);
+  expect(appearance).toMatch(/export async function loadAppearance[^{]*\{[^}]*apply\(android \? START\.choice : await readAppearance/);
 });
 
 // iOS lets each screen set the status bar (UIViewControllerBasedStatusBarAppearance), so expo-status-bar's "auto"

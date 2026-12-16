@@ -50,59 +50,41 @@ export function darkLookCookie(on: boolean): string {
  * The sidebar: a hair lighter than the darkest surface, close to the page but distinguishable, with a fine line
  * between sidebar and page. Two tokens so the head coach's final picks are a one-line change each.
  */
-export const DARK_SIDEBAR = '#0F0F0E';
-export const DARK_SIDEBAR_EDGE = '#2A2622';
+export const DARK_SIDEBAR = '#1D1F21';
+export const DARK_SIDEBAR_EDGE = '#2C2E30';
 
-/** The palette (contrast table in the mockup). */
+/** The palette (Sumi Copper, owner 12 Dec; contrast pairs in packages/design-tokens/test/contrast.test.ts). */
 const C = {
-  page: '#121211',
-  card: '#201E1C',
-  elevated: '#292522',
-  border: '#39332E',
-  text2: '#A99D91',
-  /** Bars, icons, edges and fills only: 4.4 : 1 on a card, never small text. */
+  page: colors.dark.bg,
+  card: colors.dark.card,
+  elevated: '#2C2E30',
+  border: colors.dark.divider,
+  text2: colors.dark.text2,
+  /** Secondary copper: bars, icons, edges and fills only (4.1 : 1 on a card), never small text. */
   copper: '#B8734F',
-  /** Every copper word (6.9 : 1 on a card, 6.3 on elevated). */
-  copperText: '#D49A73',
-  /** Primary buttons: a light label at normal size (4.6 : 1), the fill 3.4 : 1 on the page. */
-  buttonCopper: '#9A5835',
-  /** Pressed primary. */
-  deepCopper: '#8E5030',
-  chip: '#332E2A',
-  /** Field edges and unselected outlined controls (3.8 : 1 on the page). */
-  outline: '#7A6E63',
-  /** Selected filters, tabs, days, your chat bubbles: a restrained copper tint with a copper hairline. */
-  selectedTint: '#3A2A20',
+  /** Primary copper: words (5.3 : 1 on a card, 4.7 on Iron Stone) and fills (Obsidian label 6.1 : 1). */
+  copperText: colors.dark.accentText,
+  /** Primary buttons. */
+  buttonCopper: colors.dark.primary,
+  /** Pressed primary (the label turns white, 6.3 : 1). */
+  deepCopper: colors.dark.primaryPressed,
+  chip: colors.dark.fill,
+  /** Field edges and unselected outlined controls (3 : 1 or better on the card). */
+  outline: colors.dark.controlEdge,
+  /** Selected filters, tabs, days, your chat bubbles: copper 16% over the card, with a copper hairline. */
+  selectedTint: colors.dark.selectedTint,
   /** The selected sidebar item. */
-  navTint: '#2A1E17',
+  navTint: '#2C2622',
   /** Secondary buttons' subtle edge. */
-  buttonEdge: '#4A423B',
-  input: '#171615',
+  buttonEdge: '#4A4D50',
+  input: colors.dark.bg,
 } as const;
 
-/** Theme roles whose dark value changes. Everything else (Done green, warning, missed red, text) keeps today's. */
-const ROLES: Partial<Record<ColorToken, string>> = {
-  bg: C.page,
-  card: C.card,
-  fill: C.chip,
-  text2: C.text2,
-  primary: C.buttonCopper,
-  onPrimary: colors.dark.text,
-  divider: C.border,
-  line: C.outline,
-  selected: C.selectedTint,
-  onSelected: colors.dark.text,
-  mine: C.selectedTint,
-  // The copper hero gradient and its glow go flat: the elevated surface.
-  heroStart: C.elevated,
-  heroEnd: C.elevated,
-  heroGlow: C.elevated,
-  // Home's photo card: a quieter photo (below) with a copper hairline; its button is button copper.
-  photoCard: '#1A1715',
-  photoCardEdge: 'rgba(184, 115, 79, 0.38)',
-  photoPrimary: C.buttonCopper,
-  onPhotoPrimary: colors.dark.text,
-};
+/**
+ * DT-1 (dual theme, owner 12 Dec): the shared tokens in @caltracker/design-tokens ARE the new Dark (Sumi Copper) now,
+ * so the refresh overrides no theme role any more. Kept as an (empty) map until DT-6 deletes the refresh files.
+ */
+const ROLES: Partial<Record<ColorToken, string>> = {};
 
 /** Older names that follow a role (as colors.ts resolves them). The sidebar has its own hook (--ctx-sidebar). */
 const ALIASES: Partial<Record<ColorToken, ColorToken>> = {
@@ -124,7 +106,8 @@ export const DARK_REFRESH_TOKENS: Partial<Record<ColorToken, string>> = Object.f
 
 const SHADOW = '0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 20px -14px rgba(0, 0, 0, 0.55)';
 const SHADOW_ELEVATED = '0 1px 2px rgba(0, 0, 0, 0.32), 0 12px 28px -16px rgba(0, 0, 0, 0.65)';
-const RING = `inset 0 0 0 1px ${C.border}`;
+/** Dark cards are separated by tone, not borders (owner 12 Dec): the ring is invisible but keeps the shadow stack shape. */
+const RING = 'inset 0 0 0 1px transparent';
 
 /**
  * The web-only `--ctx-*` values in Dark. The light refresh's hooks (read as `var(--ctx-name, <today's value>)` all over
@@ -140,7 +123,7 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   /** Detail line under a picked day in the Assign day picker: muted text on the copper tint (5.17:1). */
   'selected-detail': C.text2,
   /** Muted text on the done (sage) tint #2F3A33: #A99D91 is 4.46:1 there, this is 5.25:1. */
-  'done-muted': '#B5ABA1',
+  'done-muted': '#B9B1A9',
   /** Client Metrics tiles: rounded cards with room inside, like the light refresh (not square ruled boxes). */
   'metric-gap': '12px',
   'metric-rule': '0 solid transparent',
@@ -168,8 +151,8 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   /** Selected nav item: a copper-tinted chip, a copper icon, a light-copper label and no edge bar. */
   'nav-current': C.navTint,
   'nav-current-shadow': 'none',
-  'nav-icon': C.copper,
-  'on-page-mark': C.copper,
+  'nav-icon': colors.dark.brand,
+  'on-page-mark': colors.dark.brand,
   /** The phone tab bar: the sidebar colour with the same fine line along its top edge (a border, not a shadow). */
   'tab-bar': DARK_SIDEBAR,
   'tab-bar-shadow': 'none',
@@ -194,8 +177,8 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   'session-lift': `${RING}, ${SHADOW_ELEVATED}`,
   /** Selected filters, tabs, chips and rows: the copper tint plus a copper hairline (not a solid fill). */
   'selected-bg': C.selectedTint,
-  'selected-edge': C.copper,
-  'selected-ring': `inset 0 0 0 1px ${C.copper}`,
+  'selected-edge': colors.dark.brand,
+  'selected-ring': `inset 0 0 0 1px ${colors.dark.brand}`,
   /** Unselected outlined controls (filters, toggles, filter menus): the field edge and a muted label. */
   'control-edge': C.outline,
   'control-label': C.text2,
@@ -224,7 +207,7 @@ export const DARK_REFRESH_EXTRA: Record<string, string> = {
   'photo-layer-opacity': '0.55',
   'photo-layer-filter': 'saturate(0.7)',
   /** The picture card's own edge: a copper hairline and the soft shadow. */
-  'photo-card-shadow': `inset 0 0 0 1px rgba(184, 115, 79, 0.38), ${SHADOW}`,
+  'photo-card-shadow': `inset 0 0 0 1px rgba(219, 198, 180, 0.14), ${SHADOW}`,
   /** Small copper icons on a chip (pinned forms): copper, not the copper-text colour. */
   'icon-mark': C.copper,
 };

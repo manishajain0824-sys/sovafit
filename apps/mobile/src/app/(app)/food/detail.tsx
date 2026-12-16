@@ -1,0 +1,298 @@
+import { randomUUID } from 'expo-crypto';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  IsoDateSchema,
+  foodErrorMessage,
+  localToday,
+  microRows,
+  nutrientsForServings,
+  parseAmount,
+  servingChoices,
+  suggestedMealForDate,
+  amountText,
+  startingAmount,
+  type DefaultMeal,
+  type LoggableFood,
+  foodSourceLine,
+  creditParts,
+} from '@caltracker/shared';
+import { AddToCard } from '@/components/food/add-to-card';
+import { AmountPicker } from '@/components/food/amount-picker';
+import { font, foodText } from '@/components/food/food-type';
+import { HeartIcon } from '@/components/food/icons';
+import { Button, ErrorText, Screen } from '@/components/ui';
+import { CloseButton } from '@/components/ui/nav-buttons';
+import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { getPickedFood } from '@/lib/food-pick';
+import { getFoodTarget } from '@/lib/food-target';
+import { useSession } from '@/lib/session';
+import { useFood } from '@/lib/use-food';
+import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+/**
+ * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. Opened from Add a meal, the
+ * button reads "Add to Lunch" (the meal and day chosen there) and adds at once; otherwise "Add to" opens the Breakfast / Lunch /
+ * Dinner / Snack card (time of day preselected). Recents start at the serving and amount last used. A failed add says so
+ * and offers Try again; a repeat can't add the food twice (the add carries a key).
+ * Opened with a picked food (My foods, Recents) or `?fdcId=` (a USDA hit, opened and saved on the server first).
+ */
+export default function FoodDetailScreen() {
+  const router = useRouter();
+  const { lift } = useTheme();
+  const food = useFood();
+  const { session, workspace } = useSession();
+  const params = useLocalSearchParams<{ fdcId?: string; day?: string }>();
+  const [today] = useState(() => localToday());
+  // The meal and day picked on Add a meal (null when opened from anywhere else).
+  const [target] = useState(() => getFoodTarget());
+  const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
+  const day = dayParam && dayParam <= today ? dayParam : today;
+
+  const [item, setItem] = useState<LoggableFood | null>(() => (params.fdcId ? null : getPickedFood()));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    if (!params.fdcId) return;
+    setLoadError(null);
+    openFood(params.fdcId).then(setItem, (e: unknown) => setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)));
+  }, [params.fdcId]);
+  useEffect(load, [load]);
+
+  const choices = useMemo(() => (item ? servingChoices(item.snapshot.servings) : []), [item]);
+  const [servingLabel, setServingLabel] = useState<string | null>(null);
+  const serving = choices.find((c) => c.label === servingLabel) ?? choices[0] ?? null;
+  const [quantityText, setQuantityText] = useState(amountText(1));
+  // Recents open at the serving and amount last used (once, when the food is there).
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !item) return;
+    started.current = true;
+    const s = startingAmount(choices, item.last);
+    if (s.servingLabel) setServingLabel(s.servingLabel);
+    setQuantityText(amountText(s.quantity));
+  }, [item, choices]);
+  const quantity = parseAmount(quantityText);
+  const shown = item && serving && quantity !== null ? nutrientsForServings(item.snapshot, serving, quantity) : null;
+
+  const [cardOpen, setCardOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // A second tap before the first add returns is ignored (state would still read false until the next render).
+  const adding = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  // One key per add, kept for Try again; a different serving or amount is a different add.
+  const addKey = useRef<{ for: string; key: string } | null>(null);
+  const lastType = useRef<DefaultMeal | null>(null);
+
+  const me = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+
+  // The heart: a favourite is pinned on Add food with the serving and amount shown now (a tap on it adds that).
+  const [fav, setFav] = useState(false);
+  const [favBusy, setFavBusy] = useState(false);
+  const [favError, setFavError] = useState(false);
+  // Once the heart is tapped, a late answer from the first fetch must not overwrite it.
+  const favTouched = useRef(false);
+  const versionId = item?.versionId ?? null;
+  useEffect(() => {
+    if (!me || !versionId) return;
+    let alive = true;
+    fetchFavouriteOf(me, versionId).then((f) => alive && !favTouched.current && setFav(f !== null), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [me, versionId]);
+  async function toggleFav() {
+    if (!me || !item || !serving || quantity === null || favBusy) return;
+    favTouched.current = true;
+    setFavBusy(true);
+    setFavError(false);
+    try {
+      if (fav) await removeFavourite(me, item.versionId);
+      else await saveFavourite(me, item.versionId, serving.label, quantity);
+      setFav(!fav);
+    } catch {
+      setFavError(true);
+    } finally {
+      setFavBusy(false);
+    }
+  }
+
+  async function add(type: DefaultMeal) {
+    if (!item || !serving || quantity === null || !me || !workspaceId || adding.current) return;
+    adding.current = true;
+    lastType.current = type;
+    setBusy(true);
+    setError(null);
+    const what = `${item.versionId}|${serving.label}|${quantity}`;
+    if (addKey.current?.for !== what) addKey.current = { for: what, key: randomUUID() };
+    try {
+      const mealId = await addFoodToDayWithRetry(
+        { workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal },
+        type,
+        day,
+        { versionId: item.versionId, servingLabel: serving.label, quantity, key: addKey.current.key },
+        { isTransient: (e) => e instanceof FoodCallError && e.offline },
+      );
+      setCardOpen(false);
+      await food?.loadDay(day);
+      // Back to Food, then the meal it went to (the next screen is the meal view).
+      router.dismissAll();
+      router.push({ pathname: '/food/meal', params: { id: mealId } });
+    } catch (e) {
+      setCardOpen(false);
+      setError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+    } finally {
+      adding.current = false;
+      setBusy(false);
+    }
+  }
+
+  const title = item?.snapshot.name ?? 'Food';
+  const canAdd = !!item && !!serving && quantity !== null && !busy;
+  return (
+    <Screen
+      inSheet
+      header={
+        <View style={styles.header}>
+          <Text style={[font(800, 22), styles.flex]} accessibilityRole="header" numberOfLines={2}>
+            {title}
+          </Text>
+          {item && serving ? (
+            <Pressable
+              onPress={() => void toggleFav()}
+              disabled={favBusy || quantity === null}
+              accessibilityRole="button"
+              accessibilityLabel={fav ? 'Remove from favourites' : 'Add to favourites'}
+              accessibilityState={{ selected: fav }}
+              testID="food-fav-toggle"
+              hitSlop={4}
+              style={({ pressed }) => [styles.heart, pressed && { opacity: pressedOpacity }]}
+            >
+              <HeartIcon filled={fav} />
+            </Pressable>
+          ) : null}
+          <CloseButton testID="food-detail-close" onPress={() => router.back()} />
+        </View>
+      }
+      footer={
+        <Button
+          title={busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
+          onPress={() => (target ? void add(target.meal) : setCardOpen(true))}
+          disabled={!canAdd}
+          testID="food-add-to"
+        />
+      }
+    >
+      {loadError ? (
+        <View style={styles.center}>
+          <ErrorText testID="food-detail-error" code="food_open_failed">
+            {loadError}
+          </ErrorText>
+          <Button title="Try again" onPress={load} testID="food-detail-retry" />
+        </View>
+      ) : !item || !serving ? (
+        <View style={styles.center} testID="food-detail-loading">
+          <ActivityIndicator color={palette.text2} />
+          <Text style={[font(500, 14), foodText.muted]}>Opening food…</Text>
+        </View>
+      ) : (
+        <>
+          {error ? (
+            <View style={styles.errorRow}>
+              <ErrorText testID="food-add-error" code="food_add_failed">
+                {error}
+              </ErrorText>
+              <Button title="Try again" onPress={() => lastType.current && void add(lastType.current)} disabled={busy} testID="food-add-retry" />
+            </View>
+          ) : null}
+          {favError ? (
+            <ErrorText testID="food-fav-error" code="form_save_failed">
+              Couldn't update favourites. Please try again.
+            </ErrorText>
+          ) : null}
+          {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
+          <View style={[styles.card, lift()]}>
+            <Text style={font(800, 34)} testID="food-kcal">
+              {shown ? `${shown.kcal} kcal` : '— kcal'}
+            </Text>
+            <View style={styles.macros}>
+              {(
+                [
+                  ['Protein', shown?.protein],
+                  ['Carbs', shown?.carbs],
+                  ['Fat', shown?.fat],
+                ] as const
+              ).map(([label, v]) => (
+                <View key={label} style={styles.macro}>
+                  <Text style={font(800, 18)}>{v === undefined ? '—' : `${v} g`}</Text>
+                  <Text style={[font(500, 13), foodText.muted]}>{label}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <AmountPicker choices={choices} serving={serving} onServing={(s) => setServingLabel(s.label)} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+          {shown ? (
+            <View style={styles.micros} testID="food-micros">
+              <Text style={foodText.overline} accessibilityRole="header">
+                Nutrition
+              </Text>
+              {microRows(shown, true).map((r) => (
+                <Fragment key={r.key}>
+                  <View style={styles.microRow}>
+                    <Text style={font(500, 15)}>{r.label}</Text>
+                    <Text style={font(700, 15)}>{r.known ? `${r.value} ${r.unit}` : '—'}</Text>
+                  </View>
+                  <View style={styles.divider} />
+                </Fragment>
+              ))}
+            </View>
+          ) : null}
+          {foodSourceLine(item.source, item.attribution) ? <SourceLine line={foodSourceLine(item.source, item.attribution) ?? ''} /> : null}
+        </>
+      )}
+      <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  licenceLink: { textDecorationLine: 'underline', color: palette.text },
+  licenceTap: { minHeight: 44, justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  errorRow: { gap: 8 },
+  center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
+  card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 12 },
+  macros: { flexDirection: 'row', gap: 24 },
+  macro: { gap: 2 },
+  micros: { gap: 6 },
+  microRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  divider: { height: 1, backgroundColor: palette.divider },
+});
+
+/** The credit line; when it names the OGL v3 licence, the name is underlined and the whole line (at least 44 px tall) opens the licence page. */
+function SourceLine({ line }: { line: string }) {
+  const parts = creditParts(line);
+  const href = parts.find((p) => p.href)?.href;
+  const text = (
+    <Text style={[font(500, 12), foodText.muted]} testID="food-source">
+      {parts.map((p, i) => (p.href ? <Text key={i} style={styles.licenceLink}>{p.text}</Text> : p.text))}
+    </Text>
+  );
+  if (!href) return text;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel="Open Government Licence v3.0, opens the licence page"
+      style={styles.licenceTap}
+      onPress={() => void Linking.openURL(href).catch(() => undefined)}
+      testID="food-source-link"
+    >
+      {text}
+    </Pressable>
+  );
+}

@@ -66,14 +66,14 @@ describe('log summary', () => {
     expect(completedSetCount(log)).toBe(4);
   });
 
-  it('volume skips warm-ups and counts drops', () => {
+  it('volume counts warm-ups and drops', () => {
     const log = withSets([
       { ...done(10, 20), setType: 'warmup' },
       done(8, 60),
       { ...done(6, 40), setType: 'drop' },
     ]);
-    expect(logVolumeKg(log)).toBe(720);
-    expect(logVolumeKg(withSets([{ ...done(10, 20), setType: 'warmup' }]))).toBe(0);
+    expect(logVolumeKg(log)).toBe(920);
+    expect(logVolumeKg(withSets([{ ...done(10, 20), setType: 'warmup' }]))).toBe(200);
   });
 
   it('volume treats null reps or weight as zero and rounds to 1 decimal', () => {

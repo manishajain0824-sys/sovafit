@@ -1,5 +1,5 @@
 begin;
-select plan(85);
+select plan(86);
 
 -- Admin "Add coach" and "Delete coach" (migration 20261110004000_admin_coach.sql). The admin-coach Edge Function
 -- checks owner + aal2 with admin_require_owner (the caller's JWT), then calls the service-role functions with the
@@ -20,14 +20,14 @@ select is(
   array[
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
-    'assessment_tests', 'assessments',
-    'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
-    'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'communities', 'community_blocks',
+    'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
+    'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
+    'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
-    'exercises', 'form_pins', 'form_templates', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meals', 'messages', 'metric_layouts', 'nutrition_targets',
-    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workouts', 'programs', 'promo_redemptions', 'push_outbox',
-    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_sets',
+    'exercises', 'foods', 'form_pins', 'form_templates', 'group_chat_members', 'group_chat_reads', 'group_chats', 'group_messages', 'live_sync_tombstones', 'log_blocks', 'log_exercises', 'log_sets', 'meal_items', 'meals', 'messages', 'metric_layouts', 'nutrition_calculations', 'nutrition_feedback_wording', 'nutrition_goal_changes', 'nutrition_targets', 'nutrition_week_plans',
+    'past_clients', 'paused_clients', 'personal_records', 'planned_swaps', 'program_assignments', 'program_workout_alternates', 'program_workouts', 'programs', 'progress_photo_consents', 'progress_photos', 'promo_redemptions', 'push_outbox',
+    'scan_field_settings', 'sticker_awards', 'trial_claims', 'workout_blocks', 'workout_exercises', 'workout_log_comments', 'workout_logs', 'workout_section_types', 'workout_sets',
     'workout_substitutes', 'workouts', 'workspace_billing', 'workspace_members'
   ]::text[] collate "C",
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
@@ -63,8 +63,9 @@ select is(
 
 -- Every bucket is either listed by admin_coach_delete_files by workspace folder, or holds no workspace files.
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
+  array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
+        'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
+        'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket with workspace folders must be added to admin_coach_delete_files)');
 
 -- A foreign key that refuses (restrict / no action) to lose a workspace row would make the workspace delete fail
@@ -242,6 +243,7 @@ insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'AC Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.custom_metrics (workspace_id, name, min, max) values (:'ws', 'Waist', 15, 80);
 insert into public.metric_layouts (workspace_id, tile_order) values (:'ws', array['weight_kg']);
+insert into public.workout_section_types (workspace_id, names) values (:'ws', array['Mobility']);
 insert into public.corrective_exercises (workspace_id, exercise_id, direction, created_by) values (:'ws', :'coach_ex', 'under', :'coach')
   returning id as corrective \gset
 insert into public.corrective_exercise_muscles (corrective_id, workspace_id, muscle_id, side) values (:'corrective', :'ws', 'glute_medius', 'L');
@@ -313,6 +315,20 @@ values (:'ws', :'comm', :'kay', 'post', :'vic_post', :'vic', 'Vic post', 'spam')
 insert into public.community_notifications (workspace_id, community_id, recipient_id, kind, post_id, actor_id)
 values (:'ws', :'comm', :'vic', 'comment', :'vic_post', :'kay');
 
+-- Group chat: a group, Vic as member, a read marker, a photo message, a report; a broadcast to Vic.
+insert into public.group_chats (workspace_id, name, created_by) values (:'ws', 'AC Group', :'coach') returning id as grp \gset
+insert into public.group_chat_members (group_id, workspace_id, user_id, added_by) values (:'grp', :'ws', :'vic', :'coach');
+insert into public.group_chat_reads (group_id, workspace_id, user_id) values (:'grp', :'ws', :'vic');
+insert into public.group_messages (group_id, workspace_id, sender_id, body, image_paths)
+values (:'grp', :'ws', :'vic', 'Vic in group', array[:'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'grp' || '.webp'])
+returning id as gmsg \gset
+insert into public.chat_reports (workspace_id, group_id, group_message_id, reporter_id, target_author_id, target_body, reason)
+values (:'ws', :'grp', :'gmsg', :'kay', :'vic', 'Vic in group', 'spam');
+insert into public.broadcasts (workspace_id, sender_id, body, audience, recipient_count, client_req_id)
+values (:'ws', :'coach', 'Hello all', '{"all":true}', 1, gen_random_uuid()) returning id as bc \gset
+insert into public.broadcast_messages (message_id, broadcast_id, workspace_id, client_id)
+select m.id, :'bc', :'ws', :'vic' from public.messages m where m.conversation_id = :'conv' and m.body = 'Hi Vic';
+
 -- An assessment template (workspace-owned, no client).
 insert into public.assessment_templates (workspace_id, name, test_keys) values (:'ws', 'Full-body screen', array['overhead_squat', 'push_up']);
 
@@ -329,6 +345,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('scan-attachments', :'ws' || '/' || :'vic' || '/scan.pdf', :'coach'),
   ('meal-photos', :'ws' || '/' || :'vic' || '/m-1.webp', :'vic'),
   ('message-images', :'ws' || '/' || :'conv' || '/coach.webp', :'coach'),
+  ('group-chat-images', :'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'grp' || '.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
   ('coach-meal-photos', :'ws' || '/' || :'coach_meal' || '-p.webp', :'coach'),
   ('avatars', :'coach' || '/avatar.webp', :'coach'),
@@ -385,12 +402,13 @@ select set_eq(
   format('select bucket_id, name from public.admin_coach_delete_files(%L, array[%L, %L]::uuid[])', :'ws', :'coach', :'stan'),
   format($$values ('avatars'::text, %L::text), ('avatars', %L), ('client-documents', %L), ('coach-meal-photos', %L),
     ('community-images', %L), ('meal-photos', %L), ('message-images', %L), ('scan-attachments', %L), ('exercise-images', %L),
-    ('exercise-override-photos', %L)$$,
+    ('exercise-override-photos', %L), ('group-chat-images', %L)$$,
     :'coach' || '/avatar.webp', :'stan' || '/avatar.webp', :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'coach_meal' || '-p.webp', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
     :'ws' || '/' || :'vic' || '/m-1.webp', :'ws' || '/' || :'conv' || '/coach.webp', :'ws' || '/' || :'vic' || '/scan.pdf',
     'custom/' || :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '.webp',
-    :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '-thumb.webp'),
+    :'ws' || '/' || :'coach_ex' || '/' || :'ex_photo' || '-thumb.webp',
+    :'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'grp' || '.webp'),
   'the files: every workspace folder (own exercise photos too) and the deleted coaches'' files; not Olga''s avatar, the clients'' avatars or Maya''s');
 
 -- ---------- Refusals ----------
@@ -474,6 +492,7 @@ select is((select count(*)::int from public.exercise_favorites where exercise_id
   'favourites of the deleted custom exercise are gone');
 select is((select count(*)::int from public.form_pins where workspace_id = :'ws'), 0, 'the coach''s pinned forms are gone');
 select is((select count(*)::int from public.metric_layouts where workspace_id = :'ws'), 0, 'the Metrics layouts are gone');
+select is((select count(*)::int from public.workout_section_types where workspace_id = :'ws'), 0, 'the section types are gone');
 select is((select count(*)::int from public.client_invites where id in (:'inv', :'inv_pending')), 0,
   'the workspace''s invites are gone');
 

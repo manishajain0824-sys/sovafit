@@ -11,7 +11,30 @@
 }
 .caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .facts { display: flex; flex-wrap: wrap; gap: var(--ct-space-1) var(--ct-space-3); margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
-.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+/* "Changed · Skipped Hip CARS · +2 more": the tag opens the list of changes on a row of its own under the tags. */
+.changedChip { padding: 0; }
+.changedToggle {
+  position: relative;
+  display: inline-flex; align-items: center; gap: var(--ct-space-1);
+  padding: var(--ct-space-1) var(--ct-space-3-5);
+  border: 0; border-radius: inherit; background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+/* A 44 px tap area without a 44 px tag. */
+.changedToggle::after { content: ''; position: absolute; inset: calc((var(--ct-tap-min) - 100%) / -2) 0; min-height: var(--ct-tap-min); }
+.changedToggle:focus-visible { outline: var(--ct-border-width-secondary-button) solid var(--ct-ink); outline-offset: 2px; }
+.changedChevron { flex: none; transition: transform 120ms ease; }
+.changedToggle[aria-expanded='true'] .changedChevron { transform: rotate(180deg); }
+.changedPanel {
+  flex-basis: 100%;
+  padding: var(--ct-space-2-5) var(--ct-space-3);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-surface);
+}
+.changedHeadline { margin: 0 0 var(--ct-space-1); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
+.changedList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.changedList strong { font-weight: var(--ct-weight-section-heading); }
 
 .section { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
@@ -37,10 +60,24 @@
 .clientNoteBody { margin: var(--ct-space-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .exerciseName { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 .table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.table th, .table td { padding: var(--ct-space-2) var(--ct-space-2); text-align: left; font-weight: inherit; }
+.table th, .table td { padding: var(--ct-space-2) var(--ct-space-2); text-align: left; font-weight: inherit; vertical-align: baseline; }
 .table thead th { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .table tbody tr { border-top: 1px solid var(--ct-divider); }
 .table th:first-child, .table td:first-child { width: 5.5rem; padding-left: 0; }
+/* "1 W": a warm-up or drop as a one-letter tag beside the set number, so the cell stays on one line. */
+.setTag {
+  display: inline-block;
+  margin-left: var(--ct-space-1);
+  padding: 0 var(--ct-space-1);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-fill);
+  color: var(--ct-ink);
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-section-heading);
+  font-style: normal;
+  line-height: 1.4;
+  cursor: help;
+}
 /* Not done: muted text only, so the row stays readable. */
 .notDone, .notDone th, .notDone td { color: var(--ct-ink-muted); font-style: italic; }
 

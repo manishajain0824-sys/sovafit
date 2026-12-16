@@ -1,10 +1,10 @@
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
 import type { AwardInput, AwardResult } from './award';
-import { ladderHistoryBefore } from './ladder';
+import { instantMs, ladderHistoryBefore } from './ladder';
 import { legendStatsAt } from './legends';
 import type { LadderAward } from './ladder';
-import { detectPrs, logBests } from './prs';
+import { beatsWeight, detectPrs, logBests } from './prs';
 import type { PersonalRecord } from './prs';
 import type { ClientStats } from './rare';
 import { localDay, streakWeek, streakWeeks, weekKey } from './streak';
@@ -29,7 +29,7 @@ const recordKey = (r: PersonalRecord) =>
   r.kind === 'reps_at_weight' ? `${r.exerciseId}|${r.kind}|${r.valueKg}` : `${r.exerciseId}|${r.kind}`;
 
 const beats = (cand: PersonalRecord, cur: PersonalRecord) =>
-  cand.kind === 'reps_at_weight' ? (cand.reps ?? 0) > (cur.reps ?? 0) : cand.valueKg > cur.valueKg;
+  cand.kind === 'reps_at_weight' ? (cand.reps ?? 0) > (cur.reps ?? 0) : beatsWeight(cand.valueKg, cur.valueKg);
 
 /**
  * The stored bests after this log: one per exercise for heaviest and e1rm, one per exercise and weight for
@@ -52,7 +52,7 @@ export function firstLogExercises(log: WorkoutLogDoc, history: readonly Personal
 }
 
 const finishedFirst = (a: WorkoutLogDoc, b: WorkoutLogDoc) =>
-  (a.finishedAt ?? '').localeCompare(b.finishedAt ?? '') || a.id.localeCompare(b.id);
+  instantMs(a.finishedAt ?? '') - instantMs(b.finishedAt ?? '') || a.id.localeCompare(b.id);
 
 /** Completed logs in the order they were finished (ties by id, so the order never changes between calls). */
 function completedInOrder(logs: readonly WorkoutLogDoc[]): WorkoutLogDoc[] {
@@ -72,6 +72,12 @@ export function replayRecords(logs: readonly WorkoutLogDoc[]): {
   }
   return { records, prs };
 }
+
+/**
+ * The weeks a log counts for: the one it started in and the one it finished in. So Sunday night past midnight keeps
+ * Sunday's week, and never empties the Monday's.
+ */
+const weeksOf = (l: WorkoutLogDoc, timeZone: string) => [weekKey(l.startedAt, timeZone), weekKey(l.finishedAt as string, timeZone)];
 
 const countPrs = (prs: Map<string, PersonalRecord[]>) => [...prs.values()].reduce((n, p) => n + p.length, 0);
 
@@ -95,7 +101,7 @@ export function clientStatsAt(
     if (localDay(l.finishedAt as string, timeZone).slice(0, 7) === month) monthly += v;
   }
   const { current, best } = streakWeeks(
-    done.map((l) => weekKey(l.finishedAt as string, timeZone)),
+    done.flatMap((l) => weeksOf(l, timeZone)),
     weekKey(atIso, timeZone),
   );
   return {
@@ -153,7 +159,7 @@ export function awardContext(
     timeZone,
     current: clientStatsAt(ordered, timeZone, nowIso, countPrs(all.prs)),
     currentStreakWeek: streakWeek(
-      ordered.map((l) => weekKey(l.finishedAt as string, timeZone)),
+      ordered.flatMap((l) => weeksOf(l, timeZone)),
       weekKey(nowIso, timeZone),
     ),
   };

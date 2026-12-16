@@ -4,8 +4,9 @@
 // Who sees it: ONLY internal accounts (the owner, the head coach and the team): the same check, list and phone cache
 // as logger v2 (useInternalAccount in logger-v2-flag.ts: public.analytics_internal(), which compares SHA-256 hashes of
 // the signed-in email; no address is ever in the app). Every other client keeps the light theme as it was. Dark mode is
-// the same for everyone. iOS only (iPhone and iPad): Android draws the light theme from plain strings that can't be
-// swapped at run time (theme/dynamic-color.ts), so it keeps today's look.
+// the same for everyone. Android draws the light theme from plain strings that can't be swapped at run time
+// (theme/dynamic-color.android.ts), so it gets the refresh only while it is rolled out to everyone (then its colours are
+// made with the refreshed values from the start); the internal-accounts-only rollout stays iOS only.
 // - LIGHT_THEME_EVERYONE = true (head coach, 3 Dec 2026): every iOS client gets it. It is then applied when this module
 //   loads (the root layout imports it), before the first frame: no internal-account check, no redraw, no remount.
 //   Setting it back to false returns to the internal-accounts-only rollout above (one OTA).
@@ -14,14 +15,17 @@ import { Platform } from 'react-native';
 import { setLightRefresh } from '../theme/light-refresh';
 import { redrawScreens } from '../theme/use-appearance';
 import { useInternalAccount } from './logger-v2-flag';
+import { LIGHT_THEME_EVERYONE } from '../theme/light-theme-everyone';
 import { useActiveLog } from './use-active-log';
 
-/** Every client gets the refreshed light theme (not only internal accounts). False = internal accounts only: one OTA. */
-export const LIGHT_THEME_EVERYONE = true;
+export { LIGHT_THEME_EVERYONE };
 
-/** Whether the refreshed light theme is on (Light only; useTheme() checks the scheme). */
+/**
+ * Whether the refreshed light theme is on (Light only; useTheme() checks the scheme). Rolled out to everyone, every
+ * phone gets it (Android too); internal accounts only, only iOS (Android's colours can't change after load).
+ */
 export function lightThemeOn({ everyone, internal, ios }: { everyone: boolean; internal: boolean; ios: boolean }): boolean {
-  return ios && (everyone || internal);
+  return everyone || (ios && internal);
 }
 
 /** Whether the refresh is on before anyone signs in (the whole rollout; internal accounts are only known later). */

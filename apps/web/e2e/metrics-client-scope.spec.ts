@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { deleteCoach, freshClient, newCoachWithClient, signInAs } from './assign-helpers';
-import { serviceClient } from './helpers';
+import { APPLE_HEALTH_ONLY_KEYS } from '@caltracker/shared';
+import { serviceClient, settle } from './helpers';
 
 // Metrics for one client or for all (spec 2026-12-02-client-metrics): the coach adds a metric for this client only
 // (with a "<Name> only" chip) or for every client, shows a one-client metric for all clients later, sees the ones a
@@ -284,7 +285,8 @@ test('editing the default: a this-client-only add shows under Only for Maya with
     const saved = await admin.from('metric_layouts').select('tile_order, hidden').eq('workspace_id', s.workspaceId).is('client_id', null).single();
     const id = (await admin.from('custom_metrics').select('id').eq('workspace_id', s.workspaceId).single()).data?.id;
     expect(saved.data?.tile_order).toContain(`custom:${id}`);
-    expect(saved.data?.hidden).toEqual(['waist_cm']);
+    // The Apple Health readings are listed but stay off until the coach switches them on.
+    expect(saved.data?.hidden).toEqual(['waist_cm', ...APPLE_HEALTH_ONLY_KEYS]);
   } finally {
     await teardown(s);
   }
@@ -409,6 +411,8 @@ test('Required metrics: switches save for Maya only; Use for all clients copies 
     expect(leo.data?.required).toEqual(['weight_kg']);
 
     // After a reload the sheet opens again (?sheet=required-metrics) and the switch is still on.
+    // The action's refresh is still being applied when the notice shows; a reload now can be aborted by it.
+    await settle(page);
     await page.reload();
     await expect(page.getByRole('dialog', { name: 'Required metrics' }).getByRole('switch', { name: 'Required: Weight' })).toHaveAttribute('aria-checked', 'true');
   } finally {

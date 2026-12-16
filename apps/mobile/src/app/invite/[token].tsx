@@ -1,8 +1,9 @@
-import { FirstName, LastName, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordBytes } from '@caltracker/shared';
+import { FirstName, LastName, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, UNDER_18_MESSAGE, birthDateFromParts, localToday, passwordBytes, type BirthDateParts } from '@caltracker/shared';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
+import { BirthDateFields, TickBox } from '@/components/profile/birth-date-fields';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { joinCode, joinInvite, joinMessage, loadInvite, type InviteDetails, type JoinFailure } from '@/lib/join-invite';
 import { joinQuestion } from '@/lib/claim';
@@ -31,8 +32,12 @@ export default function JoinInvite() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
+  // Age gate (8 Dec 2026): date of birth required, and the "I'm 18 or older" box ticked.
+  const [dob, setDob] = useState<BirthDateParts>({ day: '', month: '', year: '' });
+  const [adult, setAdult] = useState(false);
+  const [underAge, setUnderAge] = useState(false);
   // Errors checked on the phone, each shown under its field.
-  const [fieldErrors, setFieldErrors] = useState<{ firstName?: ErrorCode; lastName?: ErrorCode; password?: ErrorCode }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ firstName?: ErrorCode; lastName?: ErrorCode; password?: ErrorCode; dob?: ErrorCode; adult?: ErrorCode }>({});
   const lastRef = useRef<TextFieldHandle>(null);
   const passwordRef = useRef<TextFieldHandle>(null);
   const [busy, setBusy] = useState(false);
@@ -60,16 +65,24 @@ export default function JoinInvite() {
     if (invite?.status !== 'valid' || busy) return;
     const first = FirstName.safeParse(firstName);
     const last = LastName.safeParse(lastName);
+    const birth = birthDateFromParts(dob, localToday());
+    // Under 18 is refused whatever the box says, with a calm screen of its own.
+    if (!birth.ok && birth.reason === 'under_18') {
+      setUnderAge(true);
+      return;
+    }
     const found = {
       firstName: first.success ? undefined : ('join_first_name_invalid' as const),
       lastName: last.success ? undefined : ('invite_last_name_invalid' as const),
       // The limit counts bytes: accented letters and emoji take more than one.
       password:
         password.length < PASSWORD_MIN_LENGTH ? ('password_too_short' as const) : passwordBytes(password) > PASSWORD_MAX_LENGTH ? ('password_too_long' as const) : undefined,
+      dob: birth.ok ? undefined : birth.reason === 'missing' ? ('dob_missing' as const) : ('dob_invalid' as const),
+      adult: adult ? undefined : ('adult_confirm_required' as const),
     };
     setFieldErrors(found);
     setError(null);
-    if (!first.success || !last.success || found.password) return;
+    if (!first.success || !last.success || found.password || !birth.ok || !adult) return;
     setBusy(true);
     setError(null);
     setFailure(null);
@@ -78,8 +91,14 @@ export default function JoinInvite() {
       password,
       firstName: first.data,
       lastName: last.data,
+      dateOfBirth: birth.date,
+      adult: true,
     });
     setBusy(false);
+    if (!result.ok && result.reason === 'under_18') {
+      setUnderAge(true);
+      return;
+    }
     if (result.ok) {
       // Signed in: accept-invite already linked the coach, and "/" routes to Today.
       setJoined(true);
@@ -134,6 +153,17 @@ export default function JoinInvite() {
   // Already signed in with the invited email (e.g. a removed client tapping a new invite): ask "Join <business>?"
   // first; opening the app on its own never joins a coach.
   if (session) return <AcceptAndEnter workspaceName={invite.workspaceName} />;
+
+  if (underAge) {
+    return (
+      <AuthShell title="Sovafit is for adults">
+        <Text style={text('body')} testID="under-18">
+          {UNDER_18_MESSAGE}
+        </Text>
+        <TextButton testID="under-18-back" title="Change my date of birth" onPress={() => setUnderAge(false)} />
+      </AuthShell>
+    );
+  }
 
   const offerSignIn = failure !== null && SIGN_IN_REASONS.includes(failure.reason);
   return (
@@ -194,6 +224,27 @@ export default function JoinInvite() {
         }}
         error={fieldErrors.password}
       />
+      <BirthDateFields
+        value={dob}
+        onChange={(v) => {
+          setDob(v);
+          setFieldErrors((f) => ({ ...f, dob: undefined }));
+        }}
+        error={fieldErrors.dob}
+        hint="Only you and your coach can see it."
+      />
+      <View style={{ gap: space[1] }}>
+        <TickBox
+          testID="adult-tick"
+          label="I'm 18 or older"
+          on={adult}
+          onToggle={() => {
+            setAdult((a) => !a);
+            setFieldErrors((f) => ({ ...f, adult: undefined }));
+          }}
+        />
+        {fieldErrors.adult ? <ErrorText testID="adult-tick-error" code={fieldErrors.adult} /> : null}
+      </View>
       {error ? <ErrorText testID="join-error" code={error.code}>{error.text}</ErrorText> : null}
       {offerSignIn ? (
         <Button

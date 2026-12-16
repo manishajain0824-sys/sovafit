@@ -1,8 +1,8 @@
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Image, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Animated, Easing, Image, Platform, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Logo, useReduceMotion } from '@/components/ui';
-import type { StickerCardData } from '@/lib/sticker-card-logic';
+import { capFirst, type StickerCardData } from '@/lib/sticker-card-logic';
 import { stickerImage } from '@/lib/sticker-assets';
 import { fontFamilyFor } from '@/theme/fonts';
 import { stickerCardColors as C } from '@/theme/theme';
@@ -121,7 +121,14 @@ export function Badge({ lines, gold, k }: { lines: readonly string[]; gold: bool
       {/* The words are text over the drawing (the bundled font, which SVG text can't be relied on to use). */}
       <View style={[styles.badgeWords, { paddingLeft: 4 * k, paddingBottom: 9 * k, transform: [{ rotate: '-7deg' }] }]}>
         {lines.map((l) => (
-          <Text key={l} allowFontScaling={false} style={[styles.ink, styles.centreText, { fontFamily: SANS_800, fontSize: size, lineHeight: size * 1.12 }]}>
+          <Text
+            key={l}
+            allowFontScaling={false}
+            // Android draws this font wider and adds font padding, so a long word ("LANDMARK!") was cut at the bubble's
+            // right edge (Android device check, 8 Dec 2026): one line, shrunk to fit if it must, no font padding.
+            {...(Platform.OS === 'android' ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : null)}
+            style={[styles.ink, styles.centreText, { fontFamily: SANS_800, fontSize: size, lineHeight: size * 1.12 }, Platform.OS === 'android' && [styles.badgeLineAndroid, { paddingHorizontal: 2 * k, maxWidth: 86 * k }]]}
+          >
             {l}
           </Text>
         ))}
@@ -242,21 +249,21 @@ export const StickerCard = forwardRef<
         </View>
       </View>
 
-      <Text allowFontScaling={false} style={[styles.ink, styles.centreText, styles.caps, t(14, 17, SANS_800), { marginTop: 8 * k, letterSpacing: 1 * k }]}>
+      <Text allowFontScaling={false} style={[styles.ink, styles.centreText, styles.caps, t(14, 17, SANS_800), { marginTop: 13 * k, letterSpacing: 1 * k }]}>
         {data.head}
       </Text>
       <View style={[styles.pillWrap, { marginTop: 7 * k }]}>
         <View style={[styles.pillShadow, { borderRadius: 999, top: 2 * k, bottom: -2 * k }]} />
-        <View style={[styles.pill, { borderRadius: 999, paddingTop: 6 * k, paddingBottom: 7 * k, paddingHorizontal: 22 * k }]}>
+        <View style={[styles.pill, { borderRadius: 999, paddingTop: 7 * k, paddingBottom: 6 * k, paddingHorizontal: 22 * k }]}>
           <Text
             testID={`${testID}-pill`}
             allowFontScaling={false}
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.7}
-            style={[styles.ink, styles.centreText, styles.number, t(31, 34, SANS_800)]}
+            style={[styles.ink, styles.centreText, /\d/.test(data.pill) && styles.number, t(31, 34, SANS_800)]}
           >
-            {data.pill}
+            {capFirst(data.pill)}
           </Text>
         </View>
       </View>
@@ -324,6 +331,7 @@ const styles = StyleSheet.create({
   flip: { transform: [{ scaleX: -1 }] },
   centre: { alignItems: 'center', justifyContent: 'center' },
   centreText: { textAlign: 'center' },
+  badgeLineAndroid: { includeFontPadding: false, textAlignVertical: 'center' },
   ink: { color: C.ink },
   caps: { textTransform: 'uppercase' },
   number: { fontVariant: ['tabular-nums'] },

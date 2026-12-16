@@ -135,6 +135,8 @@ for (const { size, use } of SIZES) {
 
       // Tap the neck on the front figure: New flag opens on Neck, in the centre.
       // The figure is one button; a tap on it names the body part under the finger.
+      // Scroll first: with the Program progression card above it, the figure can sit below the fold on a desktop.
+      await card.locator('svg[data-view="front"]').scrollIntoViewIfNeeded();
       const neck = await card.locator('svg[data-view="front"] [data-region="neck.R"]').boundingBox();
       if (use.hasTouch) await page.touchscreen.tap(neck!.x + neck!.width / 2, neck!.y + neck!.height / 2);
       else await page.mouse.click(neck!.x + neck!.width / 2, neck!.y + neck!.height / 2);
@@ -163,6 +165,7 @@ for (const { size, use } of SIZES) {
       await expect(chip).toBeVisible();
       const saved = await admin.from('client_flags').select('region, side, type, note, status, since').eq('client_id', clientId).eq('region', 'neck');
       expect(saved.data).toEqual([{ region: 'neck', side: 'centre', type: 'pain', note: 'Stiff after desk work', status: 'open', since: await browserToday(page) }]);
+      await page.evaluate(() => window.scrollTo(0, 0)); // back to the top: the audit checks the first screen
       await shot(page, `${size}-1-overview`, true);
       await audit(page, size);
 

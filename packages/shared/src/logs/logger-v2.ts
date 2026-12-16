@@ -1,11 +1,10 @@
 // Rules for the new client logger (Luis's direction, owner-approved mock-up 30 Nov 2026), shipped behind a switch.
 // Pure functions on the existing log doc: no new fields, no schema change. Bodyweight added weight lives in the
 // sets' existing actualWeightKg ("+25" = bodyweight + 25 lb).
-import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
 import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
-import { countsWeightTimesReps, targetFieldsFor } from '../workouts/targets';
+import { targetFieldsFor } from '../workouts/targets';
 import { addDropSet, dropPlan, lastTickedSetId } from './drops';
 import { blockRoundCount, cursorStep, liveExercises, needsPick, supersetRoundSets } from './flow';
 import type { ResultSet } from './format';
@@ -13,24 +12,14 @@ import { addLogDrop, updateActual, type ActualPatch } from './ops';
 import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { completedSetCount, openSetCount } from './summary';
+import { countsTowardVolume, isBodyweightLoad, setLiftedKg } from './volume';
+
+export { isBodyweightLoad };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Bodyweight: an optional "+LB" column
 
-type Named = Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'>;
-
-/**
- * An exercise done with the body as the load, where weight is optional and ADDED to the body: every reps-only exercise
- * (push-ups, leg raises), and a weight-and-reps exercise whose name says bodyweight (weighted pull-up, dips). An
- * assisted one (band, machine) is not: its weight is help, not load.
- */
-export function isBodyweightLoad(ex: Named): boolean {
-  const style = loadStyleOf(ex.exerciseName);
-  if (style === 'assisted') return false;
-  const type = toTrackingType(ex.trackingType);
-  if (type === 'reps') return true;
-  return type === 'weight_reps' && style === 'added';
-}
+type Named = Pick<LogExerciseDoc, 'trackingType' | 'exerciseName'> & Pick<Partial<LogExerciseDoc>, 'weightPerSide'>;
 
 /**
  * The added weight as the "+LB" box shows it: "" for none (the box then shows a faint "BW"), "+25" for 25 lb on top
@@ -551,7 +540,7 @@ const loadOf = (s: ResultSet) => s.actualWeightKg ?? 0;
 /**
  * A past session as the Last time sheet shows it: its rows (drops as ↓, BW / "BW +25" on a bodyweight exercise), the
  * best (top) set marked, and the total. The best set is the heaviest working set or drop (more reps breaks a tie); a
- * reps-only exercise without added weight, the most reps. Warm-ups never count.
+ * reps-only exercise without added weight, the most reps. Warm-ups are never the best set (they do count in the Total).
  */
 export function pastSummary(ex: Named, sets: readonly ResultSet[], units: Units): PastSummary {
   const bw = isBodyweightLoad(ex);
@@ -571,9 +560,9 @@ export function pastSummary(ex: Named, sets: readonly ResultSet[], units: Units)
     const load = bw ? formatBodyweightLoad(s.actualWeightKg, units) : fields.weight && s.actualWeightKg !== null ? unitless(s.actualWeightKg) : '–';
     return { tag, load, reps: s.actualReps === null ? '–' : String(s.actualReps), best: i === best };
   });
-  const counted = sets.filter((s) => s.setType !== 'warmup');
-  const volume = counted.reduce((sum, s) => sum + (s.actualWeightKg ?? 0) * (s.actualReps ?? 0), 0);
-  const weighs = bw || countsWeightTimesReps(toTrackingType(ex.trackingType));
+  // The same rule as the workout total (volume.ts); these sets are all finished ones.
+  const volume = sets.reduce((sum, s) => sum + setLiftedKg(ex, s), 0);
+  const weighs = countsTowardVolume(ex);
   const top = best >= 0 ? sets[best]! : null;
   return {
     rows,

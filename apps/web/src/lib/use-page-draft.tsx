@@ -25,6 +25,9 @@ let movedOn = false;
 /** The signed-in coach, whose drafts these are (the coach layout provides it; without it nothing is kept). */
 const DraftOwnerContext = createContext<string | null>(null);
 
+/** The signed-in coach's id (null outside the coach pages). */
+export const useDraftOwner = () => useContext(DraftOwnerContext);
+
 export function DraftOwner({ userId, children }: { userId: string; children: ReactNode }) {
   // Another coach's, broken or old drafts in this tab go once per load.
   useEffect(() => prunePageDrafts(userId), [userId]);

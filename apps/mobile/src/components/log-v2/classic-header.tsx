@@ -12,6 +12,7 @@ import { useTheme } from '@/theme/use-theme';
 import { FitName } from './fit-name';
 import { MoreButton } from './more-button';
 import { PlayBadge } from './play-badge';
+import { SwapButton } from './swap-button';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 
@@ -22,6 +23,7 @@ export function ClassicHeader({
   lastLine,
   onHowTo,
   onMore,
+  onSwap = null,
 }: {
   name: string;
   detail: ExerciseDetail | undefined;
@@ -31,6 +33,8 @@ export function ClassicHeader({
   lastLine: string | null;
   onHowTo: () => void;
   onMore: (() => void) | null;
+  /** The icon-only Swap beside •••; null hides it (read only). */
+  onSwap?: (() => void) | null;
 }) {
   const { logText: text, space } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -58,6 +62,7 @@ export function ClassicHeader({
               </Text>
             ) : null}
           </View>
+          {onSwap ? <SwapButton testID="classic-swap" onPress={onSwap} /> : null}
           {onMore ? <MoreButton testID="classic-more" label={`More for ${name}: swap, add, superset or remove`} onPress={onMore} /> : null}
         </View>
       </View>

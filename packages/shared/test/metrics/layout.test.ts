@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { METRIC_KEYS } from '../../src/metrics/catalogue';
+import { APPLE_HEALTH_ONLY_KEYS, MANUAL_METRIC_KEYS, METRIC_KEYS } from '../../src/metrics/catalogue';
 import type { CustomMetricRecord } from '../../src/metrics/catalogue';
 import { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from '../../src/metrics/layout';
 
@@ -17,7 +17,7 @@ describe('resolveMetricLayout', () => {
     const r = resolveMetricLayout(null, null, customs);
     expect(r.source).toBe('standard');
     expect(keys(r.tiles)).toEqual([...METRIC_KEYS, `custom:${A}`, `custom:${B}`]);
-    expect(keys(shownMetricTiles(r.tiles))).toEqual([...METRIC_KEYS]);
+    expect(keys(shownMetricTiles(r.tiles))).toEqual([...MANUAL_METRIC_KEYS]);
   });
 
   it('the coach default orders and hides; built-ins it does not mention still show, after', () => {
@@ -38,7 +38,12 @@ describe('resolveMetricLayout', () => {
 
   it('ignores archived, unknown and repeated keys', () => {
     const r = resolveMetricLayout({ order: [`custom:${C}`, 'steps', 'waist_cm', 'waist_cm', `custom:${'9'.repeat(8)}-1111-4111-8111-111111111111`], hidden: [] }, null, customs);
-    expect(keys(r.tiles)).toEqual(['waist_cm', 'weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'resting_hr_bpm', `custom:${A}`, `custom:${B}`]);
+    expect(keys(r.tiles)).toEqual(['waist_cm', 'weight_kg', 'body_fat_pct', 'smm_kg', 'vo2_max', 'resting_hr_bpm', ...APPLE_HEALTH_ONLY_KEYS, `custom:${A}`, `custom:${B}`]);
+  });
+
+  it('keeps the Apple Health readings off until a layout lists them', () => {
+    const r = resolveMetricLayout({ order: ['steps_count'], hidden: [] }, null, []);
+    expect(keys(shownMetricTiles(r.tiles))).toEqual(['steps_count', ...MANUAL_METRIC_KEYS]);
   });
 });
 
@@ -49,7 +54,7 @@ describe('editing a layout', () => {
     const tiles = setMetricTileShown(setMetricTileShown(moveMetricTile(start, `custom:${A}`, 0), `custom:${A}`, true), 'smm_kg', false);
     const layout = metricLayoutOf(tiles);
     expect(layout.order[0]).toBe(`custom:${A}`);
-    expect(layout.hidden).toEqual(['smm_kg', `custom:${B}`]);
+    expect(layout.hidden).toEqual(['smm_kg', ...APPLE_HEALTH_ONLY_KEYS, `custom:${B}`]);
     expect(resolveMetricLayout(layout, null, customs).tiles).toEqual(tiles);
   });
 
@@ -76,7 +81,7 @@ describe('one-client metrics', () => {
     const r = resolveMetricLayout(null, null, [allClients, oneClient]);
     expect(r.tiles.find((t) => t.def.key === `custom:${A}`)?.shown).toBe(false);
     expect(r.tiles.find((t) => t.def.key === `custom:${D}`)?.shown).toBe(true);
-    expect(keys(shownMetricTiles(r.tiles))).toEqual([...METRIC_KEYS, `custom:${D}`]);
+    expect(keys(shownMetricTiles(r.tiles))).toEqual([...MANUAL_METRIC_KEYS, `custom:${D}`]);
   });
 
   it('a hidden one-client metric stays hidden', () => {
@@ -99,7 +104,7 @@ describe('one-client metrics', () => {
 describe('metricLayoutShowingForAll (what show_custom_metric_for_all writes, kept in step on the coach site)', () => {
   const key = `custom:${A}`;
   it('the default layout, never saved: the six standard tiles, then the metric', () => {
-    expect(metricLayoutShowingForAll(null, key, false, 'default')).toEqual({ order: [...METRIC_KEYS, key], hidden: [] });
+    expect(metricLayoutShowingForAll(null, key, false, 'default')).toEqual({ order: [...MANUAL_METRIC_KEYS, key], hidden: [] });
   });
   it('a client with no layout of their own keeps none', () => {
     expect(metricLayoutShowingForAll(null, key, true, 'client')).toBeNull();

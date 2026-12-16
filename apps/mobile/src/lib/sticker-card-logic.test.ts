@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KG_PER_LB } from '@caltracker/shared';
-import { cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { KG_PER_LB, STICKERS } from '@caltracker/shared';
+import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type CardSource, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -50,6 +50,34 @@ describe('weight animal cards', () => {
 
   it('no workout name: no sub line', () => {
     expect(workoutStickerCard({ type: 'ladder', key: 'giraffe', isNew: true, count: 1, shiny: false }, ctx(1500, 'kg', null)).sub).toBeNull();
+  });
+});
+
+describe('the workout’s total weight on the card (head coach feedback, 8 Dec)', () => {
+  it('adds "18,860 lb lifted" under the name when the pill says something else', () => {
+    const c = workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(lb(18860), 'lb', 'Monday Upper'));
+    expect(c.pill).toBe('10 personal bests');
+    expect(c.sub).toBe('Monday Upper · 18,860 lb lifted');
+    expect(c.label).toContain('18,860 lb lifted');
+  });
+
+  it('says it in kg for a kg lifter', () => {
+    expect(workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(8555, 'kg', 'Monday Upper')).sub).toBe('Monday Upper · 8,555 kg lifted');
+  });
+
+  it('leaves it out when the pill already is the total', () => {
+    expect(workoutStickerCard({ type: 'ladder', key: 'giraffe', isNew: true, count: 1, shiny: false }, ctx(lb(3175), 'lb', 'Wednesday – Lower')).sub).toBe(
+      'Wednesday – Lower',
+    );
+  });
+
+  it('leaves it out for a bodyweight-only workout', () => {
+    expect(workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(0, 'lb', 'Monday Upper')).sub).toBe('Monday Upper');
+  });
+
+  it('shortens a long name so the total always fits', () => {
+    const sub = workoutStickerCard({ type: 'legend', key: 'minotaur' }, ctx(lb(18860), 'lb', 'A very long workout name that goes on and on and on')).sub!;
+    expect(sub).toBe('A very long workout name that goes on a… · 18,860 lb lifted');
   });
 });
 
@@ -132,6 +160,13 @@ describe('every other sticker type', () => {
     // 1,000,000 kg is 2,204,622.6 lb: rounded down, never up.
     expect(n).toMatchObject({ head: 'You have lifted in total', pill: '2,204,622+ lb' });
     expect(info(n)).toBe('For passing 2,204,622 lb lifted with Sovafit.');
+  });
+
+  it('capFirst: the pill starts with a capital, the rest is untouched', () => {
+    expect(capFirst('by luck')).toBe('By luck');
+    expect(capFirst('a surprise visitor')).toBe('A surprise visitor');
+    expect(capFirst('25,160 lb')).toBe('25,160 lb');
+    expect(capFirst('')).toBe('');
   });
 
   it('surprise drop: what happened, no weight and no odds', () => {
@@ -227,9 +262,9 @@ describe('collected later (Surprise!)', () => {
 describe('revealCardLabel', () => {
   it('reads the headline then the card, not saying the top line twice', () => {
     const later = workoutStickerCard({ type: 'rare', key: 'quokka' }, { ...ctx(1000, 'kg'), surprise: true });
-    expect(revealCardLabel('Surprise!', 'Quokka!', later)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    expect(revealCardLabel('Surprise!', 'Quokka!', later)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper · 1,000 kg lifted. The Quokka. For training 4 weeks in a row.');
     const fresh = workoutStickerCard({ type: 'rare', key: 'quokka' }, ctx(1000, 'kg'));
-    expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper. The Quokka. For training 4 weeks in a row.');
+    expect(revealCardLabel('Rare find!', 'Quokka!', fresh)).toBe('Quokka! Your streak 4 weeks. Thursday – Upper · 1,000 kg lifted. The Quokka. For training 4 weeks in a row.');
     // A different top line keeps the badge's words.
     expect(revealCardLabel('Milestone!', 'Quokka!', fresh)).toMatch(/^Quokka! Rare find! Your streak/);
   });
@@ -400,5 +435,64 @@ describe('feedStickerCard for a workout post that carries a sticker (shared from
 
   it('the composer’s preview ("You") keeps the owner’s words', () => {
     expect(feedStickerCard(workoutPost('otter-pair', { firstEarn: true }), 'lb', 'You')!.head).toBe('Your first');
+  });
+});
+
+describe('the info sheet behind the card\u2019s "i"', () => {
+  it('shows the card title and its info line as plain text', () => {
+    expect(cardInfoSheet({ title: 'Landmark', info: [{ text: 'Four weeks in a row, ' }, { text: 'nice', bold: true }] })).toEqual({
+      title: 'Landmark',
+      body: 'Four weeks in a row, nice',
+    });
+  });
+});
+
+describe('the info sheet is the fun fact about what the card shows', () => {
+  const info = [{ text: 'For reaching 10 workouts' }];
+  const fact = (key: string) => STICKERS.find((x) => x.key === key)!.fact;
+  const sheet = (stickerKey: string, extra: object = {}) =>
+    cardInfoSheet(feedStickerCard({ kind: 'sticker', stickerKey, shiny: false, count: 1, volumeKg: 1440, setCount: 4, ...extra } as never, 'lb', 'Pat')!).body;
+  it('a heavy animal card (giraffe comparison): a fact about the giraffe only', () => {
+    expect(sheet('giraffe')).toBe(fact('giraffe'));
+  });
+  it('a landmark comparison card (Taj Mahal): a fact about the Taj Mahal only', () => {
+    expect(sheet('taj-mahal')).toBe(fact('taj-mahal'));
+  });
+  it('a light animal and Sova: the fact once, no award reason', () => {
+    for (const key of ['mouse', 'sova']) {
+      const body = sheet(key);
+      expect(body).toBe(fact(key));
+      expect(body).not.toMatch(/^For /);
+    }
+  });
+  it('a first personal best, a milestone, a first, a Legend and a journey stop: the fact, not the reason', () => {
+    for (const key of ['bull', 'wolf', 'waterfall', 'unicorn', 'great-pyramid']) expect(sheet(key), key).toBe(fact(key));
+  });
+  it('every sticker in the catalogue has its own fact, and the sheet shows exactly that', () => {
+    for (const s of STICKERS) {
+      expect(s.fact.length, s.key).toBeGreaterThan(0);
+      expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toBe(s.fact);
+    }
+  });
+  it('every real card type shows its fact in the sheet', () => {
+    for (const s of STICKERS) {
+      const src: CardSource =
+        s.kind === 'ladder'
+          ? { type: 'ladder', key: s.key, isNew: true, count: 0, shiny: false, sets: 4 }
+          : { type: s.kind === 'legend' || s.kind === 'rare' || s.kind === 'drop' || s.kind === 'landmark' ? s.kind : 'special', key: s.key };
+      expect(cardInfoSheet(workoutStickerCard(src, { volumeKg: 1440, units: 'lb', workoutName: null })).body, s.key).toBe(s.fact);
+    }
+  });
+  it('an unknown or missing sticker falls back to the info line alone', () => {
+    expect(cardInfoSheet({ title: 'x', info, stickerKey: 'nope' }).body).toBe('For reaching 10 workouts');
+    expect(cardInfoSheet({ title: 'x', info }).body).toBe('For reaching 10 workouts');
+  });
+});
+
+describe('the "i" tap area', () => {
+  it('is at least 44 pt each way around the 0.88-scaled 26 pt icon', () => {
+    const icon = Math.round(26 * 0.88);
+    expect(icon + INFO_HIT.left + INFO_HIT.right).toBeGreaterThanOrEqual(44);
+    expect(icon + INFO_HIT.top + INFO_HIT.bottom).toBeGreaterThanOrEqual(44);
   });
 });

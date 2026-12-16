@@ -1,0 +1,31 @@
+# The coach's swap switch off: no day can be dragged (Luis #50). Same week as day-drag-swap.yaml.
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-day-swap, EMAIL: '${EMAIL}', NAME: 'off' }
+- runScript:
+    file: helpers/week-days.js
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-workouts
+- waitForAnimationToEnd
+- swipe:
+    start: 63%, 28%
+    end: 77%, 28%
+    duration: 3000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: day-swap-undo-bar
+- tapOn:
+    id: day-${output.fri}
+- assertVisible: 'E2E Fri'
+- takeScreenshot: 09-switch-off-no-drag

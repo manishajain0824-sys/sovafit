@@ -10,19 +10,25 @@ import { SwapSheet } from '@/components/log/swap-sheet';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { cardSwapState, logUnplannedVisible, pickerExcludeId, swapButtonVisible } from '@/lib/workout-swap-logic';
+import { cardSwapState, chosenPreviewRoute, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
+import { fetchAlternateWorkout } from '@/lib/workout-swap-api';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
+import { DobCard } from '@/components/today/dob-card';
 import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
+import { NudgeCards } from '@/components/today/nudge-cards';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
-import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwapLogCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { backoffDelay, createLoadGate, RELOAD_GAP_MS, SERVER_BUSY } from '@/lib/backoff';
+import { createRecentGuard } from '@/lib/shared-read';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
+import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
 import { finishedIsLoaded, workoutStatuses } from '@/lib/active-log-logic';
@@ -32,7 +38,7 @@ import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
-import { afterLoadFailure, createLoadTickets, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
+import { createLoadTickets, failureView, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
@@ -42,9 +48,11 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
-import { fetchNextWorkout, LOAD_FAILED } from '@/lib/workouts-api';
+import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { takeReopenSettings } from '@/theme/android-start';
+import { TODAY_TOP } from '@/lib/today-nav';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -60,6 +68,10 @@ export default function Today() {
   const coach = useCoachProfile();
   const { text, device } = useTheme();
   const router = useRouter();
+  // Android: an Appearance change restarted the app from Settings (theme/use-appearance.ts): open it again, over Today.
+  useEffect(() => {
+    if (takeReopenSettings()) router.push(TODAY_TOP.profile);
+  }, [router]);
   const units = useUnits() ?? 'lb';
   const { log: active, pending, banner, dismissBanner, start, finished, finishedLog, forgetFinished, syncStatus, heldByOther, refreshFromServer } =
     useActiveLog();
@@ -112,16 +124,40 @@ export default function Today() {
   // The saved copy is on screen and the refresh found no signal: the Offline pill, whatever kind of Today it is (the
   // first-time welcome has no `offline` of its own).
   const [savedOffline, setSavedOffline] = useState(false);
+  // With savedOffline: the server was slow (504, timeout), not out of reach: the pill says "Server busy".
+  const [savedBusy, setSavedBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
 
+  // When a load last started: the channel joining right after the focus load must not read Today a second time.
+  const recentLoad = useRef(createRecentGuard(4000)).current;
+  // Automatic reloads (focus, a fresh open, the channel joining or the app back in front): at most one per RELOAD_GAP_MS,
+  // and after failures not until the backoff passed. A channel join only waits for the backoff. Pull-to-refresh skips it.
+  const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
+  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRetried = useRef(false);
+  useEffect(
+    () => () => {
+      if (busyTimer.current) clearTimeout(busyTimer.current);
+    },
+    [],
+  );
   const load = useCallback(async () => {
+    recentLoad.mark();
+    gate.started();
     const ticket = latest.next();
     const day = localToday();
     setLoading(true);
     try {
       const next = await loadToday(day);
+      // A load that only produced the offline copy must not stop the channel join from trying again.
+      // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
+      if (next.kind === 'today' && (next.offline || next.logsStale)) {
+        if (recentLoad.reset()) void load();
+      } else recentLoad.succeeded();
+      gate.succeeded();
+      busyRetried.current = false;
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
       const uid = userIdRef.current;
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
@@ -145,16 +181,36 @@ export default function Today() {
       fromSaved.current = false;
       setShowingSaved(false);
       setSavedOffline(false);
+      setSavedBusy(false);
       setLoading(false);
       setData(next);
       setError(null);
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
+      gate.failed();
+      const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
+      if (owed) void load(); // once: the new load clears the flag, so a second failure does not loop
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       setLoading(false);
-      if (afterLoadFailure(fromSaved.current, e) === 'offline') {
+      const kind = failureView(fromSaved.current, e);
+      if (kind === 'saved-busy' || kind === 'busy-card') {
+        // The server is slow, not out of reach: say so and try once more shortly (never a loop). A saved copy on screen
+        // stays, with its pill reading "Server busy"; otherwise the error card says it.
+        if (kind === 'saved-busy') {
+          setSavedOffline(true);
+          setSavedBusy(true);
+        } else {
+          setError({ code: 'today_load_failed', text: SERVER_BUSY });
+        }
+        if (!busyRetried.current) {
+          busyRetried.current = true;
+          if (busyTimer.current) clearTimeout(busyTimer.current);
+          busyTimer.current = setTimeout(() => void load(), backoffDelay(0));
+        }
+      } else if (kind === 'offline') {
+        setSavedBusy(false);
         // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
         setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
         setSavedOffline(true);
@@ -167,7 +223,7 @@ export default function Today() {
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
-  }, []);
+  }, [gate]);
 
   // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
   // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
@@ -197,15 +253,15 @@ export default function Today() {
     if (opens === seenOpens.current) return;
     seenOpens.current = opens;
     setToday(localToday());
-    void load();
-  }, [opens, load]);
+    if (gate.allow()) void load();
+  }, [opens, load, gate]);
 
   useFocusEffect(
     useCallback(() => {
       navigating.current = false;
       setToday(localToday()); // The day may have changed since the screen opened.
-      void load();
-    }, [load]),
+      if (gate.allow()) void load();
+    }, [load, gate]),
   );
 
   // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
@@ -273,8 +329,8 @@ export default function Today() {
       // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
       // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
-      void load();
-    }, [load]),
+      if (!recentLoad.recentlyRan() && gate.allow({ afterFailureOnly: true })) void load();
+    }, [load, recentLoad, gate]),
   );
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
@@ -293,7 +349,7 @@ export default function Today() {
   // Swap without starting it: internal accounts only (swap-without-start-flag.ts); off, a pick starts at once as before.
   const withoutStart = useSwapWithoutStart();
   const swapState = useWorkoutSwap(todayIds, refreshKey, withoutStart);
-  const { allowSwap, swaps, planned, views, sources } = swapState;
+  const { allowSwap, alternates, swaps, planned, views, sources } = swapState;
   const swapStart = useStartWorkout();
   // Resume on an extra or swapped-in workout: taken over from the server when it isn't this phone's own (as Start is).
   const resumeLog = (id: string) => void swapStart.resumeLog(id);
@@ -332,12 +388,27 @@ export default function Today() {
     if (!swapPickStarts({ withoutStart, swappingPlanned: !!sheet.planned })) return choose({ kind: 'coach', id: plan.id });
     if (await swapStart.startCoachPlan(plan, sheet.planned?.id ?? null)) setSheet(null);
   }
-  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
+  // The coach's alternate for that day, or a workout of the program ("From your program"): stored like any pick; with
+  // swap-without-start off, read and started at once as the coach's workout.
+  async function doAlternate(id: string) {
+    const plannedId = sheet?.planned?.id;
+    if (!plannedId) return;
+    if (withoutStart) return choose({ kind: 'alternate', id });
+    const doc = await fetchAlternateWorkout(plannedId, id).catch(() => null);
+    if (doc) await doCoachPlan(doc);
+  }
+  async function doProgram(id: string) {
+    if (!sheet?.planned) return;
+    if (withoutStart) return choose({ kind: 'coach', id });
+    const detail = await fetchWorkoutDetail(id).catch(() => null);
+    if (detail) await doCoachPlan(detail.doc);
+  }
+  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or a past one's, never the finished summary.
+  // An alternate (a library workout) has no preview the client can open: Start is on the card.
   function previewChosen(plannedId: string) {
     const s = planned[plannedId];
-    if (!s) return;
-    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else openSummary(s.sourceId);
+    const route = s ? chosenPreviewRoute(plannedId, s) : null;
+    if (route) router.push(route);
   }
 
   // "Up next" in the done card: once every one of today's workouts is done, read the next planned one. Best effort
@@ -430,7 +501,13 @@ export default function Today() {
   // load has taken longer than 15 s (it still replaces the saved copy if it lands later).
   const savedStatus = useSavedCopyStatus({ fromSaved: showingSaved, loading, offline: (data?.kind === 'today' && data.offline) || savedOffline });
 
-  const pushCard = userId ? <PushCard userId={userId} coachName={coach?.name ?? null} /> : null;
+  // The notifications strip, then (for clients who joined before dates of birth were asked) "Add your date of birth".
+  const pushCard = userId ? (
+    <>
+      <PushCard userId={userId} coachName={coach?.name ?? null} />
+      <DobCard userId={userId} required={session?.user.app_metadata?.dob_pending === true} />
+    </>
+  ) : null;
 
   // The coach's most urgent task (TK3), or nothing when none is open. An InBody scan task opens the scan form.
   const tasksTile = tile ? (
@@ -438,8 +515,6 @@ export default function Today() {
       model={tile}
       today={tasks.today}
       coach={coachFirstName}
-      coachName={coach?.name ?? null}
-      coachAvatarUrl={coach?.avatarUrl ?? null}
       onTick={tasks.tick}
       onOpenScan={(t) => setScanTask(t)}
     />
@@ -457,6 +532,7 @@ export default function Today() {
           <UndoBar
             message={`Swapped to ${swapState.undoName ?? ''}`}
             onUndo={() => void swapState.undo()}
+            onDismiss={swapState.dismissUndo}
             testID="swap-undo-bar"
             undoTestID="swap-undo"
             undoLabel="Undo swap"
@@ -464,7 +540,7 @@ export default function Today() {
         ) : scanSaved.saved ? (
           <NoteBar testID="scan-saved-bar" message={SCAN_SAVED_TEXT} />
         ) : toastTask ? (
-          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} />
+          <TaskUndoBar coach={coachFirstName} onUndo={() => tasks.undo(toastTask)} onDismiss={tasks.hideToast} />
         ) : undefined
       }
     >
@@ -474,6 +550,7 @@ export default function Today() {
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={savedStatus === 'offline'}
+          busy={savedBusy}
           updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
         />
@@ -484,6 +561,9 @@ export default function Today() {
         {data !== null && formTile ? (
           <FormTileCard tile={formTile} coach={coachFirstName} coachName={coach?.name ?? null} coachAvatarUrl={coach?.avatarUrl ?? null} />
         ) : null}
+
+        {/* Gentle automation nudges (missed session, quiet week, scan): neutral wording, dismissable. */}
+        {data !== null && userId ? <NudgeCards userId={userId} /> : null}
 
         {/* A workout going that isn't one of today's cards (an unplanned one, another day's): the card says it otherwise. */}
         {inProgress &&
@@ -516,6 +596,7 @@ export default function Today() {
         {/* A new client with nothing planned yet: the rest day (TD3, state c) and the tiles, like any day with no plan. */}
         {data?.kind === 'first-time' ? (
           <>
+            <SectionLabel>Today</SectionLabel>
             {/* Only this phone's own extra workouts here: a new client's first ones, finished or going. */}
             {extras.map((x) => (
               <ExtraCard key={x.id} extra={x} onResume={resumeLog} onView={openSummary} photo={extraPhoto(x.id, today, todayIds, extraIds)} />
@@ -526,16 +607,19 @@ export default function Today() {
               compact={extras.length > 0}
               onLogAnyway={logUnplannedVisible(allowSwap) ? logAnyway : undefined}
             />
+            <SectionLabel>Your progress</SectionLabel>
             <TodayTiles refreshKey={refreshKey} />
             {/* The coach's tasks reach a new client too (an InBody scan task before the first program). */}
             {tasksTile}
             {/* The Food card, as on every other Today (build 13 follow-up): a new client can log meals from day one. */}
+            <SectionLabel>Nutrition</SectionLabel>
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
           </>
         ) : null}
 
         {/* More than one workout today: one card each, stacked (TD4 states). */}
+        {data?.kind === 'today' ? <SectionLabel>Today</SectionLabel> : null}
         {data?.kind === 'today'
           ? cards.map((card, i) => {
               if (card.kind === 'rest-next' || card.kind === 'rest-none') {
@@ -576,7 +660,7 @@ export default function Today() {
               const swapped = swaps[w.id];
               const shows = cardSwapState({ status: statuses[w.id] ?? null, swapLog: swapped ?? null, planned: planned[w.id] ?? null, scheduledOn: w.scheduledOn, today });
               if (shows === 'swap-log' && swapped) {
-                return <SwappedCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
+                return <SwapLogCard key={w.id} workout={w} swap={swapped} onOpen={resumeLog} onView={openSummary} />;
               }
               const chosen = shows === 'planned' ? planned[w.id] : undefined;
               if (chosen) {
@@ -587,16 +671,14 @@ export default function Today() {
                       doc={null}
                       status={null}
                       progress={null}
-                      starting={swapStart.starting === `${chosen.sourceKind}:${chosen.sourceId}`}
+                      starting={swapStart.starting === swapSourceKey(chosen)}
                       onStart={() => void swapStart.startSwapped(w.id, chosen, sources[w.id])}
                       onView={openSummary}
                       upNext={null}
                       chosen={views[w.id] ?? null}
+                      swappedFrom={{ name: w.name, onUndo: () => void swapState.clear(w.id) }}
                       onPreview={() => previewChosen(w.id)}
                       photo={workoutPhoto(w.id, w.scheduledOn, todayIds)}
-                      onSwap={
-                        swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: null, swapped: false }) ? () => openSwap(w) : undefined
-                      }
                     />
                   </View>
                 );
@@ -614,7 +696,7 @@ export default function Today() {
                   onView={openSummary}
                   upNext={i === data.workouts.length - 1 ? upNext : null}
                   onSwap={
-                    swapButtonVisible({ allowSwap, scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
+                    swapButtonVisible({ allowSwap: hasSwapChoice(allowSwap, alternates[w.id]), scheduledOn: w.scheduledOn, today, status: statuses[w.id] ?? null, swapped: !!swapped })
                       ? () => openSwap(w)
                       : undefined
                   }
@@ -624,6 +706,7 @@ export default function Today() {
           : null}
 
         {/* Streak and the newest sticker, side by side under the workout (TD1). */}
+        {data?.kind === 'today' ? <SectionLabel>Your progress</SectionLabel> : null}
         {data?.kind === 'today' ? <TodayTiles refreshKey={refreshKey} /> : null}
 
         {/* The coach's most urgent task, under the workout (TK3); gone when none is open. */}
@@ -633,8 +716,10 @@ export default function Today() {
             The notifications banner sits under the workout card, never above it (approved Main board). */}
         {data?.kind === 'today' ? (
           <>
+            <SectionLabel>Nutrition</SectionLabel>
             <FoodCard refreshKey={refreshKey} />
             {pushCard}
+            <SectionLabel>Community</SectionLabel>
             <CommunityPeek units={units} refreshKey={refreshKey} />
           </>
         ) : null}
@@ -649,6 +734,11 @@ export default function Today() {
         onPast={(logId) => void doPast(logId)}
         onCoachPlan={(plan) => void doCoachPlan(plan)}
         onClose={() => setSheet(null)}
+        swappingId={sheet?.planned?.id ?? null}
+        alternates={sheet?.planned ? (alternates[sheet.planned.id] ?? []) : []}
+        allowAll={!sheet?.planned || allowSwap}
+        onAlternate={(id) => void doAlternate(id)}
+        onProgram={(id) => void doProgram(id)}
       />
 
       <InBodyScanSheet

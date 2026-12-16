@@ -48,6 +48,7 @@ import {
   setRemoval,
   swapLogExercise,
   prefillLastTime,
+  heldHintForLogExercise,
   progressionHint,
   resolveSetValues,
   setExerciseNote,
@@ -76,6 +77,7 @@ import {
   type WorkoutLogDoc,
   type UnitsLike,
   weightUnitOf,
+  type ClientFlag,
 } from '@caltracker/shared';
 import { Button, Card, ErrorText, PhoneActionBar } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
@@ -100,11 +102,13 @@ import { handBackSession, loadSession, saveSession } from './actions';
 import { HandBackRequest } from './hand-back-request';
 import { DiscardSheet, RemoveExerciseSheet, UntickedSheet } from './finish-sheets';
 import { useWeightEach } from '@/components/weight-each';
+import { swipeBlockedBy, swipeDirection, swipePath, type TouchPoint } from '@/lib/swipe';
 import { ExercisesMenu, pageName } from './exercises-menu';
 import { AddExercisePicker, SwapPicker } from './swap-picker';
 import { actualOf, AddExerciseButton, ExerciseName, FIELDS, fieldHeaders, NumberCell, patchOf, prefillOf, setLabel, SubstituteCard, toText, type Edit, type Field } from './log-parts';
 import { DropControls, SetUndoToast, SwipeDelete, UndoAnnouncer, useCoarsePointer, useFocusNewDrop, useSwipeRow } from './set-actions';
 import { SupersetGrid } from './superset-grid';
+import { FlagReminder } from './flag-reminder';
 import styles from './session.module.css';
 
 type SaveState =
@@ -149,11 +153,13 @@ function ExerciseTable({
   units,
   lastTime,
   progression,
+  clientFirstName,
   edit,
   onSwap,
   onDeleted,
   nameHidden = false,
 }: {
+  clientFirstName: string;
   nameHidden?: boolean;
   /** Opens Swap for this exercise. */
   onSwap: () => void;
@@ -178,7 +184,8 @@ function ExerciseTable({
   const last = formatLastResult(lastTime ?? [], exercise.trackingType, units, { weightPerSide: perSide, weightEach: each, perSide: exercise.perSide });
   // Auto progression: the suggested weight becomes the pre-fill (a weight the coach typed in the plan wins).
   const suggestion = suggestionForLogExercise(exercise, progression, weightUnitOf(units));
-  const prefillLast = withSuggestion(lastTime ?? [], suggestion);
+  const prefillLast = withSuggestion(lastTime ?? [], suggestion, weightUnitOf(units));
+  const held = heldHintForLogExercise(exercise, progression, weightUnitOf(units), clientFirstName);
   const name = exercise.exerciseName;
   const [note, setNote] = useState(exercise.note ?? '');
   const coarse = useCoarsePointer();
@@ -222,6 +229,11 @@ function ExerciseTable({
         {suggestion ? (
           <p className={styles.caption} data-testid="progression-suggestion">
             Suggested: {formatSideWeight(suggestion.weightKg, units, perSide, each)} · {progressionHint(suggestion, weightUnitOf(units))} (Auto progression)
+          </p>
+        ) : null}
+        {held ? (
+          <p className={styles.caption} data-testid="progression-held">
+            {held}
           </p>
         ) : null}
       </header>
@@ -401,6 +413,7 @@ function BlockPage({
   units,
   lastTimes,
   progression,
+  clientFirstName,
   edit,
   workspaceId,
   onDeleted,
@@ -418,6 +431,7 @@ function BlockPage({
   units: UnitsLike;
   lastTimes: LastTimes;
   progression: ProgressionHistory;
+  clientFirstName: string;
   edit: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc) => void;
   workspaceId: string;
 }) {
@@ -488,6 +502,7 @@ function BlockPage({
           units={units}
           lastTimes={lastTimes}
           progression={progression}
+          clientFirstName={clientFirstName}
           edit={edit}
           onSwap={setSwapFor}
           onDeleted={onDeleted}
@@ -500,6 +515,7 @@ function BlockPage({
             units={units}
             lastTime={lastTimes[exercise.exerciseId] ?? []}
             progression={progression}
+            clientFirstName={clientFirstName}
             edit={edit}
             onSwap={() => setSwapFor(exercise.id)}
             onDeleted={onDeleted}
@@ -565,7 +581,10 @@ export function SessionLogger({
   progression,
   workspaceId,
   onProgress,
+  flags = [],
 }: {
+  /** The client's open flags: a coach-only reminder on the exercises that work the same area. */
+  flags?: readonly ClientFlag[];
   client: { id: string; firstName: string; name: string };
   /** The coach's workspace: Swap searches its exercises. */
   workspaceId: string;
@@ -608,6 +627,38 @@ export function SessionLogger({
     const t = setTimeout(() => heading.focus({ preventScroll: true }), 0);
     return () => clearTimeout(t);
   }, [page]);
+  // Swipe left / right on the current exercise for Next / Previous (#44, touch only, as on the iPad). Passive listeners:
+  // the page still scrolls up and down; a mostly vertical move, a text box, a set row's own swipe (delete) or a
+  // sideways-scrolling grid is left alone (swipeDirection, swipeBlockedBy).
+  const swipeTurn = useRef<(dir: 'next' | 'prev') => void>(() => {});
+  useEffect(() => {
+    const area = currentRef.current;
+    if (!area) return;
+    let start: TouchPoint | null = null;
+    const onStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      start = e.touches.length === 1 && t && !swipeBlockedBy(swipePath(e.target, area)) ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      const t = e.changedTouches[0];
+      const from = start;
+      start = null;
+      if (!from || !t || area.querySelector('fieldset:disabled')) return;
+      const dir = swipeDirection(from, { x: t.clientX, y: t.clientY, t: e.timeStamp });
+      if (dir) swipeTurn.current(dir);
+    };
+    const onCancel = () => {
+      start = null;
+    };
+    area.addEventListener('touchstart', onStart, { passive: true });
+    area.addEventListener('touchend', onEnd, { passive: true });
+    area.addEventListener('touchcancel', onCancel, { passive: true });
+    return () => {
+      area.removeEventListener('touchstart', onStart);
+      area.removeEventListener('touchend', onEnd);
+      area.removeEventListener('touchcancel', onCancel);
+    };
+  });
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const [notice, setNotice] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -1097,6 +1148,10 @@ export function SessionLogger({
     scrollToHeading.current = true;
     setPage(to);
   };
+  swipeTurn.current = (dir) => {
+    if (dir === 'next' && page < log.blocks.length - 1) turnPage(page + 1);
+    if (dir === 'prev' && page > 0) turnPage(page - 1);
+  };
   /** + Exercise: right after this page, then straight to it (nothing moves when the edit is refused: 30 pages). */
   const addExerciseAfter = (pick: ExercisePick) => {
     const before = logRef.current;
@@ -1157,6 +1212,7 @@ export function SessionLogger({
       />
 
       <div ref={currentRef} className={styles.current} aria-label="Current exercise">
+        {block ? <FlagReminder logId={log.id} exercises={block.exercises} flags={flags} clientFirstName={client.firstName} /> : null}
         {/* While locked the boxes and buttons stay visible but cannot change anything. */}
         <fieldset disabled={locked} className={styles.fieldset}>
           {block ? (
@@ -1167,6 +1223,7 @@ export function SessionLogger({
               units={units}
               lastTimes={lastTimes}
               progression={progression}
+              clientFirstName={client.firstName || 'your client'}
               edit={edit}
               workspaceId={workspaceId}
               onDeleted={onDeleted}

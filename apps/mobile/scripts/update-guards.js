@@ -1,30 +1,36 @@
 /* global process, console */
 // Last checks scripts/publish-update.sh runs before uploading an over-the-air update (docs/runbooks/ota-updates.md).
 // Pure functions are unit tested (src/lib/update-guards.test.ts). CLI:
-//   node scripts/update-guards.js fingerprint <branch> <fingerprint>   the fingerprint is a live build's on that channel
-//   node scripts/update-guards.js bundle <branch> <dist dir>           the exported JS talks only to that branch's database
+//   node scripts/update-guards.js fingerprint <branch> <fingerprint> [ios|android]   a live build's on that channel
+//   node scripts/update-guards.js bundle <branch> <dist dir> [ios|android]           the JS talks only to that branch's database
+// The platform defaults to ios (each platform has its own fingerprints in release/live-fingerprints.json).
 const fs = require('fs');
 const path = require('path');
 const { PRODUCTION_SUPABASE_URL, STAGING_SUPABASE_URL, STAGING_SUPABASE_PUBLISHABLE_KEY } = require('../plugins/release-env.js');
 
 const BRANCHES = ['production', 'staging'];
+const PLATFORMS = ['ios', 'android'];
 const LIVE_FINGERPRINTS = path.join(__dirname, '..', 'release', 'live-fingerprints.json');
 
 /**
  * Refuses an update whose runtime version (native fingerprint) no live build on that channel has: it would reach
- * nobody. `live` is release/live-fingerprints.json.
+ * nobody. `live` is release/live-fingerprints.json; each platform (ios, android) has its own list per channel.
  * @param {string} branch
  * @param {string} fingerprint
- * @param {{ ios?: Record<string, { fingerprint: string }[]> }} live
+ * @param {{ ios?: Record<string, { fingerprint: string }[]>, android?: Record<string, { fingerprint: string }[]> }} live
+ * @param {string} [platform] ios (default) or android
  * @returns {string[]}
  */
-function fingerprintProblems(branch, fingerprint, live) {
+function fingerprintProblems(branch, fingerprint, live, platform = 'ios') {
+  if (!PLATFORMS.includes(platform)) return ['Unknown platform (use ios or android).'];
   if (!BRANCHES.includes(branch)) return ['Unknown update branch (use staging or production).'];
   if (!/^[0-9a-f]{40}$/.test(String(fingerprint))) return ['Could not compute the fingerprint (expected 40 hex characters).'];
-  const listed = (live.ios?.[branch] ?? []).map((b) => b.fingerprint);
+  const lists = /** @type {Record<string, Record<string, { fingerprint: string }[]> | undefined>} */ (live);
+  const listed = (lists[platform]?.[branch] ?? []).map((b) => b.fingerprint);
   if (listed.includes(fingerprint)) return [];
+  const which = platform === 'ios' ? branch : `${platform} ${branch}`;
   return [
-    `No live ${branch} build has fingerprint ${fingerprint} (listed: ${listed.join(', ') || 'none'}), so the update would reach nobody. ` +
+    `No live ${which} build has fingerprint ${fingerprint} (listed: ${listed.join(', ') || 'none'}), so the update would reach nobody. ` +
       'Native code changed since the build: make a new build, or check out the commit it was built from. After a new ' +
       `build ships, add its fingerprint to release/live-fingerprints.json.`,
   ];
@@ -58,23 +64,24 @@ function bundleProblems(branch, text) {
   return problems;
 }
 
-/** The JS bundles `expo export` wrote for iOS, read as latin1 and joined. */
-function readBundles(dist) {
-  const dir = path.join(dist, '_expo', 'static', 'js', 'ios');
+/** The JS bundles `expo export` wrote for a platform (ios by default), read as latin1 and joined. */
+function readBundles(dist, platform = 'ios') {
+  if (!PLATFORMS.includes(platform)) throw new Error('Unknown platform (use ios or android).');
+  const dir = path.join(dist, '_expo', 'static', 'js', platform);
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(hbc|js)$/.test(f)) : [];
-  if (!files.length) throw new Error(`No iOS bundle in ${dir}.`);
+  if (!files.length) throw new Error(`No ${platform === 'ios' ? 'iOS' : 'Android'} bundle in ${dir}.`);
   return files.map((f) => fs.readFileSync(path.join(dir, f), 'latin1')).join('\n');
 }
 
-module.exports = { fingerprintProblems, bundleProblems, readBundles, LIVE_FINGERPRINTS };
+module.exports = { fingerprintProblems, bundleProblems, readBundles, LIVE_FINGERPRINTS, PLATFORMS };
 
 if (require.main === module) {
-  const [cmd, branch, arg] = process.argv.slice(2);
+  const [cmd, branch, arg, platform = 'ios'] = process.argv.slice(2);
   let problems;
   try {
-    if (cmd === 'fingerprint') problems = fingerprintProblems(branch, arg, JSON.parse(fs.readFileSync(LIVE_FINGERPRINTS, 'utf8')));
-    else if (cmd === 'bundle') problems = bundleProblems(branch, readBundles(arg));
-    else problems = ['usage: update-guards.js fingerprint|bundle <branch> <fingerprint|dist dir>'];
+    if (cmd === 'fingerprint') problems = fingerprintProblems(branch, arg, JSON.parse(fs.readFileSync(LIVE_FINGERPRINTS, 'utf8')), platform);
+    else if (cmd === 'bundle') problems = bundleProblems(branch, readBundles(arg, platform));
+    else problems = ['usage: update-guards.js fingerprint|bundle <branch> <fingerprint|dist dir> [ios|android]'];
   } catch (e) {
     problems = [e instanceof Error ? e.message : String(e)];
   }
@@ -82,5 +89,5 @@ if (require.main === module) {
     for (const p of problems) console.error(`error: ${p}`);
     process.exit(1);
   }
-  console.log(cmd === 'fingerprint' ? `Fingerprint OK (a live ${branch} build has it).` : `Bundle OK (talks only to the ${branch} database).`);
+  console.log(cmd === 'fingerprint' ? `Fingerprint OK (a live ${platform} ${branch} build has it).` : `Bundle OK (${platform}, talks only to the ${branch} database).`);
 }

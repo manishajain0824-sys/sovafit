@@ -1,5 +1,4 @@
 import { Stack } from 'expo-router';
-import { Platform } from 'react-native';
 import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -9,7 +8,7 @@ export default function ProgressDetailLayout() {
   const { scheme } = useTheme();
   return (
     <Stack
-      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}
+      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
     />
   );
 }

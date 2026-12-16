@@ -551,8 +551,8 @@ describe('Last time: a past session in short', () => {
       { tag: '3', load: '135', reps: '6', best: true },
       { tag: '↓', load: '100', reps: '10', best: false },
     ]);
-    // Warm-up left out: 1000 + 1040 + 810 + 1000.
-    expect(s.total).toEqual({ label: 'Total', text: '3,850 lb' });
+    // Warm-up counts: 950 + 1000 + 1040 + 810 + 1000.
+    expect(s.total).toEqual({ label: 'Total', text: '4,800 lb' });
   });
   it('a tie in weight goes to more reps', () => {
     const s = pastSummary(lifted, [r('normal', 60, 6), r('normal', 60, 8)], 'kg');

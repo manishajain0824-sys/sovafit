@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
   exerciseBadges,
@@ -11,11 +11,17 @@ import {
   type WorkoutExerciseDoc,
   type UnitsLike,
 } from '@caltracker/shared';
-import { ExerciseBadges } from '@/components/exercise-badges';
 import { ExerciseDot } from '@/components/ui/exercise-dot';
 import { ExerciseInfoSheet } from '@/components/log/exercise-info-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { Pill, SectionLabel } from '@/components/ui/kit-parts';
+import { HistorySheet } from '@/components/plan/history-sheet';
+import { HistoryIcon } from '@/components/ui/icons';
+import { buildPreviewHistory } from '@/lib/preview-history';
+import { fetchPreviewSessions } from '@/lib/preview-history-api';
+import { deviceTimeZone } from '@/lib/awards';
+import { plannedFromLog } from '@/lib/past-preview';
 import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -23,6 +29,7 @@ import { workoutStatuses } from '@/lib/active-log-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
   fetchLastResults,
+  fetchLog,
   fetchLogsForDays,
   readCachedDetail,
   readCachedTodayLogs,
@@ -37,21 +44,23 @@ import { useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { swapPreviewAction } from '@/lib/workout-swap-logic';
+import { plannedPreviewAction, swapPreviewAction } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
   coachFirstName,
+  compactPlanExtras,
   exerciseRest,
   lastTimeLine,
   planLineParts,
   weightUnitNote,
   planLineSpoken,
-  planMeta,
   planRowLabel,
   planTotals,
-  previewSubtitle,
+  previewMetaLine,
+  lastTimeText,
   supersetPlanInfo,
+  usualRest,
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
@@ -113,22 +122,29 @@ export default function PlanPreview() {
   // `swapFor`: opened from today's card showing this workout chosen instead of that planned one (swapped, not started):
   // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
   // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
-  const { id, swapFor: swapForParam } = useLocalSearchParams<{ id: string; swapFor?: string }>();
+  // `source=past`: `id` is a finished log (the swap's chosen workout), previewed from its own plan.
+  const { id, swapFor: swapForParam, source } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string }>();
+  const fromPast = source === 'past';
   // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
   const withoutStart = useSwapWithoutStart();
   const swapFor = withoutStart ? swapForParam : undefined;
-  const { text, space, radius } = useTheme();
+  const { text, space } = useTheme();
+  const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, pending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned, startCoachPlan, resumeLog } = useStartWorkout();
-  const swapIds = useMemo(() => (swapFor ? [swapFor] : []), [swapFor]);
+  const { starting, openLog, openSummary, startPlanned, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
+  // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
+  const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
   // Null until read, or when history can't be read (then no "Last time" lines at all).
   const [last, setLast] = useState<LastResults | null>(null);
   const [infoFor, setInfoFor] = useState<WorkoutExerciseDoc | null>(null);
+  // History sheet: read when it is first opened; null until then, or when it can't be read (shown as no history).
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sessions, setSessions] = useState<Awaited<ReturnType<typeof fetchPreviewSessions>> | null>(null);
   // A copy is on screen already (coming back to the screen): the saved one is not needed again.
   const shown = useRef(false);
 
@@ -144,6 +160,19 @@ export default function PlanPreview() {
     // are read meanwhile; the server's copy replaces it (and is decorated again only if its exercises or day differ).
     const sameAs = (a: PlannedWorkout, b: PlannedWorkout) =>
       a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
+    if (fromPast) {
+      try {
+        const log = await fetchLog(id ?? '');
+        if (!log) return setLoaded({ kind: 'missing' });
+        const w = plannedFromLog(log, deviceTimeZone());
+        shown.current = true;
+        setLoaded({ kind: 'ok', workout: w });
+        void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
+      } catch {
+        setLoaded({ kind: 'failed' });
+      }
+      return;
+    }
     let answered = false;
     let early: PlannedWorkout | null = null;
     const savedRead = savedWorkout(id ?? '')
@@ -172,7 +201,7 @@ export default function PlanPreview() {
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
-  }, [id]);
+  }, [id, fromPast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -204,14 +233,28 @@ export default function PlanPreview() {
         })
       : null;
 
+  const own =
+    workout && !swapFor
+      ? plannedPreviewAction({
+          status,
+          swapLog: swapState.swaps[workout.doc.id] ?? null,
+          canStart: canStartSessionOn(workout.scheduledOn, localToday()),
+          swapLogsRead: swapState.swapLogsRead,
+        })
+      : null;
+
   const footer = workout ? (
     swapAction?.kind === 'start' && swapFor ? (
       <Button
         title="Start workout"
         testID="plan-start"
         ph-label="log_start_workout"
-        onPress={() => void startCoachPlan(workout.doc, swapFor)}
-        busy={starting === `coach:${workout.doc.id}`}
+        onPress={() =>
+          void (fromPast
+            ? startSwapped(swapFor, { workoutId: swapFor, sourceKind: 'past', sourceId: workout.doc.id, name: workout.doc.name }, null)
+            : startCoachPlan(workout.doc, swapFor))
+        }
+        busy={starting === (fromPast ? `past:${workout.doc.id}` : `coach:${workout.doc.id}`)}
       />
     ) : swapAction?.kind === 'summary' ? (
       <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
@@ -219,17 +262,23 @@ export default function PlanPreview() {
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
     // workout is never started as itself (no swap recorded).
-    swapFor ? null : status?.kind === 'done' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(status.logId)} />
-    ) : status?.kind === 'in_progress' ? (
-      <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => openLog(status.logId)} />
-    ) : canStartSessionOn(workout.scheduledOn, localToday()) ? (
+    swapFor || !own ? null : own.kind === 'summary' ? (
+      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(own.logId)} />
+    ) : own.kind === 'continue' ? (
+      <Button
+        title="Continue"
+        testID="plan-start"
+        ph-label="log_start_workout"
+        onPress={() => void (status?.kind === 'in_progress' ? openLog(own.logId) : resumeLog(own.logId))}
+      />
+    ) : own.kind === 'start' || own.kind === 'checking' ? (
+      // 'checking': its swap logs aren't read yet (or offline), so Start stays disabled (#68).
       <Button
         title="Start workout"
         testID="plan-start"
         ph-label="log_start_workout"
         onPress={() => void startPlanned(workout.doc)}
-        busy={starting === workout.doc.id}
+        busy={own.kind === 'checking' || starting === workout.doc.id}
       />
     ) : (
       <Text style={[text('body'), styles.centre]}>{`You can start this on ${formatDayLabel(workout.scheduledOn)}.`}</Text>
@@ -238,7 +287,22 @@ export default function PlanPreview() {
 
   return (
     <Screen footer={footer}>
-      <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+      <View style={styles.topRow}>
+        <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+        {workout ? (
+          <Pill
+            testID="plan-history"
+            variant="action"
+            label="History"
+            icon={<HistoryIcon size={16} />}
+            accessibilityHint="Opens your last sessions of this workout"
+            onPress={() => {
+              setHistoryOpen(true);
+              if (sessions === null) void fetchPreviewSessions().then(setSessions, () => setSessions([]));
+            }}
+          />
+        ) : null}
+      </View>
 
       {loaded.kind === 'loading' ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
       {loaded.kind === 'failed' ? (
@@ -254,30 +318,37 @@ export default function PlanPreview() {
       ) : null}
 
       {workout ? (
-        <>
-          <View style={{ gap: space[1] }}>
-            <Text style={[text('body'), styles.bold, styles.muted]}>
-              {previewSubtitle(workout.scheduledOn, workout.programName, workout.programDay)}
-            </Text>
-            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating'}>
-              {/* flexShrink: a long name wraps inside the row instead of running off the screen. */}
-              <Text style={[text('screenTitle'), styles.title, styles.shrink]} accessibilityRole="header">
+        // Compact (head coach, 9 Dec: too much scrolling): tighter gaps than the Screen's own, so about twice as many
+        // exercises fit on a screen.
+        <View style={{ gap: space[2] }}>
+          <Card variant="hero" testID="plan-hero" style={{ gap: 2 }}>
+            {/* "Updating…" only while it shows: kept in place when hidden it took a line of its own under the title. */}
+            <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
+              {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
+                  except at large accessibility text sizes. */}
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} accessibilityRole="header">
                 {workout.doc.name}
               </Text>
             </OfflineTitle>
-            <Text testID="plan-meta" style={[text('body'), styles.bold]}>
-              {planMeta(planTotals(workout.doc), true)}
+            {/* The date and the totals on one line under the title. */}
+            <Text testID="plan-meta" style={[text('caption'), styles.bold, styles.muted]}>
+              {previewMetaLine(workout.scheduledOn, workout.programName, workout.programDay, planTotals(workout.doc))}
             </Text>
-          </View>
-
+            {/* The usual rest, once: rows name only a rest that differs. */}
+            {usualRest(workout.doc.blocks) ? (
+              <Text testID="plan-usual-rest" style={[text('caption'), styles.muted]}>{`${usualRest(workout.doc.blocks)} between sets`}</Text>
+            ) : null}
           {workout.doc.notes ? (
-            <View testID="plan-note" style={[styles.note, { borderRadius: radius.button, padding: space[3], gap: space[1] }]}>
-              <Text style={[text('caption'), styles.noteLabel]}>
+            <Card variant="nested" testID="plan-note" style={{ gap: 2, marginTop: space[2] }}>
+              <Text style={[text('caption'), styles.ink, styles.bold]}>
                 {`Note from ${coachFirstName(coach?.name) ?? 'your coach'}`}
               </Text>
               <Text style={[text('body'), styles.ink, styles.noteBody]}>{workout.doc.notes}</Text>
-            </View>
+            </Card>
           ) : null}
+          </Card>
+
+          <SectionLabel>Planned</SectionLabel>
 
           {sectionRuns(workout.doc.blocks, workout.doc.sections).map((run, r) => (
             <Fragment key={run.section?.id ?? `none-${r}`}>
@@ -292,6 +363,7 @@ export default function PlanPreview() {
                   <BlockRows
                     key={block.id}
                     block={block}
+                    usualRest={usualRest(workout.doc.blocks)}
                     units={units}
                     last={last}
                     details={details}
@@ -301,9 +373,23 @@ export default function PlanPreview() {
               })}
             </Fragment>
           ))}
-        </>
+        </View>
       ) : null}
 
+      <HistorySheet
+        visible={historyOpen}
+        history={
+          sessions && workout
+            ? buildPreviewHistory(
+                sessions,
+                workout.doc.blocks.flatMap((b) => b.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.exerciseName }))),
+                units,
+                deviceTimeZone(),
+              )
+            : null
+        }
+        onClose={() => setHistoryOpen(false)}
+      />
       <ExerciseInfoSheet
         name={infoFor?.exerciseName ?? null}
         detail={infoFor ? details[infoFor.exerciseId] : undefined}
@@ -319,26 +405,32 @@ export default function PlanPreview() {
  */
 function BlockRows({
   block,
+  usualRest: usual = null,
   units,
   last,
   details,
   onInfo,
 }: {
   block: WorkoutBlockDoc;
+  /** The workout's usual rest (usualRest): a row shows its own rest only when it differs. */
+  usualRest?: string | null;
   units: UnitsLike;
   last: LastResults | null;
   details: Record<string, ExerciseDetail>;
   onInfo: (e: WorkoutExerciseDoc) => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, lift } = useTheme();
   if (block.kind === 'straight') {
     const e = block.exercises[0];
-    return e ? <ExerciseRow exercise={e} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
+    return e ? <ExerciseRow exercise={e} usualRest={usual} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
   }
   if (block.kind === 'superset') {
     const info = supersetPlanInfo(block.exercises);
     return (
-      <View testID={`plan-superset-${block.id}`} style={[styles.superset, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+      <View
+        testID={`plan-superset-${block.id}`}
+        style={[styles.superset, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }, lift('card')]}
+      >
         {/* Wraps: at large text the rest goes under the heading instead of squeezing it. */}
         <View style={[styles.rowTop, styles.wrap, { columnGap: space[2] }]}>
           <Text style={[text('caption'), styles.overline, styles.grow]}>{info.heading}</Text>
@@ -361,12 +453,12 @@ function BlockRows({
     );
   }
   return (
-    <View testID={`plan-pick-one-${block.id}`} style={[styles.pickOne, { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
+    <View testID={`plan-pick-one-${block.id}`} style={[styles.pickOne, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }]}>
       <Text style={[text('caption'), styles.overline]}>Pick one · you’ll choose when you get there</Text>
       {block.exercises.map((e, i) => (
         <Fragment key={e.id}>
           {i > 0 ? (
-            <View style={[styles.rowTop, styles.orRow, { gap: space[2.5] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={[styles.rowTop, styles.orRow, { gap: space[2.5], marginVertical: 2 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <View style={styles.orLine} />
               <Text style={[text('caption'), styles.bold, styles.muted]}>OR</Text>
               <View style={styles.orLine} />
@@ -381,6 +473,7 @@ function BlockRows({
 
 function ExerciseRow({
   exercise,
+  usualRest: usual = null,
   dotIndex = null,
   units,
   last,
@@ -390,6 +483,8 @@ function ExerciseRow({
   divider = false,
 }: {
   exercise: WorkoutExerciseDoc;
+  /** The workout's usual rest: the row's own rest shows only when it differs. */
+  usualRest?: string | null;
   /** In a superset: its place, drawn as its number on its colour on the photo's corner (no A1 / B1 any more). */
   dotIndex?: number | null;
   units: UnitsLike;
@@ -404,9 +499,12 @@ function ExerciseRow({
   const parts = planLineParts(exercise, units);
   const unitNote = weightUnitNote(exercise);
   const lastLine = lastTimeLine(exercise, last, units);
-  const rest = grouped ? null : exerciseRest(exercise);
+  const own = grouped ? null : exerciseRest(exercise);
+  const rest = own !== usual ? own : null;
   const sub = [lastLine, rest].filter(Boolean).join(' · ');
   const badges = exerciseBadges(exercise);
+  const lastShort = lastTimeText(lastLine, last !== null);
+  const maxLines = useMaxLines();
   return (
     <Pressable
       testID={`plan-exercise-${exercise.id}`}
@@ -422,39 +520,67 @@ function ExerciseRow({
       })}
       accessibilityHint="Opens how to do it and the demo"
       style={({ pressed }) => [
-        styles.rowTop,
-        grouped ? undefined : [styles.exercise, { borderRadius: radius.button, paddingHorizontal: space[3] }],
-        { paddingVertical: space[2.5], gap: space[3] },
+        styles.rowCentre,
+        grouped ? undefined : [styles.exercise, { borderRadius: radius.input, paddingHorizontal: space[2.5] }],
+        { paddingVertical: ROW_PAD, gap: space[3] },
         pressed && styles.pressed,
       ]}
     >
-      {divider ? <Divider edge="top" /> : null}
+      {divider ? <Divider edge="top" thickness={StyleSheet.hairlineWidth} /> : null}
       {/* Every row has the photo; a superset's number dot sits on its corner. It is outside the thumb because the
           thumb clips what overflows it. */}
       <View style={styles.thumbWrap}>
-        <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} />
+        <ExerciseThumb name={exercise.exerciseName} detail={detail} testID={`plan-thumb-${exercise.id}`} size={PLAN_THUMB} rounded={10} />
         {dotIndex !== null ? (
           <View style={styles.tag} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} />
+            <ExerciseDot testID={`plan-tag-${exercise.id}`} index={dotIndex} sized={PLAN_DOT} />
           </View>
         ) : null}
       </View>
-      <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={text('sectionHeading')}>
+      <View style={styles.flex}>
+        <Text style={[text('body'), styles.name]} numberOfLines={maxLines}>
           {exercise.exerciseName}
-          {/* A dumbbell's "each", said once: every set below keeps its "lb". */}
-          {unitNote ? <Text style={[text('body'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{` · ${unitNote}`}</Text> : null}
+          {/* A dumbbell's "each", said once: every set below keeps its "lb". Non-breaking, so it never wraps alone. */}
+          {unitNote ? <Text style={[text('caption'), styles.muted]} testID={`plan-unit-${exercise.id}`}>{`\u00A0·\u00A0${unitNote}`}</Text> : null}
         </Text>
-        <PlanLine parts={parts} />
-        <ExerciseBadges badges={badges.badges} help={badges.help} showHelp={false} testID={`plan-badges-${exercise.id}`} />
-        {sub ? <Text style={[text('caption'), styles.muted]}>{sub}</Text> : null}
+        {/* One secondary line: the plan with "each side" / tempo / own rest after it (no chips), and Last time on the
+            right, muted. Wraps under it only when the line is too long. */}
+        <View style={styles.detailRow}>
+          <PlanLine
+            parts={parts}
+            extras={compactPlanExtras(badges.badges, rest)}
+            style={[text('caption'), styles.ink, styles.shrink]}
+            testID={`plan-line-${exercise.id}`}
+          />
+          {lastShort ? (
+            <Text testID={`plan-last-${exercise.id}`} style={[text('caption'), styles.muted, styles.last]} numberOfLines={1}>
+              {lastShort}
+            </Text>
+          ) : null}
+        </View>
       </View>
     </Pressable>
   );
 }
 
+/** Two lines for titles and names, or no cap at large accessibility text sizes (where two lines cut words off). */
+function useMaxLines(): number | undefined {
+  return useWindowDimensions().fontScale > 1.35 ? undefined : 2;
+}
+
+/** The superset number on the photo's corner: small, so it marks the photo without covering it (head coach, 8 Dec). */
+const PLAN_DOT = { dot: 20, numeral: 11 };
+/** The compact row's photo (head coach, 9 Dec: 36–40 pt) and its padding: 38 + 2 × 6 keeps a 50 pt tap target. */
+const PLAN_THUMB = 38;
+const ROW_PAD = 6;
+
 const styles = StyleSheet.create({
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start' },
+  rowCentre: { flexDirection: 'row', alignItems: 'center' },
+  detailRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  name: { fontFamily: fontFamilyFor('sans', 700), color: palette.ink },
+  last: { marginLeft: 'auto', flexShrink: 1 },
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
   wrap: { flexWrap: 'wrap' },
@@ -466,9 +592,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: palette.surface,
   },
-  title: { fontSize: 30 },
+  title: { fontSize: 25, lineHeight: 30 },
   shrink: { flexShrink: 1 },
-  sectionTitle: { fontSize: 18, marginTop: 4 },
+  sectionTitle: { fontSize: 16, lineHeight: 20, marginTop: 6 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   ink: { color: palette.ink },
   muted: { color: palette.text2 },
@@ -479,11 +605,12 @@ const styles = StyleSheet.create({
   noteBody: { fontSize: 16, lineHeight: 22 },
   overline: { color: palette.ink, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
   exercise: { borderWidth: borderWidth.card, borderColor: palette.border },
-  superset: { backgroundColor: palette.surface },
+  // The standard card (head coach review, 8 Dec: the grey group nearly vanished on cream in Light).
+  superset: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
   pickOne: { borderWidth: borderWidth.secondaryButton, borderStyle: 'dashed', borderColor: palette.borderStrong },
   orRow: { alignItems: 'center' },
   orLine: { flex: 1, height: 1, backgroundColor: palette.border },
   thumbWrap: { position: 'relative' },
-  // The number dot on the photo's corner, ringed in the page colour so it stands off the photo.
-  tag: { position: 'absolute', top: -6, left: -6, borderRadius: 999, borderWidth: 2, borderColor: palette.bg },
+  // The number dot off the photo's corner (clear of the dumbbell icon), ringed in the card colour so it stands off it.
+  tag: { position: 'absolute', top: -7, left: -7, borderRadius: 999, borderWidth: 1.5, borderColor: palette.card },
 });

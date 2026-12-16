@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachOrigin, newSignupCode, parseSignup, parseSignupCode, signupCodeHash, signupPepper } from './signup';
+import { coachOrigin, newSignupCode, parseCoachBirthDate, parseSignup, parseSignupCode, signupCodeHash, signupPepper, utcTomorrow } from './signup';
 
 // Typed asymmetric matchers (expect.string* return any).
 const has = (re: RegExp): string => expect.stringMatching(re) as string;
@@ -7,7 +7,7 @@ const hasText = (s: string): string => expect.stringContaining(s) as string;
 
 const form = (over: Record<string, string> = {}) => {
   const f = new FormData();
-  for (const [k, v] of Object.entries({ name: 'Maya  Torres Lee', business: 'Maya Fit', email: ' Maya@Example.com ', password: 'correct horse', timezone: 'Asia/Kolkata', ...over })) f.set(k, v);
+  for (const [k, v] of Object.entries({ name: 'Maya  Torres Lee', business: 'Maya Fit', email: ' Maya@Example.com ', password: 'correct horse', timezone: 'Asia/Kolkata', adult: 'on', ...over })) f.set(k, v);
   return f;
 };
 
@@ -15,7 +15,7 @@ describe('parseSignup', () => {
   it('splits the name, lower-cases the email and keeps the password as typed', () => {
     expect(parseSignup(form())).toEqual({
       ok: true,
-      data: { firstName: 'Maya', lastName: 'Torres Lee', business: 'Maya Fit', email: 'maya@example.com', password: 'correct horse', timezone: 'Asia/Kolkata' },
+      data: { firstName: 'Maya', lastName: 'Torres Lee', business: 'Maya Fit', email: 'maya@example.com', password: 'correct horse', timezone: 'Asia/Kolkata', dateOfBirth: null },
     });
   });
   it('asks for each missing field', () => {
@@ -34,6 +34,16 @@ describe('parseSignup', () => {
   });
   it('drops an unknown time zone', () => {
     expect(parseSignup(form({ timezone: 'Mars/Base' }))).toMatchObject({ ok: true, data: { timezone: null } });
+  });
+  it('needs the "18 or older" box, and refuses an under-18 date of birth even when ticked', () => {
+    expect(parseSignup(form({ adult: '' }))).toMatchObject({ ok: false, field: 'adult' });
+    expect(parseSignup(form({ dob: '1988-06-01' }))).toMatchObject({ ok: true, data: { dateOfBirth: '1988-06-01' } });
+    expect(parseSignup(form({ dob: `${new Date().getUTCFullYear() - 10}-01-01` }))).toEqual({
+      ok: false,
+      field: 'dob',
+      message: 'Sovafit is for adults 18 and over.',
+    });
+    expect(parseSignup(form({ dob: '1988-02-31' }))).toMatchObject({ ok: false, field: 'dob' });
   });
   it('flags the honeypot', () => {
     expect(parseSignup(form({ website: 'http://spam' }))).toEqual({ ok: false, field: null, message: 'honeypot' });
@@ -79,5 +89,15 @@ describe('coachOrigin', () => {
     expect(coachOrigin('localhost:3100')).toBe('http://localhost:3100');
     expect(coachOrigin(null)).toBe('https://coach.sovafit.app');
     expect(coachOrigin('evil.example')).toBe('https://coach.sovafit.app');
+  });
+});
+
+describe('parseCoachBirthDate', () => {
+  it('is optional, and counts an 18th birthday from tomorrow in UTC', () => {
+    expect(parseCoachBirthDate('', '2026-12-09')).toEqual({ ok: true, date: null });
+    expect(parseCoachBirthDate(null, '2026-12-09')).toEqual({ ok: true, date: null });
+    expect(parseCoachBirthDate('2008-12-09', '2026-12-09')).toEqual({ ok: true, date: '2008-12-09' });
+    expect(parseCoachBirthDate('2008-12-10', '2026-12-09')).toMatchObject({ ok: false, field: 'dob' });
+    expect(utcTomorrow(Date.UTC(2026, 11, 8, 23, 0))).toBe('2026-12-09');
   });
 });

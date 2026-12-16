@@ -4,6 +4,7 @@ import {
   INVITE_TOKEN_PATTERN,
   type AcceptInviteReason,
   type AcceptInviteRequest,
+  UNDER_18_MESSAGE,
   type Database,
 } from '@caltracker/shared';
 import { FunctionsFetchError, FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
@@ -89,6 +90,7 @@ const JOIN_CODES: Record<JoinFailure['reason'], ErrorCode> = {
   other_coach: 'join_other_coach',
   weak_password: 'password_weak',
   invalid_request: 'join_invalid_request',
+  under_18: 'dob_under_18',
   offline: 'network_offline',
   server: 'server_error',
   joined_sign_in_failed: 'join_sign_in_failed',
@@ -116,7 +118,9 @@ export function joinMessage(reason: JoinFailure['reason'], workspaceName: string
     case 'weak_password':
       return 'Choose a stronger password: make it longer, or mix in numbers and symbols.';
     case 'invalid_request':
-      return 'Check your name and password, then try again.';
+      return 'Check your name, date of birth and password, then try again.';
+    case 'under_18':
+      return UNDER_18_MESSAGE;
     case 'offline':
       return 'No connection. Check your internet and try again.';
     case 'server':

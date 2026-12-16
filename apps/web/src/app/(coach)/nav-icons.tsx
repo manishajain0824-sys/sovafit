@@ -46,6 +46,14 @@ export const NAV_ICONS = {
       <path d="M8.5 6h7v3.5h-7zM8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />
     </Icon>
   ),
+  // Columns side by side: Library > Planner (workouts compared while planning).
+  planner: (
+    <Icon>
+      <rect x="3" y="4" width="5" height="16" rx="1.5" />
+      <rect x="9.5" y="4" width="5" height="16" rx="1.5" />
+      <rect x="16" y="4" width="5" height="16" rx="1.5" />
+    </Icon>
+  ),
   meals: (
     <Icon>
       <path d="M3.5 12h17a8.5 8.5 0 0 1-17 0Z" />
@@ -75,6 +83,18 @@ export const NAV_ICONS = {
     <Icon>
       <rect x="5" y="4.5" width="14" height="17" rx="2.5" />
       <path d="M9 4.5V3.8A1.3 1.3 0 0 1 10.3 2.5h3.4A1.3 1.3 0 0 1 15 3.8v.7M9 4.5h6M9 13.5l2 2 4-4.5" />
+    </Icon>
+  ),
+  plans: (
+    <Icon>
+      <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12.5l9 5 9-5M3 16.5l9 5 9-5" />
+    </Icon>
+  ),
+  // A person: the rail's Profile item (painter G7; the coach's photo shows on the Profile page).
+  profile: (
+    <Icon>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />
     </Icon>
   ),
   help: (

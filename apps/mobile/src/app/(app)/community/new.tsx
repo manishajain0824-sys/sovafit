@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { useRevealOnFocus } from '@/components/ui/screen';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { createPost, previewCard } from '@/lib/community-api';
 import { markWorkoutShared } from '@/lib/shared-workouts';
@@ -16,6 +17,30 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
+
+/** Android: the sheet's title and × are pinned above the scrolling body, so the keyboard can't push them off the top. */
+const PIN_TITLE = Platform.OS === 'android';
+
+/**
+ * The caption box. Android: on focus the page scrolls it near the top (Screen scrolls again once the keyboard is
+ * fully up), so "Add photos" right under it stays in view above the pinned Post footer (Android device check,
+ * 8 Dec 2026). iOS: a plain TextInput, as before.
+ */
+function CaptionInput(props: ComponentProps<typeof TextInput>) {
+  const reveal = useRevealOnFocus();
+  const ref = useRef<ComponentRef<typeof TextInput>>(null);
+  const { onFocus } = props;
+  return (
+    <TextInput
+      {...props}
+      ref={ref}
+      onFocus={(e) => {
+        onFocus?.(e);
+        if (Platform.OS === 'android') reveal(ref);
+      }}
+    />
+  );
+}
 
 /**
  * Write a post: text (links work), up to 4 photos (shrunk on the phone first), and optionally a card shared from the
@@ -106,9 +131,20 @@ export default function NewPostScreen() {
     }
   };
 
+  // A sheet: title on the left, the grey × on the right.
+  const titleRow = (
+    <View style={[styles.row, { gap: space[2] }]}>
+      <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
+        {card ? 'Share to community' : 'New post'}
+      </Text>
+      <CloseButton testID="new-post-cancel" onPress={() => router.back()} />
+    </View>
+  );
+
   return (
     <Screen
       inSheet
+      header={PIN_TITLE ? titleRow : undefined}
       // Post stays pinned above the keyboard, so it is always reachable while typing.
       footer={
         <View style={{ gap: space[2] }}>
@@ -119,13 +155,7 @@ export default function NewPostScreen() {
         </View>
       }
     >
-      {/* A sheet: title on the left, the grey × on the right. */}
-      <View style={[styles.row, { gap: space[2] }]}>
-        <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
-          {card ? 'Share to community' : 'New post'}
-        </Text>
-        <CloseButton testID="new-post-cancel" onPress={() => router.back()} />
-      </View>
+      {PIN_TITLE ? null : titleRow}
       {card && preview && units ? (
         <View testID="community-card-preview">
           <CardView card={preview} units={units} authorName="You" />
@@ -136,7 +166,7 @@ export default function NewPostScreen() {
           <Text style={text('caption')}>Shown as a card with your stats once posted.</Text>
         </View>
       ) : null}
-      <TextInput
+      <CaptionInput
         selectionColor={caret}
         testID="new-post-body"
         accessibilityLabel="Post text"

@@ -16,7 +16,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import type { LogSource, WorkoutStatus } from './active-log-logic';
+import { within, type LogSource, type WorkoutStatus } from './active-log-logic';
 import { planTotals } from './workouts-plan';
 
 /**
@@ -32,6 +32,89 @@ export function swapButtonVisible(p: {
 }): boolean {
   return p.allowSwap && p.scheduledOn === p.today && p.status === null && !p.swapped;
 }
+
+/**
+ * Whether a planned workout has anything to swap to (workout swap, head coach 8 Dec 2026): the coach's switch on (any
+ * workout in their program), or at least one alternate the coach added for that day. Feeds swapButtonVisible's
+ * allowSwap, so the Swap button shows only when there is a choice.
+ */
+export function hasSwapChoice(allowSwap: boolean, alternates: readonly unknown[] | undefined): boolean {
+  return allowSwap || (alternates?.length ?? 0) > 0;
+}
+
+/** An alternate the coach added for the planned workout's program day (swap_alternates): a library workout. */
+export type SwapAlternate = { workoutId: string; id: string; name: string; exerciseCount: number };
+
+/** swap_alternates rows as SwapAlternates, grouped by planned workout (in the coach's order); junk rows are dropped. */
+export function alternatesByWorkout(rows: readonly unknown[] | null): Record<string, SwapAlternate[]> {
+  const out: Record<string, SwapAlternate[]> = {};
+  for (const raw of rows ?? []) {
+    if (typeof raw !== 'object' || raw === null) continue;
+    const r = raw as Record<string, unknown>;
+    if (typeof r.workout_id !== 'string' || typeof r.alternate_id !== 'string' || typeof r.name !== 'string') continue;
+    const count = typeof r.exercise_count === 'number' ? r.exercise_count : 0;
+    (out[r.workout_id] ??= []).push({ workoutId: r.workout_id, id: r.alternate_id, name: r.name, exerciseCount: count });
+  }
+  return out;
+}
+
+/** One workout of the client's program for "From your program" (one per program workout, its copy nearest today). */
+export type ProgramChoice = { id: string; name: string; day: number; exerciseCount: number; sourceWorkoutId: string | null };
+
+/** A client copy of a program workout, as read for "From your program". */
+export type ProgramCopyRow = {
+  id: string;
+  name: string;
+  source_workout_id: string | null;
+  planned_on: string | null;
+  scheduled_on: string | null;
+  exercise_count: number;
+};
+
+/**
+ * "From your program" (switch on): one choice per workout of the program (by its library workout), leaving out the
+ * planned one itself and every copy of the same program workout. Each uses its copy nearest today (the next one on or
+ * after today, else the latest before), and says its program day ("Day 3": the day of the week of the program,
+ * counted from the assignment's start). Ordered by program day, then name.
+ */
+export function programSwapChoices(
+  rows: readonly ProgramCopyRow[],
+  planned: { id: string; sourceWorkoutId: string | null },
+  startDate: string,
+  today: string,
+): ProgramChoice[] {
+  const best = new Map<string, ProgramCopyRow>();
+  const dateOf = (r: ProgramCopyRow) => r.planned_on ?? r.scheduled_on ?? '';
+  // Nearer today wins: any copy on or after today (the soonest) over one before it (the latest).
+  const nearer = (a: string, b: string) => (a >= today ? b < today || a < b : b < today && a > b);
+  for (const r of rows) {
+    if (r.id === planned.id) continue;
+    if (planned.sourceWorkoutId !== null && r.source_workout_id === planned.sourceWorkoutId) continue;
+    if (!dateOf(r)) continue;
+    const key = r.source_workout_id ?? r.id;
+    const had = best.get(key);
+    if (!had || nearer(dateOf(r), dateOf(had))) best.set(key, r);
+  }
+  const dayOf = (d: string) => {
+    const diff = Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000);
+    return (((diff % 7) + 7) % 7) + 1;
+  };
+  return [...best.values()]
+    .map((r) => ({ id: r.id, name: r.name, day: dayOf(dateOf(r)), exerciseCount: r.exercise_count, sourceWorkoutId: r.source_workout_id }))
+    .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
+}
+
+/**
+ * "From your program" without the workouts already under "Your coach's picks for today" (an alternate is a library
+ * workout; a program copy of it has it as its source), so no workout shows twice.
+ */
+export function withoutAlternates(program: readonly ProgramChoice[], alternates: readonly { id: string }[]): ProgramChoice[] {
+  const picked = new Set(alternates.map((a) => a.id));
+  return program.filter((p) => p.sourceWorkoutId === null || !picked.has(p.sourceWorkoutId));
+}
+
+/** "1 exercise", "6 exercises". */
+export const exerciseCountLabel = (n: number): string => `${n} ${n === 1 ? 'exercise' : 'exercises'}`;
 
 /**
  * "+ Log a workout not on the plan" (Workouts) and "Log a workout anyway" (Today's rest day): this build shows them only
@@ -81,7 +164,7 @@ export function swappedLine(swap: SwapLog): string {
  */
 export function swapSheetIntro(plannedName: string, withoutStart = true): string {
   return withoutStart
-    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start workout, and your coach can see the swap.`
+    ? `Pick a workout to do instead of ${plannedName}. It starts when you tap Start workout.`
     : `${plannedName} stays on today as “Swapped”, and your coach can see what you did instead.`;
 }
 
@@ -164,6 +247,18 @@ export const undoWindowMs = (screenReader: boolean): number => (screenReader ? S
 /** The workout chosen for a planned workout, not started yet: a past log ('past') or a coach workout ('coach'). */
 export type PlannedSwap = { workoutId: string; sourceKind: PlannedSwapKind; sourceId: string; name: string };
 
+export type PreviewRoute = { pathname: '/plan/[id]'; params: { id: string; swapFor: string; source?: 'past' } };
+
+/**
+ * Where a card showing the workout chosen instead opens: the preview of a coach's workout, or of the past one (its
+ * log's plan, source=past). Never the finished summary (that is View summary); an alternate has no preview (null).
+ */
+export function chosenPreviewRoute(plannedId: string, s: Pick<PlannedSwap, 'sourceKind' | 'sourceId'>): PreviewRoute | null {
+  if (s.sourceKind === 'coach') return { pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } };
+  if (s.sourceKind === 'past') return { pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId, source: 'past' } };
+  return null;
+}
+
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 /** A planned_swaps row (or set_planned_swap's answer) as a PlannedSwap; anything malformed is null. */
@@ -172,7 +267,7 @@ export function plannedSwapFromRow(row: unknown): PlannedSwap | null {
   const r = row as Record<string, unknown>;
   const kind = r.source_kind;
   if (!isText(r.workout_id) || !isText(r.source_id) || typeof r.name !== 'string') return null;
-  if (kind !== 'past' && kind !== 'coach') return null;
+  if (kind !== 'past' && kind !== 'coach' && kind !== 'alternate') return null;
   return { workoutId: r.workout_id, sourceKind: kind, sourceId: r.source_id, name: r.name };
 }
 
@@ -198,7 +293,7 @@ export function undoTarget(previous: PlannedSwap | null): { kind: 'clear' } | { 
 }
 
 /** A pick in the sheet: the planned workout itself (going back to it) clears the stored swap; anything else stores it. */
-export function swapPickAction(plannedId: string, pick: { kind: 'coach'; id: string } | { kind: 'past'; id: string }): 'clear' | 'set' {
+export function swapPickAction(plannedId: string, pick: { kind: 'coach' | 'past' | 'alternate'; id: string }): 'clear' | 'set' {
   return pick.kind === 'coach' && pick.id === plannedId ? 'clear' : 'set';
 }
 
@@ -238,8 +333,12 @@ export function swapCardView(swap: PlannedSwap, source: SwapSource | null): Swap
   };
 }
 
-/** The key of a chosen workout's source (one read, and one saved copy, per source): `coach:<id>` or `past:<id>`. */
-export const swapSourceKey = (s: Pick<PlannedSwap, 'sourceKind' | 'sourceId'>): string => `${s.sourceKind}:${s.sourceId}`;
+/**
+ * The key of a chosen workout's source (one read, and one saved copy, per source): `coach:<id>` or `past:<id>`. An
+ * alternate is read as a coach workout (a library workout's tree), so it shares the `coach:` key: workout ids never clash.
+ */
+export const swapSourceKey = (s: Pick<PlannedSwap, 'sourceKind' | 'sourceId'>): string =>
+  `${s.sourceKind === 'past' ? 'past' : 'coach'}:${s.sourceId}`;
 
 const exerciseIdsOf = (log: Pick<WorkoutLogDoc, 'blocks'>): string[] => log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
 
@@ -323,4 +422,35 @@ export function swapPreviewAction(p: {
   if (p.ownStatus) return p.ownStatus.kind === 'done' ? { kind: 'summary', logId: p.ownStatus.logId } : { kind: 'continue', logId: p.ownStatus.logId };
   if (p.swapLog) return p.swapLog.status === 'completed' ? { kind: 'summary', logId: p.swapLog.logId } : { kind: 'continue', logId: p.swapLog.logId };
   return p.planned?.sourceKind === 'coach' && p.planned.sourceId === p.sourceId ? { kind: 'start' } : { kind: 'none' };
+}
+
+/**
+ * A planned workout's own preview (not opened from a swapped card): what its footer offers. Its own log wins; then the
+ * log done instead of it (Swap), so a workout whose day was already done as a swap is never started again as itself
+ * (#68: that log landed on the swapped day while the day it was done still offered Start); else Start when its day
+ * has come.
+ */
+export function plannedPreviewAction(p: {
+  status: WorkoutStatus | null;
+  swapLog: SwapLog | null;
+  canStart: boolean;
+  /** Whether its swap logs have been read: until then (or offline) Start waits ('checking'), so it can't be tapped. */
+  swapLogsRead: boolean;
+}): { kind: 'summary' | 'continue'; logId: string } | { kind: 'start' } | { kind: 'checking' } | { kind: 'later' } {
+  if (p.status?.kind === 'done') return { kind: 'summary', logId: p.status.logId };
+  if (p.status?.kind === 'in_progress') return { kind: 'continue', logId: p.status.logId };
+  if (p.swapLog) return { kind: p.swapLog.status === 'in_progress' ? 'continue' : 'summary', logId: p.swapLog.logId };
+  if (!p.canStart) return { kind: 'later' };
+  return p.swapLogsRead ? { kind: 'start' } : { kind: 'checking' };
+}
+
+/** How long the preview waits for its swap logs before Start comes back anyway (offline at the gym). */
+export const SWAP_READ_WAIT_MS = 4500;
+
+/**
+ * Resolves when the swap-log read has settled for the preview's Start: answered, failed (offline), or still going after
+ * `ms`. Never rejects. A late answer still updates the swaps; only the wait ends.
+ */
+export function swapReadSettled(read: Promise<unknown>, ms: number = SWAP_READ_WAIT_MS): Promise<void> {
+  return within(read, ms).then(() => undefined);
 }

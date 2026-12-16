@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { pickExercise, serviceClient, setRow, signInAsCoach, answerBlankExercises } from './helpers';
 
-// The wide workout builder (approved "Wide workout builder" mockup): on a 1440 px desktop the exercises are rows on
-// the left and the picked one's editor fills the right. Narrower screens keep the cards (the other builder specs run
+// The wide workout builder (approved "Wide workout builder" mockup, head coach 8 Dec): on a 1440 px desktop the
+// exercises are compact rows on the left and every exercise's editor is stacked on the right; a row scrolls the right
+// pane to its exercise, and each pane scrolls on its own. Narrower screens keep the cards (the other builder specs run
 // at 1280 px). Uses only exercises in the CI fixture.
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -13,7 +14,7 @@ test.afterAll(async () => {
 });
 
 const list = (page: Page) => page.getByRole('region', { name: 'Exercises', exact: true });
-const editor = (page: Page) => page.getByRole('region', { name: 'Selected exercise', exact: true });
+const editor = (page: Page) => page.getByRole('region', { name: 'Exercise details', exact: true });
 const row = (page: Page, exercise: string) => list(page).getByRole('button', { name: new RegExp(`^${exercise}: `) });
 
 test('two panes: pick a row to edit its sets, a new exercise is picked, the Superset switch still works', async ({ page }) => {
@@ -29,7 +30,8 @@ test('two panes: pick a row to edit its sets, a new exercise is picked, the Supe
   await expect(row(page, 'Pullups')).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Pushups')).toHaveAttribute('aria-pressed', 'false');
   await expect(setRow(page, 'Pullups', 'set 1')).toBeVisible();
-  await expect(setRow(page, 'Pushups', 'set 1')).toBeHidden();
+  // Every exercise's sets are on the right, one under the other.
+  await expect(setRow(page, 'Pushups', 'set 1')).toBeVisible();
   // The cards layout is not shown alongside.
   await expect(page.getByRole('button', { name: /^Pushups: / })).toHaveCount(1);
 
@@ -45,7 +47,10 @@ test('two panes: pick a row to edit its sets, a new exercise is picked, the Supe
   await expect(row(page, 'Pushups')).toHaveAttribute('aria-label', /^Pushups: 2 sets/);
   await expect(pane.getByLabel('Each side for Pushups')).toBeVisible();
   await expect(pane.getByLabel('Tempo for Pushups')).toBeVisible();
-  await expect(pane.getByPlaceholder('Exercise note (optional)')).toBeVisible();
+  await expect(pane.getByRole('textbox', { name: 'Note for Pushups' })).toBeVisible();
+  // A row brings its exercise into view in the right pane, which scrolls on its own (the page doesn't).
+  await expect(pane.getByRole('button', { name: 'Swap exercise: Pushups', exact: true })).toBeInViewport();
+  expect(await pane.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
 
   // The keyboard picks rows too.
   await row(page, 'Pullups').focus();
@@ -58,6 +63,8 @@ test('two panes: pick a row to edit its sets, a new exercise is picked, the Supe
   await link.click();
   await expect(link).toHaveAttribute('aria-pressed', 'true');
   await expect(row(page, 'Pullups')).toHaveAttribute('aria-pressed', 'true');
+  // Rest starts off on a new exercise (#38).
+  await pane.getByRole('button', { name: 'Rest for Pullups', exact: true }).click();
   await expect(setRow(page, 'Pullups', 'set 1').getByLabel('Rest (m:ss)')).toHaveValue('1:30');
   await row(page, 'Pushups').click();
   // A1 goes straight on to A2: no rest box.

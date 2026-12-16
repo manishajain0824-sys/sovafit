@@ -1,15 +1,20 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { addDays, dailyTotals, dayStrip, kcalCard, localToday, shortDayLabel, type IsoDate } from '@caltracker/shared';
+import { addDays, dailyTotals, dayStrip, kcalCard, localToday, mealGroups, shortDayLabel, type IsoDate } from '@caltracker/shared';
 import { DayStrip } from '@/components/food/day-strip';
 import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
-import { MealCard } from '@/components/food/meal-card';
+import { MealGroupCard } from '@/components/food/meal-group-card';
+import { MessageCoachButton } from '@/components/food/message-coach';
 import { RecipesCard } from '@/components/food/recipes-card';
-import { OfflineTitle, Screen, TextButton } from '@/components/ui';
+import { FeedbackCard } from '@/components/food/feedback-card';
+import { WeekPlanCard } from '@/components/food/week-plan';
+import { Segmented } from '@/components/progress/parts';
+import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
 import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
+import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -21,7 +26,7 @@ import { useTheme } from '@/theme/use-theme';
  * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
-  const { text, bigLabel } = useTheme();
+  const { text } = useTheme();
   const router = useRouter();
   const food = useFood();
   const [today, setToday] = useState(() => localToday());
@@ -29,6 +34,8 @@ export default function FoodScreen() {
   const [weeksBack, setWeeksBack] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  // N3: Day | Week, shown only while the coach's weekly plan applies to the selected week.
+  const [view, setView] = useState<'day' | 'week'>('day');
 
   const loadDay = food?.loadDay;
   // The coach's recipes for the Recipes card: the saved list shows at once, a fresh one loads on each visit.
@@ -69,6 +76,7 @@ export default function FoodScreen() {
 
   const meals = useMemo(() => food?.mealsOn(day) ?? [], [food, day]);
   const totals = useMemo(() => dailyTotals(meals.map((m) => m.macros)), [meals]);
+  const groups = useMemo(() => mealGroups(meals), [meals]);
   const strip = useMemo(() => dayStrip(today, food?.mealDays ?? new Set<IsoDate>(), weeksBack), [today, food?.mealDays, weeksBack]);
 
   // Links for the stored photos not yet linked.
@@ -85,6 +93,11 @@ export default function FoodScreen() {
 
   if (!food) return null;
   const status = food.statusOf(day);
+  const dayTarget = food.dayTarget(day);
+  const week = food.weekOf(day, today);
+  const showWeek = week !== null && view === 'week';
+  // N3 PR5: praise on a logged day that lands on target; the week card (praise, reassurance or a hint) in the Week view.
+  const feedback = showWeek ? food.weekFeedback(week) : food.dayFeedback(day, meals.length > 0 ? totals.calories : null, dayTarget.targets?.calories ?? null);
   const first = strip[0]?.day ?? today;
   const last = strip[strip.length - 1]?.day ?? today;
   const weekTitle = weeksBack === 0 ? 'Last 7 days' : `${shortDayLabel(first, today)} – ${shortDayLabel(last, today)}`;
@@ -105,12 +118,28 @@ export default function FoodScreen() {
         void food.loadDay(day).finally(() => setRefreshing(false));
       }}
     >
-      <View style={styles.titlePad}>
-        <OfflineTitle offline={status === 'offline'}>
-          <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-            Food
-          </Text>
-        </OfflineTitle>
+      <View style={[styles.titlePad, styles.titleRow]}>
+        <View style={styles.flex}>
+          <OfflineTitle offline={status === 'offline'}>
+            <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              Food
+            </Text>
+          </OfflineTitle>
+        </View>
+        {/* The active goal, which the client may change (their coach is told). */}
+        {food.targets ? (
+          <Pressable
+            onPress={() => router.push('/food/goals')}
+            accessibilityRole="button"
+            accessibilityLabel="My goals"
+            testID="food-my-goals"
+            ph-label="food_my_goals"
+            hitSlop={6}
+            style={({ pressed }) => [styles.goals, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <DayStrip
@@ -123,18 +152,26 @@ export default function FoodScreen() {
         canGoOlder={weeksBack < MAX_WEEKS_BACK}
       />
 
-      <KcalCard card={kcalCard(totals, food.targets, day, today)} coachName={food.coachName} />
+      {week ? (
+        <Segmented
+          options={[
+            { key: 'day', label: 'Day' },
+            { key: 'week', label: 'Week' },
+          ]}
+          value={view}
+          onChange={setView}
+          label="Day or week"
+          testIDPrefix="food-view"
+        />
+      ) : null}
 
-      <Pressable
-        onPress={() => router.push({ pathname: '/food/add', params: { day } })}
-        accessibilityRole="button"
-        accessibilityLabel="Add meal"
-        testID="food-add-meal"
-        ph-label="log_add_meal"
-        style={({ pressed }) => [styles.add, pressed && { opacity: pressedOpacity }]}
-      >
-        <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>+ Add meal</Text>
-      </Pressable>
+      {showWeek ? (
+        <WeekPlanCard week={week} />
+      ) : (
+        <KcalCard card={kcalCard(totals, dayTarget.targets, day, today)} source={food.goalSource} kind={dayTarget.kind} eaten={totals.calories} kcalTarget={dayTarget.targets?.calories ?? null} dateLabel={shortDayLabel(day, today)} />
+      )}
+      {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
+      <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       <RecipesCard meals={food.coachMeals} coachName={food.coachName} />
 
@@ -150,24 +187,33 @@ export default function FoodScreen() {
         </View>
       ))}
 
-      <Text style={[foodText.heading, styles.titlePad]} accessibilityRole="header" testID="food-day">
-        {day === today ? 'Today’s meals' : `Meals on ${shortDayLabel(day, today)}`}
-      </Text>
       {meals.length === 0 ? (
         <Text style={[text('body'), styles.titlePad]} testID="food-empty">
           {status === 'loading' ? 'Loading…' : day === today ? 'No meals yet today.' : 'No meals logged this day.'}
         </Text>
-      ) : (
-        meals.map((m) => (
-          <MealCard key={m.id} meal={m} urls={urls} onPress={() => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })} />
-        ))
-      )}
+      ) : null}
+      {groups.map((g) => (
+        <MealGroupCard
+          key={g.type}
+          group={g}
+          urls={urls}
+          onOpen={(m) => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })}
+          onAdd={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
+        />
+      ))}
+      {/* No coach, no chat: nothing to message. */}
+      {food.coachName !== null ? <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  flex: { flex: 1 },
+  // A clear button, not a link: the client's way into their goals (design review, PR #289).
+  goals: { minHeight: 44, paddingHorizontal: space[4], borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
+  goalsLabel: { color: palette.ink },
   // Add meal is the screen's one copper button (TH4, UI rules §2.1).
   add: { minHeight: 52, borderRadius: radius.pill, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   onPrimary: { color: palette.onPrimary },

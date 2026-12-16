@@ -1,4 +1,5 @@
 import {
+  CLIENT_HOLD_NOTE,
   WorkoutDoc,
   addSubstitute,
   chooseSubstitute,
@@ -14,7 +15,9 @@ import {
   toggleSet,
   updateActual,
   WorkoutLogDoc as LogSchema,
+  workoutRowToDoc,
   type WorkoutLogDoc,
+  type WorkoutTreeRow,
 } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import type { LastResults } from './log-api';
@@ -311,6 +314,7 @@ describe('start page lists', () => {
       ['Dumbbell Bench Press', '35 lb × 12, 45 lb × 12, 35 lb × 12, 35 lb × 12', '×4'],
       ['Alternating DB Curl', '35 lb × 12, 35 lb × 12, 35 lb × 12', '×3'],
     ]);
+    expect(main[0].heading).toMatch(/^SUPERSET · ROUND 1 OF \d+$/); // each superset group names its own rounds
     expect(main[1].kind === 'straight' && main[1].item.count).toBe('×4'); // every tickable row counts, drops too;
     const fin = startGroups(log, s[2], 'lb');
     expect(fin[0].kind === 'choice' && fin[0].items.map((i) => i.name)).toEqual(['Medicine Ball Slam', 'Farmers Walk', 'Overhead Throw']);
@@ -575,16 +579,18 @@ describe('finish and summary', () => {
     log = completeSet(log, block.exercises[0].sets[0].id, NOW);
     const names: Record<string, string> = { [lat.exerciseId]: 'Cable Tricep Pushdown' };
     expect(planChanges(log, (id) => names[id] ?? null)).toEqual([
-      '⇄ Did Machine Assisted Pull Up instead of Cable Tricep Pushdown',
-      'Finisher: picked Medicine Ball Slam',
+      { kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'Cable Tricep Pushdown' },
+      { kind: 'picked', name: 'Medicine Ball Slam', detail: 'Finisher' },
     ]);
+    // A swap whose planned exercise can't be named still says what was done.
+    expect(planChanges(log, () => null)[0]).toEqual({ kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'the planned exercise' });
     expect(planChanges(mockLog(), () => null)).toEqual([]);
   });
 
   it('lists an exercise added for this session only', () => {
     const log = mockLog();
     const added = addLogExercise(log, { id: uuid(), name: 'Cable Fly', trackingType: 'weight_reps' }, uuid, NOW, log.blocks[0].id);
-    expect(planChanges(added, () => null)).toEqual(['+ Added Cable Fly']);
+    expect(planChanges(added, () => null)).toEqual([{ kind: 'added', name: 'Cable Fly' }]);
     // An unplanned workout has nothing "added": every exercise is the client's own.
     const own = addLogExercise(emptyLog('Quick', uuid, NOW), { id: uuid(), name: 'Row', trackingType: 'weight_reps' }, uuid, NOW);
     expect(planChanges(own, () => null)).toEqual([]);
@@ -646,7 +652,7 @@ describe('coach-added substitutes', () => {
     expect(ex().exerciseName).toBe('Machine Assisted Pull Up');
     expect(substituteOf(ex())).toEqual({ otherNames: 'Dumbbell Bench Press', doingInsteadOf: 'Dumbbell Bench Press', locked: false });
     log = completeSet(log, ex().sets[0].id, NOW);
-    expect(planChanges(log, () => null)).toEqual(['⇄ Did Machine Assisted Pull Up instead of Dumbbell Bench Press']);
+    expect(planChanges(log, () => null)).toEqual([{ kind: 'swapped', name: 'Machine Assisted Pull Up', detail: 'Dumbbell Bench Press' }]);
     expect(LogSchema.safeParse(log).success).toBe(true);
   });
 });
@@ -787,6 +793,8 @@ describe('Auto progression on the phone', () => {
   const historyFor = (log: WorkoutLogDoc) => ({
     [log.blocks[0].exercises[0].exerciseId]: {
       region: 'upper' as const,
+      primaryMuscles: ['chest'],
+      flags: [],
       sessions: [{ sets: [1, 2, 3].map(() => ({ setType: 'normal' as const, completed: true, reps: 10, weightKg: 135 * LB })) }],
     },
   });
@@ -799,6 +807,19 @@ describe('Auto progression on the phone', () => {
     expect(model.rows.map((r) => Math.round((r.values.weightKg ?? 0) / LB))).toEqual([140, 140, 140]);
     // "Last time" still shows what was actually lifted.
     expect(model.exercise.lastTime[0]?.actualWeightKg).toBeCloseTo(135 * LB);
+  });
+
+  it('holds the increase with an open flag: neutral words, last time pre-filled, Mark all too', () => {
+    const log = progressionLog(null);
+    const ex = log.blocks[0].exercises[0];
+    const h = historyFor(log);
+    const held = { [ex.exerciseId]: { ...h[ex.exerciseId], flags: [{ region: 'shoulders' as const, side: 'L' as const, type: 'pain' as const, status: 'open' as const, note: '' }] } };
+    const model = buildPage(log, page, 'lb', lastFor(log), held);
+    if (model.kind !== 'straight') throw new Error('expected a straight page');
+    expect(model.exercise.progression).toBe(CLIENT_HOLD_NOTE);
+    expect(model.rows.map((r) => Math.round((r.values.weightKg ?? 0) / LB))).toEqual([135, 135, 135]);
+    const done = markAll(log, [ex.id], lastFor(log), NOW, { history: held, units: 'lb' });
+    expect(done.blocks[0].exercises[0].sets.map((s) => Math.round((s.actualWeightKg ?? 0) / LB))).toEqual([135, 135, 135]);
   });
 
   it('changes nothing without history (Auto progression off)', () => {
@@ -933,6 +954,66 @@ describe('measurements: chosen columns, each side and tempo', () => {
     const noTarget = measuredLog('weight_reps_time');
     const bare = { ...noTarget, blocks: [{ ...noTarget.blocks[0], exercises: [{ ...noTarget.blocks[0].exercises[0], sets: noTarget.blocks[0].exercises[0].sets.map((s) => ({ ...s, target: { ...s.target, weightKg: null } })) }] }] };
     expect(markAllPlan(bare, [bare.blocks[0].exercises[0].id], {}).noWeight).toBe(2);
+  });
+});
+
+describe('a distance exercise with the coach\'s chosen measurements (head coach, 8 Dec 2026)', () => {
+  /** Suitcase Carry as the server sends it: library distance (older builds) / weight_distance, and the plan's pick. */
+  function carryLog(pick: string | null): WorkoutLogDoc {
+    const row: WorkoutTreeRow = {
+      id: uuid(),
+      name: 'Carries',
+      notes: null,
+      client_id: null,
+      scheduled_on: null,
+      workout_blocks: [
+        {
+          id: uuid(),
+          position: 0,
+          kind: 'straight',
+          section_id: null,
+          section_name: null,
+          workout_exercises: [
+            {
+              id: uuid(),
+              position: 0,
+              exercise_id: uuid(),
+              note: null,
+              tracking_type: pick as WorkoutTreeRow['workout_blocks'][number]['workout_exercises'][number]['tracking_type'],
+              exercises: { name: 'Suitcase Carry', tracking_type: 'distance', tracking_type_v2: 'weight_distance' },
+              workout_sets: [
+                {
+                  id: uuid(),
+                  position: 0,
+                  set_type: 'normal',
+                  target_reps_min: null,
+                  target_reps_max: null,
+                  target_weight_kg: 24,
+                  target_duration_s: pick === 'weight_time' ? 45 : null,
+                  target_distance_m: pick === null ? '40.00' : null,
+                  to_failure: false,
+                  rest_seconds: 60,
+                  note: null,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    return startLogFromWorkout(workoutRowToDoc(row), uuid, NOW);
+  }
+  const heads = (log: WorkoutLogDoc) => setRows(log.blocks[0].exercises[0], 'kg', [])[0].cells.map((c) => c.heading);
+
+  it('logs weight and time when the coach picked Time instead of Distance', () => {
+    const log = carryLog('weight_time');
+    expect(log.blocks[0].exercises[0].trackingType).toBe('weight_time');
+    expect(heads(log)).toEqual(['KG', 'TIME']);
+    expect(setRows(log.blocks[0].exercises[0], 'kg', [])[0].cells.map((c) => c.placeholder)).toEqual(['24', '0:45']);
+  });
+
+  it('logs weight and distance, as before, when the coach picked nothing', () => {
+    expect(heads(carryLog(null))).toEqual(['KG', 'KM']);
   });
 });
 

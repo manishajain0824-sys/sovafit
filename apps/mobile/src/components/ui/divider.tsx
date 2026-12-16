@@ -7,14 +7,23 @@ import { palette } from '@/theme/theme';
  * a re-render (thick dark lines in Light; build 13 review). `inset`: starts after the row's left padding, like iOS
  * grouped lists. `edge`: which side of the parent it runs along.
  */
-export function Divider({ edge = 'bottom', inset = 0 }: { edge?: 'top' | 'bottom' | 'left' | 'right'; inset?: number }) {
+export function Divider({
+  edge = 'bottom',
+  inset = 0,
+  thickness = 1,
+}: {
+  edge?: 'top' | 'bottom' | 'left' | 'right';
+  inset?: number;
+  /** The line's width; StyleSheet.hairlineWidth for the thin lines inside a compact card (workout preview). */
+  thickness?: number;
+}) {
   const horizontal = edge === 'top' || edge === 'bottom';
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no"
-      style={[styles.line, horizontal ? { left: inset, right: 0, height: 1, [edge]: 0 } : { top: inset, bottom: 0, width: 1, [edge]: 0 }]}
+      style={[styles.line, horizontal ? { left: inset, right: 0, height: thickness, [edge]: 0 } : { top: inset, bottom: 0, width: thickness, [edge]: 0 }]}
     />
   );
 }

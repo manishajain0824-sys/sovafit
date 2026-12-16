@@ -7,32 +7,11 @@ import { setRefreshColors } from './dynamic-color';
 // Client app only: the shared tokens in @caltracker/design-tokens (which the coach website reads) do not change.
 // Light only: every dark value stays as it is. Switched by lib/light-theme-flag.ts (internal accounts first).
 
-/** The refresh's theme roles that differ from today's light values. Everything else keeps today's light value. */
-const ROLES: Partial<Record<ColorToken, string>> = {
-  bg: '#F1E7DC',
-  card: '#FFFCF7',
-  // Muscle chips, segment tracks, quiet fills: a lighter sand with dark text (14.8 : 1).
-  fill: '#F3E8DC',
-  text: '#171717',
-  text2: '#71665D',
-  // Every orange WORD (links, + Add, the selected tab label, labels): the deep burnt orange (5.6 : 1 on the card).
-  copperText: '#A84920',
-  // Bright orange: fills, primary buttons, progress, icons and the selected tab icon only. Never text (3.4 : 1).
-  primary: '#D96828',
-  brand: '#D96828',
-  meter: '#D96828',
-  onPrimary: '#FFFFFF',
-  divider: '#E5D7C9',
-  selected: '#191A19',
-  onSelected: '#FFFCF7',
-  // The You tab's "This week" copper gradient becomes a plain card (its insets are sand).
-  heroStart: '#FFFCF7',
-  heroEnd: '#FFFCF7',
-  heroGlow: '#FFFCF7',
-  photoCard: '#191A19',
-  photoPrimary: '#D96828',
-  onPhotoPrimary: '#FFFFFF',
-};
+/**
+ * DT-1 (dual theme, owner 12 Dec): the shared tokens in @caltracker/design-tokens ARE the new Light (Sumi Moonstone) now,
+ * so the refresh overrides no theme role any more. Kept as an (empty) map until DT-6 deletes the refresh files.
+ */
+const ROLES: Partial<Record<ColorToken, string>> = {};
 
 /** Today's light value of a token's role for the aliases (border = divider…), as colors.ts resolves them. */
 const ALIASES: Partial<Record<ColorToken, ColorToken>> = {
@@ -54,44 +33,44 @@ export const REFRESH_LIGHT: Record<ColorToken, string> = Object.fromEntries(
 
 /** The refresh's values that are not theme tokens (theme.ts turns them into colours that are today's value when off). */
 export const REFRESH_EXTRA = {
-  /** Key cards (today's workout, day tiles, the done card, secondary buttons, inputs): pure white. */
+  /** Key cards (today's workout, day tiles, the done card, secondary buttons, inputs): Soft Ivory. */
   elevated: '#FFFFFF',
-  /** Each screen's charcoal feature card (Strength on You, the food total on Food). */
-  feature: '#191A19',
-  /** Cream on the feature card (17.1 : 1). */
-  onFeature: '#FFFCF7',
-  /** Muted text on the feature card (7.7 : 1). */
-  onFeature2: '#B5ABA1',
-  /** Orange labels on the feature card (7.0 : 1). */
-  orangeOnFeature: '#EE8A4C',
+  /** Each screen's feature card (Strength on You, the food total on Food): Sumi Charcoal. */
+  feature: '#292D32',
+  /** Moonstone on the feature card (11.7 : 1). */
+  onFeature: '#F0F0ED',
+  /** Muted text on the feature card (6.6 : 1). */
+  onFeature2: '#B9BEC2',
+  /** Accent words on the feature card: the light slate (5.3 : 1). */
+  orangeOnFeature: '#9DB2C6',
   /** Progress tracks and bar backgrounds. */
-  track: '#E2CFBD',
-  /** Secondary button outline (3.9 : 1 on white, so it still reads as a button). */
-  outline: '#8A7E73',
-  /** The date over Today's sky photo: secondary text is only 4.4 : 1 there, this is 6.2 : 1. */
-  heroDate: '#5C524A',
-  /** Small orange buttons (+ Add meal, + Log, Undo): burnt fill, white label 5.8 : 1. */
-  smallPrimary: '#A84920',
+  track: '#DCE2E6',
+  /** Secondary button outline (3.5 : 1 on white, so it still reads as a button). */
+  outline: '#7E8A96',
+  /** The date over Today's sky photo. */
+  heroDate: '#41464B',
+  /** Small accent buttons (+ Add meal, + Log, Undo): Deep Slate fill, white label 6.3 : 1. */
+  smallPrimary: '#4E6275',
 } as const;
 
 /** Today's light page colour and the refresh's, as "r, g, b" for gradients that fade into the page. */
-export const PAGE_RGB = { today: '243, 233, 222', refresh: '241, 231, 220' } as const;
+export const PAGE_RGB = { today: '243, 233, 222', refresh: '240, 240, 237' } as const;
 
 // ---- Lift: the cards' 1 px border and soft, low shadow (never floating-button shadows) ----------------------------
 
 export type LiftKind = 'card' | 'elevated' | 'feature' | 'button' | 'tabBar' | 'outline' | 'segment';
 
-const BROWN = '74, 48, 24';
+const BROWN = '41, 45, 50';
 const LIFT: Record<LiftKind, ViewStyle> = {
-  card: { borderWidth: 1, borderColor: ROLES.divider, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.05), 0px 6px 16px -8px rgba(${BROWN}, 0.14)` },
-  elevated: { borderWidth: 1, borderColor: ROLES.divider, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.06), 0px 12px 26px -12px rgba(${BROWN}, 0.22)` },
-  feature: { borderWidth: 1, borderColor: REFRESH_EXTRA.feature, boxShadow: '0px 2px 4px rgba(25, 26, 25, 0.1), 0px 12px 24px -14px rgba(25, 26, 25, 0.3)' },
+  card: { borderWidth: 1, borderColor: colors.light.divider, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.05), 0px 6px 16px -8px rgba(${BROWN}, 0.14)` },
+  elevated: { borderWidth: 1, borderColor: colors.light.divider, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.06), 0px 12px 26px -12px rgba(${BROWN}, 0.22)` },
+  feature: { borderWidth: 1, borderColor: REFRESH_EXTRA.feature, boxShadow: '0px 2px 4px rgba(41, 45, 50, 0.1), 0px 12px 24px -14px rgba(41, 45, 50, 0.3)' },
   button: { borderWidth: 1, borderColor: REFRESH_EXTRA.outline, boxShadow: `0px 1px 2px rgba(${BROWN}, 0.06), 0px 4px 10px -6px rgba(${BROWN}, 0.18)` },
   /** Small quiet controls (round ×/‹ buttons, History/Notes, Skip): a 1 px hairline only, no shadow. */
-  outline: { borderWidth: 1, borderColor: ROLES.divider },
+  outline: { borderWidth: 1, borderColor: colors.light.divider },
   /** A segmented control's selected segment: hairline and a small shadow, so white reads on the card-coloured track. */
-  segment: { borderWidth: 1, borderColor: ROLES.divider, boxShadow: `0px 1px 3px rgba(${BROWN}, 0.18)` },
-  tabBar: { borderTopWidth: 1, borderTopColor: ROLES.divider, boxShadow: `0px -6px 18px -12px rgba(${BROWN}, 0.18)` },
+  segment: { borderWidth: 1, borderColor: colors.light.divider, boxShadow: `0px 1px 3px rgba(${BROWN}, 0.18)` },
+  tabBar: { borderTopWidth: 1, borderTopColor: colors.light.divider, boxShadow: `0px -6px 18px -12px rgba(${BROWN}, 0.18)` },
 };
 
 /** A card's lift while the refresh is on (`on`: refresh AND Light); null otherwise, so the view is exactly as before. */

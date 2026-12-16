@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useRef } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { Button, Toast, useReduceMotion } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { formatEarned, type AlbumItem } from '@/lib/album-logic';

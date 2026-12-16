@@ -76,7 +76,7 @@ export const WorkoutExerciseDoc = z.object({
   trackingType: TrackingTypeSchema,
   note: z.string().max(500).nullable(),
   eachSide: z.boolean().optional(),
-  /** The weight is the plates on each side (leg press, barbell): shown as "lb / side", never converted to a total. */
+  /** The weight is the plates on each side (leg press, barbell): shown as "lb / side"; PRs and progress compare it as entered, the total weight lifted doubles it. */
   weightPerSide: z.boolean().optional(),
   tempo: z.string().max(40).nullable().optional(),
   /**

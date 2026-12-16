@@ -1,8 +1,10 @@
-// The lock-screen workout card's native side (modules/lock-card, iOS only). Every call is safe anywhere: on Android,
-// in tests, or on a build without the module it does nothing.
+// The lock-screen workout card's native side: modules/lock-card on iOS, an ongoing notification on Android
+// (workout-notification.ts, JS only). Every call is safe anywhere: in tests, or on a build without the module, it does
+// nothing.
 import { requireOptionalNativeModule, type EventSubscription } from 'expo';
 import { Platform } from 'react-native';
 import { reportError } from './error-reporting';
+import { workoutNotificationNative } from './workout-notification';
 
 type LockCardNative = {
   isSupported(): boolean;
@@ -15,7 +17,17 @@ type LockCardNative = {
   addListener(event: 'onTick', listener: () => void): EventSubscription;
 };
 
-const native: LockCardNative | null = Platform.OS === 'ios' ? requireOptionalNativeModule<LockCardNative>('LockCard') : null;
+const native: LockCardNative | null =
+  Platform.OS === 'ios'
+    ? requireOptionalNativeModule<LockCardNative>('LockCard')
+    : Platform.OS === 'android'
+      ? workoutNotificationNative
+      : null;
+// Android: listen for "✓ Log set" and read the waiting ticks from the start (iOS keeps them in Swift).
+if (Platform.OS === 'android') workoutNotificationNative.start();
+
+/** Where a tap on the card opens (Android; the iPhone card opens its link itself). */
+export type LockCardOpenTarget = { pathname: '/log/[id]'; params: Record<string, string> };
 
 export const lockCardNative = {
   available: native !== null,
@@ -65,6 +77,9 @@ export const lockCardNative = {
       // the queue only ever holds ticks already applied, or applied again harmlessly
     }
   },
+  /** Android: the notification was tapped (also the tap that opened the app). The iPhone card opens its own link. */
+  onOpen: (listener: (target: LockCardOpenTarget) => void): (() => void) =>
+    Platform.OS === 'android' ? workoutNotificationNative.onOpen(listener) : () => undefined,
   /** A ✓ was tapped while the app runs. */
   onTick: (listener: () => void): (() => void) => {
     const sub = native?.addListener('onTick', listener);

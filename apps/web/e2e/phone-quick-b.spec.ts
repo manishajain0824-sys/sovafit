@@ -1,7 +1,7 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { formatPlainDay } from '@caltracker/shared';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
+import { clientPageSettled, serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
 import { slowDatabase } from './slow-db';
 
 // iPhone quick fixes B (2026-11-13 Safari review): the calendar, its dialogs, Programs and the live view. CI runs
@@ -66,6 +66,7 @@ async function expectWithin(inner: Locator, outer: Locator) {
 
 /** Adds `workout` with the page's "+ Add workout" on the date the dialog starts on (today). */
 async function addToday(page: Page, workout: string) {
+  await clientPageSettled(page);
   await page.getByRole('button', { name: '+ Add workout' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a workout' });
   await dialog.getByLabel('Search workouts').fill(workout);

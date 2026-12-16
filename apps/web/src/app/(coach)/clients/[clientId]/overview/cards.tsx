@@ -9,6 +9,7 @@ import {
   OVERVIEW_PERIOD_LABELS,
   METRICS,
   ageLabel,
+  ageOn,
   bodyOverview,
   displayValue,
   formatMetric,
@@ -287,7 +288,7 @@ function localTime(now: Date, timeZone: string): string | null {
 
 export function ProfileCard({ data }: { data: ClientOverview }) {
   const now = useNowMinute();
-  const { email, timeZone, joinedAt } = data.profile;
+  const { email, timeZone, joinedAt, dateOfBirth } = data.profile;
   // Every profile starts on UTC until the phone sets the client's own zone, so UTC means "not set yet".
   const zone = timeZone && timeZone !== 'UTC' ? timeZone : null;
   const coachZone = now ? Intl.DateTimeFormat().resolvedOptions().timeZone : null;
@@ -302,6 +303,14 @@ export function ProfileCard({ data }: { data: ClientOverview }) {
         <dd>
           {!zone ? 'Time zone not set yet (it updates when they open the app)' : time ?? ''}
           {zone && coachZone === zone ? <span className={styles.caption}> · same as yours</span> : null}
+        </dd>
+        <dt>Age</dt>
+        <dd data-testid="client-age">
+          {dateOfBirth ? (
+            now ? `${ageOn(dateOfBirth, localDateOf(now))} years` : ''
+          ) : (
+            <span className={styles.caption}>No date of birth yet (they can add it in the app)</span>
+          )}
         </dd>
         {joinedAt ? (
           <>

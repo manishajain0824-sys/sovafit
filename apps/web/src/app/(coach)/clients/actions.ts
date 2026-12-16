@@ -249,18 +249,16 @@ export type ChangeEmailOutcome =
 /**
  * "Save and resend to <new email>" on a pending invite: invites the new email the usual way (send-invite, with its
  * cooldown and limits), keeps the old invite's name and plan with it, then cancels the old invite so its link stops
- * working. Nothing changes when the new invite can't be sent (for example the email is already a client).
+ * working. Nothing changes when the new invite can't be sent (for example the email is already a client). At the
+ * plan's client limit the invite moves to the new address in place instead (see below).
  */
-const planFailCode = (plan: InvitePlan): ErrorCode | null =>
-  plan.kind === 'program' ? 'invite_plan_program_failed' : plan.kind === 'workouts' ? 'invite_plan_workouts_failed' : null;
-
 export async function changeInviteEmail(input: { inviteId: string; email: string; today: IsoDate }): Promise<ChangeEmailOutcome> {
   const { workspaceId } = await requireCoach();
   if (!UUID.test(input.inviteId)) return fail('request_invalid', 'action:clients.changeInviteEmail');
   const supabase = await createServerSupabase();
   const { data: old, error: oldError } = await supabase
     .from('client_invites')
-    .select('id, email, first_name, last_name, client_invite_plan_items(program_id, workout_id, start_on, position)')
+    .select('id, email, first_name, last_name, expires_at, client_invite_plan_items(program_id, workout_id, start_on, position)')
     .eq('id', input.inviteId)
     .eq('workspace_id', workspaceId)
     .is('accepted_at', null)
@@ -273,23 +271,30 @@ export async function changeInviteEmail(input: { inviteId: string; email: string
 
   let sent = await sendInvites([invite.data]);
   if (!sent.ok) return sent;
-  let result = sent.results[0];
+  const result = sent.results[0];
   if (!result) return fail('invite_send_failed', 'action:clients.changeInviteEmail');
-  // Coach billing step 4: at the plan's limit the new address needs the old invite's seat. Cancel the old invite first
-  // (its plan is kept in memory above and copied below), then send again.
-  let cancelledFirst = false;
+  // Coach billing step 4: at the plan's limit the new address needs the old invite's seat. The open invite itself moves
+  // to the new address (move_invite_email: same row, so its seat, plan, forms and assessments stay; the old link stops
+  // working), then goes out again: refreshing an open invite needs no seat. Nothing is deleted, so a failed send loses
+  // nothing (the invite waits on the new address, where Resend works). An expired invite holds no seat: moving it would
+  // not help, so nothing changes.
   if (result.status === 'client_limit') {
-    const freed = await supabase.from('client_invites').delete().eq('id', old.id).eq('workspace_id', workspaceId).is('accepted_at', null).select('id');
-    if (freed.error || freed.data.length === 0) return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: null };
-    cancelledFirst = true;
+    if (!old.expires_at || new Date(old.expires_at).getTime() <= Date.now()) {
+      return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: null };
+    }
+    const moved = await supabase.rpc('move_invite_email', { p_invite_id: old.id, p_email: invite.data.email });
+    if (moved.error) {
+      if (moved.error.code === '55000') return fail('invite_already_used', 'action:clients.changeInviteEmail');
+      return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: null };
+    }
+    revalidatePath('/clients');
     sent = await sendInvites([invite.data]);
-    if (!sent.ok) return sent;
-    result = sent.results[0];
-    if (!result) return fail('invite_send_failed', 'action:clients.changeInviteEmail');
+    const resent = sent.ok ? sent.results[0] : undefined;
+    const after = resent ?? { email: invite.data.email, status: 'error' as const, message: "We couldn't send this email. Use Resend to try again." };
+    return { ok: true, result: after, inviteId: old.id, planError: null, oldCancelled: true, keptOld: null };
   }
   if (!INVITE_OPEN.has(result.status)) {
-    if (cancelledFirst) revalidatePath('/clients');
-    return { ok: true, result, inviteId: null, planError: null, oldCancelled: cancelledFirst, keptOld: null };
+    return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: null };
   }
 
   const fresh = await supabase
@@ -316,21 +321,14 @@ export async function changeInviteEmail(input: { inviteId: string; email: string
   // plan safe, its link still working) and the window stays on it, saying so.
   if (!newId) {
     revalidatePath('/clients');
-    if (cancelledFirst) return { ok: true, result, inviteId: null, planError: planFailCode(plan), oldCancelled: true, keptOld: null };
     return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: 'lookup' };
   }
   const kept = await supabase.rpc('set_invite_plan', { p_invite_id: newId, ...invitePlanArgs(plan) });
   if (kept.error && plan.kind !== 'none') {
     revalidatePath('/clients');
-    // The old invite is already gone (cancelled to free its seat): say the plan has to be added again.
-    if (cancelledFirst) return { ok: true, result, inviteId: newId, planError: planFailCode(plan), oldCancelled: true, keptOld: null };
     return { ok: true, result, inviteId: null, planError: null, oldCancelled: false, keptOld: 'plan' };
   }
   // The old link stops working (checked: only a deleted row means it did).
-  if (cancelledFirst) {
-    revalidatePath('/clients');
-    return { ok: true, result, inviteId: newId, planError: null, oldCancelled: true, keptOld: null };
-  }
   const gone = await supabase.from('client_invites').delete().eq('id', old.id).eq('workspace_id', workspaceId).is('accepted_at', null).select('id');
   const oldCancelled = !gone.error && gone.data.length > 0;
   revalidatePath('/clients');

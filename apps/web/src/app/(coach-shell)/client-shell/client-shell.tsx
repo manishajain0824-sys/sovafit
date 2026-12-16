@@ -24,6 +24,7 @@ import {
   loadClientFrame,
   loadDocuments,
   loadFood,
+  loadNutrition,
   loadForms,
   loadLimitations,
   loadMetrics,
@@ -34,7 +35,7 @@ import {
   type ShellCoach,
 } from './load-tabs';
 import { loadTraining, trainingQuery } from './load-training';
-import { DocumentsTab, FoodTab, FormsTab, LimitationsTab, MetricsTab, OverviewTab, SettingsTab, TrainingTab } from './tab-views';
+import { DocumentsTab, FoodTab, FormsTab, LimitationsTab, MetricsTab, NutritionTab, OverviewTab, SettingsTab, TrainingTab } from './tab-views';
 import { oldLinkTarget, shellTitle } from './old-links';
 
 // The client page (/clients/<id> and its tabs) as a coach shell page: built once, the same for everyone, and filled in
@@ -102,6 +103,10 @@ async function loadTab(supabase: ReturnType<typeof createBrowserSupabase>, coach
       const week = params.get('week');
       const data = await loadFood(supabase, coach, clientId, check, week, browserZone());
       return data ? (c: ClientRef) => <FoodTab client={c} data={data} serverZone={saved} pickedWeek={week !== null} /> : none();
+    }
+    case 'nutrition': {
+      const data = await loadNutrition(supabase, coach, clientId, check);
+      return data ? (c: ClientRef) => <NutritionTab client={c} data={data} /> : none();
     }
     case 'documents': {
       const documents = await loadDocuments(supabase, coach, clientId, check);
@@ -296,11 +301,13 @@ export function ClientShell({ stamp }: { stamp: object }) {
       <div className={styles.sticky} data-testid="client-sticky" data-overlay-edge="top">
         <ClientHeader
           key={client.id}
-          client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null }}
+          client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null, notificationsOff: frame?.frame?.notificationsOff ?? false }}
         />
         <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
       </div>
-      <div className={styles.panel}>
+      {/* data-reloads: how many reloads the tab on screen has had (0 = its first load); tests wait for the first live
+          join's reload (LiveRefresh always refreshes once) before opening a menu, which that reload would close. */}
+      <div className={styles.panel} data-reloads={showTab ? tab.upTo : undefined}>
         {frame?.frame?.paused && billing ? (
           <PausedNotice
             firstName={client.firstName}

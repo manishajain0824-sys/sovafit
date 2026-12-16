@@ -14,12 +14,12 @@ const halves = (c: unknown) => ({ ...(c as D).dynamic });
 
 // Design review of #182: the logger overview's stage, button and bar; the sheet chips' edge; the Swap pill's edge.
 const REVIEWED = {
-  overviewStage: [colors.dark.onBrand, REFRESH_LIGHT.onBrand, '#292522'],
-  overviewButton: [colors.dark.brandDot, REFRESH_LIGHT.brandDot, '#9A5835'],
-  overviewButtonText: [colors.dark.onBrand, REFRESH_LIGHT.onBrand, '#F3E9DE'],
-  overviewTrack: [colors.dark.text2, REFRESH_LIGHT.text2, '#3A3430'],
-  overviewBar: [colors.dark.brandDot, REFRESH_LIGHT.brandDot, '#B8734F'],
-  chipOffEdge: ['transparent', 'transparent', '#4A423B'],
+  overviewStage: [colors.dark.onBrand, REFRESH_LIGHT.onBrand, '#2C2E30'],
+  overviewButton: [colors.dark.brandDot, REFRESH_LIGHT.brandDot, '#E27D3D'],
+  overviewButtonText: [colors.dark.onBrand, REFRESH_LIGHT.onBrand, '#17191B'],
+  overviewTrack: [colors.dark.text2, REFRESH_LIGHT.text2, '#3A3D40'],
+  overviewBar: [colors.dark.brandDot, REFRESH_LIGHT.brandDot, '#E27D3D'],
+  chipOffEdge: ['transparent', 'transparent', '#4A4D50'],
 } as const;
 
 describe('the dark refresh colours from the #182 design review', () => {
@@ -43,7 +43,7 @@ describe('the dark refresh colours from the #182 design review', () => {
     expect(halves(theme.photoCard.swapEdge).light).toBe('#B5ABA1');
     setRefreshColors(false);
     setDarkRefreshColors(true);
-    expect(halves(theme.photoCard.swapEdge)).toEqual({ light: '#B5ABA1', dark: '#7A6E63' });
+    expect(halves(theme.photoCard.swapEdge)).toEqual({ light: '#B5ABA1', dark: '#7B7F83' });
     setDarkRefreshColors(false);
   });
 });

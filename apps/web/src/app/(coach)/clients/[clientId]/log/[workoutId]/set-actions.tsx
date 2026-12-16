@@ -62,6 +62,8 @@ export function useSwipeRow(enabled: boolean, canDelete: boolean) {
   }, [spring]);
   const bind = enabled
     ? {
+        // A set row's own swipe (delete) wins over the logger's swipe between exercises (swipePath).
+        'data-no-swipe': '',
         onPointerDown: (e: ReactPointerEvent) => {
           if (e.pointerType === 'mouse') return;
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, decided: false };

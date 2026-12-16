@@ -1,5 +1,5 @@
 begin;
-select plan(58);
+select plan(65);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -24,11 +24,16 @@ select is(
     'admin_mfa_attempts(user_id)>auth.users:c', 'admin_secure_sessions(user_id)>auth.users:c',
     'admin_users(created_by)>auth.users:n', 'admin_users(user_id)>auth.users:c',
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
-    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
+    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
     'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
     'body_metrics(entered_by)>auth.users:n',
+    -- Broadcasts: the coach's own sends go with the coach; each recipient's link row goes with the client.
+    'broadcast_messages(client_id)>auth.users:c', 'broadcasts(sender_id)>auth.users:c',
+    'chat_reports(reporter_id)>auth.users:c', 'chat_reports(resolved_by)>auth.users:n',
+    'chat_reports(target_author_id)>auth.users:c',
+    'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
@@ -53,6 +58,7 @@ select is(
     -- normalised email, no user id, so one person can't collect a second trial).
     'coach_signups(user_id)>auth.users:c',
     'coach_trusted_devices(user_id)>auth.users:c',
+    'coaching_presentations(created_by)>auth.users:n',
     'community_blocks(blocked_id)>auth.users:c', 'community_blocks(blocker_id)>auth.users:c',
     'community_comments(author_id)>profiles:c',
     'community_comments(mention_user_id)>profiles:n',
@@ -68,21 +74,39 @@ select is(
     'custom_metrics(client_id)>auth.users:c', 'custom_metrics(created_by)>auth.users:n',
     'exercise_favorites(coach_id)>auth.users:c',
     'exercises(created_by)>auth.users:n',
+    'food_favourites(user_id)>auth.users:c', 'food_region_prefs(user_id)>auth.users:c',
+    'food_versions(created_by)>auth.users:n', 'foods(owner_id)>auth.users:n',
     'form_pins(coach_id)>auth.users:c',
     'form_templates(created_by)>auth.users:n',
-    'meals(client_id)>auth.users:c',
+    -- Group chats: a client's membership, reads and messages go with them (or with their workspace membership);
+    -- who created, added, removed or moderated is cleared.
+    'group_chat_members(added_by)>auth.users:n', 'group_chat_members(removed_by)>auth.users:n',
+    'group_chat_members(user_id)>auth.users:c', 'group_chat_members(workspace_id,user_id)>workspace_members:c',
+    'group_chat_reads(user_id)>auth.users:c', 'group_chat_reads(workspace_id,user_id)>workspace_members:c',
+    'group_chats(created_by)>auth.users:n',
+    'group_messages(deleted_by)>auth.users:n', 'group_messages(sender_id)>auth.users:c',
+    'meal_items(client_id)>auth.users:c', 'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
+    'nutrition_calculations(client_id)>auth.users:c', 'nutrition_calculations(created_by)>auth.users:n',
+    'nutrition_feedback_wording(client_id)>auth.users:c', 'nutrition_feedback_wording(updated_by)>auth.users:n',
+    'nutrition_goal_changes(changed_by)>auth.users:n', 'nutrition_goal_changes(client_id)>auth.users:c',
+    'nutrition_goal_changes(reviewed_by)>auth.users:n',
     'nutrition_targets(client_id)>auth.users:c', 'nutrition_targets(updated_by)>auth.users:n',
+    'nutrition_week_plans(client_id)>auth.users:c', 'nutrition_week_plans(created_by)>auth.users:n',
+    'nutrition_week_plans(updated_by)>auth.users:n',
     'past_clients(removed_by)>auth.users:n', 'past_clients(user_id)>auth.users:c',
     'paused_clients(user_id)>auth.users:c',
     'personal_records(client_id)>auth.users:c',
     'planned_swaps(client_id)>auth.users:c',
     'privacy_prefs(user_id)>auth.users:c',
+    'profile_cards(user_id)>auth.users:c',
     'profiles(id)>auth.users:c',
     'program_assignments(client_id)>auth.users:c', 'program_assignments(created_by)>auth.users:n',
     'programs(created_by)>auth.users:n',
+    'progress_photo_consents(client_id)>auth.users:c', 'progress_photo_consents(workspace_id,client_id)>workspace_members:c',
+    'progress_photos(client_id)>auth.users:c',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
     'scan_field_settings(updated_by)>auth.users:n',
@@ -123,8 +147,9 @@ select is(
 -- Every bucket is handled by storage_objects_for_user (client folders) or holds only coach library files
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
-  array['avatars', 'client-documents', 'coach-meal-photos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'meal-photos', 'message-images', 'scan-attachments']::text[],
+  array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
+        'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
+        'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------
@@ -190,6 +215,13 @@ insert into public.workout_log_comments (log_id, workspace_id, client_id, author
 values (:'vic_log', :'ws', :'vic', :'coach', 'Great work');
 insert into public.awards (log_id, client_id, workspace_id, result) values (:'vic_log', :'vic', :'ws', '{}');
 insert into public.sticker_awards (client_id, workspace_id, sticker_key, first_log_id) values (:'vic', :'ws', 'cat', :'vic_log');
+select gen_random_uuid() as vic_pp \gset
+insert into public.progress_photo_consents (workspace_id, client_id) values (:'ws', :'vic');
+insert into public.progress_photos (id, workspace_id, client_id, angle, taken_at, taken_on, photo_path, thumb_path,
+  photo_bytes, thumb_bytes, consented_at)
+values (:'vic_pp', :'ws', :'vic', 'front', now(), (now() at time zone 'utc')::date,
+  :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '-thumb.webp',
+  1, 1, now());
 insert into public.award_bonus_queue (client_id, workspace_id, earned_log_id, kind, sticker_key, earned_at)
 values (:'vic', :'ws', :'vic_log', 'landmark', 'petra', now());
 insert into public.client_stats (client_id, workspace_id, workouts) values (:'vic', :'ws', 1);
@@ -279,6 +311,12 @@ insert into public.push_devices (token, user_id) values (repeat('a', 64), :'vic'
 insert into public.notification_prefs (user_id) values (:'vic');
 -- Privacy: Vic switched usage statistics off.
 insert into public.privacy_prefs (user_id, share_usage) values (:'vic', false);
+-- Food region (regional food search order), Vic's own.
+insert into public.food_region_prefs (user_id, regions) values (:'vic', '{IN}');
+-- A favourite food, Vic's own.
+insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'Deletion favourite') returning id as dr_fav_food \gset
+insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
+insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
 
 -- Kay's own things, which must all survive.
@@ -312,6 +350,32 @@ values (:'ws', :'comm', :'vic', 'comment', :'vic_post', :'kay'), (:'ws', :'comm'
 insert into public.push_outbox (user_id, workspace_id, type, group_key, data)
 values (:'kay', :'ws', 'community_activity', 'dr-kay-from-vic', jsonb_build_object('actorId', :'vic', 'actorName', 'Vic'));
 
+-- Group chat: Vic and Kay in a group (Vic's id in every user column), a photo message each, read markers, reports
+-- both ways, a report Vic resolved; broadcasts: the coach's to Vic and one under Vic's id.
+insert into public.group_chats (workspace_id, name, created_by) values (:'ws', 'DR Group', :'vic') returning id as grp \gset
+insert into public.group_chat_members (group_id, workspace_id, user_id, added_by, removed_by, removed_at)
+values (:'grp', :'ws', :'vic', :'coach', null, null), (:'grp', :'ws', :'kay', :'vic', :'vic', null);
+insert into public.group_chat_reads (group_id, workspace_id, user_id) values (:'grp', :'ws', :'vic'), (:'grp', :'ws', :'coach');
+select gen_random_uuid() as vic_gfile \gset
+select gen_random_uuid() as kay_gfile \gset
+insert into public.group_messages (group_id, workspace_id, sender_id, body, image_paths)
+values (:'grp', :'ws', :'vic', 'Vic in group', array[:'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'vic_gfile' || '.webp'])
+returning id as vic_gmsg \gset
+insert into public.group_messages (group_id, workspace_id, sender_id, body, image_paths, reply_to_id, deleted_at, deleted_by)
+values (:'grp', :'ws', :'kay', 'Kay in group', array[:'ws' || '/' || :'grp' || '/' || :'kay' || '/' || :'kay_gfile' || '.webp'],
+  :'vic_gmsg', now(), :'vic') returning id as kay_gmsg \gset
+insert into public.chat_reports (workspace_id, group_id, group_message_id, reporter_id, target_author_id, target_body, reason,
+  resolved_at, resolved_by, resolution)
+values (:'ws', :'grp', :'kay_gmsg', :'vic', :'kay', 'Kay in group', 'spam', null, null, null),
+       (:'ws', :'grp', :'vic_gmsg', :'kay', :'vic', 'Vic in group', 'spam', null, null, null),
+       (:'ws', :'grp', null, :'kay', :'coach', 'Coach in group', 'other', now(), :'vic', 'kept');
+insert into public.broadcasts (workspace_id, sender_id, body, audience, recipient_count, client_req_id)
+values (:'ws', :'coach', 'Hello all', '{"all":true}', 1, gen_random_uuid()) returning id as bc \gset
+insert into public.broadcast_messages (message_id, broadcast_id, workspace_id, client_id)
+select m.id, :'bc', :'ws', :'vic' from public.messages m where m.conversation_id = :'conv' and m.body = 'Hi Vic';
+insert into public.broadcasts (workspace_id, sender_id, body, audience, client_req_id)
+values (:'ws', :'vic', 'Vic broadcast', '{"all":true}', gen_random_uuid());
+
 -- Files. Some of Vic's were uploaded by the coach (owner = coach) and must still go.
 insert into storage.objects (bucket_id, name, owner_id) values
   ('avatars', :'vic' || '/avatar.webp', :'vic'),
@@ -321,9 +385,12 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'ws' || '/' || :'conv' || '/coach.webp', :'coach'),
   ('message-images', :'ws' || '/' || :'conv' || '/vic.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
+  ('progress-photos', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'vic'),
   ('avatars', :'kay' || '/avatar.webp', :'kay'),
   ('meal-photos', :'ws' || '/' || :'kay' || '/m-2.webp', :'kay'),
   ('message-images', :'ws' || '/' || :'kay_conv' || '/coach.webp', :'coach'),
+  ('group-chat-images', :'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'vic_gfile' || '.webp', :'vic'),
+  ('group-chat-images', :'ws' || '/' || :'grp' || '/' || :'kay' || '/' || :'kay_gfile' || '.webp', :'kay'),
   ('avatars', :'coach' || '/avatar.webp', :'coach'),
   ('coach-meal-photos', :'ws' || '/' || :'coach_meal' || '-p.webp', :'coach'),
   ('exercise-images', 'dr/coach-press.webp', :'coach');
@@ -331,14 +398,16 @@ insert into storage.objects (bucket_id, name, owner_id) values
 -- ---------- What the Edge Function reads before deleting ----------
 select results_eq(
   format('select bucket_id, name from public.storage_objects_for_user(%L) order by 1, 2', :'vic'),
-  format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('meal-photos', %L),
-    ('message-images', %L), ('message-images', %L), ('scan-attachments', %L)$$,
+  format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('group-chat-images', %L),
+    ('meal-photos', %L), ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('scan-attachments', %L)$$,
     :'vic' || '/avatar.webp',
     :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
+    :'ws' || '/' || :'grp' || '/' || :'vic' || '/' || :'vic_gfile' || '.webp',
     :'ws' || '/' || :'vic' || '/m-1.webp',
     :'ws' || '/' || :'conv' || '/coach.webp',
     :'ws' || '/' || :'conv' || '/vic.webp',
+    :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp',
     :'ws' || '/' || :'vic' || '/' || :'scan_file' || '.pdf'),
   'Vic''s files are listed, including those the coach uploaded, and nothing of Kay''s or the coach''s');
 
@@ -442,6 +511,18 @@ select is((select count(*)::int from public.assessment_tests where id = :'vic_te
 select is((select count(*)::int from public.corrective_exercises where id = :'vic_corrective'), 1,
   'the coach''s corrective exercise stays');
 select is((select count(*)::int from auth.identities where user_id = :'vic'), 0, 'Vic''s sign-in identity is gone');
+select is((select count(*)::int from public.group_messages where id = :'vic_gmsg'), 0, 'Vic''s group message is gone');
+select results_eq(format('select deleted_by, reply_to_id from public.group_messages where id = %L', :'kay_gmsg'),
+  $$values (null::uuid, null::uuid)$$, 'Kay''s group message stays, with Vic''s id and the reply link cleared');
+select is((select count(*)::int from public.group_chats where id = :'grp' and created_by is null), 1,
+  'the group stays, its creator cleared');
+select is((select count(*)::int from public.chat_reports where target_body in ('Vic in group', 'Kay in group')), 0,
+  'group reports Vic filed and reports about Vic are gone (they copy Vic''s words)');
+select is((select count(*)::int from public.chat_reports where target_body = 'Coach in group' and resolved_by is null), 1,
+  'a report Vic resolved stays, resolver cleared');
+select is((select count(*)::int from public.broadcast_messages where broadcast_id = :'bc'), 0,
+  'the broadcast link to Vic''s message is gone');
+select is((select count(*)::int from public.broadcasts where id = :'bc'), 1, 'the coach''s broadcast record stays');
 
 -- ---------- Everyone else is untouched ----------
 create temp table after_counts as

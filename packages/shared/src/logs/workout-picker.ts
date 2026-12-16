@@ -53,6 +53,10 @@ export type PlanChanges = {
   added: number;
   /** Planned exercises not done (removed or skipped). A pick-one group counts once. */
   removed: number;
+  /** The added exercises' names, in the log's order (added is their count). */
+  addedNames: string[];
+  /** The planned exercises not done, in the plan's order ("A / B" for a pick-one group; removed is their count). */
+  removedNames: string[];
 };
 
 /** A plan's exercise count as the client sees it: a pick-one group is one exercise. */
@@ -102,13 +106,14 @@ export function planChanges(plan: Pick<PlanShape, 'blocks'>, log: Pick<LogShape,
     }
   }
   const swaps: PlanChanges['swaps'] = [];
-  let added = 0;
+  const addedNames: string[] = [];
   for (const e of done) {
     const s = slotOf.get(e);
-    if (!s) added += 1;
+    if (!s) addedNames.push(e.exerciseName);
     else if (!s.allowed.has(e.exerciseId)) swaps.push({ done: e.exerciseName, planned: s.name });
   }
-  return { swaps, added, removed: slots.filter((s) => !s.done).length };
+  const removedNames = slots.filter((s) => !s.done).map((s) => s.name);
+  return { swaps, added: addedNames.length, removed: removedNames.length, addedNames, removedNames };
 }
 
 /** True when the log swapped, added or removed an exercise compared with the plan. */

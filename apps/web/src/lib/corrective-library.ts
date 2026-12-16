@@ -172,6 +172,25 @@ export function libraryMuscles(items: readonly LibraryItem[]): MuscleId[] {
   return MUSCLE_GROUPS.map((m) => m.id).filter((id): id is MuscleId => isMuscle(id) && seen.has(id));
 }
 
+/**
+ * The muscle filter's sections, top to bottom: every muscle group sits in one region, so the coach finds "Glute
+ * medius" under Hips and glutes instead of scrolling one long row of chips.
+ */
+export const MUSCLE_REGIONS: readonly { label: string; muscles: readonly MuscleId[] }[] = [
+  { label: 'Neck and back', muscles: ['neck', 'upper_traps', 'mid_lower_traps', 'lats'] },
+  { label: 'Chest and shoulders', muscles: ['chest', 'shoulders', 'rotator_cuff'] },
+  { label: 'Arms', muscles: ['biceps', 'triceps', 'forearms'] },
+  { label: 'Core', muscles: ['abs', 'obliques', 'lower_back'] },
+  { label: 'Hips and glutes', muscles: ['hip_flexors', 'tfl', 'glute_medius', 'glute_max', 'adductors'] },
+  { label: 'Legs', muscles: ['quads', 'hamstrings', 'shins', 'calves'] },
+];
+
+/** The muscles in use (libraryMuscles) by region; regions with none are left out. */
+export function muscleRegions(inUse: readonly MuscleId[]): { label: string; muscles: MuscleId[] }[] {
+  const used = new Set(inUse);
+  return MUSCLE_REGIONS.map((r) => ({ label: r.label, muscles: r.muscles.filter((m) => used.has(m)) })).filter((r) => r.muscles.length > 0);
+}
+
 /** Tags per muscle: [{ muscleId, sides }], top to bottom. */
 export function tagsByMuscle(tags: readonly MuscleTag[]): { muscleId: MuscleId; sides: MuscleTag['side'][] }[] {
   const out: { muscleId: MuscleId; sides: MuscleTag['side'][] }[] = [];

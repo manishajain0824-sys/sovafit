@@ -1,5 +1,6 @@
 import { Fragment, useRef, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { fontFamilyFor } from '@/theme/fonts';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -11,7 +12,7 @@ import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/men
 export type { MenuAnchor } from '@/lib/menu-popover-logic';
 
 /** The small icon before a row's label (the mock-up's icon table). Report reasons and Cancel have none. */
-export type MenuIconName = 'pencil' | 'bin' | 'minus' | 'flag' | 'block' | 'swap' | 'plus' | 'link' | 'unlink' | 'drop' | 'skip' | 'note' | 'share' | 'camera' | 'image';
+export type MenuIconName = 'pencil' | 'bin' | 'minus' | 'flag' | 'block' | 'swap' | 'plus' | 'link' | 'unlink' | 'drop' | 'skip' | 'note' | 'share' | 'camera' | 'image' | 'sides';
 
 const ICON_SIZE = 22;
 const ICON_COLUMN = 24;
@@ -25,6 +26,7 @@ function MenuIcon({ name, color }: { name: MenuIconName; color: ColorValue }) {
     block: <><Circle cx={12} cy={12} r={8.5} /><Path d="M6 6l12 12" /></>,
     swap: <><Path d="M7 4 3 8l4 4" /><Path d="M3 8h13a4 4 0 0 1 4 4" /><Path d="m17 20 4-4-4-4" /><Path d="M21 16H8a4 4 0 0 1-4-4" /></>,
     plus: <Path d="M12 5v14M5 12h14" />,
+    sides: <><Path d="M8 7l-5 5 5 5" /><Path d="M16 7l5 5-5 5" /><Path d="M3 12h18" /></>,
     link: <><Path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
     unlink: <><Path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7" /><Path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7" /><Path d="M4 4l16 16" /></>,
     drop: <><Path d="M12 4v13" /><Path d="M6 12l6 6 6-6" /><Path d="M5 21h14" /></>,

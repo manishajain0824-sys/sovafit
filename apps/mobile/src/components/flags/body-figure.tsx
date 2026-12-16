@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Pressable, View, type GestureResponderEvent } from 'react-native';
-import Svg, { ClipPath, Defs, Ellipse, G, Path, Circle, Text as SvgText } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Path, Circle, Text as SvgText } from 'react-native-svg';
 import {
-  FIGURE_HEAD,
+  FIGURE_BODY,
   FIGURE_HEIGHT,
   FIGURE_MUSCLES,
-  FIGURE_SILHOUETTE,
+  FIGURE_NEUTRAL,
   FIGURE_WIDTH,
   pinOrRegionAt,
   viewerLeftSide,
@@ -34,7 +34,7 @@ function useScreenReader(): boolean {
 }
 
 /**
- * The body figure from the coach website (packages/shared/src/anatomy/figure.ts), drawn with react-native-svg in the
+ * The body figure from the coach website (MoveKit's art, MIT, in packages/shared/src/anatomy; notice in apps/mobile/THIRD_PARTY_NOTICES.md), drawn with react-native-svg in the
  * app's map colours, with flag pins as on the coach site: an ink dot (numbered on the big figure) in an amber dashed
  * ring. With `onTap` the whole figure is one button: a tap reports the body part under the finger (shared
  * hitTarget, snapping within 22 pt so every part is a 44 pt target); a tap on a pin's ring reports that pin's body part
@@ -70,22 +70,30 @@ export function BodyFigure({
   const k = 1 / scale;
   const left = viewerLeftSide(view);
   const shapes = Object.entries(FIGURE_MUSCLES[view]);
+  const body = FIGURE_BODY[view];
+  const neutral = FIGURE_NEUTRAL[view];
   const clipId = `clip-${view}`;
 
   const svg = (
     <Svg width={width} height={height} viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`} pointerEvents="none" accessible={false}>
       <Defs>
         <ClipPath id={clipId}>
-          <Path d={FIGURE_SILHOUETTE} />
-          <Path d={FIGURE_SILHOUETTE} transform={MIRROR} />
+          <Path d={body.body} />
         </ClipPath>
       </Defs>
-      <Ellipse cx={FIGURE_HEAD.cx} cy={FIGURE_HEAD.cy} rx={FIGURE_HEAD.rx} ry={FIGURE_HEAD.ry} fill={colors.mapSkin} stroke={colors.mapOutline} strokeWidth={1.4} />
-      <Path d={FIGURE_SILHOUETTE} fill="none" stroke={colors.mapOutline} strokeWidth={2.8} />
-      <Path d={FIGURE_SILHOUETTE} fill="none" stroke={colors.mapOutline} strokeWidth={2.8} transform={MIRROR} />
-      <Path d={FIGURE_SILHOUETTE} fill={colors.mapSkin} />
-      <Path d={FIGURE_SILHOUETTE} fill={colors.mapSkin} transform={MIRROR} />
+      <Path d={body.head} fill={colors.mapSkin} stroke={colors.mapOutline} strokeWidth={1.4} />
+      {body.ears.map((d) => (
+        <Path key={d} d={d} fill={colors.mapSkin} stroke={colors.mapOutline} strokeWidth={1.4} />
+      ))}
+      <Path d={body.body} fill="none" stroke={colors.mapOutline} strokeWidth={2.8} />
+      <Path d={body.body} fill={colors.mapSkin} />
       <G clipPath={`url(#${clipId})`}>
+        {neutral.map((d) => (
+          <G key={d}>
+            <Path d={d} fill={colors.mapRegion} stroke={colors.bg} strokeWidth={1.6} strokeLinejoin="round" />
+            <Path d={d} fill={colors.mapRegion} stroke={colors.bg} strokeWidth={1.6} strokeLinejoin="round" transform={MIRROR} />
+          </G>
+        ))}
         {shapes.map(([id, d]) => (
           <Path key={`l-${id}`} d={d} fill={colors.mapRegion} stroke={colors.bg} strokeWidth={1.6} strokeLinejoin="round" />
         ))}
@@ -95,6 +103,9 @@ export function BodyFigure({
           ))}
         </G>
       </G>
+      {body.accents.map((d) => (
+        <Path key={d} d={d} fill="none" stroke={colors.mapOutline} strokeWidth={1.3} strokeLinecap="round" opacity={0.5} />
+      ))}
       {pins.map((p) => (
         <Circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={(numbered ? 15 : 9) * k} fill={colors.warning} fillOpacity={0.35} stroke={colors.warning} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} />
       ))}

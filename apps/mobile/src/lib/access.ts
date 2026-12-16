@@ -2,9 +2,15 @@
 // A paused client is locked out (spec §5): the app shows only the paused screen (components/paused-gate.tsx). Pure, so
 // it's unit-tested; use-access.ts reads it at launch and on every return to the foreground.
 // The server only says 'paused' once app_config.billing_lock_min_build is reached, i.e. once every phone in use has
-// this screen. A failed or slow read never locks anyone out: it keeps the last answer (active to begin with).
+// this screen. A failed or slow read never locks anyone out: it keeps the last answer (this phone's stored one, else
+// active). Until that stored answer has been read (a local read, no network) the state is 'checking'.
 
 export type AccessStatus = 'active' | 'paused' | 'none';
+/** What the gate shows: 'checking' until this phone's stored answer has been read (PausedGate covers the app). */
+export type AccessView = AccessStatus | 'checking';
+
+/** The stored answer is a local read; if it ever hangs, carry on as 'active' (as before 'checking' existed). */
+export const STORED_ACCESS_TIMEOUT_MS = 1000;
 
 export type AccessSource = { read: () => PromiseLike<{ data: unknown; error: unknown }> };
 
@@ -30,7 +36,7 @@ export async function fetchAccess(source: AccessSource, timeoutMs = ACCESS_TIMEO
 }
 
 /** The next status to show: a failed read (null) keeps the previous one. */
-export function nextAccess(previous: AccessStatus, read: AccessStatus | null): AccessStatus {
+export function nextAccess(previous: AccessView, read: AccessStatus | null): AccessView {
   return read ?? previous;
 }
 

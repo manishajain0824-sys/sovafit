@@ -325,7 +325,7 @@ describe('5. seasonal', () => {
 });
 
 describe('priority and one sticker per workout', () => {
-  it('gives the milestone first, then seasonal, PR, Legend, first, landmark, rare', () => {
+  it('gives the milestone first, then seasonal, PR, Legend, landmark, rare (firsts not given are dropped, never queued)', () => {
     const log = withTimes(heavy(), '2026-11-27T21:30:00.000Z', '2026-11-27T22:00:00.000Z'); // Thanksgiving, night
     const p = planAward(
       base({
@@ -341,8 +341,6 @@ describe('priority and one sticker per workout', () => {
     expect(p.enqueue.map((b) => `${b.kind}:${b.key}`)).toEqual([
       'seasonal:thanksgiving-turkey',
       'pr:bull',
-      'first:oxpecker-and-rhino',
-      'first:sova',
       'landmark:chichen-itza',
     ]);
     expect(awardedStickers(p.award)).toHaveLength(1);

@@ -10,6 +10,7 @@ import {
   clearPlannedSwap,
   fetchAllowWorkoutSwap,
   fetchPlannedSwaps,
+  fetchSwapAlternates,
   fetchSwapLogs,
   fetchSwapSource,
   readCachedAllowSwap,
@@ -21,6 +22,7 @@ import {
   swapCardView,
   swapPickAction,
   swapSourceKey as sourceKey,
+  swapReadSettled,
   swapsByWorkout,
   undoTarget,
   undoWindowMs,
@@ -28,14 +30,20 @@ import {
   type ServerSwapLog,
   type SwapCardView,
   type SwapLog,
+  type SwapAlternate,
   type SwapSource,
 } from './workout-swap-logic';
 
-/** A pick in the Swap sheet: a coach workout (the planned one itself goes back to it) or a past log. */
-export type SwapPick = { kind: 'coach'; id: string } | { kind: 'past'; id: string };
+/**
+ * A pick in the Swap sheet: a coach workout (the planned one itself goes back to it), a past log, or an alternate the
+ * coach added for that day (a library workout).
+ */
+export type SwapPick = { kind: 'coach'; id: string } | { kind: 'past'; id: string } | { kind: 'alternate'; id: string };
 
 export type WorkoutSwapState = {
   allowSwap: boolean;
+  /** Per planned workout id: the alternates the coach added for its program day (swap_alternates); absent: none. */
+  alternates: Record<string, SwapAlternate[]>;
   swaps: Record<string, SwapLog>;
   /** Per planned workout id: the workout chosen instead of it, not started yet. */
   planned: Record<string, PlannedSwap>;
@@ -54,6 +62,8 @@ export type WorkoutSwapState = {
   choose: (workoutId: string, pick: SwapPick, plannedName: string) => Promise<boolean>;
   /** Puts back what was chosen before the last swap (or the planned workout itself). Does nothing while busy. */
   undo: () => Promise<void>;
+  /** Swiped away: the bar goes, the swap stays. */
+  dismissUndo: () => void;
   /**
    * Forgets the workout chosen for `workoutId` (on this screen at once, and on the server; a failure is ignored): "Build
    * my own" started instead, and its swap log wins on the card anyway.
@@ -61,6 +71,8 @@ export type WorkoutSwapState = {
   clear: (workoutId: string) => Promise<void>;
   /** A swap or Undo is being saved: further taps are ignored until it is done. */
   busy: boolean;
+  /** Whether the server's swap logs for these workouts have been read (false while loading, or offline). */
+  swapLogsRead: boolean;
   undoVisible: boolean;
   /** The workout today's card now shows, for the Undo line; null when Undo isn't showing. */
   undoName: string | null;
@@ -84,7 +96,10 @@ export function useWorkoutSwap(
 ): WorkoutSwapState {
   const { log, pending } = useActiveLog();
   const [allowSwap, setAllowSwap] = useState(false);
+  const [alternates, setAlternates] = useState<Record<string, SwapAlternate[]>>({});
   const [server, setServer] = useState<ServerSwapLog[]>([]);
+  // The ids whose swap logs the last server read answered for (swapLogsRead).
+  const [readFor, setReadFor] = useState<string | null>(null);
   const [planned, setPlanned] = useState<Record<string, PlannedSwap>>({});
   const [sourceByKey, setSourceByKey] = useState<Record<string, SwapSource | null>>({});
   const [undoWindow, setUndoWindow] = useState<UndoWindow | null>(null);
@@ -149,10 +164,18 @@ export function useWorkoutSwap(
         (on) => ticket === latest.current && setAllowSwap(on),
         () => undefined,
       );
-      void fetchSwapLogs(ids).then(
+      // Without signal none show (the switch's choices still do).
+      void fetchSwapAlternates(ids).then(
+        (rows) => ticket === latest.current && setAlternates(rows),
+        () => undefined,
+      );
+      const logsRead = fetchSwapLogs(ids);
+      void logsRead.then(
         (rows) => ticket === latest.current && setServer(rows),
         () => undefined,
       );
+      // Answered, failed or slow (offline): the preview's Start comes back (swapReadSettled).
+      void swapReadSettled(logsRead).then(() => ticket === latest.current && setReadFor(key));
       if (withoutStart) readPlanned(ids);
       else {
         // Switched off (or not known to be on yet): no stored swap shows, and any read still on its way is dropped.
@@ -297,6 +320,7 @@ export function useWorkoutSwap(
 
   return {
     allowSwap,
+    alternates,
     swaps,
     planned,
     views,
@@ -304,8 +328,10 @@ export function useWorkoutSwap(
     choose,
     undo,
     clear,
+    dismissUndo: useCallback(() => showUndo(null, 0), [showUndo]),
     undoVisible: undoWindow !== null,
     undoName: undoWindow?.name ?? null,
     busy,
+    swapLogsRead: readFor === key,
   };
 }

@@ -223,7 +223,7 @@ describe('LG3: weight per side on the phone', () => {
   it('says "each" once beside the name on the preview; every set and last time keep "lb"', () => {
     const w = lowerWorkout();
     const lp = w.blocks[1].exercises[0];
-    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb × 12, 60 lb × 12, 60 lb × 12']);
+    expect(planLineParts(lp, 'lb').map((p) => p.text)).toEqual(['45 lb × 12, then 2 × 12 at 60 lb']);
     expect(weightUnitNote(lp)).toBe('each');
     const squat = { ...w.blocks[2].exercises[0], weightPerSide: true };
     expect(planLineParts(squat, 'lb').map((p) => p.text)).toEqual(['2 × 12 at 60 lb']);

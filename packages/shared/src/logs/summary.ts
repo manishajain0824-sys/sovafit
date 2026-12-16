@@ -1,26 +1,20 @@
-import { countsWeightTimesReps } from '../workouts/targets';
 import { blockRoundCount, liveExercises, needsPick } from './flow';
 import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
+import { setLiftedKg } from './volume';
 
 export const AUTO_FINISH_IDLE_MS = 3 * 60 * 60 * 1000;
 export const REMINDER_DELAY_MS = 20 * 60 * 1000;
 export const REOPEN_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** Sets of the exercises being done: a pick-one group's unpicked options never count (see liveExercises). */
-function allSets(log: WorkoutLogDoc): { set: LogSetDoc; weightReps: boolean }[] {
-  return log.blocks.flatMap((b) =>
-    liveExercises(b).flatMap(({ exercise: e }) =>
-      e.sets.map((set) => ({ set, weightReps: countsWeightTimesReps(e.trackingType) })),
-    ),
-  );
+function allSets(log: WorkoutLogDoc): { set: LogSetDoc; exercise: LogExerciseDoc }[] {
+  return log.blocks.flatMap((b) => liveExercises(b).flatMap(({ exercise }) => exercise.sets.map((set) => ({ set, exercise }))));
 }
 
-/** Sum of weight x reps over completed sets of weight_reps exercises (warm-ups left out, drops counted), to 1 decimal. */
+/** The weight lifted over completed sets by the one rule in volume.ts (warm-ups and drops counted), to 1 decimal. */
 export function logVolumeKg(log: WorkoutLogDoc): number {
   let total = 0;
-  for (const { set, weightReps } of allSets(log)) {
-    if (weightReps && set.setType !== 'warmup' && set.completedAt !== null) total += (set.actualWeightKg ?? 0) * (set.actualReps ?? 0);
-  }
+  for (const { set, exercise } of allSets(log)) if (set.completedAt !== null) total += setLiftedKg(exercise, set);
   return Math.round(total * 10) / 10;
 }
 

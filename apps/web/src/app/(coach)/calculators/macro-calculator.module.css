@@ -1,0 +1,118 @@
+/* Library > Calculators > Macro calculator (N1 mockup): client bar, then inputs beside results on wide screens, stacked on
+   phones. Colours, radii and sizes only via var(--ct-*). Every control is at least 44 px tall (--ct-tap-min). */
+.wrap { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
+.clientBar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ct-space-3); }
+.picker { min-width: min(100%, 320px); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); padding-bottom: var(--ct-space-2); }
+
+.columns { display: grid; gap: var(--ct-space-4-5); align-items: start; }
+@media (min-width: 1000px) {
+  .columns { grid-template-columns: minmax(0, 1fr) minmax(380px, 1.15fr); }
+}
+
+.calcValue { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.calcLabel { font-size: var(--ct-size-body); font-weight: 700; }
+
+.activity { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.activityRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--ct-radius-input);
+  cursor: pointer;
+}
+.activityRow[data-on] { border-color: var(--ct-ink); background: var(--ctx-elevated, var(--ct-card)); }
+.activityRow input { width: 18px; height: 18px; margin: 0; accent-color: var(--ct-ink); }
+.activityRow input:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: 2px; }
+.activityText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.activityText span { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.factor { font-variant-numeric: tabular-nums; font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
+
+.resultHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+.big3 { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: var(--ct-space-2); }
+@media (max-width: 480px) { .big3 { grid-template-columns: 1fr 1fr; } .big3 > :last-child { grid-column: 1 / -1; } }
+.big3 > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border: 1px solid var(--ct-divider);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-bg);
+}
+.big3 small { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); font-weight: 700; }
+.big3 b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.big3 span { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.big3 .hl { border-color: var(--ct-ink); }
+.kcalInput {
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 1px solid var(--ct-divider);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.kcalInput:focus-visible, .cellInput:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: 1px; }
+.method { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ct-space-2); }
+.warning {
+  margin: 0;
+  padding: var(--ct-space-2) var(--ct-space-3);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-warning-bg);
+  color: var(--ct-warning);
+  font-size: var(--ct-size-caption);
+  font-weight: 700;
+}
+.subHeading { margin: var(--ct-space-2) 0 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
+.presets { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.preset {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-bg);
+  box-shadow: inset 0 0 0 1px var(--ct-divider);
+  color: var(--ct-ink);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.preset[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-bg); box-shadow: none; }
+.preset:disabled { cursor: default; opacity: 0.55; }
+.preset:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+
+.macros { width: 100%; border-collapse: collapse; font-size: var(--ct-size-body); }
+.macros th, .macros td { padding: var(--ct-space-2); border-top: 1px solid var(--ct-divider); text-align: left; vertical-align: middle; }
+.macros thead th { border-top: 0; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.macros tfoot th, .macros tfoot td { font-weight: 800; }
+.cellInput {
+  width: 72px;
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-2);
+  border: 1px solid var(--ct-divider);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  color: var(--ct-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 599.98px) {
+  .macros thead th:last-child, .macros td:last-child, .macros tfoot td:last-child { display: none; }
+}
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+
+/* Height in ft and in: two boxes side by side at every width. */
+.feetInches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2); align-items: start; }
+
+/* Phones: the Recommended column is hidden, so each macro's range sits under its name. */
+.rangeUnder { display: none; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+@media (max-width: 599.98px) { .rangeUnder { display: block; } }

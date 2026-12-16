@@ -106,10 +106,19 @@ async function saved(id: string): Promise<Array<{ section: string | null; exerci
 /** The visible list of exercises (the iPad cards, the wide screens' rows or the phone's rows). */
 const visible = (l: Locator) => l.locator('visible=true');
 
-async function open(page: Page, id: string) {
+/**
+ * Where the list is: on desktop (two panes) the "Exercises" pane on the left. Its right pane ("Exercise details")
+ * draws the same superset box around the exercises' editors, so a page-wide count would see two boxes there.
+ */
+const listOf = (page: Page, size: string) => (size === 'desktop' ? page.getByRole('region', { name: 'Exercises', exact: true }) : page);
+
+async function open(page: Page, id: string, size: string) {
   await signInAsCoach(page);
   await page.goto(`/workouts/${id}`);
-  await expect(visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+  await expect(visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+  // Desktop: the server HTML has only the left pane; the right pane's editors (and its copy of the box) render once
+  // React has hydrated and measured the width. Wait for them, so nothing below races hydration.
+  if (size === 'desktop') await expect(page.locator('[data-pane-card]').first()).toBeVisible();
 }
 
 async function save(page: Page) {
@@ -125,9 +134,15 @@ for (const { size, use } of SIZES) {
 
     test('a superset is one box with the chip on its divider; small chips join and split', async ({ page }) => {
       const id = await seed();
-      await open(page, id);
-      const box = visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }));
+      await open(page, id, size);
+      const box = visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }));
       await expect(box).toHaveCount(1);
+      if (size === 'desktop') {
+        // The right pane reads like the list: the same one box, around both exercises' editors.
+        const paneBox = page.getByRole('region', { name: 'Exercise details', exact: true }).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true });
+        await expect(paneBox).toHaveCount(1);
+        await expect(paneBox.locator('[data-pane-card]')).toHaveCount(2);
+      }
       // Both exercises are inside the one box, with the pressed chip between them.
       await expect(box.getByRole('button', { name: new RegExp(`^${DEADLIFT}: `) })).toHaveCount(1);
       await expect(box.getByRole('button', { name: new RegExp(`^${RDL}: `) })).toHaveCount(1);
@@ -141,7 +156,11 @@ for (const { size, use } of SIZES) {
       await expect(visible(page.getByRole('button', { name: `Superset ${SQUAT} with ${DEADLIFT}`, exact: true }))).toHaveCount(0);
       // Small: a 44 px tap area at most, and no sideways scroll, no tiny targets or overlaps in the builder.
       expect((await between.boundingBox())!.height).toBeLessThanOrEqual(46);
-      const audit = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow: [], scope: '[data-workout-builder]' });
+      // Wide screens (the list on the left, head coach 8 Dec): the chip is a slim pill on the seam between two rows; its
+      // 44 px tap area is a ::after the audit can't see, reaching into the rows by design.
+      const seam = '[class*="_paneList"] [class*="_supersetChip"]';
+      const allow = size === 'desktop' ? [{ i: 0, rule: 'target', selector: seam }, { i: 1, rule: 'overlap', selector: seam }] : [];
+      const audit = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow, scope: '[data-workout-builder]' });
       expect(audit.found.map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
       await shot(page, `supersets-${size}`);
 
@@ -153,7 +172,8 @@ for (const { size, use } of SIZES) {
       await expect(visible(page.getByRole('group', { name: /^Superset: / }))).toHaveCount(0);
       // Joining the next two makes a new box.
       await between.click();
-      await expect(visible(page.getByRole('group', { name: `Superset: ${RDL} and ${LUNGE}`, exact: true }))).toBeVisible();
+      // .first(): on wide screens the right pane shows the same box around the exercises' cards.
+      await expect(visible(page.getByRole('group', { name: `Superset: ${RDL} and ${LUNGE}`, exact: true })).first()).toBeVisible();
       await save(page);
       expect(await saved(id)).toEqual([
         { section: null, exercises: [SQUAT] },
@@ -165,7 +185,7 @@ for (const { size, use } of SIZES) {
 
     test('Reorder moves whole sections and exercises across them, and drops an emptied section', async ({ page }) => {
       const id = await seed();
-      await open(page, id);
+      await open(page, id, size);
       if (size === 'phone') {
         await page.getByRole('button', { name: 'More', exact: true }).click();
         await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
@@ -173,15 +193,20 @@ for (const { size, use } of SIZES) {
         await page.getByRole('button', { name: 'Reorder', exact: true }).click();
       }
       const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
-      await expect(dialog.getByText('Drag exercises or whole sections.')).toBeVisible();
+      // Two or more sections: it opens on "Whole sections", a heading carrying its exercises.
+      await expect(dialog.getByText('Drag a section: its exercises move with it.')).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: 'Whole sections', exact: true })).toHaveAttribute('aria-checked', 'true');
       const rows = dialog.locator('li');
       await expect(rows).toHaveText([new RegExp(SQUAT), /Warm-Up/, new RegExp(`Superset.*${DEADLIFT}.*${RDL}`), new RegExp(LUNGE), /Main/, new RegExp(ROW)]);
       await shot(page, `reorder-${size}`);
 
       // Main (heading and Upright Row) goes above Warm-Up.
-      await dialog.getByRole('button', { name: 'Move section Main up', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Move section Main and its 1 exercise up', exact: true }).click();
       await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), /Warm-Up/, /Superset/, new RegExp(LUNGE)]);
-      await expect(dialog.getByRole('button', { name: 'Move section Main up', exact: true })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Move section Main and its 1 exercise up', exact: true })).toBeDisabled();
+      // Single exercises from here on: past a heading an exercise joins that section.
+      await dialog.getByRole('radio', { name: 'Single exercises', exact: true }).click();
+      await expect(dialog.getByText('Drag an exercise: past a heading it joins that section.')).toBeVisible();
       // Upright Row steps down past the Warm-Up heading: it joins Warm-Up, and Main is left empty.
       await dialog.getByRole('button', { name: `Move ${ROW} down`, exact: true }).click();
       await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, /Warm-Up/, new RegExp(ROW), /Superset/, new RegExp(LUNGE)]);
@@ -212,11 +237,11 @@ for (const { size, use } of SIZES) {
     test('screenshots only: the boxes and Reorder in the light theme', async ({ page }) => {
       test.skip(!SHOTS, 'Only takes screenshots (set LUIS_SHOTS_DIR).');
       const id = await seed();
-      await open(page, id);
+      await open(page, id, size);
       await page.context().addCookies([{ name: 'ct-theme', value: 'light', url: WEB_URL }]);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-      await expect(visible(page.getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
+      await expect(visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
       await shot(page, `supersets-${size}-light`);
       if (size === 'phone') {
         await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -235,7 +260,7 @@ test.describe('drag', () => {
 
   test('dragging a heading moves its section; dragging an exercise past a heading moves it in; Cancel asks first', async ({ page }) => {
     const id = await seed();
-    await open(page, id);
+    await open(page, id, 'desktop');
     await page.getByRole('button', { name: 'Reorder', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
     const rows = dialog.locator('li');
@@ -254,8 +279,10 @@ test.describe('drag', () => {
     // Main's heading dragged above Warm-Up's: the section and its exercise move together.
     await drag(handle(/^⠿Main/), rows.filter({ hasText: /^⠿Warm-Up/ }), false);
     await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), /Warm-Up/, /Superset/, new RegExp(LUNGE)]);
-    // Lunge dragged up past the Warm-Up heading joins Main.
-    await drag(handle(new RegExp(LUNGE)), rows.filter({ hasText: /^⠿Warm-Up/ }), false);
+    // Lunge dragged up past the Warm-Up heading joins Main (single exercises move in "Single exercises").
+    await dialog.getByRole('radio', { name: 'Single exercises', exact: true }).click();
+    // A heading has no handle in this mode.
+    await drag(handle(new RegExp(LUNGE)), rows.filter({ hasText: /^Warm-Up/ }), false);
     await expect(rows).toHaveText([new RegExp(SQUAT), /Main/, new RegExp(ROW), new RegExp(LUNGE), /Warm-Up/, /Superset/]);
 
     // Cancel asks before throwing the moves away; the workout stays as it was.

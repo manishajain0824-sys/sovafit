@@ -19,7 +19,12 @@ const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BUCKET = 'scan-attachments';
 const UPLOAD_LEFT_BEHIND = "The scan wasn't saved, and the uploaded printout file could not be removed.";
-const refresh = () => revalidatePath('/clients/[clientId]', 'layout');
+const refresh = () => {
+  revalidatePath('/clients/[clientId]', 'layout');
+  // InBody scans, all clients (under Clients and under Assessments) shows the same scans.
+  revalidatePath('/clients/inbody');
+  revalidatePath('/assessments/inbody');
+};
 /** More measures than any scan form has (built-ins plus custom ones); the database checks each key. */
 const MAX_SCAN_VALUES = 200;
 const PRINTOUT_PATH = (ws: string, client: string) =>

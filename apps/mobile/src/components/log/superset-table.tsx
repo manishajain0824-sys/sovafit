@@ -1,8 +1,8 @@
 // A superset's sets as one table (coach advisor's board, 30 Nov): a column group per exercise under its colour dot and
 // short name, one line per round with a single ✓ for the whole round. The lines come from lib/superset-table.ts; each
 // box is the logger's own number box (set-table Cell), so typing, ‹ › on the keypad bar and the outline work as on
-// every other page. The tag at the start of a line opens its menu (Add drop set / Delete set per exercise), as a long
-// press on the line does.
+// every other page. The tag at the start of a line opens its menu (Add drop set / Delete set per exercise); a long
+// press on the line no longer does (a press held in a box opened it, coach report 2026-12-08).
 import type { UnitsLike } from '@caltracker/shared';
 import { useContext, useEffect, useRef, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { Dimensions, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -40,7 +40,7 @@ export type SupersetTableHandlers = {
   table: (ex: ExerciseModel) => TableHandlers;
   /** The line's ✓: ticks every open set on it with what its boxes show, or unticks them all when it is done. */
   onTickLine: (entries: LineEntry[], done: boolean) => void;
-  /** The tag or a long press: the line's menu. */
+  /** The tag: the line's menu (no long press: a press held in a box opened it, coach report 2026-12-08). */
   onLineMenu: (title: string, entries: LineEntry[]) => void;
 };
 
@@ -196,7 +196,7 @@ function Line({
   const menu = readOnly ? undefined : () => handlers.onLineMenu(`${line.name} · ${names}`, entries);
   const numberSize = (w: number) => (shown: string) => Math.min(tableNumberSize(shown, w, layout.number), layout.number);
   return (
-    <Pressable accessible={false} onLongPress={menu}>
+    <View>
       <View
         testID={`line-${id}`}
         style={[
@@ -290,7 +290,7 @@ function Line({
           ) : null}
         </Pressable>
       </View>
-    </Pressable>
+    </View>
   );
 }
 

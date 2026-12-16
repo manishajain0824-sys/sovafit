@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import {
   IsoDateSchema,
   METRIC_CATALOGUE,
-  METRIC_KEYS,
+  MANUAL_METRIC_KEYS,
   formatMetricValue,
   metricWordFor,
   formatShortDate,
@@ -30,7 +30,7 @@ import styles from './metrics.module.css';
 /** "weight", "body fat", but "VO2 max" (an abbreviation keeps its capitals). */
 export const metricWord = metricWordFor;
 
-const BUILT_IN: readonly AnyMetricDefinition[] = METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]);
+const BUILT_IN: readonly AnyMetricDefinition[] = MANUAL_METRIC_KEYS.map((k) => METRIC_CATALOGUE[k]);
 
 /**
  * "+ Log metric" (and Edit on a metric's page): pick one of the metrics the tab shows (custom ones too), type the value in the coach's units (the

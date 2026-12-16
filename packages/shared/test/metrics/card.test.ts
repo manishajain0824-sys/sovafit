@@ -32,6 +32,7 @@ describe('metricEntryWho / metricEntryMeta', () => {
     expect(metricEntryWho(entry({ enteredBy: 'client' }), 'coach', 'Maya')).toBe('logged by Maya');
     expect(metricEntryWho(entry({ source: 'inbody_scan', origin: 'body_measurements' }), 'coach', 'Maya')).toBe('InBody scan');
     expect(metricEntryWho(entry({ source: 'apple_health', enteredBy: 'client' }), 'coach', 'Maya')).toBe('from Apple Health');
+    expect(metricEntryWho(entry({ source: 'health_connect', enteredBy: 'client' }), 'coach', 'Maya')).toBe('from Health Connect');
   });
 
   it('from the client’s side, the coach is "your coach"', () => {

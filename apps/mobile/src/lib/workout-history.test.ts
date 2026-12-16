@@ -105,13 +105,13 @@ describe('historyLogFromRow', () => {
     ...over,
   });
 
-  it('sums duration and volume with the shared rules (done non-warm-up sets of the picked option)', () => {
+  it('sums duration and volume with the shared rules (done sets of the picked option, warm-ups included)', () => {
     expect(historyLogFromRow(row(), 'c1', new Set(['l1']))).toEqual({
       id: 'l1',
       name: 'Upper B',
       finishedAt: '2026-11-06T17:52:00Z',
       durationS: 52 * 60,
-      volumeKg: 534,
+      volumeKg: 734,
       loggedByCoach: false,
       loggedBy: 'c1',
       pr: true,
@@ -148,6 +148,27 @@ describe('historyLogFromRow', () => {
           },
         ],
       });
+    // The shared rule: plates per side count twice, an assisted exercise counts nothing.
+    const withExercise = (name: string, weight_per_side: boolean) =>
+      row({
+        log_blocks: [
+          {
+            id: 'b1',
+            kind: 'straight',
+            picked_exercise_id: null,
+            log_exercises: [
+              {
+                id: 'e1',
+                weight_per_side,
+                exercises: { tracking_type: 'weight_reps', name },
+                log_sets: [{ set_type: 'normal', actual_reps: 10, actual_weight_kg: 20, completed_at: '2026-11-06T17:10:00Z' }],
+              },
+            ],
+          },
+        ],
+      });
+    expect(historyLogFromRow(withExercise('Barbell Squat', true), 'c1', new Set())?.volumeKg).toBe(400);
+    expect(historyLogFromRow(withExercise('Assisted Pull-up', false), 'c1', new Set())?.volumeKg).toBe(0);
     // A plank picked as weight, reps and time counts weight × reps; picked as weight only it does not.
     expect(historyLogFromRow(one('weight_reps_time', 'time'), 'c1', new Set())?.volumeKg).toBe(200);
     expect(historyLogFromRow(one('weight', 'weight_reps'), 'c1', new Set())?.volumeKg).toBe(0);

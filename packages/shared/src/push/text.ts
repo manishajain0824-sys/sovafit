@@ -2,12 +2,26 @@ import type { OutboxGroup } from './group';
 
 export type PushText = { title: string; body: string };
 
+/** The coach's newest message of a conversation, read by the sender at send time (never stored in the outbox). */
+export type MessagePreview = { text: string; photos: number };
+
+export const MESSAGE_PREVIEW_MAX = 140;
+
+/** One line for a lock screen: newlines collapsed, cut at MESSAGE_PREVIEW_MAX with an ellipsis; a photo-only message gets a label. */
+export function messagePreviewBody(p: MessagePreview): string {
+  const text = p.text.replace(/\s+/g, ' ').trim();
+  if (text === '') return p.photos > 1 ? 'Sent photos' : 'Sent a photo';
+  const chars = [...text];
+  return chars.length > MESSAGE_PREVIEW_MAX ? `${chars.slice(0, MESSAGE_PREVIEW_MAX - 1).join('').trimEnd()}…` : text;
+}
+
 /**
- * Lock-screen text: who and what, never the content (no message, comment or meal text, no body data or weights).
+ * Lock-screen text: who and what. Messages show their text (the newest one when grouped) when the sender passes a
+ * `preview`; every other type never carries content (no comment or meal text, no body data or weights).
  * The coach is named by first name, or "your coach" when the name is empty.
  */
-export function pushText(group: OutboxGroup): PushText {
-  const coach = (group.type === 'daily_reminder' ? '' : group.data.actorName).trim();
+export function pushText(group: OutboxGroup, preview?: MessagePreview): PushText {
+  const coach = (group.type === 'daily_reminder' || group.type === 'nudge' || group.type === 'group_message' ? '' : group.data.actorName).trim();
   const Coach = coach || 'Your coach';
   const coachLower = coach || 'your coach';
   switch (group.type) {
@@ -24,7 +38,9 @@ export function pushText(group: OutboxGroup): PushText {
     case 'message':
       return {
         title: `Message from ${coachLower}`,
-        body: group.count > 1 ? `${Coach} sent you ${group.count} messages.` : `${Coach} sent you a message.`,
+        body: preview
+          ? group.count > 1 ? `${Coach} sent ${group.count} messages. Latest: ${messagePreviewBody(preview)}` : messagePreviewBody(preview)
+          : group.count > 1 ? `${Coach} sent you ${group.count} messages.` : `${Coach} sent you a message.`,
       };
     case 'workout_comment':
       return { title: 'Comment on your workout', body: `${Coach} commented on ${group.data.workoutName}.` };
@@ -55,6 +71,17 @@ export function pushText(group: OutboxGroup): PushText {
       }
       return { title: `${Coach} sent you a form`, body: name ? `${name} · ${min}` : `New form from ${coachLower} · ${min}` };
     }
+    case 'checkin_sent':
+    case 'checkin_reminder': {
+      // The coach-approved wording when the row carries it (the database checked it); else the built-in line.
+      const sent = group.type === 'checkin_sent';
+      return {
+        title: group.data.title || (sent ? 'Your weekly check-in' : 'Check-in'),
+        body: group.data.body || (sent ? `${Coach} sent your weekly check-in.` : 'Your check-in is waiting whenever you have a minute.'),
+      };
+    }
+    case 'nudge':
+      return { title: group.data.title, body: group.data.body };
     case 'task_due': {
       // Never the task text: it could be about the client's health.
       const from = coach ? ` from ${coach}` : ' from your coach';
@@ -63,6 +90,11 @@ export function pushText(group: OutboxGroup): PushText {
         title: coach ? `Due today, from ${coach}` : 'Due today',
         body: n > 1 ? `You have ${n} tasks${from} due today.` : `You have a task${from} due today.`,
       };
+    }
+    case 'group_message': {
+      // Never the text or who wrote it: the lock screen may be seen by others, and members' names stay in the app.
+      const name = group.data.groupName.trim();
+      return { title: name || 'Group chat', body: name ? `New messages in ${name}.` : 'New messages in your group.' };
     }
   }
 }

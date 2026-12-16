@@ -27,9 +27,9 @@ function choiceLog(pickedIndex: 0 | 1 | null): WorkoutLogDoc {
 }
 
 describe('awards count only the picked option of a pick-one group', () => {
-  it('volume and set count leave out the unpicked option and warm-ups', () => {
+  it('volume and set count leave out the unpicked option; warm-ups count', () => {
     const log = choiceLog(0);
-    expect(logVolumeKg(log)).toBe(100 * 5 + 50 * 10);
+    expect(logVolumeKg(log)).toBe(100 * 5 + 50 * 10 + 20 * 10);
     expect(completedSetCount(log)).toBe(3);
   });
 

@@ -1,3 +1,4 @@
+import { HEALTH_APP } from './platform-copy';
 import { supabase } from './supabase';
 
 export type ClaimedWorkspace = { workspaceId: string; workspaceName: string };
@@ -37,6 +38,13 @@ export async function removedFrom(): Promise<string | null> {
  * asking (joining happens only when they tap "Join" or open an invite link).
  */
 export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
+  // Without the user's own token supabase-js sends the request with the public key instead (anon), which the database
+  // refuses (42501), and that refusal would forget the saved coach link and move a connected client out. That happens
+  // when the token expired in the background and the refresh on return failed (no signal yet); supabase-js then
+  // answers every request without a token for a minute (its refresh cooldown). So: no session here means "only for
+  // now" (the refresh error itself, or a plain error with no code), never a refusal (bug 14 Dec 2026).
+  const { data: auth, error: authError } = await supabase.auth.getSession();
+  if (!auth.session) throw authError ?? Object.assign(new Error('No signed-in session for the coach-link check'), { name: 'NoSessionError' });
   const { data, error, status } = await supabase
     .from('workspace_members')
     .select('workspace_id, workspaces(name)')
@@ -48,11 +56,14 @@ export async function currentWorkspace(): Promise<ClaimedWorkspace | null> {
   return row ? { workspaceId: row.workspace_id, workspaceName: row.workspaces?.name ?? '' } : null;
 }
 
-/** "Join Luca Fitness?" screen copy: who will see what, so joining is an informed choice. */
-export function joinQuestion(workspaceName: string): { title: string; body: string; button: string } {
+/**
+ * "Join Luca Fitness?" screen copy: who will see what, so joining is an informed choice. The health app is the phone's
+ * own ("Apple Health" on iPhone, "Health Connect" on Android).
+ */
+export function joinQuestion(workspaceName: string, healthApp: string = HEALTH_APP): { title: string; body: string; button: string } {
   return {
     title: `Join ${workspaceName}?`,
-    body: `${workspaceName} invited this email to train with them on Sovafit. If you join, they will see your workouts, meals, body scans, Apple Health numbers and form answers.`,
+    body: `${workspaceName} invited this email to train with them on Sovafit. If you join, they will see your workouts, meals, body scans, ${healthApp} numbers and form answers.`,
     button: `Join ${workspaceName}`,
   };
 }

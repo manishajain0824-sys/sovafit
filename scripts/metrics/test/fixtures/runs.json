@@ -1,0 +1,8 @@
+[
+ {"databaseId":101,"headBranch":"feat-a","event":"pull_request","status":"completed","conclusion":"success","createdAt":"2026-12-01T10:05:00Z","startedAt":"2026-12-01T10:05:00Z","updatedAt":"2026-12-01T10:15:00Z"},
+ {"databaseId":102,"headBranch":"feat-a","event":"pull_request","status":"completed","conclusion":"success","createdAt":"2026-12-01T11:00:00Z","startedAt":"2026-12-01T11:00:00Z","updatedAt":"2026-12-01T11:20:00Z"},
+ {"databaseId":103,"headBranch":"feat-b","event":"pull_request","status":"completed","conclusion":"failure","createdAt":"2026-12-02T08:10:00Z","startedAt":"2026-12-02T08:10:00Z","updatedAt":"2026-12-02T08:40:00Z"},
+ {"databaseId":104,"headBranch":"feat-c","event":"pull_request","status":"completed","conclusion":"cancelled","createdAt":"2026-12-03T00:10:00Z","startedAt":"2026-12-03T00:10:00Z","updatedAt":"2026-12-03T00:11:00Z"},
+ {"databaseId":105,"headBranch":"main","event":"push","status":"completed","conclusion":"success","createdAt":"2026-12-04T10:00:00Z","startedAt":"2026-12-04T10:00:00Z","updatedAt":"2026-12-04T10:40:00Z"},
+ {"databaseId":106,"headBranch":"feat-z","event":"pull_request","status":"in_progress","conclusion":null,"createdAt":"2026-12-05T10:00:00Z","startedAt":"2026-12-05T10:00:00Z","updatedAt":"2026-12-05T10:01:00Z"}
+]

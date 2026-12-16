@@ -43,6 +43,7 @@ jobs:
   # No secrets and no Environment: picks and checks the commit before the deploy job gets production secrets.
   resolve:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: read

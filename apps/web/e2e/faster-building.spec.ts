@@ -76,6 +76,8 @@ test('the Superset switch joins two exercises, and the old superset button is go
   await expect(link).toHaveAttribute('aria-pressed', 'false');
   await link.click();
   await expect(link).toHaveAttribute('aria-pressed', 'true');
+  // Rest starts off on a new exercise (#38): on for the round's last exercise.
+  await page.getByRole('button', { name: 'Rest for Pullups', exact: true }).locator('visible=true').click();
   // A1 / A2: the first goes straight on to the second, so only the second has a rest box.
   await expect(setRow(page, 'Pushups', 'set 1').getByLabel('Rest (m:ss)')).toHaveCount(0);
   await expect(setRow(page, 'Pullups', 'set 1').getByLabel('Rest (m:ss)')).toHaveValue('1:30');

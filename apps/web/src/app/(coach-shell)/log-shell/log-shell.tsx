@@ -26,6 +26,7 @@ import { ShellReloadProvider } from '@/lib/page-refresh';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ListSkeleton } from '../shell-skeleton';
 import { AwardKickoff } from './award-kickoff';
+import { ChangedChip } from './changed-chip';
 import { Comments } from './comments';
 import { CorrectForm } from './correct-form';
 import { ClientNote } from './planned-vs-actual';
@@ -166,16 +167,13 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
           {log.autoFinished ? <Chip tone="warning">Auto-finished</Chip> : null}
           {byCoach ? <Chip tone="info">Logged by coach</Chip> : null}
           {isPlannedLog(log) ? null : <Chip>Unplanned</Chip>}
-          {page.changedLine ? (
-            <Chip tone="warning" wrap>
-              Changed · {page.changedLine}
-            </Chip>
-          ) : null}
           {correctedAt ? (
             <Chip tone="info">
               Edited by coach · <LocalDate iso={correctedAt} />
             </Chip>
           ) : null}
+          {/* Last: its list opens on a row of its own under the tags. */}
+          {page.changes ? <ChangedChip changes={page.changes} /> : null}
         </div>
         {log.status === 'in_progress' && page.plannedWorkoutId ? (
           <ButtonLink href={`/clients/${client.id}/log/${page.plannedWorkoutId}`} variant="secondary" className={styles.openSession}>

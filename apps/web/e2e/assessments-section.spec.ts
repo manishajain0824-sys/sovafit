@@ -99,14 +99,14 @@ for (const { size, use } of SIZES) {
         // Home is a shell page: the menu draws once the browser has checked the session.
         await expect(nav.getByRole('link', { name: 'Assessments' })).toBeVisible();
         const labels = await nav.locator('a:visible, button:visible').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-        expect(labels.slice(-2)).toEqual(['Community', 'Assessments']);
+        expect(labels.slice(-2)).toEqual(['Assessments', 'Coaching Plans']);
         await nav.getByRole('link', { name: 'Assessments' }).click();
       }
       await expect(page).toHaveURL(/\/assessments$/);
       await expect(page.getByRole('heading', { level: 1, name: 'Assessments' })).toBeVisible();
       await expect(page.getByTestId('run-hero')).toBeVisible();
       const tabs = page.getByRole('navigation', { name: 'Assessments sections' });
-      await expect(tabs.getByRole('link')).toHaveText([/^Clients/, /^In person/, 'Corrective', 'Forms']);
+      await expect(tabs.getByRole('link')).toHaveText([/^Clients/, /^In person/, 'InBody scans', 'Corrective', 'Forms']);
       await expectNoSidewaysScroll(page);
       await shot(page, `${size}-AS2-clients`);
 

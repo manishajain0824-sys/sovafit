@@ -18,6 +18,7 @@ import {
 } from '@caltracker/shared';
 import type { AlbumAward } from './album-logic';
 import type { FeedPost } from './community-api';
+import { feedStickerCard } from './sticker-card-logic';
 import { formatDayLabel } from './workouts';
 import type { ProgramDay } from './workouts-plan';
 
@@ -53,7 +54,11 @@ export function postPreview(post: FeedPost, ctx: { me: string; coaches: Readonly
   // workout's name instead, so their label goes first.
   const card = post.card ? cardText(post.card, ctx.units, mine ? 'You' : post.authorName) : null;
   const body = post.body.trim().replace(/\s+/g, ' ');
-  const cardLine = card ? (card.badge && post.card?.kind === 'workout' ? `${card.badge} · ${card.title}` : card.title) : null;
+  // The feed draws a sticker (or a workout with a sticker) as the sticker card, worded "Vaishali has set | 10 personal
+  // bests"; the Today line reads the same, not the workout sentence ("lifted 9,900 lb") the older card uses. Weight (ladder) stickers keep the workout sentence, which says the same.
+  const ladder = post.card && 'stickerKey' in post.card && post.card.stickerKey ? STICKERS.find((s) => s.key === (post.card as { stickerKey: string }).stickerKey)?.kind === 'ladder' : false;
+  const feed = post.card && !ladder ? feedStickerCard(post.card, ctx.units, mine ? 'You' : post.authorName) : null;
+  const cardLine = feed ? `${feed.head} ${feed.pill}` : card ? (card.badge && post.card?.kind === 'workout' ? `${card.badge} · ${card.title}` : card.title) : null;
   const snippet = body || (cardLine ?? (post.images.length > 0 ? 'Shared a photo' : ''));
   const author = mine ? 'You' : ctx.coaches.has(post.authorId) ? `${post.authorName} · Coach` : post.authorName;
   return { author, snippet };
@@ -207,7 +212,7 @@ export function foodLine(meals: ReadonlyArray<{ macros: MealMacros }>, targets: 
     parts.push(
       diff === 0
         ? { strong: 'Calories', rest: ' on target' }
-        : { strong: formatMacro('calories', Math.abs(diff)), rest: diff > 0 ? ' left' : ' over' },
+        : { strong: formatMacro('calories', Math.abs(diff)), rest: diff > 0 ? ' left' : ' above target' },
     );
   } else {
     parts.push({ strong: formatMacro('calories', totals.calories), rest: '' });

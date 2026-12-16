@@ -9,6 +9,8 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import pageStyles from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { DocumentsView } from '@/app/(coach)/clients/[clientId]/documents-tab/documents-view';
 import { FoodView } from '@/app/(coach)/clients/[clientId]/food-tab/food-view';
+import { NutritionView } from '@/app/(coach)/clients/[clientId]/nutrition-tab/nutrition-view';
+import type { NutritionTabData } from '@/lib/nutrition';
 import { FormsTabView } from '@/app/(coach)/clients/[clientId]/forms-tab/forms-tab-view';
 import { LimitationsView } from '@/app/(coach)/clients/[clientId]/assessments/limitations-view';
 import { MetricsView } from '@/app/(coach)/clients/[clientId]/metrics/metrics-view';
@@ -106,6 +108,7 @@ export function MetricsTab({ client, coach, data, openScan }: { client: Client; 
       layouts={data.layouts}
       required={data.required}
       progress={data.progress}
+      photos={data.photos}
       readOnly={readOnlyOf(client)}
       openScan={openScan}
       strength={<StrengthSection clientId={client.id} rows={data.strengthRows} />}
@@ -159,13 +162,14 @@ export function FormsTab({ client, data }: { client: Client; data: FormsData }) 
       forms={data.forms}
       templates={data.templates}
       detail={data.detail}
+      checkin={data.checkin}
       readOnly={readOnlyOf(client)}
     />
   );
 }
 
 /**
- * Settings for one client: Training (let them swap today's workout or build their own), then Remove client (their
+ * Settings for one client: Training (whether they can swap workouts), then Remove client (their
  * history stays under Past clients). A past client's page shows only how they were removed.
  */
 export function SettingsTab({ client, allowSwap }: { client: Client; allowSwap: boolean }) {
@@ -194,4 +198,8 @@ export function SettingsTab({ client, allowSwap }: { client: Client; allowSwap: 
       </Card>
     </section>
   );
+}
+
+export function NutritionTab({ client, data }: { client: Client; data: NutritionTabData }) {
+  return <NutritionView clientId={client.id} firstName={client.firstName} data={data} readOnly={readOnlyOf(client)} />;
 }

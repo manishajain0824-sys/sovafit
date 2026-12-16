@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changesFromPlan, type PlanChangeLogRow } from './plan-changes';
+import { changesFromPlan, loggedExerciseCount, type PlanChangeLogRow } from './plan-changes';
 
 const plan = {
   blocks: [
@@ -46,5 +46,22 @@ describe('changesFromPlan', () => {
       ],
     };
     expect(changesFromPlan(plan, log)).toBe('−1 exercise');
+  });
+});
+
+describe('loggedExerciseCount (Last workout card, coach report 2026-12-08)', () => {
+  it('counts every exercise with a done set, added and swapped ones included, not the plan', () => {
+    const log: PlanChangeLogRow = {
+      log_blocks: [
+        { position: 0, log_exercises: [ex(0, 'ex-bench', 'Dumbbell Bench Press', 'we-1'), ex(1, 'ex-dip', 'Weighted Bench Dip', null)] },
+        { position: 1, log_exercises: [ex(0, 'ex-row', 'Seated Cable Rows', null), ex(1, 'ex-face', 'Face Pull', null)] },
+        { position: 2, log_exercises: [ex(0, 'ex-squat', 'Squat', 'we-2', false)] },
+      ],
+    };
+    expect(loggedExerciseCount(log)).toBe(4);
+  });
+
+  it('is 0 when nothing was ticked', () => {
+    expect(loggedExerciseCount({ log_blocks: [{ position: 0, log_exercises: [ex(0, 'ex-squat', 'Squat', 'we-2', false)] }] })).toBe(0);
   });
 });

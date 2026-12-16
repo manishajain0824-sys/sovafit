@@ -1,13 +1,14 @@
 // The Metrics log sheet as it was before #170 (client-metrics-flag.ts off: every client but the internal accounts).
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Keyboard, Modal, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Keyboard, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { borderWidth, buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import {
   METRIC_CATALOGUE,
-  METRIC_KEYS,
+  MANUAL_METRIC_KEYS,
   formatShortDate,
   localToday,
   metricInputValue,
@@ -174,7 +175,7 @@ export function LogMetricSheetLegacy({
                     onScroll={chipRow.onScroll}
                     scrollEventThrottle={16}
                     contentContainerStyle={[styles.row, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
+                  {MANUAL_METRIC_KEYS.map((k) => {
                     const on = k === key;
                     return (
                       <Pressable
@@ -201,7 +202,7 @@ export function LogMetricSheetLegacy({
                   </ScrollView>
                 ) : (
                   <View style={[styles.wrap, { gap: space[2] }]}>
-                  {METRIC_KEYS.map((k) => {
+                  {MANUAL_METRIC_KEYS.map((k) => {
                     const on = k === key;
                     return (
                       <Pressable

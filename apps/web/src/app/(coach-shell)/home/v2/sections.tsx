@@ -28,7 +28,7 @@ import styles from './v2.module.css';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function Avatar({ name }: { name: string }) {
+export function Avatar({ name }: { name: string }) {
   return (
     <span aria-hidden="true" className={home.avatar}>
       {initials(name)}
@@ -58,6 +58,9 @@ export function QuickActions() {
     </div>
   );
 }
+
+/** Where an Upcoming workouts row goes: the client's workout page (view, edit; swap from its ⋯ on Training). */
+export const upcomingHref = (r: Pick<UpcomingRow, 'clientId' | 'workoutId'>) => `/clients/${r.clientId}/workouts/${r.workoutId}`;
 
 /** Upcoming workouts: day label, client, workout · N exercises · ~N min last time, Next; today's rows keep their action. */
 export function UpcomingList({
@@ -89,13 +92,14 @@ export function UpcomingList({
         return (
           <li key={r.workoutId} className={styles.upRow} data-upcoming-row={r.workoutId}>
             <span className={cx(styles.dayChip, r.dayLabel === 'Today' && styles.dayToday)}>{r.dayLabel}</span>
-            <span className={styles.upWho}>
+            {/* The row opens the workout (#5): its page to view or edit (a done one redirects to its log). */}
+            <Link href={upcomingHref(r)} prefetch={false} className={cx(styles.upWho, styles.upLink)}>
               <span className={styles.upName}>
                 <span title={r.clientName}>{r.clientName}</span>
                 {r.next ? <span className={styles.next}>Next</span> : null}
               </span>
               <span className={styles.upSub}>{sub}</span>
-            </span>
+            </Link>
             {action ? (
               <Link href={action.href} className={cx(home.action, home[`action-${action.style}`])} aria-label={`${action.label}: ${r.clientName}, ${r.name}`}>
                 {action.label === 'Log session' ? (

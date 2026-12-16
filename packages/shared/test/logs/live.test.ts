@@ -3,6 +3,7 @@ import { completeSetWith, pickChoice } from '../../src/logs/ops';
 import type { LogExerciseDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { startLogFromWorkout } from '../../src/logs/start';
 import {
+  blockHeading,
   elapsedClock,
   exerciseProgressLabel,
   liveSetLine,
@@ -12,6 +13,7 @@ import {
   upNext,
   whereTheyAre,
 } from '../../src/logs/live';
+import { WorkoutDoc } from '../../src/workouts/schema';
 import { fixtureSectionedWorkout, fixtureWorkout, uuid } from './fixture';
 
 const T0 = '2026-11-05T10:00:00.000Z';
@@ -156,10 +158,10 @@ describe('upNext', () => {
 
 describe('liveStats', () => {
   it('counts sets, volume (the shared rule) and PRs from the award', () => {
-    let log = tick(fresh(), 0, 0, 1, { weightKg: 20, reps: 10, durationS: null, distanceM: null }); // warm-up: no volume
+    let log = tick(fresh(), 0, 0, 1, { weightKg: 20, reps: 10, durationS: null, distanceM: null }); // warm-up: counts
     log = tick(log, 0, 1, 2, { weightKg: 60, reps: 10, durationS: null, distanceM: null });
     const award = { prs: [{ logId: log.id, exerciseId: 'a', achievedAt: at(2) }, { logId: log.id, exerciseId: 'a', achievedAt: at(2) }, { logId: log.id, exerciseId: 'b', achievedAt: at(2) }] };
-    expect(liveStats(log, award)).toEqual({ done: 2, total: 11, totalText: '11', volumeKg: 600, prCount: 2, prExerciseIds: ['a', 'b'], fraction: 2 / 11 });
+    expect(liveStats(log, award)).toEqual({ done: 2, total: 11, totalText: '11', volumeKg: 800, prCount: 2, prExerciseIds: ['a', 'b'], fraction: 2 / 11 });
   });
 
   it('has no PRs without an award', () => {
@@ -253,5 +255,60 @@ describe('orderTrainingTabs', () => {
     const tabs = [{ logId: 'b', firstName: 'B', startedAt: at(2) }, { logId: 'a', firstName: 'A', startedAt: at(1) }];
     orderTrainingTabs(tabs);
     expect(tabs[0]!.logId).toBe('b');
+  });
+});
+
+describe('blockHeading (superset groups, owner #80)', () => {
+  const ex = (name: string, sets = 3) => ({
+    id: uuid(),
+    exerciseId: uuid(),
+    exerciseName: name,
+    trackingType: 'weight_reps',
+    note: null,
+    sets: Array.from({ length: sets }, () => ({
+      id: uuid(), setType: 'normal', targetRepsMin: 10, targetRepsMax: 10, targetWeightKg: null, targetDurationS: null,
+      targetDistanceM: null, toFailure: false, restSeconds: 60, note: null,
+    })),
+  });
+  const screenshot = () =>
+    startLogFromWorkout(
+      WorkoutDoc.parse({
+        id: uuid(),
+        name: 'Upper (push)',
+        notes: null,
+        blocks: [
+          { id: uuid(), kind: 'superset', exercises: [ex('Hanging Leg Raise'), ex('Toe Touchers'), ex('Plank')] },
+          { id: uuid(), kind: 'superset', exercises: [ex('DB Bench Press'), ex('Side Lateral Raise')] },
+          { id: uuid(), kind: 'straight', exercises: [ex('Butterfly')] },
+          { id: uuid(), kind: 'superset', exercises: [ex('Triceps Pushdown'), ex('Standing DB Press')] },
+        ],
+      }),
+      uuid,
+      T0,
+    );
+
+  it('names each superset its own rounds, and leaves the straight Butterfly without a heading', () => {
+    let log = screenshot();
+    for (const e of log.blocks[0]!.exercises) log = tickAll(log, exercises(log).findIndex((x) => x.id === e.id), 1);
+    expect(log.blocks.map((b) => b.exercises.map((e) => e.exerciseName).join('/'))).toEqual([
+      'Hanging Leg Raise/Toe Touchers/Plank',
+      'DB Bench Press/Side Lateral Raise',
+      'Butterfly',
+      'Triceps Pushdown/Standing DB Press',
+    ]);
+    expect(log.blocks.map(blockHeading)).toEqual([
+      'SUPERSET · 3 ROUNDS',
+      'SUPERSET · ROUND 1 OF 3',
+      null,
+      'SUPERSET · ROUND 1 OF 3',
+    ]);
+  });
+
+  it('advances a superset round after its last tick', () => {
+    let log = screenshot();
+    const i = exercises(log).findIndex((x) => x.exerciseName === 'DB Bench Press');
+    log = tick(log, i, 0, 2);
+    log = tick(log, i + 1, 0, 3);
+    expect(blockHeading(log.blocks[1]!)).toBe('SUPERSET · ROUND 2 OF 3');
   });
 });

@@ -18,6 +18,7 @@ const TABS = [
   { name: 'Metrics', path: '/metrics' },
   { name: 'Limitations & injuries', path: '/limitations' },
   { name: 'Food', path: '/food' },
+  { name: 'Nutrition', path: '/nutrition' },
   { name: 'Documents', path: '/documents' },
   { name: 'Forms', path: '/forms' },
   { name: 'Overview', path: '' },

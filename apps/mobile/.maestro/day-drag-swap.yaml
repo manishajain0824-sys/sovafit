@@ -1,0 +1,95 @@
+# Drag a day onto another to trade their workouts (Luis #50). Needs the coach's swap switch on and a week with workouts
+# on Mon, Wed, Thu, Fri and Sun (seed-day-swap); run on a Thursday (Mon-Wed are past, Thu is today). The chip
+# positions are percentages of an iPhone 17 screen (the strip's row). Touch and hold is a slow swipe: the finger must
+# stay within a few points of the chip for the 350 ms hold, so longer drags take longer.
+# Run via `scripts/mobile-e2e.sh day-drag-swap.yaml` (starts the helper bridge and passes HELPER_URL).
+appId: app.caltracker.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-day-swap, EMAIL: '${EMAIL}', NAME: 'on' }
+- runScript:
+    file: helpers/week-days.js
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-workouts
+- waitForAnimationToEnd
+- takeScreenshot: 01-week-before
+# Fri (63%) onto Sat (77%), a rest day: the workout moves, with Undo.
+- swipe:
+    start: 63%, 28%
+    end: 77%, 28%
+    duration: 3000
+- waitForAnimationToEnd
+- assertVisible:
+    id: day-swap-undo-bar
+- assertVisible: 'Moved Fri to Sat'
+- takeScreenshot: 02-moved-fri-to-sat-undo
+- tapOn:
+    id: day-${output.sat}
+- assertVisible: 'E2E Fri'
+- takeScreenshot: 03-sat-has-fri-workout
+# Drag it back to Fri and press Undo at once (the bar stays 6 s): it goes back to Sat.
+- swipe:
+    start: 77%, 28%
+    end: 63%, 28%
+    duration: 3000
+- takeScreenshot: 04a-moved-back-undo-bar
+# The Undo button (right end of the bar; the bar is one element for Maestro, so tap by position).
+- tapOn:
+    point: 85%, 86%
+- waitForAnimationToEnd
+- tapOn:
+    id: day-${output.sat}
+- assertVisible: 'E2E Fri'
+- takeScreenshot: 04-undone-fri-still-on-sat
+- swipe:
+    start: 77%, 28%
+    end: 63%, 28%
+    duration: 3000
+- waitForAnimationToEnd
+- tapOn:
+    id: day-${output.fri}
+- assertVisible: 'E2E Fri'
+# Fri (63%) onto Sun (90%): both have a workout, they trade.
+- swipe:
+    start: 63%, 28%
+    end: 90%, 28%
+    duration: 9000
+- waitForAnimationToEnd
+- assertVisible: 'Swapped Fri and Sun'
+- takeScreenshot: 05-swapped-fri-sun-undo
+- tapOn:
+    id: day-${output.fri}
+- assertVisible: 'E2E Sun'
+- tapOn:
+    id: day-${output.sun}
+- assertVisible: 'E2E Fri'
+- takeScreenshot: 06-sun-has-fri-workout
+# A past day (Wed, 37%) can't be picked up: dragging it onto Fri does nothing.
+- waitForAnimationToEnd
+- swipe:
+    start: 37%, 28%
+    end: 63%, 28%
+    duration: 9000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: day-swap-undo-bar
+- takeScreenshot: 07-past-day-not-draggable
+# ...and a workout can't be dropped onto a past day either.
+- swipe:
+    start: 63%, 28%
+    end: 37%, 28%
+    duration: 9000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: day-swap-undo-bar
+- takeScreenshot: 08-past-day-not-a-target

@@ -18,6 +18,7 @@ import { ClientDirectory, type DirectoryInvite, type InvitePlanSummary } from '.
 import { InviteClientButton } from './invite-dialog';
 import { newestInviteFirst } from './pending-order';
 import { PastClientRow, PastClients } from './past-clients';
+import { ClientsTabs } from './clients-tabs';
 import styles from './clients.module.css';
 
 export const metadata: Metadata = { title: 'Clients' };
@@ -169,6 +170,8 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
           </>
         }
       />
+
+      <ClientsTabs current="/clients" />
 
       {pausedIds.length > 0 && billing ? (
         <p className={styles.pausedLine} data-ph-safe="">

@@ -1,5 +1,5 @@
 begin;
-select plan(17);
+select plan(21);
 
 select tests.create_user('ac-user@t.local', 'App Config User') as u \gset
 
@@ -28,10 +28,16 @@ select table_privs_are('public', 'app_config', 'authenticated', array['SELECT'],
 select table_privs_are('public', 'app_config', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   'service_role has select/insert/update/delete on app_config');
 
+-- Android's own gate (nullable: null = no gate on Android, so nobody is blocked until it is set).
+select results_eq($$select android_min_build, android_latest_build, android_update_url from public.app_config$$,
+  $$values (null::int, null::int, null::text)$$, 'the Android gate starts empty (no gate)');
+select throws_ok($$update public.app_config set android_min_build = -1$$, '23514', null, 'a negative Android build is refused');
+
 -- Signed out (anon)
 select tests.act_as_anon();
 select is((select ios_min_build from public.app_config), 0, 'anon reads the config');
 select is(tests.ac_rows($$update public.app_config set ios_min_build = 99$$), '42501', 'anon cannot update');
+select is((select android_min_build from public.app_config), null::int, 'anon reads the Android gate');
 select is(tests.ac_rows($$insert into public.app_config (id) values (true)$$), '42501', 'anon cannot insert');
 select is(tests.ac_rows($$delete from public.app_config$$), '42501', 'anon cannot delete');
 reset role;
@@ -40,6 +46,7 @@ reset role;
 select tests.act_as(:'u');
 select is((select ios_latest_build from public.app_config), 0, 'a signed-in user reads the config');
 select is(tests.ac_rows($$update public.app_config set ios_min_build = 99$$), '42501', 'a signed-in user cannot update');
+select is(tests.ac_rows($$update public.app_config set android_min_build = 99$$), '42501', 'a signed-in user cannot update the Android gate');
 select is(tests.ac_rows($$insert into public.app_config (id) values (true)$$), '42501', 'a signed-in user cannot insert');
 select is(tests.ac_rows($$delete from public.app_config$$), '42501', 'a signed-in user cannot delete');
 reset role;

@@ -11,6 +11,9 @@ import { cycleTabTarget } from '../focus-trap';
 import { useBrowserSupabase } from '../messages/use-realtime';
 import { useTimeZone } from '../messages/time';
 import { markAllNotificationsRead, markNotificationRead } from './actions';
+import { reviewGoalChange } from '../calculators/macro-actions';
+import { groupNumber } from '@caltracker/shared';
+import type { FieldError } from '@/components/ui';
 import { loadNotifications, type CoachNotificationItem } from '@/lib/coach-notifications';
 import { NotificationContext, useCoachNotifications, useNotificationState } from './use-coach-notifications';
 import styles from './bell.module.css';
@@ -29,8 +32,8 @@ export function NotificationProvider({ userId, workspaceId, initial, children }:
 type List = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: CoachNotificationItem[] };
 
 /**
- * The coach's bell: a client logged or changed a metric value. Desktop: beside the logo in the sidebar (a panel beside
- * the menu, the page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
+ * The coach's bell: a client logged or changed a metric value. Desktop: top right of the page (a panel under the bell, the
+ * page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
  * (iPad: a panel under the bell; iPhone: a bottom sheet). Beside the owl in the 76 px iPad rail it crowded the logo off
  * the rail's edge (Luis, 2026-12-04), and the rail has no height to spare for a row of its own on every page (the main
  * pages fit a landscape iPad's Safari window), so the rail's bell is only a fallback, on its own row under the owl, for
@@ -180,7 +183,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
       {open ? (
         <Panel
           sheet={placement === 'phone' && window.matchMedia(PHONE_QUERY).matches}
-          under={placement === 'phone' || placement === 'header'}
+          under={placement !== 'rail'}
           trigger={buttonRef}
           close={close}
         />
@@ -404,6 +407,7 @@ function Panel({
                     </span>
                     {n.unread ? <span className={styles.dot} aria-hidden="true" /> : null}
                   </Link>
+                  {n.goal ? <GoalChangeCard goal={n.goal} onDone={() => { refetch(); load(); }} /> : null}
                 </li>
               ))}
             </ul>
@@ -412,6 +416,55 @@ function Panel({
       </div>
     </>,
     document.body,
+  );
+}
+
+/**
+ * Under a "<First> changed their nutrition goal" line: old → new, the client's note, and Keep (accept it) / Restore
+ * (put the coach's numbers back; the client gets a push). Answered elsewhere: no buttons.
+ */
+function GoalChangeCard({ goal, onDone }: { goal: NonNullable<CoachNotificationItem['goal']>; onDone: () => void }) {
+  const [pending, setPending] = useState<'keep' | 'restore' | null>(null);
+  const [done, setDone] = useState<'keep' | 'restore' | null>(null);
+  const [error, setError] = useState<FieldError | null>(null);
+  const answer = async (action: 'keep' | 'restore') => {
+    setPending(action);
+    setError(null);
+    try {
+      const r = await reviewGoalChange(goal.changeId, action);
+      if (r.ok) setDone(action);
+      else setError({ code: r.code });
+      onDone();
+    } catch {
+      setError({ code: 'goal_review_failed' });
+    } finally {
+      setPending(null);
+    }
+  };
+  return (
+    <div className={styles.goal}>
+      {goal.summary.map((l) => (
+        <span key={l}>{l}</span>
+      ))}
+      {goal.note ? <span className={styles.goalNote}>“{goal.note}”</span> : null}
+      {done ? (
+        <span className={styles.meta} role="status">
+          {done === 'keep' ? 'Kept.' : 'Restored. The client gets a push.'}
+        </span>
+      ) : goal.pending ? (
+        <span className={styles.goalActions}>
+          <Button variant="primary" size="compact" pending={pending === 'keep'} disabled={pending !== null} onClick={() => void answer('keep')} phSafe>
+            Keep
+          </Button>
+          {goal.restoreKcal !== null ? (
+            <Button variant="secondary" size="compact" pending={pending === 'restore'} disabled={pending !== null} onClick={() => void answer('restore')} phSafe>
+              Restore {groupNumber(goal.restoreKcal)}
+            </Button>
+          ) : null}
+        </span>
+      ) : null}
+      {error ? <ErrorText code={error.code} /> : null}
+    </div>
   );
 }
 

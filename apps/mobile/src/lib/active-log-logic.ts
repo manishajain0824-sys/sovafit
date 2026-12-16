@@ -1,6 +1,6 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
-import type { UnitsLike } from '@caltracker/shared';
+import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
   autoFinish,
   completedSetCount,
@@ -223,19 +223,18 @@ export function summaryLines(log: WorkoutLogDoc, units: UnitsLike): SummaryLines
 }
 
 /**
- * The summary's line under the name (approved Summary board): "17 of 19 sets · 2 skipped · 46 min · 5,320 kg lifted",
- * sets by the shared rule (a pick-one group nobody chose counts as its smallest option). An exercise added for this
- * session and never started is left out (shared withoutUntouchedAdded): it was never in the plan.
+ * The summary's line under the name: "17 of 19 sets · 2 skipped · 46 min", sets by the shared rule (a pick-one group
+ * nobody chose counts as its smallest option). An exercise added for this session and never started is left out
+ * (shared withoutUntouchedAdded): it was never in the plan. The weight lifted shows once, in the progress recap's
+ * Total Load card (head coach #46), not here.
  */
-export function summaryHeadline(log: WorkoutLogDoc, units: UnitsLike): string {
+export function summaryHeadline(log: WorkoutLogDoc): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
-  const kg = logVolumeKg(log);
   return [
     `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
     skipped > 0 ? `${skipped} skipped` : null,
     formatLogDuration(logDurationS(log)),
-    kg > 0 ? formatLogVolume(kg, units) : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -249,20 +248,24 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
 }
 
 /**
- * "Leg Extension: 2 of 3 sets", "Plank: skipped", for the summary's Changes from the plan. An added exercise never
- * started isn't skipped (it was never planned): it shows only as "+ Added …".
+ * Planned exercises not finished, for the summary's Changes from the plan: "Leg Extension · 2 of 3 sets" (part done)
+ * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added.
  */
-export function unfinishedLines(log: WorkoutLogDoc): string[] {
-  const out: string[] = [];
+export function unfinishedLines(log: WorkoutLogDoc): PlanChangeItem[] {
+  const out: PlanChangeItem[] = [];
   for (const b of withoutUntouchedAdded(log).blocks) {
     if (needsPick(b)) {
-      out.push(`${b.exercises.map((e) => e.exerciseName).join(' or ')}: skipped`);
+      out.push({ kind: 'skipped', name: b.exercises.map((e) => e.exerciseName).join(' or ') });
       continue;
     }
     for (const { exercise } of liveExercises(b)) {
       const done = exercise.sets.filter((x) => x.completedAt !== null).length;
       if (done === exercise.sets.length) continue;
-      out.push(done === 0 ? `${exercise.exerciseName}: skipped` : `${exercise.exerciseName}: ${done} of ${exercise.sets.length} sets`);
+      out.push(
+        done === 0
+          ? { kind: 'skipped', name: exercise.exerciseName }
+          : { kind: 'partial', name: exercise.exerciseName, detail: `${done} of ${exercise.sets.length} sets` },
+      );
     }
   }
   return out;

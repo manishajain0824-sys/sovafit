@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -196,9 +195,10 @@ export default function RevealScreen() {
   const waitingForServer =
     !isSurprise && !settled && ladderAwards !== null && cards.length === 0 && !missing;
 
-  // VoiceOver has no live regions: say the wait out loud once it starts (Android reads the polite live region).
+  // Say the wait out loud once it starts, on both platforms (VoiceOver has no live regions, and TalkBack does not read a
+  // live region that appears with its text already in it).
   useEffect(() => {
-    if (waitingForServer && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility('Checking for surprises');
+    if (waitingForServer) AccessibilityInfo.announceForAccessibility('Checking for surprises');
   }, [waitingForServer]);
 
   const card = cards[Math.min(index, cards.length - 1)];
@@ -244,7 +244,6 @@ export default function RevealScreen() {
           {waitingForServer ? (
             <>
               <Text
-                accessibilityLiveRegion="polite"
                 style={[
                   text('caption'),
                   styles.waitText,

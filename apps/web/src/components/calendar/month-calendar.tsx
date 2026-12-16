@@ -28,6 +28,7 @@ import { pendingSwapNote } from '@/lib/workout-swaps';
 import { replaceParam } from '@/lib/url-state';
 import { foldedSummary, isMissed, leadCardIndex, type CardStatus } from './fold';
 import { formatDayMonth, formatLongDay, formatShortDay, formatWeekday } from './format';
+import type { LiveLogRef } from '@/lib/workout-link';
 import styles from './calendar.module.css';
 
 export type CalendarItem = {
@@ -65,6 +66,8 @@ export type CalendarItem = {
   changes?: string;
   /** Has an unfinished log. Today (or later) it shows "In progress"; a past day stays Missed (the existing rule). */
   inProgress?: boolean;
+  /** That unfinished log, for opening it (workoutLink). */
+  liveLog?: LiveLogRef;
   /** From a program assignment: whether its program has Live Sync on, and this copy was edited or started. */
   liveSync?: { programLive: boolean; customised: boolean; started: boolean };
 };
@@ -972,7 +975,7 @@ function DayItem({
       {!item.logId && item.inProgress && !missed ? (
         <span className={styles.inProgressNote}>
           <span aria-hidden="true" className={styles.inProgressDot} />
-          <span>In progress</span>
+          <span>{item.liveLog?.mine ? 'You’re logging' : 'In progress'}</span>
         </span>
       ) : null}
       {pendingSwap ? <PendingSwapStatus note={pendingSwap} lineClassName={styles.coachNote} /> : null}

@@ -1,0 +1,320 @@
+/* Coaching Plans editor: the form in the coach's own Light / Dark chrome; the preview keeps the charcoal stage look. */
+.page {
+  display: grid;
+  gap: 16px;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--ct-bg, inherit);
+  border-bottom: 1px solid var(--ct-line);
+}
+.status {
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--ct-ink-muted);
+}
+.notice {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.tabs {
+  display: none;
+  gap: 8px;
+}
+.tab {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ct-line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.tabOn {
+  background: var(--ct-card);
+  border-color: var(--ct-ink);
+  font-weight: 600;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.form {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.section {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--ct-line);
+  border-radius: 16px;
+  background: var(--ct-card);
+  min-width: 0;
+}
+.h {
+  margin: 0;
+  font-size: 18px;
+}
+.h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+.muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ct-ink-muted);
+}
+.field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ct-line);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+textarea.input {
+  resize: vertical;
+}
+.input[aria-invalid='true'] {
+  border-color: var(--ct-error);
+}
+.fieldError {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ct-error);
+}
+.list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--ct-line);
+  border-radius: 12px;
+  background: var(--ct-card);
+}
+.dragging {
+  position: relative;
+  z-index: 2;
+  opacity: 0.85;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--ct-ink) 25%, transparent);
+}
+.over {
+  outline: 2px dashed var(--ct-ink-muted);
+}
+.handle,
+.iconBtn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--ct-line);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.handle {
+  cursor: grab;
+  touch-action: none;
+  border-color: transparent;
+}
+.iconBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.iconOn {
+  border-color: var(--ct-ink);
+  background: var(--ct-fill, var(--ct-card));
+}
+.handle:focus-visible,
+.iconBtn:focus-visible,
+.pick:focus-visible,
+.segBtn:focus-visible,
+.tab:focus-visible,
+.input:focus-visible {
+  outline: var(--ct-focus-ring-width, 2px) solid var(--ct-text, currentColor);
+  outline-offset: 2px;
+}
+.pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pickOn {
+  border-color: var(--ct-ink);
+  font-weight: 600;
+}
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.iconRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+.picker {
+  position: relative;
+}
+.pickerPanel {
+  position: absolute;
+  z-index: 4;
+  top: 50px;
+  left: 0;
+  display: grid;
+  gap: 8px;
+  width: min(320px, 80vw);
+  padding: 10px;
+  border: 1px solid var(--ct-line);
+  border-radius: 12px;
+  background: var(--ct-card);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ct-ink) 25%, transparent);
+}
+.pickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.feature {
+  display: grid;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.featureBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spacer {
+  flex: 1;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.segBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--ct-line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.segOn {
+  border-color: var(--ct-ink);
+  font-weight: 600;
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--ct-line);
+}
+.priceWrap {
+  overflow-x: auto;
+}
+.prices {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.prices th,
+.prices td {
+  padding: 4px 6px;
+  text-align: left;
+  font-weight: 500;
+}
+.prices thead th {
+  font-size: 13px;
+  color: var(--ct-ink-muted);
+}
+.priceInput {
+  min-width: 84px;
+}
+.optRow {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 10px;
+}
+.previewCol {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
+  }
+  .previewCol {
+    position: sticky;
+    top: 72px;
+  }
+}
+@media (max-width: 1199px) {
+  .tabs {
+    display: flex;
+  }
+  .hiddenNarrow {
+    display: none;
+  }
+}

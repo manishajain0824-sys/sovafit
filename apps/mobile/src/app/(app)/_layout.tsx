@@ -3,16 +3,17 @@ import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
 import { landingHref } from '@/lib/landing';
 import { DarkThemeSync } from '@/lib/dark-theme-flag';
+import { ThemeRestartGuard } from '@/theme/android-follow-phone';
 import { LightThemeSync } from '@/lib/light-theme-flag';
 import { LockCardBridge } from '@/lib/lock-card-bridge';
 import { useSession } from '@/lib/session';
 import { MessagesProvider } from '@/lib/use-messages';
+import { GroupsProvider } from '@/lib/use-groups';
 import { ActiveLogProvider } from '@/lib/use-active-log';
 import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
 import { FormsProvider } from '@/lib/use-forms';
 import { PushProvider } from '@/lib/use-push';
-import { Platform } from 'react-native';
 import { statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useAppearanceKey } from '@/theme/use-appearance';
@@ -44,9 +45,12 @@ export default function AppLayout() {
     <LightThemeSync />
     {/* The dark-theme refresh's switch (internal accounts first): rewrites the dark colours and redraws on a change. */}
     <DarkThemeSync />
+    {/* Android: no restart into the phone's new Light/Dark while a workout is stored (theme/android-follow-phone.ts). */}
+    <ThemeRestartGuard />
     {/* The workout on the lock screen (iOS Live Activity), kept in step with the active log. */}
     <LockCardBridge />
     <MessagesProvider>
+    <GroupsProvider>
     <CommunityProvider>
     <FoodProvider>
     <FormsProvider>
@@ -55,12 +59,15 @@ export default function AppLayout() {
     <ReactionBubbleProvider>
     <Stack
       key={appearanceKey}
-      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme, Platform.OS) }}
+      screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
     >
       <Stack.Protected guard={hasCoach} redirectTo={landing}>
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
         <Stack.Screen name="coach" />
+        <Stack.Screen name="messages/index" />
+        <Stack.Screen name="messages/group/[groupId]" />
+        <Stack.Screen name="messages/members/[groupId]" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />
         <Stack.Screen name="history" />
@@ -73,10 +80,17 @@ export default function AppLayout() {
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />
         <Stack.Screen name="community/notifications" />
+        <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
+        {/* Dev builds only (it redirects away in release): the shared kit gallery. */}
+        <Stack.Screen name="kit-gallery" />
         <Stack.Screen name="progress-detail" />
         <Stack.Screen name="food/add" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/meal" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/search" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/detail" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/custom" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
         <Stack.Screen name="coach-meals/index" />
         <Stack.Screen name="coach-meals/[id]" />
         <Stack.Screen name="notifications" />
@@ -98,6 +112,7 @@ export default function AppLayout() {
     </FormsProvider>
     </FoodProvider>
     </CommunityProvider>
+    </GroupsProvider>
     </MessagesProvider>
     </ActiveLogProvider>
   );

@@ -23,7 +23,7 @@ test('sign-in page is branded', async ({ page }) => {
   const primary = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--ct-primary').trim(),
   );
-  expect(['#8E5030', '#B8734F']).toContain(primary);
+  expect(['#8E5030', '#B8734F', '#E27D3D']).toContain(primary);
 
   const bodyFont = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
   expect(bodyFont).toContain('Bricolage');
@@ -31,7 +31,7 @@ test('sign-in page is branded', async ({ page }) => {
   const button = page.getByRole('button', { name: 'Sign in with passkey' });
   // Copper = primary (UI rules §2.1), no under-shadow.
   const bg = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(['rgb(142, 80, 48)', 'rgb(184, 115, 79)']).toContain(bg);
+  expect(['rgb(142, 80, 48)', 'rgb(184, 115, 79)', 'rgb(226, 125, 61)']).toContain(bg);
   expect(await button.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
 });
 
@@ -111,11 +111,11 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(nav.getByRole('button', { name: 'Library' })).toBeVisible();
   const clients = nav.getByRole('link', { name: 'Clients' });
   await expect(clients).toHaveAttribute('aria-current', 'page');
-  // Dark is the coach site's default (TH8): the current item is the raised fill, ivory text, a copper icon.
+  // Dark is the coach site's default (TH8): the current item is a filled tile (the selected tint), ivory text, a copper icon.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(clients).toHaveCSS('background-color', 'rgb(51, 48, 45)');
+  await expect(clients).toHaveCSS('background-color', 'rgb(58, 47, 40)');
   await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
-  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(212, 154, 115)');
+  await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(215, 126, 71)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');
   // Sign out lives on Profile now (it asks first), not in the sidebar.
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
@@ -141,8 +141,8 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   await signInAsDemoCoach(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   const sidebar = page.locator('[data-coach-sidebar]');
-  // A 76 px rail (TH8) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
-  expect((await sidebar.boundingBox())!.width).toBe(76);
+  // A 96 px rail (painter G7) with a short label under each icon (touch has no hover tooltips; UX review C, approved rail mockup).
+  expect((await sidebar.boundingBox())!.width).toBe(96);
   // Luca (iPad): every item is the same height, evenly spaced in both groups, inside the rail, and no label is cut off.
   const items = await sidebar.evaluate((rail) => {
     const r = rail.getBoundingClientRect();
@@ -154,11 +154,11 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
         return { name: el.getAttribute('aria-label') ?? '', top: b.top, height: b.height, inside: b.left >= r.left && b.right <= r.right - 1, clipped: labels.some((s) => s.scrollWidth > s.clientWidth) };
       });
   });
-  expect(items.length).toBe(10);
+  expect(items.length).toBe(11);
   for (const item of items) expect(item, item.name).toMatchObject({ height: 52, inside: true, clipped: false });
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
-  expect(gaps.filter((_, i) => i !== 7)).toEqual(Array(8).fill(4));
+  expect(gaps.filter((_, i) => i !== 8)).toEqual(Array(9).fill(4));
   for (const name of ['Clients', 'Library', 'Meals']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
@@ -181,7 +181,7 @@ test('on a landscape iPad in Safari (1180 x 746) the whole rail fits, with a cle
   for (const link of await sidebar.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 1 });
   await expect(sidebar.getByRole('button', { name: 'Library' })).toBeInViewport({ ratio: 1 });
   // The bottom group (Help, Profile, Privacy, Terms) stays visibly apart from the main group.
-  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assessments' }).boundingBox())!;
+  const assessments = (await sidebar.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Coaching Plans' }).boundingBox())!;
   const help = (await sidebar.getByRole('link', { name: 'Help' }).boundingBox())!;
   expect(help.y - (assessments.y + assessments.height)).toBeGreaterThanOrEqual(16);
 });
@@ -198,11 +198,11 @@ test('on a short screen the icon rail scrolls, so Help and Profile stay reachabl
   await expect(sidebar.getByRole('link', { name: 'Help' })).toBeVisible();
 });
 
-test('coach shell keeps the full sidebar on iPad landscape and laptop', async ({ page }) => {
+test('coach shell keeps the same 96 px icon rail on iPad landscape and laptop (painter G7)', async ({ page }) => {
   await signInAsDemoCoach(page);
   for (const [width, height] of [[1366, 1024], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });
-    expect((await page.locator('[data-coach-sidebar]').boundingBox())!.width).toBeGreaterThan(150);
+    expect((await page.locator('[data-coach-sidebar]').boundingBox())!.width).toBe(96);
   }
 });
 
@@ -266,7 +266,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await group.getByRole('button', { name: 'Time', exact: true }).click();
   await expect(page).toHaveURL(/tracking=time/);
   await expect(page.getByRole('group', { name: 'Tracking type' }).getByRole('button', { name: 'Time', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(184, 115, 79)'); // create = copper primary (rulebook §2.1), dark theme
+  await expect(page.getByRole('link', { name: 'New exercise' })).toHaveCSS('background-color', 'rgb(226, 125, 61)'); // create = copper primary (rulebook §2.1), dark theme
   expect((await page.getByLabel('Search exercises').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   // Detail page, reached from the preview.
@@ -277,7 +277,7 @@ test('exercise library: list, detail and new-exercise form use the UI kit', asyn
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(41, 39, 37)'); // card, dark theme
+  await expect(page.getByLabel('Pinned YouTube video')).toHaveCSS('background-color', 'rgb(35, 37, 39)'); // card, dark theme
 
   // New-exercise form.
   await page.goto('/exercises/new');

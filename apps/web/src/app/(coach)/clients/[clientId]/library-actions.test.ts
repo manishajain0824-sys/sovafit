@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addStraightBlock, emptyWorkout, type WorkoutDoc } from '@caltracker/shared';
+import { WorkoutLogDoc, addStraightBlock, emptyWorkout, type WorkoutDoc } from '@caltracker/shared';
 
 // "+ New workout" on a client's calendar (createClientWorkout) and "Save to Library" in a calendar workout's ⋯ menu
 // (saveToLibrary). The database does the real checks (create_client_workout, save_workout, schedule_workout); these
@@ -17,15 +17,28 @@ let rpcErrors: Record<string, { code: string; message: string } | undefined> = {
 let libraryNames: string[] = [];
 let loaded: { doc: WorkoutDoc; clientId: string | null; scheduledOn: string | null } | null = null;
 
+/** The workspace ids the action filtered workout_logs by (the session's must be one of them). */
+const logFilters: Array<[string, unknown]> = [];
+let logWorkspace = 'ws';
 function query(table: string): unknown {
+  const filters: Array<[string, unknown]> = [];
   const builder = {
     select: () => builder,
-    eq: () => builder,
+    eq: (col: string, v: unknown) => {
+      filters.push([col, v]);
+      if (table === 'workout_logs') logFilters.push([col, v]);
+      return builder;
+    },
     is: () => builder,
     not: () => builder,
     maybeSingle: () =>
       Promise.resolve(
-        table === 'profiles'
+        table === 'workout_logs'
+          ? {
+              data: loadedLog && filters.some(([c, v]) => c === 'workspace_id' && v === logWorkspace) ? { id: loadedLog.log.id } : null,
+              error: null,
+            }
+          : table === 'profiles'
           ? { data: { first_name: 'Vera' }, error: null }
           : { data: loaded ? { id: CAL, scheduled_on: loaded.scheduledOn, client_id: loaded.clientId } : null, error: null },
       ),
@@ -48,8 +61,10 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws' }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 vi.mock('@/lib/workouts', () => ({ loadWorkoutDoc: () => Promise.resolve(loaded) }));
+let loadedLog: { log: WorkoutLogDoc; clientId: string } | null = null;
+vi.mock('@/lib/logs', () => ({ loadLog: () => Promise.resolve(loadedLog) }));
 
-import { createClientWorkout, saveToLibrary } from './actions';
+import { createClientWorkout, saveLoggedToLibrary, saveToLibrary } from './actions';
 
 const doc = (name = 'Vera - Upper') =>
   addStraightBlock(emptyWorkout(id, name), { id: id(), name: 'Barbell Squat', trackingType: 'weight_reps' }, id);
@@ -59,6 +74,9 @@ beforeEach(() => {
   rpcErrors = {};
   libraryNames = [];
   loaded = null;
+  loadedLog = null;
+  logWorkspace = 'ws';
+  logFilters.length = 0;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-20T12:00:00Z'));
 });
@@ -132,5 +150,94 @@ describe('saveToLibrary', () => {
     loaded = null;
     expect(await saveToLibrary({ workoutId: CAL })).toMatchObject({ ok: false, code: 'workout_not_found' });
     expect(await saveToLibrary({ workoutId: 'nope' })).toMatchObject({ ok: false, code: 'request_invalid' });
+  });
+});
+
+describe('saveLoggedToLibrary', () => {
+  const LOG = '00000000-0000-4000-8000-0000000000dd';
+  const DONE = '2026-12-07T17:00:00Z';
+  const logged = (completedAt: string | null = DONE, status: 'completed' | 'in_progress' = 'completed') =>
+    WorkoutLogDoc.parse({
+      id: LOG,
+      workoutId: CAL,
+      name: 'Monday Upper',
+      status,
+      startedAt: DONE,
+      finishedAt: status === 'completed' ? DONE : null,
+      lastActivityAt: DONE,
+      autoFinished: false,
+      revision: 1,
+      notes: 'Felt strong',
+      blocks: [
+        {
+          id: id(),
+          kind: 'straight',
+          exercises: [
+            {
+              id: id(),
+              exerciseId: id(),
+              exerciseName: 'Seated Cable Row',
+              trackingType: 'weight_reps',
+              plannedWorkoutExerciseId: null,
+              swappedFromExerciseId: id(),
+              note: null,
+              sets: [
+                {
+                  id: id(),
+                  setType: 'normal',
+                  target: { repsMin: null, repsMax: null, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: null },
+                  actualReps: 10,
+                  actualWeightKg: 45,
+                  actualDurationS: null,
+                  actualDistanceM: null,
+                  completedAt,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+  it('saves what was done (the swapped exercise, actual reps and weight) as a new library workout', async () => {
+    loadedLog = { log: logged(), clientId: CLIENT };
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({ ok: true, name: 'Monday Upper' });
+    expect(rpcs.map((r) => r.name)).toEqual(['save_workout']);
+    const saved = rpcs[0]!.payload.p_doc as WorkoutDoc & { rememberChoices: boolean };
+    expect(rpcs[0]!.payload.p_workspace_id).toBe('ws');
+    expect(saved.id).not.toBe(LOG);
+    expect(saved.notes).toBeNull();
+    expect(saved.rememberChoices).toBe(false);
+    const ex = saved.blocks[0]!.exercises[0]!;
+    expect(ex.exerciseName).toBe('Seated Cable Row');
+    expect([ex.sets[0]!.targetRepsMin, ex.sets[0]!.targetRepsMax, ex.sets[0]!.targetWeightKg]).toEqual([10, 10, 45]);
+  });
+
+  it('on a name clash saves nothing and suggests "<name> (<first name>, <day>, as done)"', async () => {
+    loadedLog = { log: logged(), clientId: CLIENT };
+    libraryNames = ['Monday Upper'];
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({
+      ok: false,
+      code: 'library_name_taken',
+      suggestion: 'Monday Upper (Vera, Mon 7 Dec, as done)',
+    });
+    expect(rpcs).toHaveLength(0);
+    expect(await saveLoggedToLibrary({ logId: LOG, name: 'Monday Upper (as done)' })).toMatchObject({ ok: true, name: 'Monday Upper (as done)' });
+  });
+
+  it('refuses a log of another workspace the coach can also read (coach of two workspaces), copying nothing', async () => {
+    loadedLog = { log: logged(), clientId: CLIENT };
+    logWorkspace = 'other-ws';
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({ ok: false, code: 'workout_not_found' });
+    expect(logFilters).toContainEqual(['workspace_id', 'ws']);
+    expect(rpcs).toHaveLength(0);
+  });
+
+  it('refuses a log it cannot see, one not finished, and one with nothing done', async () => {
+    expect(await saveLoggedToLibrary({ logId: 'nope' })).toMatchObject({ ok: false, code: 'request_invalid' });
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({ ok: false, code: 'workout_not_found' });
+    loadedLog = { log: logged(DONE, 'in_progress'), clientId: CLIENT };
+    expect(await saveLoggedToLibrary({ logId: LOG })).toMatchObject({ ok: false, code: 'log_not_done' });
+    expect(rpcs).toHaveLength(0);
   });
 });

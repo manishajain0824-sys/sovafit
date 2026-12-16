@@ -20,9 +20,9 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
 import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
-import { changesFromPlan, type PlanChangeLogRow } from '@/lib/plan-changes';
+import { changesFromPlan, loggedExerciseCount, type PlanChangeLogRow } from '@/lib/plan-changes';
 import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
-import { applyPlannedSwaps, loadPlannedNames, swapText } from '@/lib/workout-swaps';
+import { applyPlannedSwaps, detachRedoneLogs, loadPlannedNames, swapText } from '@/lib/workout-swaps';
 
 // The Training tab's reads (the calendar, the last and next workout cards, stickers and strength), in the browser with
 // the coach's own token: the same queries the server page made (RLS and the two-step check limit them alike).
@@ -33,6 +33,10 @@ const LIBRARY_LIMIT = 200;
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
 const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))';
+/** Oldest finish first, as the client-added query returns them. */
+const byFinish = <L extends { id: string; finishedAt: string }>(list: L[]): L[] =>
+  list.sort((a, b) => a.finishedAt.localeCompare(b.finishedAt) || a.id.localeCompare(b.id));
+
 /** Whole seconds from one ISO time to another (never negative). */
 const secondsBetween = (from: string, to: string) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 1000));
 
@@ -45,13 +49,13 @@ const CALENDAR_SELECT =
   'done_logs:workout_logs(id, name, started_at, finished_at, logged_by, ' +
   'log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
   'exercises!log_exercises_exercise_id_fkey(name), log_sets(completed_at)))), ' +
-  'started_logs:workout_logs(id), live_logs:workout_logs(id)';
+  'started_logs:workout_logs(id), live_logs:workout_logs(id, logged_by)';
 type CalendarRow = WorkoutTreeRow & {
   customised_at: string | null;
   program_assignments: { program_name: string; programs: { live_sync: boolean } | null } | null;
   done_logs: ({ id: string; name: string; started_at: string; finished_at: string | null; logged_by: string | null } & PlanChangeLogRow)[];
   started_logs: { id: string }[];
-  live_logs: { id: string }[];
+  live_logs: { id: string; logged_by: string | null }[];
 };
 
 /** What the address and the remembered view say about the days on screen (the server page's own reading). */
@@ -117,6 +121,9 @@ export async function loadTraining(
     query.from ? [query.from] : [addDays(utcToday, -1), addDays(utcToday, 1)],
   );
 
+  // Client-added logs read for the grid: a day either side covers every browser zone.
+  const clientLogWindow = { from: `${addDays(rangeStart, -1)}T00:00:00Z`, to: `${addDays(rangeEnd, 2)}T00:00:00Z` };
+
   const nearbyRows = (before: boolean) => {
     const q = supabase
       .from('workouts')
@@ -177,8 +184,8 @@ export async function loadTraining(
       .eq('client_id', clientId)
       .eq('status', 'completed')
       .is('workout_id', null)
-      .gte('finished_at', `${addDays(rangeStart, -1)}T00:00:00Z`)
-      .lt('finished_at', `${addDays(rangeEnd, 2)}T00:00:00Z`)
+      .gte('finished_at', clientLogWindow.from)
+      .lt('finished_at', clientLogWindow.to)
       .order('finished_at'),
     // The last and next workout cards, which may lie outside the days on screen.
     nearbyRows(true),
@@ -245,10 +252,11 @@ export async function loadTraining(
           date: w.scheduled_on,
           programName: w.program_assignments?.program_name ?? null,
           logId: log?.id ?? null,
-          ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at) } : {}),
+          ...(log?.finished_at ? { finishedAt: log.finished_at, durationS: secondsBetween(log.started_at, log.finished_at), loggedExercises: loggedExerciseCount(log) } : {}),
           loggedByCoach: log ? isLoggedByCoach({ loggedBy: log.logged_by, clientId }) : false,
           ...(changes ? { changes } : {}),
-          ...(!log && w.live_logs.length > 0 ? { inProgress: true } : {}),
+          // In progress: Open goes to that live log (the client's, or the coach's own session), not a new one (#43).
+          ...(!log && w.live_logs[0] ? { inProgress: true, liveLog: { id: w.live_logs[0].id, mine: w.live_logs[0].logged_by === userId } } : {}),
           preview: workoutPreview(doc, units),
           ...(w.program_assignments
             ? {
@@ -262,9 +270,11 @@ export async function loadTraining(
         },
       ];
     });
-  const entries = toEntries(rows);
+  const recentRows = [...(recent.data as unknown as CalendarRow[])].reverse().concat(soon.data as unknown as CalendarRow[]);
+  let entries = toEntries(rows);
   // Oldest first, as the calendar lists them (recent came newest first).
-  const nearbyEntries = toEntries([...(recent.data as unknown as CalendarRow[])].reverse().concat(soon.data as unknown as CalendarRow[]));
+  let nearbyEntries = toEntries(recentRows);
+  const doneLogNames = new Map([...rows, ...recentRows].flatMap((w) => (w.done_logs[0] ? [[w.done_logs[0].id, w.done_logs[0].name] as const] : [])));
   const libraryIds = new Set(inLibrary);
   for (const e of entries) if (libraryIds.has(e.id)) e.inLibrary = true;
 
@@ -288,6 +298,15 @@ export async function loadTraining(
     for (const l of swapLogs ?? []) if (l.replaces_workout_id) swappedIds.add(l.replaces_workout_id);
     plannedSwaps = pending ?? [];
   }
+  // A swapped workout's own log, done later, shows on the day it finished (#68, detachRedoneLogs).
+  // Only a log whose day is on the grid in every browser zone moves (UTC+14 to UTC-12: from the first day's 12:00 UTC to
+  // the last day's 10:00 UTC); one near or past the edges (a Sunday swap redone on Monday) stays on its own card rather
+  // than land on a day not shown. The last/next cards follow the grid so one workout never reads both ways.
+  const gridWindow = { from: `${rangeStart}T12:00:00Z`, to: `${rangeEnd}T10:00:00Z` };
+  const detached = detachRedoneLogs(entries, swappedIds, doneLogNames, gridWindow);
+  const detachedNearby = detachRedoneLogs(nearbyEntries, swappedIds, doneLogNames, gridWindow);
+  entries = detached.entries;
+  nearbyEntries = detachedNearby.entries;
   for (const e of [...entries, ...nearbyEntries]) if (!e.logId && swappedIds.has(e.id)) e.swapped = true;
 
   // A log whose planned workout was deleted since stays off the calendar; a coach's workout the client started from
@@ -302,8 +321,8 @@ export async function loadTraining(
   return {
     entries: applyPlannedSwaps(entries, plannedSwaps),
     nearby: applyPlannedSwaps(nearbyEntries, plannedSwaps),
-    clientLogs: toClientLogs(unplanned.data),
-    nearbyClientLogs: toClientLogs(recentOwn.data),
+    clientLogs: byFinish([...toClientLogs(unplanned.data), ...detached.moved]),
+    nearbyClientLogs: [...toClientLogs(recentOwn.data), ...detachedNearby.moved],
     assignments: assignments.data.map((a) => ({
       id: a.id,
       programId: a.program_id,

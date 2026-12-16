@@ -14,7 +14,7 @@ vi.mock('expo-notifications', () => ({
   requestPermissionsAsync,
   setNotificationChannelAsync,
   PermissionStatus: { GRANTED: 'granted', DENIED: 'denied', UNDETERMINED: 'undetermined' },
-  AndroidImportance: { DEFAULT: 3 },
+  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
 }));
 vi.mock('expo-application', () => ({ nativeApplicationVersion: '1.0.0' }));
 vi.mock('react-native', () => ({ Platform: platform }));
@@ -53,8 +53,9 @@ describe('requestPushPermission', () => {
   it('Android: makes a channel first, or the system prompt never shows', async () => {
     platform.OS = 'android';
     expect(await requestPushPermission()).toBe(true);
-    expect(setNotificationChannelAsync).toHaveBeenCalledTimes(1);
-    expect(setNotificationChannelAsync.mock.invocationCallOrder[0]).toBeLessThan(requestPermissionsAsync.mock.invocationCallOrder[0]);
+    // Every channel (push-channels.ts), all made before the prompt.
+    expect(setNotificationChannelAsync).toHaveBeenCalledTimes(4);
+    expect(Math.max(...setNotificationChannelAsync.mock.invocationCallOrder)).toBeLessThan(requestPermissionsAsync.mock.invocationCallOrder[0]);
   });
 
   it('iOS: no channel', async () => {

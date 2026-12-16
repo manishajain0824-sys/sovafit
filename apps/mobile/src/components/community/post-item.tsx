@@ -23,9 +23,12 @@ import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type Previe
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
-import { CardView, LinkedText } from './parts';
+import { galleryIsCarousel } from '@/lib/photo-carousel';
+import { PhotoCarousel } from './photo-carousel';
+import { CardView, LinkedText, cardFill } from './parts';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
+import type { CardPerson } from './profile-card-sheet';
 import { fontFamilyFor } from '@/theme/fonts';
 
 export type PostContext = {
@@ -42,6 +45,8 @@ export type PostContext = {
   onBlocked: (userId: string) => void;
   /** I reported a post: hide it from me at once. */
   onReported?: (postId: string) => void;
+  /** Tap a photo or initials: open that member's profile card. */
+  onOpenProfile?: (person: CardPerson) => void;
 };
 
 const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
@@ -137,12 +142,31 @@ export function CoachBadge() {
   );
 }
 
+/** A photo or initials that opens the member's profile card; just the avatar when there is no card to open. */
+export function ProfileTap({ name, onPress, children }: { name: string; onPress?: (() => void) | undefined; children: ReactNode }) {
+  if (!onPress) return <>{children}</>;
+  return (
+    <Pressable
+      testID="open-profile-card"
+      accessibilityRole="button"
+      accessibilityLabel={`${name}’s profile card`}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => pressed && { opacity: pressedOpacity }}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 /** Name (with the Coach label) and age, beside the avatar. */
-function AuthorRow({ name, isCoach, age, avatarUrl, size, menu, self = false }: { name: string; isCoach: boolean; age: string; avatarUrl: string | null; size: number; menu?: ReactNode; self?: boolean }) {
+function AuthorRow({ name, isCoach, age, avatarUrl, size, menu, self = false, onOpenProfile }: { name: string; isCoach: boolean; age: string; avatarUrl: string | null; size: number; menu?: ReactNode; self?: boolean; onOpenProfile?: (() => void) | undefined }) {
   const { text, space } = useTheme();
   return (
     <View style={[styles.row, { gap: space[2.5] }]}>
-      <CoachAvatar name={name} url={avatarUrl} size={size} ring={2} self={self} />
+      <ProfileTap name={name} onPress={onOpenProfile}>
+        <CoachAvatar name={name} url={avatarUrl} size={size} ring={2} self={self} />
+      </ProfileTap>
       <View style={styles.flex} accessible accessibilityLabel={`${name}${isCoach ? ', coach' : ''}, ${age}`}>
         <View style={[styles.row, styles.wrap, { gap: space[1] }]}>
           <Text style={text('sectionHeading')}>{name}</Text>
@@ -156,11 +180,13 @@ function AuthorRow({ name, isCoach, age, avatarUrl, size, menu, self = false }: 
 }
 
 /** One comment in the preview under a feed post: small avatar, bold name, text. */
-function PreviewLine({ comment, avatarUrl, self }: { comment: PreviewComment; avatarUrl: string | null; self: boolean }) {
+function PreviewLine({ comment, avatarUrl, self, onOpenProfile }: { comment: PreviewComment; avatarUrl: string | null; self: boolean; onOpenProfile?: (() => void) | undefined }) {
   const { text, space } = useTheme();
   return (
     <View style={[styles.previewLine, { gap: space[2] }]} testID={`preview-comment-${comment.id}`}>
-      <CoachAvatar name={comment.authorName} url={avatarUrl} size={28} ring={1.5} self={self} />
+      <ProfileTap name={comment.authorName} onPress={onOpenProfile}>
+        <CoachAvatar name={comment.authorName} url={avatarUrl} size={28} ring={1.5} self={self} />
+      </ProfileTap>
       <Text style={[text('body'), styles.flex]} numberOfLines={3}>
         <Text style={styles.bold}>{comment.authorName}</Text> {comment.body}
       </Text>
@@ -250,31 +276,45 @@ export function PostItem({
           <Text style={[text('caption'), styles.eyebrow]}>{pinnedByLabel(pinnerName)}</Text>
         </View>
       ) : null}
-      <AuthorRow name={post.authorName} isCoach={isCoach} age={postAge(post.createdAt, ctx.now)} avatarUrl={avatarUrl} size={detail ? 44 : 40} menu={menuButton} self={post.authorId === ctx.me} />
+      <AuthorRow name={post.authorName} isCoach={isCoach} age={postAge(post.createdAt, ctx.now)} avatarUrl={avatarUrl} size={detail ? 44 : 40} menu={menuButton} self={post.authorId === ctx.me}
+        onOpenProfile={ctx.onOpenProfile ? () => ctx.onOpenProfile?.({ id: post.authorId, name: post.authorName, avatarUrl }) : undefined} />
 
       {post.body ? <LinkedText text={post.body} testID="post-body" /> : null}
-      {post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
+      {post.card && post.images.length === 0 ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} /> : null}
       {post.images.length > 0 ? (
         <View style={{ gap: space[2] }} onLayout={(e) => setPhotosWidth(Math.round(e.nativeEvent.layout.width))} testID="post-photos">
-          {post.images.map((img, i) => (
-            // Each photo whole, at its own shape, one under the other: nothing is cropped.
-            <Pressable
-              key={img.id}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
-              testID={`post-photo-${i}`}
-              onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
-              style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
-            >
-              <SharpPhoto
-                full={photoUrls[img.path]}
-                thumb={photoUrls[img.thumbPath]}
-                size={photoDisplaySize(img, photoBox)}
-                radius={radius.input}
-                testID={`post-photo-${i}-image`}
-              />
-            </Pressable>
-          ))}
+          {galleryIsCarousel(!!post.card, post.images.length) ? (
+            // Two or more photos, or a card plus photos: one swipeable gallery (card first), every page whole inside it.
+            <PhotoCarousel
+              images={post.images}
+              card={post.card ? <CardView card={post.card} units={ctx.units} authorName={post.authorName} bare /> : undefined}
+              cardFill={post.card ? cardFill(post.card, ctx.units, post.authorName) : undefined}
+              onPressCard={detail ? undefined : onOpenComments}
+              width={photoBox.maxWidth}
+              photoUrls={photoUrls}
+              onOpen={(img) => void fullUrls(img.path).then((u) => u && setViewing(u))}
+            />
+          ) : (
+            post.images.map((img, i) => (
+              // One photo whole, at its own shape: nothing is cropped.
+              <Pressable
+                key={img.id}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Photo ${i + 1} of ${post.images.length}. Opens full size.`}
+                testID={`post-photo-${i}`}
+                onPress={() => void fullUrls(img.path).then((u) => u && setViewing(u))}
+                style={({ pressed }) => [styles.photo, pressed && { opacity: pressedOpacity }]}
+              >
+                <SharpPhoto
+                  full={photoUrls[img.path]}
+                  thumb={photoUrls[img.thumbPath]}
+                  size={photoDisplaySize(img, photoBox)}
+                  radius={radius.input}
+                  testID={`post-photo-${i}-image`}
+                />
+              </Pressable>
+            ))
+          )}
         </View>
       ) : null}
 
@@ -314,7 +354,13 @@ export function PostItem({
           {/* A plain View, not a top border: iOS can draw per-side border colours in the wrong theme. */}
           <View style={[styles.previewDivider, { marginBottom: space[2] - 6 }]} />
           {preview.map((c) => (
-            <PreviewLine key={c.id} comment={c} avatarUrl={avatarOf?.(c.authorAvatarPath) ?? null} self={c.authorId === ctx.me} />
+            <PreviewLine
+              key={c.id}
+              comment={c}
+              avatarUrl={avatarOf?.(c.authorAvatarPath) ?? null}
+              self={c.authorId === ctx.me}
+              onOpenProfile={ctx.onOpenProfile ? () => ctx.onOpenProfile?.({ id: c.authorId, name: c.authorName, avatarUrl: avatarOf?.(c.authorAvatarPath) ?? null }) : undefined}
+            />
           ))}
           {viewAll ? (
             <Pressable

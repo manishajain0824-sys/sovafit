@@ -25,6 +25,8 @@ export function SetTypeMenu({
   canDrop,
   onPick,
   kinds = SET_KINDS,
+  onAddDrop,
+  dropBlocked,
 }: {
   kind: SetKind;
   /** For the menu's name, e.g. "Barbell Squat set 2". */
@@ -33,6 +35,10 @@ export function SetTypeMenu({
   onPick: (kind: SetKind) => void;
   /** The kinds offered (cardio: warm-up and normal only; no failure or drop). */
   kinds?: readonly SetKind[];
+  /** "Add drop set after this": a new D row under this set, in this exercise only. Omitted: no such item. */
+  onAddDrop?: () => void;
+  /** Why the item is off (warm-up, cardio, 20 sets): shown as its tooltip. Undefined: the item works. */
+  dropBlocked?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   // Back (and iOS swipe-back) closes the menu, not the page.
@@ -123,6 +129,32 @@ export function SetTypeMenu({
               </button>
             );
           })}
+          {onAddDrop ? (
+            <>
+              <hr className={styles.kindDivider} />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={dropBlocked !== undefined}
+                title={dropBlocked}
+                aria-label={`Add drop set after ${setName}`}
+                ref={(el) => {
+                  itemsRef.current[kinds.length] = el;
+                }}
+                className={styles.kindItem}
+                data-ph-capture-attribute-label="workout_add_drop"
+                onClick={() => {
+                  onAddDrop();
+                  close();
+                }}
+              >
+                <span className={cx(styles.kindChip, styles.kindD)} aria-hidden="true">
+                  D
+                </span>
+                <span>Add drop set after this</span>
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

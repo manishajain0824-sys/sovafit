@@ -209,7 +209,16 @@ export function BodyFatCalculator({ units, clientList }: { units: Units; clientL
             Sources: {SKINFOLD_METHODS[method].source}. Categories: American Council on Exercise (ACE) body fat chart.
           </p>
         </details>
-        <SaveToClient metricKey="body_fat_pct" value={shown} clientList={clientList} waiting={waiting} />
+        <SaveToClient
+          metricKey="body_fat_pct"
+          value={shown}
+          clientList={clientList}
+          waiting={waiting}
+          // The picked client's age fills an empty Age box (from their date of birth); a typed age is kept.
+          onClientAge={(a) => {
+            if (a !== null) setAge((cur) => (cur.trim() ? cur : String(a)));
+          }}
+        />
       </section>
     </div>
   );

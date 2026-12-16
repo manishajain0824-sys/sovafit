@@ -25,6 +25,7 @@ import {
   type IsoDate,
   type MuscleChip,
   type WorkoutDoc,
+  type WorkoutBlockDoc,
   type WorkoutExerciseDoc,
 } from '@caltracker/shared';
 import type { WorkoutStatus } from './active-log-logic';
@@ -104,6 +105,8 @@ export function weekStrip(
   statuses: Readonly<Record<string, WorkoutStatus>>,
   /** Extra workouts (not on the plan) by the day they belong to (extraLogDay): they mark their day too. */
   extras: ReadonlyArray<{ day: IsoDate; status: 'in_progress' | 'completed' }> = [],
+  /** The log done instead of a planned workout (Swap), by planned workout id: a finished one counts as that day done. */
+  swapped: Readonly<Record<string, { status: string }>> = {},
 ): StripDay[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
@@ -114,7 +117,7 @@ export function weekStrip(
     // (Fable review of #99). A day with only extras is done once every extra is finished.
     const done =
       hasWorkout &&
-      mine.every((w) => statuses[w.id]?.kind === 'done') &&
+      mine.every((w) => statuses[w.id]?.kind === 'done' || (!statuses[w.id] && swapped[w.id]?.status === 'completed')) &&
       (mine.length > 0 || extra.every((x) => x.status === 'completed'));
     const isToday = date === today;
     const label = [formatDayLabel(date), hasWorkout ? 'workout' : 'rest day', done ? 'done' : null, isToday ? 'today' : null]
@@ -158,11 +161,46 @@ export function selectedHeading(date: IsoDate, today: IsoDate): string {
   return date === today ? `Today · ${weekdayShort(date)} ${dayNum(date)}` : formatDayLabel(date);
 }
 
+/** The day card's eyebrow (Today card info): "Today's workout · Week 2 · Day 1", other days "Thu 17 Dec · Week 2 · Day 3". */
+export function cardEyebrow(date: IsoDate, today: IsoDate, programDay: ProgramDay | null): string {
+  const day = date === today ? "Today's workout" : formatDayLabel(date);
+  return programDay ? `${day} · Week ${programDay.week} · Day ${programDay.day}` : day;
+}
+
 /** "Wed 11 Nov · Strength Block · Week 2 · Day 2", leaving out what isn't known. */
 export function previewSubtitle(date: IsoDate, programName: string | null, programDay: ProgramDay | null): string {
   return [formatDayLabel(date), programName, programDay ? `Week ${programDay.week} · Day ${programDay.day}` : null]
     .filter(Boolean)
     .join(' · ');
+}
+
+/**
+ * The compact preview's one line under the title (head coach, 9 Dec): the date (and program) with the totals,
+ * "Tue 8 Dec · 10 exercises · 24 sets".
+ */
+export function previewMetaLine(date: IsoDate, programName: string | null, programDay: ProgramDay | null, totals: PlanTotals): string {
+  // Non-breaking spaces in the totals: on a narrow phone the line breaks before "10 exercises", never before "sets".
+  return `${previewSubtitle(date, programName, programDay)} · ${planMeta(totals, true).replace(/ /g, '\u00A0')}`;
+}
+
+/**
+ * What the compact preview row adds after its plan line, in place of the badge chips: "each side", "tempo 3-1-1-0",
+ * then the row's own rest ("rest 1:30") when it differs from the usual one, all lower case.
+ */
+export function compactPlanExtras(badges: readonly string[], rest: string | null): string[] {
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  return [...badges, ...(rest ? [rest] : [])].map(lower);
+}
+
+/** "Last time: 10 reps" shortened to "Last: 10 reps" for the compact preview row (screen readers keep the long one). */
+export function shortLastLine(line: string | null): string | null {
+  return line ? line.replace(/^Last time: /, 'Last: ') : null;
+}
+
+/** The preview's per-exercise line: "Last time 70 lb × 8", or "First time" when history was read and has none; null while unread. */
+export function lastTimeText(line: string | null, historyRead: boolean): string | null {
+  if (line) return line.replace(/^Last time: /, 'Last time ');
+  return historyRead ? 'First time' : null;
 }
 
 /** A planned set's targets in the shape openPick reads. */
@@ -197,6 +235,31 @@ function sharedTarget(sets: readonly WorkoutExerciseDoc['sets'][number][], track
   return `${sets.length} × ${text}`;
 }
 
+/**
+ * Working sets with each run of equal sets said once (head coach feedback, 8 Dec): "65 lb × 5, then 4 × 65 lb to
+ * failure", "60 kg × 10, then 2 × 8 at 70 kg, 80 kg × 6". Every run keeps its weight; a single set reads as before.
+ * All sets equal: "3 × 8 at 60 kg".
+ */
+function groupedTargets(sets: readonly WorkoutExerciseDoc['sets'][number][], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
+  const runs: Array<WorkoutExerciseDoc['sets'][number][]> = [];
+  let key: string | null = null;
+  for (const s of sets) {
+    const k = formatSetsSummary([s], trackingType, units, side).text;
+    if (k === key && k !== '—') runs[runs.length - 1].push(s);
+    else runs.push([s]);
+    key = k;
+  }
+  const out: string[] = [];
+  for (const run of runs) {
+    const text =
+      run.length === 1
+        ? formatSetsSummary(run, trackingType, units, side).text
+        : (sharedTarget(run, trackingType, units, side) ?? formatSetsSummary(run, trackingType, units, side).text);
+    out.push(run.length > 1 && out.length > 0 ? `then ${text}` : text);
+  }
+  return out.join(', ');
+}
+
 /** A drop's target: "25 kg to failure", "25 kg × 8". */
 function dropText(s: WorkoutExerciseDoc['sets'][number], trackingType: WorkoutExerciseDoc['trackingType'], units: UnitsLike, side: Side): string {
   if (s.toFailure) return s.targetWeightKg !== null ? `${formatSideWeight(s.targetWeightKg, units, side.weightPerSide)} to failure` : 'to failure';
@@ -228,8 +291,7 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
   }
   const working = e.sets.filter((s) => s.setType === 'normal');
   if (working.length > 0) {
-    const shared = sharedTarget(working, e.trackingType, units, side);
-    const text = shared ?? formatSetsSummary(working, e.trackingType, units, side).text;
+    const text = groupedTargets(working, e.trackingType, units, side);
     parts.push({ kind: 'work', text: parts.length > 0 ? `then ${text}` : text });
   }
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
@@ -278,6 +340,30 @@ export function exerciseRest(e: Pick<WorkoutExerciseDoc, 'sets'>): string | null
 }
 
 /**
+ * The rest most straight exercises share ("Rest 1:30"), said once under the workout's totals so each row only names a
+ * rest that differs (head coach review, 8 Dec). Ties go to the first; null when no straight exercise rests.
+ */
+export function usualRest(blocks: ReadonlyArray<Pick<WorkoutBlockDoc, 'kind' | 'exercises'>>): string | null {
+  const counts = new Map<string, number>();
+  for (const b of blocks) {
+    if (b.kind !== 'straight') continue;
+    for (const e of b.exercises) {
+      const r = exerciseRest(e);
+      if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+  }
+  let best: string | null = null;
+  let most = 0;
+  for (const [r, c] of counts) {
+    if (c > most) {
+      best = r;
+      most = c;
+    }
+  }
+  return best;
+}
+
+/**
  * A preview row's screen-reader label: "A1, Bench Press, Each side, 3 × 8 at 60 kg, <help>, Last time: …". The row
  * shows only the chips, but the label keeps the superset tag and the help line that explains them.
  */
@@ -295,4 +381,31 @@ export function planRowLabel(row: {
 /** The coach's first name for "Note from Luca"; null when there is no name. */
 export function coachFirstName(name: string | null | undefined): string | null {
   return name?.trim().split(/\s+/)[0] || null;
+}
+
+/** Finished workouts go below the open ones, each group keeping its own order (Luis #55). */
+export function doneLast<T>(items: readonly T[], isDone: (item: T) => boolean): T[] {
+  return [...items.filter((i) => !isDone(i)), ...items.filter(isDone)];
+}
+
+/** Joins the last two words with a no-break space, so a lone "2" never wraps onto its own line (Luis #69). */
+export function keepTailTogether(name: string): string {
+  const i = name.lastIndexOf(' ');
+  return i <= 0 ? name : `${name.slice(0, i)}\u00a0${name.slice(i + 1)}`;
+}
+
+export type SwapCalendarDay = { date: IsoDate; label: string; names: string[]; swapping: boolean };
+
+/** The swap sheet's calendar (Luis #49): the 7 days from today with their workouts; the one being swapped is marked. */
+export function swapCalendarDays(
+  today: IsoDate,
+  planned: ReadonlyArray<{ id: string; name: string; scheduledOn: IsoDate }>,
+  swappingId: string | null,
+  dow: (d: IsoDate) => string,
+): SwapCalendarDay[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(today, i);
+    const own = planned.filter((w) => w.scheduledOn === date);
+    return { date, label: i === 0 ? 'Today' : dow(date), names: own.map((w) => w.name), swapping: swappingId !== null && own.some((w) => w.id === swappingId) };
+  });
 }

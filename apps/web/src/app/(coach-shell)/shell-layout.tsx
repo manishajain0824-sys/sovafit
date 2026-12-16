@@ -1,6 +1,6 @@
 'use client';
 
-import { useSelectedLayoutSegment } from 'next/navigation';
+import { useSelectedLayoutSegment, useSelectedLayoutSegments } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { NO_CHROME_DATA, loadChromeData, type ChromeData } from '@/lib/coach-gate/chrome-data';
@@ -16,6 +16,7 @@ import { CoachChrome, SkipLink } from '../(coach)/coach-chrome';
 import { ClientPageSkeleton } from './client-shell/client-skeleton';
 import { HomeSkeleton } from './home/home-skeleton';
 import { ListSkeleton, ShellFrame } from './shell-skeleton';
+import stage from './plans/plans-stage.module.css';
 import styles from './shell.module.css';
 
 /**
@@ -63,6 +64,10 @@ function GatedPage({ children }: { children: ReactNode }) {
   // segment (not the address, which the server never sees: the client page is reached through a rewrite) is the same
   // when built and in the browser.
   const segment = useSelectedLayoutSegment();
+  // The presentation (/plans/present) is full screen: no sidebar or tab bar, a dark stage while the gate checks.
+  const presenting = useSelectedLayoutSegments().join('/') === 'plans/present';
+  if (presenting && gate.kind === 'checking') return <div className={stage.presentStage} aria-busy="true" />;
+  if (presenting && gate.kind === 'ready') return <CoachProvider value={gate.coach}>{children}</CoachProvider>;
   if (gate.kind === 'checking') {
     return (
       <ShellFrame>{segment === 'client-shell' ? <ClientPageSkeleton /> : segment === 'home' ? <HomeSkeleton /> : <ListSkeleton />}</ShellFrame>

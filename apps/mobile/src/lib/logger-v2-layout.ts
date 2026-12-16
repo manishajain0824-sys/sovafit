@@ -7,6 +7,8 @@ import type { LogLayout } from './log-layout';
 
 /** Below this window height a phone is compact (iPhone SE and the like). */
 export const COMPACT_HEIGHT = 700;
+/** A regular phone's boxes and ticks: a little under the logger's 54 pt, for a more compact Sets card (coach, 8 Dec). */
+export const PHONE_BOX = 50;
 /** The widest the new logger's column gets (iPad). */
 export const V2_MAX_WIDTH = 560;
 
@@ -16,7 +18,7 @@ export const isCompact = (width: number, height: number) => height < COMPACT_HEI
 export function loggerV2Layout(base: LogLayout, width: number, height: number): LogLayout {
   const maxWidth = Math.min(V2_MAX_WIDTH, base.maxWidth);
   const out: LogLayout = { ...base, split: false, maxWidth, column: Math.min(base.column, maxWidth), columnGap: 0 };
-  if (!isCompact(width, height)) return out;
+  if (!isCompact(width, height)) return width < 600 ? { ...out, box: Math.min(out.box, PHONE_BOX) } : out;
   return { ...out, box: tapTarget.min, number: 20, gutter: 12 };
 }
 

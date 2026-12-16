@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import {
@@ -7,6 +7,7 @@ import {
   clientPrefsOf,
   metricUnit,
   moveClientMetric,
+  moveClientMetricTo,
   setClientMetricShown,
   type ClientMetricItem,
   type MetricEntry,
@@ -17,11 +18,13 @@ import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metr
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { SwitchTrack } from '@/components/metrics/parts';
 import { LoadState } from '@/components/progress/parts';
-import { Button, ErrorText, Screen } from '@/components/ui';
+import { Button, ErrorText, Screen, useScrollLock } from '@/components/ui';
 import { Divider } from '@/components/ui/divider';
 import { ChevronIcon } from '@/components/ui/icons';
 import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { dragIndex, dragShift, type RowBox } from '@/lib/drag-reorder';
+import { tapHaptic } from '@/lib/log-notifications';
 import { METRIC_PREFS_FAILED, saveMyMetricPrefs } from '@/lib/metrics-api';
 import { METRIC_OWNER_LINE, requiredByText } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -32,6 +35,18 @@ import { elevatedFill, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
+
+/** The drag handle: three short lines. */
+function GripIcon() {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={palette.text2} strokeWidth={2.2} strokeLinecap="round" {...hidden}>
+      <Path d="M5 8h14M5 12h14M5 16h14" />
+    </Svg>
+  );
+}
+
+/** How long a finger rests on the handle before the row lifts (a quick swipe there still scrolls nothing away). */
+const LIFT_MS = 220;
 
 /** A padlock, where a required row's switch would be. */
 function LockIcon({ size = 16 }: { size?: number }) {
@@ -46,7 +61,8 @@ function LockIcon({ size = 16 }: { size?: number }) {
 /**
  * Metrics › Customize (owner, 5 Dec): the client's own order and hidden metrics, for the Metrics screen and the Log a
  * metric chips. A metric the coach requires shows a lock and "Required by <coach>": always shown, never deleted, but it
- * moves. Others: a switch shows or hides it (its entries stay), ↑ / ↓ move it (no drag list in the app). The client's
+ * moves. Others: a switch shows or hides it (its entries stay), ↑ / ↓ move it, and so does a long press on the ≡ handle
+ * then a drag (coach, 8 Dec; React Native's own PanResponder, lib/drag-reorder.ts; the arrows stay for VoiceOver). The client's
  * own metrics also have ⋯ (Rename…, Delete…: deleting removes its entries too, after a confirm, with Undo), and
  * "+ Add your own metric" adds one. Every change saves at once, in order (save_my_metric_prefs).
  */
@@ -88,6 +104,47 @@ export function MetricsCustomizeScreen() {
   const shownItems = (items ?? []).filter((i) => i.def.key !== deleting.hiddenKey);
   const entryCount = (key: MetricTileKey) => (metrics.data?.entries ?? []).filter((e: MetricEntry<MetricTileKey>) => e.metricKey === key).length;
 
+  // Drag to reorder: each row's box in the list, the row being dragged and the place it hovers over.
+  const boxes = useRef<RowBox[]>([]);
+  const dragY = useRef(new Animated.Value(0)).current;
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const live = useRef({ items, shownItems });
+  live.current = { items, shownItems };
+  const dragStart = useCallback(
+    (index: number) => {
+      dragY.setValue(0);
+      setDrag({ from: index, to: index });
+    },
+    [dragY],
+  );
+  const dragMove = useCallback(
+    (dy: number) => {
+      const d = dragRef.current;
+      if (!d) return;
+      dragY.setValue(dy);
+      const to = dragIndex(boxes.current, d.from, dy);
+      if (to !== d.to) {
+        tapHaptic();
+        setDrag({ from: d.from, to });
+      }
+    },
+    [dragY],
+  );
+  const dragEnd = useCallback(() => {
+    const d = dragRef.current;
+    setDrag(null);
+    dragY.setValue(0);
+    const { items: all, shownItems: rows } = live.current;
+    if (!d || d.to === d.from || !all) return;
+    const moving = rows[d.from];
+    const target = rows[d.to];
+    if (!moving || !target) return;
+    apply(moveClientMetricTo(all, moving.def.key, all.findIndex((i) => i.def.key === target.def.key)));
+    // apply reads workspaceId (a dependency); the latest items come from the ref.
+  }, [dragY, workspaceId]);
+
   function move(item: ClientMetricItem, by: -1 | 1) {
     if (!items) return;
     // Skip over a metric being deleted (it is out of sight), so one tap always moves past a row on screen.
@@ -121,6 +178,16 @@ export function MetricsCustomizeScreen() {
             {shownItems.map((item, i) => (
               <CustomizeRow
                 key={item.def.key}
+                index={i}
+                dragging={drag?.from === i}
+                dragY={dragY}
+                shift={drag ? dragShift(boxes.current, i, drag.from, drag.to) : 0}
+                onBox={(box) => {
+                  boxes.current[i] = box;
+                }}
+                onDragStart={dragStart}
+                onDragMove={dragMove}
+                onDragEnd={dragEnd}
                 item={item}
                 note={
                   item.required
@@ -195,6 +262,14 @@ export function MetricsCustomizeScreen() {
 }
 
 function CustomizeRow({
+  index,
+  dragging,
+  dragY,
+  shift,
+  onBox,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
   item,
   note,
   first,
@@ -203,6 +278,16 @@ function CustomizeRow({
   onToggle,
   onMore,
 }: {
+  index: number;
+  /** This row is being dragged: it follows the finger (dragY), lifted. */
+  dragging: boolean;
+  dragY: Animated.Value;
+  /** Another row is being dragged over: this one moves aside by this much. */
+  shift: number;
+  onBox: (box: RowBox) => void;
+  onDragStart: (index: number) => void;
+  onDragMove: (dy: number) => void;
+  onDragEnd: () => void;
   item: ClientMetricItem;
   note: string;
   first: boolean;
@@ -211,13 +296,76 @@ function CustomizeRow({
   onToggle: () => void;
   onMore: (anchor: MenuAnchor | null) => void;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, lift } = useTheme();
   const moreRef = useRef<ComponentRef<typeof View>>(null);
   const { key, label } = item.def;
+  const lockScroll = useScrollLock();
+  // The handle: a resting finger lifts the row after LIFT_MS, then it follows the finger; moving first does nothing.
+  const latest = useRef({ index, onDragStart, onDragMove, onDragEnd, lockScroll });
+  latest.current = { index, onDragStart, onDragMove, onDragEnd, lockScroll };
+  // The long-press timer, kept outside the responder so unmounting the row can clear it.
+  const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pan = useMemo(() => {
+    let active = false;
+    let stopped = false;
+    const end = () => {
+      if (liftTimer.current) clearTimeout(liftTimer.current);
+      liftTimer.current = null;
+      if (active) {
+        latest.current.lockScroll(false);
+        latest.current.onDragEnd();
+      }
+      active = false;
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => active,
+      onPanResponderTerminationRequest: () => !active,
+      onPanResponderGrant: () => {
+        stopped = false;
+        liftTimer.current = setTimeout(() => {
+          liftTimer.current = null;
+          if (stopped) return;
+          active = true;
+          tapHaptic();
+          latest.current.lockScroll(true);
+          latest.current.onDragStart(latest.current.index);
+        }, LIFT_MS);
+      },
+      onPanResponderMove: (_e, g) => {
+        if (active) latest.current.onDragMove(g.dy);
+        else if (Math.abs(g.dy) > 8 || Math.abs(g.dx) > 8) {
+          stopped = true;
+          if (liftTimer.current) clearTimeout(liftTimer.current);
+          liftTimer.current = null;
+        }
+      },
+      onPanResponderRelease: end,
+      onPanResponderTerminate: end,
+    });
+  }, []);
+  useEffect(
+    () => () => {
+      // A row that goes mid-press (deleted, list reloaded) never lifts later.
+      if (liftTimer.current) clearTimeout(liftTimer.current);
+      liftTimer.current = null;
+      latest.current.lockScroll(false);
+    },
+    [],
+  );
   return (
-    <View testID={`metrics-customize-row-${key}`}>
+    <Animated.View
+      testID={`metrics-customize-row-${key}`}
+      onLayout={(e) => onBox({ y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height })}
+      style={[
+        dragging ? [styles.lifted, lift('elevated'), { transform: [{ translateY: dragY }, { scale: 1.02 }] }] : shift !== 0 ? { transform: [{ translateY: shift }] } : null,
+      ]}
+    >
       <Divider edge="bottom" />
       <View style={[styles.row, styles.item, { gap: space[1], paddingVertical: space[2] }]}>
+        <View testID={`metrics-customize-drag-${key}`} style={styles.handle} {...hidden} {...pan.panHandlers}>
+          <GripIcon />
+        </View>
         <View style={[styles.flex, { gap: 2 }]}>
           <Text style={[text('sectionHeading'), !item.shown && styles.muted]}>{label}</Text>
           {note ? (
@@ -269,7 +417,7 @@ function CustomizeRow({
           </Pressable>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -291,6 +439,10 @@ function IconButton({ testID, label, disabled, onPress, children }: { testID: st
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  // The ≡ handle at the row's left edge (a long press there, then drag).
+  handle: { minHeight: tapTarget.min, width: 32, marginLeft: -6, alignItems: 'center', justifyContent: 'center' },
+  // The row being dragged: above the others, on the card's own colour.
+  lifted: { zIndex: 2, backgroundColor: elevatedFill, borderRadius: 12 },
   row: { flexDirection: 'row', alignItems: 'center' },
   item: { minHeight: 64 },
   muted: { color: palette.text2 },

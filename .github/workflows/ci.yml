@@ -1,10 +1,11 @@
 name: CI
 
-# Policy (docs/runbooks/ci.md): every pull request and every push to main runs the full suite (check, db, the
-# 8 web e2e shards and admin e2e), except docs-only changes (docs/**, *.md), which skip db and e2e. The repo is
-# public, so Actions minutes are free. Deploy staging waits for this workflow on main.
+# Policy (docs/runbooks/ci.md): `check` always runs. The db job runs, and the e2e suite (8 web shards, admin e2e, visual) runs
+# on main, a manual run and a batch PR (branch batch/*) but on any other PR only once label `ready-to-ship` is applied (e2e-ready.yml), unless the changed files are all docs, Claude Code config, isolated dev tooling or the mobile app (scripts/ci/classify-changes.sh decides,
+# failing closed). A web-UI-only PR skips the admin e2e, an admin-UI-only PR skips the web shards (feature-level selection). Draft PRs run nothing until marked ready. Deploy staging waits for this workflow on main.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -34,73 +35,18 @@ env:
   CI_SITE_URL: http://localhost:3300
 
 jobs:
-  # Decides which jobs this run needs. Anything shared (lockfile, root config, workflows) counts for every job.
+  # Decides which jobs this run needs (reusable changes.yml: scripts/ci/classify-changes.sh, tested by
+  # scripts/ci/test-classify-changes.sh). Fails closed. A draft PR runs nothing; marking it ready for review starts the run.
   changes:
-    runs-on: ubuntu-latest
-    # dorny/paths-filter reads the PR's changed files through the API.
+    if: github.event.pull_request.draft != true
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      db: ${{ github.event_name != 'pull_request' && steps.code.outputs.code != 'false' || steps.filter.outputs.db == 'true' }}
-      # The full e2e suite (web shards + admin).
-      full: >-
-        ${{ (github.event_name == 'workflow_dispatch')
-        || (github.event_name == 'push' && steps.code.outputs.code != 'false')
-        || (github.event_name == 'pull_request' && steps.prcode.outputs.code != 'false') }}
-    steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name == 'pull_request'
-        with:
-          filters: |
-            shared: &shared
-              - 'package.json'
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'turbo.json'
-              - '.nvmrc'
-              - 'tsconfig*.json'
-              - '.github/workflows/**'
-            db:
-              - *shared
-              - 'supabase/**'
-              - 'packages/shared/**'
-              - 'scripts/**'
-      # PRs: run the full e2e suite unless the PR changes nothing but docs.
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: prcode
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        with:
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
-      # On main: skip the heavy jobs only when the push changed nothing but docs. Any doubt (a new branch, a filter
-      # error) runs everything, because Deploy staging trusts this workflow.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: code
-        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
-        continue-on-error: true
-        with:
-          base: ${{ github.event.before }}
-          predicate-quantifier: every
-          filters: |
-            code:
-              - '**'
-              - '!docs/**'
-              - '!**/*.md'
+    uses: ./.github/workflows/changes.yml
 
   check:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -110,7 +56,7 @@ jobs:
           # turbo --affected compares against the PR's base branch, so it needs the history.
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -118,13 +64,21 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-${{ github.run_id }}
           restore-keys: |
+            turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.head_ref || github.ref_name }}-
             turbo-check-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # Two PRs picking the same migration timestamp, or a PR whose migration is older than one already on main,
       # would apply in the wrong order. Seconds to run, so it goes first.
       - name: Migration versions are unique and newer than main
         run: bash scripts/check-migrations.sh
+      - name: Claude Code configuration is valid and keeps its safeguards
+        run: bash scripts/validate-claude-config.sh
+      - name: Change classifier (decides which CI jobs run) keeps failing closed
+        run: |
+          bash scripts/ci/test-classify-changes.sh
+          bash scripts/ci/test-plan-staging.sh
+          bash scripts/ci/test-select-web-specs.sh
       - run: pnpm install --frozen-lockfile
       # On a PR, only packages the PR changed (and the ones that depend on them). A change to the lockfile or root
       # config counts as changing everything. Pushes to main check everything.
@@ -132,13 +86,76 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then
             pnpm exec turbo typecheck lint test --affected
+            # The root bash suites (not part of turbo) test the dev tooling that tooling-only PRs change.
+            pnpm test:batch && pnpm test:sessions
           else
             pnpm check
           fi
 
+  # Guard against a change that silently moves the iPhone app's native fingerprint (= its runtime version): OTA updates
+  # then reach nobody until a new build ships (docs/runbooks/ota-updates.md). Cheap: resolves the fingerprint only, no
+  # build. Fails unless the fingerprint is listed in apps/mobile/release/live-fingerprints.json. A PR that is MEANT to
+  # change native code (a new build will ship) carries the `native` label, which skips the check. The label is read
+  # live from the API, so adding it and re-running the job is enough.
+  # Also runs (as a no-op that passes) on push to main, because `db` and `e2e` need it: a skipped need would skip them.
+  mobile-fingerprint:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            mobile:
+              - 'apps/mobile/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+      - name: Has the native label?
+        id: label
+        if: steps.filter.outputs.mobile == 'true'
+        run: |
+          if gh api "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' | grep -qx native; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+      - name: The iOS fingerprint is listed in live-fingerprints.json
+        if: steps.filter.outputs.mobile == 'true' && steps.label.outputs.native != 'true'
+        working-directory: apps/mobile
+        run: |
+          fp=$(npx expo-updates runtimeversion:resolve --platform ios | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s.slice(s.indexOf("{"))).runtimeVersion)))')
+          echo "iOS fingerprint: $fp"
+          if ! grep -q "\"$fp\"" release/live-fingerprints.json; then
+            echo "::error::The iOS native fingerprint is now $fp, which no live build has (release/live-fingerprints.json). OTA updates would reach nobody. If this PR changes native code on purpose (a new build will ship), add the 'native' label and re-run this job."
+            exit 1
+          fi
+
   db:
+    # Deliberately NOT gated on `check`: a job skipped because a need failed reports conclusion "skipped", which GitHub
+    # can count as satisfying the required `db` check. Only the e2e caller below is gated (a skipped reusable-workflow
+    # caller creates no check run, so `e2e / e2e` stays pending).
     needs: changes
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     env:
@@ -194,7 +211,7 @@ jobs:
             deno test --allow-all --config supabase/functions/deno.json supabase/functions/
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.RUN == 'true'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.RUN == 'true'
         with:
           node-version-file: .nvmrc
@@ -213,12 +230,16 @@ jobs:
         run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
 
 
-  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e and the merged report. Always called, so the
-  # required check `e2e / e2e` always reports: on docs-only changes (full=false) the suite's jobs skip and the
-  # aggregate `e2e` job passes. A newer push cancels the run still in progress for the same PR; main runs are never
+  # The full e2e suite (reusable workflow e2e.yml): web shards, admin e2e, visual and the merged report. Two-tier CI (F7): a
+  # normal PR push does NOT run it. This call is skipped, and a skipped reusable-workflow call creates no check run, so the
+  # required check `e2e / e2e` stays PENDING (never green via skip) until e2e-ready.yml runs it on that exact head (label
+  # `ready-to-ship`). It runs here for: push to main, a manual run, and a batch PR (same-repo branch `batch/*`, see
+  # docs/runbooks/ci.md). Needs check and the fingerprint guard; if one fails this call is skipped and the check stays
+  # pending. No always()/!cancelled(). A newer push cancels the run still in progress for the same PR; main runs are never
   # cancelled.
   e2e:
-    needs: changes
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/'))
+    needs: [changes, check, mobile-fingerprint]
     concurrency:
       group: full-e2e-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -227,3 +248,8 @@ jobs:
     uses: ./.github/workflows/e2e.yml
     with:
       full: ${{ needs.changes.outputs.full == 'true' }}
+      web: ${{ needs.changes.outputs.web == 'true' }}
+      admin: ${{ needs.changes.outputs.admin == 'true' }}
+      visual: ${{ needs.changes.outputs.visual == 'true' }}
+      web_specs: ${{ needs.changes.outputs.web_specs || 'all' }}
+      web_shards: ${{ needs.changes.outputs.web_shards || '[1,2,3,4,5,6,7,8]' }}

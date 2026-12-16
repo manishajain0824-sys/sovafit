@@ -1,16 +1,21 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
-import { METRIC_RANGES, METRIC_RANGE_LABELS, clientMetricItems, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricRange, type MetricTileKey, shownClientMetrics } from '@caltracker/shared';
+import { METRIC_RANGES, METRIC_RANGE_LABELS, ageOn, clientMetricItems, formatMetricValue, formatShortDate, groupMetrics, groupThousands, localToday, metricTrendLine, typicalSexOf, type MetricEntry, type MetricGroupId, type MetricRange, type MetricTileKey, type TypicalSex, shownClientMetrics } from '@caltracker/shared';
 import { MoreIcon } from '@/components/food/icons';
 import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metric-sheet';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
+import { MetricGroupHeader } from '@/components/metrics/metric-group-header';
+import { MetricMeaning, MetricTrend } from '@/components/metrics/metric-meaning';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
+import { LineChart } from '@/components/charts/line-chart';
 import { Badge } from '@/components/ui/badge';
 import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
@@ -18,10 +23,14 @@ import { Button, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
+import { HEALTH } from '@/lib/health-source';
 import { PRINTOUT_FAILED, printoutUrl } from '@/lib/body-api';
 import { latestScan, scanAddedBy } from '@/lib/inbody-scan-logic';
 import { METRIC_DELETE_FAILED, deleteMyMetric } from '@/lib/metrics-api';
-import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
+import { metricGroupsKey, parseCollapsed, toggleCollapsed } from '@/lib/metric-groups-state';
+import { useMyBirthDate } from '@/lib/birth-date-api';
+import { useMySex } from '@/lib/profile-sex-api';
+import { METRIC_OWNER_LINE, clientCanDelete, clientEditKind, earlierEntries, logChoices, metricChart, metricHistory, metricLoggable, metricRowsOf, metricSourceLabel, pendingLogStep, type MetricRow, type PendingLog } from '@/lib/metrics-view';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
@@ -30,7 +39,8 @@ import { contentMaxWidth, elevatedFill, palette, pressedOpacity, sheetFill, smal
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
-const HISTORY_SHOWN = 8;
+/** The list under an opened metric starts collapsed to this many, with "Show all N" (owner, 8 Dec). */
+const HISTORY_SHOWN = 3;
 
 /** How long iOS takes to slide a sheet away; another sheet can only open after that. */
 const SHEET_GONE_MS = 450;
@@ -74,6 +84,11 @@ export function MetricsScreenV2() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const today = localToday();
   const entries = metrics.data?.entries ?? null;
+  // "Typical for your age" (resting heart rate, VO2 max, body fat): undefined while the date of birth loads.
+  const dob = useMyBirthDate(userId);
+  const age = dob === undefined ? undefined : dob === null ? null : ageOn(dob, today);
+  // Only the matching line when Female or Male is set (Profile › Sex); both lines otherwise.
+  const sex = typicalSexOf(useMySex(userId));
   const deleting = useDeleteOwnMetric(reload);
   // The client's own order and hidden metrics (Customize), the coach's required ones always shown.
   const shownDefs = useMemo(
@@ -94,6 +109,29 @@ export function MetricsScreenV2() {
     [entries, units, range, today, coachFirst, shownDefs],
   );
   const choices = useMemo(() => (rows ? logChoices(rows) : []), [rows]);
+  const groups = useMemo(() => (rows ? groupMetrics(rows, (r) => r.key) : []), [rows]);
+  // Folded groups, remembered on this phone per user (corrupt data reads as all open).
+  const [collapsed, setCollapsed] = useState<MetricGroupId[]>([]);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    AsyncStorage.getItem(metricGroupsKey(userId))
+      .then((raw) => live && setCollapsed(parseCollapsed(raw)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const toggleGroup = useCallback(
+    (id: MetricGroupId) => {
+      setCollapsed((prev) => {
+        const next = toggleCollapsed(prev, id);
+        if (userId) AsyncStorage.setItem(metricGroupsKey(userId), JSON.stringify(next)).catch(() => undefined);
+        return next;
+      });
+    },
+    [userId],
+  );
 
   useEffect(() => {
     if (!logNext) return;
@@ -178,7 +216,7 @@ export function MetricsScreenV2() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Apple Health connected"
+              title={`${HEALTH.name} connected`}
               sub={health.state.sawData || health.state.lastSyncAt === null ? appleHealthStatus(health.state, new Date()) : 'No readings found yet'}
               onPress={() => router.push('/apple-health')}
             />
@@ -186,7 +224,7 @@ export function MetricsScreenV2() {
             <LinkRow
               testID="apple-health-row"
               icon={<HeartTile />}
-              title="Connect Apple Health"
+              title={`Connect ${HEALTH.name}`}
               sub="Auto-fill weight and more"
               onPress={() => setConnectOpen(true)}
             />
@@ -204,29 +242,43 @@ export function MetricsScreenV2() {
               value={range}
               onChange={setRange}
             />
-            {/* Light-theme refresh: the metric rows sit in one lifted (elevated) card instead of on the page. */}
-            <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
-              {refresh ? null : <Divider edge="top" />}
-              {rows.map((r) => (
-                <MetricRowView
-                  key={r.key}
-                  row={r}
-                  expanded={open === r.key}
-                  onToggle={() => {
-                    // A metric of the client's own always opens (its ⋯ is there), even before its first value.
-                    if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
-                    else setSheet({ key: r.key, editing: null });
-                  }}
-                  history={open === r.key && entries ? earlierEntries(entries, r.key, r.latest) : []}
-                  onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
-                  onDelete={confirmDeleteEntry}
-                  onLog={() => setSheet({ key: r.key, editing: null })}
-                  onMore={(anchor) => setMenu({ row: r, anchor })}
-                  coachFirst={coachFirst}
-                  today={today}
-                />
-              ))}
-            </View>
+            {groups.map((g) => {
+              const isOpen = !collapsed.includes(g.id);
+              return (
+                <View key={g.id} testID={`metric-group-section-${g.id}`}>
+                  <MetricGroupHeader id={g.id} title={g.title} count={g.count} expanded={isOpen} onToggle={() => toggleGroup(g.id)} />
+                  {isOpen ? (
+                    /* Light-theme refresh: the metric rows sit in one lifted (elevated) card per group instead of on the page. */
+                    <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
+                      {refresh ? null : <Divider edge="top" />}
+                      {g.items.map((r) => (
+                      <MetricRowView
+                        key={r.key}
+                        row={r}
+                        expanded={open === r.key}
+                        onToggle={() => {
+                          // A metric of the client's own always opens (its ⋯ is there), even before its first value.
+                          if (r.latest || r.owner === 'you') setOpen((k) => (k === r.key ? null : r.key));
+                          else setSheet({ key: r.key, editing: null });
+                        }}
+                        history={open === r.key && entries ? (metricLoggable(r.def) ? earlierEntries(entries, r.key, r.latest) : metricHistory(entries, r.key)) : []}
+                        onEdit={(e) => setSheet({ key: e.metricKey, editing: e })}
+                        onDelete={confirmDeleteEntry}
+                        onLog={() => setSheet({ key: r.key, editing: null })}
+                        onMore={(anchor) => setMenu({ row: r, anchor })}
+                        coachFirst={coachFirst}
+                        today={today}
+                        range={range}
+                        trend={open === r.key && entries && units ? metricTrendLine(entries, r.def, units, today, (d) => formatShortDate(d, today), new Date().getHours()) : null}
+                        age={age}
+                        sex={sex}
+                      />
+                    ))}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
             {userId && workspace && units ? (
               <Button testID="metric-add-open" variant="secondary" title="+ Add metric" onPress={() => setAddOpen(true)} />
             ) : null}
@@ -338,6 +390,10 @@ function MetricRowView({
   onMore,
   coachFirst,
   today,
+  range,
+  trend,
+  age,
+  sex,
 }: {
   row: MetricRow;
   expanded: boolean;
@@ -350,17 +406,27 @@ function MetricRowView({
   onMore: (anchor: MenuAnchor | null) => void;
   coachFirst: string | null;
   today: string;
+  range: MetricRange;
+  /** "Your trend", worked out from the client's own entries (only for the opened row). */
+  trend: string | null;
+  /** The client's age for "Typical for your age": undefined while loading, null with no date of birth. */
+  age: number | null | undefined;
+  sex: TypicalSex | null;
 }) {
   const { text, space } = useTheme();
   const moreRef = useRef<ComponentRef<typeof View>>(null);
   const units = useUnits();
   const [all, setAll] = useState(false);
   const shown = all ? history : history.slice(0, HISTORY_SHOWN);
+  const chart = useMemo(() => (expanded && units ? metricChart(row, range, units, today) : null), [expanded, row, range, units, today]);
   const opens = row.latest !== null || row.owner === 'you';
   const said = row.latest
     ? `${row.label}${row.chip ? `, ${row.chip}` : ''}: ${row.value} ${row.unit}, ${row.meta}${row.change ? `, change ${row.change}` : ''}`
     : `${row.label}${row.chip ? `, ${row.chip}` : ''}: not logged yet${opens ? '' : '. Log it'}`;
-  const latestAction = row.latest ? entryAction(row.latest) : null;
+  // Apple Health only (steps, sleep ...): no "+ Log" (the database refuses a typed value) and no "Your latest entry"
+  // line; the list holds every entry, the latest too, so each can still be deleted.
+  const loggable = metricLoggable(row.def);
+  const latestAction = loggable && row.latest ? entryAction(row.latest) : null;
   return (
     <View>
       <Divider edge="bottom" />
@@ -404,6 +470,22 @@ function MetricRowView({
       </Pressable>
       {expanded && units ? (
         <View style={{ paddingBottom: space[3], gap: space[1] }} testID={`metric-history-${row.key}`}>
+          <MetricTrend line={trend} testID={`metric-trend-${row.key}`} />
+          {chart ? (
+            <LineChart
+              testID={`metric-chart-${row.key}`}
+              resetKey={`${row.key}-${range}`}
+              points={chart.points}
+              xDomain={chart.xDomain}
+              title={chart.summary}
+              yLabel={chart.yLabel}
+              yTick={chart.yTick}
+              variant={chart.variant}
+              xLabel={chart.xLabel}
+              readout
+            />
+          ) : null}
+          <MetricMeaning def={row.def} age={age} sex={sex} />
           {row.owner ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
               <Text style={[text('caption'), styles.flex]} testID={`metric-owner-${row.key}`}>
@@ -428,7 +510,7 @@ function MetricRowView({
             </View>
           ) : null}
           {/* Always offer a new value here, also when the latest one is the coach's (locked) or Apple Health's (owner, 3 Dec). */}
-          <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} />
+          {loggable ? <TextButton testID={`metric-log-${row.key}`} title={`+ Log ${row.label}`} align="start" onPress={onLog} /> : null}
           {/* The latest reading is the row above; only its action shows here. */}
           {row.latest && latestAction ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
@@ -436,11 +518,11 @@ function MetricRowView({
               <EntryAction entry={row.latest} kind={latestAction} label={`your latest ${row.label}`} onEdit={onEdit} onDelete={onDelete} />
             </View>
           ) : null}
-          {history.length > 0 ? <Text style={[text('caption'), styles.muted]}>Earlier</Text> : null}
-          {row.latest && history.length === 0 && !latestAction ? <Text style={text('caption')}>No earlier entries.</Text> : null}
+          {history.length > 0 ? <Text style={[text('caption'), styles.muted]}>{loggable ? 'Earlier' : 'Entries'}</Text> : null}
+          {loggable && row.latest && history.length === 0 && !latestAction ? <Text style={text('caption')}>No earlier entries.</Text> : null}
           {shown.map((e) => {
             const action = entryAction(e);
-            const when = e.measuredOn === today ? 'Today' : formatShortDate(e.measuredOn, today);
+            const when = e.measuredOn === today ? (row.partialToday ? 'Today so far' : 'Today') : formatShortDate(e.measuredOn, today);
             return (
               <View key={`${e.origin}-${e.id}-${e.metricKey}`} style={[styles.row, styles.entry, { gap: space[2.5] }]} testID={`metric-entry-${e.id}`}>
                 <View style={styles.flex}>
@@ -451,7 +533,13 @@ function MetricRowView({
               </View>
             );
           })}
-          {history.length > HISTORY_SHOWN && !all ? <TextButton testID={`metric-show-all-${row.key}`} title={`Show all ${history.length}`} onPress={() => setAll(true)} /> : null}
+          {history.length > HISTORY_SHOWN ? (
+            <TextButton
+              testID={`metric-show-all-${row.key}`}
+              title={all ? 'Show less' : `Show all ${groupThousands(String(history.length))}`}
+              onPress={() => setAll((v) => !v)}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

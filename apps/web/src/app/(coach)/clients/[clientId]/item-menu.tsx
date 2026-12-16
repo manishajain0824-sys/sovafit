@@ -12,11 +12,15 @@ import { errorMessage, type ErrorCode } from '@caltracker/shared';
 import { AdaptiveDialog, Button, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
-import { saveToLibrary } from './actions';
+import { saveLoggedToLibrary, saveToLibrary } from './actions';
 import type { CalendarEntry } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useBackLayer } from '@/lib/open-layer';
 
+/** Scroll events this soon after the menu opens are the browser settling, not the user scrolling away. */
+export const MENU_SCROLL_GRACE_MS = 150;
+/** The button moving less than this (px) is not a scroll away. */
+export const MENU_SCROLL_TOLERANCE_PX = 4;
 
 /**
  * One item's options. Today's or a missed workout gets `sessionHref` ("Log session"). A done workout gets `logHref`
@@ -35,6 +39,7 @@ export function ItemMenu({
   onCopy,
   onSaveToLibrary,
   inLibrary = false,
+  onSaveDoneToLibrary,
   onDelete,
   buttonId,
 }: {
@@ -60,6 +65,11 @@ export function ItemMenu({
   onSaveToLibrary?: (() => void) | undefined;
   /** Still exactly a library workout: "✓ In Library", greyed out, instead of "Save to Library". */
   inLibrary?: boolean;
+  /**
+   * A done workout's "Save as done to Library": what the client actually did as a new library workout (coach feedback
+   * 27b). With it, the plan's item reads "Save plan to Library", so the two are told apart.
+   */
+  onSaveDoneToLibrary?: (() => void) | undefined;
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -84,10 +94,20 @@ export function ItemMenu({
     menu.style.right = place.placement === 'fixed' ? `${place.right}px` : '';
   }, [open]);
 
-  // A fixed menu would stay put while the page scrolls under it, so scrolling closes it.
+  // A fixed menu would stay put while the page scrolls under it, so a scroll that moves its button closes it. Not
+  // every scroll: the browser's own scroll-into-view right after the tap, momentum and the iOS address bar collapsing
+  // fire scroll events too, and must not make the menu vanish. So scrolls in the first 150 ms are ignored, and later
+  // ones count only when the button has moved from where it was at open.
   useEffect(() => {
-    if (!open || menuRef.current?.dataset.placement !== 'fixed') return;
-    const close = () => setOpen(false);
+    const button = buttonRef.current;
+    if (!open || !button || menuRef.current?.dataset.placement !== 'fixed') return;
+    const from = button.getBoundingClientRect();
+    const openedAt = Date.now();
+    const close = () => {
+      if (Date.now() - openedAt < MENU_SCROLL_GRACE_MS) return;
+      const now = button.getBoundingClientRect();
+      if (Math.abs(now.top - from.top) > MENU_SCROLL_TOLERANCE_PX || Math.abs(now.left - from.left) > MENU_SCROLL_TOLERANCE_PX) setOpen(false);
+    };
     window.addEventListener('scroll', close, { capture: true, passive: true });
     return () => window.removeEventListener('scroll', close, { capture: true });
   }, [open]);
@@ -268,7 +288,8 @@ export function ItemMenu({
                   className={cx(styles.menuItem, styles.menuItemDone)}
                   onClick={(e) => e.preventDefault()}
                 >
-                  <span aria-hidden="true">✓{"\u00a0"}</span>In Library
+                  <span aria-hidden="true">✓{"\u00a0"}</span>
+                  {onSaveDoneToLibrary ? 'Plan in Library' : 'In Library'}
                 </button>
               ) : (
                 <button
@@ -284,9 +305,28 @@ export function ItemMenu({
                     onSaveToLibrary();
                   }}
                 >
-                  Save to Library
+                  {onSaveDoneToLibrary ? 'Save plan to Library' : 'Save to Library'}
                 </button>
               )}
+            </li>
+          ) : null}
+          {onSaveDoneToLibrary ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[8] = el;
+                }}
+                className={styles.menuItem}
+                data-ph-capture-attribute-label="calendar_save_done_to_library"
+                onClick={() => {
+                  setOpen(false);
+                  onSaveDoneToLibrary();
+                }}
+              >
+                Save as done to Library
+              </button>
             </li>
           ) : null}
           {/* Delete: set apart by a line, in the error colour (it can't be undone from here). */}
@@ -296,7 +336,7 @@ export function ItemMenu({
               type="button"
               role="menuitem"
               ref={(el) => {
-                itemsRef.current[8] = el;
+                itemsRef.current[9] = el;
               }}
               className={cx(styles.menuItem, styles.menuItemDanger)}
               onClick={() => {
@@ -467,11 +507,14 @@ export function DeleteDialog({
 export function LibraryNameDialog({
   entry,
   suggestion,
+  asDone = false,
   onSaved,
   onClose,
 }: {
   entry: CalendarEntry;
   suggestion: string;
+  /** Saving what was done (saveLoggedToLibrary, from the entry's log) instead of the plan. */
+  asDone?: boolean;
   onSaved: (saved: { id: string; name: string }) => void;
   onClose: () => void;
 }) {
@@ -491,7 +534,8 @@ export function LibraryNameDialog({
     setPending(true);
     setError(null);
     try {
-      const outcome = await saveToLibrary({ workoutId: entry.id, name });
+      const outcome =
+        asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId, name }) : await saveToLibrary({ workoutId: entry.id, name });
       if (outcome.ok) {
         const saved = { id: outcome.id, name: outcome.name };
         void dialogRef.current?.close().then(() => onSaved(saved));
@@ -508,7 +552,7 @@ export function LibraryNameDialog({
     <AdaptiveDialog
       ref={dialogRef}
       historyId={`library-name-${entry.id}`}
-      title="Save to Library"
+      title={asDone ? 'Save as done to Library' : 'Save to Library'}
       titleSafe
       onClose={onClose}
       busy={pending}
@@ -534,7 +578,7 @@ export function LibraryNameDialog({
           value={name}
           maxLength={100}
           onChange={(e) => setName(e.target.value)}
-          hint={`“${entry.name}” is already in your Library.`}
+          hint={asDone ? `A workout called “${entry.name}” is already in your Library. Name what was done.` : `“${entry.name}” is already in your Library.`}
           hintSafe={false}
           error={error ? { code: error, text: errorMessage(error) } : undefined}
         />

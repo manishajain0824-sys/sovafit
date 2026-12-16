@@ -3,6 +3,8 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { FULL_MAX_EDGE, THUMB_MAX_EDGE, fitWithin, type PhotoExt } from '@caltracker/shared';
 import { randomUUID } from 'expo-crypto';
+import { File } from 'expo-file-system';
+import { PROGRESS_PHOTO_MAX_BYTES, PROGRESS_THUMB_MAX_BYTES, PhotoTooBigError, underLimit } from './progress-photos-logic';
 import type { OutboxPhoto } from './outbox';
 
 /** One resized copy of the photo in `format` (shared with the profile photo). */
@@ -12,14 +14,14 @@ export async function render(uri: string, size: { width: number; height: number 
 }
 
 /** WebP when the phone can write it, else JPEG (shared with the profile photo). */
-export async function encode(uri: string, size: { width: number; height: number }, quality: number): Promise<{ uri: string; ext: PhotoExt }> {
+export async function encode(uri: string, size: { width: number; height: number }, quality: number, jpegQuality = 0.85): Promise<{ uri: string; ext: PhotoExt }> {
   try {
     const webp = await render(uri, size, SaveFormat.WEBP, quality);
     if (/\.webp$/i.test(webp.uri)) return { uri: webp.uri, ext: 'webp' };
   } catch {
     // fall through to JPEG
   }
-  const jpeg = await render(uri, size, SaveFormat.JPEG, 0.85);
+  const jpeg = await render(uri, size, SaveFormat.JPEG, jpegQuality);
   return { uri: jpeg.uri, ext: 'jpg' };
 }
 
@@ -35,6 +37,35 @@ export async function compressPhoto(source: { uri: string; width: number; height
     })();
     return { id: randomUUID(), fullUri: full.uri, thumbUri: thumb, ext: full.ext };
   } catch {
+    throw new PhotoError("Couldn't prepare that photo. Please try another.");
+  }
+}
+
+/** A file's size in bytes on the phone (0 when it can't be read, which counts as not fitting). */
+function fileBytes(uri: string): number {
+  try {
+    return new File(uri).size ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+export type CompressedProgressPhoto = { id: string; fullUri: string; thumbUri: string; ext: PhotoExt; fullBytes: number; thumbBytes: number };
+
+/**
+ * A progress photo: 1600 px plus a 320 px thumbnail like the others, and each must fit the private bucket (photo 1 MB,
+ * thumbnail 150 KB): when one is over, it is made again at a lower quality (QUALITY_STEPS) until it fits.
+ */
+export async function compressProgressPhoto(source: { uri: string; width: number; height: number }): Promise<CompressedProgressPhoto> {
+  try {
+    const fullSize = fitWithin(source.width, source.height, FULL_MAX_EDGE);
+    const full = await underLimit((q) => encode(source.uri, fullSize, q, q), fileBytes, PROGRESS_PHOTO_MAX_BYTES);
+    const format = full.ext === 'webp' ? SaveFormat.WEBP : SaveFormat.JPEG;
+    const thumbSize = fitWithin(source.width, source.height, THUMB_MAX_EDGE);
+    const thumb = await underLimit(async (q) => ({ uri: (await render(source.uri, thumbSize, format, Math.min(q, 0.7))).uri }), fileBytes, PROGRESS_THUMB_MAX_BYTES);
+    return { id: randomUUID(), fullUri: full.uri, thumbUri: thumb.uri, ext: full.ext, fullBytes: full.bytes, thumbBytes: thumb.bytes };
+  } catch (e) {
+    if (e instanceof PhotoTooBigError) throw e;
     throw new PhotoError("Couldn't prepare that photo. Please try another.");
   }
 }

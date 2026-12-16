@@ -14,7 +14,8 @@ vi.mock('posthog-react-native', () => ({
     reset = vi.fn();
   },
 }));
-vi.mock('react-native', () => ({ Platform: { OS: 'ios', Version: '18.2' } }));
+const platform = vi.hoisted((): { OS: string; Version: string | number } => ({ OS: 'ios', Version: '18.2' }));
+vi.mock('react-native', () => ({ Platform: platform }));
 const storage = vi.hoisted(() => ({ get: vi.fn((): Promise<string | null> => Promise.resolve(null)), set: vi.fn<(key: string, value: string) => Promise<void>>(() => Promise.resolve()) }));
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: storage.get, setItem: storage.set } }));
 vi.mock('expo-application', () => ({ nativeBuildVersion: '20', nativeApplicationVersion: '1.0.0' }));
@@ -25,7 +26,7 @@ vi.mock('./ota-updates', () => ({
 
 vi.stubEnv('EXPO_PUBLIC_POSTHOG_KEY', 'phc_test');
 const client = await import('./analytics/client');
-const { DAILY_CAP, FATAL_FLUSH_MS, installGlobalErrorHandlers, reportAppError, reportError, resetErrorReporting } = await import('./error-reporting');
+const { DAILY_CAP, FATAL_FLUSH_MS, errorTags, installGlobalErrorHandlers, reportAppError, reportError, resetErrorReporting } = await import('./error-reporting');
 
 /** An error whose message and stack carry personal data and Metro's query string. */
 const leaky = (msg = 'Cannot read weight of Luca Patel luca@example.com') => {
@@ -237,3 +238,22 @@ function resetErrorReporting_keepDaily() {
   resetErrorReporting();
   storage.get.mockResolvedValue(saved ?? null);
 }
+
+describe('errorTags (OS)', () => {
+  afterEach(() => {
+    platform.OS = 'ios';
+    platform.Version = '18.2';
+  });
+  it('iOS keeps ios_version and adds nothing new', () => {
+    const tags = errorTags();
+    expect(tags.ios_version).toBe('18.2');
+    expect(tags.os).toBeUndefined();
+    expect(tags.os_version).toBeUndefined();
+  });
+  it('Android tags os and its API level, never an ios_version', () => {
+    platform.OS = 'android';
+    platform.Version = 35;
+    const tags = errorTags();
+    expect(tags).toMatchObject({ os: 'android', os_version: '35', ios_version: null });
+  });
+});

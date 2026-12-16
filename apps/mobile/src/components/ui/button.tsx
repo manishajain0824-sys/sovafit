@@ -1,9 +1,9 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
-import { onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
+import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -55,6 +55,8 @@ const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; l
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
+const COPPER_FACE = { fill: copperButton.fill, base: null, label: copperButton.label };
+
 type ButtonProps = {
   title: string;
   onPress: () => void;
@@ -72,20 +74,25 @@ type ButtonProps = {
    * themes, so it reads over the photo; primary buttons are solid and stay as they are.
    */
   onPhoto?: boolean;
+  /**
+   * The button copper in both themes (#9A5835, deep copper while pressed; light label 4.6 : 1 or better at any size):
+   * the workout summary's Done, to sit with the progress recap (head coach #46).
+   */
+  copper?: boolean;
 };
 
 /**
- * Chunky button. Primary and finish sit on a 4 pt coloured base and sink 2 pt when pressed
+ * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false }: ButtonProps) {
-  const { text, logText, device, radius, lift, bigLabel, darkRefresh, colors } = useTheme();
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, onPhoto = false, copper = false }: ButtonProps) {
+  const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
-  const face = FACE[variant];
+  const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
   const off = disabled || busy;
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
-  const fontSize = (variant !== 'secondary' && bigLabel()?.fontSize) || label.fontSize;
+  const fontSize = (variant !== 'secondary' && !copper && bigLabel()?.fontSize) || label.fontSize;
   const photoPill = onPhoto && variant === 'secondary';
   // Disabled (every variant, every theme): the muted fill, the secondary-text label and a 1 px strong-border outline,
   // no shadow, no press (disabledButtonColors; ratios in disabled-button.test.ts). A pill on a photo keeps its own
@@ -93,6 +100,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const muted = off && !photoPill;
   const offColors = disabledButtonColors(colors);
   const labelColor = muted ? offColors.label : photoPill ? photoColors.text : face.label;
+  // The pressed fill is deep, so its label is white (Obsidian on Deep Copper is only 2.8 : 1).
+  const shownLabel = (pressed: boolean) => (pressed && !off && variant !== 'secondary' ? colors.onPressed : labelColor);
 
   return (
     <Pressable
@@ -109,6 +118,10 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
             <View style={[styles.base, { backgroundColor: face.base, borderRadius: radius.pill }]} />
           ) : null}
           <View
+            // Android: the face is always its own native view, so the pressed style (sink or fade) never flattens or
+            // unflattens it and so never moves the label between native parents mid-press. Such a move on a screen
+            // being popped (Done on the workout summary) is what threw "View already has a parent" (8 Dec 2026).
+            collapsable={Platform.OS === 'android' ? false : undefined}
             style={[
               styles.face,
               {
@@ -119,19 +132,19 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               // Light-theme refresh: a white pill with a 1 px outline and a small shadow (lift('button')).
               variant === 'secondary' && !photoPill && !muted && (lift('button') ? [styles.whitePill, lift('button')] : styles.secondary),
               photoPill && styles.photoPill,
-              // Dark-theme refresh: pressed copper deepens (deep copper, light label 5.3 : 1); disabled is muted (above).
-              darkRefresh && variant !== 'secondary' && pressed && !off && styles.pressedFill,
+              // Pressed: the fill deepens (Dark Deep Copper, Light darker Deep Slate) and the label turns white; disabled is muted (above).
+              variant !== 'secondary' && pressed && !off && styles.pressedFill,
               muted && { backgroundColor: offColors.fill, borderWidth: DISABLED_OUTLINE_WIDTH, borderColor: offColors.outline },
               pressed && !off && (reduceMotion ? styles.faded : { transform: [{ translateY: pressDepth }] }),
             ]}
           >
             {icon ? (
               <View style={styles.withIcon}>
-                <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
                 {icon}
               </View>
             ) : (
-              <Text style={[label, { color: labelColor, fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
             )}
           </View>
         </>
