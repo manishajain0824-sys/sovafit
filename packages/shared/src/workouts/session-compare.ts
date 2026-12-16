@@ -1,0 +1,138 @@
+import type { StrengthPoint } from '../awards/strength-series';
+import type { WorkoutLogDoc } from '../logs/schema';
+import {
+  SUMMARY_RULES,
+  exerciseTallies,
+  metricOf,
+  metricValue,
+  overallChange,
+  recapBadge,
+  totalOf,
+  totalText,
+  weightRecords,
+  type ExerciseTally,
+  type RecapMetric,
+  type RecapTone,
+} from '../progress/recap';
+import type { UnitsLike } from '../units/units';
+
+/**
+ * The Workout Summary's "this time vs last time" (painter P6, mockup workout-summary.html): one finished log against the
+ * previous finished log of the same workout (the caller picks it, e.g. with previousComparableLog). Pure. Every rule is
+ * the recap's (progress/recap.ts) read with SUMMARY_RULES, so the recap and the Summary never disagree:
+ * - improved: how many of this session's measured exercises went up ("6/8"); exercises with no completed sets are left
+ *   out (nothing was done to compare).
+ * - total: Total load (the one volume rule) when this session lifted any load, else Total reps; last time's value of the
+ *   SAME measure, or null (first time, or none last time); the change as a whole percent ("+6%").
+ * - exercises: the recap badge (First time, Same, "+10 lb", "+2 reps", "+500 m", "+15 s") and a Heaviest yet flag (an
+ *   all-time weight record from the strength series, so it needs the series; without one it is never set).
+ */
+
+export type CompareStatus = RecapTone;
+
+export type ExerciseCompare = {
+  exerciseId: string;
+  name: string;
+  metric: RecapMetric;
+  status: CompareStatus;
+  /** "First time", "Same", "+10 lb", "−2 reps", "+500 m", "+15 s". */
+  text: string;
+  /** This time and last time in the one measure (kg 1RM estimate, reps, metres or seconds); previous null when first. */
+  current: number;
+  previous: number | null;
+  /** An all-time heaviest weight for this exercise (needs `strengthHistory`). */
+  heaviestYet: boolean;
+};
+
+export type TotalSide = { value: string; unit: string; text: string };
+
+export type SessionTotalCompare = {
+  metric: 'load' | 'reps';
+  /** Stored measure: kg for load, a count for reps. */
+  current: number;
+  previous: number | null;
+  thisTime: TotalSide;
+  /** Null the first time (or when last time had none of this measure). */
+  lastTime: TotalSide | null;
+  /** Whole percent against last time, null without a last value. */
+  percent: number | null;
+  /** "+6%", "−3%", "0%", or null. */
+  percentText: string | null;
+  tone: 'up' | 'down' | 'same' | null;
+};
+
+export type LastSessionCompare = {
+  /** Exercises that went up, of all measured exercises this time ("6/8"). */
+  improved: { count: number; total: number; text: string };
+  /** Null when nothing measurable was done (no load and no reps). */
+  total: SessionTotalCompare | null;
+  exercises: ExerciseCompare[];
+  /** A previous session was given (so badges compare, not "First time" for everything). */
+  hasPrevious: boolean;
+};
+
+export type CompareOptions = {
+  /** Each exercise's strength series (the Progress tab's, oldest first), for Heaviest yet. */
+  strengthHistory?: ReadonlyMap<string, readonly StrengthPoint[]> | null;
+  /** The client's time zone, for the strength series' days (required with strengthHistory). */
+  timeZone?: string;
+};
+
+function totalCompare(log: WorkoutLogDoc, previous: WorkoutLogDoc | null, units: UnitsLike): SessionTotalCompare | null {
+  const metric: 'load' | 'reps' | null = totalOf(log, 'load') > 0 ? 'load' : totalOf(log, 'reps') > 0 ? 'reps' : null;
+  if (!metric) return null;
+  const current = totalOf(log, metric);
+  const prevRaw = previous ? totalOf(previous, metric) : 0;
+  const prev = prevRaw > 0 ? prevRaw : null;
+  const change = prev !== null ? overallChange(current, prev, SUMMARY_RULES.percentDecimals) : null;
+  return {
+    metric,
+    current,
+    previous: prev,
+    thisTime: totalText(current, metric, units),
+    lastTime: prev !== null ? totalText(prev, metric, units) : null,
+    percent: change?.percent ?? null,
+    percentText: change?.text ?? null,
+    tone: change?.tone ?? null,
+  };
+}
+
+/**
+ * This session against the previous session of the same workout (`previous` null: the first time). `previous` equal
+ * to `log` itself is ignored.
+ */
+export function compareWithLastSession(
+  log: WorkoutLogDoc,
+  previous: WorkoutLogDoc | null,
+  units: UnitsLike,
+  options: CompareOptions = {},
+): LastSessionCompare {
+  const last = previous && previous.id !== log.id ? previous : null;
+  const before = last ? exerciseTallies(last) : new Map<string, ExerciseTally>();
+  const records =
+    options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone) : new Set<string>();
+  const exercises: ExerciseCompare[] = [];
+  for (const cur of exerciseTallies(log).values()) {
+    const metric = metricOf(cur, SUMMARY_RULES);
+    if (!metric) continue;
+    const prev = before.get(cur.exerciseId) ?? null;
+    const badge = recapBadge(cur, prev, units, SUMMARY_RULES);
+    exercises.push({
+      exerciseId: cur.exerciseId,
+      name: cur.name,
+      metric,
+      status: badge.tone,
+      text: badge.text,
+      current: metricValue(cur, metric),
+      previous: badge.tone !== 'first' && prev ? metricValue(prev, metric) : null,
+      heaviestYet: metric === 'load' && records.has(cur.exerciseId),
+    });
+  }
+  const count = exercises.filter((e) => e.status === 'up').length;
+  return {
+    improved: { count, total: exercises.length, text: `${count}/${exercises.length}` },
+    total: totalCompare(log, last, units),
+    exercises,
+    hasPrevious: last !== null,
+  };
+}

@@ -195,7 +195,7 @@ for (const { device, width, height } of SIZES) {
   });
 }
 
-// The same pages on an iPhone (its bell is in the page header too) and on desktop (one bell, in the sidebar).
+// The same pages on an iPhone (its bell is in the page header too) and on desktop (one bell, top right of the page).
 for (const { device, width, height, touch } of [
   { device: 'iPhone', width: 390, height: 844, touch: true },
   { device: 'desktop', width: 1440, height: 900, touch: false },
@@ -216,7 +216,13 @@ for (const { device, width, height, touch } of [
         await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
         await expect(bell, path).toHaveCount(1);
         await expect(bell, path).toBeInViewport();
-        if (device === 'desktop') await expect(bell, path).toHaveAttribute('data-notification-bell', 'sidebar');
+        if (device === 'desktop') {
+          await expect(bell, path).toHaveAttribute('data-notification-bell', 'sidebar');
+          // Painter G7: top right of the page (28 px under the top, 40 px from the right), not beside the logo in the menu.
+          const box = (await bell.boundingBox())!;
+          expect(box.y, path).toBe(28);
+          expect(1440 - (box.x + box.width), path).toBe(40);
+        }
       });
     }
   });

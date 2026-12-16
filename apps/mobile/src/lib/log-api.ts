@@ -23,6 +23,7 @@ import { extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
 import type { SaveLogResult } from './log-sync';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { requireMyId } from './me';
+import { fetchMyHoldFlags } from './my-flags-api';
 import { supabase } from './supabase';
 
 type SaveArgs = Database['public']['Functions']['save_workout_log']['Args'];
@@ -74,6 +75,19 @@ export async function fetchLog(id: string): Promise<WorkoutLogDoc | null> {
   if (!data) return null;
   // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
   return logRowToDoc(data as unknown as LogTreeRow);
+}
+
+/** The client's last finished logs, newest first, in one read (the preview's History). Throws when the server can't be reached. */
+export async function fetchRecentFinishedLogs(limit: number): Promise<WorkoutLogDoc[]> {
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select(LOG_TREE_SELECT)
+    .eq('status', 'completed')
+    .not('finished_at', 'is', null)
+    .order('finished_at', { ascending: false })
+    .limit(limit);
+  if (error) throw failed('recent logs', error);
+  return (data as unknown as LogTreeRow[]).map(logRowToDoc);
 }
 
 /** How many earlier workouts the summary's progress recap reads (each exercise's last time is usually among them). */
@@ -167,14 +181,19 @@ export async function fetchLastResults(exerciseIds: string[]): Promise<LastResul
 /**
  * Auto progression: the client's last two finished sessions of these exercises for one planned workout
  * (progression_history), for the shared nextSuggestion. Empty when the workout's program has Auto progression off,
- * the workout isn't from a program, or the id isn't a uuid.
+ * the workout isn't from a program, or the id isn't a uuid. The client's open flags come with it (they hold weight
+ * increases); if they can't be read it throws, so nothing is suggested.
  */
 export async function fetchProgression(workoutId: string, exerciseIds: string[]): Promise<ProgressionHistory> {
   const ids = [...new Set(exerciseIds)].filter((id) => UUID.test(id));
   if (!UUID.test(workoutId) || ids.length === 0) return {};
   const { data, error } = await supabase.rpc('progression_history', { p_workout_id: workoutId, p_exercise_ids: ids });
   if (error) throw failed('progression', error);
-  return progressionHistoryFromRows(data);
+  if (!data?.length) return {};
+  const workout = await supabase.from('workouts').select('workspace_id').eq('id', workoutId).maybeSingle();
+  if (workout.error) throw failed('progression', workout.error);
+  if (!workout.data) return {};
+  return progressionHistoryFromRows(data, await fetchMyHoldFlags(workout.data.workspace_id));
 }
 
 /**

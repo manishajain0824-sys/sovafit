@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { KG_PER_LB } from '@caltracker/shared';
-import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { KG_PER_LB, STICKERS } from '@caltracker/shared';
+import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type CardSource, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -444,6 +444,48 @@ describe('the info sheet behind the card\u2019s "i"', () => {
       title: 'Landmark',
       body: 'Four weeks in a row, nice',
     });
+  });
+});
+
+describe('the info sheet is the fun fact about what the card shows', () => {
+  const info = [{ text: 'For reaching 10 workouts' }];
+  const fact = (key: string) => STICKERS.find((x) => x.key === key)!.fact;
+  const sheet = (stickerKey: string, extra: object = {}) =>
+    cardInfoSheet(feedStickerCard({ kind: 'sticker', stickerKey, shiny: false, count: 1, volumeKg: 1440, setCount: 4, ...extra } as never, 'lb', 'Pat')!).body;
+  it('a heavy animal card (giraffe comparison): a fact about the giraffe only', () => {
+    expect(sheet('giraffe')).toBe(fact('giraffe'));
+  });
+  it('a landmark comparison card (Taj Mahal): a fact about the Taj Mahal only', () => {
+    expect(sheet('taj-mahal')).toBe(fact('taj-mahal'));
+  });
+  it('a light animal and Sova: the fact once, no award reason', () => {
+    for (const key of ['mouse', 'sova']) {
+      const body = sheet(key);
+      expect(body).toBe(fact(key));
+      expect(body).not.toMatch(/^For /);
+    }
+  });
+  it('a first personal best, a milestone, a first, a Legend and a journey stop: the fact, not the reason', () => {
+    for (const key of ['bull', 'wolf', 'waterfall', 'unicorn', 'great-pyramid']) expect(sheet(key), key).toBe(fact(key));
+  });
+  it('every sticker in the catalogue has its own fact, and the sheet shows exactly that', () => {
+    for (const s of STICKERS) {
+      expect(s.fact.length, s.key).toBeGreaterThan(0);
+      expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toBe(s.fact);
+    }
+  });
+  it('every real card type shows its fact in the sheet', () => {
+    for (const s of STICKERS) {
+      const src: CardSource =
+        s.kind === 'ladder'
+          ? { type: 'ladder', key: s.key, isNew: true, count: 0, shiny: false, sets: 4 }
+          : { type: s.kind === 'legend' || s.kind === 'rare' || s.kind === 'drop' || s.kind === 'landmark' ? s.kind : 'special', key: s.key };
+      expect(cardInfoSheet(workoutStickerCard(src, { volumeKg: 1440, units: 'lb', workoutName: null })).body, s.key).toBe(s.fact);
+    }
+  });
+  it('an unknown or missing sticker falls back to the info line alone', () => {
+    expect(cardInfoSheet({ title: 'x', info, stickerKey: 'nope' }).body).toBe('For reaching 10 workouts');
+    expect(cardInfoSheet({ title: 'x', info }).body).toBe('For reaching 10 workouts');
   });
 });
 

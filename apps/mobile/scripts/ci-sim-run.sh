@@ -16,6 +16,7 @@ BUNDLE_ID=app.sovafit.client
 MAESTRO_DIR="$(cd "$(dirname "$0")/../.maestro" && pwd)"
 
 fail() { echo "::error::$*"; exit 1; }
+bash "$(dirname "$0")/../../../scripts/assert-not-production.sh" || exit 1   # refuses production
 mkdir -p "$OUT"
 [ -d "$APP" ] || fail "No app at $APP"
 [ -e "$MAESTRO_DIR/$FLOW" ] || fail "No flow apps/mobile/.maestro/$FLOW"

@@ -1,13 +1,33 @@
 # CI
 
-The repo is public, so GitHub Actions minutes are free. Best practice: **every pull request runs the full test suite
+Best practice: **every pull request runs the full test suite
 before it is merged**, and every merge to `main` runs it again before Deploy staging.
+
+## Two-tier CI (F7)
+
+A normal PR push runs only `check` and `db` (`ci.yml`). The full e2e suite (8 web shards + admin + visual) runs:
+
+- on a PR when the label **`ready-to-ship`** is applied (`e2e-ready.yml`, trigger `labeled`), and again on every new head
+  while the label stays on (`synchronize`); other labels do nothing;
+- on a **batch PR** (`ci.yml`): recognised by its head branch being in this repo and named `batch/*` (what `build-batch.sh`
+  creates); the label is not needed there, and `e2e-ready.yml` skips such PRs so only one run exists;
+- on push to `main` and on a manual run (`ci.yml`).
+
+`e2e / e2e` stays a required check (with `check`, `db`, `review-record`). On a normal push the caller job is skipped, and a
+skipped reusable-workflow call creates **no check run**, so the check stays **pending** (never green by skip) until it has run
+on that exact head. Nothing merges untested: a new head has no e2e run, so it is pending again until the label is applied
+(or re-applied: remove and add it) or, if the label is already on, until the `synchronize` run finishes. Removing the label
+does not leave a stale green on a later head (check runs belong to one sha); the run on an earlier head says nothing about
+the new one. Docs-only PRs also wait for the label (the run is then cheap: every suite job skips and the aggregate passes).
+No `always()`/`!cancelled()` on the e2e callers. Draft PRs run nothing. Do not label real PRs outside the ship process.
 
 ## What runs when
 
 | Event | changes, check, db | Full e2e (8 web shards + admin + visual regression) |
 |---|---|---|
-| Push to a PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | yes |
+| Push to a normal PR | yes (db skipped if the PR doesn't touch supabase/, packages/shared, scripts/ or shared config) | no: `e2e / e2e` stays pending until label `ready-to-ship` is applied (see Two-tier CI) |
+| Push to a batch PR (`batch/*`) | yes | yes |
+| Label `ready-to-ship` applied (or a new head while it is on) | none (`e2e-ready.yml` only) | yes, on that head |
 | Push to `main` (a merge) | yes | yes (Deploy staging waits for this run) |
 | Docs-only change (`docs/**`, `*.md`, `.claude/**`) | check only | no: the suite's jobs skip and the aggregate `e2e / e2e` reports success, so the required check isn't left pending |
 | Isolated dev-tooling PR (`scripts/batch/**`, `scripts/sessions/**`, `scripts/review-record-eval.sh` and its `.unit.test.ts`, plus docs) | check only (on a PR `check` runs turbo `--affected` plus `test:review-bot`, `test:batch`, `test:sessions`) | no: same skip as docs; `e2e / e2e` still reports success |
@@ -39,13 +59,33 @@ reusable). The visual regression job compares screenshots with committed baselin
 
 ## Habits
 
+The rules are in `CLAUDE.md` ("CI queue rules"); the reasons are below.
+
 - Test locally first (`pnpm check`, `supabase test db`, the relevant `pnpm test:e2e` specs).
-- Keep PRs small and focused; merge to staging when reviewed and green.
-- Fewer pushes beat faster tests: PRs average ~3 CI runs each (Dec 9 baseline) and every extra run overlaps other runs and queues (avg 121 s, max 316 s on Dec 10). Keep the PR a draft (drafts run nothing) until `pnpm check` and the relevant e2e specs pass locally, then mark it ready; batch review fixes into one push.
-- A flake: rerun only the failed job (`gh run rerun <run id> --failed`) and log the flaky test in the backlog.
+- Open every PR as a draft (drafts run nothing). Mark it ready once, after `pnpm check:stamp` (once the tooling PR adds it; until then `pnpm check`) passed on that exact commit (plus `supabase test db` for DB changes and the e2e specs you touched).
+- One push per review round: fix every finding, check locally, push once. Never push while your own run is still going, unless it has already failed.
+- Never update a PR from main (`gh pr update-branch`, the Update branch button, merging or rebasing on `origin/main`). "Behind main" is normal. Only the merge session does it, on the PR it merges next.
+- WIP cap: at most 2 non-draft PRs per builder chat and 10 non-draft in the repo (not counting `hold`). The chat caps (3 not-ready per chat, 12 in the repo, drafts counted) apply too.
+- Run `~/sovafit-ops/bin/ci-queue.sh` before a push or a ready-flip. GREEN: go. AMBER: only fixes to `ready-to-ship` PRs. RED: only the merge session pushes.
+- A red check: read it with `ci-fail.sh`. Rerun failed jobs once (`gh run rerun <run id> --failed`), only for an infra or flaky failure, and add a line to `~/sovafit-ops/flakes.log` (date, PR, job, test). A test logged twice in 7 days gets a quarantine PR.
 - A newer push cancels the run still in progress for that PR (concurrency). Runs on `main` are never cancelled:
   each merge commit is tested on its own.
-- User-facing releases (TestFlight builds, coach announcements) are batched; code merges are not.
+- User-facing releases (TestFlight builds, coach announcements) are batched, and so are code merges (see Merge windows).
+
+## Queue discipline (why)
+A full push = 14 jobs for ~10 min; the account gets 20 at a time. Two pushes at once queue the third, and the
+1-minute `review-record` check waits behind them. Measured 12-15 Dec: 415 job-minutes per merged PR against a floor
+of ~172; 40% of PR-side CI was re-runs after "update branch"; 29% of runs were cancelled by a newer push.
+
+## Merge windows
+The merge session runs `~/sovafit-ops/bin/batch-plan.sh <ready PRs>` when 4 or more PRs are `ready-to-ship` or 4 hours
+have passed, builds one batch (`build-batch.sh --push --open-pr`), waits for its CI, re-checks `review-record` on
+the batch head, and merges it with a merge commit. Risky PRs follow, one at a time, with `scripts/merge-train.sh`.
+No daily cap on merge trains. Batching stays: up to 8 safe PRs per batch, risky PRs alone, one combined phone check after several trains (changed screens only). Nobody else merges or updates branches during a window (`main-merge` lock).
+
+## Weekly numbers (merge session, Mondays)
+`ci-baseline.py --from <7 days ago>`; record in `docs/metrics/`: job-min per merged PR, update-from-main commits per
+merged PR, cancelled share, `main` runs per day, p90 wait for the last shard, open non-draft PRs.
 
 ## Security properties (keep them)
 

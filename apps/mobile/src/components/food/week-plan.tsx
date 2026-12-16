@@ -97,7 +97,7 @@ export function dayKindNote(kind: DayKind | null): string | null {
     case 'lower':
       return 'Lower day in your weekly plan.';
     case 'training':
-      return 'Training day: a workout is scheduled.';
+      return 'Training day: a workout is scheduled today.';
     case 'rest':
       return 'Rest day in your weekly plan.';
     default:
@@ -166,7 +166,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
       testID={`food-week-row-${r.date}`}
       style={[styles.row, today && [styles.todayRow, { backgroundColor: colors.selectedTint, borderLeftColor: colors.accentText }]]}
     >
-      <Text style={[font(800, 14), styles.dow, { color: colors.text }]} maxFontSizeMultiplier={1.4}>
+      <Text style={[font(800, 14), styles.dow, { color: colors.text }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
         {r.dow}
       </Text>
       <View style={styles.chipCol}>
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
   kindMark: { width: 8, height: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
   todayRow: { borderLeftWidth: 3 },
-  dow: { width: 36 },
+  dow: { minWidth: 36 },
   // Fits the widest chip ("Training") up to the chips' 1.4x text cap.
   chipCol: { width: 104 },
   barWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },

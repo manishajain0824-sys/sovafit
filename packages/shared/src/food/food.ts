@@ -117,7 +117,8 @@ export function macroProgress(total: number, target: number | null): MacroProgre
 export function targetGap(key: MacroKey, total: number, target: number | null): string | null {
   if (target === null || target <= 0) return null;
   const diff = round1(target - total);
-  if (diff === 0) return 'on target';
+  // Calories show whole, so a gap under half a calorie is on target.
+  if ((key === 'calories' ? Math.round(Math.abs(diff)) : diff) === 0) return 'on target';
   const amount = key === 'calories' ? group(Math.round(Math.abs(diff))) : formatMacro(key, Math.abs(diff));
   return `${amount} ${diff < 0 ? 'over' : 'left'}`;
 }
@@ -203,9 +204,10 @@ export function mealMacroLine(m: MealMacros): string {
 export type KcalCard = {
   /** The big number: kcal left or over (with a calorie target), otherwise the day's total. */
   headline: string;
-  /** The words after it: "kcal left today", "kcal over on Tue 3 Nov", "kcal today". */
+  /** The words after it: "kcal left today", "kcal above target on Tue 3 Nov", "kcal today". */
   caption: string;
-  bars: Array<{ key: 'protein' | 'carbs' | 'fat'; text: string; fraction: number | null }>;
+  /** `eaten` and `target` are the grams as text ("98", "150"; target null when none is set): the N3 row reads "98 / 150 g". */
+  bars: Array<{ key: 'protein' | 'carbs' | 'fat'; text: string; eaten: string; target: string | null; fraction: number | null }>;
   /** Any target set (the screen then says who set them, otherwise "Your coach hasn't set targets yet"). */
   hasTargets: boolean;
 };
@@ -222,17 +224,19 @@ export function kcalCard(totals: DailyTotals, targets: MacroTargets | null, day:
   } else {
     const diff = Math.round(kcalTarget - totals.calories);
     headline = group(Math.abs(diff));
-    caption = diff < 0 ? `kcal over ${when}` : `kcal left ${when}`;
+    caption = diff < 0 ? `kcal above target ${when}` : `kcal left ${when}`;
   }
   const bars = (['protein', 'carbs', 'fat'] as const).map((key) => {
     const total = totals[key];
     const target = targets?.[key] ?? null;
-    if (target === null) return { key, text: `${group(total)} g`, fraction: null };
+    if (target === null) return { key, text: `${group(total)} g`, eaten: group(total), target: null, fraction: null };
     const p = macroProgress(total, target);
     const diff = round1(Math.abs(target - total));
     return {
       key,
-      text: `${group(total)} / ${group(target)} g · ${group(diff)} ${total > target ? 'over' : 'left'}`,
+      eaten: group(total),
+      target: group(target),
+      text: `${group(total)} / ${group(target)} g · ${group(diff)} ${total > target ? 'above' : 'left'}`,
       fraction: p.fraction ?? (total > 0 ? 1 : 0),
     };
   });

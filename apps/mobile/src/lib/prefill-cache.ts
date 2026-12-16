@@ -4,6 +4,7 @@
 // so the next caller tries again.
 import type { ProgressionHistory } from '@caltracker/shared';
 import { fetchLastResults, fetchProgression, type LastResults } from './log-api';
+import { flagsRevision } from './my-flags-api';
 
 const lastCache = new Map<string, Promise<LastResults>>();
 const progressionCache = new Map<string, Promise<ProgressionHistory>>();
@@ -36,5 +37,5 @@ export function lastResultsFor(logId: string, exerciseKey: string): Promise<Last
 /** Auto progression history for a planned workout's exercises, for the workout log `logId`. */
 export function progressionFor(logId: string, workoutId: string, exerciseKey: string): Promise<ProgressionHistory> {
   forLog(logId);
-  return remember(progressionCache, `${workoutId}|${exerciseKey}`, () => fetchProgression(workoutId, exerciseKey.split(',')));
+  return remember(progressionCache, `${workoutId}|${exerciseKey}|${flagsRevision()}`, () => fetchProgression(workoutId, exerciseKey.split(',')));
 }

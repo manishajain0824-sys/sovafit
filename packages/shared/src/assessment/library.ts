@@ -2,9 +2,9 @@ import type { CheckpointDef, FollowUpDef, MeasureDef, TestDefinition } from './t
 
 /**
  * The built-in test library, version 1. Content: the evidence-based draft (content.json, 2026-11-20) cut down to what
- * Luca approved on the boards (AS2, AS3): Normal / Slight / Severe judged by how far it goes, shoes on, no rep count.
+ * Luis approved on the boards (AS2, AS3): Normal / Slight / Severe judged by how far it goes, shoes on, no rep count.
  * The last three tests (side-lying hip hold, wall shoulder flexion, seated hip internal rotation) are new drafts that
- * Luca asked for and still has to review (`needsReview`).
+ * Luis asked for and still has to review (`needsReview`).
  *
  * Seeded into public.assessment_test_definitions by migration 20261121000200_assessment_library.sql; a unit test
  * checks the two match. To change a test: add version 2 here AND in a new migration. Never edit version 1: assessments

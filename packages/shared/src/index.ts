@@ -78,6 +78,19 @@ export {
 export type { OverridePhotoExt, OverridePicture, OverridePictureColumns } from './exercises/override-pictures';
 export { equipmentLabel, workoutEquipment } from './exercises/equipment';
 export type { ExerciseInsert, FreeExercise } from './exercises/free-exercise-db';
+export { JOINT_LOADS, MOVEMENT_PATTERNS, jointLoads, movementPattern } from './exercises/patterns';
+export type { JointLoad, MovementPattern, PatternInput } from './exercises/patterns';
+export { LIBRARY_MUSCLE_WORDS, muscleIdsOf } from './exercises/muscle-map';
+export type { LibraryMuscleWord } from './exercises/muscle-map';
+export { SPLIT_TEMPLATES, pickSplit } from './programs/splits';
+export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/splits';
+export { sessionReminders, type SessionReminder } from './safety/session-reminder';
+export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
+export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
+export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
+export type { RuleReview } from './assessment/rule-review';
+export { flagHoldHint } from './progression/flag-hold';
+export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';
 export { CustomExerciseInput, ExerciseOverrideInput, OptionalYoutubeUrl, YOUTUBE_URL_ERROR } from './exercises/schema';
 export {
@@ -255,6 +268,8 @@ export {
 } from './workouts/cardio';
 export type { CardioSpeed } from './workouts/cardio';
 export { exerciseSummaryLine, workoutSummaryRows } from './workouts/summary';
+export { compareWithLastSession } from './workouts/session-compare';
+export type { CompareOptions, CompareStatus, ExerciseCompare, LastSessionCompare, SessionTotalCompare, TotalSide } from './workouts/session-compare';
 export type { WorkoutSummaryRow } from './workouts/summary';
 export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
 export type { BlockMark } from './workouts/badges';
@@ -880,6 +895,8 @@ export {
 export type { ReactionChange, ReactionInfo, ReactionKey, ReactionRow, ReactionSummary } from './community/reactions';
 export { badgeLabel, groupNotifications, notificationText, unreadNotificationCount } from './community/notifications';
 export type { NotificationItem, NotificationKind, NotificationRow } from './community/notifications';
+export { NOTIFICATION_FILTERS, filterNotifications, notificationAction, notificationBadge, notificationWho, postTitle, sectionNotifications } from './community/notification-feed';
+export type { NotificationFilter, NotificationSection, NotificationSectionKey } from './community/notification-feed';
 export { firstYoutubeId, splitLinks } from './community/links';
 export type { TextSegment } from './community/links';
 export {
@@ -905,8 +922,11 @@ export {
 } from './progression/program-progress';
 export type { Delta, DeltaTone, ExerciseSeries, ExerciseWeek, ProgramPosition, ProgramRun, ProgramWeeks, StatCard, Takeaway, WeekTotals } from './progression/program-progress';
 export {
+  CLIENT_HOLD_NOTE,
   dropSetWeightKg,
   exerciseRegion,
+  heldHintForLogExercise,
+  heldHintsForWorkout,
   nextSuggestion,
   prefillLastTime,
   prescriptionOfLogExercise,
@@ -918,6 +938,7 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
   ExerciseHistory,
@@ -964,6 +985,8 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export { mealGroups } from './food/meal-groups';
+export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
   COACH_MEAL_CHIPS,
   filterCoachMeals,
@@ -1091,8 +1114,8 @@ export type {
 } from './progress/heaviest';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
-export { bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, weightRecords } from './progress/recap';
-export type { ExerciseTally, ProgressRecap, RecapBadge, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
+export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
+export type { ExerciseTally, ProgressRecap, RecapBadge, RecapRules, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';
@@ -1180,6 +1203,8 @@ export type {
 export { clientCustomTiles, metricLayoutOf, metricLayoutShowingForAll, moveMetricTile, resolveMetricLayout, setMetricTileShown, shownMetricTiles } from './metrics/layout';
 export { clientMetricItems, clientPrefsOf, moveClientMetric, moveClientMetricTo, requirableMetrics, setClientMetricShown, shownClientMetrics, toClientMetricPrefs, toggleRequired, withoutClientMetric } from './metrics/client-prefs';
 export type { ClientMetricItem, ClientMetricPrefs } from './metrics/client-prefs';
+export { METRIC_GROUP_IDS, METRIC_GROUP_TITLES, groupMetrics, metricGroupOf } from './metrics/groups';
+export type { MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
@@ -1218,6 +1243,9 @@ export * from './assessment/index';
 // Body map: the muscle-group catalogue, the figure's drawing, and client flags (pains, injuries, limitations).
 export * from './anatomy/index';
 export * from './anatomy/exercise-muscles';
+export type { BalanceHint } from './workouts/balance';
+export { DEFAULT_SET_BAND, weeklySets } from './volume/weekly-sets';
+export type { SetBand, SetEntry, WeeklySetLevel, WeeklySets } from './volume/weekly-sets';
 export * from './workouts/program-analytics';
 
 // Coach-assigned tasks (boards TK1–TK4): occurrences, due / overdue, the order and the labels.
@@ -1367,6 +1395,9 @@ export {
   pickBmrMethod,
   ratePercentOfWeight,
   recommendedMinimum,
+  minimumSuggestion,
+  suggestedRateLb,
+  suggestionNotes,
   roundCalories,
   safeRateLb,
   setGoalCalories,
@@ -1384,6 +1415,7 @@ export type {
   GoalField,
   GoalTyping,
   GoalWarning,
+  SuggestionNote,
   MacroCalcInput,
   MacroCalcResult,
   MacroGramKey,
@@ -1482,10 +1514,15 @@ export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } f
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';
+export type { CreditPart } from './food/ref-food';
 export {
   FOOD_REGIONS,
   MAX_FOOD_REGIONS,
   SOVAFIT_ESTIMATE_CREDIT,
+  SOVAFIT_COFID_CREDIT,
+  COFID_DISH_SLUGS,
+  OGL_V3_URL,
+  creditParts,
   TACO_CREDIT,
   dropUsdaDuplicates,
   foodRegionsLabel,
@@ -1508,3 +1545,103 @@ export {
   measureGrams,
 } from './food/household-units';
 export type { FoodRegionCode, RegionHouseholdUnit } from './food/household-units';
+
+// A1/I1 insight rules, check-in schedule, wording catalogue and feel mapping (pure).
+export { feelFromScore, feelScore, feelScoreFromNotes } from './insights/feel';
+export type { FeelScore } from './insights/feel';
+export { CHECKIN_EVERY_WEEKS, isValidCheckinSchedule, nextCheckinRun, zonedWallTimeToInstant } from './insights/checkin';
+export type { CheckinSchedule } from './insights/checkin';
+export {
+  COMPARABLE_VOLUME_SHARE,
+  MIN_USUAL_RUNS,
+  adherenceDays,
+  comparableSessions,
+  feelWentUp,
+  harderAtSameLoad,
+  intakeVsTarget,
+  loggingGap,
+  lowerOutputLowerIntake,
+  missedWeekday,
+  proteinUnderTarget,
+  sleepShift,
+  trainingRestSuggestion,
+  weeklyBaseline,
+  weightTrend,
+} from './insights/rules';
+export type {
+  BaselineResult,
+  DayAgainst,
+  Eaten,
+  HarderResult,
+  LoggingGapResult,
+  LowIntakeResult,
+  MissedWeekdayResult,
+  PatternSuggestion,
+  ProteinResult,
+  ScheduledDay,
+  Session,
+  SleepNight,
+  SleepShiftResult,
+  Sufficiency,
+  WeekLoad,
+  WeighIn,
+  WeightTrendResult,
+} from './insights/rules';
+export {
+  CAUSAL_PHRASES,
+  CLIENT_FORBIDDEN_TOPICS,
+  CLIENT_TEXT,
+  COACH_TEXT,
+  INSIGHT_BANNED_WORDS,
+  RULE_AUDIENCE,
+  RULE_IDS,
+  fillText,
+  findCausalPhrase,
+  findClientForbiddenTopic,
+  findInsightBannedWord,
+  mayReachClient,
+  textProblems,
+} from './insights/wording';
+export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { applyBillingIntent } from './billing/transitions';
+export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
+export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
+export { razorpayEventIntent } from './billing/events';
+export type { EventIntent, EventIntentKind } from './billing/events';
+export {
+  COUNTED_TRACKING_TYPES,
+  MAX_ENTRY_DISTANCE_M,
+  DUPLICATE_MIN_OVERLAP,
+  countsTowardEndurance,
+  tierThresholdInUnit,
+  validDistanceM,
+  DUPLICATE_DISTANCE_TOLERANCE,
+  DUPLICATE_START_WINDOW_MS,
+  ENDURANCE_TIERS,
+  cumulativeDistanceM,
+  dedupeDistanceEntries,
+  enduranceProgress,
+  isAppleHealthDuplicate,
+  remainingInUnit,
+} from './endurance/endurance';
+export type { DistanceEntry, EnduranceProgress, EnduranceTier } from './endurance/endurance';
+
+export {
+  BROADCAST_MAX_RECIPIENTS,
+  GROUP_MAX_CLIENTS,
+  GROUP_MAX_PHOTOS,
+  GROUP_NAME_MAX,
+  GROUP_PHOTO_MAX_BYTES,
+  broadcastAudienceProblem,
+  broadcastSummary,
+  groupIconPaths,
+  groupNameProblem,
+  groupPhotoPaths,
+  groupRefusal,
+  isMuted,
+  muteUntil,
+  sortGroups,
+  unreadGroupTotal,
+  type MuteChoice,
+} from './messages/group';
