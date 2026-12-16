@@ -3,7 +3,7 @@
 # Metrics: the selected chip stays in view with the keyboard up (b13); the client logs a waist (in, their units), it shows as "logged by you"; changes it; a value out of range is
 # refused in plain words; the date stops at today; deletes it again. The coach's InBody scan values have no Edit.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

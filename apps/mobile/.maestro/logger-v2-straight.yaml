@@ -7,7 +7,7 @@
 # not ticked?": Go to sets not done / Keep going / Finish workout).
 # The header is "E2E Log / Exercise 1 of 1 ▾" with no minutes. Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-straight.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

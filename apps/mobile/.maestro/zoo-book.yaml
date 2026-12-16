@@ -1,7 +1,7 @@
 # The Zoo book (opened from Progress) after the sticker-reveal flow: finish a 3 x 8 at 60 kg (one animal up to a giraffe, picked at random
 # for a new client), then open Zoo. The header, the animal count and that animal x1 show (the only owned tile, so
 # `sticker-.*` finds it); tapping it opens the sheet with its fact. Run via `pnpm --filter mobile e2e`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

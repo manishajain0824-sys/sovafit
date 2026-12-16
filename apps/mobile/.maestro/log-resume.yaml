@@ -2,7 +2,7 @@
 # install, no clearState): Today's card says "1 of 3 sets" with Continue, which opens on the exercise with set 1 still
 # ticked. The title opens the overview; × offers Keep going later or Discard workout.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

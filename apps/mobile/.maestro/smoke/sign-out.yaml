@@ -1,6 +1,6 @@
 # Smoke: Today › gear › Settings › Sign out asks first (Cancel keeps you signed in), then signs out to the sign-in
 # form. Reopening the app stays signed out.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: sign-out
 env:
   EMAIL: client@demo.local

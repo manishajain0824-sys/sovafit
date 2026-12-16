@@ -1,7 +1,7 @@
 # Smoke: the client opens today's workout ("E2E Log", Barbell Squat 3 × 8 @ 60 kg), ticks set 1 and it is saved:
 # the server has it (helper query on the local DB), and after closing and reopening the app Today says
 # "1 of 3 sets" and Continue opens on set 1 still ticked. Then the workout is discarded and the rows removed.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: log-set
 env:
   EMAIL: client@demo.local
