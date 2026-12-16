@@ -7,7 +7,6 @@ import { signInAsCoach } from './helpers';
 
 const library = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' });
 const menu = (page: Page) => page.getByRole('menu', { name: 'Library' });
-const sub = (page: Page) => page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name: 'Library' });
 const SHOTS = process.env.LIBRARY_SHOTS_DIR;
 
 for (const [device, size] of [
