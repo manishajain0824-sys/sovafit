@@ -3,7 +3,7 @@
 # positions are percentages of an iPhone 17 screen (the strip's row). Touch and hold is a slow swipe: the finger must
 # stay within a few points of the chip for the 350 ms hold, so longer drags take longer.
 # Run via `scripts/mobile-e2e.sh day-drag-swap.yaml` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

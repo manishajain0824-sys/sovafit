@@ -7,7 +7,7 @@
 #   the bench done instead of the planned barbell ("Instead of …"); a pick-one that locks after its first set;
 #   the finish sheet's short count and the coach's name.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -4,7 +4,7 @@
 # × asks "Finish later?" → Today says "2 of 4 sections done · Continue" → Continue opens section 3 → Yes shows the
 # follow-up → Review → Send to Luca → the tile is gone and the server has the form submitted.
 # Run via `pnpm --filter mobile e2e .maestro/forms.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: vera.e2e@x.com
   PASSWORD: e2e-password-123

@@ -1,7 +1,7 @@
 # Cloud simulator: sign in to STAGING with a client test account and land on Today. Needs the repo secrets
 # STAGING_MOBILE_CLIENT_EMAIL / STAGING_MOBILE_CLIENT_PASSWORD (passed as EMAIL / PASSWORD; scrubbed from the
 # uploaded output). A coach account can't use the iPhone app.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: sign-in
 ---
 - launchApp:

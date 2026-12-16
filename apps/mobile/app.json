@@ -9,7 +9,7 @@
     "scheme": "caltracker",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "app.caltracker.client",
+      "bundleIdentifier": "app.sovafit.client",
       "buildNumber": "18",
       "icon": {
         "light": "./assets/images/icon.png",

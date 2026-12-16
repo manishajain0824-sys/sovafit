@@ -2,7 +2,7 @@
 # Workouts → Log a workout lists it under "From your coach" (Coach …, 1 exercise, This week's plan) and, because it
 # was done as written, not under "Repeat what you did". Tapping it starts a fresh copy of the coach's plan.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

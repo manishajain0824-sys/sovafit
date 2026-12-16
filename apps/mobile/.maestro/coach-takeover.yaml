@@ -5,7 +5,7 @@
 # appears on the phone live. Opening it again from Today (Watch live on the coach's card) shows the same. The coach hands it back: the phone logs
 # again on the same page, with the coach's set, and the client finishes it.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

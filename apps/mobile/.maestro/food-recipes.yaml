@@ -2,7 +2,7 @@
 # today's totals and + Add meal; a tile opens the recipe (FD2); with one recipe (three or fewer) every recipe already
 # shows, so See all is hidden (build 13 review; the searchable list is covered from the Coach screen in coach-meals.yaml);
 # Log this meal opens the meal form filled in. Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

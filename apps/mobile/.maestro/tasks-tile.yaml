@@ -2,7 +2,7 @@
 # "2 more from Demo"; the big tick marks it done with "Done · Demo will see it · Undo"; Undo brings it back; the tile
 # opens "Tasks from Demo" with the open tasks and Done folded away.
 # Run via `pnpm --filter mobile e2e .maestro/tasks-tile.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

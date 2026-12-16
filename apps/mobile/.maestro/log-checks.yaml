@@ -3,7 +3,7 @@
 # pill while online, the Last time column and the Note chip, the Swap chip and Remove from the ••• menu, + Add
 # exercise from the overview opening the new page, and Discard from the overview.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

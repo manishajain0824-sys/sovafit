@@ -1,6 +1,6 @@
 # Cloud simulator smoke (.github/workflows/ios-sim-staging.yml): a fresh install of the staging Release app starts,
 # talks to nothing it shouldn't, and shows the sign-in form. Needs no account.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: launch
 ---
 - launchApp:
