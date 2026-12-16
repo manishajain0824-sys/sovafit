@@ -23,6 +23,7 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { markNotificationsRead, namesOf, postTitlesOf } from '@/lib/community-api';
 import { useCommunity } from '@/lib/use-community';
 import { usePush } from '@/lib/use-push';
+import { fontFamilyFor } from '@/theme/fonts';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -114,7 +115,7 @@ export default function NotificationsScreen() {
       </View>
       {sections.length === 0 ? <Text style={text('body')}>{notifications.length === 0 ? 'No activity yet' : 'Nothing here'}</Text> : null}
       {sections.map((section) => (
-        <View key={section.key} style={{ gap: space[1.5] }} testID={`notifications-section-${section.key}`}>
+        <View key={section.key} style={{ gap: space[2] }} testID={`notifications-section-${section.key}`}>
           <View style={[styles.between, { paddingHorizontal: space[2] }]}>
             <Text style={[text('caption'), styles.groupTitle, { color: c.text2 }]} accessibilityRole="header">
               {section.title}
@@ -209,8 +210,8 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
-  bold: { fontWeight: '700' },
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 1, fontWeight: '700' },
+  bold: { fontFamily: fontFamilyFor('sans', 800) },
+  groupTitle: { textTransform: 'uppercase', letterSpacing: 1, fontFamily: fontFamilyFor('sans', 800) },
   item: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 1, minHeight: 64 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   avatarBox: { width: 44, height: 44 },
