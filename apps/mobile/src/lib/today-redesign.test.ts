@@ -44,7 +44,7 @@ describe('workout card', () => {
     const t = { calories: 2000, protein: 150, carbs: null, fat: null };
     expect(foodLine([m(450, 58)], t).label).toBe('1,550 kcal left, 92 g protein to go');
     expect(foodLine([m(1240, 86)], null).label).toBe('1,240 kcal, 86 g protein today');
-    expect(foodLine([m(2140, 160)], t).label).toBe('140 kcal over, 160 g protein · target hit');
+    expect(foodLine([m(2140, 160)], t).label).toBe('140 kcal above target, 160 g protein · target hit');
   });
 
   it('labels a program day, and nothing for a one-off workout', () => {

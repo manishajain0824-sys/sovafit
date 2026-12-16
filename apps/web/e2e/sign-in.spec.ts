@@ -10,7 +10,8 @@ async function signIn(page: Page, email: string, password: string) {
 test('demo coach signs in and lands on /home with the workspace name', async ({ page }) => {
   await signIn(page, 'coach@demo.local', PASSWORD);
   await expect(page).toHaveURL(/\/home$/);
-  await expect(page.getByText('Demo Coaching')).toBeVisible();
+  // The 96 px rail has no room for the workspace name (painter G7); it stays in the sidebar markup.
+  await expect(page.locator('[data-coach-sidebar]').getByText('Demo Coaching')).toBeAttached();
 });
 
 test('wrong password shows a generic error', async ({ page }) => {

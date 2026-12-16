@@ -31,6 +31,8 @@ start the comment line exactly as above; anything else in the comment is ignored
    path the head touches. A fix round after that can be approved with `scope=scoped` on the new head. A bot approve
    never overrides an unresolved human `fix-first`: only a later human approve does.
 
+To see whether a PR needs a `scope=full` or `scope=security` record, and which files make it risky, run `bash scripts/review-needs-full.sh <pr>` (read-only; uses the same path list as the check).
+
 ### Carry-forward after an update from `main`
 
 When the head has no record of its own, the check looks at it as an update and carries its first parent's approval

@@ -103,3 +103,75 @@ input[type='month'] {
 @media (prefers-color-scheme: dark) {
   :where(:root[data-look-dark='refresh'][data-theme='system']) ::placeholder { color: var(--ctx-placeholder); opacity: 1; }
 }
+
+/* ---------- Painter kit (P3, rules 21, 23, 26, 27): tokens only; dark values come from the themed --ct-* variables ---------- */
+@layer ct-ui {
+.card-l1, .card-hero, .card-row, .card-tile, .card-nested {
+  position: relative;
+  background: var(--ct-card);
+  border: 1px solid var(--ct-card-edge);
+  border-radius: var(--ct-radius-card);
+  padding: var(--ct-space-4);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  overflow: hidden;
+}
+.card-hero { border-color: var(--ct-hero-border); box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight); background: radial-gradient(240px 100px at 0 0, var(--ct-hero-glow), transparent 72%), var(--ct-card); }
+.card-row { padding: var(--ct-space-3); flex-direction: row; align-items: center; box-shadow: var(--ct-shadow-sm), inset 0 1px 0 var(--ct-card-highlight); }
+/* The curved left accent line: one rounded border, clipped to its first 16 px so it tapers at the corners. */
+.card-row::before, .card-l1[data-accent]::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 16px; border-radius: var(--ct-radius-card) 0 0 var(--ct-radius-card); border-left: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
+.card-tile { padding: var(--ct-space-3); border-radius: 18px; background: linear-gradient(0deg, var(--ct-tile-wash-from), var(--ct-tile-wash-to) 55%), var(--ct-card); }
+.card-tile::after { content: ''; position: absolute; inset: auto 0 0 0; height: 16px; border-radius: 0 0 18px 18px; border-bottom: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
+/* Nested (rule 14, 26): opaque nest fill, hairline, own sm shadow, radius = parent minus 6. */
+.card-nested { background: var(--ct-card-nest); border-color: var(--ct-card-nest-bd); border-radius: calc(var(--ct-radius-card) - 6px); padding: var(--ct-space-3); box-shadow: var(--ct-shadow-sm); }
+
+/* Section label (rule 26): 12/800 caps, tracking .08em, text2, no rule line. */
+.lbl { margin: 0; font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text2); }
+
+/* Pill (rule 21): 34 visual, 44 hit area (the ::before), 13/800, sh-sm. */
+.pill-action {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 6px 14px; border-radius: var(--ct-radius-pill); font: inherit; font-size: 13px; line-height: 18px; font-weight: 800;
+  background: var(--ct-pill-action-bg); color: var(--ct-pill-action-fg);
+  border: var(--ct-pill-action-border-width) solid var(--ct-pill-action-border); box-shadow: var(--ct-shadow-sm); text-decoration: none; cursor: pointer;
+}
+.pill-action::before { content: ''; position: absolute; inset: -5px 0; }
+
+/* Chip: a capsule; as a toggle (aria-pressed) it takes the selected tint and edge. */
+.chip { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 10px; border-radius: var(--ct-radius-pill); font: inherit; font-size: 12px; line-height: 16px; font-weight: 800; color: var(--ct-text); background: var(--ct-fill); border: 1px solid var(--ct-divider); box-shadow: var(--ct-shadow-sm); }
+button.chip { position: relative; cursor: pointer; }
+button.chip::before { content: ''; position: absolute; inset: -8px 0; }
+.chip[aria-pressed='true'] { background: var(--ct-selected-tint); border: 1.5px solid var(--ct-selected-edge); }
+
+/* Segmented control: a track with equal options; the selected one is a primary fill. */
+.seg { display: flex; gap: 0; padding: 4px; border-radius: var(--ct-radius-pill); background: var(--ct-track); border: 1px solid var(--ct-card-edge); }
+.seg > button { flex: 1; min-height: 36px; border: 0; border-radius: var(--ct-radius-pill); background: transparent; color: var(--ct-text2); font: inherit; font-size: 13px; line-height: 18px; font-weight: 800; cursor: pointer; }
+.seg > button[aria-selected='true'] { background: var(--ct-primary); color: var(--ct-on-primary); }
+
+/* Icon tile (rule 18): rounded square, opaque fill, 1px primary hairline, outline glyph in primary. */
+.icon-tile { display: inline-flex; align-items: center; justify-content: center; width: var(--ct-icon-badge-size); height: var(--ct-icon-badge-size); flex: none; border-radius: var(--ct-icon-badge-radius); background: var(--ct-card-nest); border: 1px solid var(--ct-primary); color: var(--ct-primary); }
+
+/* Icon button: 36 round, card fill, edge hairline, sh-sm; the ::before brings the hit area to 44. */
+.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: var(--ct-card); color: var(--ct-text); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-sm); cursor: pointer; }
+.icon-button::before { content: ''; position: absolute; inset: -4px; }
+
+/* Focus ring (UI rules §3): 2px / 2px on every kit control. */
+.pill-action:focus-visible, button.chip:focus-visible, .seg > button:focus-visible, .icon-button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+
+/* Mountain header (rule 23, desktop coach web): ~/sovafit-ops/mockups/painter/mountain-header.css, behind the page. Put it first in a position:relative .mt-host. */
+.mt-host { position: relative; }
+.mt-host > * { position: relative; z-index: 1; }
+.mt-host > .mt-art { position: absolute; z-index: 0; inset: 0; pointer-events: none; }
+.mt-band, .mt-band2 { position: absolute; inset: 0; }
+.mt-band { background: var(--mt) right 76.3% / auto 235% no-repeat; opacity: var(--mo, 1);
+  -webkit-mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 70%, color-mix(in srgb, var(--ct-bg) 90%, transparent) 78%, color-mix(in srgb, var(--ct-bg) 78%, transparent) 85%, color-mix(in srgb, var(--ct-bg) 66%, transparent) 91%, color-mix(in srgb, var(--ct-bg) 55%, transparent) 96%, color-mix(in srgb, var(--ct-bg) 45%, transparent) 100%);
+  mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 70%, color-mix(in srgb, var(--ct-bg) 90%, transparent) 78%, color-mix(in srgb, var(--ct-bg) 78%, transparent) 85%, color-mix(in srgb, var(--ct-bg) 66%, transparent) 91%, color-mix(in srgb, var(--ct-bg) 55%, transparent) 96%, color-mix(in srgb, var(--ct-bg) 45%, transparent) 100%); }
+.mt-band2 { background: linear-gradient(90deg, var(--ct-bg) 0, var(--ct-bg) 16%, color-mix(in srgb, var(--ct-bg) 60%, transparent) 30%, color-mix(in srgb, var(--ct-bg) 20%, transparent) 44%, transparent 58%);
+  -webkit-mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 45%, color-mix(in srgb, var(--ct-bg) 50%, transparent) 55%, color-mix(in srgb, var(--ct-bg) 12%, transparent) 62%, transparent 68%);
+  mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 45%, color-mix(in srgb, var(--ct-bg) 50%, transparent) 55%, color-mix(in srgb, var(--ct-bg) 12%, transparent) 62%, transparent 68%); }
+}
+:root { --mt: url('/art/mountain-light.webp'); }
+:root[data-theme='dark'] { --mt: url('/art/mountain-dark.webp'); }
+@media (prefers-color-scheme: dark) { :root[data-theme='system'] { --mt: url('/art/mountain-dark.webp'); } }

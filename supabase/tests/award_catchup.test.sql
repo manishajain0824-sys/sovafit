@@ -61,7 +61,7 @@ reset role;
 
 -- The catch-up job.
 select is((select count(*)::int from cron.job where jobname = 'award-catchup'), 1, 'exactly one catch-up job');
-select is((select schedule from cron.job where jobname = 'award-catchup'), '*/15 * * * *', 'it runs every 15 minutes');
+select is((select schedule from cron.job where jobname = 'award-catchup'), '12,27,42,57 * * * *', 'it runs every 15 minutes, off the quarter hour');
 select is((select command from cron.job where jobname = 'award-catchup'), 'select public.award_catchup()',
   'it runs award_catchup');
 

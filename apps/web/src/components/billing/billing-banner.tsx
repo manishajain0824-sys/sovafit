@@ -13,6 +13,7 @@ export function BillingBanner({ billing, now, fallback = null }: { billing: Bill
   if (!banner || banner.kind === 'trial') return <>{fallback}</>;
   return (
     <div role="status" className={styles.banner} data-tone={banner.tone} data-billing-banner={banner.kind} data-ph-safe="">
+      {banner.tone === 'warning' ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={styles.bannerIcon}><path d="M12 4 2.5 20h19L12 4ZM12 10v4.5M12 17.5h.01" /></svg> : null}
       <p className={styles.bannerText}>
         <strong>{banner.title}</strong> <span className={styles.bannerBody}>{banner.body}</span>
       </p>

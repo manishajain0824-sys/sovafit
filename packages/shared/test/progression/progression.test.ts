@@ -13,8 +13,7 @@ import {
   suggestionsForWorkout,
   withSuggestion,
   type Prescription,
-  type ProgressionSession,
-} from '../../src/progression/progression';
+  type ProgressionSession, PLATE, stepUp } from '../../src/progression/progression';
 import { resolveSetValues } from '../../src/logs/prefill';
 import { kgToInput, toKg } from '../../src/units/units';
 import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from '../../src/logs/schema';
@@ -78,11 +77,28 @@ describe('nextSuggestion: step per lift', () => {
   it('adds 1.25 kg to an isolation lift for kg users', () => {
     expect(nextSuggestion(done(() => 12.5), plan(), 'isolation', 'kg')).toEqual({ change: 'up', fromWeightKg: 12.5, weightKg: 13.75, delta: 1.25 });
   });
-  it('keeps 5/10 lb and 2.5/5 kg for upper and lower compound lifts', () => {
-    expect(nextSuggestion(done(() => lb(100)), plan(), 'upper', 'lb')?.delta).toBe(5);
-    expect(nextSuggestion(done(() => lb(100)), plan(), 'lower', 'lb')?.delta).toBe(10);
-    expect(nextSuggestion(done(() => 40), plan(), 'upper', 'kg')?.delta).toBe(2.5);
-    expect(nextSuggestion(done(() => 40), plan(), 'lower', 'kg')?.delta).toBe(5);
+  // [region, units, last weight, step]: about 2.5% upper and isolation, 5% lower, never less than one plate.
+  it.each([
+    ['upper', 'lb', 100, 5], ['upper', 'lb', 300, 10], ['lower', 'lb', 100, 5], ['lower', 'lb', 225, 10], ['lower', 'lb', 405, 20],
+    ['isolation', 'lb', 10, 2.5], ['isolation', 'lb', 200, 5],
+    ['upper', 'kg', 40, 2.5], ['upper', 'kg', 150, 5], ['lower', 'kg', 40, 2.5], ['lower', 'kg', 140, 7.5], ['isolation', 'kg', 12.5, 1.25],
+  ] as const)('steps %s %s from %s by %s', (region, units, from, step) => {
+    expect(stepUp(from, units, region)).toBe(step);
+  });
+
+  it('always steps up, by no more than 10% unless that is less than one plate', () => {
+    for (const units of ['lb', 'kg'] as const) {
+      for (const region of ['upper', 'lower', 'isolation'] as const) {
+        for (const perSide of [false, true]) {
+          const plate = PLATE[units] / (region === 'isolation' || perSide ? 2 : 1);
+          for (let from = plate; from <= 600; from += plate / 2) {
+            const step = stepUp(from, units, region, perSide);
+            expect(step).toBeGreaterThan(0);
+            expect(step === plate || step <= from * 0.1).toBe(true);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -94,6 +110,12 @@ describe('nextSuggestion: weight per side', () => {
     expect(s?.fromWeightKg).toBe(lb(30));
     expect(s?.weightKg).toBe(lb(35));
   });
+
+  it('steps in half plates when the exercise is weight per side', () => {
+    const s = nextSuggestion([session([10, lb(45)])], { ...plan(1), weightPerSide: true }, 'upper', 'lb');
+    expect(s?.delta).toBe(2.5);
+    expect(s?.weightKg).toBe(lb(47.5));
+  });
 });
 
 describe('nextSuggestion: going up', () => {
@@ -102,16 +124,16 @@ describe('nextSuggestion: going up', () => {
     expect(s).toEqual({ change: 'up', fromWeightKg: lb(135), weightKg: lb(140), delta: 5 });
   });
 
-  it('adds 10 lb to a lower-body exercise', () => {
+  it('adds about 5% to a lower-body exercise', () => {
     const s = nextSuggestion([session([10, lb(225)], [10, lb(225)], [10, lb(225)])], plan(), 'lower', 'lb');
     expect(s?.weightKg).toBe(lb(235));
     expect(s?.delta).toBe(10);
   });
 
-  it('adds 2.5 kg upper and 5 kg lower for kg users', () => {
+  it('adds one 2.5 kg plate at 60 kg for kg users', () => {
     const done = [session([10, kg(60)], [10, kg(60)], [10, kg(60)])];
     expect(nextSuggestion(done, plan(), 'upper', 'kg')).toEqual({ change: 'up', fromWeightKg: 60, weightKg: 62.5, delta: 2.5 });
-    expect(nextSuggestion(done, plan(), 'lower', 'kg')?.weightKg).toBe(65);
+    expect(nextSuggestion(done, plan(), 'lower', 'kg')?.weightKg).toBe(62.5);
   });
 
   it('counts reps above the top as at the top', () => {
@@ -182,8 +204,8 @@ describe('nextSuggestion: plate steps', () => {
     expect(s?.delta).toBe(5);
   });
 
-  it('snaps a converted 60 kg (132 lb) to 130 before adding 10 lb', () => {
-    expect(nextSuggestion([session([10, 60])], plan(1), 'lower', 'lb')?.weightKg).toBe(lb(140));
+  it('snaps a converted 60 kg (132 lb) to 130 before adding a step', () => {
+    expect(nextSuggestion([session([10, 60])], plan(1), 'lower', 'lb')?.weightKg).toBe(lb(135));
   });
 });
 
@@ -311,21 +333,21 @@ describe('withSuggestion', () => {
     ]);
   });
 
-  it('keeps the pyramid shape: every working set moves by the same amount, the heaviest lands on the suggestion', () => {
+  it('keeps the pyramid shape: every working set scales by the same share, the heaviest lands on the suggestion', () => {
     const pyramid = [set('normal', 10, 50), set('normal', 10, 60), set('normal', 8, 70)];
-    expect(w(withSuggestion(pyramid, { change: 'up', fromWeightKg: 70, weightKg: 72.5, delta: 2.5 }))).toEqual([52.5, 62.5, 72.5]);
+    expect(w(withSuggestion(pyramid, { change: 'up', fromWeightKg: 70, weightKg: 72.5, delta: 2.5 }, 'kg'))).toEqual([52.5, 62.5, 72.5]);
   });
 
   it('keeps a reverse pyramid and leaves warm-ups and drop sets alone', () => {
     const rev = [set('warmup', 5, 20), set('normal', 8, 80), set('normal', 10, 70), set('drop', 10, 50)];
-    expect(w(withSuggestion(rev, { change: 'up', fromWeightKg: 80, weightKg: 85, delta: 5 }))).toEqual([20, 85, 75, 50]);
+    expect(w(withSuggestion(rev, { change: 'up', fromWeightKg: 80, weightKg: 85, delta: 5 }, 'kg'))).toEqual([20, 85, 75, 50]);
   });
 
   it('moves a down suggestion the same way, never below the original for a set that would reach zero', () => {
     const pyramid = [set('normal', 10, 20), set('normal', 10, 60), set('normal', 8, 70)];
-    expect(w(withSuggestion(pyramid, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }))).toEqual([12.5, 52.5, 62.5]);
+    expect(w(withSuggestion(pyramid, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }, 'kg'))).toEqual([17.5, 52.5, 62.5]);
     const tiny = [set('normal', 10, 5), set('normal', 8, 70)];
-    expect(w(withSuggestion(tiny, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }))).toEqual([5, 62.5]);
+    expect(w(withSuggestion(tiny, { change: 'down', fromWeightKg: 70, weightKg: 62.5, delta: -7.5 }, 'kg'))).toEqual([5, 62.5]);
   });
 
   it('puts the lighter sets back on the plate grid when given units', () => {
@@ -416,9 +438,11 @@ describe('progressionHistoryFromRows', () => {
       { exercise_id: 'a', session: 2, set_type: 'normal', completed: true, actual_reps: 7, actual_weight_kg: 60, primary_muscles: ['chest'] },
       { exercise_id: 'b', session: 1, set_type: 'warmup', completed: true, actual_reps: 5, actual_weight_kg: 40, primary_muscles: ['quadriceps'] },
     ];
-    expect(progressionHistoryFromRows(rows)).toEqual({
+    expect(progressionHistoryFromRows(rows, [])).toEqual({
       a: {
         region: 'upper',
+        primaryMuscles: ['chest'],
+        flags: [],
         sessions: [
           {
             sets: [
@@ -429,13 +453,13 @@ describe('progressionHistoryFromRows', () => {
           { sets: [{ setType: 'normal', completed: true, reps: 7, weightKg: 60 }] },
         ],
       },
-      b: { region: 'lower', sessions: [{ sets: [{ setType: 'warmup', completed: true, reps: 5, weightKg: 40 }] }] },
+      b: { region: 'lower', primaryMuscles: ['quadriceps'], flags: [], sessions: [{ sets: [{ setType: 'warmup', completed: true, reps: 5, weightKg: 40 }] }] },
     });
   });
 
   it('is empty for no rows or a non-array', () => {
-    expect(progressionHistoryFromRows([])).toEqual({});
-    expect(progressionHistoryFromRows(null)).toEqual({});
+    expect(progressionHistoryFromRows([], [])).toEqual({});
+    expect(progressionHistoryFromRows(null, [])).toEqual({});
   });
 });
 
@@ -443,8 +467,8 @@ describe('suggestionsForLog and the pre-fill', () => {
   const bench = uuid(100);
   const squat = uuid(101);
   const history = {
-    [bench]: { region: 'upper' as const, sessions: [session([10, lb(135)], [10, lb(135)])] },
-    [squat]: { region: 'lower' as const, sessions: [session([10, lb(225)], [10, lb(225)])] },
+    [bench]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, lb(135)], [10, lb(135)])] },
+    [squat]: { region: 'lower' as const, primaryMuscles: ['quadriceps'], flags: [], sessions: [session([10, lb(225)], [10, lb(225)])] },
   };
   const log = (exercises: LogExerciseDoc[]): WorkoutLogDoc =>
     ({
@@ -485,7 +509,7 @@ describe('suggestionsForLog and the pre-fill', () => {
 
 describe('suggestionForLogExercise and prefillLastTime', () => {
   const bench = uuid(100);
-  const history = { [bench]: { region: 'upper' as const, sessions: [session([10, 60], [10, 60])] } };
+  const history = { [bench]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60], [10, 60])] } };
   const lastTime = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null }];
 
   it('suggests for the exercise actually being done', () => {
@@ -530,8 +554,8 @@ describe('suggestionsForWorkout', () => {
       blocks: [{ exercises: [exercise(1, uuid(100), null), exercise(2, uuid(101), 80)] }],
     } as unknown as WorkoutDoc;
     const history = {
-      [uuid(100)]: { region: 'upper' as const, sessions: [session([10, 60])] },
-      [uuid(101)]: { region: 'upper' as const, sessions: [session([10, 60])] },
+      [uuid(100)]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60])] },
+      [uuid(101)]: { region: 'upper' as const, primaryMuscles: ['chest'], flags: [], sessions: [session([10, 60])] },
     };
     expect(suggestionsForWorkout(doc, history, 'kg')).toEqual({
       [uuid(1)]: { change: 'up', fromWeightKg: 60, weightKg: 62.5, delta: 2.5 },
@@ -563,5 +587,38 @@ describe('dropSetWeightKg', () => {
   it('has nothing without a weight to start from', () => {
     expect(dropSetWeightKg(null, 'lb')).toBeNull();
     expect(dropSetWeightKg(0, 'kg')).toBeNull();
+  });
+});
+
+describe('light weights never jump more than the step', () => {
+  const plan: Prescription = { trackingType: 'weight_reps', sets: [{ setType: 'normal', repsMin: 8, repsMax: 10, weightKg: null }] };
+  const at = (kg: number): ProgressionSession => ({ sets: [{ setType: 'normal', completed: true, reps: 10, weightKg: kg }] });
+
+  it.each([
+    ['4 kg', 'kg', 4, 6.25, 2.25],
+    ['8 lb', 'lb', toKg(8, 'lb'), 12.5, 4.5],
+    ['2.5 kg', 'kg', 2.5, 5, 2.5],
+    ['5 lb', 'lb', toKg(5, 'lb'), 10, 5],
+    ['12 lb', 'lb', toKg(12, 'lb'), 15, 3],
+    ['1 kg', 'kg', 1, 2.5, 1.5],
+  ] as const)('%s', (_, units, kg, to, delta) => {
+    // The jump from what was lifted, against the step for that weight.
+    const from = kgToInput(kg, units);
+    expect(to - from).toBeGreaterThan(0);
+    expect(to - from).toBeLessThanOrEqual(stepUp(from, units, 'upper') + 1e-9);
+    const s = nextSuggestion([at(kg)], plan, 'upper', units)!;
+    expect(s.weightKg).toBe(toKg(to, units));
+    expect(s.delta).toBe(delta);
+  });
+
+  it('says per side for weight per side', () => {
+    const s = nextSuggestion([at(20)], { ...plan, weightPerSide: true }, 'upper', 'kg')!;
+    expect(progressionHint(s, 'kg')).toBe('↑ +1.25 kg per side');
+  });
+
+  it('puts a light pyramid set on a half plate rather than jumping past the step', () => {
+    const set = (kg: number) => ({ setType: 'normal' as const, actualReps: 10, actualWeightKg: kg, actualDurationS: null, actualDistanceM: null });
+    const out = withSuggestion([set(3.75), set(4)], { change: 'up', fromWeightKg: 4, weightKg: 6.25, delta: 2.25 }, 'kg');
+    expect(out.map((r) => r.actualWeightKg)).toEqual([5, 6.25]);
   });
 });

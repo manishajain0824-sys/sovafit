@@ -274,14 +274,14 @@ describe('kcalCard', () => {
   it('says what is left today', () => {
     const c = kcalCard(totals(1240), targets, '2026-11-09', '2026-11-09');
     expect([c.headline, c.caption, c.hasTargets]).toEqual(['860', 'kcal left today', true]);
-    expect(c.bars[0]).toMatchObject({ key: 'protein', text: '96 / 170 g · 74 left' });
+    expect(c.bars[0]).toMatchObject({ key: 'protein', text: '96 / 170 g · 74 left', eaten: '96', target: '170' });
     expect(c.bars[0]?.fraction).toBeCloseTo(0.565, 3);
     expect(c.bars.map((b) => b.key)).toEqual(['protein', 'carbs', 'fat']);
   });
   it('says how far over', () => {
     const c = kcalCard(totals(2220, 180), targets, '2026-11-09', '2026-11-09');
-    expect([c.headline, c.caption]).toEqual(['120', 'kcal over today']);
-    expect(c.bars[0]).toMatchObject({ text: '180 / 170 g · 10 over', fraction: 1 });
+    expect([c.headline, c.caption]).toEqual(['120', 'kcal above target today']);
+    expect(c.bars[0]).toMatchObject({ text: '180 / 170 g · 10 above', fraction: 1 });
   });
   it('names an earlier day', () => {
     expect(kcalCard(totals(1240), targets, '2026-11-03', '2026-11-09').caption).toBe('kcal left on Tue 3 Nov');
@@ -290,13 +290,13 @@ describe('kcalCard', () => {
   it('shows plain totals with no targets', () => {
     const c = kcalCard(totals(1240), null, '2026-11-09', '2026-11-09');
     expect([c.headline, c.caption, c.hasTargets]).toEqual(['1,240', 'kcal today', false]);
-    expect(c.bars[0]).toEqual({ key: 'protein', text: '96 g', fraction: null });
+    expect(c.bars[0]).toEqual({ key: 'protein', text: '96 g', eaten: '96', target: null, fraction: null });
   });
   it('shows calories as a total without a calorie target', () => {
     const c = kcalCard(totals(1240), { calories: null, protein: 170, carbs: null, fat: null }, '2026-11-09', '2026-11-09');
     expect([c.headline, c.caption, c.hasTargets]).toEqual(['1,240', 'kcal today', true]);
     expect(c.bars[0]?.text).toBe('96 / 170 g · 74 left');
-    expect(c.bars[1]).toEqual({ key: 'carbs', text: '120 g', fraction: null });
+    expect(c.bars[1]).toEqual({ key: 'carbs', text: '120 g', eaten: '120', target: null, fraction: null });
   });
 });
 

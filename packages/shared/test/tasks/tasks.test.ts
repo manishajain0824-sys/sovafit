@@ -146,8 +146,9 @@ describe('ticks and undo', () => {
 });
 
 describe('labels', () => {
-  it('overdue is red, with an icon and the word', () => {
+  it('overdue is red, with an icon and the word, on the coach side only; the client sees a neutral "Past due"', () => {
     expect(taskMeta(taskState(task({ dueOn: '2026-11-19' }), TODAY), TODAY, 'coach')).toEqual({ icon: 'warning', text: 'Overdue · Thu 19 Nov', tone: 'overdue' });
+    expect(taskMeta(taskState(task({ dueOn: '2026-11-19' }), TODAY), TODAY, 'client')).toEqual({ icon: 'calendar', text: 'Past due · Thu 19 Nov', tone: 'plain' });
   });
 
   it('due dates and repeats, for the coach and the client', () => {

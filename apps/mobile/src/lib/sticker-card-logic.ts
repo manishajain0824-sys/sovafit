@@ -492,9 +492,14 @@ export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
 /** The feed card's "i" is about 23 pt; this grows its tap area to at least 44 x 44. */
 export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
 
-/** What the card's "i" explains: the card's title and its info line. */
-export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'>): { title: string; body: string } {
-  return { title: card.title, body: cardInfoText(card) };
+/**
+ * What the card's "i" says (owner, 2026-12-16): only the fun fact about the animal or place the card shows
+ * (docs/design/animal-facts.md, kept in STICKERS), never the award reason. A sticker with no fact in the catalogue
+ * keeps its info line. The fact is said once, even when the info line already carries it (light animals, Sova).
+ */
+export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string }): { title: string; body: string } {
+  const fact = STICKERS.find((s) => s.key === card.stickerKey)?.fact;
+  return { title: card.title, body: fact || cardInfoText(card) };
 }
 
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {

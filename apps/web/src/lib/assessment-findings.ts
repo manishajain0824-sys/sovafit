@@ -64,13 +64,14 @@ export async function loadPicks(supabase: Supabase, workspaceId: string, assessm
   };
 }
 
-type ExerciseRow = { id: string; name: string; tracking_type: string; image_paths: string[] };
+type ExerciseRow = { id: string; name: string; tracking_type: string; image_paths: string[]; primary_muscles: string[] };
 
 /** The exercise's first picture as a public URL (exercise-images is a public bucket), or null. */
 const choiceFrom = (supabase: Supabase, e: ExerciseRow) => ({
   exerciseId: e.id,
   name: e.name,
   trackingType: toTrackingType(e.tracking_type),
+  primaryMuscles: e.primary_muscles,
   imageUrl: imageUrlOf(supabase, ownExerciseImages(e.image_paths)[0]),
 });
 
@@ -83,12 +84,12 @@ export async function loadCorrectiveChoices(supabase: Supabase, workspaceId: str
   const [own, lib] = await Promise.all([
     supabase
       .from('corrective_exercises')
-      .select('id, direction, default_sets, default_reps, default_seconds, each_side, created_at, exercises (id, name, tracking_type, image_paths), corrective_exercise_muscles (muscle_id, side)')
+      .select('id, direction, default_sets, default_reps, default_seconds, each_side, created_at, exercises (id, name, tracking_type, image_paths, primary_muscles), corrective_exercise_muscles (muscle_id, side)')
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false }),
     // Case-insensitive match (ilike with no wildcards: the names have no % _ " , or \, a shared test checks), each
     // quoted for the array literal (names have spaces, brackets and apostrophes).
-    supabase.from('exercises').select('id, name, tracking_type, image_paths').is('workspace_id', null).ilikeAnyOf('name', names.map((n) => `"${n}"`)),
+    supabase.from('exercises').select('id, name, tracking_type, image_paths, primary_muscles').is('workspace_id', null).ilikeAnyOf('name', names.map((n) => `"${n}"`)),
   ]);
   if (own.error) throw new Error(`Could not load corrective exercises: ${own.error.message}`);
   if (lib.error) throw new Error(`Could not load corrective exercises: ${lib.error.message}`);

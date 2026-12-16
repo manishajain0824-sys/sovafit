@@ -193,7 +193,7 @@ export type TaskMeta = { icon: 'warning' | 'repeat' | 'calendar' | null; text: s
 
 /**
  * The line under an open task's title (TK1 for the coach, TK3/TK4 for the client):
- *   overdue        "Overdue · Thu 19 Nov" (red, with a warning icon: never colour alone)
+ *   overdue        coach "Overdue · Thu 19 Nov" (red, with a warning icon: never colour alone); client "Past due · Thu 19 Nov" (neutral)
  *   repeating      coach "Daily" / "Weekly · Mondays"; client "Today · repeats daily"
  *   due date       "Due today" / "Due Fri 27 Nov"
  *   upcoming       "Starts Fri 27 Nov · daily"
@@ -201,6 +201,7 @@ export type TaskMeta = { icon: 'warning' | 'repeat' | 'calendar' | null; text: s
  */
 export function taskMeta(s: TaskState, today: IsoDate, audience: 'coach' | 'client'): TaskMeta | null {
   const { task } = s;
+  if (s.status === 'overdue' && audience === 'client') return { icon: 'calendar', text: `Past due · ${formatPlainDay(task.dueOn!)}`, tone: 'plain' };
   if (s.status === 'overdue') return { icon: 'warning', text: `Overdue · ${formatPlainDay(task.dueOn!)}`, tone: 'overdue' };
   if (task.repeat !== 'none') {
     const word = task.repeat === 'daily' ? 'daily' : 'weekly';

@@ -2,7 +2,9 @@
 .page { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 /* The bar: back, initials, name, Message and "⋯" in one row. */
 .sticky { display: flex; flex-direction: column; min-width: 0; background: var(--ct-bg); }
-.bar { display: flex; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; }
+/* Desktop: the row keeps clear of the shell's bell, fixed top right of the page (--coach-bell-room, coach.module.css),
+   as PageHeader does; without it the bell sat over "⋯". */
+.bar { display: flex; align-items: center; gap: var(--ct-space-1) var(--ct-space-2); min-width: 0; padding-right: var(--coach-bell-room, 0px); }
 .barBack {
   display: inline-flex;
   flex: none;
@@ -182,6 +184,13 @@
 @media (min-width: 600px) and (max-width: 1023.98px) {
   .tabLong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tabs { position: relative; }
+  /* The 96 px rail (painter G7) leaves 676 px for the strip at 820 (696 with the old 76 px rail). The eight tabs at 8 px
+     padding are 654 px in Chromium on a Mac but 679 px on Linux (whole-pixel glyph advances), so they no longer fit
+     there and an arrow covered "Forms". 4 px padding plus a 4 px gap keeps 12 px between labels and every tab at least
+     44 px wide and tall, and brings the row to ~643 px on Linux. The underline follows the narrower padding. */
+  .tabs .tabList.tabList { gap: var(--ct-space-1); }
+  .tabList .tab.tab { padding: 0 var(--ct-space-1); }
+  .tabCurrent.tabCurrent::after { left: var(--ct-space-1); right: var(--ct-space-1); }
 }
 @media (max-width: 1023.98px) {
   /* "Docs" on screen only: the empty alt text after "/" keeps it out of the link's name. */

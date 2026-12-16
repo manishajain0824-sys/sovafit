@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { CLIENT_TABS, TODAY_TOP } from './today-nav';
 
 describe('client navigation (build 12, TH2)', () => {
-  it('opens the chat itself from the chat bubble (build 13), not the Coach screen first', () => {
-    expect(TODAY_TOP.coach).toBe('/coach/chat');
+  it('opens the Chats list from the chat bubble (coach chat and groups), not the Coach screen first', () => {
+    expect(TODAY_TOP.coach).toBe('/messages');
     expect(TODAY_TOP.notifications).toBe('/community/notifications');
     expect(TODAY_TOP.profile).toBe('/settings');
   });

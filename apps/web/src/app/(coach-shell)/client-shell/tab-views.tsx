@@ -162,6 +162,7 @@ export function FormsTab({ client, data }: { client: Client; data: FormsData }) 
       forms={data.forms}
       templates={data.templates}
       detail={data.detail}
+      checkin={data.checkin}
       readOnly={readOnlyOf(client)}
     />
   );
