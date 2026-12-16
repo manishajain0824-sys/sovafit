@@ -12,6 +12,7 @@ import { Composer } from '@/components/messages/composer';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
 import { buildChatRows, coachFirstName, type WorkoutComment } from '@/lib/coach-tab';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
@@ -136,7 +137,9 @@ export default function CoachChat() {
       {header}
       {chat.status === 'offline' ? (
         <View style={styles.banner}>
-          <Text style={text('caption')} testID="coach-offline">Couldn’t reach the server. Messages you write will send when you’re back online.</Text>
+          <Text style={text('caption')} testID="coach-offline">
+            {chat.busy ? `${SERVER_BUSY}. Messages you write will send when it’s back.` : 'Couldn’t reach the server. Messages you write will send when you’re back online.'}
+          </Text>
           <Button title="Try again" variant="secondary" onPress={chat.reload} />
         </View>
       ) : null}
