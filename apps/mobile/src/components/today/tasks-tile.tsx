@@ -5,7 +5,6 @@ import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { taskMeta, taskOpensScan, type ClientTask, type IsoDate, type TaskMeta, type TaskState } from '@caltracker/shared';
-import { CoachAvatar } from '@/components/coach-avatar';
 import { useReduceMotion } from '@/components/ui/button';
 import { ChevronIcon } from '@/components/ui/icons';
 import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
@@ -13,8 +12,9 @@ import { fromLine, moreLine, undoToastText, type TileModel } from '@/lib/tasks-l
 import { palette, pressedOpacity, smallPrimary, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
-import { HERO_RADIUS } from './today-cards';
 import { Divider } from '@/components/ui/divider';
+import { Card } from '@/components/ui/card';
+import { AddPill, SectionLabel } from '@/components/ui/kit-parts';
 
 export const TASKS_HREF = '/tasks';
 
@@ -84,19 +84,14 @@ export function TaskTick({ task, done, onPress, testID }: { task: ClientTask; do
  * copper "Add scan" that opens the scan form instead of a tick. Saving the scan completes the task.
  */
 export function ScanTaskButton({ task, onPress, testID }: { task: ClientTask; onPress: () => void; testID?: string }) {
-  const { text, radius, space } = useTheme();
   return (
-    <Pressable
+    <AddPill
       testID={testID}
       onPress={onPress}
-      accessibilityRole="button"
+      label="Add scan"
       accessibilityLabel={`Add InBody scan: ${task.title}`}
       accessibilityHint="Opens the InBody scan form. Saving it marks the task done."
-      hitSlop={6}
-      style={({ pressed }) => [styles.scanButton, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
-    >
-      <Text style={[text('button'), styles.bold, styles.onPrimary]}>Add scan</Text>
-    </Pressable>
+    />
   );
 }
 
@@ -107,8 +102,7 @@ export function ScanTaskButton({ task, onPress, testID }: { task: ClientTask; on
 export function ScanTaskActions({ task, onOpen, onDone, testID }: { task: ClientTask; onOpen: () => void; onDone: () => void; testID: string }) {
   const { text, space } = useTheme();
   return (
-    <View style={{ alignItems: 'center', gap: space[1] }}>
-      <ScanTaskButton testID={`${testID}-scan`} task={task} onPress={onOpen} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[2.5], width: '100%' }}>
       <Pressable
         testID={`${testID}-mark-done`}
         onPress={onDone}
@@ -119,6 +113,7 @@ export function ScanTaskActions({ task, onOpen, onDone, testID }: { task: Client
       >
         <Text style={[text('caption'), styles.bold, styles.underline]}>Mark done</Text>
       </Pressable>
+      <ScanTaskButton testID={`${testID}-scan`} task={task} onPress={onOpen} />
     </View>
   );
 }
@@ -150,8 +145,6 @@ export function TasksTile({
   model,
   today,
   coach,
-  coachName,
-  coachAvatarUrl,
   onTick,
   onOpenScan,
 }: {
@@ -164,7 +157,7 @@ export function TasksTile({
   /** An InBody scan task: opens the scan form (tapping the task or its "Add scan"). */
   onOpenScan: (task: ClientTask) => void;
 }) {
-  const { text, space, lift } = useTheme();
+  const { text, space } = useTheme();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   const slide = useRef(new Animated.Value(0)).current;
@@ -180,20 +173,18 @@ export function TasksTile({
   const task = model.top.task;
   const scan = taskOpensScan(task);
   return (
-    <View testID="today-tasks" style={[styles.tile, { borderRadius: HERO_RADIUS }, lift()]}>
-      <View style={[styles.row, { padding: space[4], gap: space[3] }]}>
+    <>
+    <SectionLabel>{fromLine(coach)}</SectionLabel>
+    <Card variant="l1" accent testID="today-tasks" style={styles.tile}>
+      <View style={[styles.row, scan && styles.wrap, { padding: space[4], gap: space[3] }]}>
         <Pressable
           testID="today-tasks-open"
           onPress={() => (scan ? onOpenScan(task) : router.navigate(TASKS_HREF))}
           accessibilityRole="button"
           accessibilityHint={scan ? 'Opens the InBody scan form' : 'Opens all your tasks'}
-          style={({ pressed }) => [styles.flex, pressed && styles.pressed]}
+          style={({ pressed }) => [scan ? styles.full : styles.flex, pressed && styles.pressed]}
         >
           <Animated.View style={{ gap: TITLE_GAP, transform: [{ translateX: slide }] }}>
-            <View style={[styles.row, { gap: space[2] }]}>
-              <CoachAvatar name={coachName || 'Coach'} url={coachAvatarUrl} size={24} />
-              <Text style={[text('caption'), styles.from]}>{fromLine(coach)}</Text>
-            </View>
             <Text testID="today-tasks-title" style={[text('sectionHeading'), styles.title]}>
               {task.title}
             </Text>
@@ -218,7 +209,8 @@ export function TasksTile({
           <ChevronIcon size={18} />
         </Pressable>
       ) : null}
-    </View>
+    </Card>
+    </>
   );
 }
 
@@ -275,8 +267,10 @@ const TITLE_GAP = 6;
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
+  full: { width: '100%' },
+  wrap: { flexWrap: 'wrap' },
   pressed: { opacity: pressedOpacity },
-  tile: { backgroundColor: palette.card, overflow: 'hidden' },
+  tile: { padding: 0, gap: 0 },
   from: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
   title: { color: palette.text },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -297,7 +291,7 @@ const styles = StyleSheet.create({
   onInk: { color: white },
   onPrimary: { color: palette.onPrimary },
   scanButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
-  markDone: { minHeight: 24, justifyContent: 'center' },
+  markDone: { minHeight: 44, justifyContent: 'center' },
   underline: { textDecorationLine: 'underline' },
   undoButton: { minHeight: 44, justifyContent: 'center', backgroundColor: smallPrimary },
 });

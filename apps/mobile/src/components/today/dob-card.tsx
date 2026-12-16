@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
+import { Card } from '@/components/ui/card';
 import { CloseIcon } from '@/components/ui/icons';
+import { AddPill } from '@/components/ui/kit-parts';
 import { dismissDobCard, readDobCardDismissed, useMyBirthDate } from '@/lib/birth-date-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -20,7 +22,7 @@ export function DobCard({ userId, required = false }: {
    */
   required?: boolean;
 }) {
-  const { text, space, lift } = useTheme();
+  const { text, space } = useTheme();
   const router = useRouter();
   const dob = useMyBirthDate(userId);
   // undefined until read from the phone, so the card never flashes.
@@ -37,17 +39,9 @@ export function DobCard({ userId, required = false }: {
   if (dob !== null || (!required && dismissed !== false)) return null;
 
   return (
-    <View testID="dob-card" style={[styles.banner, lift(), { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }]}>
+    <Card variant="row" testID="dob-card" style={{ paddingRight: space[1], gap: space[3] }}>
       <Text style={[text('body'), styles.line]}>Add your date of birth</Text>
-      <Pressable
-        testID="dob-card-add"
-        onPress={() => router.push('/date-of-birth')}
-        accessibilityRole="button"
-        accessibilityLabel="Add your date of birth"
-        style={({ pressed }) => [styles.add, { paddingHorizontal: space[3.5] }, pressed && styles.pressed]}
-      >
-        <Text style={[text('sectionHeading'), styles.addText]}>Add</Text>
-      </Pressable>
+      <AddPill testID="dob-card-add" label="Add" accessibilityLabel="Add your date of birth" onPress={() => router.push('/date-of-birth')} />
       {required ? null : (
       <Pressable
         testID="dob-card-dismiss"
@@ -62,22 +56,12 @@ export function DobCard({ userId, required = false }: {
         <CloseIcon color={palette.text2} />
       </Pressable>
       )}
-    </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: palette.card },
   line: { flex: 1, fontSize: 14, fontFamily: fontFamilyFor('sans', 700) },
-  add: {
-    minHeight: tapTarget.min,
-    borderRadius: tapTarget.min / 2,
-    borderWidth: 1.5,
-    borderColor: palette.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addText: { fontSize: 14 },
   close: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: pressedOpacity },
 });

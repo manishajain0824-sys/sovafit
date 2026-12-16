@@ -31,4 +31,23 @@ describe('Today: no separate Swapped card', () => {
     expect(cards).toContain('today-swap-undo-${workout.id}');
     expect(cards).toContain('`Swapped from ${swappedFrom.name}`');
   });
+
+  it('uses the one kit Add pill for Add meal, Add scan and Add (date of birth), and the section labels', () => {
+    const tasks = read('./tasks-tile.tsx');
+    const dob = read('./dob-card.tsx');
+    expect(cards).toContain('<AddPill testID="today-add-meal"');
+    expect(cards).not.toContain('+ Add meal');
+    expect(tasks).toContain('label="Add scan"');
+    expect(dob).toContain('<AddPill testID="dob-card-add"');
+    expect(read('../flags/you-flags-card.tsx')).toContain('<AddPill');
+    for (const label of ['Today', 'Your progress', 'Nutrition', 'Community']) expect(screen).toContain(`<SectionLabel>${label}</SectionLabel>`);
+    expect(tasks).toContain('<SectionLabel>{fromLine(coach)}</SectionLabel>');
+  });
+
+  it('draws Food, Streak, Newest sticker, Community and the hero from the kit cards', () => {
+    expect(cards).toContain('<Card variant="l1" testID="today-food"');
+    expect(cards).toContain('<Card variant="tile"');
+    expect(cards).toContain('<Card variant="row"');
+    expect(cards).toContain('<Card variant="hero"');
+  });
 });
