@@ -16,6 +16,15 @@ export function CameraIcon({ size = 20, color = palette.ink }: { size?: number; 
   );
 }
 
+export function BarcodeIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+      <Path d="M8 9v6M12 9v6M16 9v6" />
+    </Svg>
+  );
+}
+
 export function PencilIcon({ size = 20 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.2} {...hidden}>
