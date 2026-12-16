@@ -85,6 +85,8 @@ export type { Experience, SplitDay, SplitGoal, SplitTemplate } from './programs/
 export { sessionReminders, type SessionReminder } from './safety/session-reminder';
 export { CAUTION_LEVELS, CONTRAINDICATIONS, CONTRAINDICATION_SOURCE, exerciseCautions } from './safety/contraindications';
 export type { CautionLevel, ContraindicationRow, ExerciseCaution, ExerciseCautions } from './safety/contraindications';
+export { CORRECTIVE_REVIEW, DRAFT_RULE_NOTE, FINDING_RULE_REVIEW, isDraftCorrective, isDraftRule } from './assessment/rule-review';
+export type { RuleReview } from './assessment/rule-review';
 export { flagHoldHint } from './progression/flag-hold';
 export type { HoldFlag } from './progression/flag-hold';
 export { canonicalYoutubeUrl, parseYoutubeUrl, youtubeFormSearchUrl } from './exercises/youtube';

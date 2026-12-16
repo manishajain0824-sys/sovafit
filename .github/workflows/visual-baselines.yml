@@ -1,0 +1,81 @@
+name: Visual baselines
+
+# Manual: builds the visual-regression baselines on a GitHub runner (the same pinned Playwright browser image and the same
+# CI stack as the `visual regression` job in e2e.yml), so nobody waits for the Docker Mac. It never commits or pushes: it
+# uploads the pictures as the `visual-baselines` artifact. Apply them to a branch as docs/runbooks/visual-tests.md says.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baselines:
+    name: build baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CI_SUPABASE_PROJECT_ID: fitness-tracker-ci
+      MAILPIT_URL: http://127.0.0.1:54524
+      CI_SMTP_PORT: '54525'
+      E2E_WEB_PORT: '3300'
+      E2E_ADMIN_PORT: '3400'
+      CI_SITE_URL: http://localhost:3300
+      SUPABASE_DB_CONTAINER: supabase_db_fitness-tracker-ci
+    steps:
+      - name: Refuse to run on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "Run this from the branch whose screens changed (Run workflow -> choose the branch), not main." >&2
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.67.1
+      - name: Use the CI project id and ports
+        run: bash scripts/ci-isolate-supabase.sh
+      - name: Keep the CI Supabase ports out of the outgoing-connection range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54520-54529
+      - name: Remove a CI stack left over from a cancelled run
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID" || true
+      - name: Start Supabase in the background (waited for below)
+        run: bash scripts/ci-supabase-bg.sh start
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Wait for Supabase (applies migrations and seed.sql, reloads auth templates)
+        run: bash scripts/ci-supabase-bg.sh wait
+      - name: Write web and admin env
+        run: |
+          bash apps/web/scripts/write-local-env.sh
+          bash apps/admin/scripts/write-local-env.sh
+      - run: pnpm --filter web build
+      - run: pnpm --filter admin build
+      - name: Write new baselines
+        run: pnpm test:visual:update
+        env:
+          CI: 'true'
+          E2E_WORKERS: '4'
+      - name: Collect the pictures
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/baselines"
+          git add -N apps/web/e2e/visual apps/admin/e2e/visual
+          { git diff --name-only -- apps/web/e2e/visual apps/admin/e2e/visual; } | tee "$RUNNER_TEMP/baselines/CHANGED.txt"
+          find apps/web/e2e/visual/__screenshots__ apps/admin/e2e/visual/__screenshots__ -type f 2>/dev/null | tar -czf "$RUNNER_TEMP/baselines/baselines.tgz" -T -
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-baselines
+          if-no-files-found: error
+          path: ${{ runner.temp }}/baselines/*
+          retention-days: 7
+      - name: Stop the CI Supabase stack
+        if: always()
+        run: supabase stop --no-backup --project-id "$CI_SUPABASE_PROJECT_ID"
