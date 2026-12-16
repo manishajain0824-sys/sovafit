@@ -15,9 +15,6 @@ import { extrasForWeek, logsForWeek } from '@/lib/plan-cache';
 import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
-import { useExerciseDetails } from '@/lib/use-exercise-details';
-import { ExerciseThumb } from '@/components/log/exercise-thumb';
-import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
 import { LOAD_FAILED, cachePlan, fetchComingUp, fetchPlannedBetween, fetchWorkoutDetail, readCachedPlan } from '@/lib/workouts-api';
@@ -40,7 +37,7 @@ import {
   doneLast,
   firstSelectedDay,
   keepTailTogether,
-  muscleTags,
+  cardEyebrow,
   planMeta,
   planTotals,
   selectedHeading,
@@ -58,12 +55,12 @@ import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-fl
 import { UndoBar } from '@/components/today/tasks-tile';
 import {
   cardSwapState,
+  chosenPreviewRoute,
   logUnplannedVisible,
   pickerExcludeId,
   swapButtonVisible,
   hasSwapChoice,
   swapSourceKey,
-  swappedLine,
   type PlannedSwap,
   type SwapCardView,
   type SwapLog,
@@ -302,13 +299,6 @@ export default function Workouts() {
     }) === 'planned'
       ? (planned[w.doc.id] ?? null)
       : null;
-  const cardIds = (w: PlannedWorkout): string[] =>
-    chosenFor(w) ? (views[w.doc.id]?.exerciseIds ?? []) : w.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-  // Kept the same array while the ids are the same, so the details aren't read again on every render.
-  const dayIdsKey = dayWorkouts.flatMap(cardIds).join(',');
-  const dayExerciseIds = useMemo(() => (dayIdsKey ? dayIdsKey.split(',') : []), [dayIdsKey]);
-  const details = useExerciseDetails(dayExerciseIds);
-
   const openPreview = (id: string) => router.push({ pathname: '/plan/[id]', params: { id } });
 
   function openSwap(w: PlannedWorkout) {
@@ -358,11 +348,11 @@ export default function Workouts() {
     const detail = await fetchWorkoutDetail(id).catch(() => null);
     if (detail) await doCoachPlan(detail.doc);
   }
-  // A card showing the workout chosen instead: its preview (a coach's, with Start as a swap) or the past one's summary.
-  // An alternate (a library workout) has no preview the client can open: Start is on the card.
+  // A card showing the workout chosen instead: its preview (a coach's or a past one's, with Start as a swap), never the
+  // finished summary (that is View summary). An alternate (a library workout) has no preview: Start is on the card.
   function previewChosen(plannedId: string, s: PlannedSwap) {
-    if (s.sourceKind === 'coach') router.push({ pathname: '/plan/[id]', params: { id: s.sourceId, swapFor: plannedId } });
-    else if (s.sourceKind === 'past') openSummary(s.sourceId);
+    const route = chosenPreviewRoute(plannedId, s);
+    if (route) router.push(route);
   }
 
   return (
@@ -458,18 +448,12 @@ export default function Workouts() {
 
       {doneLast(dayWorkouts, (w) => statuses[w.doc.id]?.kind === 'done').map((w) => {
         const chosen = chosenFor(w);
-        const ids = cardIds(w);
         const card = (
           <DayCard
             key={w.doc.id}
             workout={w}
-            heading={selectedHeading(selected, today)}
+            heading={cardEyebrow(selected, today, chosen ? null : w.programDay)}
             photo={workoutPhoto(w.doc.id, w.scheduledOn, dayIds)}
-            tags={muscleTags(ids, details)}
-            pictures={[...new Set(ids)]
-              .map((id) => details[id])
-              .filter((d): d is ExerciseDetail => !!d && d.imagePaths.length > 0)
-              .slice(0, 5)}
             status={statuses[w.doc.id] ?? null}
             swap={swaps[w.doc.id] ?? null}
             showSwap={swapButtonVisible({
@@ -786,7 +770,6 @@ function DayButton({
 function DayCard({
   workout,
   heading,
-  tags,
   status,
   swap = null,
   showSwap = false,
@@ -797,7 +780,6 @@ function DayCard({
   onResume,
   onView,
   onPreview,
-  pictures = [],
   chosen = null,
   photo: photoIn = null,
 }: {
@@ -805,9 +787,6 @@ function DayCard({
   heading: string;
   /** The workout's photo across the card (workout-photos.ts); null: the plain card. */
   photo?: WorkoutPhoto | null;
-  tags: string[];
-  /** Up to five of the workout's exercises that have our own illustration (TH3; never the scraped photos). */
-  pictures?: ExerciseDetail[];
   status: WorkoutStatus | null;
   /** The log done instead of this workout (Swap today's workout), if any: the card then says "Swapped". */
   swap?: SwapLog | null;
@@ -828,7 +807,7 @@ function DayCard({
   chosen?: SwapCardView | null;
 }) {
   const theme = useTheme();
-  const { text, space, radius, lift } = theme;
+  const { text, space, lift } = theme;
   // The planned card is the screen's key (elevated) card; a done one sits one step below, on the card colour.
   const done = status?.kind === 'done';
   // A finished workout is a smaller, summarised card (no photo, counts, muscles or pictures), below the open ones (Luis #55).
@@ -836,7 +815,6 @@ function DayCard({
   // Over the photo: a dark card in both themes, its words in the on-photo colours, kept to the left (theme.ts, onPhoto).
   const p = photo !== null;
   const totals = planTotals(workout.doc);
-  const pd = chosen ? null : workout.programDay;
   const name = chosen ? chosen.name : workout.doc.name;
   const meta = chosen
     ? chosen.exercises === null
@@ -848,11 +826,6 @@ function DayCard({
       <View testID={`day-card-${workout.doc.id}`} style={[styles.dayCard, { padding: space[3], gap: space[2] }, lift('card')]}>
         <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
           <Text style={[text('caption'), styles.overline, styles.headText]}>{heading}</Text>
-          {pd ? (
-            <View style={[styles.weekChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-              <Text style={[text('caption'), styles.ink, styles.bold]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
-            </View>
-          ) : null}
         </View>
         <Text style={text('sectionHeading')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {keepTailTogether(name)}
@@ -879,27 +852,13 @@ function DayCard({
       {photo ? <CardPhoto photo={photo} testID={`day-photo-${workout.doc.id}`} /> : null}
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
-        {pd ? (
-          <View style={[styles.weekChip, p && styles.photoChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-            <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{`Week ${pd.week} · Day ${pd.day}`}</Text>
-          </View>
-        ) : null}
       </View>
-      {swap ? (
-        <View style={[styles.swappedChip, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]} testID={`swapped-${workout.doc.id}`}>
-          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>Swapped</Text>
-        </View>
-      ) : null}
       <View style={[styles.titleRow, p && styles.spread, { gap: space[2.5] }]}>
         <Text style={[text('screenTitle'), styles.flex, p && styles.onPhotoTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {keepTailTogether(name)}
         </Text>
       </View>
-      {swap ? (
-        <Text style={[text('body'), styles.muted, p && styles.onPhotoMuted]} testID={`swapped-line-${workout.doc.id}`}>
-          {`${swappedLine(swap)}. Still in your plan.`}
-        </Text>
-      ) : meta !== null || (showSwap && onSwap) ? (
+      {meta !== null || (showSwap && onSwap) ? (
         // The title above takes the card's full width (#77); Swap sits with the counts, wrapping below them at large text.
         <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
           {meta !== null ? <Text style={[text('body'), styles.muted, styles.headText, p && styles.onPhotoMuted]}>{meta}</Text> : null}
@@ -908,22 +867,6 @@ function DayCard({
               <SwapButton name={name} onPress={onSwap} onPhoto={p} testID={`swap-${workout.doc.id}`} />
             </View>
           ) : null}
-        </View>
-      ) : null}
-      {tags.length > 0 ? (
-        <View style={[styles.tags, { gap: 6 }]} accessibilityLabel={`Muscles: ${tags.join(', ')}`}>
-          {tags.map((t) => (
-            <View key={t} style={[styles.tag, p && styles.photoChip, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 5 }]}>
-              <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{t}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {pictures.length > 0 ? (
-        <View style={[styles.tags, { gap: space[2] }]} testID={`day-pictures-${workout.doc.id}`}>
-          {pictures.map((d) => (
-            <ExerciseThumb key={d.id} name={d.name} detail={d} testID={`day-picture-${d.id}`} />
-          ))}
         </View>
       ) : null}
       <View style={[styles.row, { gap: space[2.5], marginTop: space[1] }]}>
@@ -1124,8 +1067,6 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   restCard: {},
   weekChip: { backgroundColor: palette.fill },
-  tags: { flexDirection: 'row', flexWrap: 'wrap' },
-  tag: { backgroundColor: palette.fill },
   comingUp: { minHeight: 60, backgroundColor: palette.card },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   swapButton: {
@@ -1137,6 +1078,5 @@ const styles = StyleSheet.create({
     // Solid (the card's own colour) so it reads over the card's photo.
     backgroundColor: elevatedFill,
   },
-  swappedChip: { alignSelf: 'flex-start', backgroundColor: palette.fill },
   dateCol: { width: tapTarget.min, alignItems: 'center' },
 });
