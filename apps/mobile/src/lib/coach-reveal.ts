@@ -1,7 +1,7 @@
 // The sticker reveal for workouts the coach finished (rules in coach-reveal-logic.ts). The phone keeps, per user, the
 // ids of the logs it has revealed, so each shows once on this phone. Never throws: without signal it tries next time.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fetchAward } from './awards';
+import { chunk, firstWithAward } from './batch-logic';
 import { COACH_REVEAL_DAYS, awardCheckDue, coachRevealCandidates, parseRevealedIds, withRevealed, type CoachLoggedLog } from './coach-reveal-logic';
 import { supabase } from './supabase';
 
@@ -12,16 +12,21 @@ const revealedKey = (userId: string) => `caltracker.coachRevealed.${userId}`;
 const hasAward = new Set<string>();
 const noAwardAt = new Map<string, number>();
 
-async function awardExists(logId: string): Promise<boolean> {
-  if (hasAward.has(logId)) return true;
-  if (!awardCheckDue(noAwardAt.get(logId), Date.now())) return false;
-  if (await fetchAward(logId)) {
-    hasAward.add(logId);
-    noAwardAt.delete(logId);
-    return true;
+/** Which of these logs have an award: ONE read for all of them (was one request per log). Remembers the answers. */
+async function checkAwards(userId: string, logIds: readonly string[]): Promise<void> {
+  const now = Date.now();
+  const due = logIds.filter((id) => !hasAward.has(id) && awardCheckDue(noAwardAt.get(id), now));
+  for (const ids of chunk(due, 50)) {
+    const { data, error } = await supabase.from('awards').select('log_id').eq('client_id', userId).in('log_id', ids);
+    if (error || !data) continue; // asked again next time
+    const found = new Set(data.map((r) => r.log_id));
+    for (const id of ids) {
+      if (found.has(id)) {
+        hasAward.add(id);
+        noAwardAt.delete(id);
+      } else noAwardAt.set(id, now);
+    }
   }
-  noAwardAt.set(logId, Date.now());
-  return false;
 }
 
 /** The coach-finished logs whose reveal this phone has shown (a tapped "Coach logged" push opens the rest). */
@@ -59,10 +64,9 @@ export async function nextCoachReveal(userId: string): Promise<string | null> {
     if (error || !data) return null;
     const logs: CoachLoggedLog[] = data.map((r) => ({ id: r.id, status: r.status, loggedBy: r.logged_by, finishedAt: r.finished_at }));
     const revealed = new Set(await revealedLogIds(userId));
-    for (const id of coachRevealCandidates(logs, userId, revealed, Date.now())) {
-      if (await awardExists(id)) return id;
-    }
-    return null;
+    const candidates = coachRevealCandidates(logs, userId, revealed, Date.now());
+    await checkAwards(userId, candidates);
+    return firstWithAward(candidates, hasAward);
   } catch {
     return null;
   }
