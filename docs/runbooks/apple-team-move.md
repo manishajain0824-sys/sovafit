@@ -22,7 +22,7 @@ Android already uses the package `app.sovafit.client` (set at Play build time) a
 
 ## Order
 
-1. In the new team: register the App ID `app.sovafit.client` (Push Notifications, Associated Domains) and the extension id `app.sovafit.client.LockCard`; create the App Store Connect app; create an APNs auth key (**Sandbox & Production**) and an App Store Connect Admin API key.
+1. In the new team: register the App ID `app.sovafit.client` (Push Notifications, Sign in with Apple, Associated Domains, HealthKit) and the extension id `app.sovafit.client.LockCard`; create the App Store Connect app; create an APNs auth key (**Sandbox & Production**) and an App Store Connect Admin API key.
 2. Set the GitHub secrets above. Do not touch `APPLE_TEAM_ID`.
 3. Deploy production with this change merged: the association file now lists the old app and, once `APPLE_TEAM_ID_NEW` is set, the new one. Check `https://sovafit.app/.well-known/apple-app-site-association` shows both `88L5M6CC34.app.caltracker.client` and `2FLKGUL793.app.sovafit.client`, then wait for Apple's CDN (up to a day; the app re-checks on install). No gap: the old claim never leaves the file.
 4. Push (before the new build reaches users): see below.
