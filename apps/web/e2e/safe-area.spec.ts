@@ -78,7 +78,7 @@ for (const { device, size, sidebarTop, contentTop } of IPADS) {
     const f = await frame(page);
     expect(f.sidebarPadTop).toBe(sidebarTop);
     expect(f.sidebarPadLeft).toBe(0);
-    expect(f.sidebarWidth).toBe(76);
+    expect(f.sidebarWidth).toBe(96);
     expect(f.mainPadTop).toBe(contentTop);
   });
 
@@ -105,9 +105,9 @@ test('desktop (1440): no insets, so the frame is exactly as before', async ({ br
   const page = await coachPage(browser, { width: 1440, height: 900 }, false);
   await page.goto('/home');
   const f = await frame(page);
-  expect(f.sidebarPadTop).toBe(18);
-  expect(f.sidebarPadLeft).toBe(14);
-  expect(f.sidebarWidth).toBe(232);
+  expect(f.sidebarPadTop).toBe(8);
+  expect(f.sidebarPadLeft).toBe(0);
+  expect(f.sidebarWidth).toBe(96);
   expect(f.mainPadTop).toBe(28);
   expect(f.mainPadRight).toBe(40);
 });
@@ -116,7 +116,7 @@ test('a phone on its side: the rail column grows past the notch and the page kee
   const page = await coachPage(browser, { width: 844, height: 390 }, true, { top: 0, bottom: 21, left: 47, right: 47 });
   await page.goto('/home');
   const f = await frame(page);
-  expect(f.sidebarWidth).toBe(76 + 47);
+  expect(f.sidebarWidth).toBe(96 + 47);
   expect(f.sidebarPadLeft).toBe(47);
   expect(f.mainPadRight).toBe(24 + 47);
 });

@@ -127,8 +127,9 @@ function Choices({ onPick, menu = false }: { onPick: () => void; menu?: boolean 
   );
 }
 
-/** The labelled sidebar (desktop, 1200 px and up); below it the sidebar is an icon rail. Matches coach.module.css. */
-const WIDE_QUERY = '(min-width: 1200px)';
+/** The labelled in-place sidebar is gone (painter G7: the icon rail from 600 px up, desktop too), so this never matches and
+ *  Library always opens the rail's pop-over. Kept as a query so the in-place code below stays one switch. */
+const WIDE_QUERY = 'not all';
 function useWide(): boolean {
   return useSyncExternalStore(
     (onChange) => {

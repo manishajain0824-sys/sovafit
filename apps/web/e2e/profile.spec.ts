@@ -62,10 +62,10 @@ test.describe('coach profile', () => {
 
   const sidebarProfile = () => page.locator('[data-coach-sidebar]').getByRole('link', { name: 'Profile' });
 
-  test('the sidebar has a Profile item with initials, and the page shows the email read-only', async () => {
+  test('the sidebar has a Profile item (a person icon), and the page shows the email read-only', async () => {
     await expect(sidebarProfile()).toBeVisible();
     await expect(sidebarProfile().locator('img')).toHaveCount(0);
-    await expect(sidebarProfile()).toContainText('FC');
+    await expect(sidebarProfile().locator('svg')).toHaveCount(1);
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
     // Read-only values are text, not a field that looks editable.
     await expect(page.getByTestId('profile-email')).toHaveText(email);
@@ -103,8 +103,9 @@ test.describe('coach profile', () => {
     await expect(page.getByLabel('Bio')).toHaveValue('Strength coach.\nFormer sprinter.');
     await expect(page.getByLabel('Weight')).toHaveValue('lb');
     await expect(page.getByLabel('Distance')).toHaveValue('km');
-    await expect(page.locator('[data-coach-sidebar]').getByText('Rivera Strength')).toBeVisible();
-    await expect(sidebarProfile()).toContainText('JR');
+    // The 96 px rail has no room to show the workspace name (painter G7); it stays in the sidebar's markup, updated by the save.
+    await expect(page.locator('[data-coach-sidebar]').getByText('Rivera Strength')).toBeAttached();
+    await expect(sidebarProfile().locator('svg')).toHaveCount(1);
     const row = await admin.from('workspaces').select('name').eq('id', ids.workspaceId).single();
     expect(row.data?.name).toBe('Rivera Strength');
   });
@@ -122,13 +123,17 @@ test.describe('coach profile', () => {
     await expect(page.getByLabel('Bio')).toHaveValue('Strength coach.\nFormer sprinter.');
   });
 
-  test('upload a photo: the sidebar shows an image; remove it: initials come back', async () => {
+  test('upload a photo: it is stored and the rail keeps its person icon; remove it: the file and the row are cleared', async () => {
     await page.getByLabel('Choose a photo').setInputFiles(PHOTO);
     await expect(page.getByRole('status').filter({ hasText: 'Photo updated.' })).toBeVisible();
-    const img = sidebarProfile().locator('img');
-    await expect(img).toBeVisible();
-    // The private file really loads through its signed link.
-    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    // Painter G7: the rail's Profile item is always the person icon; the photo shows on the Profile page.
+    await expect(sidebarProfile().locator('img')).toHaveCount(0);
+    await expect(sidebarProfile().locator('svg')).toHaveCount(1);
+    // The Profile page's preview (the photo row around the picker) shows it, and the private file really loads through
+    // its signed link.
+    const preview = page.getByLabel('Choose a photo').locator('xpath=ancestor::div[2]').locator('img');
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
     const files = await admin.storage.from('avatars').list(ids.userId);
     expect(files.data?.map((f) => f.name).sort()).toEqual(['avatar-thumb.webp', 'avatar.webp']);
@@ -136,12 +141,15 @@ test.describe('coach profile', () => {
     expect(row.data?.avatar_path).toBe(`${ids.userId}/avatar.webp`);
 
     await page.reload();
-    await expect(sidebarProfile().locator('img')).toBeVisible();
+    await expect(sidebarProfile().locator('img')).toHaveCount(0);
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Remove photo' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Photo removed.' })).toBeVisible();
     await expect(sidebarProfile().locator('img')).toHaveCount(0);
-    await expect(sidebarProfile()).toContainText('JR');
+    await expect(preview).toHaveCount(0);
+    await expect(sidebarProfile().locator('svg')).toHaveCount(1);
     const after = await admin.from('profiles').select('avatar_path').eq('id', ids.userId).single();
     expect(after.data?.avatar_path).toBeNull();
     const left = await admin.storage.from('avatars').list(ids.userId);
