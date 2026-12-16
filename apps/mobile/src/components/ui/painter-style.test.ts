@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+
+vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
+const { cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+
+const themes = ['light', 'dark'] as const;
+
+describe.each(themes)('Card variants in %s', (t) => {
+  const c = colors[t];
+  const lv = cardLevels[t];
+  it('l1: card fill, edge hairline, md shadow, no overlay', () => {
+    const s = painterCardStyle('l1', t);
+    expect(s).toMatchObject({ backgroundColor: c.card, borderColor: lv.edge, borderWidth: 1, borderRadius: 20, padding: 16, gap: 8, boxShadow: shadow.md[t] });
+    expect(cardOverlay('l1', t)).toBeNull();
+  });
+  it('hero: accent border, lg shadow, corner glow overlay', () => {
+    expect(painterCardStyle('hero', t)).toMatchObject({ borderColor: lv.heroBorder, boxShadow: shadow.lg[t], padding: 16 });
+    expect(cardOverlay('hero', t)?.backgroundImage).toBe(heroGlowImage(t));
+    expect(heroGlowImage(t)).toContain(`240px 100px at 0 0, ${lv.heroGlow}, transparent 72%`);
+  });
+  it('row: sm shadow, 12 padding, laid out as a row', () => {
+    expect(painterCardStyle('row', t)).toMatchObject({ flexDirection: 'row', padding: 12, boxShadow: shadow.sm[t], borderColor: lv.edge });
+  });
+  it('tile: 18 radius, 12 padding, 10% wash gone by 55%', () => {
+    expect(painterCardStyle('tile', t)).toMatchObject({ borderRadius: 18, padding: 12, boxShadow: shadow.md[t] });
+    expect(cardOverlay('tile', t)?.backgroundImage).toBe(`linear-gradient(0deg, ${tileWash[t].from}, ${tileWash[t].to} 55%)`);
+  });
+  it('nested: nest fill and hairline, sm shadow, radius = parent minus 6', () => {
+    expect(painterCardStyle('nested', t)).toMatchObject({ backgroundColor: lv.nest, borderColor: lv.nestBd, borderRadius: 14, boxShadow: shadow.sm[t] });
+    expect(painterCardStyle('nested', t, 18).borderRadius).toBe(12);
+  });
+  it('only the hero has an accent border', () => {
+    for (const v of ['l1', 'row', 'tile', 'nested'] as const) expect(painterCardStyle(v, t).borderColor).not.toBe(lv.heroBorder);
+  });
+});
+
+describe.each(themes)('Pill, Chip and controls in %s', (t) => {
+  it('pill is 34 visual with a 44 hit area, sm shadow, 13/800', () => {
+    const s = pillStyle('action', t);
+    expect(s.box.minHeight).toBe(34);
+    expect(34 + 2 * s.hitSlop).toBe(44);
+    expect(s.box.boxShadow).toBe(shadow.sm[t]);
+    expect(s.text).toMatchObject({ fontSize: 13, color: pill[t].action.fg });
+  });
+  it('action pill: Dark = 1.5 px primary hairline, Light = solid primary without border', () => {
+    const s = pillStyle('action', t);
+    if (t === 'dark') expect(s.box).toMatchObject({ borderWidth: 1.5, borderColor: colors.dark.primary });
+    else expect(s.box).toMatchObject({ backgroundColor: colors.light.primary, borderWidth: 0 });
+  });
+  it('chip: selected uses the selected tint and edge', () => {
+    expect(chipStyle(true, t).box).toMatchObject({ backgroundColor: colors[t].selectedTint, borderColor: colors[t].selectedEdge });
+    expect(chipStyle(false, t).box).toMatchObject({ backgroundColor: colors[t].fill, borderColor: colors[t].divider });
+  });
+  it('icon button: 36 visual, 44 hit; icon tile is the 40 badge', () => {
+    const s = iconButtonStyle(t);
+    expect(s.box.width).toBe(36);
+    expect(36 + 2 * s.hitSlop).toBe(44);
+    expect(iconTileStyle(t)).toMatchObject({ width: 40, borderRadius: 12 });
+  });
+  it('segment: selected is a primary fill with onPrimary text', () => {
+    expect(segmentStyle(true, t)).toMatchObject({ box: { backgroundColor: colors[t].primary }, text: { color: colors[t].onPrimary } });
+    expect(segmentStyle(false, t).box.backgroundColor).toBe('transparent');
+  });
+  it('skeleton uses the loading fill', () => {
+    expect(skeletonStyle(t, 100, 12)).toMatchObject({ backgroundColor: colors[t].loading, width: 100, height: 12 });
+  });
+});
+
+describe('type ladder and spacing', () => {
+  it('section label: 12/800 caps .08em text2, spacing 18 above / -2 below (28 and 8 with the 10 gap)', () => {
+    const s = ladderText('sectionLabel', 'light');
+    expect(s).toMatchObject({ fontSize: 12, textTransform: 'uppercase', color: colors.light.text2 });
+    expect(s.letterSpacing).toBeCloseTo(0.96);
+    expect(sectionLabelSpacing).toMatchObject({ marginTop: 18, marginBottom: -2 });
+  });
+  it('card value 20/24 serif, hero value 32/34', () => {
+    expect(ladderText('cardValue', 'dark')).toMatchObject({ fontSize: 20, lineHeight: 24, fontFamily: 'serif-700' });
+    expect(ladderText('heroValue', 'dark')).toMatchObject({ fontSize: 32, lineHeight: 34 });
+    expect(typeLadder.heroValue.size).toBe(32);
+  });
+});
+
+describe('painter kit sources', () => {
+  const dir = __dirname;
+  const files = ['card.tsx', 'kit-parts.tsx', 'skeleton.tsx', 'mountain-header.tsx', 'painter-style.ts'];
+  it('draw no raw colours (hex or rgb literals)', () => {
+    for (const f of files) expect(readFileSync(join(dir, f), 'utf8'), f).not.toMatch(/['"`]#[0-9a-fA-F]{3,8}['"`]|rgba?\(/);
+  });
+  it('overlays never take touches', () => {
+    expect(readFileSync(join(dir, 'card.tsx'), 'utf8')).toMatch(/pointerEvents="none" style=\{\[StyleSheet\.absoluteFill/);
+    const m = readFileSync(join(dir, 'mountain-header.tsx'), 'utf8');
+    expect(m.match(/<View pointerEvents="none"/g)?.length).toBe(2);
+  });
+});

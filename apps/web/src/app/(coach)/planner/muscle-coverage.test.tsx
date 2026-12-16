@@ -47,6 +47,26 @@ describe('MuscleCoverage', () => {
   });
 });
 
+describe('weekly sets and balance', () => {
+  const week = programAnalytics({
+    scope: 'week',
+    docs: [{ doc: { ...doc, blocks: [{ ...doc.blocks[0]!, exercises: [{ ...doc.blocks[0]!.exercises[0]!, sets: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, setType: 'normal' as const })) as never }] }] }, occurrences: 2 }],
+    exerciseMuscles: { bench: { primary: ['chest'], secondary: ['triceps'] } },
+  });
+  const out = renderToStaticMarkup(<MuscleCoverage analytics={week} scopeLabel="Week 1 of 4" onAddFor={() => {}} />);
+
+  it('shows sets a week with the low flag, and uneven push to pull', () => {
+    expect(out).toContain('12 sets<');
+    expect(out).toContain('6 sets · low<');
+    expect(out).toContain('Push 12 : Pull 0 sets · more push work, check this is intended');
+  });
+
+  it('shows neither for picked workouts', () => {
+    expect(html).not.toContain('cov-weekly-');
+    expect(html).not.toContain('cov-balance');
+  });
+});
+
 describe('anatomy preference', () => {
   it('defaults to shown, reads "off", and survives blocked storage', () => {
     vi.stubGlobal('window', { localStorage: { getItem: () => null } });

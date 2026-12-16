@@ -955,6 +955,9 @@ jobs:
         if: steps.newest.outputs.go == 'true'
         env:
           STRICT_SMOKE: ${{ inputs.strict_smoke }}
+          # The one place the production guard (scripts/assert-not-production.sh --production-smoke) lets production through:
+          # this read-only smoke after a production deploy. Empty on staging.
+          PRODUCTION_SMOKE_TARGET: ${{ inputs.target == 'production' && 'production' || '' }}
           # The e2e-staging suite reads these names for either environment.
           STAGING_URL: ${{ env.SITE_URL }}
           STAGING_SMOKE_COACH_EMAIL: ${{ inputs.target == 'staging' && secrets.STAGING_SMOKE_COACH_EMAIL || secrets.PROD_SMOKE_COACH_EMAIL }}
