@@ -16,6 +16,15 @@ export function groupPhotoPaths(workspaceId: string, groupId: string, senderId: 
   return { full: `${base}.${ext}`, thumb: `${base}-thumb.${ext}` };
 }
 
+/**
+ * `{workspace}/{group}/{id}.{ext}` and its thumbnail in the group-chat-icons bucket (the coach uploads both, then
+ * set_group_chat_icon stores the first one in group_chats.icon_path).
+ */
+export function groupIconPaths(workspaceId: string, groupId: string, iconId: string, ext: PhotoExt = 'webp'): { full: string; thumb: string } {
+  const base = `${workspaceId}/${groupId}/${iconId}`;
+  return { full: `${base}.${ext}`, thumb: `${base}-thumb.${ext}` };
+}
+
 export function groupNameProblem(name: string): 'group_name_invalid' | null {
   const trimmed = name.trim();
   return trimmed === '' || trimmed.length > GROUP_NAME_MAX ? 'group_name_invalid' : null;
@@ -35,6 +44,8 @@ const BY_HINT: Record<string, ErrorCode> = {
   group_full: 'group_full',
   group_limit: 'group_limit',
   bad_name: 'group_name_invalid',
+  bad_icon: 'group_icon_invalid',
+  too_many_files: 'group_icon_limit',
   not_a_client: 'group_not_client',
   archived: 'group_archived',
   no_recipients: 'broadcast_no_recipients',

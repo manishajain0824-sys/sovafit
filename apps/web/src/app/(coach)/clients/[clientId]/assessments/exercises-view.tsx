@@ -4,6 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EVIDENCE_LABELS,
+  isDraftCorrective,
+  flagHeadline,
+  type ClientFlag,
+  isDraftRule,
+  DRAFT_RULE_NOTE,
   SLOT_LABELS,
   buildSuggestedWorkout,
   confirmedGroups,
@@ -63,6 +68,7 @@ export function ExercisesView({
   units,
   workspaceId,
   prefs,
+  flags = [],
 }: {
   client: { id: string; name: string; firstName: string };
   assessment: AssessmentDetail;
@@ -75,6 +81,8 @@ export function ExercisesView({
   units: UnitsLike;
   workspaceId: string;
   prefs: Record<string, ExercisePrefs>;
+  /** The client's open flags: cautioned exercises are marked and not picked by default. */
+  flags?: readonly ClientFlag[];
 }) {
   const router = useRouter();
   const today = useLocalToday();
@@ -83,8 +91,9 @@ export function ExercisesView({
   const groups: OptionGroup[] = useMemo(() => {
     const findings = observedFindings(assessment.tests.map((t) => ({ definition: t.definition, status: t.entry.status, results: t.entry.results })));
     const order = [...new Set(suggestFromFindings(findings).map((s) => s.muscleId))];
-    return exerciseOptions(confirmedGroups(marks, order), coach, builtins, labels);
-  }, [assessment.tests, marks, coach, builtins, labels]);
+    return exerciseOptions(confirmedGroups(marks, order), coach, builtins, labels, flags);
+  }, [assessment.tests, marks, coach, builtins, labels, flags]);
+  const draftRules = groups.some((g) => g.sources.some(isDraftRule) || g.options.some((o) => !o.yours && o.builtinKey !== null && isDraftCorrective(o.builtinKey)));
   const [picks, setPicksState] = useState<CorrectivePick[]>(() => livePicks(groups, savedPicks ?? defaultPicks(groups)));
   const latest = useRef(picks);
   const dirty = useRef(savedPicks === null && picks.length > 0);
@@ -219,6 +228,8 @@ export function ExercisesView({
           <p className={base.caption}>Go back to Findings and confirm (✓) the muscles you agree with. Each one gets a few exercises here.</p>
         </div>
       ) : (
+        <>
+        {draftRules ? <p className={base.caption} data-testid="draft-rules">{DRAFT_RULE_NOTE}</p> : null}
         <ul className={styles.exGroups} aria-label="Muscles">
           {groups.map((g, i) => {
             const name = regionSideLabel(g.muscleId, 'none');
@@ -278,6 +289,8 @@ export function ExercisesView({
                                 </span>
                                 <span className={styles.optionMeta}>{doseText(o.dose)}</span>
                                 {meta ? <span className={styles.optionMeta} data-ph-safe="">{meta}</span> : null}
+                                {o.caution ? <span className={styles.caution} data-testid="ex-caution">{`Open ${flagHeadline(o.caution)}: check this exercise with ${client.firstName}`}</span> : null}
+                                {o.unchecked ? <span className={styles.caution} data-testid="ex-unchecked">{`Not checked against the open ${flagHeadline(o.unchecked)}`}</span> : null}
                               </span>
                               <span className={styles.tick} aria-hidden="true">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -293,6 +306,7 @@ export function ExercisesView({
             );
           })}
         </ul>
+        </>
       )}
 
       {!done && current ? (

@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
 
 // Coach self sign-up (billing step 2) on the public site (127.0.0.1 = the root domain, playwright.config.ts). While
-// app_config.billing_enabled is false the page is today's "Request access" form; switched on, a coach signs up with an
+// app_config.billing_enabled is false the page is today's "Start free trial" form; switched on, a coach signs up with an
 // emailed code, lands on the coach site's sign-in (localhost) and goes on to the two-step set-up, then sees the trial.
 // The switch is shared by the whole local database, so it is on only inside one serial test and always put back.
 
@@ -70,7 +70,7 @@ async function mailText(to: string, subject: string, after: number): Promise<str
 }
 
 async function fillDetails(page: Page, email: string, business: string) {
-  const form = page.getByRole('form', { name: 'Start your 30-day free trial' });
+  const form = page.getByRole('form', { name: 'Start your free trial' });
   await form.getByLabel('Your name').fill('Sana Signup');
   await form.getByLabel('Business name').fill(business);
   await form.getByLabel('Email').fill(email);
@@ -80,16 +80,20 @@ async function fillDetails(page: Page, email: string, business: string) {
   await form.getByLabel('I’m 18 or older').check();
   // Cloudflare's test keys pass by themselves; wait for the token.
   await expect(form.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
-  await form.getByRole('button', { name: 'Start 30-day free trial' }).click();
+  await form.getByRole('button', { name: 'Start free trial' }).click();
 }
 
-test('billing off: the sign-up page is today\'s Request access form', async ({ page }) => {
+test('billing off: the sign-up page still shows the real trial form (submitting says it is not open yet)', async ({ page }) => {
   await setBilling(false);
   await preview(page);
   await page.goto(`${SITE}/signup`);
-  await expect(page.getByRole('heading', { level: 1, name: /Request your 30.day free trial/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Request access' })).toBeVisible();
-  await expect(page.getByLabel('Password')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: /Start your free trial/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start free trial' })).toBeVisible();
+  await fillDetails(page, `closed-${Date.now()}@example.com`, 'Closed Gym');
+  const form = page.getByRole('form', { name: 'Start your free trial' });
+  await form.getByRole('button', { name: 'Start free trial' }).click();
+  await expect(page.getByText(/not open yet/)).toBeVisible();
+  await expect(page.getByLabel('Code')).toHaveCount(0);
 });
 
 test('billing on: someone under 18 is stopped before any code is sent, even with the box ticked', async ({ page }) => {
@@ -97,7 +101,7 @@ test('billing on: someone under 18 is stopped before any code is sent, even with
   try {
     await preview(page);
     await page.goto(`${SITE}/signup`);
-    const form = page.getByRole('form', { name: 'Start your 30-day free trial' });
+    const form = page.getByRole('form', { name: 'Start your free trial' });
     await form.getByLabel('Your name').fill('Young Person');
     await form.getByLabel('Business name').fill('Too Young Fit');
     await form.getByLabel('Email').fill(`e2e-young-${randomUUID().slice(0, 8)}@t.local`);
@@ -105,7 +109,7 @@ test('billing on: someone under 18 is stopped before any code is sent, even with
     await form.getByLabel('Date of birth').fill(`${new Date().getUTCFullYear() - 15}-04-04`);
     await form.getByLabel('I’m 18 or older').check();
     await expect(form.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
-    await form.getByRole('button', { name: 'Start 30-day free trial' }).click();
+    await form.getByRole('button', { name: 'Start free trial' }).click();
     await expect(form.getByRole('status')).toHaveText('Sovafit is for adults 18 and over.', { timeout: 20_000 });
     await expect(page.getByRole('heading', { name: 'Check your email' })).toHaveCount(0);
   } finally {
@@ -129,7 +133,7 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
   try {
     await preview(page);
     await page.goto(`${SITE}/signup`);
-    await expect(page.getByRole('heading', { level: 1, name: /Start your 30.day free trial/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Start your free trial/ })).toBeVisible();
 
     const since = Date.now() - 2000;
     await fillDetails(page, email, business);
