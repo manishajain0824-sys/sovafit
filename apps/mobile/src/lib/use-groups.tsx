@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { createLoadGate, RELOAD_GAP_MS } from './backoff';
 import { unreadGroupTotal } from '@caltracker/shared';
 import { toGroupMessage, type GroupMessage } from './group-logic';
 import { loadGroups, sendGroupEntry, type GroupSummary } from './groups-api';
@@ -54,18 +55,23 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const boxRef = useRef<Outbox | null>(null);
   const listeners = useRef(new Set<Sent>());
   const latest = useRef(0);
+  // Coming back to the app again and again must not re-read the list each time (and not at all while it is failing).
+  const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
 
   const refresh = useCallback(async () => {
     const run = ++latest.current;
+    gate.started();
     try {
       const rows = await loadGroups(workspaceId);
+      gate.succeeded();
       if (run !== latest.current) return;
       setGroups(rows);
       setFailed(false);
     } catch {
+      gate.failed();
       if (run === latest.current) setFailed(true);
     }
-  }, [workspaceId]);
+  }, [workspaceId, gate]);
 
   useEffect(() => {
     const box = createOutbox({
@@ -93,14 +99,14 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       void boxRef.current?.flush();
-      void refresh();
+      if (gate.allow()) void refresh();
     });
     const offPush = onPushReceived(() => void refresh());
     return () => {
       sub.remove();
       offPush();
     };
-  }, [refresh]);
+  }, [refresh, gate]);
 
   const send = useCallback((groupId: string, draft: Draft) => {
     const box = boxRef.current;

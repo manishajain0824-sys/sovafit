@@ -3,6 +3,10 @@ import { useCallback, useState } from 'react';
 import { loadCoachProfile, type CoachProfile } from './coach-profile';
 import { fetchCoachRecord, signAvatar } from './coach-profile-api';
 import { useSession } from './session';
+import { createSharedRead } from './shared-read';
+
+/** Short, so a goal the coach just changed still shows on the next focus. */
+const coachRecordRead = createSharedRead<Awaited<ReturnType<typeof fetchCoachRecord>>>(5000);
 
 /**
  * The client's coach (photo, name, business, bio, join date, goal). Null until known or when there is no coach; works
@@ -20,7 +24,9 @@ export function useCoachProfile(): CoachProfile | null {
     useCallback(() => {
       if (!userId) return;
       let alive = true;
-      void loadCoachProfile(userId, { fetchFresh: () => fetchCoachRecord(workspaceId), signUrl: signAvatar }).then((p) => {
+      // Two screens mounted together (Today and the food provider) share one read instead of making two.
+      const fetchFresh = () => coachRecordRead.get(`${userId}:${workspaceId}`, () => fetchCoachRecord(workspaceId));
+      void loadCoachProfile(userId, { fetchFresh, signUrl: signAvatar }).then((p) => {
         if (alive) setState({ userId, profile: p });
       });
       return () => {

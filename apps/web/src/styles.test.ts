@@ -17,7 +17,7 @@ const PENDING_RESTYLE: string[] = [];
 // and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
 // scoped to its stage.
 const OWN_PALETTE = [
-  'components/site/site.module.css',
+  'components/site/r7/r7.module.css',
   'components/ui/auth-shell.module.css',
   'app/(coach-shell)/plans/plans-stage.module.css',
 ];
