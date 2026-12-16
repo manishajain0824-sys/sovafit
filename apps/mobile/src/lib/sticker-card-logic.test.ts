@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KG_PER_LB, STICKERS } from '@caltracker/shared';
-import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type StickerCardData } from './sticker-card-logic';
+import { INFO_HIT, capFirst, cardInfoSheet, cardInfoText, feedStickerCard, revealCardLabel, weightDown, workoutStickerCard, zooStickerCard, type CardSource, type StickerCardData } from './sticker-card-logic';
 
 const lb = (n: number) => n * KG_PER_LB;
 const ctx = (volumeKg: number, units: 'lb' | 'kg' = 'lb', workoutName: string | null = 'Thursday – Upper') => ({ volumeKg, units, workoutName });
@@ -447,73 +447,45 @@ describe('the info sheet behind the card\u2019s "i"', () => {
   });
 });
 
-describe('the info sheet\u2019s fun fact', () => {
+describe('the info sheet is the fun fact about what the card shows', () => {
   const info = [{ text: 'For reaching 10 workouts' }];
-  it('adds the catalogue fact under the meaning for a known sticker', () => {
-    const s = STICKERS.find((x) => x.key === 'axolotl')!;
-    expect(cardInfoSheet({ title: 'The Axolotl', info, stickerKey: 'axolotl' }).body).toBe(`For reaching 10 workouts\n\n${s.fact}`);
+  const fact = (key: string) => STICKERS.find((x) => x.key === key)!.fact;
+  const sheet = (stickerKey: string, extra: object = {}) =>
+    cardInfoSheet(feedStickerCard({ kind: 'sticker', stickerKey, shiny: false, count: 1, volumeKg: 1440, setCount: 4, ...extra } as never, 'lb', 'Pat')!).body;
+  it('a heavy animal card (giraffe comparison): a fact about the giraffe only', () => {
+    expect(sheet('giraffe')).toBe(fact('giraffe'));
   });
-  it('every sticker in the catalogue has a fact the sheet shows', () => {
-    for (const s of STICKERS) {
-      expect(s.fact.length, s.key).toBeGreaterThan(0);
-      expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toContain(s.fact);
+  it('a landmark comparison card (Taj Mahal): a fact about the Taj Mahal only', () => {
+    expect(sheet('taj-mahal')).toBe(fact('taj-mahal'));
+  });
+  it('a light animal and Sova: the fact once, no award reason', () => {
+    for (const key of ['mouse', 'sova']) {
+      const body = sheet(key);
+      expect(body).toBe(fact(key));
+      expect(body).not.toMatch(/^For /);
     }
   });
-  it('does not repeat a fact the info line already ends with (real card output: a light animal, Sova)', () => {
-    for (const key of ['mouse', 'sova']) {
-      const card = feedStickerCard({ kind: 'sticker', stickerKey: key, shiny: false, count: 1, volumeKg: 0, setCount: 4 }, 'kg', 'Pat')!;
-      const fact = STICKERS.find((x) => x.key === key)!.fact;
-      const body = cardInfoSheet(card).body;
-      expect(card.info.map((p) => p.text).join(''), key).toContain(fact);
-      expect(body.split(fact).length - 1, key).toBe(1);
+  it('a first personal best, a milestone, a first, a Legend and a journey stop: the fact, not the reason', () => {
+    for (const key of ['bull', 'wolf', 'waterfall', 'unicorn', 'great-pyramid']) expect(sheet(key), key).toBe(fact(key));
+  });
+  it('every sticker in the catalogue has its own fact, and the sheet shows exactly that', () => {
+    for (const s of STICKERS) {
+      expect(s.fact.length, s.key).toBeGreaterThan(0);
+      expect(cardInfoSheet({ title: s.name, info, stickerKey: s.key }).body, s.key).toBe(s.fact);
+    }
+  });
+  it('every real card type shows its fact in the sheet', () => {
+    for (const s of STICKERS) {
+      const src: CardSource =
+        s.kind === 'ladder'
+          ? { type: 'ladder', key: s.key, isNew: true, count: 0, shiny: false, sets: 4 }
+          : { type: s.kind === 'legend' || s.kind === 'rare' || s.kind === 'drop' || s.kind === 'landmark' ? s.kind : 'special', key: s.key };
+      expect(cardInfoSheet(workoutStickerCard(src, { volumeKg: 1440, units: 'lb', workoutName: null })).body, s.key).toBe(s.fact);
     }
   });
   it('an unknown or missing sticker falls back to the info line alone', () => {
     expect(cardInfoSheet({ title: 'x', info, stickerKey: 'nope' }).body).toBe('For reaching 10 workouts');
     expect(cardInfoSheet({ title: 'x', info }).body).toBe('For reaching 10 workouts');
-  });
-});
-
-describe('the info sheet says why the sticker was awarded, then the fun fact', () => {
-  const sheet = (stickerKey: string, extra: object = {}, name = 'Pat') =>
-    cardInfoSheet(feedStickerCard({ kind: 'sticker', stickerKey, shiny: false, count: 1, volumeKg: 1440, setCount: 4, ...extra } as never, 'lb', name)!).body;
-  const fact = (key: string) => STICKERS.find((x) => x.key === key)!.fact;
-  it('a heavy animal: the lifted total is the reason, not the comparison', () => {
-    const body = sheet('giraffe');
-    expect(body).toBe(`For lifting 3,175 lb in one workout.\n\n${fact('giraffe')}`);
-    expect(body).not.toContain('equivalent');
-  });
-  it('a light animal: the sets are the reason and the fact appears once', () => {
-    const body = sheet('mouse');
-    expect(body).toMatch(new RegExp(`^For finishing (1 set|\\d+ or more sets) in a workout\\.\\n\\n${fact('mouse').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-    expect(body.split(fact('mouse')).length - 1).toBe(1);
-  });
-  it('Sova: the night session is the reason, then its fact once', () => {
-    expect(sheet('sova')).toBe(`For a first workout started from 9 pm.\n\n${fact('sova')}`);
-  });
-  it('a first and a milestone lead with their reason', () => {
-    expect(sheet('waterfall')).toMatch(/^For finishing a first drop set\.\n\n/);
-    expect(sheet('wolf')).toMatch(/^For reaching 20 workouts\./);
-  });
-  it('a first personal best keeps only its reason, not the comparison', () => {
-    const body = sheet('bull');
-    expect(body.startsWith('For a first personal best.\n\n')).toBe(true);
-    expect(body).not.toContain('equivalent');
-  });
-  it('a legend and a landmark say what earned them', () => {
-    expect(sheet('unicorn')).toMatch(/^A Legend, found by luck\./);
-    expect(sheet('great-pyramid')).toMatch(/^Week 12 of Pat’s journey\./);
-  });
-  it('a custom sticker with no wording of its own still gets a reason first and the fact after', () => {
-    const body = cardInfoSheet({ title: 'T', info: [{ text: 'x' }], reason: 'For something.', stickerKey: 'axolotl' }).body;
-    expect(body).toBe(`For something.\n\n${fact('axolotl')}`);
-  });
-  it('every catalogue sticker puts a reason ahead of its fact', () => {
-    for (const s of STICKERS) {
-      const c = workoutStickerCard(s.kind === 'ladder' ? { type: 'ladder', key: s.key, isNew: true, count: 0, shiny: false, sets: 4 } : { type: s.kind === 'legend' || s.kind === 'rare' || s.kind === 'drop' || s.kind === 'landmark' ? s.kind : 'special', key: s.key }, { volumeKg: 1440, units: 'lb', workoutName: null });
-      expect(c.reason.length, s.key).toBeGreaterThan(0);
-      expect(cardInfoSheet(c).body.startsWith(c.reason), s.key).toBe(true);
-    }
   });
 });
 

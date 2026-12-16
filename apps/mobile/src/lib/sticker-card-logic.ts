@@ -36,8 +36,6 @@ export type StickerCardData = {
   sub: string | null;
   title: string;
   info: CardTextPart[];
-  /** Why it was awarded, as one sentence: the main text of the card's "i" (the fun fact only follows it). */
-  reason: string;
   /** The whole card in one sentence, for VoiceOver. */
   label: string;
 };
@@ -216,7 +214,7 @@ function seasonalTitle(def: StickerDef): string {
   return `The ${season}${rest}`;
 }
 
-type Body = Pick<StickerCardData, 'head' | 'pill' | 'info'> & Partial<Pick<StickerCardData, 'title' | 'badge' | 'reason'>>;
+type Body = Pick<StickerCardData, 'head' | 'pill' | 'info'> & Partial<Pick<StickerCardData, 'title' | 'badge'>>;
 
 /** The workout's total as the pill ("You have lifted 9,420 lb"), or "Workout done" for a bodyweight workout. */
 function liftedBody(ctx: CardContext, info: CardTextPart[]): Body {
@@ -227,8 +225,7 @@ function liftedBody(ctx: CardContext, info: CardTextPart[]): Body {
 function weightBody(key: string, def: StickerDef | undefined, ctx: CardContext): Body {
   const ref = cardReferenceKg(key);
   const parts = ref ? equivalenceParts(ctx.volumeKg, ref, def?.name ?? key, ctx.units).parts : [];
-  // The card's info line is the animal comparison; the "i" says why the sticker came.
-  return { ...liftedBody(ctx, parts), reason: ctx.volumeKg > 0 ? `For lifting ${total(ctx)} in one workout.` : 'For finishing a workout.' };
+  return liftedBody(ctx, parts);
 }
 
 function specialBody(def: StickerDef, ctx: CardContext): Body {
@@ -248,7 +245,7 @@ function specialBody(def: StickerDef, ctx: CardContext): Body {
         const compare = ref ? equivalenceParts(ctx.volumeKg, ref, def.name, ctx.units, { lead: 'you', who: v.who }).parts : [];
         if (ctx.volumeKg > 0 && compare.length) {
           const [first, ...rest] = compare;
-          return { head: v.lifted, pill: total(ctx), info: [plain(`${why.text} ${first.text}`), ...rest], reason: why.text };
+          return { head: v.lifted, pill: total(ctx), info: [plain(`${why.text} ${first.text}`), ...rest] };
         }
         return { head: v.their('first'), pill: 'Personal best', info: [why] };
       }
@@ -262,7 +259,7 @@ function specialBody(def: StickerDef, ctx: CardContext): Body {
       const f = FIRSTS[def.key];
       if (!f) return { head: v.their('first'), pill: def.name, info: [plain(def.fact)] };
       const why = f.info(v.your);
-      return { head: v.their('first'), pill: f.pill, info: f.fact ? [...why, plain(` ${def.fact}`)] : why, reason: cardInfoText({ info: why }) };
+      return { head: v.their('first'), pill: f.pill, info: f.fact ? [...why, plain(` ${def.fact}`)] : why };
     }
     case 'seasonal': {
       const season = SEASON_NAMES[def.key] ?? def.name;
@@ -300,7 +297,6 @@ function finish(key: string, def: StickerDef | undefined, body: Body, extra: Pic
     head: body.head,
     pill: body.pill,
     info: body.info,
-    reason: body.reason ?? cardInfoText(body),
     ...extra,
     badge: body.badge === undefined ? extra.badge : body.badge,
   };
@@ -353,7 +349,6 @@ function workoutStickerCardBody(src: CardSource, ctx: CardContext): StickerCardD
         head: voice(ctx).did('completed'),
         pill: sets > 0 ? count(sets, 'set', 'sets') : 'A workout',
         info: [plain('For finishing '), bold(min > 1 ? `${min} or more sets` : '1 set'), plain(` in a workout. ${def.fact}`)],
-        reason: `For finishing ${min > 1 ? `${min} or more sets` : '1 set'} in a workout.`,
       };
     } else body = weightBody(src.key, def, ctx);
     return finish(src.key, def, body, { shiny: src.shiny, gold, badge, sub });
@@ -484,7 +479,7 @@ export function zooStickerCard(
   return finish(
     item.key,
     def,
-    { head: 'From my Zoo book', pill: `${item.name} ×${item.count}`, info: [plain(item.fact)], reason: item.fact, title },
+    { head: 'From my Zoo book', pill: `${item.name} ×${item.count}`, info: [plain(item.fact)], title },
     { shiny: item.shiny, gold: def?.kind === 'legend' || def?.gold === true, badge: null, sub: date ? `First earned ${date}` : null },
   );
 }
@@ -498,15 +493,13 @@ export function cardInfoText(card: Pick<StickerCardData, 'info'>): string {
 export const INFO_HIT = { top: 11, bottom: 11, left: 11, right: 11 };
 
 /**
- * What the card's "i" explains: the card's title, why the sticker was awarded (its reason) and, when the catalogue has
- * one for the sticker, its fun fact (docs/design/animal-facts.md, kept in STICKERS). An unknown sticker keeps the info line alone.
+ * What the card's "i" says (owner, 2026-12-16): only the fun fact about the animal or place the card shows
+ * (docs/design/animal-facts.md, kept in STICKERS), never the award reason. A sticker with no fact in the catalogue
+ * keeps its info line. The fact is said once, even when the info line already carries it (light animals, Sova).
  */
-export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string; reason?: string }): { title: string; body: string } {
+export function cardInfoSheet(card: Pick<StickerCardData, 'title' | 'info'> & { stickerKey?: string }): { title: string; body: string } {
   const fact = STICKERS.find((s) => s.key === card.stickerKey)?.fact;
-  // Why it was awarded comes first; the animal's fun fact only after it, never instead. A card without a reason keeps its info line.
-  const meaning = card.reason ?? cardInfoText(card);
-  // A first with no special wording has the fact as its whole info line.
-  return { title: card.title, body: fact && !meaning.includes(fact) ? `${meaning}\n\n${fact}` : meaning };
+  return { title: card.title, body: fact || cardInfoText(card) };
 }
 
 const spokenBadge = (card: Pick<StickerCardData, 'badge'>) => {
