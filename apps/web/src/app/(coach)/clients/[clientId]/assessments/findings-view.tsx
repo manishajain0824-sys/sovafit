@@ -17,6 +17,8 @@ import {
   reviewGroups,
   reviewRows,
   suggestFromFindings,
+  isDraftRule,
+  DRAFT_RULE_NOTE,
   type AlsoCheckId,
   type BodyRegionId,
   type ErrorCode,
@@ -289,6 +291,7 @@ export function FindingsView({
           </Button>
         ) : null}
       </div>
+      {suggested.some((s) => s.sources.some((x) => isDraftRule(x.checkpointId))) ? <p className={base.caption} data-testid="draft-rules">{DRAFT_RULE_NOTE}</p> : null}
       {groups.length === 0 ? <p className={base.caption}>No muscles suggested. Add one from the map or with “+ Add muscle”.</p> : null}
       {(['over', 'under', 'normal'] as const).map((s) => {
         const list = groups.filter((g) => g.status === s);
