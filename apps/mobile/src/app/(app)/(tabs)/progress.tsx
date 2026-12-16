@@ -229,8 +229,8 @@ function splitWeight(value: string): { name: string; weight: string } | null {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  titleRow: { flexDirection: 'row', alignItems: 'center' },
-  titleFlex: { flex: 1 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
+  titleFlex: { flexGrow: 1, flexShrink: 0 },
   muted: { color: palette.text2 },
   statRow: { flexDirection: 'row' },
   stat: { flex: 1 },

@@ -120,28 +120,30 @@ export default function FoodScreen() {
       }}
     >
       <View style={[styles.titlePad, styles.titleRow]}>
-        <View style={styles.flex}>
+        <View style={styles.titleBox}>
           <OfflineTitle offline={status === 'offline'}>
             <Text style={foodText.title} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               Food
             </Text>
           </OfflineTitle>
         </View>
-        {/* The active goal, which the client may change (their coach is told). */}
-        {food.targets ? (
-          <Pressable
-            onPress={() => router.push('/food/goals')}
-            accessibilityRole="button"
-            accessibilityLabel="My goals"
-            testID="food-my-goals"
-            ph-label="food_my_goals"
-            hitSlop={6}
-            style={({ pressed }) => [styles.goals, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
-          </Pressable>
-        ) : null}
-        <HeaderIcons idPrefix="food" />
+        <View style={styles.titleActions}>
+          {/* The active goal, which the client may change (their coach is told). */}
+          {food.targets ? (
+            <Pressable
+              onPress={() => router.push('/food/goals')}
+              accessibilityRole="button"
+              accessibilityLabel="My goals"
+              testID="food-my-goals"
+              ph-label="food_my_goals"
+              hitSlop={6}
+              style={({ pressed }) => [styles.goals, pressed && { opacity: pressedOpacity }]}
+            >
+              <Text style={[font(800, 15), styles.goalsLabel]}>Goals</Text>
+            </Pressable>
+          ) : null}
+          <HeaderIcons idPrefix="food" />
+        </View>
       </View>
 
       <DayStrip
@@ -211,7 +213,10 @@ export default function FoodScreen() {
 
 const styles = StyleSheet.create({
   titlePad: { paddingHorizontal: 4 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] },
+  // At the largest Dynamic Type the title keeps its full width (never clips); Goals + the icons wrap below it, right-aligned.
+  titleBox: { flexGrow: 1, flexShrink: 0 },
+  titleActions: { flexDirection: 'row', alignItems: 'center', gap: space[2], marginLeft: 'auto' },
   flex: { flex: 1 },
   // A clear button, not a link: the client's way into their goals (design review, PR #289).
   goals: { minHeight: 44, paddingHorizontal: space[4], borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },

@@ -25,4 +25,12 @@ describe('shared header icons (Today, Food, You)', () => {
     expect(read('../../app/(app)/(tabs)/progress.tsx')).toContain('<HeaderIcons idPrefix="you" />');
     expect(read('today-header.tsx')).not.toContain('CountBadge');
   });
+
+  it('lets the Food and You title rows wrap so the title never clips at the largest text size', () => {
+    for (const f of ['food', 'progress']) {
+      const src = read(`../../app/(app)/(tabs)/${f}.tsx`);
+      expect(src).toMatch(/titleRow: \{[^}]*flexWrap: 'wrap'/);
+      expect(src).toMatch(/title(Box|Flex): \{ flexGrow: 1, flexShrink: 0 \}/);
+    }
+  });
 });
