@@ -1,6 +1,6 @@
 # The Progress tab after a finished workout: finish a 3 x 8 at 60 kg, then open Progress. The strength chart for
 # the exercise shows (from the Strength tile) with its heaviest-weight tiles, readout and plain-English summary. Run via `pnpm --filter mobile e2e`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

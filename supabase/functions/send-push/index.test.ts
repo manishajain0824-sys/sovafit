@@ -16,7 +16,7 @@ const admin: SupabaseClient = createClient(URL_, SERVICE, { auth: { persistSessi
 const keyPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey));
 const PEM = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----`;
-const APNS: ApnsConfig = { keyP8: PEM, keyId: 'TESTKEY123', teamId: 'ABCDE12345', topic: 'app.caltracker.client', env: 'production' };
+const APNS: ApnsConfig = { keyP8: PEM, keyId: 'TESTKEY123', teamId: 'ABCDE12345', topic: 'app.sovafit.client', env: 'production' };
 
 const uid = () => crypto.randomUUID().slice(0, 8);
 const hexToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');

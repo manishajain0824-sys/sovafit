@@ -4,7 +4,7 @@
 # with its sticker card ("New sticker: <Animal>", "3,168 lb is about …"). The demo client starts with an empty zoo book (cleanup-logs clears it).
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL; the award-workout Edge
 # Function must be served: `supabase functions serve`).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -717,6 +717,7 @@ jobs:
           # in the browser (public.analytics_internal()).
           SUPABASE_URL: ${{ inputs.target == 'staging' && secrets.STAGING_SUPABASE_URL || secrets.PROD_SUPABASE_URL }}
           APPLE_TEAM_ID: ${{ inputs.target == 'production' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_TEAM_ID_NEW: ${{ inputs.target == 'production' && secrets.APPLE_TEAM_ID_NEW || '' }}
           # Production only: the marketing site's forms on sovafit.app send through Resend with the same key as the Edge
           # Functions (docs/runbooks/public-site.md). The gate requires it. MARKETING_PREVIEW_TOKEN and SITE_FORM_IP_SALT
           # stay hand-set on the Worker; nothing here touches (or removes) them.
@@ -777,10 +778,13 @@ jobs:
                   () => console.log("::warning::Could not reach the database to update the internal analytics list."));
               '
             fi
+            if [ -n "$APPLE_TEAM_ID_NEW" ]; then
+              put APPLE_TEAM_ID_NEW "$APPLE_TEAM_ID_NEW"
+            fi
             if [ -n "$APPLE_TEAM_ID" ]; then
               put APPLE_TEAM_ID "$APPLE_TEAM_ID"
-            else
-              echo "::warning::APPLE_TEAM_ID is not set: invite links won't open the iPhone app as universal links."
+            elif [ -z "$APPLE_TEAM_ID_NEW" ]; then
+              echo "::warning::Neither APPLE_TEAM_ID nor APPLE_TEAM_ID_NEW is set: invite links won't open the iPhone app as universal links."
             fi
           fi
 

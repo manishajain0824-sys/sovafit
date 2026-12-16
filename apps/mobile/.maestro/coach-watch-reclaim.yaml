@@ -3,7 +3,7 @@
 #   2. He takes it again, then stops: from the watch, "Continue on my phone" takes the workout onto the phone and the
 #      client carries on logging on the same pages (never "This workout isn't open on this phone any more").
 # Run via `pnpm --filter mobile e2e .maestro/coach-watch-reclaim.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,7 +1,7 @@
 # Screenshots of the Metrics screens at one size (run on iPhone SE, iPhone 18 Pro and an iPad): Metrics with the
 # coach's seeded scans, the log sheet, and the Connect Apple Health explainer (only where Apple Health exists).
 # Run via `pnpm --filter mobile e2e .maestro/metrics-screens.yaml` with one simulator booted.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,6 +1,6 @@
 # Client without a coach sees the waiting screen, then gets linked after the coach invites them.
 # Sign-up is invite only now, so the helper makes the account (as if it predates that).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: nobody@x.com
   PASSWORD: e2e-password-123

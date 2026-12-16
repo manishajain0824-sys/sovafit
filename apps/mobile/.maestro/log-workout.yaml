@@ -3,7 +3,7 @@
 # ✓ on each set, Finish workout, then the Finish workout? sheet (How did it feel?, a note), the sticker reveal and the
 # summary. Today then shows the done row, which opens the same summary again.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

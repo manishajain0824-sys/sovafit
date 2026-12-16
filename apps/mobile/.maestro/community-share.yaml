@@ -2,7 +2,7 @@
 # to a giraffe, picked at random for a new client), tap "Share to community" on the summary, post the card with a
 # caption, then share that animal's sticker (the only owned tile, so `sticker-(?!art).*` finds it; `sticker-art` is the drawing inside every tile) from the zoo book.
 # Run via `pnpm --filter mobile e2e`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

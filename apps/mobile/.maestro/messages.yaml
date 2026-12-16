@@ -3,7 +3,7 @@
 # reply appears with a time (not "Sending…"). The helper confirms the server
 # stored the reply once and that the coach's message was marked read.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

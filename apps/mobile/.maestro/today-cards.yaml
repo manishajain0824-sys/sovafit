@@ -5,7 +5,7 @@
 # Run via `pnpm --filter mobile e2e .maestro/today-cards.yaml` (starts the helper bridge and passes HELPER_URL).
 # Seeds its own workout, so it passes on a fresh database (a client with none sees the first-time welcome instead
 # of "Hi <name>"); it is removed at the end.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

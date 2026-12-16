@@ -1,7 +1,7 @@
 # The coach assigns a 1-week program starting today; the seed client sees it on Today, opens the read-only
 # detail, and finds it on the Workouts week view. A client with a workout never sees the first-time welcome.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

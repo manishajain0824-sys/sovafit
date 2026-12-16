@@ -3,7 +3,7 @@
 # 20 minutes (simulated by backdating it) the phone offers "Continue on my phone", which takes the workout back
 # and opens the logging page with the coach's set. The client finishes with a note, which is saved.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
