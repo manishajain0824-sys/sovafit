@@ -121,7 +121,7 @@ export const canTurnOff = (s: PhotosState): boolean => photosMode(s) !== 'loadin
 
 /** What to say after a delete or opt-out: plain when the files are gone, else that they'll be removed later. */
 export function afterRemoveMessage(what: 'photo' | 'all', filesRemoved: boolean): string | null {
-  if (filesRemoved) return null;
+  if (filesRemoved) return what === 'all' ? 'Progress photos are off. Nothing is shared with your coach now.' : null;
   return what === 'photo'
     ? 'Photo deleted. Its files couldn’t be removed from storage yet (no signal?). They’ll be removed next time you open Progress photos.'
     : 'Progress photos are off. Some files couldn’t be removed from storage yet (no signal?). They’ll be removed next time you open Progress photos.';
