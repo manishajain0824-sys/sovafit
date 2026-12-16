@@ -1623,6 +1623,7 @@ export {
   GROUP_PHOTO_MAX_BYTES,
   broadcastAudienceProblem,
   broadcastSummary,
+  groupIconPaths,
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,

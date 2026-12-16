@@ -6,6 +6,7 @@ import { REPORT_REASONS, REPORT_REASON_LABELS, GROUP_MAX_PHOTOS, mergeOutbox, th
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
 import { Composer } from '@/components/messages/composer';
+import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
@@ -125,8 +126,11 @@ export default function GroupThread() {
             onPress={() => router.push(`/messages/members/${groupId}`)}
             style={styles.who}
           >
-            <Text style={text('sectionHeading')} numberOfLines={1}>{info?.name ?? 'Group chat'}</Text>
-            {info ? <Text style={[text('caption'), styles.sub]}>{info.archived ? `${sub} · Archived` : sub}</Text> : null}
+            <GroupIcon name={info?.name ?? 'Group chat'} iconPath={info?.iconPath ?? null} size={36} />
+            <View style={styles.whoText}>
+              <Text style={text('sectionHeading')} numberOfLines={1}>{info?.name ?? 'Group chat'}</Text>
+              {info ? <Text style={[text('caption'), styles.sub]}>{info.archived ? `${sub} · Archived` : sub}</Text> : null}
+            </View>
           </Pressable>
         </View>
         <View style={styles.divider} />
@@ -208,7 +212,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3] },
-  who: { flex: 1, minHeight: 44, justifyContent: 'center' },
+  who: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space[2.5] },
+  whoText: { flex: 1, justifyContent: 'center' },
   sub: { color: palette.text2 },
   divider: { height: 1, backgroundColor: palette.divider },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },

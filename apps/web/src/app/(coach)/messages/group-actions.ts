@@ -1,6 +1,7 @@
 'use server';
 
 import { BROADCAST_MAX_RECIPIENTS, GROUP_MAX_CLIENTS, GROUP_MAX_PHOTOS, broadcastAudienceProblem, groupNameProblem, groupRefusal } from '@caltracker/shared';
+import { revalidatePath } from 'next/cache';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -85,6 +86,22 @@ export async function renameGroup(groupId: string, name: string): Promise<Outcom
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('rename_group_chat', { p_group_id: groupId, p_name: name.trim() });
   return error ? refused(error, 'group_save_failed', where) : { ok: true };
+}
+
+const ICON_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/i;
+
+/** Sets the group's icon to a file the browser has just uploaded to group-chat-icons, or removes it (null). */
+export async function setGroupIcon(groupId: string, path: string | null): Promise<Outcome> {
+  const where = 'action:messages.setGroupIcon';
+  await requireCoach();
+  if (!isId(groupId) || (path !== null && (typeof path !== 'string' || ICON_PATH.exec(path)?.[1]?.toLowerCase() !== groupId.toLowerCase()))) {
+    return fail('request_invalid', where);
+  }
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_group_chat_icon', { p_group_id: groupId, p_path: path as string }); // the generated type has no null; null removes the icon
+  if (error) return refused(error, 'group_icon_failed', where);
+  revalidatePath('/messages', 'layout');
+  return { ok: true };
 }
 
 export async function addMembers(groupId: string, clientIds: string[]): Promise<Outcome> {

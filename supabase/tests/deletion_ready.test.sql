@@ -148,7 +148,7 @@ select is(
 -- (exercise-override-photos: a coach's pictures of built-ins, listed by owner and with the workspace).
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
-        'exercise-override-photos', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
+        'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
         'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
