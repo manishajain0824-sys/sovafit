@@ -175,16 +175,20 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
       const inputs = data as Inputs | null;
       if (!inputs) return fail('Workout not found.', 404);
 
+      // A recompute is for the cron job or a coach after a correction. The client's own call never forces one: a
+      // reopened and re-finished log is recomputed anyway (its revision changed), so the flag only cost a full rewrite.
+      let force = who === 'cron' && recompute === true;
       if (who !== 'cron' && inputs.log.client_id !== who.userId) {
         // Only the client earns from their own workout; their coach may ask for a recompute after a correction.
         if (!(recompute === true && (await isCoachOf(who.token, inputs.log.workspace_id)))) {
           return fail('This workout belongs to someone else.', 403);
         }
+        force = true;
       }
       if (!inputs.log.is_client) return notAClient();
       if (inputs.log.status !== 'completed') return fail('Finish the workout first.', 409);
       // Already awarded for this version of the log: the same answer every time.
-      if (inputs.award && recompute !== true && inputs.award_revision === inputs.log.revision) {
+      if (inputs.award && !force && inputs.award_revision === inputs.log.revision) {
         return json(inputs.award);
       }
 
@@ -226,7 +230,7 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, rng = cryptoRn
       const { data: applied, error: applyError } = await admin.rpc('apply_award', {
         p_log_id: logId,
         p_result: {
-          mode: recompute === true ? 'recompute' : 'award',
+          mode: force ? 'recompute' : 'award',
           history_version: inputs.history_version,
           owned_total: inputs.owned_total,
           award,

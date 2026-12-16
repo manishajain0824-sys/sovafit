@@ -355,24 +355,33 @@ export function createHandler({
     return json({ enqueued });
   }
 
-  /** Group chat photos older than 90 days: listed by the database (service role only), removed in pages of 100. */
+  /**
+   * Group chat files to delete, listed by the database (service role only) and removed in pages of 100: photos older
+   * than 90 days (bucket group-chat-images) and icons that are no group's current icon (bucket group-chat-icons).
+   */
   async function groupPhotoPruneJob(): Promise<Response> {
     let removed = 0;
-    for (let page = 0; page < 50; page++) {
-      const { data, error } = await admin.rpc('group_photo_files_to_prune', { p_limit: 100 });
-      if (error) {
-        logFailure('group photo prune list', error);
-        return fail('prune failed', 500);
+    const sources = [
+      { rpc: 'group_photo_files_to_prune', bucket: 'group-chat-images' },
+      { rpc: 'group_icon_files_to_prune', bucket: 'group-chat-icons' },
+    ];
+    for (const src of sources) {
+      for (let page = 0; page < 50; page++) {
+        const { data, error } = await admin.rpc(src.rpc, { p_limit: 100 });
+        if (error) {
+          logFailure('group photo prune list', error);
+          return fail('prune failed', 500);
+        }
+        const names = ((data ?? []) as unknown[]).filter((n): n is string => typeof n === 'string');
+        if (names.length === 0) break;
+        const del = await admin.storage.from(src.bucket).remove(names);
+        if (del.error) {
+          logFailure('group photo prune remove', del.error);
+          return fail('prune failed', 500);
+        }
+        removed += names.length;
+        if (names.length < 100) break;
       }
-      const names = ((data ?? []) as unknown[]).filter((n): n is string => typeof n === 'string');
-      if (names.length === 0) break;
-      const del = await admin.storage.from('group-chat-images').remove(names);
-      if (del.error) {
-        logFailure('group photo prune remove', del.error);
-        return fail('prune failed', 500);
-      }
-      removed += names.length;
-      if (names.length < 100) break;
     }
     return json({ removed });
   }

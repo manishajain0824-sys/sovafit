@@ -12,3 +12,4 @@ export { SearchBox, SearchCount, SearchEmpty, useDebounced, useSearchQuery, type
 export { CreateLink, PageHeader, ParentLink, type PageHeaderProps } from './page-header';
 export { ListRow, RowList, type ListRowProps } from './list-row';
 export { PhoneActionBar, keyboardCover } from './phone-action-bar';
+export { FilterChip, IconButton, IconTile, MountainHeader, PainterCard, PillAction, Segment, SectionLabel, type PainterCardVariant } from './painter-kit';
