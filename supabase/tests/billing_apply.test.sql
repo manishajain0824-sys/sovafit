@@ -3,7 +3,7 @@
 -- events change nothing; a plan of the wrong market, a subscription or payment of another workspace and a currency
 -- mismatch are refused; comped is never downgraded; a lapse rebalances.
 begin;
-select plan(86);
+select plan(92);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -186,9 +186,17 @@ select is((tests.ba_row(:'ws3')).status, 'active'::public.billing_status, 'INR p
 select is(tests.ba(:'ws3', 'charged', tests.ba_charge('sub_3b', 'plan_t_inr_pro_month', '2027-01-16T00:00:00Z', 'pay_31',
   199900), 'e31') ->> 'reason', 'second_subscription', 'a second live subscription: refused');
 select is((tests.ba_row(:'ws3')).tier_code, 'solo'::public.billing_tier, 'a second live subscription: tier kept');
+select is((select workspace_id from public.billing_payments where razorpay_payment_id = 'pay_31'), :'ws3'::uuid,
+  'a second live subscription: its charge is still recorded (money is never unrecorded)');
+select is((select count(*)::int from public.billing_invoices i join public.billing_payments p on p.id = i.billing_payment_id
+  where p.razorpay_payment_id = 'pay_31'), 1, 'a second live subscription: its charge is invoiced');
 select is(tests.ba(:'ws3', 'dispute_lost', '{"payment":{"id":"pay_30"}}', 'e32') ->> 'flag', 'dispute_lost',
   'dispute lost: flagged');
 select is((tests.ba_row(:'ws3')).status, 'lapsed'::public.billing_status, 'dispute lost: lapsed');
+select tests.ba(:'ws3', 'charged', tests.ba_charge('sub_3', 'plan_t_inr_solo_year', '2027-12-16T00:00:00Z', 'pay_30',
+  1499000), 'e33');
+select is((select status from public.billing_payments where razorpay_payment_id = 'pay_30'), 'dispute_lost',
+  'a re-delivered charge never moves a lost-dispute payment back to captured');
 
 -- Comped is never downgraded ------------------------------------------------------------------------------------------
 select is(tests.ba(:'ws4', 'halted', '{"subscription_id":"sub_4"}', 'e40') ->> 'flag', 'comped_with_subscription',
@@ -196,6 +204,13 @@ select is(tests.ba(:'ws4', 'halted', '{"subscription_id":"sub_4"}', 'e40') ->> '
 select is(tests.ba(:'ws4', 'cancelled', '{"subscription_id":"sub_4"}', 'e41') ->> 'status', 'comped',
   'comped + cancelled: still comped');
 select is(private.client_limit(:'ws4'), null, 'comped: still unlimited');
+select tests.ba(:'ws4', 'charged', tests.ba_charge('sub_4', 'plan_t_inr_solo_month', '2027-01-16T00:00:00Z', 'pay_40'), 'e42');
+select is((select status from public.billing_payments where razorpay_payment_id = 'pay_40'), 'captured',
+  'comped: a charge on its subscription is still recorded');
+select is(tests.ba(:'ws4', 'refund_full', '{"payment":{"id":"pay_40"},"event_at":"2000-01-01T00:00:00Z"}', 'e43') ->> 'reason',
+  'stale', 'comped + an old refund event: the state change is refused');
+select is((select status from public.billing_payments where razorpay_payment_id = 'pay_40'), 'refunded',
+  'refund: the payment is marked refunded even when the state change is stale / comped');
 
 -- Refusals: wrong market, foreign subscription, currency, another workspace's payment --------------------------------
 select is(tests.ba(:'ws5', 'charged', tests.ba_charge('sub_5', 'plan_t_usd_solo_month', '2027-01-16T00:00:00Z', 'pay_50',
@@ -213,10 +228,11 @@ select is(tests.ba(:'ws5', 'charged', tests.ba_charge('sub_5', 'plan_t_inr_solo_
 select is((select workspace_id from public.billing_payments where razorpay_payment_id = 'pay_1'), :'ws1'::uuid,
   'another workspace''s payment stays theirs');
 select is((tests.ba_row(:'ws5')).status, 'trialing'::public.billing_status, 'after all refusals: still trialing');
-select is((select count(*)::int from public.billing_payments where workspace_id = :'ws5'), 0,
-  'after all refusals: no payment recorded for the workspace');
-select is((select count(*)::int from public.billing_payments where razorpay_payment_id in ('pay_50', 'pay_52', 'pay_53', 'pay_54')), 0,
-  'refused charges record no payment');
+select is((select array_agg(razorpay_payment_id order by razorpay_payment_id) from public.billing_payments
+  where workspace_id = :'ws5'), array['pay_50', 'pay_54'],
+  'refused charges on the workspace''s own subscription are still recorded (plan / currency flagged)');
+select is((select count(*)::int from public.billing_payments where razorpay_payment_id in ('pay_52', 'pay_53')), 0,
+  'charges on a subscription that is not the workspace''s record nothing');
 
 -- A lapse rebalances (billing enforced) -------------------------------------------------------------------------------
 select tests.create_user('ba-c6@t.local', 'BA Six') as c6 \gset

@@ -202,6 +202,7 @@ declare
   v_event_at timestamptz;
   v_period_end timestamptz;
   v_adopt boolean := false;
+  v_own boolean := false;  -- the subscription is this workspace's (stored, replacement or its own checkout attempt)
   v_paid boolean;
   v_reason text;
   v_flag text;
@@ -239,12 +240,18 @@ begin
     where bp.razorpay_payment_id = v_pay_key and bp.workspace_id = p_ws;
     if v_payment is null then
       v_reason := 'unknown_payment';
+    else
+      -- The payment's own status follows the refund / dispute whatever the subscription state does (stale, comped).
+      update public.billing_payments
+      set status = case when p_intent = 'refund_full' then 'refunded' else 'dispute_lost' end
+      where id = v_payment;
     end if;
   elsif p_intent <> 'ignore' then
     if v_sub is not null and (v_sub = b.razorpay_subscription_id or v_sub = b.replacement_subscription_id) then
-      null;
+      v_own := true;
     elsif v_sub is not null and p_intent in ('authenticated', 'charged') and exists (
         select 1 from public.billing_checkout_attempts a where a.workspace_id = p_ws and a.razorpay_subscription_id = v_sub) then
+      v_own := true;
       if b.razorpay_subscription_id is not null and v_paid then
         v_reason := 'second_subscription';  -- upgrades by replacement come with billing-manage (PR 5)
       else
@@ -274,8 +281,9 @@ begin
     end if;
   end if;
 
-  -- Money that is ours to record: a known subscription's charge (even a stale duplicate period: it is still a payment).
-  if v_reason is null and p_intent = 'charged' and v_pay_key is not null then
+  -- Money is never left unrecorded: a charge on one of this workspace's own subscriptions is recorded (and invoiced)
+  -- even when the state change is refused (second subscription, unknown plan, stale period, comped).
+  if v_own and p_intent = 'charged' and v_pay_key is not null then
     insert into public.billing_payments as bp (razorpay_payment_id, workspace_id, workspace_name, razorpay_subscription_id,
       amount_minor, currency, fee_minor, method, card_network, card_last4, card_issuer_country, upi_id, status,
       initiated_by, paid_at)
@@ -283,12 +291,14 @@ begin
       (v_pay ->> 'fee_minor')::bigint, v_pay ->> 'method', v_pay ->> 'card_network', right(v_pay ->> 'card_last4', 4),
       upper(v_pay ->> 'card_issuer_country'), v_pay ->> 'upi_id', coalesce(v_pay ->> 'status', 'captured'), 'customer',
       coalesce((v_pay ->> 'paid_at')::timestamptz, v_event_at))
-    on conflict (razorpay_payment_id) do update set status = excluded.status,
+    -- A refunded or lost-dispute payment never goes back to captured.
+    on conflict (razorpay_payment_id) do update
+    set status = case when bp.status in ('refunded', 'dispute_lost') then bp.status else excluded.status end,
       fee_minor = coalesce(excluded.fee_minor, bp.fee_minor)
     where bp.workspace_id is not distinct from excluded.workspace_id
     returning bp.id into v_payment;
     if v_payment is null then
-      v_reason := 'payment_of_another_workspace';
+      v_reason := 'payment_of_another_workspace';  -- overrides any other reason: nothing of theirs is touched
     else
       perform private.billing_issue_invoice(v_payment, v_facts ->> 'place_of_supply');
       -- An INR subscription paid with a card issued abroad: flag for the admin, never cancel (spec §7).
@@ -354,9 +364,6 @@ begin
           update public.workspace_billing set cancel_at_period_end = true where workspace_id = p_ws;
         end if;
       when 'refund_full', 'dispute_lost' then
-        update public.billing_payments
-        set status = case when p_intent = 'refund_full' then 'refunded' else 'dispute_lost' end
-        where id = v_payment;
         if v_paid then
           update public.workspace_billing set status = 'lapsed', tier_code = 'free', interval = null,
             cancel_at_period_end = false, past_due_since = null where workspace_id = p_ws;
@@ -426,6 +433,15 @@ begin
   end if;
   if b.status in ('active', 'past_due') then
     raise exception 'already_subscribed' using errcode = '55000';
+  end if;
+  -- No second live subscription: one already linked (authenticated, waiting for its first charge, or kept after the
+  -- trial ended) blocks a new checkout unless its attempt was superseded / abandoned or the subscription has ended
+  -- (lapsed, cancelled).
+  if b.razorpay_subscription_id is not null and b.status not in ('lapsed', 'cancelled') and not exists (
+      select 1 from public.billing_checkout_attempts a
+      where a.workspace_id = p_ws and a.razorpay_subscription_id = b.razorpay_subscription_id
+        and a.status in ('superseded', 'abandoned')) then
+    raise exception 'subscription_pending' using errcode = '55000';
   end if;
   select * into t from public.billing_tiers bt
   where bt.code = p_tier and bt.interval = p_interval and bt.market = b.market and bt.price_book = b.price_book

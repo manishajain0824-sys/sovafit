@@ -2,7 +2,7 @@
 -- every new function refuses; USD checkout is refused while billing_usd_checkout is off; the checkout guards take the
 -- plan only from the workspace's market and refuse staff, comped and already-paying workspaces.
 begin;
-select plan(24);
+select plan(27);
 
 select is((select billing_usd_checkout from public.app_config), false, 'billing_usd_checkout starts off');
 select is((select billing_invoices_live from public.app_config), false, 'billing_invoices_live starts off');
@@ -70,6 +70,20 @@ select is(public.billing_checkout_prepare(:'ws_in', :'owner_in', 'solo', 'month'
 select public.billing_checkout_record(:'ws_in', :'owner_in', 'sub_b', 'pro', 'month');
 select is((select status from public.billing_checkout_attempts where razorpay_subscription_id = 'sub_a'), 'superseded',
   'a newer checkout supersedes the unpaid one');
+
+-- No second live subscription: one already linked blocks a new checkout until its attempt is superseded / abandoned
+-- or it has ended.
+update public.workspace_billing set razorpay_subscription_id = 'sub_b' where workspace_id = :'ws_in';
+update public.billing_checkout_attempts set status = 'authenticated' where razorpay_subscription_id = 'sub_b';
+select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_in', :'owner_in'),
+  '55000', 'subscription_pending', 'a linked live subscription (authenticated): a new checkout is refused');
+update public.billing_checkout_attempts set status = 'abandoned' where razorpay_subscription_id = 'sub_b';
+select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_in', :'owner_in'),
+  'its attempt abandoned: checkout allowed again');
+update public.billing_checkout_attempts set status = 'charged' where razorpay_subscription_id = 'sub_b';
+update public.workspace_billing set status = 'lapsed' where workspace_id = :'ws_in';
+select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', 'month')$$, :'ws_in', :'owner_in'),
+  'the subscription ended (lapsed): checkout allowed again');
 
 -- Comped and already paying.
 update public.workspace_billing set status = 'active', tier_code = 'solo', interval = 'month' where workspace_id = :'ws_in';
