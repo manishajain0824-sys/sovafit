@@ -18,6 +18,7 @@ import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, Troph
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
+import { PROGRESS_GRID_STYLE, PROGRESS_TILE_CARD_STYLE, PROGRESS_TILE_STYLE } from '@/lib/progress-tile-layout';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
@@ -231,9 +232,9 @@ const styles = StyleSheet.create({
   sentence: { fontSize: 16 },
   goalTitle: { fontSize: 16 },
   // The six sections: separate small cards, two per row (rule 20: all treated alike).
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { flexBasis: '47%', flexGrow: 1 },
-  tileCard: { minHeight: 112 },
+  grid: PROGRESS_GRID_STYLE,
+  tile: PROGRESS_TILE_STYLE,
+  tileCard: PROGRESS_TILE_CARD_STYLE,
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowTitle: { flex: 1 },
   rowValue: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
