@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireCoach } from '@/lib/auth';
 import { checkpointLabels, loadCorrectiveChoices, loadMarks, loadPicks } from '@/lib/assessment-findings';
 import { getClient } from '@/lib/page-data';
+import { loadClientFlags } from '@/lib/client-flag-rows';
 import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { loadExercisePrefs } from '@/lib/workouts';
@@ -18,13 +19,14 @@ async function load(clientId: string, assessmentId: string) {
   const supabase = await createServerSupabase();
   const assessment = await loadAssessment(supabase, workspaceId, client.id, assessmentId);
   if (!assessment) return null;
-  const [{ marks }, picks, choices, prefs] = await Promise.all([
+  const [{ marks }, picks, choices, prefs, flags] = await Promise.all([
     loadMarks(supabase, workspaceId, assessment.id),
     loadPicks(supabase, workspaceId, assessment.id),
     loadCorrectiveChoices(supabase, workspaceId),
     loadExercisePrefs(supabase, workspaceId),
+    loadClientFlags(supabase, workspaceId, [client.id], { openOnly: true }),
   ]);
-  return { client, assessment, marks, picks, choices, prefs, units, workspaceId };
+  return { client, assessment, marks, picks, choices, prefs, flags: flags.get(client.id) ?? [], units, workspaceId };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string; assessmentId: string }> }): Promise<Metadata> {
@@ -41,7 +43,7 @@ export default async function ExercisesPage({ params }: { params: Promise<{ clie
   const { clientId, assessmentId } = await params;
   const loaded = await load(clientId, assessmentId);
   if (!loaded) notFound();
-  const { client, assessment, marks, picks, choices, prefs, units, workspaceId } = loaded;
+  const { client, assessment, marks, picks, choices, prefs, flags, units, workspaceId } = loaded;
   return (
     <ExercisesView
       key={assessment.id}
@@ -56,6 +58,7 @@ export default async function ExercisesPage({ params }: { params: Promise<{ clie
       units={units}
       workspaceId={workspaceId}
       prefs={prefs}
+      flags={flags}
     />
   );
 }

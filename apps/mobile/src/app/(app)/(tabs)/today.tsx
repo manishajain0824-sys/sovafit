@@ -23,6 +23,8 @@ import { CoachLoggingCard } from '@/components/today/coach-logging-card';
 import { coachHeldLog, todayLogChange } from '@/lib/coach-watch';
 import { useTodayLogsLive } from '@/lib/today-live';
 import { CommunityPeek, ExtraCard, FoodCard, RestCard, SwappedCard, TodayTiles, WorkoutCard, type WorkoutProgress } from '@/components/today/today-cards';
+import { backoffDelay, createLoadGate, RELOAD_GAP_MS, SERVER_BUSY } from '@/lib/backoff';
+import { createRecentGuard } from '@/lib/shared-read';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { coachFirst, tileModel } from '@/lib/tasks-logic';
 import { useTasks } from '@/lib/use-tasks';
@@ -35,7 +37,7 @@ import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
-import { afterLoadFailure, createLoadTickets, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
+import { createLoadTickets, failureView, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
 import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/today-logic';
@@ -121,16 +123,40 @@ export default function Today() {
   // The saved copy is on screen and the refresh found no signal: the Offline pill, whatever kind of Today it is (the
   // first-time welcome has no `offline` of its own).
   const [savedOffline, setSavedOffline] = useState(false);
+  // With savedOffline: the server was slow (504, timeout), not out of reach: the pill says "Server busy".
+  const [savedBusy, setSavedBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   // A load has answered (data or error): the saved copy must not replace it any more.
   const answered = useRef(false);
 
+  // When a load last started: the channel joining right after the focus load must not read Today a second time.
+  const recentLoad = useRef(createRecentGuard(4000)).current;
+  // Automatic reloads (focus, a fresh open, the channel joining or the app back in front): at most one per RELOAD_GAP_MS,
+  // and after failures not until the backoff passed. A channel join only waits for the backoff. Pull-to-refresh skips it.
+  const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
+  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRetried = useRef(false);
+  useEffect(
+    () => () => {
+      if (busyTimer.current) clearTimeout(busyTimer.current);
+    },
+    [],
+  );
   const load = useCallback(async () => {
+    recentLoad.mark();
+    gate.started();
     const ticket = latest.next();
     const day = localToday();
     setLoading(true);
     try {
       const next = await loadToday(day);
+      // A load that only produced the offline copy must not stop the channel join from trying again.
+      // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
+      if (next.kind === 'today' && (next.offline || next.logsStale)) {
+        if (recentLoad.reset()) void load();
+      } else recentLoad.succeeded();
+      gate.succeeded();
+      busyRetried.current = false;
       // For the welcome on the next fresh open: "Welcome, Maya" for a new client, else "Welcome back".
       const uid = userIdRef.current;
       if (uid && (next.kind === 'first-time' || !next.offline)) cacheFirstTime(uid, next.kind === 'first-time');
@@ -154,16 +180,36 @@ export default function Today() {
       fromSaved.current = false;
       setShowingSaved(false);
       setSavedOffline(false);
+      setSavedBusy(false);
       setLoading(false);
       setData(next);
       setError(null);
       // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
       if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
+      gate.failed();
+      const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
+      if (owed) void load(); // once: the new load clears the flag, so a second failure does not loop
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       setLoading(false);
-      if (afterLoadFailure(fromSaved.current, e) === 'offline') {
+      const kind = failureView(fromSaved.current, e);
+      if (kind === 'saved-busy' || kind === 'busy-card') {
+        // The server is slow, not out of reach: say so and try once more shortly (never a loop). A saved copy on screen
+        // stays, with its pill reading "Server busy"; otherwise the error card says it.
+        if (kind === 'saved-busy') {
+          setSavedOffline(true);
+          setSavedBusy(true);
+        } else {
+          setError({ code: 'today_load_failed', text: SERVER_BUSY });
+        }
+        if (!busyRetried.current) {
+          busyRetried.current = true;
+          if (busyTimer.current) clearTimeout(busyTimer.current);
+          busyTimer.current = setTimeout(() => void load(), backoffDelay(0));
+        }
+      } else if (kind === 'offline') {
+        setSavedBusy(false);
         // The saved copy is on screen and the server can't be reached: keep it, marked offline (as the offline copy is).
         setData((d) => (d?.kind === 'today' ? { ...d, offline: true } : d));
         setSavedOffline(true);
@@ -176,7 +222,7 @@ export default function Today() {
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
-  }, []);
+  }, [gate]);
 
   // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
   // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
@@ -206,15 +252,15 @@ export default function Today() {
     if (opens === seenOpens.current) return;
     seenOpens.current = opens;
     setToday(localToday());
-    void load();
-  }, [opens, load]);
+    if (gate.allow()) void load();
+  }, [opens, load, gate]);
 
   useFocusEffect(
     useCallback(() => {
       navigating.current = false;
       setToday(localToday()); // The day may have changed since the screen opened.
-      void load();
-    }, [load]),
+      if (gate.allow()) void load();
+    }, [load, gate]),
   );
 
   // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
@@ -282,8 +328,8 @@ export default function Today() {
       // Joined on coming into view, back after a dropped connection, or the app back in front: catch up on anything
       // missed meanwhile (the coach card's count too, which otherwise is only read when it first shows).
       setCardVersion((v) => v + 1);
-      void load();
-    }, [load]),
+      if (!recentLoad.recentlyRan() && gate.allow({ afterFailureOnly: true })) void load();
+    }, [load, recentLoad, gate]),
   );
   const statuses = useMemo(
     () => workoutStatuses(data?.kind === 'today' ? data.logs : [], active, finished, pending),
@@ -506,6 +552,7 @@ export default function Today() {
           greeting={greeting(firstName.data)}
           workspaceName={workspace?.workspaceName ?? ''}
           offline={savedStatus === 'offline'}
+          busy={savedBusy}
           updating={savedStatus === 'updating'}
           onSignOut={() => void askToSignOut()}
         />

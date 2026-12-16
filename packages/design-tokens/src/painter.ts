@@ -3,6 +3,7 @@
 import { colors, type ColorToken, type ThemeName } from './colors';
 import { radius } from './scale';
 
+
 function hex(c: string): [number, number, number] {
   const h = c.replace('#', '');
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
@@ -101,4 +102,26 @@ export const chartTheme = {
   ringStroke: 10,
   progressBarHeight: 6,
   empty: { track: 'track' as ColorToken, text: 'text2' as ColorToken },
+} as const;
+
+/**
+ * Card levels (rule 26/27, mockups today-you.html). L1 card = card fill + `edge` hairline + shadow.md; hero = `heroBorder`
+ * + `heroGlow` radial (240 x 100 at the top-left, transparent by 72%) + shadow.lg; nested = `nest` fill + `nestBd` hairline +
+ * shadow.sm, radius = parent radius minus 6. Edges are decorative (1.3-1.5 : 1): separation comes from edge, shadow and fill together.
+ */
+export const cardLevels = {
+  light: { edge: '#CED5DB', nest: '#F3F5F7', nestBd: '#DCE2E6', heroBorder: 'rgba(78, 98, 117, 0.55)', heroGlow: 'rgba(78, 98, 117, 0.16)', highlight: 'rgba(255, 255, 255, 0)' },
+  dark: { edge: '#38393A', nest: '#2C2E30', nestBd: '#3A3C3F', heroBorder: 'rgba(226, 125, 61, 0.5)', heroGlow: 'rgba(226, 125, 61, 0.22)', highlight: 'rgba(243, 233, 222, 0.07)' },
+} as const satisfies Record<ThemeName, Record<string, string>>;
+export const heroGlowShape = { width: 240, height: 100, stop: 0.72 } as const;
+/** Nested items sit inside a parent: radius = parent radius minus this (rule 26). */
+export const nestedRadiusInset = 6;
+
+/** A #RRGGBB colour at `alpha` as an rgba() string (components never write rgba literals: tokens only). */
+export const withAlpha = rgba;
+
+/** Small-card wash (rule 26: 10% of primary, gone by 55% of the width or height). */
+export const tileWash = {
+  light: { from: rgba(colors.light.primary, 0.1), to: rgba(colors.light.primary, 0), end: 0.55 },
+  dark: { from: rgba(colors.dark.primary, 0.1), to: rgba(colors.dark.primary, 0), end: 0.55 },
 } as const;
