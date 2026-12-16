@@ -11,6 +11,7 @@ import {
   isReactionKey,
   memberName,
   parseCard,
+  postTitle,
   type CardRequest,
   type CommunityCard,
   type Database,
@@ -424,6 +425,18 @@ export async function loadNotifications(): Promise<NotificationRow[]> {
 export async function markNotificationsRead(): Promise<void> {
   const { error } = await supabase.rpc('mark_community_notifications_read');
   if (error) fail(error, 'Couldn’t update notifications.');
+}
+
+/** The first line of each post (by id) the caller can see, for the notification rows; posts that are gone or have no text are left out. */
+export async function postTitlesOf(ids: string[]): Promise<Record<string, string>> {
+  if (ids.length === 0) return {};
+  const { data } = await supabase.from('community_posts').select('id, body').in('id', ids);
+  const out: Record<string, string> = {};
+  for (const p of data ?? []) {
+    const title = postTitle(p.body);
+    if (p.id && title) out[p.id] = title;
+  }
+  return out;
 }
 
 /** Display names for a set of people the caller can see in the community (community_profiles), or their coaches. */

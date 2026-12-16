@@ -26,6 +26,7 @@ import { useMediaQuery } from '@/lib/use-media-query';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import { useClientPageRefresh } from '@/lib/client-page-refresh';
 import { navigate } from '@/lib/client-shell-nav';
+import { CheckinCard, type CheckinData } from './checkin-card';
 import { cancelForm, markFormReviewed, remindForm, sendFormAgain } from '../forms-actions';
 import styles from './forms-tab.module.css';
 
@@ -50,12 +51,14 @@ export function FormsTabView({
   forms: allForms,
   templates,
   detail,
+  checkin,
   readOnly,
 }: {
   client: Client;
   forms: ClientFormSummary[];
   templates: SendableForm[];
   detail: ClientFormDetail | null;
+  checkin: CheckinData;
   readOnly: boolean;
 }) {
   const router = useRouter();
@@ -264,6 +267,8 @@ export function FormsTabView({
           </RowList>
         </section>
       ) : null}
+
+      <CheckinCard client={client} templates={templates} checkin={checkin} readOnly={readOnly} />
 
       <section aria-labelledby="forms-other">
         <h3 id="forms-other" className={shared.kicker}>

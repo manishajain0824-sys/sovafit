@@ -1,9 +1,22 @@
 import type { ReactNode } from 'react';
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { type PillVariant } from '@caltracker/design-tokens';
+import { PlusIcon } from '@/components/today/icons';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { chipStyle, iconButtonStyle, iconTileStyle, ladderText, pillStyle, sectionLabelSpacing, segmentStyle, segmentTrackStyle } from './painter-style';
+import { addPillStyle, chipStyle, iconButtonStyle, iconTileStyle, ladderText, pillStyle, sectionLabelSpacing, sectionRuleStyle, segmentStyle, segmentTrackStyle } from './painter-style';
+
+/** The hairline after a section label (rule 29): decorative, reaches the card edge. */
+function SectionRule() {
+  const { scheme } = useTheme();
+  const r = sectionRuleStyle(scheme);
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={r.box}>
+      <View style={r.strong} />
+      <View style={r.soft} />
+    </View>
+  );
+}
 
 /** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). */
 export function SectionLabel({ children, link, onLink, testID }: { children: string; link?: string; onLink?: () => void; testID?: string }) {
@@ -13,6 +26,7 @@ export function SectionLabel({ children, link, onLink, testID }: { children: str
       <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)}>
         {children}
       </Text>
+      <SectionRule />
       {link && onLink ? (
         <Pressable accessibilityRole="link" onPress={onLink} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={ladderText('link', scheme)}>{link}</Text>
@@ -23,7 +37,7 @@ export function SectionLabel({ children, link, onLink, testID }: { children: str
 }
 
 /** Pill (rule 21): 34 visual, 44 hit area. neutral / action / saved. Without `onPress` it is a plain label. */
-export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, testID, style }: { label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
+export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, accessibilityHint, testID, style }: { label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
   const { scheme } = useTheme();
   const s = pillStyle(variant, scheme);
   const body = (
@@ -34,7 +48,7 @@ export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityL
   );
   if (!onPress) return <View testID={testID} style={[s.box, style]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={s.hitSlop} style={({ pressed }) => [s.box, style, pressed && { opacity: pressedOpacity }]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint} onPress={onPress} hitSlop={s.hitSlop} style={({ pressed }) => [s.box, style, pressed && { opacity: pressedOpacity }]}>
       {body}
     </Pressable>
   );
@@ -84,5 +98,27 @@ export function Segment<T extends string>({ options, value, onChange, testID }: 
         );
       })}
     </View>
+  );
+}
+
+/** The one Add button (rule 28): a 44 px filled primary pill with a leading plus. Never outlined, never smaller or text-only. `label` is the visible word(s), e.g. "Add meal". */
+export function AddPill({ label, onPress, accessibilityLabel, accessibilityHint, testID, disabled = false, style, 'ph-label': phLabel }: { label: string; onPress: () => void; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean; style?: StyleProp<ViewStyle>; 'ph-label'?: string }) {
+  const { scheme, colors } = useTheme();
+  const s = addPillStyle(scheme);
+  return (
+    <Pressable
+      {...(phLabel ? { 'ph-label': phLabel } : null)}
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
+      accessibilityState={disabled ? { disabled } : undefined}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [s.box, style, pressed && { opacity: pressedOpacity }]}
+    >
+      <PlusIcon color={colors.onPrimary} size={16} />
+      <Text style={s.text}>{label}</Text>
+    </Pressable>
   );
 }

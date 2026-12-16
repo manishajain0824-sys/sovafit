@@ -32,8 +32,8 @@ export function NotificationProvider({ userId, workspaceId, initial, children }:
 type List = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: CoachNotificationItem[] };
 
 /**
- * The coach's bell: a client logged or changed a metric value. Desktop: beside the logo in the sidebar (a panel beside
- * the menu, the page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
+ * The coach's bell: a client logged or changed a metric value. Desktop: top right of the page (a panel under the bell, the
+ * page stays as it is); iPad and iPhone: top right of each main page's header, as on the redesigned Home
  * (iPad: a panel under the bell; iPhone: a bottom sheet). Beside the owl in the 76 px iPad rail it crowded the logo off
  * the rail's edge (Luis, 2026-12-04), and the rail has no height to spare for a row of its own on every page (the main
  * pages fit a landscape iPad's Safari window), so the rail's bell is only a fallback, on its own row under the owl, for
@@ -183,7 +183,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'rail' 
       {open ? (
         <Panel
           sheet={placement === 'phone' && window.matchMedia(PHONE_QUERY).matches}
-          under={placement === 'phone' || placement === 'header'}
+          under={placement !== 'rail'}
           trigger={buttonRef}
           close={close}
         />

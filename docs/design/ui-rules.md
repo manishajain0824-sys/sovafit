@@ -12,8 +12,8 @@ Every screen change follows these rules. If a rule does not fit, raise it with t
 | Size | Width | Shell | Gutter (sides / top) |
 |---|---|---|---|
 | Phone | < 600 | bottom tab bar + More sheet | 16 / 8 (`--ct-space-4` / `--ct-space-2`) |
-| Tablet | 600–1199 | 76px icon rail: equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
-| Desktop | ≥ 1200 | 232px sidebar with labels | 40 / 28 (`--ct-space-10`) |
+| Tablet | 600–1199 | 96px icon rail (painter G7): equal 52px items with a label under each icon, 4px apart; fits a landscape iPad in Safari (1180×746) without scrolling; the bell is in each page header | 24 / 24 (`--ct-space-6`) below 900; 40 / 28 (`--ct-space-10`) from 900 |
+| Desktop | ≥ 1200 | the same 96px icon rail (no labelled sidebar since painter G7); the bell is fixed top right of the page and page headers keep room for it (`--coach-bell-room`) | 40 / 28 (`--ct-space-10`) |
 
 The gutters live in `coach.module.css` `.content` as `--coach-content-x` / `--coach-content-top`; full-bleed bands (Training now, the live header) undo exactly those, never their own numbers. 48 (`--ct-space-12`) on desktop is the target once pages are checked at that width.
 
@@ -41,18 +41,19 @@ Token roles (TH1; light / dark): `bg`, `card`, `fill`, `text`, `text2`, `copper-
 6. Finish is the primary (copper) button. Info = `info`, warning = `warning`, error = `error`; each has a `-bg` tint for chips.
 7. Never colour alone: every status has a text label.
 8. `line` (#857A71 / #85796F, ≥ 3:1) for inputs, chips, ticks. `divider` for rows only. Every card, button, pill and chip has a soft shadow underneath (painter rules 2, 9, 10): `shadow.sm` chips and pills, `shadow.md` small cards and buttons, `shadow.lg` large cards (`scale.ts`; `--ct-shadow-sm|md|lg`). Low opacity, wide blur, small y; Dark adds a faint light top edge so the lift shows on near-black. Cards also keep a 1 px edge (`edge.*`, `elevation.*` in `packages/design-tokens/src/look.ts`; `--ct-edge-*`, `--ct-shadow-card|feature`): standard = hairline, feature/hero = accent edge, selected = accent 1.5 px edge. Accent cards (`painter.ts`): **small** (rules 1, 4) = a 3 px accent line that follows the card's rounded corner, plus a left gradient under the icon; **large** (rule 3, option B) = accent-tinted hairline + top-left glow. Accent rules: 1 small cards get the curved line, 3 large cards get option B, 6 not every card or button is accented and there is one primary action per screen, 8 accent colour marks primary actions, selected state and key numbers (macro colours stay functional). Plain `card` stays for the rest. No glow shadows on floating buttons. Copper `#B8734F` (`--ct-copper`) is for marks only (bars, lines, icons, edges, underline); copper words use `copper-text`. Status colours come from `status.*` (muted, in the palette). Until a screen is migrated it keeps the old no-border card (T2 removes the old looks).
+8a. **Painter web kit (P3; `components/ui/painter-kit.tsx`, classes in `app/globals.css`, tokens `--ct-card-*`, `--ct-hero-*`, `--ct-pill-action-*`).** Cards: `PainterCard` variants `l1` (card fill + `--ct-card-edge` hairline + `shadow.md`), `hero` (one per screen: accent border, top-left glow, `shadow.lg`), `row` (list row, curved left accent line), `tile` (small, curved bottom line + upward wash), `nested` (opaque nest fill, hairline, `shadow.sm`, radius = parent minus 6). `SectionLabel` (`.lbl`, 12/800 caps, text2, no rule line), `PillAction` (`.pill-action`, 34 visual / 44 hit), `FilterChip` (`.chip`, toggle = `aria-pressed`), `Segment` (`.seg`, selected = primary fill), `IconTile` (`.icon-tile`, decorative), `IconButton` (`.icon-button`, 36 round / 44 hit, `aria-label` required), `MountainHeader` (rule 23: desktop coach pages only, first child of `.mt-host`, `aria-hidden`, webp in `public/art`). New pages use these; existing pages migrate in their painter PR.
 9. **Brand copper `#B8734F`** (`brand`) is for marks only: active tab bar, rings, progress. Copper *text* uses `copper-text`. Colour never stands alone.
 10. **Pictures:** only our own CalTracker exercise illustrations, the user's own uploads and our stickers. Never the scraped exercise-db photos. **One hero image per screen, from our own images** (PO-cleared; e.g. Today's mountain photo, Dark and Light versions; TD boards, 2026-11-23). Text over it stays ≥ 4.5 : 1 (add a fade behind the text). A screen without one may keep one abstract copper gradient hero card instead. No stock photos.
 
 ## 3. Focus
 
-1. Visible focus ring on every interactive element via `:focus-visible`: **2px `text` colour outline, 2px offset** (ink on light, ivory on dark; already in `globals.css`; don't override it with `outline: none`). The copper ring is only for "now editing" in the logger.
+1. Visible focus ring on every interactive element (kit controls `.pill-action`, `.chip`, `.seg`, `.icon-button` included) via `:focus-visible`: **2px `text` colour outline, 2px offset** (ink on light, ivory on dark; already in `globals.css`; don't override it with `outline: none`). The copper ring is only for "now editing" in the logger.
 2. On filled buttons (copper, selected, red): a 2px `bg` inner ring + `text` outer ring (`--ct-focus-ring-gap`).
 3. Inputs: `text` border on focus *plus* the ring.
 
 ## 4. Buttons
 
-Always kit `Button` / `ButtonLink`; no page-level button CSS.
+Always kit `Button` / `ButtonLink`; no page-level button CSS. Small action pills use `PillAction`, round icon-only buttons `IconButton` (§2.8a); the one hero CTA stays `Button` `primary`.
 
 | Variant | Look | Use |
 |---|---|---|
@@ -130,10 +131,9 @@ Always kit `Button` / `ButtonLink`; no page-level button CSS.
 5. **Exception to the header rule (PO/coach request, Luca):** on tablet/desktop the builder header keeps Reorder, "+ Pick one" and "+ Section" visible as `secondary` (outline) buttons beside "+ Exercise". "+" marks any add action; only the main add ("+ Exercise") is copper (primary). On phone they live in the More sheet.
 
 **Library menu**
-1. Desktop (labelled sidebar ≥ 1200): Library expands **in the sidebar** (Workouts, Exercise library, Programs, Calculators as indented items); expanded while on any Library page. The page's segmented tabs stay (they're the in-page switch); the sidebar shows where you are.
-2. Tablet (icon rail): a small **menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
-3. Phone: the Library sheet (tab bar).
-4. Labels: "Workouts", "Exercise library", "Programs", "Calculators" everywhere, each with its line icon (dumbbell, book, calendar, calculator; `NAV_ICONS`), never a letter badge. Library has only these four (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
+1. Desktop and tablet (the 96px icon rail from 600 px up; painter G7 removed the labelled sidebar and its in-place expansion): a small **pop-over menu** beside the Library icon, aligned to it, **no dimming**; closes on outside tap/Esc; focus moves into it and returns to the icon.
+2. Phone: the Library sheet (tab bar).
+3. Labels: "Workouts", "Exercise library", "Programs", "Calculators" everywhere, each with its line icon (dumbbell, book, calendar, calculator; `NAV_ICONS`), never a letter badge. Library has only these four (`LIBRARY_PATHS` in `tab-bar-model.ts`); Assessments is a More page (`MORE_PATHS`).
 
 **Back and swipe-back go exactly one step**
 1. Every full-screen editor, sheet or pop-up that covers the page **pushes a history entry** (e.g. `?exercise=<id>`, `?sheet=assign`), so Back / iOS swipe-back closes that layer and returns to the page under it — never jumps to the previous page.

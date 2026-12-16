@@ -26,6 +26,7 @@ import {
   fromStoredSwapSource,
   nextStoredSwapSources,
   swapPreviewAction,
+  chosenPreviewRoute,
   swapSourceKey,
   swappedStartStep,
   toStoredSwapSource,
@@ -502,5 +503,19 @@ describe('swap without starting: the chosen workout saved on the phone, Start an
       expect(swapPreviewAction({ ...base, planned: swapB })).toEqual({ kind: 'none' });
       expect(swapPreviewAction({ ...base, planned: { ...swapA, sourceId: PAST_SRC } })).toEqual({ kind: 'none' });
     });
+  });
+});
+
+describe('chosenPreviewRoute (a swapped card opens a preview, never the finished summary)', () => {
+  it('opens a coach workout and a past log in the preview, as a swap of the planned workout', () => {
+    expect(chosenPreviewRoute('p1', { sourceKind: 'coach', sourceId: 'c1' })).toEqual({ pathname: '/plan/[id]', params: { id: 'c1', swapFor: 'p1' } });
+    expect(chosenPreviewRoute('p1', { sourceKind: 'past', sourceId: 'l1' })).toEqual({
+      pathname: '/plan/[id]',
+      params: { id: 'l1', swapFor: 'p1', source: 'past' },
+    });
+  });
+
+  it('has no preview for an alternate (Start is on the card)', () => {
+    expect(chosenPreviewRoute('p1', { sourceKind: 'alternate', sourceId: 'a1' })).toBeNull();
   });
 });
