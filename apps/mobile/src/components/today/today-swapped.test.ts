@@ -51,3 +51,18 @@ describe('Today: no separate Swapped card', () => {
     expect(cards).toContain('<Card variant="hero"');
   });
 });
+
+describe('You tab (painter P5)', () => {
+  const you = read('../../app/(app)/(tabs)/progress.tsx');
+  it('draws the hero, goal row, tiles and flags card from the kit and keeps every testID', () => {
+    expect(you).toContain('<SectionLabel>This week</SectionLabel>');
+    expect(you).toContain('<Card variant="hero" testID="progress-week-card">');
+    expect(you).toContain('<Card variant="nested"');
+    expect(you).toContain('<Card variant="row" testID="progress-goal"');
+    expect(you).toContain('<Card variant="tile"');
+    expect(you).not.toContain('<Hero');
+    expect(read('../flags/you-flags-card.tsx')).toContain('<Card variant="l1" testID="you-flags-card"');
+    for (const id of ['progress-week', 'goal-text', 'goal-date', 'goal-countdown', 'progress-strength', 'progress-zoo', 'progress-food']) expect(you).toContain(id);
+    expect(you).toContain('<Pill testID="goal-countdown" variant="action"');
+  });
+});

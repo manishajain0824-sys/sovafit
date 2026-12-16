@@ -12,7 +12,8 @@ import {
   strengthTile,
   zooRow,
 } from '@caltracker/shared';
-import { Hero, OfflineTitle, Screen } from '@/components/ui';
+import { Card, IconTile, OfflineTitle, Pill, Screen, SectionLabel } from '@/components/ui';
+import { ladderText } from '@/components/ui/painter-style';
 import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, TrophyIcon } from '@/components/today/icons';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -25,10 +26,8 @@ import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { zooHref } from '@/lib/zoo-href';
-import { elevatedFill, featureFill, onFeature, onFeature2, orangeOnFeature, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
-import { REFRESH_EXTRA } from '@/theme/light-refresh';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
-import { Divider } from '@/components/ui/divider';
 import { useTheme } from '@/theme/use-theme';
 
 type RowModel = { key: string; title: string; value: string; sub: string; href: Href; testID: string; achievement?: boolean };
@@ -42,7 +41,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
  * the phone first, so it shows with no signal.
  */
 export default function ProgressScreen() {
-  const { text, space, radius, colors, refresh, darkRefresh, restyled, lift } = useTheme();
+  const { text, space, colors, scheme } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -100,19 +99,21 @@ export default function ProgressScreen() {
         </Text>
       </OfflineTitle>
 
-      <Hero testID="progress-week-card">
-        <Text style={[text('caption'), styles.overline]}>This week</Text>
+      <SectionLabel>This week</SectionLabel>
+      <Card variant="hero" testID="progress-week-card">
         {stats ? (
           <View style={[styles.statRow, { gap: space[2] }]}>
             {stats.map((st) => (
-              <View key={st.small} style={[styles.stat, refresh && styles.statInset, darkRefresh && styles.statInsetDark, { padding: space[3], borderRadius: radius.input + 2 }]} accessible accessibilityLabel={`${st.big} ${st.small}`}>
-                <Text style={[text('bigNumber'), styles.statBig, restyled && styles.statBigRefresh]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
-                  {st.big}
-                </Text>
-                <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
-                  {st.small}
-                </Text>
-              </View>
+              <Card key={st.small} variant="nested" style={styles.stat} testID={`progress-stat-${st.small.replace(/ /g, '-')}`}>
+                <View accessible accessibilityLabel={`${st.big} ${st.small}`} style={styles.statInner}>
+                  <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+                    {st.big}
+                  </Text>
+                  <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
+                    {st.small}
+                  </Text>
+                </View>
+              </Card>
             ))}
           </View>
         ) : null}
@@ -123,7 +124,7 @@ export default function ProgressScreen() {
               ? [model.headline.strong, model.headline.rest].filter(Boolean).join(' · ')
               : ' '}
         </Text>
-      </Hero>
+      </Card>
 
       {/* Injuries & limitations (coach Luca's request, mockup approved 2026-11-24): below This week. */}
       <YouFlagsCard flags={flags.data} loading={flags.status === 'loading'} />
@@ -132,10 +133,10 @@ export default function ProgressScreen() {
       {workspace && PROGRESS_PHOTOS_ENABLED ? <ProgressPhotosCard /> : null}
 
       {model.goal ? (
-        <View testID="progress-goal" style={[styles.goal, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]}>
-          <View style={styles.well}>
-            <TrophyIcon color={colors.copperText} />
-          </View>
+        <Card variant="row" testID="progress-goal" style={{ gap: space[3] }}>
+          <IconTile>
+            <TrophyIcon color={colors.primary} />
+          </IconTile>
           <View style={styles.flex}>
             <Text style={[text('caption'), styles.muted]}>{`Goal · set by ${coachName}`}</Text>
             <Text style={[text('sectionHeading'), styles.goalTitle]} testID="goal-text">
@@ -147,81 +148,51 @@ export default function ProgressScreen() {
               </Text>
             ) : null}
           </View>
-          {model.goal.countdown ? (
-            <Text testID="goal-countdown" style={[text('caption'), styles.daysTag, { borderRadius: radius.pill, paddingHorizontal: space[2.5] }]}>
-              {model.goal.countdown}
-            </Text>
-          ) : null}
-        </View>
+          {model.goal.countdown ? <Pill testID="goal-countdown" variant="action" label={model.goal.countdown} /> : null}
+        </Card>
       ) : null}
 
-      {/* Light-theme refresh: the tiles are separate lifted cards with a 12 pt gap; Strength is the charcoal feature card.
-          The dark refresh keeps one joined card (its hairline and #39332E dividers), values in the bold sans. */}
-      <View style={refresh ? [styles.gridRefresh, { gap: space[3] }] : [styles.grid, { borderRadius: radius.card }, lift()]}>
-        {rows.map((r, i) => {
-          const feature = refresh && r.key === 'strength';
-          // The refresh splits the Strength tile's lift name from its weight ("Barbell Deadlift" / "110 lb"), as the mockup.
-          const split = feature || (darkRefresh && r.key === 'strength') ? splitWeight(r.value) : null;
+      <View style={[styles.grid, { gap: space[2.5] }]}>
+        {rows.map((r) => {
+          const split = r.key === 'strength' ? splitWeight(r.value) : null;
           const Icon = TILE_ICONS[r.key];
           return (
-          <Pressable
-            key={r.key}
-            testID={r.testID}
-            onPress={() => router.push(r.href)}
-            accessibilityRole="button"
-            accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
-            accessibilityHint={`Opens ${r.title}`}
-            style={({ pressed }) => [
-              styles.tile,
-              refresh && [styles.tileRefresh, { borderRadius: radius.card }, feature && styles.feature],
-              { padding: space[4], gap: 2 },
-              refresh && lift(feature ? 'feature' : 'card'),
-              pressed && { opacity: pressedOpacity },
-            ]}
-          >
-            {!refresh && i % 2 === 0 ? <Divider edge="right" /> : null}
-            {!refresh && i >= 2 ? <Divider edge="top" /> : null}
-            <View style={styles.tileHead}>
-              {refresh && Icon ? <Icon color={feature ? REFRESH_EXTRA.orangeOnFeature : colors.primary} size={18} /> : null}
-              <Text
-                style={[
-                  text('sectionHeading'),
-                  styles.rowTitle,
-                  // Refresh: every tile title in dark text (Strength's in light orange on charcoal); today, achievements are copper.
-                  refresh ? [styles.rowTitleRefresh, feature && styles.onFeatureAccent] : r.achievement && styles.copper,
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit={refresh}
-                minimumFontScale={0.8}
-              >
-                {r.title}
-              </Text>
-              <ChevronRight color={feature ? REFRESH_EXTRA.onFeature2 : colors.text2} size={16} />
-            </View>
-            {split ? (
-              <View testID={`${r.testID}-value`} accessible accessibilityLabel={r.value}>
-                <Text style={[text('sectionHeading'), styles.liftName, styles.onFeatureText]} numberOfLines={2}>
-                  {split.name}
+            <Pressable
+              key={r.key}
+              testID={r.testID}
+              onPress={() => router.push(r.href)}
+              accessibilityRole="button"
+              accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
+              accessibilityHint={`Opens ${r.title}`}
+              style={({ pressed }) => [styles.tile, pressed && { opacity: pressedOpacity }]}
+            >
+              <Card variant="tile" style={[styles.tileCard, { gap: 2 }]}>
+                <View style={styles.tileHead}>
+                  {Icon ? <Icon color={colors.primary} size={18} /> : null}
+                  <Text style={[ladderText('cardTitleSmall', scheme), styles.rowTitle]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {r.title}
+                  </Text>
+                  <ChevronRight color={colors.text2} size={16} />
+                </View>
+                {split ? (
+                  <View testID={`${r.testID}-value`} accessible accessibilityLabel={r.value}>
+                    <Text style={[text('sectionHeading'), styles.liftName]} numberOfLines={2}>
+                      {split.name}
+                    </Text>
+                    <Text style={[text('sectionHeading'), styles.liftWeight]} numberOfLines={1}>
+                      {split.weight}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                    {r.value}
+                  </Text>
+                )}
+                <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={2}>
+                  {r.sub}
                 </Text>
-                <Text style={[text('sectionHeading'), styles.rowValue, styles.liftWeight, styles.onFeatureText]} numberOfLines={1}>
-                  {split.weight}
-                </Text>
-              </View>
-            ) : (
-              <Text
-                style={[text('sectionHeading'), styles.rowValue, restyled && styles.rowValueRefresh, feature && styles.onFeatureText]}
-                testID={`${r.testID}-value`}
-                numberOfLines={refresh ? 1 : 2}
-                adjustsFontSizeToFit={refresh}
-                minimumFontScale={0.75}
-              >
-                {r.value}
-              </Text>
-            )}
-            <Text style={[text('caption'), styles.muted, feature && styles.onFeatureMuted]} testID={`${r.testID}-sub`} numberOfLines={2}>
-              {r.sub}
-            </Text>
-          </Pressable>
+              </Card>
+            </Pressable>
           );
         })}
       </View>
@@ -248,38 +219,22 @@ function splitWeight(value: string): { name: string; weight: string } | null {
 }
 
 const styles = StyleSheet.create({
-  overline: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, fontFamily: fontFamilyFor('sans', 800) },
   flex: { flex: 1 },
   muted: { color: palette.text2 },
-  copper: { color: palette.copperText },
   statRow: { flexDirection: 'row' },
-  stat: { flex: 1, backgroundColor: palette.card },
-  statBig: { fontSize: 30 },
+  stat: { flex: 1 },
+  statInner: { alignItems: 'center' },
+  statBig: { fontSize: 26 },
   statSmall: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   sentence: { fontSize: 16 },
-  goal: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.card },
   goalTitle: { fontSize: 16 },
-  well: { width: 36, height: 36, borderRadius: 18, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
-  daysTag: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700), borderWidth: 1.5, borderColor: palette.brand, overflow: 'hidden', paddingVertical: 3 },
-  // The six sections in one card, two tiles per row with hairline dividers (TH4).
-  grid: { backgroundColor: palette.card, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden' },
-  tile: { width: '50%', minHeight: 112 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  rowTitle: { fontSize: 14, color: palette.text2, flexShrink: 1 },
-  rowValue: { fontSize: 18 },
-  // ---- Light-theme refresh (useTheme().refresh) ----
-  statInset: { backgroundColor: palette.fill },
-  // Dark-theme refresh: the insets are the elevated charcoal on the plain card.
-  statInsetDark: { backgroundColor: elevatedFill },
-  statBigRefresh: { fontSize: 26 },
-  gridRefresh: { flexDirection: 'row', flexWrap: 'wrap' },
-  tileRefresh: { width: undefined, flexBasis: '45%', flexGrow: 1, backgroundColor: palette.card },
-  feature: { backgroundColor: featureFill },
-  rowTitleRefresh: { fontSize: 15, color: palette.text, flex: 1 },
+  // The six sections: separate small cards, two per row (rule 20: all treated alike).
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  tile: { flexBasis: '47%', flexGrow: 1 },
+  tileCard: { minHeight: 112 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rowTitle: { flex: 1 },
+  rowValue: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
   liftName: { fontSize: 16 },
   liftWeight: { fontSize: 24, fontFamily: fontFamilyFor('sans', 800), marginTop: 2 },
-  rowValueRefresh: { fontSize: 20, fontFamily: fontFamilyFor('sans', 800) },
-  onFeatureAccent: { color: orangeOnFeature },
-  onFeatureText: { color: onFeature },
-  onFeatureMuted: { color: onFeature2 },
 });
