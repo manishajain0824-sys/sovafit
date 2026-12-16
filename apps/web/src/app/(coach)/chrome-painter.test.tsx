@@ -76,8 +76,8 @@ describe('chrome styles follow the G7 mockup', () => {
   });
 
   it('the current rail item and phone tab are a filled tile (selected fill, primary hairline, lift) with an accent icon', () => {
-    expect(coach).toMatch(/\.navItemCurrent,\s*\.navItemCurrent:hover \{[^}]*background: var\(--ct-selected\)[^}]*var\(--ct-shadow-sm\)[^}]*\}/);
-    expect(coach).toMatch(/\.tabOn \.tabIcon \{[^}]*background: var\(--ct-selected\)[^}]*var\(--ct-shadow-sm\)/);
+    expect(coach).toMatch(/\.navItemCurrent,\s*\.navItemCurrent:hover \{[^}]*background: var\(--ct-selected-tint\)[^}]*var\(--ct-shadow-sm\)[^}]*\}/);
+    expect(coach).toMatch(/\.tabOn \.tabIcon \{[^}]*background: var\(--ct-selected-tint\)[^}]*var\(--ct-shadow-sm\)/);
     expect(coach).not.toMatch(/\.tabOn::before/);
   });
 

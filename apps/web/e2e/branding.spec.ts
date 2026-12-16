@@ -111,9 +111,9 @@ test('coach shell: sidebar nav marks Clients as the current page and the list us
   await expect(nav.getByRole('button', { name: 'Library' })).toBeVisible();
   const clients = nav.getByRole('link', { name: 'Clients' });
   await expect(clients).toHaveAttribute('aria-current', 'page');
-  // Dark is the coach site's default (TH8): the current item is the raised fill, ivory text, a copper icon.
+  // Dark is the coach site's default (TH8): the current item is a filled tile (the selected tint), ivory text, a copper icon.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(clients).toHaveCSS('background-color', 'rgb(44, 46, 48)');
+  await expect(clients).toHaveCSS('background-color', 'rgb(58, 47, 40)');
   await expect(clients).toHaveCSS('color', 'rgb(243, 233, 222)');
   await expect(clients.locator('svg')).toHaveCSS('color', 'rgb(215, 126, 71)');
   await expect(nav.getByRole('button', { name: 'Library' })).not.toHaveAttribute('aria-current');

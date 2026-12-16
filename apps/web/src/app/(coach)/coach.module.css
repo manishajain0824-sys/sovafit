@@ -93,7 +93,7 @@
 .navItem svg { flex: none; }
 /* The page you are on (painter G7, rule 12): a filled rounded tile (selected fill, primary hairline, soft lift) with the icon in the accent colour. */
 .navItemCurrent,
-.navItemCurrent:hover { background: var(--ct-selected); box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--ct-primary) 40%, transparent); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.navItemCurrent:hover { background: var(--ct-selected-tint); box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--ct-primary) 40%, transparent); color: var(--ct-text); font-weight: var(--ct-weight-button); }
 .navItemCurrent svg { color: var(--ct-copper-text); }
 
 /* Rail: the Library menu is open, so the page you are on is not lit meanwhile (Library is, library.module.css). */
@@ -270,7 +270,7 @@
   /* The tab you are on (painter G7): the same filled tile as the rail's, behind the icon, and the label in the text colour. */
   .tabOn { color: var(--ct-text); }
   .tabOn .tabIcon {
-    background: var(--ct-selected);
+    background: var(--ct-selected-tint);
     box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px color-mix(in srgb, var(--ct-primary) 40%, transparent);
     color: var(--ct-copper-text);
   }

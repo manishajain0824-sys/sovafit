@@ -103,7 +103,8 @@ test.describe('coach profile', () => {
     await expect(page.getByLabel('Bio')).toHaveValue('Strength coach.\nFormer sprinter.');
     await expect(page.getByLabel('Weight')).toHaveValue('lb');
     await expect(page.getByLabel('Distance')).toHaveValue('km');
-    await expect(page.locator('[data-coach-sidebar]').getByText('Rivera Strength')).toBeVisible();
+    // The 96 px rail has no room to show the workspace name (painter G7); it stays in the sidebar's markup, updated by the save.
+    await expect(page.locator('[data-coach-sidebar]').getByText('Rivera Strength')).toBeAttached();
     await expect(sidebarProfile().locator('svg')).toHaveCount(1);
     const row = await admin.from('workspaces').select('name').eq('id', ids.workspaceId).single();
     expect(row.data?.name).toBe('Rivera Strength');
