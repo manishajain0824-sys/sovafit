@@ -21,7 +21,7 @@ production is kept awake by its keep-alive workflow (and by Uptime here); stagin
 | GitHub Environment | `production` (branch `main` only; no required reviewer, see "Who approves production") | `staging` (branch `main`) |
 | Deploy | `deploy-production.yml`: manual, started only after the independent approver agent says APPROVE; promotes a commit that passed staging | `deploy-staging.yml`: automatic after green CI on `main` |
 | Seeds (`import-exercises`, `provision-coach`) | never (real coaches are added on the admin site) | `deploy-staging.yml` only |
-| iPhone | `app.caltracker.client`, built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug builds and Release builds on channel `staging` with `env:staging` (a Release build must use its channel's database); EAS profile/channel `staging` (simulator only) |
+| iPhone | `app.sovafit.client` (was `app.caltracker.client` until the Apple team move, docs/runbooks/apple-team-move.md), built with `pnpm --filter mobile env:production`; EAS profile/channel `production` | Debug builds and Release builds on channel `staging` with `env:staging` (a Release build must use its channel's database); EAS profile/channel `staging` (simulator only) |
 | Email (Resend) | production key | separate staging key, sender "Sovafit Test" |
 | Analytics (PostHog) | project 719335 | off |
 | Passkey RP ID | `sovafit.app` | `test.sovafit.app` |
@@ -90,7 +90,7 @@ them.
 | PostHog personal key / project id | `PROD_POSTHOG_PERSONAL_API_KEY`, `PROD_POSTHOG_PROJECT_ID` | none | `delete-account` erases PostHog data |
 | Smoke coach | `PROD_SMOKE_COACH_EMAIL`, `PROD_SMOKE_COACH_PASSWORD`, `PROD_SMOKE_COACH_TOTP_SECRET` | `STAGING_SMOKE_COACH_EMAIL`, `STAGING_SMOKE_COACH_PASSWORD`, `STAGING_SMOKE_COACH_TOTP_SECRET` | a dedicated test coach in each project |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (+ optional `CF_WORKERS_SCRIPTS_API_TOKEN`) | same names | same Cloudflare account; repository-level is fine |
-| Apple Team ID | `APPLE_TEAM_ID` | not used | production AASA only |
+| Apple Team IDs | `APPLE_TEAM_ID` (old team, old app), `APPLE_TEAM_ID_NEW` (new team 2FLKGUL793) | not used | production AASA lists each one set; the iPhone build workflow signs with `APPLE_TEAM_ID_NEW` (docs/runbooks/apple-team-move.md) |
 | Internal analytics emails | `ANALYTICS_INTERNAL_EMAILS` (optional) | not used | |
 | Backup status (read-only) | `BACKUP_STATUS_TOKEN` (optional, recommended) | not used | lets the deploy read `sovafit-backup`'s Actions runs; see "Backup freshness check" |
 
@@ -252,7 +252,7 @@ URLs `https://test.sovafit.app/**`, passkey RP ID `test.sovafit.app`, the stagin
    - Give the function its secrets (from a terminal; the key file is read straight from disk so it never appears on screen):
      ```sh
      supabase secrets set --project-ref <ref> APNS_KEY_P8="$(cat /path/to/AuthKey_<KEYID>.p8)" APNS_KEY_ID=<KEYID> \
-       APNS_TEAM_ID=ABCDE12345 APNS_TOPIC=app.caltracker.client APNS_ENV=production
+       APNS_TEAM_ID=ABCDE12345 APNS_TOPIC=app.sovafit.client APNS_ENV=production
      supabase secrets set --project-ref <ref> SEND_PUSH_SECRET=<secret>   # make it with: openssl rand -hex 32
      ```
      `APNS_ENV=production` because the phone is tested with **TestFlight builds** (they get production tokens). A locally built Debug app gets *sandbox* tokens: Apple rejects them with `BadDeviceToken` on a production sender and the function deletes that device row, logging `APNs (production) rejected device token …: BadDeviceToken` (Supabase Dashboard -> Edge Functions -> send-push -> Logs). To test a Debug build, use a separate project with `APNS_ENV=sandbox`. Deploys do not overwrite these secrets.

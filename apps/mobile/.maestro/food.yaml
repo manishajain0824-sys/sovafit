@@ -4,7 +4,7 @@
 # edit a meal, look at yesterday in the day strip, then delete all three from the ⋯ menu. Photos need the camera, so
 # they are not covered.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

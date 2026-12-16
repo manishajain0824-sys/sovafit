@@ -2,7 +2,7 @@
 # screenshot each. Start 1 runs the build's own JS and downloads the newest staging update in the background; start 2
 # runs that update; start 3 shows what happens after (crash loop, rollback or recovery). Nothing is asserted: a
 # crashing update closes the app, and the evidence (screenshots, video, device log, expo-updates DB) is the result.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: ota-open-twice
 ---
 - launchApp:

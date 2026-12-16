@@ -29,8 +29,11 @@ export const APP_LINK_HOST = 'sovafit.app';
 /** Every host whose invite links the app claims (associated domains) and that serves the association file. */
 export const UNIVERSAL_LINK_HOSTS = [LEGACY_SITE_HOST, APP_LINK_HOST, COACH_HOST] as const;
 
-/** The iPhone app's bundle id (apps/mobile/app.json). */
-export const APP_BUNDLE_ID = 'app.caltracker.client';
+/** The iPhone app's bundle id (apps/mobile/app.json), on Apple team 2FLKGUL793. */
+export const APP_BUNDLE_ID = 'app.sovafit.client';
+
+/** The iPhone app's old bundle id on the old Apple team. Stays in the association file until that app is retired (docs/runbooks/apple-team-move.md). */
+export const LEGACY_APP_BUNDLE_ID = 'app.caltracker.client';
 
 /** The app's old custom scheme: only a fallback for an iPhone that hasn't picked up the universal link. */
 export const APP_SCHEME = 'caltracker';
@@ -49,13 +52,18 @@ export function isAppleTeamId(value: string | undefined | null): value is string
   return typeof value === 'string' && /^[A-Z0-9]{10}$/.test(value);
 }
 
-/** The apple-app-site-association document (iOS 13+ `components` format). */
-export function appleAppSiteAssociation(teamId: string, bundleId: string = APP_BUNDLE_ID) {
+/** An app id for the association file: Team ID, a dot, the bundle id. */
+export function appleAppId(teamId: string, bundleId: string = APP_BUNDLE_ID): string {
+  return `${teamId}.${bundleId}`;
+}
+
+/** The apple-app-site-association document (iOS 13+ `components` format) for one or more app ids (old and new app while the Apple team moves). */
+export function appleAppSiteAssociation(appIds: readonly string[]) {
   return {
     applinks: {
       details: [
         {
-          appIDs: [`${teamId}.${bundleId}`],
+          appIDs: [...appIds],
           components: UNIVERSAL_LINK_PATHS.map((path) => ({
             '/': path,
             comment: 'Invite links open the app (the token never goes through a custom URL scheme).',

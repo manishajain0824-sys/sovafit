@@ -2,7 +2,7 @@
 # exists only in a development or staging build, so the logger-v2-*.yaml flows need one of those (not a production
 # build). An internal account (public.analytics_internal()) already has it on, so it is tapped only when off. Starts
 # signed in on Today (a clearState launch).
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - tapOn:
     id: today-settings

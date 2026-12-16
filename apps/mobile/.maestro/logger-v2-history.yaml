@@ -3,7 +3,7 @@
 # set, and "Use these numbers" filling today's open sets in order (ticked sets never change) with an Undo. Superset A
 # is cleared with Mark all first. Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-history.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

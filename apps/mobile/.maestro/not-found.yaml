@@ -1,5 +1,5 @@
 # A link to a page the app doesn't have shows a plain "not available" screen with a way back, never a blank screen.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - launchApp:
     clearState: true

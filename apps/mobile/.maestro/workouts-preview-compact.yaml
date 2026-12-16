@@ -2,7 +2,7 @@
 # exercise one row with its plan and "each side" on one line and "Last: …" on the right (no "Each side" chip).
 # Tapping a row still opens the exercise's info sheet, and Start is still there.
 # Run via `pnpm --filter mobile e2e .maestro/workouts-preview-compact.yaml` (needs pnpm import:exercises).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

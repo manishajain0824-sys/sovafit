@@ -3,7 +3,7 @@
 # workout detail, as far as the Preview screen shows them (it has no equipment chip, set-by-set rows or drop-set
 # label; a future day's "You can start this on …" needs a helper that assigns a later day).
 # Run via `pnpm --filter mobile e2e .maestro/workouts-preview.yaml` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

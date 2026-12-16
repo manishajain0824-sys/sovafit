@@ -3,7 +3,7 @@
 # puts the set back; the last set can't go (its Delete set is off, saying why); "↓ Drop set" beside "+ Add set" (off
 # until a set is ticked, then a drop after the last ticked set at 75%, rounded down to 5 lb).
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
