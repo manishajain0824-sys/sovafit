@@ -14,6 +14,7 @@ import {
 } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
+import { latestMessageByGroup } from './batch-logic';
 import { groupPreview, type GroupMember, type GroupMessageRow } from './group-logic';
 import { isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
@@ -39,22 +40,23 @@ export async function loadGroups(workspaceId: string): Promise<GroupSummary[]> {
   if (groups.error) throw new Error(`Could not load groups: ${groups.error.message}`);
   if (counts.error) throw new Error(`Could not load groups: ${counts.error.message}`);
   const unread = new Map(counts.data.map((c) => [c.group_id, c.unread]));
-  const out = await Promise.all(
-    groups.data.map(async (g): Promise<GroupSummary> => {
-      let preview = '';
-      if (g.last_message_at !== null) {
-        const { data } = await supabase
-          .from('group_messages')
-          .select('body, image_paths, deleted_at')
-          .eq('group_id', g.id)
-          .order('created_at', { ascending: false })
-          .limit(1);
-        const m = data?.[0];
-        if (m) preview = groupPreview({ body: m.body, imagePaths: m.image_paths, removed: m.deleted_at !== null });
-      }
-      return { id: g.id, name: g.name, iconPath: g.icon_path, archived: g.archived_at !== null, lastMessageAt: g.last_message_at, preview, unread: unread.get(g.id) ?? 0 };
-    }),
-  );
+  // One read for every group's latest message (was one request per group). last_message_at is the newest message's
+  // created_at (the trigger), so these two filters return it; RLS still limits it to my groups.
+  const withMessages = groups.data.filter((g) => g.last_message_at !== null);
+  const latest = new Map<string, { body: string; image_paths: string[]; deleted_at: string | null; group_id: string; created_at: string }>();
+  if (withMessages.length > 0) {
+    const { data } = await supabase
+      .from('group_messages')
+      .select('group_id, created_at, body, image_paths, deleted_at')
+      .in('group_id', withMessages.map((g) => g.id))
+      .in('created_at', [...new Set(withMessages.map((g) => g.last_message_at as string))]);
+    for (const [id, m] of latestMessageByGroup(data ?? [])) latest.set(id, m);
+  }
+  const out = groups.data.map((g): GroupSummary => {
+    const m = latest.get(g.id);
+    const preview = m ? groupPreview({ body: m.body, imagePaths: m.image_paths, removed: m.deleted_at !== null }) : '';
+    return { id: g.id, name: g.name, iconPath: g.icon_path, archived: g.archived_at !== null, lastMessageAt: g.last_message_at, preview, unread: unread.get(g.id) ?? 0 };
+  });
   return sortGroups(out);
 }
 

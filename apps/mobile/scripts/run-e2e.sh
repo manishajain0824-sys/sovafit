@@ -6,6 +6,7 @@
 # or only the flows passed as arguments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+bash ../../scripts/assert-not-production.sh || exit 1   # refuses production
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
 export PATH="$JAVA_HOME/bin:$PATH"
 PORT="${E2E_HELPER_PORT:-54399}"
