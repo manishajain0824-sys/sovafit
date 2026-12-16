@@ -3,7 +3,7 @@
 #        logger, with no "Weight per side" badge (no total);
 #   build 9 review: a second Mark all within 5 s joins the first Undo bar ("5 sets ticked"), and Undo takes back both.
 # Run via `pnpm --filter mobile e2e .maestro/log-build10.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

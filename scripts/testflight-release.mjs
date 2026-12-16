@@ -7,14 +7,14 @@
 //   ASC_API_KEY_PATH   path to the App Store Connect API .p8 key file
 //   ASC_API_KEY_ID     its key ID
 //   ASC_ISSUER_ID      the App Store Connect issuer ID
+//   TESTFLIGHT_BETA_GROUP_ID  id of the external beta group "Client" in this team's App Store Connect (empty only for the very first build; see GROUP_ID below)
 //   SUPABASE_ACCESS_TOKEN  Supabase Management API token for the production project (raises app_config.ios_latest_build)
 // Steps: wait for processing -> export compliance -> What to Test -> add to external group "Client" ->
 // Beta App Review -> raise app_config.ios_latest_build (never touches ios_min_build).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-const BUNDLE = 'app.caltracker.client';
-const GROUP_ID = '07a22008-5b92-4cf5-bdf7-3042eca704f5'; // external group "Client" (public link)
+const BUNDLE = 'app.sovafit.client';
 const SUPABASE_REF = 'vfjnnofocxbpnhwpvkva'; // production; hard-coded on purpose
 const TIMEOUT_MS = 60 * 60 * 1000;
 const POLL_MS = 30 * 1000;
@@ -38,6 +38,10 @@ const KID = need('ASC_API_KEY_ID');
 const ISS = need('ASC_ISSUER_ID');
 const KEY = fs.readFileSync(need('ASC_API_KEY_PATH'));
 const SUPABASE_TOKEN = need('SUPABASE_ACCESS_TOKEN');
+// The new team's external group "Client" (public link); never hard-code it. App Store Connect only lets you create an
+// external group once a build exists, so the FIRST build runs with this empty: the script then stops after "What to
+// Test" (steps 4-6 are skipped with a log line), and is re-run once the group exists and the secret is set.
+const GROUP_ID = process.env.TESTFLIGHT_BETA_GROUP_ID || '';
 
 const summary = [];
 const log = (step, msg) => {
@@ -154,6 +158,11 @@ async function main() {
   }
 
   // 4. Add to "Client" group
+  if (!GROUP_ID) {
+    console.log('::warning::TESTFLIGHT_BETA_GROUP_ID is empty: build not added to any group, beta review not submitted. Create the group "Client" and re-run scripts/testflight-release.mjs locally.');
+    log('group', 'SKIPPED: TESTFLIGHT_BETA_GROUP_ID is empty. Create the external group "Client" in App Store Connect with this build, set the secret, then re-run this script (it is idempotent); beta review and app_config.ios_latest_build are skipped until then');
+    return;
+  }
   const groups = await ascAll(`/v1/builds/${buildId}/relationships/betaGroups?limit=200`).catch(() => null);
   const inGroup = groups
     ? groups.some((g) => g.id === GROUP_ID)

@@ -1,7 +1,7 @@
 # A new client's first Today is the rest day with the tiles (TD3, state c, build 13); their coach's card (name,
 # business and bio) is on the Coach screen, from the chat header. The flow renames the demo business and sets a bio,
 # and puts both back at the end.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: e2e-coach-card@x.com
   PASSWORD: e2e-password-123

@@ -1,5 +1,5 @@
 # A signed-in client whom the coach removes sees "You're no longer connected to..." when the app comes back.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: e2e-removed@x.com
   PASSWORD: e2e-password-123

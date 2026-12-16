@@ -6,7 +6,7 @@
 # unticks; Mark all; "Next: …" moves on; the ↓ Drop tag explains itself; Finish workout on the last page
 # opens the finish sheet, which says what isn't ticked; Keep going returns to the page.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

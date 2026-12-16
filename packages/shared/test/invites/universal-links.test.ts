@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_BUNDLE_ID,
+  LEGACY_APP_BUNDLE_ID,
+  appleAppId,
   APP_LINK_HOST,
   COACH_HOST,
   LEGACY_SITE_HOST,
@@ -17,7 +19,8 @@ describe('universal links', () => {
     expect(COACH_HOST).toBe('coach.sovafit.app');
     expect(SITE_HOST).toBe(COACH_HOST);
     expect(LEGACY_SITE_HOST).toBe('staging.sovafit.app');
-    expect(APP_BUNDLE_ID).toBe('app.caltracker.client');
+    expect(APP_BUNDLE_ID).toBe('app.sovafit.client');
+    expect(LEGACY_APP_BUNDLE_ID).toBe('app.caltracker.client');
   });
 
   it('opens the app through the other host than the page, so iOS does not keep the tap in Safari', () => {
@@ -44,15 +47,23 @@ describe('universal links', () => {
   });
 
   it('the apple-app-site-association file claims only the invite paths, for this app', () => {
-    expect(appleAppSiteAssociation('ABCDE12345')).toEqual({
+    expect(appleAppSiteAssociation([appleAppId('ABCDE12345')])).toEqual({
       applinks: {
         details: [
           {
-            appIDs: ['ABCDE12345.app.caltracker.client'],
+            appIDs: ['ABCDE12345.app.sovafit.client'],
             components: [{ '/': '/invite/*', comment: 'Invite links open the app (the token never goes through a custom URL scheme).' }],
           },
         ],
       },
     });
+  });
+
+  it('lists the old and the new app side by side while the Apple team moves', () => {
+    const ids = [appleAppId('OLDTEAM123', LEGACY_APP_BUNDLE_ID), appleAppId('2FLKGUL793')];
+    expect(appleAppSiteAssociation(ids).applinks.details[0]?.appIDs).toEqual([
+      'OLDTEAM123.app.caltracker.client',
+      '2FLKGUL793.app.sovafit.client',
+    ]);
   });
 });

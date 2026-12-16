@@ -40,7 +40,7 @@ already succeeded, App Store Connect refuses a second upload of the same build n
    `Info.plist` build number equals the input. The Release build also runs `plugins/release-env.js` (production
    database, public key only).
 8. `xcodebuild archive` unsigned (as locally), then `xcodebuild -exportArchive` with
-   `apps/mobile/ios-export/ExportOptions-upload.plist` (destination upload, automatic signing, team 88L5M6CC34) and
+   `apps/mobile/ios-export/ExportOptions-upload.plist` (destination upload, automatic signing, team 2FLKGUL793) and
    `-allowProvisioningUpdates -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID`. Xcode signs with
    a cloud-managed distribution certificate (needs the key's **Admin** role) and uploads.
 9. **Release** (`scripts/testflight-release.mjs`): waits for processing (up to 60 min), sets export compliance
@@ -58,12 +58,13 @@ while one runs and another waits, GitHub cancels the waiting one.
 
 | Secret | What | Status |
 |---|---|---|
-| `ASC_API_KEY_P8` | The App Store Connect API key file `AuthKey_U2Q5SYPSCF.p8`, **base64** | owner adds once |
-| `ASC_API_KEY_ID` | `U2Q5SYPSCF` (Admin role) | owner adds once |
-| `ASC_ISSUER_ID` | `24343bde-ab3e-4d4f-b3a5-c9514040597c` | owner adds once |
+| `ASC_API_KEY_P8` | The App Store Connect API key file `AuthKey_<KEYID>.p8` from the new team (apple-team-move.md), **base64** | owner adds once |
+| `ASC_API_KEY_ID` | The new team's key id (Admin role) | owner adds once |
+| `ASC_ISSUER_ID` | The new team's issuer id | owner adds once |
+| `TESTFLIGHT_BETA_GROUP_ID` | Id of the new team's external group "Client" | owner adds once |
 | `PROD_SUPABASE_PUBLISHABLE_KEY` | Production publishable key (`sb_publishable_…`) | exists |
 | `PROD_POSTHOG_KEY` | Production PostHog project key | exists |
-| `APPLE_TEAM_ID` | `88L5M6CC34` (must match the export options) | exists |
+| `APPLE_TEAM_ID_NEW` | `2FLKGUL793` (must match the export options; the build workflow reads this one) | owner adds (docs/runbooks/apple-team-move.md) |
 | `PROD_SUPABASE_ACCESS_TOKEN` | Supabase Management API token (raises `ios_latest_build`) | exists |
 
 ### One-time owner step
@@ -71,9 +72,9 @@ while one runs and another waits, GitHub cancels the waiting one.
 On the owner's Mac, in Terminal (nothing is printed; the CLI reads the values from the pipe and from the prompt):
 
 ```sh
-base64 -i ~/.appstoreconnect/private_keys/AuthKey_U2Q5SYPSCF.p8 | gh secret set ASC_API_KEY_P8 --env production --repo manishajain0824-sys/sovafit
-gh secret set ASC_API_KEY_ID --env production --repo manishajain0824-sys/sovafit --body U2Q5SYPSCF
-gh secret set ASC_ISSUER_ID --env production --repo manishajain0824-sys/sovafit --body 24343bde-ab3e-4d4f-b3a5-c9514040597c
+base64 -i ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 | gh secret set ASC_API_KEY_P8 --env production --repo manishajain0824-sys/sovafit
+gh secret set ASC_API_KEY_ID --env production --repo manishajain0824-sys/sovafit --body <KEYID>
+gh secret set ASC_ISSUER_ID --env production --repo manishajain0824-sys/sovafit --body <ISSUER_ID>
 ```
 
 Or GitHub -> repo Settings -> Environments -> `production` -> Environment secrets -> Add secret. Never add them as
@@ -95,8 +96,8 @@ update the three secrets, revoke the old key.
 ## Running the release step locally
 
 ```sh
-ASC_API_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_U2Q5SYPSCF.p8 ASC_API_KEY_ID=U2Q5SYPSCF \
-ASC_ISSUER_ID=24343bde-ab3e-4d4f-b3a5-c9514040597c \
+ASC_API_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 ASC_API_KEY_ID=<KEYID> \
+ASC_ISSUER_ID=<ISSUER_ID> \
 SUPABASE_ACCESS_TOKEN="$(security find-generic-password -s sovafit-supabase-access-token -w)" \
 node scripts/testflight-release.mjs 19 "What to test" --dry-run
 ```

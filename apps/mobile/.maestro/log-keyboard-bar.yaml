@@ -2,7 +2,7 @@
 # I/O → Keyboard → Connect Hardware Keyboard. Tapping a box selects its number (typing replaces it), › moves to the
 # next box on the page, Done closes the keypad. One bar on every iOS (iOS 26 included): no system Done row (LG2 board). On "E2E Log" (Barbell Squat 3 × 8 @ 60 kg, in pounds).
 # Run via `pnpm --filter mobile e2e .maestro/log-keyboard-bar.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,9 +1,12 @@
 import { usePathname, useRouter } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
 import { PAUSED_COPY } from '@/lib/access';
+import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
+import { hasProgressPhotos, turnOffProgressPhotos } from '@/lib/progress-photos-api';
+import { toPhotoError } from '@/lib/progress-photos-logic';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { useAccess } from '@/lib/use-access';
@@ -44,6 +47,45 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
   const router = useRouter();
   const { text, bigLabel } = useTheme();
   const insets = useSafeAreaInsets();
+  const { session, workspace } = useSession();
+  const userId = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+  // "Your progress photos": a paused client can still opt out and delete (the database only refuses upload/add/opt-in).
+  const [photosRow, setPhotosRow] = useState(false);
+  const [photosBusy, setPhotosBusy] = useState(false);
+  const [photosMessage, setPhotosMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (!PROGRESS_PHOTOS_ENABLED || !workspaceId || !userId) return; // flag off: no photos RPC, no row
+    let live = true;
+    // Through a definer function: a paused client reads no rows directly.
+    hasProgressPhotos(workspaceId)
+      .then((has) => live && setPhotosRow(has))
+      .catch(() => undefined); // no signal or refused: no row, nothing else changes
+    return () => {
+      live = false;
+    };
+  }, [workspaceId, userId]);
+  const turnOffPhotos = useCallback(() => {
+    if (!workspaceId) return;
+    Alert.alert(PAUSED_COPY.photosConfirmTitle, PAUSED_COPY.photosConfirmBody, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: PAUSED_COPY.photosConfirmGo,
+        style: 'destructive',
+        onPress: () => {
+          setPhotosBusy(true);
+          setPhotosMessage(null);
+          turnOffProgressPhotos(workspaceId)
+            .then((r) => {
+              setPhotosRow(false);
+              setPhotosMessage(r.filesRemoved ? PAUSED_COPY.photosDone : PAUSED_COPY.photosLeftover);
+            })
+            .catch((e: unknown) => setPhotosMessage(toPhotoError(e).message))
+            .finally(() => setPhotosBusy(false));
+        },
+      },
+    ]);
+  }, [workspaceId]);
   // Today never loads behind this screen: let the welcome step aside now.
   useEffect(() => {
     welcomeGate.noToday();
@@ -64,6 +106,38 @@ export function PausedScreen({ onCheck, checking }: { onCheck: () => void; check
           <Text style={[text('caption'), styles.note]} maxFontSizeMultiplier={MAX_SCALE}>
             {PAUSED_COPY.note}
           </Text>
+          {photosRow || photosMessage ? (
+            <View style={styles.card} testID="paused-gate-photos">
+              {photosRow ? (
+                <>
+                  <Text style={[text('sectionHeading'), styles.cardTitle]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>
+                    {PAUSED_COPY.photosTitle}
+                  </Text>
+                  <Text style={[text('caption'), styles.note]} maxFontSizeMultiplier={MAX_SCALE}>
+                    {PAUSED_COPY.photosBody}
+                  </Text>
+                  <Pressable
+                    testID="paused-gate-photos-off"
+                    onPress={turnOffPhotos}
+                    disabled={photosBusy}
+                    accessibilityRole="button"
+                    accessibilityState={{ busy: photosBusy }}
+                    accessibilityLabel={PAUSED_COPY.photosTurnOff}
+                    style={({ pressed }) => [styles.link, (pressed || photosBusy) && { opacity: pressedOpacity }]}
+                  >
+                    <Text style={[text('body'), styles.linkText]} maxFontSizeMultiplier={MAX_SCALE}>
+                      {PAUSED_COPY.photosTurnOff}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
+              {photosMessage ? (
+                <Text style={[text('caption'), styles.note]} accessibilityLiveRegion="polite" testID="paused-gate-photos-message" maxFontSizeMultiplier={MAX_SCALE}>
+                  {photosMessage}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           <Pressable
             testID="paused-gate-check"
             onPress={onCheck}
@@ -129,6 +203,8 @@ const styles = StyleSheet.create({
   primaryText: { color: palette.onPrimary },
   secondary: { borderWidth: 1.5, borderColor: palette.line },
   secondaryText: { color: palette.text },
+  card: { alignSelf: 'stretch', backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, borderRadius: radius.card, padding: space[4], gap: space[2], alignItems: 'center' },
+  cardTitle: { color: palette.text, textAlign: 'center' },
   link: { minHeight: tapTarget.min, justifyContent: 'center', paddingHorizontal: space[4] },
   linkText: { color: palette.error, textDecorationLine: 'underline' },
 });

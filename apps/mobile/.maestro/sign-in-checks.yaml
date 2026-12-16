@@ -1,7 +1,7 @@
 # Sign in checks the fields on the phone (approved Patterns board): Sign in with nothing typed shows each error under
 # its field; a half email says "Enter a full email address"; Return on the email moves to the password; the eye shows
 # the password; no sample stat tiles. Run via `pnpm --filter mobile e2e .maestro/sign-in-checks.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - launchApp:
     clearState: true

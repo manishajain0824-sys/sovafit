@@ -1,7 +1,7 @@
 # Build 13 chat-first routing: Today's bubble opens the chat; the chat header opens the Coach screen; Message <coach>
 # goes back down to that same chat; Back from the chat lands on Today; a recipe opens from the Food tab. The push case
 # (a message push on that recipe page) is coach-push-routing.yaml. Run via `pnpm --filter mobile e2e`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,6 +1,6 @@
 # The non-drag way to move a day's workout (Luis #50): the "Move … workout" button under the strip, then the target day.
 # Same seeded week as day-drag-swap.yaml (run on a Thursday). Run via `scripts/mobile-e2e.sh day-drag-move-button.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
