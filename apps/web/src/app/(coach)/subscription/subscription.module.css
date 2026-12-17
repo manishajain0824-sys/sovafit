@@ -32,9 +32,8 @@
 .page .card ul > li:first-child { padding-top: 0; border-top: 0; }
 .page .card ul > li > span > span:last-child { font-size: 12px; line-height: 16px; font-weight: 600; }
 
-/* Secondary actions (rule 27): Cancel invite and Choose who's active as outlined pills, 1.5 px primary edge, card fill, sh-sm. */
-/* `li > button` only: the confirm dialog renders inside the row and keeps its own Keep / danger buttons. */
-.page .card li > button,
+/* Secondary action (rule 27): Choose who's active as an outlined pill, 1.5 px primary edge, card fill, sh-sm.
+   Cancel invite keeps its red danger outline from the shared confirm button. */
 .page .card > div > a {
   border: 1.5px solid var(--ct-primary);
   border-radius: var(--ct-radius-pill);
