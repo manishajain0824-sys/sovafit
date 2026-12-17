@@ -54,10 +54,12 @@ export const NAV_ICONS = {
       <rect x="16" y="4" width="5" height="16" rx="1.5" />
     </Icon>
   ),
-  meals: (
+  // A plate with a fork and a knife (owner pick C, 17 Dec).
+  nutrition: (
     <Icon>
-      <path d="M3.5 12h17a8.5 8.5 0 0 1-17 0Z" />
-      <path d="M9 8.5c0-1.5 1-2 1-3.5M13 8.5c0-1.5 1-2 1-3.5" />
+      <circle cx="12" cy="12" r="5.5" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M3.5 4v5a1.5 1.5 0 0 0 3 0V4M5 4v16M20.5 20V4c-1.7 1.2-2.5 3.4-2.5 6.5V14h2.5" />
     </Icon>
   ),
   activity: (
