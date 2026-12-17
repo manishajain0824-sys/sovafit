@@ -1656,3 +1656,33 @@ export {
   unreadGroupTotal,
   type MuteChoice,
 } from './messages/group';
+export {
+  CODE_ENTRY_DAYS,
+  CREDIT_KEPT_DAYS,
+  GRANT_DELAY_DAYS,
+  LINK_VALID_DAYS,
+  MONTHLY_PAYMENTS_TO_QUALIFY,
+  REFERRAL_CREDIT_CAP,
+  YEARLY_WAIT_DAYS,
+  attachVerdict,
+  canClaimCredit,
+  codeStillAccepted,
+  creditExpiresAt,
+  creditState,
+  grantVerdict,
+  isFullPricePayment,
+  linkStillValid,
+  normaliseReferralCode,
+  referredQualification,
+  selfReferralVerdict,
+} from './billing/referrals';
+export type {
+  AttachVerdict,
+  ReferralCredit,
+  ReferralIdentity,
+  ReferralPair,
+  ReferralParty,
+  Referrer,
+  ReferredPayment,
+  ReferredQualification,
+} from './billing/referrals';
