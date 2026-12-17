@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { NO_RECIPE_FILTERS, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
 import {
   bookFromRow,
+  filterBook,
   choiceFromRow,
   pickLines,
   dayCardLine,
@@ -20,6 +22,7 @@ import {
   swapOptions,
   togglePick,
   FUTURE_REASON,
+  type BookRecipe,
   type EatenRow,
   type ChoiceRow,
   type ItemRow,
@@ -153,10 +156,10 @@ describe('swapOptions', () => {
 });
 
 describe('picks', () => {
-  const book = [
-    { recipeId: 'r1', versionId: 'v', name: 'Chickpea curry', kcal: 580, protein: 22, carbs: 78, fat: 20, shared: true },
-    { recipeId: 'r2', versionId: 'v', name: 'Salmon, potatoes', kcal: 620, protein: 42, carbs: 58, fat: 24, shared: false },
-    { recipeId: 'r3', versionId: 'v', name: 'Turkey chilli', kcal: 600, protein: 46, carbs: 55, fat: 18, shared: false },
+  const book: BookRecipe[] = [
+    { recipeId: 'r1', versionId: 'v', name: 'Chickpea curry', kcal: 580, protein: 22, carbs: 78, fat: 20, shared: true, categories: ['vegetarian', 'dinner'], prepMinutes: 10, cookMinutes: 20 },
+    { recipeId: 'r2', versionId: 'v', name: 'Salmon, potatoes', kcal: 620, protein: 42, carbs: 58, fat: 24, shared: false, categories: ['fish', 'dinner'], prepMinutes: 10, cookMinutes: 35 },
+    { recipeId: 'r3', versionId: 'v', name: 'Turkey chilli', kcal: 600, protein: 46, carbs: 55, fat: 18, shared: false, categories: ['turkey', 'dinner'], prepMinutes: null, cookMinutes: null },
   ];
   const pickRow = row('p1', 4, 'Dinner', 'Dinner pick', 650, { kind: 'pick', serving_label: null, quantity: null, protein_g: 45, carbs_g: 65, fat_g: 22 });
   const pd: PlanData = { ...data(), items: [itemFromRow(pickRow)!, itemFromRow(row('b9', 4, 'Breakfast', 'Oats', 400, { protein_g: 20, carbs_g: 50, fat_g: 10 }))!] };
@@ -181,6 +184,30 @@ describe('picks', () => {
     expect(searchBook(book, '')).toHaveLength(3);
     expect(bookFromRow({ recipe_id: 'r', version_id: 'v', name: 'X', kcal: '10', protein_g: 1, carbs_g: 2, fat_g: 3, shared: null }).shared).toBe(false);
   });
+  it('reads the recipe categories of a book row (unknown ones dropped, none = empty)', () => {
+    const row = { recipe_id: 'r', version_id: 'v', name: 'X', kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, shared: true };
+    expect(bookFromRow({ ...row, categories: ['fish', 'pork', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
+    expect(bookFromRow({ ...row, categories: null }).categories).toEqual([]);
+    expect(bookFromRow({ ...row, description: 'Slow lentils' }).description).toBe('Slow lentils');
+    expect(bookFromRow(row).description).toBeNull();
+    expect(bookFromRow(row).categories).toEqual([]);
+    expect(bookFromRow({ ...row, prep_minutes: 5, cook_minutes: null })).toMatchObject({ prepMinutes: 5, cookMinutes: null });
+    expect(bookFromRow(row)).toMatchObject({ prepMinutes: null, cookMinutes: null });
+  });
+  it('filters the book by protein source and per-serving numbers (the meal group is not used here)', () => {
+    const names = (f: Parameters<typeof filterBook>[1]) => filterBook(book, f).map((r) => r.name);
+    expect(names(NO_RECIPE_FILTERS)).toHaveLength(3);
+    expect(names(toggleFilterProtein(NO_RECIPE_FILTERS, 'fish'))).toEqual(['Salmon, potatoes']);
+    expect(names(setFilterRange(NO_RECIPE_FILTERS, 'protein', 40, null))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
+    expect(names(setFilterRange(toggleFilterProtein(NO_RECIPE_FILTERS, 'turkey'), 'kcal', null, 590))).toEqual([]);
+    expect(names(setFilterRange(NO_RECIPE_FILTERS, 'kcal', null, 600))).toEqual(['Chickpea curry', 'Turkey chilli']);
+  });
+  it('filters the book by quick picks and diet (times from prep + cook; no times never match)', () => {
+    const names = (f: Parameters<typeof filterBook>[1]) => filterBook(book, f).map((r) => r.name);
+    expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'max_30_min'))).toEqual(['Chickpea curry']);
+    expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein'))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
+    expect(names(toggleFilterDiet(NO_RECIPE_FILTERS, 'vegetarian'))).toEqual(['Chickpea curry']);
+  });
   it('reviews the day against the plan, with chips and a closer-recipe hint', () => {
     const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'));
     expect(r.any).toBe(true);
@@ -195,7 +222,7 @@ describe('picks', () => {
     expect(r.dayFits).toBe(false);
   });
   it('a pick that fits is collapsed and has no hint; nothing picked is not "any"', () => {
-    const fit = reviewPicks(day, [{ recipeId: 'r9', versionId: 'v', name: 'Plan twin', kcal: 650, protein: 45, carbs: 65, fat: 22, shared: true }], togglePick({}, 'p1', 'r9'));
+    const fit = reviewPicks(day, [{ recipeId: 'r9', versionId: 'v', name: 'Plan twin', kcal: 650, protein: 45, carbs: 65, fat: 22, shared: true, categories: [], prepMinutes: null, cookMinutes: null }], togglePick({}, 'p1', 'r9'));
     expect(fit.meals[0].fits).toBe(true);
     expect(fit.meals[0].hint).toBeNull();
     expect(fit.dayFits).toBe(true);

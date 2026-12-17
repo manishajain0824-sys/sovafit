@@ -1,16 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { localToday, shortDayLabel, type MealPlanSlot } from '@caltracker/shared';
+import { NO_RECIPE_FILTERS, activeFilterCount, localToday, shortDayLabel, type MealPlanSlot, type RecipeFilters } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
+import { RecipeFilterBar } from '@/components/food/recipe-filters';
 import { CheckIcon, MacroChips } from '@/components/food/plan-parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { fetchRecipeBook } from '@/lib/meal-plan-api';
 import { beginPicks, setPicks, usePicks } from '@/lib/meal-plan-picks';
-import { pickItems, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
+import { filterBook, pickItems, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -29,6 +30,7 @@ export default function PickMealsScreen() {
   const [book, setBook] = useState<BookRecipe[] | null>(null);
   const [bookError, setBookError] = useState(false);
   const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<RecipeFilters>(NO_RECIPE_FILTERS);
   const [tab, setTab] = useState<MealPlanSlot | null>((params.slot as MealPlanSlot | undefined) ?? null);
   useEffect(() => beginPicks(day), [day]);
   // Picks saved earlier for this day start the list (once), so changing them does not begin from nothing.
@@ -55,7 +57,8 @@ export default function PickMealsScreen() {
     };
   }, [assignmentId]);
 
-  const shown = useMemo(() => (book ? searchBook(book, query) : []), [book, query]);
+  const shown = useMemo(() => (book ? searchBook(filterBook(book, filters), query) : []), [book, filters, query]);
+  const matches = (f: RecipeFilters) => (book ? searchBook(filterBook(book, f), query).length : 0);
   const total = items.reduce((n, i) => n + (picks[i.id]?.length ?? 0), 0);
   const mine = item ? (picks[item.id] ?? []) : [];
 
@@ -119,6 +122,8 @@ export default function PickMealsScreen() {
             <FoodInput value={query} onChangeText={setQuery} placeholder="Search your recipe book" accessibilityLabel="Search your recipe book" testID="pick-search" autoCorrect={false} returnKeyType="search" wrapStyle={styles.flex} style={[font(500, 16), styles.input]} />
           </View>
 
+          <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="pick-filter" meal={item?.slot} />
+
           {bookError ? (
             <ErrorText testID="pick-error" code="food_list_failed">
               Couldn't load your recipe book. Please try again.
@@ -126,7 +131,7 @@ export default function PickMealsScreen() {
           ) : null}
           {book && shown.length === 0 ? (
             <Text style={[font(500, 15), foodText.muted]} testID="pick-none">
-              {query.trim() ? 'No recipes match that search.' : 'Your recipe book is empty. Ask your coach.'}
+              {query.trim() || activeFilterCount(filters) > 0 ? 'No recipes match that search.' : 'Your recipe book is empty. Ask your coach.'}
             </Text>
           ) : null}
           <View style={[styles.card, lift()]}>
