@@ -731,3 +731,9 @@
 .dialog, .sheet { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
 .notesBox { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .summaryNumber { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); }
+/* Phone: the compact calendar rows stay one 44 px row each (the painter edge would add 2 px and break the one-screen week); the list itself carries the edge. */
+@media (max-width: 599.98px) {
+  .dayList { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+  .dayRow { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+}
