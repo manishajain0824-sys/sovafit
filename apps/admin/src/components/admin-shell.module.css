@@ -112,6 +112,11 @@
 }
 .barItem[aria-current='page'] { color: var(--ct-text); border-top-color: var(--ct-primary); font-weight: 800; }
 
+/* Phone: More does not repeat the tabs already in the bottom bar. */
+@media (max-width: 599.98px) {
+  .inBar { display: none; }
+}
+
 @media (min-width: 600px) {
   .shell { flex-direction: row; }
   .topbar, .bar { display: none; }
@@ -126,29 +131,19 @@
   }
 }
 
-/* Rail: the six tabs as icons with a small label, their pages in smaller text under each (also linked from the tab's Home). */
+/* Rail: the tabs as icons with a small label. A tab opens its Home, which links to its pages. */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .nav, .nav.open { flex: 0 0 76px; padding: var(--ct-space-3) 4px; align-items: stretch; }
   .brand { display: flex; flex-direction: column; justify-content: center; padding: 0 0 4px; }
   .wide, .role, .who { display: none; }
   .narrow { display: block; }
   .link { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0; font-size: 0.75rem; text-align: center; }
-  .sub { min-height: 44px; font-size: 0.6875rem; font-weight: 500; color: var(--ct-text2); }
-  .signOut {
-  width: 100%;
-  min-height: 44px;
-  border: 1.5px solid var(--ct-control-edge);
-  border-radius: var(--ct-radius-button);
-  background: none;
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 700;
-  cursor: pointer;
-  color: var(--ct-text);
+  .sub { display: none; }
 }
 
 @media (min-width: 1200px) {
-  .nav, .nav.open { flex: 0 0 232px; padding: var(--ct-space-6) var(--ct-space-4); }
+  /* Widens with large text so menu words stay whole. */
+  .nav, .nav.open { flex: 0 0 clamp(232px, 14.5rem, 30vw); padding: var(--ct-space-6) var(--ct-space-4); }
   .brand { display: flex; }
   .main { padding: var(--ct-space-8, 32px) var(--ct-space-10, 40px); }
 }

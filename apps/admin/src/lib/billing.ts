@@ -83,8 +83,8 @@ export function planNote(row: Pick<BillingRow, 'status' | 'tier_code' | 'interva
 }
 
 export function marketLabel(market: BillingMarket | null): string {
-  if (market === 'usd') return 'USA (USD)';
-  if (market === 'inr') return 'India (INR)';
+  if (market === 'usd') return 'Pays in US dollars';
+  if (market === 'inr') return 'Pays in rupees';
   return '—';
 }
 
@@ -92,9 +92,9 @@ export function limitLabel(limit: number | null): string {
   return limit === null ? 'Unlimited' : String(limit);
 }
 
-/** "4 / 5": seats in use (active clients plus open invites) against the limit. */
+/** "4 of 5": seats in use (active clients plus open invites) against the limit. */
 export function seatsLabel(row: Pick<BillingRow, 'seats_in_use' | 'client_limit'>): string {
-  return `${row.seats_in_use} / ${limitLabel(row.client_limit)}`;
+  return row.client_limit === null ? `${row.seats_in_use}, no limit` : `${row.seats_in_use} of ${row.client_limit}`;
 }
 
 /** "1 invite open · 2 paused", or '' when there are neither. */
@@ -172,6 +172,8 @@ export type BillingCounts = {
   byPlan: Array<{ label: string; count: number }>;
   trialsActive: number;
   trialsEnding: number;
+  /** Past the end date and still on trial; counted inside trialsEnding too. */
+  trialsEnded: number;
   nearLimit: number;
   overLimit: number;
   pausedClients: number;
@@ -184,6 +186,7 @@ export function billingCounts(rows: readonly BillingRow[], now: Date): BillingCo
     byPlan,
     trialsActive: rows.filter((r) => r.status === 'trialing' && (!r.trial_ends_at || Date.parse(r.trial_ends_at) > now.getTime())).length,
     trialsEnding: flagged('trial_ending'),
+    trialsEnded: rows.filter((r) => r.status === 'trialing' && !!r.trial_ends_at && Date.parse(r.trial_ends_at) <= now.getTime()).length,
     nearLimit: flagged('near_limit'),
     overLimit: flagged('over_limit'),
     pausedClients: rows.reduce((n, r) => n + r.paused_clients, 0),

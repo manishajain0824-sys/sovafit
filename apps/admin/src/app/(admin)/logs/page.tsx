@@ -55,7 +55,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
             <p className={styles.empty}>No notifications yet. They appear here when the app sends one.</p>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${styles.stacked}`}>
                 <thead>
                   <tr><th>WHEN</th><th>WHO</th><th>TYPE</th><th>OUTCOME</th><th>TRIES</th><th>ERROR</th></tr>
                 </thead>
@@ -64,12 +64,12 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
                     const outcome = pushOutcome(p.outcome);
                     return (
                       <tr key={p.id}>
-                        <td><LocalTime iso={p.at} kind="datetime" /></td>
-                        <td><Link href={`/clients/${p.user_id}`} className={styles.rowLink}>{nameOr(p.name)}</Link></td>
-                        <td>{pushType(p.type)}</td>
-                        <td><Pill tone={outcome.tone}>{outcome.label}</Pill></td>
-                        <td>{p.attempts}</td>
-                        <td>{p.last_error ?? ''}</td>
+                        <td data-label="When"><LocalTime iso={p.at} kind="datetime" /></td>
+                        <td data-label="Who"><Link href={`/clients/${p.user_id}`} className={styles.rowLink}>{nameOr(p.name)}</Link></td>
+                        <td data-label="Type">{pushType(p.type)}</td>
+                        <td data-label="Outcome"><Pill tone={outcome.tone}>{outcome.label}</Pill></td>
+                        <td data-label="Tries">{p.attempts}</td>
+                        <td data-label="Error">{p.last_error ?? ''}</td>
                       </tr>
                     );
                   })}
@@ -83,7 +83,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
           ) : (
             <ActionStatus>
               <div className={styles.tableWrap}>
-                <table className={styles.table}>
+                <table className={`${styles.table} ${styles.stacked}`}>
                   <thead>
                     <tr><th>INVITED</th><th>COACH</th><th>SENT</th><th>EXPIRES</th><th>STATUS</th>{canAct ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
                   </thead>
@@ -93,11 +93,11 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
                       const who = nameOr(`${i.first_name ?? ''} ${i.last_name ?? ''}`, i.email);
                       return (
                         <tr key={i.id}>
-                          <td>{who}<span className={styles.cellNote}>{i.email}</span></td>
-                          <td>{i.workspace_name}</td>
-                          <td><LocalTime iso={i.created_at} kind="datetime" /></td>
-                          <td><LocalTime iso={i.expires_at} kind="datetime" /></td>
-                          <td><Pill tone={status.tone}>{i.accepted_at ? 'Accepted' : status.label}</Pill></td>
+                          <td data-label="Invited">{who}<span className={styles.cellNote}>{i.email}</span></td>
+                          <td data-label="Coach">{i.workspace_name}</td>
+                          <td data-label="Sent"><LocalTime iso={i.created_at} kind="datetime" /></td>
+                          <td data-label="Expires"><LocalTime iso={i.expires_at} kind="datetime" /></td>
+                          <td data-label="Status"><Pill tone={status.tone}>{i.accepted_at ? 'Accepted' : status.label}</Pill></td>
                           {canAct ? (
                             <td>
                               {i.status !== 'accepted' ? (

@@ -14,30 +14,25 @@ describe('tabs by role', () => {
 });
 
 describe('menuFor', () => {
-  const everyone = ['/overview', '/coaches', '/clients', '/logs', '/billing'];
-  it('keeps every page each role could open before, exactly once', () => {
-    for (const role of ROLES) {
-      const got = links(role);
-      expect(new Set(got).size).toBe(got.length);
-      expect([...got].sort()).toEqual([...everyone, ...(role === 'owner' ? ['/admins'] : [])].sort());
-    }
+  const PAGES: Record<AdminRole, string[]> = {
+    owner: ['/overview', '/coaches', '/clients', '/billing', '/logs', '/admins'],
+    support: ['/overview', '/coaches', '/clients', '/logs'],
+    readonly: ['/overview', '/coaches', '/clients', '/logs'],
+  };
+  const grouped = (role: AdminRole) => Object.fromEntries(menuFor(role).map((g) => [g.tab.id, g.links.map((l) => l.label)]));
+  it('lists each page once, with the money log for owners only', () => {
+    for (const role of ROLES) expect([...links(role)].sort()).toEqual([...PAGES[role]].sort());
   });
-  it('groups pages under their tab', () => {
-    const owner = Object.fromEntries(menuFor('owner').map((g) => [g.tab.id, g.links.map((l) => l.label)]));
-    expect(owner).toEqual({
-      business: ['Overview', 'Coaches'],
-      support: ['Clients'],
-      billing: ['Billing log'],
-      content: [],
-      health: ['Activity', 'Admins'],
-      growth: [],
-    });
+  it('gives each page one home: Overview under Business, people under Support', () => {
+    expect(grouped('owner')).toEqual({ business: ['Overview'], support: ['Coaches', 'Clients'], billing: ['Billing log'], content: [], health: ['Activity', 'Admins'], growth: [] });
+    expect(grouped('support')).toEqual({ support: ['Overview', 'Coaches', 'Clients'], health: ['Activity'] });
+    expect(grouped('readonly')).toEqual({ business: ['Overview', 'Coaches', 'Clients'], health: ['Activity'] });
   });
 });
 
 describe('bottomTabs (phone)', () => {
-  it('takes up to four tabs before More, the main one first', () => {
-    expect(ROLES.map((r) => bottomTabs(r).map((t) => t.id))).toEqual([['business', 'support', 'billing', 'health'], ['support', 'health'], ['health', 'business']]);
+  it('takes up to four tabs before More, in the sidebar order', () => {
+    expect(ROLES.map((r) => bottomTabs(r).map((t) => t.id))).toEqual([['business', 'support', 'billing', 'health'], ['support', 'health'], ['business', 'health']]);
   });
 });
 
@@ -58,6 +53,7 @@ describe('whoSees', () => {
     expect(whoSees('business')).toBe('Owners and read-only admins');
     expect(whoSees('support')).toBe('Owners and support');
     expect(whoSees('billing')).toBe('Owners only');
+    expect(whoSees('content')).toBe('Owners and content editors');
     expect(whoSees('health')).toBe('Owners, support and read-only admins');
   });
 });

@@ -22,7 +22,7 @@
 .field { display: flex; flex-direction: column; gap: var(--ct-space-1); font-weight: 700; font-size: 0.875rem; }
 .field input { min-height: 44px; padding: 0 var(--ct-space-3); border: 1.5px solid var(--ct-line); border-radius: 12px; font: inherit; background: var(--ct-bg); color: var(--ct-text); }
 .dialog { width: min(440px, calc(100vw - 32px)); border: 1px solid var(--ct-card-edge); border-radius: 20px; padding: var(--ct-space-4); background: var(--ct-card); color: var(--ct-text); }
-.dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.dialog::backdrop { background: var(--ct-scrim); }
 .dialog form { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 
 .card, .hero, .tile {
@@ -69,7 +69,7 @@
 .empty { border: 1px dashed var(--ct-line); border-radius: 16px; padding: var(--ct-space-4); display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 
 .sample { background: var(--ct-warning-bg); color: var(--ct-text); border: 1.5px dashed var(--ct-text); }
-.smallButton { min-height: 44px; min-width: 44px; padding: 0 var(--ct-space-3); border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-button); background: none; font: inherit; font-weight: 700; font-size: 0.875rem; color: var(--ct-text); cursor: pointer; }
+.smallButton { display: inline-flex; align-items: center; text-decoration: none; min-height: 44px; min-width: 44px; padding: 0 var(--ct-space-3); border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-button); background: none; font: inherit; font-weight: 700; font-size: 0.875rem; color: var(--ct-text); cursor: pointer; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
 .links { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
 .linkButton {
@@ -86,9 +86,23 @@
 }
 
 .chartBox { margin: 0; }
-.chart { display: flex; align-items: flex-end; gap: var(--ct-space-2); max-width: 28rem; }
+.chart { display: flex; align-items: flex-end; gap: var(--ct-space-2); }
 .column { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; overflow-wrap: anywhere; }
 .barValue { font-size: 0.875rem; font-weight: 700; }
-.bar { display: block; width: 100%; max-width: 3rem; background: var(--ct-primary); border-radius: 4px 4px 0 0; }
+.bar { display: block; width: 100%; max-width: 6rem; background: var(--ct-primary); border-radius: 4px 4px 0 0; }
 
 .skeleton { height: 1rem; border-radius: 8px; background: var(--ct-loading); }
+.divider { width: 100%; margin: var(--ct-space-1) 0; border: 0; border-top: 1px solid var(--ct-divider); }
+/* Five tiles leave no hole: the fifth (Money) takes the rest of its row; four (no Money) end with a full row. */
+.gridCompact > :nth-child(5):last-child { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .gridCompact > :nth-child(5):last-child { grid-column: span 2; }
+  .gridCompact > :nth-child(4):last-child { grid-column: 1 / -1; }
+}
+.buttonRow { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); }
+.buttonRow > * { flex: 1; justify-content: center; align-self: stretch; }
+/* Very large text (a phone holds 16rem or less): keep the health word on the first screen. Still read aloud. */
+.header { container-type: inline-size; }
+@container (max-width: 16rem) {
+  .subtitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

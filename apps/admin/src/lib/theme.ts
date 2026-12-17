@@ -1,4 +1,4 @@
-import { THEME_ATTRIBUTE, toCssVariables } from '@caltracker/design-tokens';
+import { THEME_ATTRIBUTE, colors, toCssVariables } from '@caltracker/design-tokens';
 
 /** Appearance: Light, Dark, or Auto (follow the device). Kept in a cookie so the server paints the right theme first. */
 export type Theme = 'light' | 'dark' | 'system';
@@ -40,10 +40,10 @@ function withoutAccent(css: string): string {
  */
 export function adminTokenCss(): string {
   const dark = withoutAccent(toCssVariables('dark'));
-  const block = `${dark.slice(':root{'.length, dark.indexOf('}'))}${copperAccent('#B8734F')}color-scheme:dark;`;
+  const block = `${dark.slice(':root{'.length, dark.indexOf('}'))}${copperAccent(colors.dark.logoMark)}color-scheme:dark;`;
   return (
     withoutAccent(toCssVariables('light')) +
-    `:root{${copperAccent('#8E5030')}color-scheme:light;}` +
+    `:root{${copperAccent(colors.light.logoMark)}color-scheme:light;}` +
     `:root[${THEME_ATTRIBUTE}="dark"]{${block}}` +
     `@media (prefers-color-scheme: dark){:root[${THEME_ATTRIBUTE}="system"]{${block}}}`
   );

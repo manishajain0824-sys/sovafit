@@ -6,6 +6,8 @@ import { useState, type ReactNode } from 'react';
 import type { AdminRole } from '@/lib/roles';
 import type { Theme } from '@/lib/theme';
 import { bottomTabs, isActive, menuFor } from '@/lib/nav';
+
+const ROLE_NAME: Record<AdminRole, string> = { owner: 'Owner', support: 'Support', readonly: 'Read-only' };
 import { Logo } from '@/components/ui/logo';
 import { ThemeSwitch } from '@/components/ds/theme-switch';
 import { NavIcon } from './nav-icon';
@@ -23,6 +25,7 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const more = openOn === path;
   const groups = menuFor(role);
+  const inBar = new Set(bottomTabs(role).map((t) => t.id));
   const current = (active: boolean) => (active ? ('page' as const) : undefined);
   return (
     <div className={styles.shell}>
@@ -37,11 +40,11 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
           <span className={styles.wide}><Logo /></span>
           <span className={styles.narrow}><Logo variant="mark" /></span>
         </span>
-        <span className={styles.role}>ADMIN · {role.toUpperCase()}</span>
+        <span className={styles.role}>Admin · {ROLE_NAME[role]}</span>
         <div className={styles.scroll}>
         {groups.map((g) => (
           <div key={g.tab.id} className={styles.group}>
-            <Link href={g.tab.href} aria-current={current(path === g.tab.href)} className={`${styles.link} ${styles.tab}`}>
+            <Link href={g.tab.href} aria-current={current(path === g.tab.href)} className={`${styles.link} ${styles.tab} ${inBar.has(g.tab.id) ? styles.inBar : ''}`}>
               <NavIcon name={g.tab.id} />
               <span>{g.tab.label}</span>
             </Link>
@@ -55,7 +58,7 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
         </div>
         <div className={styles.foot}>
           <ThemeSwitch initial={theme} />
-          <span className={styles.who}>Signed in as {name} · 2-step on</span>
+          <span className={styles.who}>Signed in as {name} · Two-step sign-in on</span>
           <form action="/auth/sign-out" method="post">
             <button type="submit" className={styles.signOut}>Sign out</button>
           </form>

@@ -57,18 +57,18 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           <p className={styles.empty}>Nothing logged yet. Admin actions appear here as they happen.</p>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.stacked}`}>
               <thead>
                 <tr><th>WHEN</th><th>WHO</th><th>WHAT</th><th>TARGET</th><th>DETAILS</th></tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
-                    <td><LocalTime iso={r.at} kind="datetime" /></td>
-                    <td>{nameOr(r.admin_name, 'Unknown admin')}</td>
-                    <td>{auditActionLabel(r.action)}</td>
-                    <td>{auditTarget(r)}</td>
-                    <td className={styles.details}>{r.details && Object.keys(r.details).length ? JSON.stringify(r.details) : ''}</td>
+                    <td data-label="When"><LocalTime iso={r.at} kind="datetime" /></td>
+                    <td data-label="Who">{nameOr(r.admin_name, 'Unknown admin')}</td>
+                    <td data-label="What">{auditActionLabel(r.action)}</td>
+                    <td data-label="Target">{auditTarget(r)}</td>
+                    <td data-label="Details" className={styles.details}>{r.details && Object.keys(r.details).length ? JSON.stringify(r.details) : ''}</td>
                   </tr>
                 ))}
               </tbody>

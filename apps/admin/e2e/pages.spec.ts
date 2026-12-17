@@ -67,7 +67,7 @@ test('resend an expired invite from Logs writes an audit row', async ({ page }) 
 
   // And it is in the audit log.
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Activity' }).click();
-  await page.getByRole('navigation', { name: 'Log type' }).getByRole('link', { name: 'Audit log' }).click();
+  await page.getByRole('navigation', { name: 'Activity type' }).getByRole('link', { name: 'Admin actions' }).click();
   await expect(page.getByRole('row', { name: /Resent an invite/ }).first()).toBeVisible();
 });
 
@@ -195,7 +195,7 @@ test('coaches table and coach page', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Coaches' }).click();
   const row = page.getByRole('row', { name: new RegExp(`Luca Banks${t}`) });
   await expect(row).toContainText(`Table Coaching ${t}`);
-  await expect(row).toContainText('1 / 15');
+  await expect(row).toContainText('1 of 15');
   await expect(row).toContainText('Inactive');
   await row.getByRole('link', { name: `Luca Banks${t}` }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Luca Banks${t}` })).toBeVisible();

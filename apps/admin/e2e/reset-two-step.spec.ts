@@ -55,9 +55,16 @@ for (const viewport of [{ width: 1280, height: 860 }, { width: 820, height: 1180
     expect(sql(`select device_epoch || ':' || (codes_generated_at is null) || ':' || (totp_factor_id is null) from public.coach_security where user_id = ${lit(coach.id)}`)).toBe('1:true:true');
     expect(auditActions({ targetId: coach.id })).toEqual(['reset_two_step']);
 
-    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Activity' }).click();
+    const nav = page.getByRole('navigation', { name: 'Admin' });
+    if (viewport.width < 1200) {
+      // The tablet rail shows the tabs only; a tab's Home links to its pages.
+      await nav.getByRole('link', { name: 'Health', exact: true }).click();
+      await page.getByRole('main').getByRole('link', { name: 'Activity', exact: true }).click();
+    } else {
+      await nav.getByRole('link', { name: 'Activity' }).click();
+    }
 
-    await page.getByRole('navigation', { name: 'Log type' }).getByRole('link', { name: 'Audit log' }).click();
+    await page.getByRole('navigation', { name: 'Activity type' }).getByRole('link', { name: 'Admin actions' }).click();
     await expect(page).toHaveURL(/\/audit$/);
     // This test's own row (its coach's unique name): the other viewport's run writes the same action at the same time,
     // so the newest "Reset" row may be theirs.

@@ -46,7 +46,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach', 'coaches')}${flag ? ' with this flag' : ''} · seats are active clients plus open invites`}>
+      <PageHeader title="Coaches" subtitle={`${plural(count, 'coach', 'coaches')}${flag ? ' with this flag' : ''} · client places count active clients and open invites`}>
         <div className={styles.headerTools}>
           <TestToggle on={showTest} href={testToggleHref('/coaches', sp, showTest)} />
           <PeopleSearch people={people} />
@@ -64,9 +64,9 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
           <p className={styles.empty}>{flag ? 'No coaches with this flag. Clear the filter to see everyone.' : 'No coaches yet. Add the first one above.'}</p>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <table className={`${styles.table} ${styles.stacked}`}>
               <thead>
-                <tr><th>COACH</th><th>PLAN</th><th>CLIENTS / LIMIT</th><th>FLAGS</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
+                <tr><th>COACH</th><th>PLAN</th><th>CLIENTS</th><th>FLAGS</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>HEALTH</th>{isOwner ? <th><span className="visually-hidden">Actions</span></th> : null}</tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
@@ -81,18 +81,18 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                           {c.workspace_name} · since <LocalTime iso={c.created_at} kind="date" />
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Plan">
                         {b ? planLabel(b) : '—'}
                         {b ? <span className={styles.cellNote}>{planNote(b)}</span> : null}
                       </td>
-                      <td>
+                      <td data-label="Clients">
                         {b ? seatsLabel(b) : c.clients}
                         {note ? <span className={styles.cellNote}>{note}</span> : null}
                       </td>
-                      <td>{b ? <BillingFlags row={b} now={now} /> : null}</td>
-                      <td><LocalTime iso={c.last_active} kind="ago" /></td>
-                      <td>{coachWeekLabel(c)}</td>
-                      <td><Pill tone={health.tone}>{health.label}</Pill></td>
+                      <td data-label="Flags">{b ? <BillingFlags row={b} now={now} /> : null}</td>
+                      <td data-label="Last active"><LocalTime iso={c.last_active} kind="ago" /></td>
+                      <td data-label="This week">{coachWeekLabel(c)}</td>
+                      <td data-label="Health"><Pill tone={health.tone}>{health.label}</Pill></td>
                       {isOwner ? (
                         <td>
                           {c.role === 'owner' ? <DeleteCoachButton workspaceId={c.workspace_id} workspaceName={c.workspace_name} /> : null}

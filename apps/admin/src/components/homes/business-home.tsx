@@ -42,21 +42,23 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
     period === 'week' && pair ? `${what}: ${versus(pair)}` : `${period === 'week' ? 'Weekly' : 'Monthly'} comparison: not measured yet`;
   return (
     <>
-      <Note>Updated <LocalTime iso={now.toISOString()} kind="time" />. Counts are live; the daily check runs once a day.</Note>
+      <Note>Updated <LocalTime iso={now.toISOString()} kind="time" />.</Note>
       <Card title="Company health" hero>
         <SampleBadge />
         <p className={styles.word}>Watch</p>
         <ul className={styles.reasons}>
           {SAMPLE_REASONS.map((r) => <li key={r}>{r}</li>)}
         </ul>
-        <Note>This word and these reasons are made up: the “Healthy” rule is not built yet. The real daily check is below.</Note>
+        <Note>This word and these reasons are made up: the “Healthy” rule is not built yet.</Note>
+        <hr className={styles.divider} />
+        <p className={styles.itemTitle}>Real daily check</p>
         <StatusPill tone={check.tone}>{check.word}</StatusPill>
         <Note>
           {check.reason} {run?.run_at ? <>Last daily check <LocalTime iso={run.run_at} kind="ago" />.</> : null}
         </Note>
         {roleAtLeast(role, 'support') ? <HealthRunButton label="Run check now" /> : <Note>Ask an owner to run a check.</Note>}
       </Card>
-      <NeedsYou />
+      <NeedsYou canAct={roleAtLeast(role, 'support')} />
       <Card title="Growing or breaking">
         <PeriodSwitch current={period} />
         {period === 'week' && growth ? (
@@ -93,7 +95,8 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
           <Note>{compare(growth?.clients_added, 'Added')}</Note>
           <Note>{asOf}</Note>
         </Tile>
-        <Tile label="Trials" value={counts.trialsActive} note={counts.trialsEnding ? `${counts.trialsEnding} ending within 3 days, or already ended` : 'Nothing ending soon'}>
+        <Tile label="Trials" value={counts.trialsActive} note={counts.trialsEnding > counts.trialsEnded ? `${counts.trialsEnding - counts.trialsEnded} end in the next 3 days` : 'Nothing ending soon'}>
+          {counts.trialsEnded ? <Note>{counts.trialsEnded} already ended</Note> : null}
           <Note>{compare(undefined, '')}</Note>
           <Note>{asOf}</Note>
         </Tile>

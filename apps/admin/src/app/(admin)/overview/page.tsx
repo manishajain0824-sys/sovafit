@@ -68,9 +68,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const billingRows = [...billing.values()].filter((b) => showTest || !b.is_test);
   const counts = billingCounts(billingRows, now);
   const money = paymentsSummary(payments.data, now, showTest);
-  const seatCell = (workspaceId: string, clients: number) => {
+  const clientsCell = (workspaceId: string, clients: number) => {
     const b = billing.get(workspaceId);
-    return b ? `${seatsLabel(b)} · ${planLabel(b)}` : String(clients);
+    return b ? seatsLabel(b) : String(clients);
+  };
+  const planCell = (workspaceId: string) => {
+    const b = billing.get(workspaceId);
+    return b ? planLabel(b) : '—';
   };
   const health = productHealthItems(o.health, now, (iso) => agoLabel(iso, now));
   // Also reads the daily health checks, so this line can never say "all good" under a failing health check.
@@ -98,67 +102,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
       <HealthBanner run={run} />
 
-      <Panel title={`Coaches · ${new Set(coaches.map((c) => c.user_id)).size}`}>
-        {coaches.length === 0 ? (
-          <p className={styles.empty}>No coaches yet. Add one on the Coaches page.</p>
-        ) : (
-          <>
-            <div className={`${styles.tableWrap} ${styles.coachTable}`}>
-              <table className={styles.table}>
-                <thead>
-                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS (OF LIMIT) · PLAN</th><th>HEALTH</th></tr>
-                </thead>
-                <tbody>
-                  {coaches.map((c) => {
-                    const h = coachHealth(c.health);
-                    return (
-                      <tr key={`${c.user_id}-${c.workspace_id}`}>
-                        <td>
-                          <Link href={`/coaches/${c.user_id}`} className={styles.rowLink}>{nameOr(c.name)}</Link>
-                          <span className={styles.cellNote}>{c.workspace_name}</span>
-                        </td>
-                        <td><LocalTime iso={c.last_active} kind="ago" /></td>
-                        <td>{coachWeekLabel(c)}</td>
-                        <td>{seatCell(c.workspace_id, c.clients)}</td>
-                        <td><Pill tone={h.tone}>{h.label}</Pill></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className={styles.coachCards}>
-              {coaches.map((c) => {
-                const h = coachHealth(c.health);
-                return (
-                  <div key={`${c.user_id}-${c.workspace_id}`} className={styles.coachCard}>
-                    <div className={styles.coachCardHead}>
-                      <span>
-                        <Link href={`/coaches/${c.user_id}`} className={styles.rowLink}>{nameOr(c.name)}</Link>
-                        <span className={styles.cellNote}>{c.workspace_name}</span>
-                      </span>
-                      <Pill tone={h.tone}>{h.label}</Pill>
-                    </div>
-                    <div className={styles.coachLine}>
-                      <span className={styles.coachKey}>Last active</span>
-                      <span className={styles.coachValue}><LocalTime iso={c.last_active} kind="ago" /></span>
-                    </div>
-                    <div className={styles.coachLineStack}>
-                      <span className={styles.coachKey}>This week</span>
-                      <span className={styles.coachValue}>{coachWeekLabel(c)}</span>
-                    </div>
-                    <div className={styles.coachLine}>
-                      <span className={styles.coachKey}>Clients (of limit) · plan</span>
-                      <span className={styles.coachValue}>{seatCell(c.workspace_id, c.clients)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </Panel>
-
       <HealthCard run={run} stale={healthIsStale(run, now)} canRun={roleAtLeast(admin.role, 'support')} />
 
       <Panel title="Billing">
@@ -168,9 +111,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </div>
         <div className={styles.usageStats}>
           <Stat label="Trials active" value={counts.trialsActive} note="not ended yet" />
-          <Stat label="Trials ending in 3 days" value={counts.trialsEnding} note="or ended, still on trial" />
-          <Stat label="Near limit" value={counts.nearLimit} note="80% of seats or more" />
-          <Stat label="Over limit" value={counts.overLimit} note="more seats than allowed" />
+          <Stat label="Trials ending in 3 days" value={counts.trialsEnding - counts.trialsEnded} note="not ended yet" />
+          <Stat label="Trials already ended" value={counts.trialsEnded} note="still marked as trial" />
+          <Stat label="Near limit" value={counts.nearLimit} note="80% or more of their client places used" />
+          <Stat label="Over limit" value={counts.overLimit} note="more clients than their plan allows" />
           <Stat label="Paused clients" value={counts.pausedClients} note="in total" />
         </div>
         <Link href={showTest ? '/coaches?flag=near_limit&test=1' : '/coaches?flag=near_limit'} className={styles.rowLink}>See coaches near their limit</Link>
@@ -201,7 +145,6 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             <KpiTile label="NEW COACHES" value={g.new_coaches.this_week} note={weekTrend(g.new_coaches)} />
             <KpiTile label="CLIENTS ADDED" value={g.clients_added.this_week} note={weekTrend(g.clients_added)} />
             <KpiTile
-              tone="cream"
               label="INVITES"
               value={<>{g.invites_sent.this_week} <span className={styles.tileValueSmall}>sent · {g.invites_joined.this_week} joined</span></>}
               note={`last week ${g.invites_sent.last_week} · ${g.invites_joined.last_week}`}
@@ -209,7 +152,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           </div>
         </Panel>
 
-        <Panel title="Product health">
+        <Panel title="Notifications">
           <div className={styles.healthList}>
             {health.map((h) => (
               <div key={h.tag} className={styles.healthItem}>
@@ -221,17 +164,84 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               </div>
             ))}
             {notificationsOk ? <div className={styles.healthOk}>Notifications and errors: all good</div> : null}
-            {!notificationsOk && health.length === 0 ? <div className={styles.healthOk}>A notification check needs attention: see Health above.</div> : null}
+            {!notificationsOk && health.length === 0 ? <div className={styles.healthOk}>A notification check needs attention: see Daily check above.</div> : null}
           </div>
         </Panel>
       </div>
 
-      <Panel title="Usage · this week">
+      <Panel title="What people did this week">
         <div className={styles.usageStats}>
           {usage.map(([label, pair, note]) => (
             <Stat key={label} label={label} value={pair.this_week} note={note ?? weekTrend(pair, true)} />
           ))}
         </div>
+      </Panel>
+
+      <Panel title={`Coaches · ${new Set(coaches.map((c) => c.user_id)).size}`}>
+        {coaches.length === 0 ? (
+          <p className={styles.empty}>No coaches yet. Add one on the Coaches page.</p>
+        ) : (
+          <>
+            <div className={`${styles.tableWrap} ${styles.coachTable}`}>
+              <table className={styles.table}>
+                <thead>
+                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS</th><th>PLAN</th><th>HEALTH</th></tr>
+                </thead>
+                <tbody>
+                  {coaches.map((c) => {
+                    const h = coachHealth(c.health);
+                    return (
+                      <tr key={`${c.user_id}-${c.workspace_id}`}>
+                        <td>
+                          <Link href={`/coaches/${c.user_id}`} className={styles.rowLink}>{nameOr(c.name)}</Link>
+                          <span className={styles.cellNote}>{c.workspace_name}</span>
+                        </td>
+                        <td><LocalTime iso={c.last_active} kind="ago" /></td>
+                        <td>{coachWeekLabel(c)}</td>
+                        <td>{clientsCell(c.workspace_id, c.clients)}</td>
+                        <td>{planCell(c.workspace_id)}</td>
+                        <td><Pill tone={h.tone}>{h.label}</Pill></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className={styles.coachCards}>
+              {coaches.map((c) => {
+                const h = coachHealth(c.health);
+                return (
+                  <div key={`${c.user_id}-${c.workspace_id}`} className={styles.coachCard}>
+                    <div className={styles.coachCardHead}>
+                      <span>
+                        <Link href={`/coaches/${c.user_id}`} className={styles.rowLink}>{nameOr(c.name)}</Link>
+                        <span className={styles.cellNote}>{c.workspace_name}</span>
+                      </span>
+                      <Pill tone={h.tone}>{h.label}</Pill>
+                    </div>
+                    <div className={styles.coachLine}>
+                      <span className={styles.coachKey}>Last active</span>
+                      <span className={styles.coachValue}><LocalTime iso={c.last_active} kind="ago" /></span>
+                    </div>
+                    <div className={styles.coachLineStack}>
+                      <span className={styles.coachKey}>This week</span>
+                      <span className={styles.coachValue}>{coachWeekLabel(c)}</span>
+                    </div>
+                    <div className={styles.coachLine}>
+                      <span className={styles.coachKey}>Clients</span>
+                      <span className={styles.coachValue}>{clientsCell(c.workspace_id, c.clients)}</span>
+                    </div>
+                    <div className={styles.coachLine}>
+                      <span className={styles.coachKey}>Plan</span>
+                      <span className={styles.coachValue}>{planCell(c.workspace_id)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+              {coaches.length > 5 ? <Link href="/coaches" className={`${styles.rowLink} ${styles.seeAll}`}>See all {coaches.length} coaches</Link> : null}
+            </div>
+          </>
+        )}
       </Panel>
     </>
   );

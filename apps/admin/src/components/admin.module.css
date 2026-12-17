@@ -16,7 +16,7 @@
   gap: 10px;
   min-width: 0;
 }
-.panelTitle { margin: 0; font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.125rem; font-weight: 700; }
+.panelTitle { margin: 0; font-size: 1rem; font-weight: 700; }
 .panelNote { margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--ct-ink-muted); }
 .muted { color: var(--ct-ink-muted); }
 .lines { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.9375rem; font-weight: 500; }
@@ -367,3 +367,16 @@ li.searchResult { cursor: pointer; }
 .tab { display: inline-flex; align-items: center; min-height: 44px; }
 .healthRun .linkButton { min-height: 44px; }
 .healthRun .linkButton { padding: 0 var(--ct-space-4); border-radius: var(--ct-radius-button); background: var(--ct-primary); color: var(--ct-on-primary); text-decoration: none; }
+.healthFoot .healthRun { margin-inline-end: auto; }
+.seeAll { display: none; }
+@media (max-width: 599.98px) {
+  .stacked, .stacked tbody, .stacked tr, .stacked td { display: block; width: 100%; min-width: 0; }
+  .stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stacked tr { padding: var(--ct-space-3) 0; border-bottom: 1px solid var(--ct-divider); }
+  .table.stacked td { padding: 2px 0; border: 0; overflow-wrap: anywhere; }
+  .stacked td[data-label]:not(:empty)::before { content: attr(data-label) ": "; color: var(--ct-text2); font-size: 0.8125rem; }
+  .stacked td:empty { display: none; }
+  /* The first five coaches, then a link to the full list. */
+  .coachCards .coachCard:nth-child(n + 6) { display: none; }
+  .seeAll { display: inline-flex; align-items: center; min-height: 44px; }
+}

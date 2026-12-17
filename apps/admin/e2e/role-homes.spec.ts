@@ -6,8 +6,8 @@ const MAIN: Record<AdminRole, string> = { owner: 'business', support: 'support',
 const REFUSED: Partial<Record<AdminRole, string>> = { support: 'business', readonly: 'billing' };
 // Pages whose tab the role lacks: the tablet rail has no sub-links, so a Home must link to them.
 const FALLBACK: Partial<Record<AdminRole, Array<[home: string, link: string]>>> = {
-  support: [['support', 'Overview'], ['health', 'Billing log']],
-  readonly: [['business', 'Clients'], ['health', 'Billing log']],
+  support: [['support', 'Overview']],
+  readonly: [['business', 'Clients'], ['business', 'Coaches']],
 };
 
 for (const role of ['owner', 'support', 'readonly'] as const) {
@@ -21,6 +21,16 @@ for (const role of ['owner', 'support', 'readonly'] as const) {
     for (const [home, link] of FALLBACK[role] ?? []) {
       await page.goto(`/home/${home}`);
       await expect(page.getByRole('main').getByRole('link', { name: link, exact: true })).toBeVisible();
+    }
+
+    if (role !== 'owner') {
+      await page.goto('/home/health');
+      await expect(page.getByRole('link', { name: 'Billing log' })).toHaveCount(0);
+    }
+    if (role === 'readonly') {
+      await page.goto('/home/business');
+      await expect(page.getByRole('region', { name: /^Needs you/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^(Done|Snooze):/ })).toHaveCount(0);
     }
 
     const tab = REFUSED[role];

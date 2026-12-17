@@ -9,7 +9,7 @@ const noop = () => () => {};
  * A time in the admin's own time zone. The server renders the UTC date; the browser swaps in the local wording after
  * hydration (relative times need the browser's clock and zone).
  */
-export function LocalTime({ iso, kind }: { iso: string | null | undefined; kind: 'ago' | 'since' | 'when' | 'date' | 'datetime' | 'time' }) {
+export function LocalTime({ iso, kind }: { iso: string | null | undefined; kind: 'ago' | 'since' | 'when' | 'date' | 'datetime' | 'time' | 'zoned' }) {
   const onClient = useSyncExternalStore(noop, () => true, () => false);
   if (!iso) return <>{kind === 'ago' ? 'never' : '—'}</>;
   const zone = onClient ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
@@ -30,6 +30,10 @@ export function LocalTime({ iso, kind }: { iso: string | null | undefined; kind:
       break;
     case 'time':
       text = `${new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', ...(onClient ? {} : { timeZoneName: 'short' }) }).format(new Date(iso))}`;
+      break;
+    case 'zoned':
+      // A scheduled time: name the zone.
+      text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(new Date(iso));
       break;
     case 'datetime':
       text = `${dateLabel(iso, zone)}, ${new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso))}`;

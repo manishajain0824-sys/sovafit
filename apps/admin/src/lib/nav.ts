@@ -28,9 +28,9 @@ const MAIN_TAB: Record<AdminRole, TabId> = { owner: 'business', support: 'suppor
 /** Today's pages. `fallback` = where the link goes for a role without its tab, so nobody loses a page. */
 const PAGES: ReadonlyArray<{ href: string; label: string; tab: TabId; fallback: TabId; ownerOnly?: true }> = [
   { href: '/overview', label: 'Overview', tab: 'business', fallback: 'support' },
-  { href: '/coaches', label: 'Coaches', tab: 'business', fallback: 'support' },
+  { href: '/coaches', label: 'Coaches', tab: 'support', fallback: 'business' },
   { href: '/clients', label: 'Clients', tab: 'support', fallback: 'business' },
-  { href: '/billing', label: 'Billing log', tab: 'billing', fallback: 'health' },
+  { href: '/billing', label: 'Billing log', tab: 'billing', fallback: 'billing', ownerOnly: true },
   { href: '/logs', label: 'Activity', tab: 'health', fallback: 'health' },
   { href: '/admins', label: 'Admins', tab: 'health', fallback: 'health', ownerOnly: true },
 ];
@@ -48,9 +48,9 @@ export function menuFor(role: AdminRole) {
   }));
 }
 
-/** The phone bar: up to four of the person's tabs, the main one first; More sits after them. */
+/** The phone bar: up to four of the person's tabs, in the sidebar's order; More sits after them. */
 export function bottomTabs(role: AdminRole): Tab[] {
-  const order: readonly TabId[] = role === 'owner' ? ['business', 'support', 'billing', 'health'] : [MAIN_TAB[role], ...ROLE_TABS[role].filter((id) => id !== MAIN_TAB[role])];
+  const order: readonly TabId[] = role === 'owner' ? ['business', 'support', 'billing', 'health'] : ROLE_TABS[role];
   return order.map((id) => TABS.find((t) => t.id === id)!);
 }
 
@@ -65,6 +65,8 @@ const ROLE_NAMES: ReadonlyArray<[AdminRole, string]> = [['owner', 'Owners'], ['s
 
 /** Who has this tab, in words, for the line under each Home's title. */
 export function whoSees(id: TabId): string {
+  // Content editors are a planned role (spec); named here so the owner knows who it is for.
+  if (id === 'content') return 'Owners and content editors';
   const names = ROLE_NAMES.filter(([role]) => ROLE_TABS[role].includes(id)).map(([, name]) => name);
   return names.length === 1 ? `${names[0]} only` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

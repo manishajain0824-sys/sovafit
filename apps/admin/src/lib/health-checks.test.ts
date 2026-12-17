@@ -14,7 +14,7 @@ describe('summarizeHealth', () => {
     const run: HealthRun = { run_at: 'x', checks: [c('cron_jobs', 'fail'), c('db_size', 'ok')] };
     const s = summarizeHealth(run);
     expect(s.fail).toBe(1);
-    expect(s.banner).toBe('Health check failed: scheduled jobs running on time');
+    expect(s.banner).toBe('Daily check failed: scheduled jobs running on time');
   });
   it('handles no run yet', () => {
     expect(summarizeHealth(null)).toEqual({ fail: 0, warn: 0, ok: 0, banner: null });

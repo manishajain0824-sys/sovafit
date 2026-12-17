@@ -119,7 +119,7 @@ export function summarizeHealth(run: HealthRun | null): HealthSummary {
     ok: checks.filter((c) => c.status === 'ok').length,
   };
   const banner = fail.length
-    ? `Health check failed: ${fail.map((c) => healthLabel(c.check_key).replace(/ \(.*\)$/, '').toLowerCase()).join('; ')}`
+    ? `Daily check failed: ${fail.map((c) => healthLabel(c.check_key).replace(/ \(.*\)$/, '').toLowerCase()).join('; ')}`
     : null;
   return { ...s, banner };
 }

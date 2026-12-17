@@ -16,7 +16,7 @@ export async function runHealthCheck(_prev: RunHealthState): Promise<RunHealthSt
   const supabase = await createServerSupabase();
   const before = await supabase.rpc('admin_health_latest');
   const res = await supabase.rpc('admin_run_health_check');
-  if (res.error) throw new Error(`Could not run the health check: ${res.error.message}`);
+  if (res.error) throw new Error(`Could not run the daily check: ${res.error.message}`);
   const runAt = (j: unknown) => (j && typeof j === 'object' && 'run_at' in j ? String((j).run_at) : null);
   const ignored = !before.error && runAt(before.data) !== null && runAt(before.data) === runAt(res.data);
   revalidatePath('/overview');

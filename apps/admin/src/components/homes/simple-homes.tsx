@@ -35,7 +35,7 @@ export function BillingHome({ role }: { role: AdminRole }) {
         <Note>Billing is not switched on, so nobody is charged. Free-access dates are on each coach’s page.</Note>
       </Card>
       <Grid>
-        <NotBuilt title="Free access and comp codes">Giving free months and sign-up codes. Until then, set free access per coach in the database runbook.</NotBuilt>
+        <NotBuilt title="Free access and sign-up codes">Giving free months and sign-up codes. Until then, ask a developer to set free access for a coach.</NotBuilt>
         <NotBuilt title="Invoices, GST and export">For the accountant. Nothing to export until payments start.</NotBuilt>
         <NotBuilt title="Promo codes and influencer statements">After payments go live.</NotBuilt>
       </Grid>

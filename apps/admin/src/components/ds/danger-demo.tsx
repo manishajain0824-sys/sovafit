@@ -22,12 +22,14 @@ export function DangerDemo() {
       <dialog ref={dialog} aria-label="Delete Sample Gym?" className={styles.dialog}>
         <form method="dialog">
           <p className={styles.cardTitle}>Delete Sample Gym?</p>
-          <p className={styles.note}>12 clients lose their programs and history. This goes in the audit log. (Sample: nothing is deleted.)</p>
+          <p className={styles.note}>12 clients lose their programs and history. This is recorded under Admin actions. (Sample: nothing is deleted.)</p>
           <label className={styles.field}>Reason<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           <label className={styles.field}>Type Sample Gym to confirm<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-          <label className={styles.field}>6-digit code from your authenticator app (step 2 of 2)<input inputMode="numeric" maxLength={6} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></label>
-          <button type="submit" className={styles.linkButton}>Cancel</button>
-          <button type="submit" className={styles.dangerButton} disabled={!ready}>Delete</button>
+          <label className={styles.field}>Then enter the 6-digit code from your authenticator app<input inputMode="numeric" maxLength={6} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></label>
+          <div className={styles.buttonRow}>
+            <button type="submit" className={styles.linkButton}>Cancel</button>
+            <button type="submit" className={styles.dangerButton} disabled={!ready}>Delete</button>
+          </div>
         </form>
       </dialog>
     </section>
