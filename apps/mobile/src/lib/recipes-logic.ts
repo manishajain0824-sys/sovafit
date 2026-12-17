@@ -156,8 +156,11 @@ export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[
 export const filterByCategory = (list: readonly RecipeItem[], category: RecipeCategory | null): RecipeItem[] =>
   category === null ? [...list] : list.filter((r) => r.categories.includes(category));
 
-/** The first time this phone looks, shares that already exist count as seen: returns the time to store (the newest share), else null. */
-export function baselineSeenAt(times: readonly string[], seenAt: string | null): string | null {
-  if (seenAt !== null || times.length === 0) return null;
-  return times.reduce((a, b) => (b > a ? b : a));
+/**
+ * The first time this phone looks, shares that already exist count as seen: returns the time to store (the newest
+ * share, or `now` when there are none yet so the first share that comes later is new), else null once a time is stored.
+ */
+export function baselineSeenAt(times: readonly string[], seenAt: string | null, now: string): string | null {
+  if (seenAt !== null) return null;
+  return times.length === 0 ? now : times.reduce((a, b) => (b > a ? b : a));
 }

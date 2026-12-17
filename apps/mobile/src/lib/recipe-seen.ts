@@ -7,7 +7,7 @@ import { baselineSeenAt } from './recipes-logic';
 export async function readSeenAtWithBaseline(userId: string, workspaceId: string): Promise<string | null> {
   const seen = await readSeenAt(userId);
   if (seen !== null) return seen;
-  const base = baselineSeenAt(await fetchShareTimes(userId, workspaceId), null);
+  const base = baselineSeenAt(await fetchShareTimes(userId, workspaceId), null, new Date().toISOString());
   if (base !== null) await writeSeenAt(userId, base);
   return base;
 }

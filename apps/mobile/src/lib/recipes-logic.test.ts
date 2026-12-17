@@ -179,12 +179,20 @@ describe('filterByCategory', () => {
 });
 
 describe('baselineSeenAt', () => {
+  const now = '2026-12-17T10:00:00Z';
   it('on the first look marks existing shares as seen (the newest share time)', () => {
-    expect(baselineSeenAt(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], null)).toBe('2026-12-05T00:00:00Z');
-    expect(newShareCount(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], baselineSeenAt(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], null))).toBe(0);
+    const times = ['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'];
+    const base = baselineSeenAt(times, null, now);
+    expect(base).toBe('2026-12-05T00:00:00Z');
+    expect(newShareCount(times, base)).toBe(0);
+    expect(newShareCount([...times, '2026-12-09T00:00:00Z'], base)).toBe(1);
   });
-  it('does nothing once seen, or with no shares', () => {
-    expect(baselineSeenAt(['2026-12-05T00:00:00Z'], '2026-12-02T00:00:00Z')).toBeNull();
-    expect(baselineSeenAt([], null)).toBeNull();
+  it('with no shares yet it stores now, so the first share that comes later is new', () => {
+    const base = baselineSeenAt([], null, now);
+    expect(base).toBe(now);
+    expect(newShareCount(['2026-12-18T00:00:00Z'], base)).toBe(1);
+  });
+  it('does nothing once a time is stored', () => {
+    expect(baselineSeenAt(['2026-12-05T00:00:00Z'], '2026-12-02T00:00:00Z', now)).toBeNull();
   });
 });
