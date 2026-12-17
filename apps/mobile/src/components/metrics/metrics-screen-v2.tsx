@@ -19,7 +19,10 @@ import { LineChart } from '@/components/charts/line-chart';
 import { Badge } from '@/components/ui/badge';
 import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
-import { Button, Screen, TextButton } from '@/components/ui';
+import { Button, Card, Screen, TextButton } from '@/components/ui';
+import { Divider } from '@/components/ui/divider';
+import { listCardStyle } from '@/components/ui/painter-body';
+import { ladderText, pillStyle, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
@@ -35,9 +38,8 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetricsBundle, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, elevatedFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { Divider } from '@/components/ui/divider';
 
 /** The list under an opened metric starts collapsed to this many, with "Show all N" (owner, 8 Dec). */
 const HISTORY_SHOWN = 3;
@@ -58,7 +60,8 @@ const customId = (key: MetricTileKey) => key.slice('custom:'.length);
  * sets their own order and hidden metrics.
  */
 export function MetricsScreenV2() {
-  const { text, space, radius, refresh, restyled, lift } = useTheme();
+  const { text, space, scheme } = useTheme();
+  const logPill = pillStyle('action', scheme);
   const router = useRouter();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -203,14 +206,20 @@ export function MetricsScreenV2() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, restyled && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              hitSlop={logPill.hitSlop}
+              style={({ pressed }) => [logPill.box, pressed && styles.pressed]}
             >
-              <Text style={[text('sectionHeading'), styles.onCreate, restyled && styles.onSmallPrimary]}>+ Log</Text>
+              <Text style={logPill.text}>+ Log</Text>
             </Pressable>
             </View>
           }
         />
 
+        {health.available && health.state ? (
+          <Text style={[ladderText('sectionLabel', scheme), sectionLabelSpacing]} accessibilityRole="header">
+            Connections
+          </Text>
+        ) : null}
         {health.available && health.state ? (
           healthOn ? (
             <LinkRow
@@ -248,9 +257,8 @@ export function MetricsScreenV2() {
                 <View key={g.id} testID={`metric-group-section-${g.id}`}>
                   <MetricGroupHeader id={g.id} title={g.title} count={g.count} expanded={isOpen} onToggle={() => toggleGroup(g.id)} />
                   {isOpen ? (
-                    /* Light-theme refresh: the metric rows sit in one lifted (elevated) card per group instead of on the page. */
-                    <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
-                      {refresh ? null : <Divider edge="top" />}
+                    /* Painter: the metric rows sit in one card per group; the first group is the screen's hero (rule 27). */
+                    <Card variant={g.id === groups[0]?.id ? 'hero' : 'l1'} style={listCardStyle} testID={`metric-group-card-${g.id}`}>
                       {g.items.map((r) => (
                       <MetricRowView
                         key={r.key}
@@ -274,7 +282,7 @@ export function MetricsScreenV2() {
                         sex={sex}
                       />
                     ))}
-                    </View>
+                    </Card>
                   ) : null}
                 </View>
               );
@@ -282,12 +290,15 @@ export function MetricsScreenV2() {
             {userId && workspace && units ? (
               <Button testID="metric-add-open" variant="secondary" title="+ Add metric" onPress={() => setAddOpen(true)} />
             ) : null}
-            <Button testID="metric-customize-open" variant="secondary" title="Customize" onPress={() => router.push('/progress-detail/metrics-customize')} />
+            <TextButton testID="metric-customize-open" title="Customize" onPress={() => router.push('/progress-detail/metrics-customize')} />
           </>
         ) : null}
 
         {/* The InBody scan: the latest one (whoever added it) and the way to add one (owner, 5 Dec: "very hard to find"). */}
-        <View style={[styles.row, styles.wrap, { gap: space[3], paddingVertical: space[2] }]} testID="last-scan">
+        <Text style={[ladderText('sectionLabel', scheme), sectionLabelSpacing]} accessibilityRole="header">
+          Body scans
+        </Text>
+        <Card variant="l1" style={[styles.row, styles.wrap, { gap: space[3] }]} testID="last-scan">
           <View style={styles.flex}>
             <Text style={text('sectionHeading')}>{lastScan ? 'Latest InBody scan' : 'InBody scan'}</Text>
             <Text style={text('caption')} testID="last-scan-meta">
@@ -300,12 +311,13 @@ export function MetricsScreenV2() {
               accessibilityRole="button"
               accessibilityLabel={`View printout from ${formatShortDate(lastScan.measuredOn, today)}`}
               onPress={() => void openPrintout(lastScan.attachmentPath!)}
-              style={({ pressed }) => [styles.outline, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
+              hitSlop={logPill.hitSlop}
+              style={({ pressed }) => [logPill.box, pressed && styles.pressed]}
             >
-              <Text style={text('sectionHeading')}>View printout</Text>
+              <Text style={logPill.text}>View printout</Text>
             </Pressable>
           ) : null}
-        </View>
+        </Card>
         {workspace && units ? (
           <Button testID="scan-add-open" variant="secondary" title="+ InBody scan" onPress={() => setScanOpen(true)} />
         ) : null}
@@ -597,13 +609,6 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
-  // Copper with dark text in both themes (onBrand on brand: 4.5 : 1 or more), like the app's other copper buttons; no ring.
-  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand },
-  onCreate: { color: palette.onBrand },
-  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1); dark: button copper (4.6 : 1).
-  createRefresh: { backgroundColor: smallPrimary },
-  onSmallPrimary: { color: palette.onPrimary },
-  listCard: { backgroundColor: elevatedFill },
   outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
   sheet: { flex: 1, backgroundColor: sheetFill },
