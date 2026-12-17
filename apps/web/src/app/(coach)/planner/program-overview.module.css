@@ -1,11 +1,11 @@
 /* Program Overview (Planner). Colours, radii and sizes only via var(--ct-*). */
-.overview { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-card); min-width: 0; }
+.overview { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); min-width: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
-.title { margin: 0; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
+.title { margin: 0; font-size: var(--ct-size-body); font-weight: 800; color: var(--ct-text); }
 .subtitle { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
 .chip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--ct-space-3); border: 1px solid var(--ct-brand); border-radius: var(--ct-radius-pill); background: color-mix(in srgb, var(--ct-brand) 16%, transparent); color: var(--ct-text); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); white-space: nowrap; }
 
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); box-shadow: var(--ct-shadow-sm); }
 .tile { display: flex; flex-direction: row; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: var(--ct-space-1); padding: var(--ct-space-2) var(--ct-space-1); }
 .tile + .tile { border-left: 1px solid var(--ct-divider); }
 .tileValue { font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
@@ -16,8 +16,8 @@
 .bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .barRow { display: grid; grid-template-columns: minmax(84px, 140px) 1fr 3ch; align-items: center; gap: var(--ct-space-2-5); }
 .barName { font-size: var(--ct-size-caption); color: var(--ct-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.track { display: flex; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-fill); overflow: hidden; }
-.fillWorking { background: var(--ct-brand); }
+.track { display: flex; height: 6px; border-radius: var(--ct-radius-pill); background: var(--ct-track); overflow: hidden; }
+.fillWorking { background: var(--ct-primary); }
 .fillOther { background: var(--ct-text2); opacity: 0.5; }
 .barValue { font-size: var(--ct-size-caption); color: var(--ct-text2); text-align: right; font-variant-numeric: tabular-nums; }
 .more { align-self: flex-start; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-3); border: 0; background: transparent; color: var(--ct-brand); font: inherit; font-weight: var(--ct-weight-button); cursor: pointer; }
