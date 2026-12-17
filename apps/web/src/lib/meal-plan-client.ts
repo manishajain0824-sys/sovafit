@@ -14,7 +14,7 @@ import {
   type PlanOverride,
 } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
-import type { PlanRow } from '@/lib/meal-plan-builder';
+import type { NewItem, PlanRow } from '@/lib/meal-plan-builder';
 
 type Db = SupabaseClient<Database>;
 const ITEM_COLUMNS = 'id, week, day, slot, position, alt_group, kind, food_version_id, recipe_version_id, coach_meal_id, serving_label, quantity, name, kcal, protein_g, carbs_g, fat_g';
@@ -32,7 +32,10 @@ export type ClientMealPlan = {
   swaps: PlanSwap[];
   /** Planned item names per day and meal (for the grid's hover text). */
   names: Record<string, string>;
+  /** The plan's own meals (recipes, coach meals, foods, quick lines), same meal first when picked: "Edit a day" offers them before a search. */
+  planMeals: PlanMeal[];
 };
+export type PlanMeal = { slot: MealPlanSlot; item: NewItem };
 
 type OverrideRow = { day: string; slot: string; cleared: boolean; items: unknown };
 type ChoiceRow = { day: string; slot: string; kind: string; plan_item_id: string; item: unknown };
@@ -42,7 +45,7 @@ type OverrideItem = { id: string; position: number; alt_group: number | null; na
 export async function loadClientMealPlan(supabase: Db, workspaceId: string, clientId: string, zoneRaw: string | null | undefined): Promise<ClientMealPlan> {
   const zone = validTimeZone(zoneRaw) ?? undefined;
   const today = localToday(zone);
-  const empty: ClientMealPlan = { today, assignment: null, week: [], swaps: [], names: {} };
+  const empty: ClientMealPlan = { today, assignment: null, week: [], swaps: [], names: {}, planMeals: [] };
   const a = await supabase
     .from('client_meal_plans')
     .select('id, plan_id, version_id, starts_on, ends_on, meal_plans(name), meal_plan_versions(cycle_weeks)')
@@ -114,6 +117,7 @@ export async function loadClientMealPlan(supabase: Db, workspaceId: string, clie
     week,
     swaps,
     names,
+    planMeals: planMealsOf(rows),
   };
 }
 
@@ -137,4 +141,23 @@ export async function loadMealPlanSpans(supabase: Db, workspaceId: string, clien
       endsOn: r.ends_on,
       cycleWeeks: (r.meal_plan_versions as unknown as { cycle_weeks: number } | null)?.cycle_weeks ?? 1,
     }));
+}
+
+/** Each distinct meal of the plan that can be chosen again (not a recipe-book slot), with the slot it is planned in. */
+export function planMealsOf(rows: readonly PlanRow[]): PlanMeal[] {
+  const seen = new Set<string>();
+  const out: PlanMeal[] = [];
+  for (const r of rows) {
+    if (r.kind === 'pick') continue;
+    const refId = r.kind === 'food' ? r.food_version_id : r.kind === 'recipe' ? r.recipe_version_id : r.kind === 'coach_meal' ? r.coach_meal_id : null;
+    const key = `${r.kind}|${refId ?? r.name}|${r.quantity ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      slot: r.slot as MealPlanSlot,
+      item: { kind: r.kind as NewItem['kind'], refId, servingLabel: r.serving_label, quantity: r.quantity === null ? null : Number(r.quantity), name: r.name, kcal: Number(r.kcal), protein: Number(r.protein_g), carbs: Number(r.carbs_g), fat: Number(r.fat_g) },
+    });
+    if (out.length >= 40) break;
+  }
+  return out;
 }

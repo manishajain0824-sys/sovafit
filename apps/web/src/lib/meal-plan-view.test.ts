@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DayComparison } from '@caltracker/shared';
-import { gridCell, planBarForWeek, weekSummary } from './meal-plan-view';
+import { gridCell, planBarForWeek, planBarsForRange, weekSummary } from './meal-plan-view';
 
 const slot = (state: DayComparison['slots'][number]['state'], kcal = 0) => ({ slot: 'Lunch' as const, state, planned: kcal ? { kcal, protein: 0, carbs: 0, fat: 0 } : null, eaten: null });
 const day = (date: string, states: DayComparison['slots'][number]['state'][], planned: number | null, eaten: number | null): DayComparison => ({
@@ -52,5 +52,17 @@ describe('planBarForWeek', () => {
   });
   it('omits the cycle label for a one-week plan', () => {
     expect(planBarForWeek([{ ...span, cycleWeeks: 1 }], '2026-12-28')).toEqual({ name: 'Steady week', cycleLabel: null });
+  });
+});
+
+describe('planBarsForRange', () => {
+  const a = { name: 'Steady week', startsOn: '2026-12-21', endsOn: '2027-01-03', cycleWeeks: 2 };
+  const b = { name: 'Cut phase', startsOn: '2027-01-04', endsOn: '2027-02-28', cycleWeeks: 1 };
+  it('one week shows the cycle label; several weeks list each plan once, in order', () => {
+    expect(planBarsForRange([a, b], '2026-12-28', '2027-01-03')).toEqual([{ name: 'Steady week', cycleLabel: 'Week 2 of 2' }]);
+    expect(planBarsForRange([a, b], '2026-12-21', '2027-01-10')).toEqual([{ name: 'Steady week', cycleLabel: null }, { name: 'Cut phase', cycleLabel: null }]);
+  });
+  it('is empty when no plan covers the range', () => {
+    expect(planBarsForRange([a], '2027-03-01', '2027-03-14')).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 // N4 meal plan views (coach web): the planned-vs-eaten grid, its week summary and the calendar's plan bar. Pure.
 // Wording: "Not logged", never 0 kcal or "missed"; a difference is never red.
-import { MEAL_PLAN_TEXT, SLOT_STATE_LABELS, addDays, cycleWeekOf, planAdherence, type DayComparison, type IsoDate, type PlanSlotState } from '@caltracker/shared';
+import { MEAL_PLAN_TEXT, SLOT_STATE_LABELS, addDays, cycleWeekOf, startOfWeek, planAdherence, type DayComparison, type IsoDate, type PlanSlotState } from '@caltracker/shared';
 import type { PlanSpan } from '@/lib/meal-plan-client';
 
 export type GridMark = 'tick' | 'swap' | 'pencil' | 'none' | 'dash';
@@ -41,4 +41,16 @@ export function planBarForWeek(spans: readonly PlanSpan[], monday: IsoDate): { n
   if (!hit) return null;
   const from = hit.startsOn > monday ? hit.startsOn : monday;
   return { name: hit.name, cycleLabel: hit.cycleWeeks > 1 ? `Week ${cycleWeekOf(hit.startsOn, from, hit.cycleWeeks)} of ${hit.cycleWeeks}` : null };
+}
+
+/** The plan bars for a calendar range (1, 2, 4 weeks or a month): one per plan that covers any day of it, in order.
+ *  A "Week x of y" label shows only when the range is a single week. */
+export function planBarsForRange(spans: readonly PlanSpan[], start: IsoDate, end: IsoDate): { name: string; cycleLabel: string | null }[] {
+  const out: { name: string; cycleLabel: string | null }[] = [];
+  const single = startOfWeek(start) === startOfWeek(end);
+  for (let monday = startOfWeek(start); monday <= end; monday = addDays(monday, 7)) {
+    const bar = planBarForWeek(spans, monday);
+    if (bar && !out.some((b) => b.name === bar.name)) out.push({ name: bar.name, cycleLabel: single ? bar.cycleLabel : null });
+  }
+  return out;
 }

@@ -18,3 +18,7 @@
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
 .radio { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; cursor: pointer; }
 .radio input { width: 20px; height: 20px; accent-color: var(--ct-ink); }
+.picks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); max-height: 240px; overflow: auto; }
+.pickBtn { display: flex; width: 100%; justify-content: space-between; gap: var(--ct-space-3); min-height: 44px; align-items: center; padding: var(--ct-space-2) var(--ct-space-3); border: 1px solid transparent; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; text-align: left; cursor: pointer; }
+.pickOn { border-color: var(--ct-ink); }
+.pickBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }

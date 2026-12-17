@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { findBannedWord, validateMealPlan, type MealPlanSlot, type PlanMacros } from '@caltracker/shared';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
-import { toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
+import { toItemPayload, toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
 import { createServerSupabase } from '@/lib/supabase/server';
 import type { ErrorCode } from '@caltracker/shared';
 
@@ -97,9 +97,10 @@ export async function endMealPlan(assignmentId: string, lastDay: string): Promis
 export type DayChange =
   | { mode: 'reset' }
   | { mode: 'clear' }
-  | ({ mode: 'quick'; name: string } & PlanMacros);
+  | ({ mode: 'quick'; name: string } & PlanMacros)
+  | { mode: 'item'; item: NewItem };
 
-/** The coach's change to one meal of one day for one client: back to the plan, nothing planned, or one quick line. */
+/** The coach's change to one meal of one day for one client: back to the plan, nothing planned, or one quick line, or one recipe, coach meal or food (the server reads its numbers). */
 export async function setMealPlanDay(assignmentId: string, day: string, slot: MealPlanSlot, change: DayChange): Promise<{ ok: true } | ActionFailure> {
   await requireCoach();
   const where = 'action:mealPlans.setMealPlanDay';
@@ -107,7 +108,16 @@ export async function setMealPlanDay(assignmentId: string, day: string, slot: Me
   let p_items: unknown;
   if (change.mode === 'reset') p_items = null;
   else if (change.mode === 'clear') p_items = [];
-  else {
+  else if (change.mode === 'item') {
+    const it = change.item;
+    if (it.kind === 'pick') return fail('request_invalid', where);
+    if (it.kind === 'quick') {
+      const name = it.name.trim();
+      if (name === '' || name.length > 40) return fail('meal_plan_invalid', where);
+      if (findBannedWord(name) !== null) return fail('meal_plan_word_not_allowed', where);
+    } else if (!it.refId || !isUuid(it.refId)) return fail('request_invalid', where);
+    p_items = [toItemPayload(it, 0)];
+  } else {
     const name = change.name.trim();
     if (name === '' || name.length > 40) return fail('meal_plan_invalid', where);
     if (findBannedWord(name) !== null) return fail('meal_plan_word_not_allowed', where);
