@@ -8665,6 +8665,15 @@ export type Database = {
         Args: { p_library_id: string; p_workout_id: string }
         Returns: string
       }
+      swap_program_days: {
+        Args: {
+          p_day_a: number
+          p_day_b: number
+          p_program_id: string
+          p_week: number
+        }
+        Returns: number
+      }
       swap_workout_days: {
         Args: { p_day_a: string; p_day_b: string }
         Returns: {
