@@ -4,6 +4,8 @@
 import { randomUUID } from 'expo-crypto';
 import {
   foodFromVersionRow,
+  isValidBarcode,
+  pickWorkspaceBarcodeFood,
   parseOpenedFood,
   parseRefRows,
   parseSearchHits,
@@ -14,7 +16,7 @@ import {
   type MealRef,
   type RefFood,
 } from '@caltracker/shared';
-import { FAVOURITE_FOODS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, MY_FOODS_SELECT, RECENT_FOODS_SELECT } from './food-queries';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -108,6 +110,32 @@ export async function lookupBarcode(code: string): Promise<LoggableFood | null> 
 }
 
 
+/**
+ * A food someone in this workspace saved for the barcode (RLS: my own and the coach pantry; never another workspace or
+ * another client). One database read, no external request; null when nobody here saved it.
+ */
+export async function lookupWorkspaceBarcode(workspaceId: string, me: string | null, code: string): Promise<LoggableFood | null> {
+  if (!isValidBarcode(code)) return null;
+  const { data, error } = await supabase
+    .from('foods')
+    .select(BARCODE_FOODS_SELECT)
+    .eq('kind', 'custom')
+    .eq('workspace_id', workspaceId)
+    .eq('barcode', code)
+    .is('deleted_at', null)
+    .limit(10);
+  if (error) throw toError(error);
+  return pickWorkspaceBarcodeFood(data, me);
+}
+
+/** One custom food (current version) for editing; null when it is gone or not visible to me. */
+export async function fetchCustomFood(foodId: string): Promise<LoggableFood | null> {
+  const { data, error } = await supabase.from('foods').select(MY_FOODS_SELECT).eq('id', foodId).eq('kind', 'custom').is('deleted_at', null).maybeSingle();
+  if (error) throw toError(error);
+  const v = data?.food_versions as unknown as FoodVersionRow | null | undefined;
+  return data && v ? { ...foodFromVersionRow(v, 'custom'), ownerId: data.owner_id, barcode: data.barcode } : null;
+}
+
 /** The client's own custom foods and the coach's pantry (RLS decides), current version of each, newest first. */
 export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]> {
   const { data, error } = await supabase
@@ -122,7 +150,7 @@ export async function fetchMyFoods(workspaceId: string): Promise<LoggableFood[]>
   const out: LoggableFood[] = [];
   for (const row of data) {
     const v = row.food_versions as unknown as FoodVersionRow | null;
-    if (v) out.push(foodFromVersionRow(v, 'custom'));
+    if (v) out.push({ ...foodFromVersionRow(v, 'custom'), ownerId: row.owner_id, barcode: row.barcode });
   }
   return out;
 }

@@ -17,12 +17,14 @@ import {
   type LoggableFood,
   foodSourceLine,
   creditParts,
+  canEditCustomFood,
+  customFoodLabel,
 } from '@caltracker/shared';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
-import { Button, ErrorText, Screen } from '@/components/ui';
+import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
@@ -251,6 +253,12 @@ export default function FoodDetailScreen() {
             </View>
           ) : null}
           {foodSourceLine(item.source, item.attribution) ? <SourceLine line={foodSourceLine(item.source, item.attribution) ?? ''} /> : null}
+          {canEditCustomFood(item, me) && item.foodId ? (
+            <View style={styles.ownRow} testID="food-detail-own">
+              <Text style={[font(500, 14), foodText.muted, styles.flex]}>{customFoodLabel(item, me)}</Text>
+              <TextButton title="Edit food" testID="food-detail-edit" onPress={() => router.push({ pathname: '/food/custom', params: { edit: item.foodId ?? '' } })} />
+            </View>
+          ) : null}
         </>
       )}
       <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
@@ -259,6 +267,7 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  ownRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   licenceLink: { textDecorationLine: 'underline', color: palette.text },
   licenceTap: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
