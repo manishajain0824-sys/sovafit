@@ -2,7 +2,7 @@
 -- the system writes (service role only, dedupe, rules off by default), the coach actions, the weekly draft is never
 -- sent by the system, the bell kinds, the dispatcher and the jobs.
 begin;
-select plan(109);
+select plan(124);
 
 create function tests.i1_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -121,7 +121,7 @@ select tests.i1_as_service();
 select set_eq(format($$select c ->> 'client_id' from jsonb_array_elements(public.insights_clients(%L, 'nightly') -> 'clients') c$$, :'ws_a'),
   array[:'c1', :'c3']::text[], 'nightly clients: current, not paused, with a rule on');
 select is((public.insights_clients(:'ws_a', 'nightly') -> 'clients' -> 0 -> 'rules' -> 'protein_under'),
-  '{"pct": 80, "days": 4}'::jsonb, 'rules come with their effective numbers');
+  '{"pct": 80, "days": 4, "client_card": false}'::jsonb, 'rules come with their effective numbers');
 select is((public.insights_clients(:'ws_a', 'nightly') -> 'clients' -> 0 -> 'rules') ? 'checkin_draft', false,
   'the nightly job does not get the draft');
 select set_eq(format($$select c ->> 'client_id' from jsonb_array_elements(public.insights_clients(%L, 'draft') -> 'clients') c$$, :'ws_a'),
@@ -392,6 +392,59 @@ values (:'ws_a', :'c3', date_trunc('week', current_date - 190)::date, 'old');
 select is(private.insights_retention(), 2, 'clean-up removes old closed insights and old drafts');
 select is((select count(*)::int from public.client_insights where id = :'ins1'), 0, 'the old insight is gone');
 select is((select count(*)::int from public.client_insights where id = :'ins3'), 1, 'an open one stays');
+
+-- The client's own I1 card switches (my_i1_card_switches) ------------------------------------------------------------
+select ok(has_function_privilege('authenticated', 'public.my_i1_card_switches()', 'execute')
+  and not has_function_privilege('anon', 'public.my_i1_card_switches()', 'execute')
+  and not has_function_privilege('service_role', 'public.my_i1_card_switches()', 'execute'),
+  'card switches: signed-in only');
+select ok((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p
+  where p.oid = 'public.my_i1_card_switches()'::regprocedure), 'card switches: security definer, empty search_path');
+select tests.create_user('i1-c4@t.local', 'Client Four') as c4 \gset
+select tests.add_client(:'ws_a', :'c4');
+select tests.act_as(:'coach_a');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, null, 'protein_under', true, '{"client_card": 1}')$$, :'ws_a')),
+  '22023:bad_param', 'client_card is on or off');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, null, 'training_day', true, '{"x": 1}')$$, :'ws_a')),
+  '22023:bad_param', 'training_day takes no numbers');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, null, 'protein_under', true, '{"client_card": true}')$$, :'ws_a')),
+  'ok', 'workspace A: protein ideas on for all clients');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, %L, 'training_day', true, '{}')$$, :'ws_a', :'c1')),
+  'ok', 'workspace A: training day on for client one only');
+reset role;
+select tests.act_as(:'coach_b');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, null, 'training_day', true, '{}')$$, :'ws_b')),
+  'ok', 'workspace B: training day on for all clients');
+reset role;
+select tests.act_as(:'c1');
+select is(public.my_i1_card_switches(), '{"protein_ideas": true, "training_day": true}'::jsonb,
+  'client one sees their own switches');
+reset role;
+select tests.act_as(:'c4');
+select is(public.my_i1_card_switches(), '{"protein_ideas": true, "training_day": false}'::jsonb,
+  'another client: not client one''s own row, nor workspace B''s');
+reset role;
+select tests.act_as(:'b1');
+select is(public.my_i1_card_switches(), '{"protein_ideas": false, "training_day": true}'::jsonb,
+  'workspace B''s client: not workspace A''s switches');
+reset role;
+select tests.act_as(:'c2');
+select is(public.my_i1_card_switches(), '{"protein_ideas": false, "training_day": false}'::jsonb,
+  'a paused client: nothing on');
+reset role;
+select tests.act_as(:'coach_a');
+select is(public.my_i1_card_switches(), '{"protein_ideas": false, "training_day": false}'::jsonb,
+  'a coach gets nothing');
+select is(tests.i1_err(format($$select public.save_automation_setting(%L, null, 'protein_under', true, '{"client_card": false}')$$, :'ws_a')),
+  'ok', 'protein insight on, client card off');
+reset role;
+select tests.act_as(:'c4');
+select is(public.my_i1_card_switches() -> 'protein_ideas', 'false'::jsonb, 'the protein card follows client_card');
+reset role;
+select set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+set local role anon;
+select is(tests.i1_err('select public.my_i1_card_switches()'), '42501:', 'anon cannot call it');
+reset role;
 
 -- Removing the client from the workspace keeps no access for the coach's actions.
 delete from public.workspace_members where workspace_id = :'ws_a' and user_id = :'c3';

@@ -34,7 +34,7 @@ alter table public.automation_settings drop constraint automation_settings_key_c
 alter table public.automation_settings add constraint automation_settings_key_check check (key in (
   'checkin_reminder', 'missed_session', 'quiet_week', 'rescan',
   'weekday_misses', 'harder_same_load', 'lower_output_intake', 'protein_under', 'logging_dropped', 'weight_vs_plan',
-  'sleep_shift', 'new_scan', 'training_rest_suggestion', 'checkin_draft'
+  'sleep_shift', 'new_scan', 'training_rest_suggestion', 'checkin_draft', 'training_day'
 ));
 
 -- Superset of 20261214700000: the A1 keys are unchanged. I1 numbers mirror the shared rule options (rules.ts).
@@ -48,13 +48,14 @@ language sql immutable set search_path = '' as $$
     when 'weekday_misses' then '{"misses": 4, "window": 5}'::jsonb
     when 'harder_same_load' then '{"steps": 2, "sessions": 2}'::jsonb
     when 'lower_output_intake' then '{"output_pct": 80, "intake_pct": 85, "logged_days": 4}'::jsonb
-    when 'protein_under' then '{"pct": 80, "days": 4}'::jsonb
+    when 'protein_under' then '{"pct": 80, "days": 4, "client_card": false}'::jsonb
     when 'logging_dropped' then '{}'::jsonb
     when 'weight_vs_plan' then '{"share_pct": 25}'::jsonb
     when 'sleep_shift' then '{"hours": 1}'::jsonb
     when 'new_scan' then '{}'::jsonb
     when 'training_rest_suggestion' then '{"per_week": 3}'::jsonb
     when 'checkin_draft' then '{}'::jsonb
+    when 'training_day' then '{}'::jsonb
   end;
 $$;
 revoke execute on function private.automation_defaults(text) from public, anon, authenticated, service_role;
@@ -70,13 +71,14 @@ declare
     "weekday_misses": {"misses": [3, 5], "window": [4, 6]},
     "harder_same_load": {"steps": [1, 3], "sessions": [2, 3]},
     "lower_output_intake": {"output_pct": [50, 95], "intake_pct": [50, 95], "logged_days": [3, 7]},
-    "protein_under": {"pct": [50, 95], "days": [3, 7]},
+    "protein_under": {"pct": [50, 95], "days": [3, 7], "client_card": "bool"},
     "logging_dropped": {},
     "weight_vs_plan": {"share_pct": [10, 50]},
     "sleep_shift": {"hours": [1, 3]},
     "new_scan": {},
     "training_rest_suggestion": {"per_week": [2, 5]},
-    "checkin_draft": {}
+    "checkin_draft": {},
+    "training_day": {}
   }';
   v_spec jsonb := v_specs -> p_key;
   v_k text;
@@ -757,6 +759,40 @@ end;
 $$;
 revoke execute on function public.act_on_weekly_draft(uuid, text, text) from public, anon;
 grant execute on function public.act_on_weekly_draft(uuid, text, text) to authenticated;
+
+-- 6b. The client's own I1 card switches (PR7 mobile) -----------------------------------------------------------------
+-- Clients cannot read automation_settings (coach-only RLS). This answers only "may my app show the card", for the
+-- caller as a client, from the effective setting (their own row, else the all-clients row):
+--   protein_ideas: protein_under is on and its client_card param is true.   training_day: training_day is on.
+-- Only the caller's own current, not-paused, not-locked client memberships count; never another person's settings,
+-- the numbers, the wording or the coach's insights. Anyone else (a coach, a former client) gets both false.
+create function public.my_i1_card_switches() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_protein boolean := false;
+  v_training boolean := false;
+  v_ws uuid;
+begin
+  if v_uid is null then
+    return jsonb_build_object('protein_ideas', false, 'training_day', false);
+  end if;
+  for v_ws in
+    select m.workspace_id from public.workspace_members m
+    where m.user_id = v_uid and m.role = 'client'
+      and not (m.workspace_id = any (coalesce((select public.my_locked_workspaces()), '{}'::uuid[])))
+  loop
+    continue when not public.is_client_in(v_ws, v_uid) or private.is_paused(v_ws, v_uid);
+    v_protein := v_protein or coalesce((select e.enabled and coalesce((e.params ->> 'client_card')::boolean, false)
+      from private.automation_effective(v_ws, v_uid, 'protein_under') e), false);
+    v_training := v_training or coalesce((select e.enabled
+      from private.automation_effective(v_ws, v_uid, 'training_day') e), false);
+  end loop;
+  return jsonb_build_object('protein_ideas', v_protein, 'training_day', v_training);
+end;
+$$;
+revoke execute on function public.my_i1_card_switches() from public, anon, service_role;
+grant execute on function public.my_i1_card_switches() to authenticated;
 
 -- 7. Dispatcher and cron ---------------------------------------------------------------------------------------------
 
