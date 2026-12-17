@@ -28,6 +28,8 @@ import {
 import { planInEffect } from '@/lib/nutrition';
 import { DayTile, Icon, KindChip, type IconName } from './week-plan-parts';
 import { saveWeekPlan } from './week-plan-actions';
+import { saveAutomation } from '../../../automations/actions';
+import type { Reminder } from '@/lib/reminder-setting';
 import styles from './week-plan.module.css';
 
 const MODES: { key: WeekPattern; icon: IconName; text: string }[] = [
@@ -54,6 +56,7 @@ export function WeekPlanEditor({
   minCalories,
   plans,
   week,
+  reminder,
 }: {
   clientId: string;
   firstName: string;
@@ -61,6 +64,7 @@ export function WeekPlanEditor({
   minCalories: number | null;
   plans: WeekPlanRow[];
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
+  reminder: Reminder;
 }) {
   const after = useAfterAction();
   const floor = floorFor(minCalories);
@@ -162,7 +166,7 @@ export function WeekPlanEditor({
     : [];
 
   return (
-    <Card className={styles.card} data-week-plan>
+    <Card className={styles.card} id="week-plan" data-week-plan>
       <div className={styles.head}>
         <h2 className={styles.heading}>Weekly plan</h2>
         <span className={styles.spacer} />
@@ -370,6 +374,8 @@ export function WeekPlanEditor({
             <TextAreaField label="Note to the client (optional)" rows={2} maxLength={280} value={draft.note} onChange={(e) => edit({ ...draft, note: e.target.value })} hint={`${draft.note.length} of 280`} />
           </div>
 
+          {zig ? <ReminderSwitches clientId={clientId} firstName={firstName} initial={reminder} /> : null}
+
           <div className={styles.actions}>
             <Button variant="primary" pending={pending} disabled={Boolean(reason)} disabledReason={reason} onClick={() => void save()} phSafe>
               Save plan
@@ -412,14 +418,68 @@ export function WeekPlanEditor({
 const kcalOfText = (base: NutritionGoal, g: Record<Macro, string>) =>
   dayKcal(base, { protein: Number(g.protein) || 0, carbs: Number(g.carbs) || 0, fat: Number(g.fat) || 0 });
 
-function Switch({ label, on, onChange, text }: { label: string; on: boolean; onChange: (v: boolean) => void; text: string }) {
+/**
+ * Zigzag only (energy loop E7): "Also remind the client the next morning" is the existing A1 follow-up for a planned
+ * workout not logged yesterday (save_automation_setting 'missed_session', this client only). Off by default; saves at once,
+ * apart from Save plan. The client's text is the existing one.
+ */
+export function ReminderSwitches({ clientId, firstName, initial }: { clientId: string; firstName: string; initial: Reminder }) {
+  const after = useAfterAction();
+  const [state, setState] = useState<Reminder>(initial);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<FieldError | null>(null);
+  async function save(next: Reminder) {
+    const prev = state;
+    setState(next);
+    setPending(true);
+    setError(null);
+    try {
+      const r = await saveAutomation({ clientId, key: 'missed_session', enabled: next.enabled, params: { push: next.push }, wording: null });
+      if (!r.ok) {
+        setState(prev);
+        setError({ code: r.code });
+        return;
+      }
+      await after();
+    } catch (e) {
+      setState(prev);
+      setError({ code: failureCode(e, 'automation_save_failed') });
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className={styles.panel} data-reminder>
+      <h3 className={styles.sub}>Reminder for {firstName || 'the client'}</h3>
+      <Switch
+        label="Also remind the client the next morning"
+        on={state.enabled}
+        disabled={pending}
+        onChange={(v) => void save({ ...state, enabled: v })}
+        text="Off by default. If a planned workout is not logged, the client sees a card the next morning offering to move it."
+      />
+      {state.enabled ? (
+        <Switch
+          label="Send as a push"
+          on={state.push}
+          disabled={pending}
+          onChange={(v) => void save({ ...state, push: v })}
+          text="Also sends a notification, within the client's own notification settings."
+        />
+      ) : null}
+      {error ? <ErrorText code={error.code} /> : null}
+    </div>
+  );
+}
+
+function Switch({ label, on, onChange, text, disabled = false }: { label: string; on: boolean; onChange: (v: boolean) => void; text: string; disabled?: boolean }) {
   return (
     <div className={formStyles.switchRow}>
       <span className={formStyles.switchText}>
         <span className={formStyles.switchLabel}>{label}</span>
         <span className={styles.note}>{text}</span>
       </span>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className={formStyles.switch} onClick={() => onChange(!on)}>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} className={formStyles.switch} onClick={() => onChange(!on)}>
         <span className={formStyles.srOnly}>{on ? 'On' : 'Off'}</span>
       </button>
     </div>

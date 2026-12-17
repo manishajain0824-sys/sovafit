@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
+import { loadAutomationSettings } from '@/lib/automations';
+import { reminderOf, type Reminder } from '@/lib/reminder-setting';
 
 // N1 nutrition reads (migration 20261208700000): the macro calculator's prefill, the client's Nutrition tab (coach's
 // calculation vs active goal, goal history) and the bell's goal-change lines. All with the coach's own token: RLS keeps
@@ -127,6 +129,8 @@ export type NutritionTabData = {
   plans: WeekPlanRow[];
   /** N3 PR5: this client's edited hint / praise lines (any subset; missing = wording B). */
   wording: FeedbackWording;
+  /** E7: the "remind the client the next morning" switch (existing missed_session automation); off unless the coach turned it on. */
+  reminder: Reminder;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
 };
@@ -174,7 +178,7 @@ const goalOf = (c: number | string | null, p: number | string | null, cb: number
 });
 
 export async function loadNutritionTab(supabase: Db, workspaceId: string, clientId: string): Promise<NutritionTabData> {
-  const [active, changes, planRows, profile, wording] = await Promise.all([
+  const [active, changes, planRows, profile, wording, reminderRows] = await Promise.all([
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase
       .from('nutrition_goal_changes')
@@ -188,6 +192,8 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     supabase.from('nutrition_week_plans').select(PLAN_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
     supabase.from('nutrition_feedback_wording').select('lines').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
+    // E7: the next-morning reminder is the existing 'missed_session' automation (client's own row, else all clients').
+    loadAutomationSettings(supabase, workspaceId, clientId),
   ]);
   if (wording.error) throw new Error(`Could not load the message wording: ${wording.error.message}`);
   if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
@@ -235,6 +241,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     history,
     pendingChangeId: history.find((h) => h.kind === 'client_edit' && h.review === null)?.id ?? null,
     wording: cleanWording(wording.data?.lines),
+    reminder: reminderOf(reminderRows, clientId),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
   };

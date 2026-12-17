@@ -6,6 +6,9 @@ import {
   handBackRequestLine,
   HAND_BACK_REQUEST,
   customMetricDefinition,
+  EXTRA_WORKOUT_DAY,
+  extraWorkoutDayHref,
+  extraWorkoutDayLine,
   isCustomMetricKey,
   isMetricKey,
   notificationWhen,
@@ -40,6 +43,8 @@ export type CoachNotificationItem = {
   when: string;
   unread: boolean;
   /** A client's nutrition goal change (N1): old → new lines, their note, and whether it still waits for Keep / Restore. */
+  /** An extra workout day (energy loop): where "Edit week plan" and "Reschedule workout" lead (Open is the line's own link). */
+  extraDay?: { editHref: string; rescheduleHref: string };
   goal?: { changeId: string; summary: string[]; note: string; pending: boolean; /** What Restore puts back (the coach's newest calories); null: nothing to restore. */ restoreKcal: number | null };
 };
 
@@ -71,7 +76,7 @@ export async function loadNotifications(
   const [rows, me] = await Promise.all([
     supabase
       .from('coach_notifications')
-      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, goal_change_id, created_at, read_at')
+      .select('id, client_id, kind, metric_key, value, log_id, on_date, workout_id, swap_name, goal_change_id, created_at, read_at')
       .eq('recipient_id', userId)
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
@@ -84,7 +89,7 @@ export async function loadNotifications(
 
   const clientIds = [...new Set(rows.data.map((r) => r.client_id))];
   const customIds = [...new Set(rows.data.flatMap((r) => (r.metric_key && isCustomMetricKey(r.metric_key) ? [r.metric_key.slice('custom:'.length)] : [])))];
-  const logIds = [...new Set(rows.data.flatMap((r) => (r.kind === HAND_BACK_REQUEST && r.log_id ? [r.log_id] : [])))];
+  const logIds = [...new Set(rows.data.flatMap((r) => ((r.kind === HAND_BACK_REQUEST || r.kind === EXTRA_WORKOUT_DAY) && r.log_id ? [r.log_id] : [])))];
   const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
   const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
   const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
@@ -93,7 +98,7 @@ export async function loadNotifications(
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
       : Promise.resolve({ data: [], error: null }),
-    logIds.length > 0 ? supabase.from('workout_logs').select('id, workout_id').in('id', logIds) : Promise.resolve({ data: [], error: null }),
+    logIds.length > 0 ? supabase.from('workout_logs').select('id, workout_id, name').in('id', logIds) : Promise.resolve({ data: [], error: null }),
     swappedIds.length > 0 ? supabase.from('workouts').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
     goalIds.length > 0
       ? supabase
@@ -130,6 +135,7 @@ export async function loadNotifications(
   if (swapped.error) throw new Error(`Could not load swapped workouts: ${swapped.error.message}`);
   const plannedName = new Map(swapped.data.map((w) => [w.id, w.name]));
   const workoutOf = new Map(logs.data.map((l) => [l.id, l.workout_id]));
+  const logName = new Map(logs.data.map((l) => [l.id, l.name]));
   const nameOf = new Map(profiles.data.map((p) => [p.id, { first: p.first_name?.trim() ?? '', last: p.last_name?.trim() ?? '' }]));
   const customOf = new Map((customs.data as CustomMetricRecord[]).map((c) => [`custom:${c.id}`, customMetricDefinition(c)]));
 
@@ -147,6 +153,22 @@ export async function loadNotifications(
           href: handBackRequestHref(r.client_id, r.log_id, workoutOf.get(r.log_id) ?? null),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === EXTRA_WORKOUT_DAY) {
+      if (!r.log_id || !r.on_date) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: extraWorkoutDayLine(name.first, r.on_date, logName.get(r.log_id) ?? null),
+          href: extraWorkoutDayHref(r.client_id),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+          extraDay: { editHref: `${extraWorkoutDayHref(r.client_id)}#week-plan`, rescheduleHref: workoutSwappedHref(r.client_id) },
         },
       ];
     }
