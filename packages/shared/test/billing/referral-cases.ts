@@ -71,6 +71,13 @@ export const QUALIFICATION_CASES: {
     now: '2027-02-15T00:00:00Z',
     expected: { kind: 'qualified', eligibleAt: '2027-02-15T00:00:00.000Z' },
   },
+  {
+    name: 'a plan change between the two monthly payments still counts',
+    payments: [first, { ...second, amountMinor: 299900, listAmountMinor: 299900 }],
+    status: 'active',
+    now: '2027-02-15T00:00:00Z',
+    expected: { kind: 'qualified', eligibleAt: '2027-02-15T00:00:00.000Z' },
+  },
   { name: 'customer refund voids', payments: [first, { ...second, refundedByCustomer: true }], status: 'active', now: '2027-03-01T00:00:00Z', expected: { kind: 'void', reason: 'refund' } },
   { name: 'open dispute voids', payments: [{ ...first, dispute: 'open' }, second], status: 'active', now: '2027-03-01T00:00:00Z', expected: { kind: 'void', reason: 'dispute' } },
   { name: 'lost dispute voids', payments: [first, { ...second, dispute: 'lost' }], status: 'active', now: '2027-03-01T00:00:00Z', expected: { kind: 'void', reason: 'dispute' } },

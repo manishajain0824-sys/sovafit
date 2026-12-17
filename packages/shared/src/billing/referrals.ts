@@ -119,12 +119,17 @@ export function grantVerdict(referrer: Referrer, credits: ReferralCredit[]): 'gr
   return used >= REFERRAL_CREDIT_CAP ? 'cap_reached' : 'grant';
 }
 
-export const creditExpiresAt = (earnedAt: string): string =>
-  new Date(instantMs(earnedAt) + CREDIT_KEPT_DAYS * DAY_MS).toISOString();
+/** Null when `earnedAt` can't be read. */
+export function creditExpiresAt(earnedAt: string): string | null {
+  const at = instantMs(earnedAt) + CREDIT_KEPT_DAYS * DAY_MS;
+  return Number.isNaN(at) ? null : new Date(at).toISOString();
+}
 
 export function creditState(c: ReferralCredit, now: Date): ReferralCredit['status'] {
   if (c.status !== 'pending') return c.status;
-  return now.getTime() >= instantMs(creditExpiresAt(c.earnedAt)) ? 'expired' : 'pending';
+  const expiresAt = creditExpiresAt(c.earnedAt);
+  // An unreadable date counts as expired: never give away a month we can't date.
+  return expiresAt === null || now.getTime() >= instantMs(expiresAt) ? 'expired' : 'pending';
 }
 
 export function canClaimCredit(c: ReferralCredit, referrerStatus: BillingStatus, now: Date): 'ok' | 'not_pending' | 'expired' | 'not_paying' {

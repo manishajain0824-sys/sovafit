@@ -110,6 +110,13 @@ describe('earned months', () => {
     expect(creditState(credit, at('2027-03-31T23:59:59Z'))).toBe('pending');
     expect(creditState(credit, at('2027-04-01T00:00:00Z'))).toBe('expired');
   });
+  it('treats an unreadable earned date as expired', () => {
+    const now = at('2027-02-01T00:00:00Z');
+    const bad = { ...credit, earnedAt: 'nope' };
+    expect(creditExpiresAt(bad.earnedAt)).toBeNull();
+    expect(creditState(bad, now)).toBe('expired');
+    expect(canClaimCredit(bad, 'active', now)).toBe('expired');
+  });
   it('leaves applied, void and expired months alone', () => {
     for (const status of ['applied', 'void', 'expired'] as const) {
       expect(creditState({ ...credit, status }, at('2030-01-01T00:00:00Z'))).toBe(status);
