@@ -10,6 +10,7 @@ import type { CoachLogging } from '@/lib/coach-logging';
 import { askBar } from '@/lib/coach-watch';
 import { contentMaxWidth, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { colors, cardLevels, shadow } from '@caltracker/design-tokens';
 
 const READ_ONLY_NOTE = 'Your coach is logging this session. You can look through it, but not change anything.';
 
@@ -45,7 +46,8 @@ export function CoachWatchFrame({ coach, children }: { coach: CoachLogging | nul
 }
 
 function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
+  const ink = { color: colors[scheme].text };
   const idle = coach.lastActivityAt ? idleMinutes(coach.lastActivityAt, Date.now()) : 0;
 
   // "Ask again" turns on by itself when the 2 minutes pass.
@@ -78,15 +80,15 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
   return (
     <View
       testID="coach-watch-bar"
-      style={[styles.bar, { paddingTop: top + space[2], paddingBottom: space[2], paddingHorizontal: space[4] }]}
+      style={[styles.bar, { backgroundColor: colors[scheme].card, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, { paddingTop: top + space[2], paddingBottom: space[2], paddingHorizontal: space[4] }]}
     >
       <View testID="coach-logging-banner" style={[styles.column, { gap: space[2] }]}>
         {view.mode === 'reclaim' ? (
           <>
-            <Text style={[text('sectionHeading'), styles.ink]} accessibilityRole="header" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6}>
+            <Text style={[text('sectionHeading'), ink]} accessibilityRole="header" accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6}>
               Your coach stopped logging
             </Text>
-            <Text style={[text('body'), styles.ink]}>{`Idle for ${idle} min. You can carry on here.`}</Text>
+            <Text style={[text('body'), ink]}>{`Idle for ${idle} min. You can carry on here.`}</Text>
             <Button title="Continue on my phone" testID="coach-logging-reclaim" busy={coach.reclaiming} onPress={() => void coach.reclaim()} />
           </>
         ) : (
@@ -95,7 +97,7 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
                 changes (Android's live region; iOS reads it on focus). Once the client asked, the line says so. */}
             <Text
               testID="coach-watch-read-only"
-              style={[text('sectionHeading'), styles.ink]}
+              style={[text('sectionHeading'), ink]}
               accessibilityRole="header"
               accessibilityLabel={view.mode === 'asked' ? `${view.line}. ${READ_ONLY_NOTE}` : `${READ_ONLY_NOTE}${coach.live ? '' : ' Reconnecting…'}`}
               accessibilityLiveRegion="polite"
@@ -123,7 +125,7 @@ function CoachWatchBar({ coach, top }: { coach: CoachLogging; top: number }) {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   // Text on a pastel tile is always ink, never muted.
-  bar: { backgroundColor: palette.blue },
-  ink: { color: palette.ink },
+  // Painter G1 `watch`: the card surface with the edge hairline under it (no pastel band); words in the text token.
+  bar: { borderBottomWidth: 1 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
 });

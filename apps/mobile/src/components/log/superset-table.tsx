@@ -28,6 +28,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { Cell, FieldNavContext, type TableHandlers } from './set-table';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
@@ -73,7 +74,8 @@ export function SupersetSetsTable({
   recentSetId: string | null;
   handlers: SupersetTableHandlers;
 }) {
-  const { logText: text, radius, space, lift } = useTheme();
+  const { logText: text, radius, space, scheme } = useTheme();
+  const hero = painterCardStyle('hero', scheme);
   const layout = useLogLayout();
   const { fontScale } = useWindowDimensions();
   const nav = useContext(FieldNavContext);
@@ -93,7 +95,7 @@ export function SupersetSetsTable({
     <View style={[styles.row, { gap: TABLE_GROUP_GAP }]}>{exercises.map((_, i) => <View key={i}>{render(i)}</View>)}</View>
   );
   return (
-    <View testID={`superset-table-${page}`} style={[styles.table, { borderRadius: radius.card, padding: TABLE_PAD, gap: space[1] }, lift()]}>
+    <View testID={`superset-table-${page}`} style={[styles.table, { borderRadius: radius.card, padding: TABLE_PAD, gap: space[1] }, { borderWidth: hero.borderWidth, borderColor: hero.borderColor, boxShadow: hero.boxShadow }]}>
       <Text style={[text('sectionHeading'), { paddingHorizontal: space[2], paddingTop: space[2] }]} accessibilityRole="header">
         Sets
       </Text>

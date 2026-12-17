@@ -10,6 +10,7 @@ import { Button } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { chipStyle } from '@/components/ui/painter-style';
 
 /** "quadriceps" -> "Quadriceps" (the data stores muscles in lower case). */
 const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -32,7 +33,7 @@ export function ExerciseInfoSheet({
   /** Logger v2: the title in the sans heading style of its other sheets (History), not the serif screen title. */
   sans?: boolean;
 }) {
-  const { text, logText, space, radius, sheetTitle } = useTheme();
+  const { text, logText, space, radius, sheetTitle, scheme } = useTheme();
   const muscles = detail ? [...detail.primaryMuscles, ...detail.secondaryMuscles] : [];
   // Re-checked here as well as when it was loaded: a real YouTube video link, else a YouTube search for the exercise.
   const videoUrl = exerciseDemoUrl(detail?.videoUrl, name);
@@ -83,17 +84,16 @@ export function ExerciseInfoSheet({
                 <View
                   key={`${m}-${i}`}
                   style={[
-                    styles.tag,
+                    chipStyle(i < (detail?.primaryMuscles.length ?? 0), scheme).box,
                     {
                       borderRadius: radius.pill,
                       paddingHorizontal: space[3],
                       paddingVertical: space[1],
                     },
-                    i < (detail?.primaryMuscles.length ?? 0) ? styles.tagPrimary : styles.tagSecondary,
                   ]}
                 >
-                  {/* Ink, not the muted caption grey: readable on the grey chip (b11 review). */}
-                  <Text style={[text('caption'), { color: palette.ink }]}>{title(m)}</Text>
+                  {/* Painter G1: kit chips (primary muscles selected); text token, AA on both fills. */}
+                  <Text style={[text('caption'), { color: chipStyle(false, scheme).text.color }]}>{title(m)}</Text>
                 </View>
               ))}
             </View>
@@ -155,9 +155,6 @@ const styles = StyleSheet.create({
     backgroundColor: palette.surface,
   },
   tags: { flexDirection: 'row', flexWrap: 'wrap' },
-  tag: {},
-  tagPrimary: { backgroundColor: palette.warningBg },
-  tagSecondary: { backgroundColor: palette.surface },
   step: { flexDirection: 'row' },
   flex: { flex: 1 },
 });

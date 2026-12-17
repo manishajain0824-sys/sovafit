@@ -9,8 +9,9 @@ import { Button, TextButton, TextField } from '@/components/ui';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
-import { chipOnPageText, contentMaxWidth, inkChipFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { bottomSheetStyle, sheetOptionStyle } from '@/components/ui/painter-logger';
 
 const NOTE_MAX = 1900;
 
@@ -30,11 +31,11 @@ export function InfoSheet({
   testID: string;
   onClose: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   return (
     <Modal visible={title !== null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
         <View testID={testID} style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
           <SheetHeader title={title ?? ''} closeTestID={`${testID}-ok`} onClose={onClose} />
           {subtitle ? (
@@ -89,11 +90,11 @@ export function SubstituteSheet({
   /** "Note for Luca" above Remove (a superset exercise); null hides it. */
   note?: { label: string; onPress: () => void } | null;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   return (
     <Modal visible={context !== null} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
         <View testID="substitute-sheet" accessibilityViewIsModal style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
           <View style={[styles.headRow, { gap: space[2] }]}>
             <Text style={[text('caption'), styles.flex]}>{context ?? ''}</Text>
@@ -113,8 +114,8 @@ export function SubstituteSheet({
               accessibilityLabel={`${c.kind}: ${c.name}, ${c.summary}${c.chosen ? '. Doing this one' : ''}`}
               style={({ pressed }) => [
                 styles.card,
+                sheetOptionStyle(c.chosen, scheme, true).box,
                 { borderRadius: radius.card, padding: space[3], gap: space[1] / 2 },
-                c.chosen && styles.cardChosen,
                 pressed && { opacity: pressedOpacity },
               ]}
             >
@@ -162,7 +163,7 @@ export function FinishSheet({
   onFinish: (feel: Feeling | null, note: string) => void;
   onDiscard: () => void;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   const [feel, setFeel] = useState<Feeling | null>(initialFeel);
   const [note, setNote] = useState(initialNote);
   // Start from the saved note only as the sheet opens: a change of the saved note while it is open (the save on
@@ -209,12 +210,12 @@ export function FinishSheet({
                         accessibilityState={{ selected: on, checked: on }}
                         style={({ pressed }) => [
                           styles.feel,
+                          sheetOptionStyle(on, scheme).box,
                           { borderRadius: radius.pill, paddingHorizontal: space[3] },
-                          on && styles.feelOn,
                           pressed && { opacity: pressedOpacity },
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), on ? styles.onInk : styles.ink]}>{f}</Text>
+                        <Text style={[text('sectionHeading'), sheetOptionStyle(on, scheme).text]}>{f}</Text>
                       </Pressable>
                     );
                   })}
@@ -252,14 +253,12 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: palette.text2 },
   sheet: { backgroundColor: sheetFill },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
-  feel: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
-  feelOn: { backgroundColor: inkChipFill },
+  // Painter G1: nest options, the chosen feeling filled primary (sheetOptionStyle).
+  feel: { minHeight: tapTarget.min, justifyContent: 'center' },
   ink: { color: palette.ink },
-  onInk: { color: chipOnPageText },
   actions: { flexDirection: 'row' },
-  card: { minHeight: tapTarget.logging, backgroundColor: palette.surface },
-  // Chosen = ink outline (lime is only for creating).
-  cardChosen: { backgroundColor: palette.card, borderWidth: 2, borderColor: palette.text },
+  // Chosen = the 1.5 px primary edge on the nest fill (sheetOptionStyle outline; lime is only for creating).
+  card: { minHeight: tapTarget.logging },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
 });
