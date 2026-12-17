@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardLevels, groupSpace, iconButtonSize, pillSize, typeLadder, accentLarge, accentSmall, chartTheme, colors, contrastRatio, mixHex, pill, shadow, toCssVariables, toThemedCssVariables, type ChartMetric, type PillVariant } from '../src/index';
+import { accentLong, iconTileOnGradient, cardLevels, groupSpace, iconButtonSize, pillSize, typeLadder, accentLarge, accentSmall, chartTheme, colors, contrastRatio, mixHex, pill, shadow, toCssVariables, toThemedCssVariables, type ChartMetric, type PillVariant } from '../src/index';
 
 const themes = ['light', 'dark'] as const;
 
@@ -157,5 +157,27 @@ describe('rule 26/27 tokens', () => {
     expect(pillSize).toMatchObject({ visual: 34, hit: 44 });
     expect(iconButtonSize.hit).toBe(44);
     expect(groupSpace).toMatchObject({ betweenCards: 10, betweenSections: 28, labelToCard: 8, headerToLabel: 12, gutter: 16 });
+  });
+});
+
+describe.each(themes)('gradient-card contrast in %s', (t) => {
+  const c = colors[t];
+  it.each(['primary', 'accentText'] as const)('icon tile on a gradient card: %s glyph on the tile fill >= 3 : 1, tile darker than the card', (g) => {
+    expect(contrastRatio(c[g], iconTileOnGradient[t].fill)).toBeGreaterThanOrEqual(3);
+  });
+  it('icon tile differs from the card so it reads as a tile', () => {
+    expect(iconTileOnGradient[t].fill).not.toBe(c.card);
+  });
+  it.each(['text', 'text2'] as const)('long card: %s on the right-edge surface and the left wash >= 4.5 : 1', (fg) => {
+    expect(contrastRatio(c[fg], accentLong[t].peak)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(c[fg], accentLong[t].leftPeak)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('long card: accent glyphs and bars stay >= 3 : 1 on both surfaces', () => {
+    expect(contrastRatio(c.accentText, accentLong[t].peak)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(c.accentText, accentLong[t].leftPeak)).toBeGreaterThanOrEqual(3);
+  });
+  it('long card: the right edge is a visible step from the card and fades to transparent', () => {
+    expect(accentLong[t].peak).not.toBe(c.card);
+    expect(accentLong[t].edgeTo).toMatch(/, 0\)$/);
   });
 });

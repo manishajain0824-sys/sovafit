@@ -12,6 +12,7 @@ import {
   strengthTile,
   zooRow,
 } from '@caltracker/shared';
+import { HeaderIcons } from '@/components/today/header-icons';
 import { Card, IconTile, OfflineTitle, Pill, Screen, SectionLabel } from '@/components/ui';
 import { ladderText } from '@/components/ui/painter-style';
 import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, TrophyIcon } from '@/components/today/icons';
@@ -94,11 +95,16 @@ export default function ProgressScreen() {
 
   return (
     <Screen inTabs refreshing={refreshing} onRefresh={onRefresh}>
-      <OfflineTitle offline={offline}>
-        <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-          You
-        </Text>
-      </OfflineTitle>
+      <View style={[styles.titleRow, { gap: space[2] }]}>
+        <View style={styles.titleFlex}>
+          <OfflineTitle offline={offline}>
+            <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              You
+            </Text>
+          </OfflineTitle>
+        </View>
+        <HeaderIcons idPrefix="you" />
+      </View>
 
       <SectionLabel>This week</SectionLabel>
       <Card variant="hero" testID="progress-week-card">
@@ -223,6 +229,8 @@ function splitWeight(value: string): { name: string; weight: string } | null {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' },
+  titleFlex: { flexGrow: 1, flexShrink: 0 },
   muted: { color: palette.text2 },
   statRow: { flexDirection: 'row' },
   stat: { flex: 1 },
