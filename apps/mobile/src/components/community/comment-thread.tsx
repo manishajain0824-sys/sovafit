@@ -109,7 +109,7 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
   const main = (
     <>
       <View style={styles.head}>
-        <Text numberOfLines={1} style={[styles.name, { color: palette.ink, flexShrink: 1 }]}>
+        <Text style={[styles.name, { color: palette.ink, flexShrink: 1 }]}>
           {c.authorName}
         </Text>
         {c.authorId === p.postAuthorId ? (

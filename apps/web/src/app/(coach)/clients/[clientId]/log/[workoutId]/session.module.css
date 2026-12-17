@@ -513,3 +513,10 @@
 .tableWrap[data-overflow] .grid tr.doneRow .tickCol { background: var(--ct-success-bg); }
 /* An open ··· menu sits above the sticky cells of the rows under it, and (as the phone's action sheet) above the Finish bar. */
 .tableWrap[data-overflow] .grid .moreCol:has([aria-expanded='true']) { z-index: 80; }
+
+/* ---------- Painter G9 (P23): exercise cards, nested rows, sheets. Set inputs keep their 3:1 edge. Style only. ---------- */
+.exercise, .exCard { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.notice { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.handBackAsk { background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.subCard, .pickRow { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.menuPopover, .sheet { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }

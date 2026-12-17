@@ -18,7 +18,8 @@ import { AddMetricSheet, RenameMetricSheet } from '@/components/metrics/add-metr
 import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { SwitchTrack } from '@/components/metrics/parts';
 import { LoadState } from '@/components/progress/parts';
-import { Button, ErrorText, Screen, useScrollLock } from '@/components/ui';
+import { Button, Card, ErrorText, Screen, useScrollLock } from '@/components/ui';
+import { listCardStyle } from '@/components/ui/painter-body';
 import { Divider } from '@/components/ui/divider';
 import { ChevronIcon } from '@/components/ui/icons';
 import { MenuSheet, type MenuAnchor } from '@/components/ui/menu-sheet';
@@ -67,7 +68,7 @@ function LockIcon({ size = 16 }: { size?: number }) {
  * "+ Add your own metric" adds one. Every change saves at once, in order (save_my_metric_prefs).
  */
 export function MetricsCustomizeScreen() {
-  const { text, space, radius, refresh, lift } = useTheme();
+  const { text, space } = useTheme();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -173,8 +174,7 @@ export function MetricsCustomizeScreen() {
         ) : null}
 
         {items ? (
-          <View style={refresh ? [styles.card, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined} testID="metrics-customize-list">
-            {refresh ? null : <Divider edge="top" />}
+          <Card variant="hero" style={listCardStyle} testID="metrics-customize-list">
             {shownItems.map((item, i) => (
               <CustomizeRow
                 key={item.def.key}
@@ -207,7 +207,7 @@ export function MetricsCustomizeScreen() {
                 onMore={(anchor) => setMenu({ item, anchor })}
               />
             ))}
-          </View>
+          </Card>
         ) : null}
 
         {userId && workspaceId && units && items ? (
@@ -446,7 +446,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   item: { minHeight: 64 },
   muted: { color: palette.text2 },
-  card: { backgroundColor: elevatedFill },
   icon: { minHeight: tapTarget.min, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   lockSlot: { width: 52 + 8 },
   switch: { minHeight: tapTarget.min, justifyContent: 'center', paddingLeft: 8 },

@@ -32,6 +32,7 @@ import {
   type Point,
 } from '@/lib/reaction-bubble-logic';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { floatingTrayStyle } from '@/components/ui/painter-community';
 import { useTheme } from '@/theme/use-theme';
 
 // LinkedIn-style reactions (RB1–RB3, build 13). The bubble is drawn by one host over the whole app (not a Modal), so
@@ -85,7 +86,7 @@ export function ReactionBubbleProvider({ children }: { children: ReactNode }) {
 }
 
 function Bubble({ shown }: { shown: Shown }) {
-  const { radius } = useTheme();
+  const { radius, scheme } = useTheme();
   const reduceMotion = useReduceMotion();
   const pop = useRef(new Animated.Value(0)).current;
   const first = useRef<HostInstance>(null);
@@ -127,6 +128,7 @@ function Bubble({ shown }: { shown: Shown }) {
         onAccessibilityEscape={onClose}
         style={[
           styles.bubble,
+          floatingTrayStyle(scheme),
           {
             left: layout.left,
             top: layout.top,
@@ -408,13 +410,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: palette.card,
     borderWidth: BORDER,
-    borderColor: palette.line,
-    shadowColor: palette.onBrand,
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
   },
   item: { width: BUBBLE.item, height: BUBBLE.item, alignItems: 'center', justifyContent: 'center' },
   // Your current reaction(s): the mine fill and a copper ring.

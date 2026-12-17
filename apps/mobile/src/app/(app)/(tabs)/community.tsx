@@ -9,6 +9,8 @@ import { ProfileCardSheet, type CardPerson } from '@/components/community/profil
 import { usePostMedia } from '@/components/community/use-post-media';
 import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { CountBadge } from '@/components/ui/count-badge';
+import { shareBoxStyle } from '@/components/ui/painter-community';
+import { chipStyle, iconButtonStyle, ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { loadFeed, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
 import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
 import { useLive } from '@/lib/community-live';
@@ -17,7 +19,7 @@ import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
-import { chipOnEdge, chipOnFill, chipOnText, elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE, pillFill } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -27,7 +29,7 @@ import type { ShownError } from '@/lib/error-shown';
  */
 export default function CommunityScreen() {
   const router = useRouter();
-  const { text, space, radius, lift, restyled, hairline } = useTheme();
+  const { text, space, scheme } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
@@ -150,7 +152,7 @@ export default function CommunityScreen() {
     { key: 'coach', label: coachFilterLabel([...coaches].map((id) => coachNames[id] ?? '')) },
     { key: 'wins', label: 'Wins' },
   ];
-  const circle = [styles.circle, { borderRadius: radius.pill }];
+  const bellButton = iconButtonStyle(scheme);
   const offlineState = communityOfflineState({ ready, offline, hasCommunity: community !== null });
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
   const feedStatus = useSavedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' });
@@ -184,7 +186,7 @@ export default function CommunityScreen() {
             </Text>
           </OfflineTitle>
           {subtitle ? (
-            <Text style={text('caption')} testID="community-subtitle" numberOfLines={1}>
+            <Text style={text('caption')} testID="community-subtitle">
               {subtitle}
             </Text>
           ) : null}
@@ -195,7 +197,8 @@ export default function CommunityScreen() {
             accessibilityRole="button"
             accessibilityLabel={badge ? `Notifications, ${badge} new` : 'Notifications'}
             onPress={() => router.push('/community/notifications')}
-            style={({ pressed }) => [circle, restyled && styles.filterWhite, lift(), pressed && { opacity: pressedOpacity }]}
+            hitSlop={bellButton.hitSlop}
+            style={({ pressed }) => [bellButton.box, pressed && { opacity: pressedOpacity }]}
           >
             <BellIcon />
             {badge ? <CountBadge label={badge} corner /> : null}
@@ -220,7 +223,7 @@ export default function CommunityScreen() {
 
       {community && ctx ? (
         <View style={{ gap: space[3.5] }}>
-          <View style={[styles.row, styles.shareBox, lift(), { borderRadius: radius.card, gap: space[2.5], paddingHorizontal: space[3], paddingVertical: space[2.5] }]}>
+          <View style={[shareBoxStyle(scheme), { gap: space[2.5], paddingHorizontal: space[3], paddingVertical: space[2.5] }]}>
             <ProfileTap
               name={profile?.name ?? 'You'}
               onPress={me ? () => setCardFor({ id: me, name: profile?.name ?? 'You', avatarUrl: media.avatarOf(profile?.avatarPath ?? null) }) : undefined}
@@ -241,7 +244,8 @@ export default function CommunityScreen() {
               accessibilityRole="button"
               accessibilityLabel="New post with photos"
               onPress={() => router.push({ pathname: '/community/new', params: { photos: '1' } })}
-              style={({ pressed }) => [circle, pressed && { opacity: pressedOpacity }]}
+              hitSlop={bellButton.hitSlop}
+              style={({ pressed }) => [bellButton.box, pressed && { opacity: pressedOpacity }]}
             >
               <PhotoIcon />
             </Pressable>
@@ -251,6 +255,7 @@ export default function CommunityScreen() {
           <View style={[styles.row, styles.wrap, { gap: space[2] }]} accessibilityRole="tablist" accessibilityLabel="Filter posts">
             {filters.map((f) => {
               const on = filter === f.key;
+              const chip = chipStyle(on, scheme);
               return (
                 <Pressable
                   key={f.key}
@@ -258,9 +263,10 @@ export default function CommunityScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={({ pressed }) => [styles.filter, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on ? [styles.filterOn, hairline()] : [restyled && styles.filterPill, lift('button')], pressed && { opacity: pressedOpacity }]}
+                  hitSlop={chip.hitSlop}
+                  style={({ pressed }) => [chip.box, pressed && { opacity: pressedOpacity }]}
                 >
-                  <Text style={[text('sectionHeading'), on ? styles.filterOnText : styles.ink]}>{f.label}</Text>
+                  <Text style={chip.text}>{f.label}</Text>
                 </Pressable>
               );
             })}
@@ -276,6 +282,11 @@ export default function CommunityScreen() {
           {posts !== null && visible.length > 0 && shown.length === 0 ? (
             <Text style={text('body')} testID="community-filter-empty">
               {filter === 'wins' ? 'No wins shared yet. Share a workout or a sticker!' : 'Nothing here yet.'}
+            </Text>
+          ) : null}
+          {shown.length > 0 ? (
+            <Text accessibilityRole="header" style={[ladderText('sectionLabel', scheme), sectionLabelSpacing]}>
+              Recent posts
             </Text>
           ) : null}
           {shown.map((p) => (
@@ -303,16 +314,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },
-  ink: { color: palette.text },
-  circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
-  shareBox: { backgroundColor: palette.card },
   shareText: { flex: 1, minHeight: 44, justifyContent: 'center' },
   placeholder: { color: palette.text2 },
-  filter: { minHeight: 44, justifyContent: 'center', borderWidth: 1.5, borderColor: palette.line },
-  // Light-theme refresh: unselected filters are white pills with lift('button'); dark: charcoal pills.
-  filterWhite: { backgroundColor: elevatedFill },
-  filterPill: { backgroundColor: pillFill },
-  // Selected chip: the solid ink (dark: ivory) fill (UI rules §2.4).
-  filterOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
-  filterOnText: { color: chipOnText },
 });
