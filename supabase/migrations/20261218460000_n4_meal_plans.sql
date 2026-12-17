@@ -1,6 +1,6 @@
 -- N4 meal plans (plan: sovafit-ops/plans/nutrition/n4-plan.md sections 3-5 + owner decisions 17 Dec 2026; shared logic:
 -- packages/shared/src/food/meal-plan.ts). Additive only: five new tables, two nullable columns on meals, one column and
--- one bell kind on coach_notifications, new functions. Needs 20261218200000_n2_recipes.sql (recipe_share_add).
+-- one bell kind on coach_notifications, new functions. Needs 20261218450000_n2_recipes.sql (recipe_share_add).
 --
 --  meal_plans               the coach's library (name, note, 1-4 week cycle). Clients never read the library; they read
 --                           only plans assigned to them (name and note).
