@@ -4,7 +4,7 @@
 # pushdown (W and ↓ Drop rows) → the Finisher's switch → Finish workout? → stickers → the summary with "Changes from
 # the plan".
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

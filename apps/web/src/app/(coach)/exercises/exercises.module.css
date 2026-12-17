@@ -205,3 +205,8 @@
     background: var(--ct-bg);
   }
 }
+
+/* ---------- Painter G8 (P22): quick pills carry an edge and a soft shadow. Style only. ---------- */
+.pill { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.chipButton[aria-pressed='true'] > span { box-shadow: var(--ct-shadow-sm); }
+.sheet { border-top: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }

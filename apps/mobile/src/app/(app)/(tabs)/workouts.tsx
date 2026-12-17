@@ -1,11 +1,12 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import { addDays, canStartSessionOn, formatLogDuration, localToday, startOfWeek, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { SwapSheet } from '@/components/log/swap-sheet';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { AddPill } from '@/components/ui/kit-parts';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
@@ -246,16 +247,11 @@ export default function Workouts() {
   const [dayUndo, setDayUndo] = useState<{ a: IsoDate; b: IsoDate; message: string } | null>(null);
   const dayUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dayBusy = useRef(false);
-  // The same trade without dragging (#50): a "Move to…" button for the selected day, and screen-reader actions on the chips.
-  const [moveOpen, setMoveOpen] = useState(false);
-  const moveOptions = useMemo(() => dayMoveOptions(selected, weekStart, dragCtx, weekdayShort), [selected, weekStart, dragCtx]);
-  useEffect(() => setMoveOpen(false), [selected, weekStart]);
   async function tradeDays(a: IsoDate, b: IsoDate, undoing: boolean) {
     const before = data;
     // An undo runs the trade back, so its first day may now be empty: the server still checks the rules.
     if (!before || dayBusy.current || (!undoing && dropBlock(a, b, dragCtx) !== null)) return;
     dayBusy.current = true;
-    setMoveOpen(false);
     const message = daySwapMessage(a, b, dragCtx.week, weekdayShort);
     if (dayUndoTimer.current) clearTimeout(dayUndoTimer.current);
     setDayUndo(null);
@@ -409,24 +405,6 @@ export default function Workouts() {
           <WeekArrow label="Next week" direction="right" onPress={() => changeWeek(1)} />
         </View>
         <DayStrip days={strip} ctx={dragCtx} onPick={setPicked} onDrop={(a, b) => void tradeDays(a, b, false)} />
-        {moveOptions.length > 0 ? (
-          <View style={{ gap: space[2] }}>
-            <Button
-              variant="secondary"
-             
-              title={moveOpen ? 'Cancel' : `Move ${weekdayShort(selected)}’s workout…`}
-              testID="day-move-toggle"
-              onPress={() => setMoveOpen((o) => !o)}
-            />
-            {moveOpen ? (
-              <View style={[styles.row, { flexWrap: 'wrap', gap: space[2] }]}>
-                {moveOptions.map((o) => (
-                  <Button key={o.date} variant="secondary" title={o.label} testID={`day-move-${o.date}`} onPress={() => void tradeDays(selected, o.date, false)} />
-                ))}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
       </View>
 
       {error ? (
@@ -508,9 +486,8 @@ export default function Workouts() {
 
       {/* This build: only when the coach allows swapping (older builds keep showing it). */}
       {logUnplannedVisible(allowSwap) ? (
-        <Button
-          variant="secondary"
-          title="+ Log a workout not on the plan"
+        <AddPill
+          label="Add a Different Workout"
           testID="log-unplanned"
           onPress={() => isFree() && setSheet({ planned: null })}
         />
@@ -971,7 +948,7 @@ function SwapButton({ name, onPress, testID, onPhoto: overPhoto = false }: { nam
 }
 
 function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: () => void }) {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space } = useTheme();
   const meta = planMeta(planTotals(workout.doc), false);
   const day = Number(workout.scheduledOn.slice(8, 10));
   return (
@@ -981,23 +958,19 @@ function ComingUpRow({ workout, onPress }: { workout: PlannedWorkout; onPress: (
       accessibilityRole="button"
       accessibilityLabel={`${workout.doc.name}, ${weekdayShort(workout.scheduledOn)} ${day}, ${meta}`}
       accessibilityHint="Opens the preview"
-      style={({ pressed }) => [
-        styles.row,
-        styles.comingUp,
-        lift(),
-        { borderRadius: radius.button, paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => pressed && styles.pressed}
     >
-      <View style={styles.dateCol}>
-        <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
-        <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
-      </View>
-      <View style={styles.flex}>
-        <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
-        <Text style={text('caption')}>{meta}</Text>
-      </View>
-      <ChevronIcon size={18} />
+      <Card variant="row" testID={`coming-up-${workout.doc.id}-card`} style={[styles.comingUp, { paddingHorizontal: space[3.5], paddingVertical: space[2], gap: space[3] }]}>
+        <View style={styles.dateCol}>
+          <Text style={[text('caption'), styles.bold]}>{weekdayShort(workout.scheduledOn)}</Text>
+          <Text style={[text('sectionHeading'), styles.dayNum]}>{day}</Text>
+        </View>
+        <View style={styles.flex}>
+          <Text style={text('sectionHeading')}>{workout.doc.name}</Text>
+          <Text style={text('caption')}>{meta}</Text>
+        </View>
+        <ChevronIcon size={18} />
+      </Card>
     </Pressable>
   );
 }
@@ -1067,7 +1040,7 @@ const styles = StyleSheet.create({
   whitePill: { backgroundColor: pillFill },
   restCard: {},
   weekChip: { backgroundColor: palette.fill },
-  comingUp: { minHeight: 60, backgroundColor: palette.card },
+  comingUp: { minHeight: 60 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start' },
   swapButton: {
     minHeight: tapTarget.min,

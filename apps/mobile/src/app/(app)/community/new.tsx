@@ -5,6 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { MAX_POST_PHOTOS, POST_BODY_MAX, PostInput, cardRequestLabel, parseCardRequest, type CommunityCard } from '@caltracker/shared';
 import { CardView } from '@/components/community/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
+import { nestedBoxStyle } from '@/components/ui/painter-community';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { useRevealOnFocus } from '@/components/ui/screen';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
@@ -51,7 +52,7 @@ function CaptionInput(props: ComponentProps<typeof TextInput>) {
 export default function NewPostScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ card?: string; photos?: string }>();
-  const { text, space, radius, caret } = useTheme();
+  const { text, space, radius, caret, scheme } = useTheme();
   const { community } = useCommunity();
   const card = useMemo(() => {
     try {
@@ -161,7 +162,7 @@ export default function NewPostScreen() {
           <CardView card={preview} units={units} authorName="You" />
         </View>
       ) : card ? (
-        <View style={[styles.cardChip, { borderRadius: radius.card, padding: space[4] }]} testID="community-card-request">
+        <View style={nestedBoxStyle(scheme)} testID="community-card-request">
           <Text style={text('sectionHeading')}>{cardRequestLabel(card)}</Text>
           <Text style={text('caption')}>Shown as a card with your stats once posted.</Text>
         </View>
@@ -226,7 +227,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 2, borderColor: palette.borderStrong, textAlignVertical: 'top', color: palette.ink },
   inputInvalid: { borderColor: palette.danger },
   thumb: { width: 80, height: 80 },
-  cardChip: { backgroundColor: palette.surface },
   remove: { position: 'absolute', top: 0, right: 0, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   removeText: { color: palette.bg, textShadowColor: palette.ink, textShadowRadius: 4 },
 });

@@ -4,7 +4,7 @@
 # the phone goes to the reveal, then the summary with "Logged by Demo".
 # The coach's saves are simulated through the database (helper bridge, coach-start / coach-tick / coach-finish).
 # Run via `pnpm --filter mobile e2e .maestro/coach-watch.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,12 +1,13 @@
-import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
-import { customFoodPayload, emptyCustomFoodForm, foodErrorMessage, type CustomFoodForm } from '@caltracker/shared';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, type CustomFoodForm } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
-import { Button, ErrorText, Screen } from '@/components/ui';
+import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { FoodCallError, saveCustomFood } from '@/lib/food-items-api';
+import { cleanBarcode } from '@/lib/barcode-scan';
+import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useSession } from '@/lib/session';
 import { inputFill, palette, radius } from '@/theme/theme';
@@ -35,19 +36,78 @@ const SERVING: Field[] = [
   { key: 'servingGrams', label: 'Grams in one serving', unit: 'g', numeric: true },
 ];
 
-/** Create a food: blocks in order (basics, numbers per 100 g, more nutrition, serving). Needs a signal. */
+/**
+ * Create a food: blocks in order (basics, numbers per 100 g, more nutrition, serving). Needs a signal.
+ * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
+ * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
+ */
 export default function CustomFoodScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ barcode?: string; edit?: string }>();
+  const editId = isUuid(params.edit) ? params.edit : null;
   const { lift } = useTheme();
-  const { workspace } = useSession();
+  const { session, workspace } = useSession();
+  const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
   const [problems, setProblems] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // Editing: the saved barcode (shown, kept on save); null until loaded. Creating: the scanned digits.
+  const [savedBarcode, setSavedBarcode] = useState<string | null>(null);
+  const [loading, setLoading] = useState(editId !== null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
+  const barcode = editId ? savedBarcode : cleanBarcode(params.barcode);
+
+  useEffect(() => {
+    if (!editId) return;
+    let live = true;
+    fetchCustomFood(editId).then(
+      (f) => {
+        if (!live) return;
+        if (!f || !canEditCustomFood(f, me)) setLoadError("You can only edit foods you created.");
+        else {
+          setForm(customFoodFormFrom(f));
+          setSavedBarcode(f.barcode ?? null);
+        }
+        setLoading(false);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setLoadError(foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline));
+        setLoading(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [editId, me]);
+
+  async function remove() {
+    if (!workspace || !editId || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setProblems([]);
+    try {
+      await saveCustomFood({ workspace_id: workspace.workspaceId, id: editId, delete: true });
+      router.back();
+    } catch (e) {
+      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline)]);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  const confirmRemove = () =>
+    Alert.alert('Delete this food?', 'It leaves My foods and the next scan of its barcode will not find it. Meals you already logged keep it.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void remove() },
+    ]);
 
   async function save() {
-    if (!workspace || saving.current) return;
-    const r = customFoodPayload(form, workspace.workspaceId);
+    if (!workspace || saving.current || loading || loadError) return;
+    // An edit leaves the barcode out, so the saved one is kept.
+    const r = customFoodPayload(form, workspace.workspaceId, editId, editId ? null : barcode);
     if ('errors' in r) {
       setProblems(r.errors);
       return;
@@ -102,22 +162,41 @@ export default function CustomFoodScreen() {
       header={
         <View style={styles.header}>
           <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
-            Create a food
+            {editId ? 'Edit food' : 'Create a food'}
           </Text>
           <CloseButton testID="custom-close" onPress={() => router.back()} />
         </View>
       }
-      footer={<Button title={busy ? 'Saving…' : 'Save food'} onPress={() => void save()} disabled={busy} testID="custom-save" />}
+      footer={<Button title={busy ? 'Saving…' : 'Save food'} onPress={() => void save()} disabled={busy || loading || !!loadError} testID="custom-save" />}
     >
-      {block('Food', BASICS)}
-      {block('Nutrition per 100 g', PER_100, 'Read it off the label, per 100 g.')}
-      {block('More nutrition (optional)', MORE)}
-      {block('Serving (optional)', SERVING, 'Lets you log "2 bars" instead of grams.')}
+      {loading ? <ActivityIndicator accessibilityLabel="Loading" color={palette.text2} /> : null}
+      {loadError ? (
+        <ErrorText testID="custom-load-error" code="food_open_failed">
+          {loadError}
+        </ErrorText>
+      ) : null}
+      {barcode ? (
+        <View style={[styles.block, lift()]} testID="custom-barcode">
+          <Text style={foodText.overline}>Barcode</Text>
+          <Text style={font(700, 17)} accessibilityLabel={`Barcode ${barcode.split('').join(' ')}`}>
+            {barcode}
+          </Text>
+        </View>
+      ) : null}
+      {loading || loadError ? null : (
+        <>
+          {block('Food', BASICS)}
+          {block('Nutrition per 100 g', PER_100, 'Read it off the label, per 100 g.')}
+          {block('More nutrition (optional)', MORE)}
+          {block('Serving (optional)', SERVING, 'Lets you log "2 bars" instead of grams.')}
+        </>
+      )}
       {problems.map((p) => (
         <ErrorText key={p} testID="custom-problem" code="custom_food_invalid">
           {p}
         </ErrorText>
       ))}
+      {editId && !loading && !loadError ? <TextButton title="Delete food" destructive testID="custom-delete" onPress={confirmRemove} /> : null}
     </Screen>
   );
 }

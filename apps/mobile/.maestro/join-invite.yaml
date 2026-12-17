@@ -1,6 +1,6 @@
 # Join from the invite link: names are pre-filled, the client only chooses a password, and there is no
 # confirmation email. Opens caltracker://invite/{token}, which is what "Open in Sovafit" on the web page does.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: e2e-join@x.com
   PASSWORD: e2e-password-123

@@ -2,7 +2,7 @@
 # latest weight, body fat and muscle from the coach's two seeded scans show in lb (the demo client's units), with the
 # 3-month change. Logging, changing and deleting a metric: metrics-log.yaml.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

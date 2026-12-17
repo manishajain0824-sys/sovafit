@@ -3,7 +3,7 @@
 # after the second time. Starting a workout never asks.
 # Run via `pnpm --filter mobile e2e .maestro/push-permission.yaml`. The demo client has workouts, so Today is not the
 # first-time welcome.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

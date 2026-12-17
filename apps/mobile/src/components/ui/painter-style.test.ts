@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+import { chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -38,11 +38,20 @@ describe.each(themes)('Card variants in %s', (t) => {
     expect(accentLine('l1', t)).toBeNull();
     expect(accentLine('l1', t, true)?.line).toMatchObject({ borderLeftWidth: 3.5, borderColor: c.primary });
   });
-  it('tile: curved bottom-edge line in the primary token next to the upward wash, hugging the 18 radius', () => {
-    const a = accentLine('tile', t)!;
-    expect(a.line).toMatchObject({ borderBottomWidth: 3.5, borderColor: c.primary, borderRadius: 17, bottom: 0 });
-    expect(a.line.borderLeftWidth).toBeUndefined();
-    expect(a.clip).toMatchObject({ bottom: 0, height: 16, overflow: 'hidden' });
+  it('tile: curved bottom line = two corner crescents hugging the 18 radius + a strip, primary token, same 3.5 thickness', () => {
+    expect(accentLine('tile', t)).toBeNull();
+    const b = tileBottomLine(t);
+    expect(b).toMatchObject({ r: 17, width: accentSmall[t].tile.lineWidth, color: accentSmall[t].tile.line });
+    expect(b.leftPath).toContain('A17 17 0 0 0 17 17');
+    expect(b.rightPath).toContain('A17 17 0 0 1 0 17');
+    expect(b.strip).toMatchObject({ left: 17, right: 17, bottom: 0, height: b.width });
+    expect(b.left).toMatchObject({ left: 0, bottom: 0, width: 17, height: 17 });
+    expect(b.right).toMatchObject({ right: 0, bottom: 0 });
+  });
+  it('leftEdgeLine: the shared curved left line for hand-built cards', () => {
+    const e = leftEdgeLine(18, 5, c.primary);
+    expect(e.line).toMatchObject({ borderLeftWidth: 5, borderColor: c.primary, borderRadius: 18, left: 0, top: 0, bottom: 0 });
+    expect(e.clip).toMatchObject({ left: 0, width: 16, overflow: 'hidden' });
   });
   it('hero and nested have no accent line', () => {
     expect(accentLine('hero', t, true)).toBeNull();
@@ -78,7 +87,7 @@ describe.each(themes)('Pill, Chip and controls in %s', (t) => {
     const s = iconButtonStyle(t);
     expect(s.box.width).toBe(36);
     expect(36 + 2 * s.hitSlop).toBe(44);
-    expect(iconTileStyle(t)).toMatchObject({ width: 40, borderRadius: 12 });
+    expect(iconTileStyle(t)).toMatchObject({ width: 40, borderRadius: 12, backgroundColor: iconTileOnGradient[t].fill });
   });
   it('segment: selected is a primary fill with onPrimary text', () => {
     expect(segmentStyle(true, t)).toMatchObject({ box: { backgroundColor: colors[t].primary }, text: { color: colors[t].onPrimary } });
@@ -130,5 +139,47 @@ describe.each(themes)('Add pill and section hairline in %s', (t) => {
     expect(r.soft.height).toBe(1);
     expect(r.strong.backgroundColor).toMatch(/, 0\.3\)$/);
     expect(r.soft.backgroundColor).toMatch(/, 0\.06\)$/);
+  });
+});
+
+describe.each(['light', 'dark'] as const)('long card gradient in %s', (t) => {
+  it('runs right to left (270deg) over the left accent wash', () => {
+    const img = longCardImage(t);
+    expect(img).toContain(`linear-gradient(270deg, ${accentLong[t].edgeFrom} 0%`);
+    expect(img).toContain(`linear-gradient(90deg, ${accentLong[t].washFrom} 0%`);
+  });
+});
+
+describe.each(themes)('chart styles in %s', (t) => {
+  const c = colors[t];
+  it('chartStyle reads the chartTheme tokens (primary line, divider grid, 11 px text2 axis, 42% rest bars)', () => {
+    const s = chartStyle(t);
+    expect(s.line).toBe(c.primary);
+    expect(s.lineWidth).toBe(chartTheme.lineWidth);
+    expect(s.grid).toBe(c.divider);
+    expect(s.axisSize).toBe(11);
+    expect(s.axisText).toBe(c.text2);
+    expect(s.areaTop).toMatch(/^rgba\(.*, 0\.18\)$/);
+    expect(s.areaBottom).toMatch(/, 0\)$/);
+    expect(s.barChosen).toBe(s.line);
+    expect(s.barRest).toMatch(/, 0\.42\)$/);
+    expect(s.emptyTrack).toBe(c.track);
+  });
+  it('chartStyle picks the metric colour', () => {
+    expect(chartStyle(t, 'volume').line).toBe(chartTheme.metric[t].volume);
+  });
+  it('chartEmptyStyle is a dashed outline in the track colour', () => {
+    expect(chartEmptyStyle(t)).toMatchObject({ borderStyle: 'dashed', borderColor: c.track });
+  });
+  it('weekBarFill: all = primary, some = primary 42%, none and rest = track', () => {
+    expect(weekBarFill('all', t)).toBe(c.primary);
+    expect(weekBarFill('some', t)).toMatch(/, 0\.42\)$/);
+    expect(weekBarFill('none', t)).toBe(c.track);
+    expect(weekBarFill('rest', t)).toBe(c.track);
+  });
+  it('calendarDayStyle: done = primary fill + onPrimary text, today = 2 px primary ring, plain day = text', () => {
+    expect(calendarDayStyle(true, false, t)).toMatchObject({ box: { backgroundColor: c.primary }, textColor: c.onPrimary });
+    expect(calendarDayStyle(false, true, t).box).toMatchObject({ borderWidth: 2, borderColor: c.primary });
+    expect(calendarDayStyle(false, false, t)).toMatchObject({ box: { backgroundColor: 'transparent' }, textColor: c.text });
   });
 });

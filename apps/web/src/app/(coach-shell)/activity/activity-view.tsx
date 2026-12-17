@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { ButtonLink, PageHeader } from '@/components/ui';
+import { ButtonLink, MountainPage, PageHeader } from '@/components/ui';
 import { LiveRefresh } from '@/components/live-refresh';
 import { activityHref, activityQuery, loadActivity, type ActivityData } from '@/lib/activity-data';
 import { useCoach } from '@/lib/coach-gate/use-coach';
@@ -58,6 +58,7 @@ export function ActivityView() {
   const { rows, options, toReview, hasNext } = loaded.data;
 
   return (
+    <MountainPage>
     <div className={styles.page}>
       <PageHeader title="Activity" action={<NotificationBell placement="phone" />} subtitle={toReview > 0 ? `${toReview} to review` : 'All caught up'} />
       <ClientFilter clients={options} selectedId={clientFilter} />
@@ -111,5 +112,6 @@ export function ActivityView() {
         onRefresh={reload}
       />
     </div>
+    </MountainPage>
   );
 }

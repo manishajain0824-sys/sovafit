@@ -1,7 +1,7 @@
 # Settings (approved Settings board): the account header (email, coached by), ACCOUNT / NOTIFICATIONS / HELP groups,
 # Delete account under Privacy (typing "delete" in any case turns its button on; nothing is deleted here), and Back
 # going exactly one step each time. Run via `pnpm --filter mobile e2e .maestro/settings.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -2,7 +2,7 @@
 # The runner bundles the app with a relay to the local stack (scripts/mobile-e2e.sh); net-down closes it, so only
 # the app loses its server. Start online, go offline, tick set 1: "Not synced yet" shows and the server still has
 # 0 done sets. Back online and the app reopened (it uploads on start): the server has 1 and the pill is gone.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: offline-sync
 env:
   EMAIL: client@demo.local

@@ -1,5 +1,5 @@
 # The Finish workout? sheet is open: tap Finish, then step through the sticker reveal to the summary.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - extendedWaitUntil:
     visible:

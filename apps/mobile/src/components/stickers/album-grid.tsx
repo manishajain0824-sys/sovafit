@@ -64,7 +64,7 @@ export function AlbumGrid({
                 testID={`tag-${it.key}`}
               >
                 <Text style={[text('caption'), styles.tagText, { color: it.tag === 'legend' ? onLegendGold : onDinoTag }]}>
-                  {it.tag === 'legend' ? 'LEGEND' : 'DINO'}
+                  {it.tag === 'legend' ? 'LEGEND' : 'DINOSAUR'}
                 </Text>
               </View>
             ) : null}

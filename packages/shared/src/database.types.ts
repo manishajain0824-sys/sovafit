@@ -4148,6 +4148,7 @@ export type Database = {
       }
       foods: {
         Row: {
+          barcode: string | null
           brand: string | null
           created_at: string
           current_version_id: string | null
@@ -4163,6 +4164,7 @@ export type Database = {
           workspace_id: string | null
         }
         Insert: {
+          barcode?: string | null
           brand?: string | null
           created_at?: string
           current_version_id?: string | null
@@ -4178,6 +4180,7 @@ export type Database = {
           workspace_id?: string | null
         }
         Update: {
+          barcode?: string | null
           brand?: string | null
           created_at?: string
           current_version_id?: string | null

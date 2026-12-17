@@ -1,7 +1,7 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
-import { hexAlpha, accentSmall, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
-import type { TextStyle, ViewStyle } from 'react-native';
+import { hexAlpha, accentLong, chartTheme, type ChartMetric, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
+import type { ColorValue, TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
 export type PainterCardVariant = 'l1' | 'hero' | 'row' | 'tile' | 'nested';
@@ -35,26 +35,43 @@ const ACCENT_REACH = 16;
 
 /**
  * Accent line (rules 4, 15, 20, 21): wide cards (row, or l1 with `accent`) get a curved LEFT-edge line, small tiles a curved
- * BOTTOM-edge line, both the primary token. The line is one border of a rounded box, so it follows the card radius and tapers
+ * BOTTOM-edge line (`tileBottomLine`), both the primary token. The line is one border of a rounded box, so it follows the card radius and tapers
  * to nothing at the corners; `clip` cuts the box to the first 16 px so it never runs along the straight edge into content.
  * Returns null for cards without a line. Drawn by overlays with pointerEvents none.
  */
 export function accentLine(variant: PainterCardVariant, scheme: ThemeName, accent: boolean = false): { clip: ViewStyle; line: ViewStyle } | null {
   const a = accentSmall[scheme];
-  const r = cardRadius(variant) - 1; // inside the 1 px card border
-  if (variant === 'row' || (variant === 'l1' && accent)) {
-    return {
-      clip: { position: 'absolute', top: 0, bottom: 0, left: 0, width: ACCENT_REACH, overflow: 'hidden' },
-      line: { position: 'absolute', top: 0, bottom: 0, left: 0, width: r * 2, borderRadius: r, borderLeftWidth: a.lineWidth, borderColor: a.line },
-    };
-  }
-  if (variant === 'tile') {
-    return {
-      clip: { position: 'absolute', left: 0, right: 0, bottom: 0, height: ACCENT_REACH, overflow: 'hidden' },
-      line: { position: 'absolute', left: 0, right: 0, bottom: 0, height: r * 2, borderRadius: r, borderBottomWidth: a.tile.lineWidth, borderColor: a.tile.line },
-    };
-  }
+  if (variant === 'row' || (variant === 'l1' && accent)) return leftEdgeLine(cardRadius(variant) - 1, a.lineWidth, a.line); // inside the 1 px card border
   return null;
+}
+
+/** The curved LEFT line for any rounded card: `r` = the card's inner radius, `width` the line, `color` its colour. Kit cards and food/progress cards share it. */
+export function leftEdgeLine(r: number, width: number, color: ColorValue): { clip: ViewStyle; line: ViewStyle } {
+  return {
+    clip: { position: 'absolute', top: 0, bottom: 0, left: 0, width: ACCENT_REACH, overflow: 'hidden' },
+    line: { position: 'absolute', top: 0, bottom: 0, left: 0, width: r * 2, borderRadius: r, borderLeftWidth: width, borderColor: color },
+  };
+}
+
+/**
+ * The tile's curved BOTTOM line (rule 4): a strip along the straight bottom plus a quarter-crescent in each bottom corner, so the
+ * line follows the card's corner arc and tapers to nothing up the side, exactly as the left line does at the top and bottom of a row.
+ * `corner` boxes are r x r SVGs (outer arc = the card's inner corner, inner edge a curve `width` higher in the middle).
+ */
+export function tileBottomLine(scheme: ThemeName): { r: number; width: number; color: string; left: ViewStyle; right: ViewStyle; strip: ViewStyle; leftPath: string; rightPath: string } {
+  const r = cardRadius('tile') - 1;
+  const { lineWidth: width, line: color } = accentSmall[scheme].tile;
+  const box: ViewStyle = { position: 'absolute', bottom: 0, width: r, height: r };
+  return {
+    r,
+    width,
+    color,
+    left: { ...box, left: 0 },
+    right: { ...box, right: 0 },
+    strip: { position: 'absolute', left: r, right: r, bottom: 0, height: width, backgroundColor: color },
+    leftPath: `M0 0 A${r} ${r} 0 0 0 ${r} ${r} L${r} ${r - width} Q0 ${r - width} 0 0 Z`,
+    rightPath: `M${r} 0 A${r} ${r} 0 0 1 0 ${r} L0 ${r - width} Q${r} ${r - width} ${r} 0 Z`,
+  };
 }
 
 /** L1 = card fill, `edge` hairline, shadow.md. hero = accent border, shadow.lg. row = a list row (L1 look, sm shadow, 12 padding). tile = small card (md, 12). nested = nest fill, nestBd hairline, sm, radius = parent minus 6. */
@@ -139,9 +156,9 @@ export function chipStyle(selected: boolean, scheme: ThemeName): { box: ViewStyl
   };
 }
 
-/** Icon tile: the shared 40 px badge with the 12 px radius and the theme's primary tint. */
+/** Icon tile: the shared 40 px badge with the 12 px radius. Its inside is the darker on-gradient fill (every tile sits on an accent or gradient card), so the glyph keeps >= 3 : 1. */
 export function iconTileStyle(scheme: ThemeName): ViewStyle {
-  return { width: iconBadge.size, height: iconBadge.size, borderRadius: iconBadge.radius, backgroundColor: iconBadgeTint[scheme], alignItems: 'center', justifyContent: 'center' };
+  return { width: iconBadge.size, height: iconBadge.size, borderRadius: iconBadge.radius, backgroundColor: iconTileOnGradient[scheme].fill, alignItems: 'center', justifyContent: 'center' };
 }
 
 /** Icon button: 36 visual round, card fill, edge hairline, sh-sm; hitSlop brings it to 44. */
@@ -182,5 +199,68 @@ export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: V
     box: { flex: 1, height: 2, marginLeft: 8, marginRight: -4 },
     strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
     soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
+  };
+}
+
+/** The long accent card's right-to-left gradient (the Food week card): a stronger surface at the right edge fading out, over the accent wash on the left. */
+export function longCardImage(scheme: ThemeName): string {
+  const a = accentLong[scheme];
+  return `linear-gradient(270deg, ${a.edgeFrom} 0%, ${a.edgeTo} ${Math.round(a.edgeEnd * 100)}%), linear-gradient(90deg, ${a.washFrom} 0%, ${a.washTo} ${Math.round(a.washEnd * 100)}%)`;
+}
+
+/** The week card's icon tile fill (solid, darker than the card). */
+export function onGradientTileFill(scheme: ThemeName): string {
+  return iconTileOnGradient[scheme].fill;
+}
+
+/**
+ * Chart look (P9, rule 5; audit G3 section 9) resolved from `chartTheme` for one theme: primary line + 18% to 0 area, divider
+ * gridlines, 11 px text2 axis text, bars (chosen solid, the rest 42%), the value bubble and the empty (dashed track) look.
+ * One function so Strength, Metrics and the empty state read from the same tokens in Light and Dark.
+ */
+export function chartStyle(scheme: ThemeName, metric: ChartMetric = 'weight') {
+  const c = colors[scheme];
+  const line = chartTheme.metric[scheme][metric];
+  return {
+    line,
+    lineWidth: chartTheme.lineWidth,
+    areaTop: hexAlpha(line, 0.18),
+    areaBottom: hexAlpha(line, 0),
+    grid: c[chartTheme.grid.color],
+    gridWidth: chartTheme.grid.width,
+    axisSize: chartTheme.axis.fontSize,
+    axisText: c[chartTheme.axis.color],
+    guide: c.text2,
+    barChosen: line,
+    barRest: hexAlpha(line, 0.42),
+    barRadius: chartTheme.barRadius,
+    dotRing: c.card,
+    bubbleFill: c.text,
+    bubbleText: c.bg,
+    emptyTrack: c[chartTheme.empty.track],
+    emptyText: c[chartTheme.empty.text],
+  } as const;
+}
+
+/** The dashed empty chart (a range with no sessions): a dashed outline on the track colour, no data, no copy. */
+export function chartEmptyStyle(scheme: ThemeName): ViewStyle {
+  const s = chartStyle(scheme);
+  return { height: 120, borderRadius: radius.input, borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.emptyTrack, backgroundColor: 'transparent' };
+}
+
+export type WeekState = 'all' | 'some' | 'none' | 'rest';
+/** Weekly bar fill (Consistency): all planned done = solid primary, some = primary 42%, none or rest = the track. Status, not time, so the legend stays. */
+export function weekBarFill(state: WeekState, scheme: ThemeName): string {
+  const s = chartStyle(scheme, 'consistency');
+  const primary = colors[scheme].primary;
+  return state === 'all' ? primary : state === 'some' ? hexAlpha(primary, 0.42) : s.emptyTrack;
+}
+
+/** Calendar day (Consistency): a worked-out day is a primary fill with onPrimary text; today carries a 2 px primary ring. */
+export function calendarDayStyle(trained: boolean, isToday: boolean, scheme: ThemeName): { box: ViewStyle; textColor: string } {
+  const c = colors[scheme];
+  return {
+    box: { backgroundColor: trained ? c.primary : 'transparent', ...(isToday ? { borderWidth: 2, borderColor: c.primary } : null) },
+    textColor: trained ? c.onPrimary : c.text,
   };
 }

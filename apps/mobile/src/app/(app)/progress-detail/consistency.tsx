@@ -1,13 +1,12 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import { UPDATING, consistencyWeeks, localToday, monthCalendar, plannedDoneCount, streakWords } from '@caltracker/shared';
-import { InkCard, LoadState, Overline, SectionHeader, StatBox } from '@/components/progress/parts';
-import { Screen } from '@/components/ui';
+import { LoadState, Overline, SectionHeader, StatBox } from '@/components/progress/parts';
+import { Card, Screen } from '@/components/ui';
+import { calendarDayStyle, weekBarFill } from '@/components/ui/painter-style';
 import { addedDays, trainedDays } from '@/lib/progress-hub-logic';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { usePullRefresh } from '@/lib/use-progress-data';
-import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const BAR_MAX = 80;
@@ -21,7 +20,7 @@ const GAP = 6;
  * is just rest.
  */
 export default function ConsistencyScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme, colors } = useTheme();
   const pull = usePullRefresh();
   const { facts, hub, album } = useProgressFacts(pull.refreshKey);
   const today = localToday();
@@ -48,6 +47,7 @@ export default function ConsistencyScreen() {
           <>
             <View style={[styles.row, { gap: space[2] }]}>
               <StatBox
+                kit
                 tone="card"
                 value={facts.updating ? UPDATING : view.planned ? `${view.planned.done} of ${view.planned.planned}` : '–'}
                 label="planned done"
@@ -55,11 +55,12 @@ export default function ConsistencyScreen() {
                 testID="consistency-percent"
               />
               <StatBox
+                kit
                 value={facts.updating ? UPDATING : view.streak.current > 0 ? `${view.streak.current} wk` : 'New'}
                 label={view.streak.current > 0 || facts.updating ? 'streak now' : 'journey'}
                 testID="consistency-streak"
               />
-              <StatBox value={`${view.streak.best} wk`} label="best streak" testID="consistency-best" />
+              <StatBox kit value={`${view.streak.best} wk`} label="best streak" testID="consistency-best" />
             </View>
             {!facts.updating && view.words.line ? (
               <Text style={text('body')} testID="consistency-journey">
@@ -67,21 +68,19 @@ export default function ConsistencyScreen() {
               </Text>
             ) : null}
 
-            <InkCard>
+            <Card variant="hero">
               <Overline>Workouts per week · last 8 weeks</Overline>
               <View style={[styles.bars, { gap: GAP }]}>
                 {view.weeks.map((w) => {
                   const h = w.state === 'rest' || w.done + w.extra === 0 ? 6 : Math.min(BAR_MAX, 18 + (w.done + w.extra) * BAR_STEP);
                   return (
                     <View key={w.monday} style={styles.barCol} accessible accessibilityRole="image" accessibilityLabel={w.label} testID={`week-${w.monday}`}>
-                      <Text style={[text('caption'), styles.ink]}>{w.count}</Text>
+                      <Text style={[text('caption'), { color: colors.text }]}>{w.count}</Text>
                       <View
                         style={[
                           styles.bar,
                           { height: h, borderRadius: radius.input - 4 },
-                          w.state === 'all' && styles.barAll,
-                          w.state === 'some' && styles.barSome,
-                          (w.state === 'none' || w.state === 'rest') && styles.barQuiet,
+                          { backgroundColor: weekBarFill(w.state, scheme) },
                         ]}
                       />
                       <Text style={text('caption')}>{w.short}</Text>
@@ -91,15 +90,15 @@ export default function ConsistencyScreen() {
               </View>
               <View style={[styles.legend, { gap: space[3.5] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={[styles.row, { gap: GAP }]}>
-                  <View style={[styles.swatch, styles.barAll]} />
-                  <Text style={[text('caption'), styles.ink]}>All planned done</Text>
+                  <View style={[styles.swatch, { backgroundColor: weekBarFill('all', scheme) }]} />
+                  <Text style={[text('caption'), { color: colors.text }]}>All planned done</Text>
                 </View>
                 <View style={[styles.row, { gap: GAP }]}>
-                  <View style={[styles.swatch, styles.barSome]} />
-                  <Text style={[text('caption'), styles.ink]}>Some done</Text>
+                  <View style={[styles.swatch, { backgroundColor: weekBarFill('some', scheme) }]} />
+                  <Text style={[text('caption'), { color: colors.text }]}>Some done</Text>
                 </View>
               </View>
-            </InkCard>
+            </Card>
 
             <Text style={text('sectionHeading')} accessibilityRole="header">
               {`This month · ${view.calendar.title}`}
@@ -125,11 +124,10 @@ export default function ConsistencyScreen() {
                           styles.cell,
                           styles.day,
                           { borderRadius: radius.input },
-                          d.trained ? styles.dayDone : null,
-                          d.isToday && styles.today,
+                          calendarDayStyle(d.trained, d.isToday, scheme).box,
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), styles.small, d.trained && styles.onSuccess, d.future && !d.trained && styles.muted]}>{String(d.day)}</Text>
+                        <Text style={[text('sectionHeading'), styles.small, { color: calendarDayStyle(d.trained, d.isToday, scheme).textColor }, d.future && !d.trained && { color: colors.text2 }]}>{String(d.day)}</Text>
                       </View>
                     ) : (
                       <View key={d.date} style={styles.cell} />
@@ -151,19 +149,11 @@ const styles = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: BAR_MAX + 44 },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
-  barAll: { backgroundColor: palette.success },
-  barSome: { backgroundColor: palette.meter },
-  barQuiet: { backgroundColor: palette.surface },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },
   swatch: { width: 12, height: 12, borderRadius: 3 },
-  ink: { color: palette.ink },
   cell: { flex: 1 },
   center: { textAlign: 'center' },
   // Every day carries today's border width (transparent), so today's ring doesn't widen its column.
-  day: { height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.card, borderColor: 'transparent' },
-  dayDone: { backgroundColor: palette.success },
-  today: { borderWidth: 2, borderColor: palette.brand },
+  day: { height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   small: { fontSize: 13 },
-  onSuccess: { color: palette.onSuccess },
-  muted: { color: palette.text2 },
 });

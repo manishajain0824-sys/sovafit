@@ -13,6 +13,8 @@ export {
 export { clientTestEmail, selfInviteMessage } from './invites/self-invite';
 export {
   APP_BUNDLE_ID,
+  LEGACY_APP_BUNDLE_ID,
+  appleAppId,
   APP_LINK_HOST,
   COACH_HOST,
   APP_SCHEME,
@@ -1509,6 +1511,17 @@ export {
   stepAmount,
 } from './nutrition/food-client';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
+export {
+  BARCODE_PATTERN,
+  barcodeLookupChain,
+  canEditCustomFood,
+  cleanBarcode,
+  customFoodFormFrom,
+  customFoodLabel,
+  isValidBarcode,
+  pickWorkspaceBarcodeFood,
+} from './nutrition/barcode-foods';
+export type { BarcodeFoodRow } from './nutrition/barcode-foods';
 export { FOOD_SPELLING_ALIASES, foodNorm, foodTokens } from './food/food-norm';
 export { REGION_BOOST, SOURCE_WEIGHTS, cleanRegions, foodSearchScore, rankFoodsByRegion } from './food/region-rank';
 export type { RankableFood } from './food/region-rank';

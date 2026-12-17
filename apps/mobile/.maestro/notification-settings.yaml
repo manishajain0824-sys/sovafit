@@ -2,7 +2,7 @@
 # after leaving and coming back; Back from Notifications returns to Settings (one step, not Today); a new quiet-hours
 # start is kept. The demo client starts with default settings (notification_prefs has no row).
 # Run via `pnpm --filter mobile e2e .maestro/notification-settings.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
