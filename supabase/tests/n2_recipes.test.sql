@@ -1,5 +1,5 @@
 begin;
-select plan(121);
+select plan(160);
 
 -- N2 recipes (20261218200000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
 select tests.create_user('rc-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -344,6 +344,113 @@ select throws_ok(format($$delete from public.recipe_versions where id = %L$$, :'
 select throws_ok(format($$delete from public.recipes where id = %L$$, :'r1'), '23503', null,
   'a recipe whose version was logged cannot be hard-deleted');
 select is((select kcal from public.recipe_versions where id = :'r1v1'), 255::numeric, 'the first version is unchanged');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Categories and prep/cook minutes
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'coach_a');
+select (public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'Veg bowl', 'yield_servings', 2,
+  'categories', json_build_array('vegetarian', 'vegetarian'), 'prep_minutes', 10, 'cook_minutes', 25)::jsonb,
+  current_setting('app.ings')::jsonb)) ->> 'recipe_id' as rcat \gset
+select is((select categories::text || prep_minutes || ':' || cook_minutes from public.recipes where id = :'rcat'), '{vegetarian}10:25',
+  'categories (deduplicated) and minutes round-trip');
+select is((select categories::text from public.recipes where id = :'r1'), '{}', 'a recipe saved without categories has none');
+select is((public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'Meal times', 'yield_servings', 1,
+  'categories', json_build_array('breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free', 'chicken', 'turkey', 'beef'))::jsonb,
+  current_setting('app.ings')::jsonb)) ? 'recipe_id', true, 'meal, diet and protein categories are accepted, 12 at most');
+select is((select categories::text from public.recipes where name = 'Meal times' and workspace_id = :'ws_a'),
+  '{beef,breakfast,chicken,dairy_free,dinner,gluten_free,keto,lunch,snack,turkey,vegan,vegetarian}', 'all twelve are stored');
+select is((public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'Dish types', 'yield_servings', 1,
+  'categories', json_build_array('fish', 'eggs', 'soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts'))::jsonb,
+  current_setting('app.ings')::jsonb)) ? 'recipe_id', true, 'eggs and every dish type are accepted');
+select is((select categories::text from public.recipes where name = 'Dish types' and workspace_id = :'ws_a'),
+  '{bowl,burgers,desserts,eggs,fish,pasta,pizza,salad,shakes,soup,tacos,wraps}', 'the dish types are stored');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'categories', json_build_array('breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free', 'chicken', 'turkey', 'beef', 'fish'))::jsonb,
+  current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'more than 12 categories are refused');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rcat', 'name', 'Veg bowl', 'yield_servings', 2)::jsonb,
+  current_setting('app.ings')::jsonb);
+select is((select categories::text || prep_minutes || ':' || cook_minutes from public.recipes where id = :'rcat'), '{vegetarian}10:25',
+  'leaving them out of a save keeps them');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rcat', 'name', 'Veg bowl', 'yield_servings', 2,
+  'categories', '[]'::json, 'prep_minutes', null, 'cook_minutes', 0)::jsonb, current_setting('app.ings')::jsonb);
+select is((select categories::text || coalesce(prep_minutes::text, 'null') || ':' || cook_minutes from public.recipes where id = :'rcat'), '{}null:0',
+  'empty list clears categories, null clears prep, 0 is allowed');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'categories', json_build_array('pork'))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'an unknown category is refused');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'categories', json_build_array('gluten-free'))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'a label spelling is not a category');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'categories', 'vegetarian')::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'categories must be a list');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'prep_minutes', -1)::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'negative prep minutes are refused');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'cook_minutes', 1441)::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'cook minutes over 1440 are refused');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
+  'cook_minutes', 1.5)::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'part minutes are refused');
+reset role;
+select throws_ok(format($$update public.recipes set categories = array['breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free', 'chicken', 'turkey', 'beef', 'fish'] where id = %L$$, :'rcat'),
+  '23514', null, 'the table refuses more than 12 categories');
+select throws_ok(format($$update public.recipes set categories = array['pork'] where id = %L$$, :'rcat'), '23514', null,
+  'the table refuses an unknown category');
+select throws_ok(format($$update public.recipes set prep_minutes = -1 where id = %L$$, :'rcat'), '23514', null, 'the table refuses negative minutes');
+select tests.act_as(:'coach_a');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rcat', 'name', 'Veg bowl', 'yield_servings', 2,
+  'categories', json_build_array('vegetarian'), 'prep_minutes', 5)::jsonb, current_setting('app.ings')::jsonb);
+select public.share_recipe(:'rcat', array[:'a1']::uuid[]);
+select tests.act_as(:'a1');
+select is((select categories::text || prep_minutes from public.recipes where id = :'rcat'), '{vegetarian}5', 'a shared client sees the categories');
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.recipes where id = :'rcat'), 0, 'a client it is not shared with sees nothing');
+select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.recipes where id = :'rcat'), 0, 'another workspace sees nothing');
+select tests.act_as(:'b1');
+select is((select count(*)::int from public.recipes where categories <> '{}'), 0, 'nor does a client of another workspace');
+reset role;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Description (optional, up to 500 characters; same RLS as the rest of the recipe)
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'coach_a');
+select (public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', '  Warm lentils with rice.  ')::jsonb, current_setting('app.ings')::jsonb)) ->> 'recipe_id' as rdesc \gset
+select is((select description from public.recipes where id = :'rdesc'), 'Warm lentils with rice.', 'a coach saves a trimmed description');
+select is((select description from public.recipes where id = :'rcat'), null, 'a recipe saved without one has none');
+select lives_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', repeat('d', 500))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a', :'rdesc'), '500 characters are allowed');
+select is((select char_length(description) from public.recipes where id = :'rdesc'), 500, 'and saved');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', repeat('d', 501))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a', :'rdesc'), '22023', null, '501 characters are refused');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', 5)::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a', :'rdesc'), '22023', null, 'a non-text description is refused');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rdesc', 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', 'Warm lentils with rice.')::jsonb, current_setting('app.ings')::jsonb);
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rdesc', 'name', 'Dal bowl', 'yield_servings', 2)::jsonb,
+  current_setting('app.ings')::jsonb);
+select is((select description from public.recipes where id = :'rdesc'), 'Warm lentils with rice.', 'leaving it out keeps the description');
+reset role;
+select throws_ok(format($$update public.recipes set description = repeat('d', 501) where id = %L$$, :'rdesc'), '23514', null,
+  'the table refuses more than 500 characters');
+select throws_ok(format($$update public.recipes set description = '' where id = %L$$, :'rdesc'), '23514', null,
+  'the table stores no blank description');
+select tests.act_as(:'coach_a');
+select public.share_recipe(:'rdesc', array[:'a1']::uuid[]);
+select tests.act_as(:'a1');
+select is((select description from public.recipes where id = :'rdesc'), 'Warm lentils with rice.', 'a shared client reads the description');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', 'hack')::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a', :'rdesc'), '42501', null, 'a client cannot change a coach description');
+select throws_ok(format($$update public.recipes set description = 'hack' where id = %L$$, :'rdesc'), '42501', null,
+  'a client cannot write the column directly');
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.recipes where description is not null), 0, 'an unshared client reads no description');
+select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.recipes where id = :'rdesc'), 0, 'another workspace''s coach reads nothing');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Dal bowl', 'yield_servings', 2,
+  'description', 'hack')::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a', :'rdesc'), '42501', null, 'nor writes it');
+select tests.act_as(:'b1');
+select is((select count(*)::int from public.recipes where id = :'rdesc'), 0, 'nor does a client of another workspace');
+reset role;
+select is((select description from public.recipes where id = :'rdesc'), 'Warm lentils with rice.', 'the description is unchanged');
 
 select * from finish();
 rollback;
