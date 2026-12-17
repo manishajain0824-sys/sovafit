@@ -122,3 +122,9 @@
   .dayChips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .client { min-height: 52px; padding: 0 var(--ct-space-2); }
 }
+
+/* ---------- Painter G8 (P22): opaque nested day chips and client rows with an edge and soft shadow. Style only. ---------- */
+.dayChip { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.dayChip:hover { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm); }
+.dayChip[aria-pressed='true'] { border-color: var(--ct-primary); }
+.client:hover { background: var(--ct-selected-tint); }
