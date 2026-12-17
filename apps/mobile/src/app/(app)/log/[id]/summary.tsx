@@ -1,10 +1,17 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { canReopen, describePlanChanges, logVolumeKg, progressRecap, weightRecords, type AwardResult, type RecapHistory, type PlanChangeDescription, type WorkoutLogDoc } from '@caltracker/shared';
+import {
+  canReopen,
+  describePlanChanges,
+  logVolumeKg,
+  type AwardResult,
+  type RecapHistory,
+  type PlanChangeDescription,
+  type WorkoutLogDoc,
+} from '@caltracker/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
+import { borderWidth, groupSpace } from '@caltracker/design-tokens';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
-import { Sticker } from '@/components/stickers/sticker';
 import { FitStickerCard } from '@/components/stickers/sticker-card';
 import { useStickerSet2 } from '@/lib/use-new-stickers';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
@@ -12,14 +19,17 @@ import { fetchAward } from '@/lib/awards';
 import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib/community-share';
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
-import { milestoneLine, summaryHero, summaryStickers } from '@/lib/awards-logic';
+import { milestoneLine, summaryHero } from '@/lib/awards-logic';
 import { changesHeading, effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
-import { RecapCards, RecapGlow, RecapHeader } from '@/components/log/progress-recap';
+import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
+import { buildSummaryView } from '@/lib/summary-view';
+import { fetchWorkoutDetail } from '@/lib/workouts-api';
+import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
 import { LoggedByCoachPill } from '@/components/log/coach-logging-banner';
 import { useCoachLogging } from '@/lib/coach-logging';
 import { fetchComments, fetchEarlierLogs, fetchLog, type LogComment } from '@/lib/log-api';
@@ -27,7 +37,8 @@ import { planChanges } from '@/lib/log-flow-model';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity, stickerTheme, tabletColumnMaxWidth } from '@/theme/theme';
+import { exerciseCountLabel } from '@/lib/workout-swap-logic';
+import { palette, pressedOpacity, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon } from '@/components/ui/icons';
 
@@ -81,10 +92,7 @@ export default function SummaryScreen() {
   const coachFirst = coachFirstName(useCoachProfile()?.name);
   // Earlier workouts' best sets (the Progress tab's saved series), for "Heaviest yet" (a true all-time weight max).
   const hub = useHub(attempt);
-  const history = useMemo(
-    () => (hub.data ? new Map(hub.data.exercises.map((e) => [e.exerciseId, e.points])) : null),
-    [hub.data],
-  );
+  const history = useMemo(() => (hub.data ? new Map(hub.data.exercises.map((e) => [e.exerciseId, e.points])) : null), [hub.data]);
   // The award normally arrives within a few seconds; after ~10 s without it, say so and offer Try again.
   const [slowAward, setSlowAward] = useState(false);
   const [shareMenu, setShareMenu] = useState(false);
@@ -178,7 +186,34 @@ export default function SummaryScreen() {
     };
   }, [finished?.id, finished?.finishedAt, attempt]);
   const earlierLogs = finished && earlier?.forId === finished.id ? earlier.history : null;
-  const recap = useMemo(() => (finished && units ? progressRecap(finished, earlierLogs, units) : null), [finished, earlierLogs, units]);
+  // Numbers: the shared compareWithLastSession (lib/summary-view.ts). Until the earlier workouts are known nothing is compared.
+  const view = useMemo(
+    () =>
+      finished && units
+        ? buildSummaryView(finished, earlierLogs?.logs ?? null, units, {
+            strengthHistory: history,
+            timeZone: timeZone(),
+          })
+        : null,
+    [finished, earlierLogs, units, history],
+  );
+  // "Swapped for <planned workout name>": only when this log replaced a planned workout (log.swap); nothing if it can't be read.
+  const replacesId = log?.swap?.replacesWorkoutId ?? null;
+  const [plannedName, setPlannedName] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!replacesId) return;
+    let alive = true;
+    fetchWorkoutDetail(replacesId)
+      .then((d) => alive && d && setPlannedName({ id: replacesId, name: d.doc.name }))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [replacesId]);
+  const swappedFor = replacesId && plannedName?.id === replacesId ? plannedName.name : null;
   // The names of exercises swapped out: the log keeps only their ids.
   const swappedFrom = useMemo(
     () => (log ? log.blocks.flatMap((b) => b.exercises.flatMap((e) => (e.swappedFromExerciseId ? [e.swappedFromExerciseId] : []))) : []),
@@ -220,8 +255,6 @@ export default function SummaryScreen() {
 
   const planned = planChanges(log, (exerciseId) => names[exerciseId]?.name ?? null);
   const changes = describePlanChanges([...planned, ...unfinishedLines(log)]);
-  // "Heaviest yet": a weight above every earlier workout's (the Progress tab's series); the recap's numbers from earlier logs.
-  const heaviestYet = weightRecords(log, history, timeZone());
   const said = effortLine(log.notes, coachFirst);
   // What can be shared: the workout and, when it set any, its PRs. Both need the award on the server (the database
   // builds the card from the log and its award), so until it arrives Share says so.
@@ -262,86 +295,130 @@ export default function SummaryScreen() {
   );
 
   return (
-    <Screen footer={footer} maxWidth={maxWidth} backdrop={<RecapGlow />}>
-      <RecapHeader name={log.name}>
-        <View style={{ gap: space[1], marginTop: space[1] }}>
-          <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
-          {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
-          {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
-          <Text testID="summary-sets" style={[text('body'), styles.bold]}>
-            {summaryHeadline(log)}
-          </Text>
-          {said ? (
-            <Text testID="summary-effort" style={[text('body'), styles.soft]}>
-              {said}
+    <Screen footer={footer} maxWidth={maxWidth}>
+      <View style={{ gap: groupSpace.betweenCards }}>
+        <SummaryHeader
+          back={
+            <IconButton testID="summary-back" accessibilityLabel="Back" onPress={done}>
+              <ChevronIcon direction="left" size={20} color={palette.ink} />
+            </IconButton>
+          }
+          name={log.name}
+          countText={exerciseCountLabel(view?.rows.length ?? 0)}
+        >
+          <View style={{ gap: space[1], marginTop: space[1] }}>
+            <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
+            {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
+            {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
+            <Text testID="summary-sets" style={[text('body'), styles.bold]}>
+              {summaryHeadline(log)}
             </Text>
-          ) : null}
-        </View>
-      </RecapHeader>
+            {said ? (
+              <Text testID="summary-effort" style={[text('body'), styles.soft]}>
+                {said}
+              </Text>
+            ) : null}
+            {swappedFor ? (
+              <Text testID="summary-swapped-for" style={[text('body'), styles.soft]}>
+                {`Swapped for ${swappedFor}`}
+              </Text>
+            ) : null}
+          </View>
+        </SummaryHeader>
 
-      {recap ? <RecapCards recap={recap} heaviestYet={heaviestYet} /> : null}
+        {view?.hero ? <SummaryHeroCard hero={view.hero} /> : null}
+        {view?.stats ? <StatsStrip stats={view.stats} /> : null}
+        {view?.compare ? <CompareCard card={view.compare} /> : null}
+        {view && view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
 
-      {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
+        {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
 
-      {hero ? (
-        <View testID="summary-sticker" style={{ gap: space[3] }}>
-          <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
-          <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
-          <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
-          <OffScreen>
-            <ShareCard ref={card} data={hero.card} />
-          </OffScreen>
-        </View>
-      ) : null}
-      {award && summaryStickers(award).filter((x) => x.key !== hero?.key).length > 0 ? (
-        <View testID="summary-stickers" style={[styles.row, styles.wrap, { gap: space[3] }]}>
-          {summaryStickers(award)
-            .filter((x) => x.key !== hero?.key)
-            .map((x) => (
-              <View key={x.key} style={[styles.centre, { gap: space[1] }]}>
-                <Sticker stickerKey={x.key} size={stickerTheme.summarySize} shiny={x.shiny} variant="sm" />
-                <Text style={text('caption')}>{x.label}</Text>
+        {hero ? (
+          <View testID="summary-sticker" style={{ gap: groupSpace.betweenCards }}>
+            <SectionLabel>Stickers</SectionLabel>
+            <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
+            <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
+            <Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />
+            <OffScreen>
+              <ShareCard ref={card} data={hero.card} />
+            </OffScreen>
+          </View>
+        ) : null}
+        {milestone ? (
+          <View testID="summary-milestone" style={[styles.row, styles.celebrate, { borderRadius: radius.card, padding: space[3.5], gap: space[3] }]}>
+            <Text style={[text('screenTitle'), styles.ink]}>🏆</Text>
+            <Text style={[text('sectionHeading'), styles.flex]}>{`${milestone}!`}</Text>
+          </View>
+        ) : null}
+
+        {theirComments.length > 0 ? (
+          <View
+            testID="summary-comments"
+            style={[
+              styles.outlined,
+              {
+                borderRadius: radius.input + 2,
+                padding: space[3],
+                gap: space[2],
+              },
+            ]}
+          >
+            <Text style={text('sectionHeading')}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
+            {theirComments.map((c) => (
+              <View key={c.id} testID={`comment-${c.id}`} style={{ gap: 2 }}>
+                <Text style={text('body')}>{c.body}</Text>
+                <Text style={[text('caption'), styles.soft]}>{formatCommentTime(c.createdAt)}</Text>
               </View>
             ))}
-        </View>
-      ) : null}
-      {milestone ? (
-        <View testID="summary-milestone" style={[styles.row, styles.celebrate, { borderRadius: radius.card, padding: space[3.5], gap: space[3] }]}>
-          <Text style={[text('screenTitle'), styles.ink]}>🏆</Text>
-          <Text style={[text('sectionHeading'), styles.flex]}>{`${milestone}!`}</Text>
-        </View>
-      ) : null}
+          </View>
+        ) : null}
 
-      {theirComments.length > 0 ? (
-        <View testID="summary-comments" style={[styles.outlined, { borderRadius: radius.input + 2, padding: space[3], gap: space[2] }]}>
-          <Text style={text('sectionHeading')}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
-          {theirComments.map((c) => (
-            <View key={c.id} testID={`comment-${c.id}`} style={{ gap: 2 }}>
-              <Text style={text('body')}>{c.body}</Text>
-              <Text style={[text('caption'), styles.soft]}>{formatCommentTime(c.createdAt)}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
+        {slowAward ? (
+          <View
+            testID="summary-award-slow"
+            style={[
+              styles.row,
+              styles.slow,
+              {
+                borderRadius: radius.input + 2,
+                padding: space[3],
+                gap: space[2.5],
+              },
+            ]}
+          >
+            <Text style={[text('body'), styles.flex]}>Saving stickers…</Text>
+            <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} />
+          </View>
+        ) : null}
 
-      {slowAward ? (
-        <View testID="summary-award-slow" style={[styles.row, styles.slow, { borderRadius: radius.input + 2, padding: space[3], gap: space[2.5] }]}>
-          <Text style={[text('body'), styles.flex]}>Saving stickers…</Text>
-          <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} />
-        </View>
-      ) : null}
+        <ActionMenu
+          title={shareMenu ? 'Share' : null}
+          items={[
+            ...(workoutCard
+              ? [
+                  {
+                    title: 'Share this workout',
+                    testID: 'summary-share-workout',
+                    onPress: () => router.push(shareHref(workoutCard)),
+                  },
+                ]
+              : []),
+            ...(prCard
+              ? [
+                  {
+                    title: 'Share your PRs',
+                    testID: 'summary-share-prs',
+                    onPress: () => router.push(shareHref(prCard)),
+                  },
+                ]
+              : []),
+          ]}
+          onClose={() => setShareMenu(false)}
+        />
 
-      <ActionMenu
-        title={shareMenu ? 'Share' : null}
-        items={[
-          ...(workoutCard ? [{ title: 'Share this workout', testID: 'summary-share-workout', onPress: () => router.push(shareHref(workoutCard)) }] : []),
-          ...(prCard ? [{ title: 'Share your PRs', testID: 'summary-share-prs', onPress: () => router.push(shareHref(prCard)) }] : []),
-        ]}
-        onClose={() => setShareMenu(false)}
-      />
-
-      {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} /> : null}
-      {reopening ? <ActivityIndicator color={palette.ink} accessibilityLabel="Opening" /> : null}
+        {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} /> : null}
+        {reopening ? <ActivityIndicator color={palette.ink} accessibilityLabel="Opening" /> : null}
+      </View>
     </Screen>
   );
 }
@@ -400,8 +477,15 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   grey: { backgroundColor: palette.surface },
   // The standard card (head coach review, 8 Dec: the grey box nearly vanished on cream in Light).
-  changesCard: { backgroundColor: palette.card, borderWidth: borderWidth.card, borderColor: palette.border },
-  outlined: { borderWidth: borderWidth.secondaryButton, borderColor: palette.border },
+  changesCard: {
+    backgroundColor: palette.card,
+    borderWidth: borderWidth.card,
+    borderColor: palette.border,
+  },
+  outlined: {
+    borderWidth: borderWidth.secondaryButton,
+    borderColor: palette.border,
+  },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
 });
