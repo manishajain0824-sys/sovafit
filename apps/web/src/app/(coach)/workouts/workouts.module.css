@@ -154,3 +154,15 @@
 .dialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); margin-top: var(--ct-space-2); }
 .retry { align-self: flex-start; }
 .dialogForm { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+
+/* ---------- Painter G8 (P22): hairline edge + soft shadow cards, opaque nested rows, pill labels. Style only. ---------- */
+.rows { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.search input { border-color: var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.dialog { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.actionSheet[open] { border-top-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.sheetItem { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.sheetCancel { background: transparent; box-shadow: none; }
+.notesBox { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.summaryRow { border-top-color: var(--ct-divider); }
+.summaryNumber { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); }
+.previewSection { display: inline-block; align-self: flex-start; margin: var(--ct-space-1) 0; padding: 5px 12px; border: 1px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); font-weight: 800; letter-spacing: 0.08em; color: var(--ct-text2); }

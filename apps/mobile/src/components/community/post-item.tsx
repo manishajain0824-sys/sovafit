@@ -21,6 +21,7 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { PREVIEW_COMMENTS, block, deletePost, report, type FeedPost, type PreviewComment } from '@/lib/community-api';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { postCardStyle } from '@/components/ui/painter-community';
 import { useTheme } from '@/theme/use-theme';
 import { PinIcon } from './icons';
 import { galleryIsCarousel } from '@/lib/photo-carousel';
@@ -224,7 +225,7 @@ export function PostItem({
   pinnerName?: string | null;
   onOpenComments?: () => void;
 }) {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   const [viewing, setViewing] = useState<string | null>(null);
   const menu = useContentMenu(ctx);
   // Photos fill the card's width (measured; estimated from the window until then), at most 70% of the screen tall.
@@ -262,10 +263,8 @@ export function PostItem({
       accessible={false}
       onPress={detail ? undefined : onOpenComments}
       style={[
-        detail ? null : styles.post,
-        detail ? null : lift(),
-        pinned && styles.pinned,
-        detail ? { gap: space[3] } : { borderRadius: radius.card, padding: space[3.5], gap: space[2.5] },
+        detail ? null : postCardStyle(pinned, scheme),
+        detail ? { gap: space[3] } : { padding: space[3.5], gap: space[2.5] },
       ]}
       testID={`post-${post.id}`}
       accessibilityLabel={`Post by ${post.authorName}`}
@@ -386,8 +385,6 @@ export function openPostMenu(menu: ReturnType<typeof useContentMenu>, post: Feed
 }
 
 const styles = StyleSheet.create({
-  post: { backgroundColor: palette.card },
-  pinned: { backgroundColor: palette.warningBg, borderColor: palette.warningBg },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
   flex: { flex: 1 },

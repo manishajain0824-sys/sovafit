@@ -1,5 +1,5 @@
 /* Muscle Coverage (Planner). Colours, radii and sizes only via var(--ct-*); controls at least 44 px tall. */
-.coverage { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-card); min-width: 0; }
+.coverage { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); min-width: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
 .title { margin: 0; margin-right: auto; font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
 .subtitle { margin: 0 0 var(--ct-space-1); font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); color: var(--ct-text); }
@@ -16,8 +16,8 @@
 .listBox { min-width: 0; }
 .list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ct-space-1); }
 .row { display: flex; align-items: center; gap: var(--ct-space-1); min-width: 0; }
-.rowMain { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--ct-space-2); min-height: 36px; padding: 0 var(--ct-space-2); border: var(--ct-border-width-secondary-button) solid transparent; border-radius: var(--ct-radius-input); background: var(--ct-fill); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); text-align: left; cursor: pointer; }
-.rowOn { border-color: var(--ct-text); }
+.rowMain { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--ct-space-2); min-height: 36px; padding: 0 var(--ct-space-2); border: var(--ct-border-width-secondary-button) solid transparent; border-radius: var(--ct-radius-input); background: var(--ct-card-nest); border-color: var(--ct-card-nest-bd); box-shadow: var(--ct-shadow-sm); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); text-align: left; cursor: pointer; }
+.rowOn { border-color: var(--ct-primary); }
 .rowName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowCount { color: var(--ct-text2); }
 .weekly { flex: none; color: var(--ct-text2); white-space: nowrap; }
@@ -30,7 +30,7 @@
 .addBtn { flex: none; min-height: var(--ct-tap-min); min-width: var(--ct-tap-min); margin: -4px 0; padding: 0 var(--ct-space-2); border: var(--ct-border-width-secondary-button) solid var(--ct-brand); border-radius: var(--ct-radius-input); background: transparent; color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); cursor: pointer; }
 .empty { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
 
-.popover { padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-fill); box-shadow: 0 0 0 1px var(--ct-divider); }
+.popover { padding: var(--ct-space-3); border: 1px solid var(--ct-card-nest-bd); border-radius: 14px; background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .popHead { display: flex; align-items: center; gap: var(--ct-space-2); padding-bottom: var(--ct-space-2); color: var(--ct-text); }
 .popTitle { margin-right: auto; padding-left: var(--ct-space-2-5); border-left: 3px solid var(--ct-primary); font-size: var(--ct-size-body); }
 .popCount { color: var(--ct-text2); font-size: var(--ct-size-caption); }

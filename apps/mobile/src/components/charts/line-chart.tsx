@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { chartTheme } from '@caltracker/design-tokens';
+import { chartStyle } from '@/components/ui/painter-style';
 import { TIP_BAND, calloutBox, leftPadFor, splitPointLabel, textWidth } from '@/lib/chart-geometry';
 import { useTheme } from '@/theme/use-theme';
 
@@ -9,7 +11,7 @@ export type ChartPoint = { x: number; y: number; label: string };
 // The top TIP_BAND points hold the chosen point's value bubble, clear of the line and its dots.
 const H = 220 + TIP_BAND;
 const BASE_PAD = { top: 14 + TIP_BAND, right: 18, bottom: 30 };
-const TICK_PX = 12;
+const TICK_PX = chartTheme.axis.fontSize;
 const TIP_VALUE_PX = 15;
 const TIP_DATE_PX = 12;
 /** More points than this and only the chosen point gets a dot (90 outlined dots read as noise; owner, 8 Dec). */
@@ -52,7 +54,9 @@ export function LineChart({
   yTick?: (y: number) => string;
   testID?: string;
 }) {
-  const { text, colors } = useTheme();
+  const { text, scheme } = useTheme();
+  const ch = chartStyle(scheme);
+  const areaId = `area${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [width, setWidth] = useState(0);
   // Also measure once the box exists, not only in onLayout: right after an in-app Light to Dark switch (the navigator
   // remounts every screen) onLayout sometimes never reached a freshly mounted chart, so width stayed 0 and the card
@@ -175,17 +179,26 @@ export function LineChart({
           onAccessibilityAction={(e) => choose(current + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
           <Svg width={width} height={H}>
-            <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
-            <Line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} stroke={colors.border} strokeWidth={2} />
-            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={colors.text2} fontSize={TICK_PX} textAnchor="end">{tick(rawMax)}</SvgText>
+            <Defs>
+              <LinearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={ch.line} stopOpacity={0.18} />
+                <Stop offset="1" stopColor={ch.line} stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            {/* Dashed gridlines at the top, middle and the solid baseline (divider colour). */}
+            {[PAD.top, (PAD.top + H - PAD.bottom) / 2].map((gy) => (
+              <Line key={gy} x1={PAD.left} x2={width - PAD.right} y1={gy} y2={gy} stroke={ch.grid} strokeWidth={ch.gridWidth} strokeDasharray="4 4" />
+            ))}
+            <Line x1={PAD.left} x2={width - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} stroke={ch.grid} strokeWidth={ch.gridWidth} />
+            <SvgText x={PAD.left - 8} y={py(rawMax) + 4} fill={ch.axisText} fontSize={TICK_PX} textAnchor="end">{tick(rawMax)}</SvgText>
             {rawMax !== rawMin ? (
-              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={colors.text2} fontSize={TICK_PX} textAnchor="end">{tick(rawMin)}</SvgText>
+              <SvgText x={PAD.left - 8} y={py(rawMin) + 4} fill={ch.axisText} fontSize={TICK_PX} textAnchor="end">{tick(rawMin)}</SvgText>
             ) : null}
-            <SvgText x={px(xMin)} y={H - 8} fill={colors.text2} fontSize={TICK_PX} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
-            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={colors.text2} fontSize={TICK_PX} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
+            <SvgText x={px(xMin)} y={H - 8} fill={ch.axisText} fontSize={TICK_PX} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
+            {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={ch.axisText} fontSize={TICK_PX} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
             {/* The guide joins the bubble to its point (and marks the point while scrubbing). */}
             {scrubbing || tip ? (
-              <Line x1={px(shown.x)} x2={px(shown.x)} y1={tip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} stroke={colors.text2} strokeWidth={1.5} strokeDasharray="4 4" />
+              <Line x1={px(shown.x)} x2={px(shown.x)} y1={tip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} stroke={ch.guide} strokeWidth={1.5} strokeDasharray="4 4" />
             ) : null}
             {bars ? (
               points.map((p, i) => (
@@ -196,23 +209,23 @@ export function LineChart({
                   width={barW}
                   height={Math.max(py(0) - py(Math.max(p.y, 0)), 1)}
                   rx={Math.min(barW / 2, 2)}
-                  fill={i === current ? colors.brand : colors.ink}
-                  fillOpacity={i === current ? 1 : 0.32}
+                  fill={i === current ? ch.barChosen : ch.barRest}
                 />
               ))
             ) : (
               <>
-                <Path d={path} fill="none" stroke={colors.ink} strokeWidth={dense ? 2 : 2.5} strokeLinejoin="round" strokeLinecap="round" />
+                {points.length > 1 ? <Path d={`${path} L${px(points[last].x).toFixed(1)},${H - PAD.bottom} L${px(points[0].x).toFixed(1)},${H - PAD.bottom} Z`} fill={`url(#${areaId})`} /> : null}
+                <Path d={path} fill="none" stroke={ch.line} strokeWidth={ch.lineWidth} strokeLinejoin="round" strokeLinecap="round" />
                 {points.map((p, i) =>
-                  dense && i !== current ? null : (
+                  i !== current ? null : (
                     <Circle
                       key={i}
                       cx={px(p.x)}
                       cy={py(p.y)}
-                      r={i === current ? (dense ? 6 : 7) : 4.5}
-                      fill={i === current ? colors.brand : colors.bg}
-                      stroke={colors.ink}
-                      strokeWidth={i === current ? 3 : 2.5}
+                      r={dense ? 5 : 6}
+                      fill={ch.line}
+                      stroke={ch.dotRing}
+                      strokeWidth={2.5}
                     />
                   ),
                 )}
@@ -220,10 +233,10 @@ export function LineChart({
             )}
             {tip ? (
               <G testID={testID ? `${testID}-tip` : undefined}>
-                <Rect x={tipBox.x} y={tipBox.y} width={tipBox.width} height={tipBox.height} rx={8} fill={colors.ink} />
-                <SvgText x={tipBox.x + tipBox.width / 2} y={tipBox.y + 19} fill={colors.bg} fontSize={TIP_VALUE_PX} fontWeight="700" textAnchor="middle">{tipText.value}</SvgText>
+                <Rect x={tipBox.x} y={tipBox.y} width={tipBox.width} height={tipBox.height} rx={8} fill={ch.bubbleFill} />
+                <SvgText x={tipBox.x + tipBox.width / 2} y={tipBox.y + 19} fill={ch.bubbleText} fontSize={TIP_VALUE_PX} fontWeight="700" textAnchor="middle">{tipText.value}</SvgText>
                 {tipText.date ? (
-                  <SvgText x={tipBox.x + tipBox.width / 2} y={tipBox.y + 35} fill={colors.bg} fillOpacity={0.8} fontSize={TIP_DATE_PX} textAnchor="middle">{tipText.date}</SvgText>
+                  <SvgText x={tipBox.x + tipBox.width / 2} y={tipBox.y + 35} fill={ch.bubbleText} fillOpacity={0.8} fontSize={TIP_DATE_PX} textAnchor="middle">{tipText.date}</SvgText>
                 ) : null}
               </G>
             ) : null}

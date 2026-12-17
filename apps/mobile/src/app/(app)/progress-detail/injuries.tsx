@@ -15,14 +15,15 @@ import {
 } from '@caltracker/shared';
 import { BodyFigure } from '@/components/flags/body-figure';
 import { FlagSheet, type FlagStart } from '@/components/flags/flag-sheet';
-import { LoadState, Overline, SectionHeader, Segmented } from '@/components/progress/parts';
-import { Screen } from '@/components/ui';
+import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
+import { Card, Screen } from '@/components/ui';
+import { listCardStyle, pinBadgeStyle } from '@/components/ui/painter-body';
+import { ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { ChevronIcon } from '@/components/ui/icons';
 import { Divider } from '@/components/ui/divider';
 import { useSession } from '@/lib/session';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
-import { fontFamilyFor } from '@/theme/fonts';
 import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -38,7 +39,8 @@ const VIEWS = [
  * on the card), the add sheet comes up at once with the list of body parts.
  */
 export default function InjuriesScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
+  const pin = pinBadgeStyle(scheme);
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ add?: string }>();
   const { workspace } = useSession();
@@ -74,8 +76,8 @@ export default function InjuriesScreen() {
     const body = (
       <>
         {n !== null ? (
-          <View style={styles.number}>
-            <Text style={[text('caption'), styles.numberText]}>{n}</Text>
+          <View style={pin.box}>
+            <Text style={[text('caption'), pin.text]}>{n}</Text>
           </View>
         ) : null}
         <View style={styles.flex}>
@@ -115,7 +117,7 @@ export default function InjuriesScreen() {
       <View style={{ gap: space[3.5] }}>
         <SectionHeader title="Injuries & limitations" backLabel="Back to You" backTestID="injuries-back" />
         <Segmented options={VIEWS} value={view} onChange={setView} label="Body side" testIDPrefix="injuries-view" />
-        <View style={styles.centre}>
+        <Card variant="hero" testID="injuries-figure-card" style={styles.centre}>
           <BodyFigure
             testID="injuries-figure"
             view={view}
@@ -134,7 +136,7 @@ export default function InjuriesScreen() {
             }}
           />
           <Text style={[text('body'), styles.muted, styles.centreText]}>Tap where it hurts to add one</Text>
-        </View>
+        </Card>
         {status ? (
           <Text style={[text('body'), styles.centreText]} accessibilityLiveRegion="polite" testID="injuries-status">
             {status}
@@ -143,19 +145,23 @@ export default function InjuriesScreen() {
         <LoadState status={flags.status} hasData={flags.data !== null} onRetry={pull.onRefresh} busy={pull.refreshing} />
         {flags.data ? (
           <View>
-            <Overline>Current</Overline>
-            {open.length === 0 ? (
-              <Text style={[text('body'), styles.muted, { paddingVertical: space[3] }]} testID="injuries-empty">
-                Nothing flagged right now.
-              </Text>
-            ) : (
-              open.map((f, i) => (
-                <View key={f.id}>
-                  {i > 0 ? <Divider edge="top" /> : null}
-                  {row(f, i + 1)}
-                </View>
-              ))
-            )}
+            <Text style={[ladderText('sectionLabel', scheme), sectionLabelSpacing]} accessibilityRole="header">
+              Current
+            </Text>
+            <Card variant="l1" testID="injuries-current-card" style={listCardStyle}>
+              {open.length === 0 ? (
+                <Text style={[text('body'), styles.muted, { paddingVertical: space[3] }]} testID="injuries-empty">
+                  Nothing flagged right now.
+                </Text>
+              ) : (
+                open.map((f, i) => (
+                  <View key={f.id}>
+                    {i > 0 ? <Divider edge="top" /> : null}
+                    {row(f, i + 1)}
+                  </View>
+                ))
+              )}
+            </Card>
             {healed.length > 0 ? (
               <View style={{ marginTop: space[2] }}>
                 <Pressable
@@ -204,7 +210,5 @@ const styles = StyleSheet.create({
   centre: { alignItems: 'center', gap: 8 },
   centreText: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'flex-start', minHeight: 56 },
-  number: { width: 24, height: 24, borderRadius: 12, backgroundColor: palette.selected, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  numberText: { color: palette.onSelected, fontFamily: fontFamilyFor('sans', 800) },
   toggle: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min, alignSelf: 'flex-start' },
 });

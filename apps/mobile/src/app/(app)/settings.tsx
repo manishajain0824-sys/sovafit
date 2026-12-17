@@ -7,6 +7,7 @@ import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
+import { accountGroupTitle } from '@/components/ui/painter-account';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
 import { useMyBirthDate } from '@/lib/birth-date-api';
@@ -44,7 +45,7 @@ import { SETTINGS_APP } from '@/lib/platform-copy';
  * Privacy, away from Sign out.
  */
 export default function SettingsScreen() {
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
   const router = useRouter();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
@@ -103,7 +104,7 @@ export default function SettingsScreen() {
       {/* Dark mode draws only on iOS so far (theme/dynamic-color.ts returns the light colour elsewhere), so Android
           doesn't offer a choice that would do nothing (the Android emulator check, 1 Dec 2026). */}
       <View>
-        <Text style={[text('caption'), styles.groupTitle]} accessibilityRole="header">
+        <Text style={accountGroupTitle(scheme)} accessibilityRole="header">
           Appearance
         </Text>
         <AppearanceList />
@@ -381,7 +382,6 @@ const styles = StyleSheet.create({
   account: { flexDirection: 'row', alignItems: 'center' },
   name: { fontSize: 18 },
   muted: { color: palette.text2 },
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2, paddingHorizontal: 4, paddingBottom: 4 },
   segments: { flexDirection: 'row', backgroundColor: palette.fill },
   // Compact (build 13): 28 pt segments in a 32 pt pill, still a 44 pt touch area through hitSlop.
   segment: { minHeight: COMPACT_SEGMENT, minWidth: tapTarget.min, alignItems: 'center', justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: 'transparent' },

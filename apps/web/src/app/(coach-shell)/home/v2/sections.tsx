@@ -62,7 +62,7 @@ export function QuickActions() {
 /** Where an Upcoming workouts row goes: the client's workout page (view, edit; swap from its ⋯ on Training). */
 export const upcomingHref = (r: Pick<UpcomingRow, 'clientId' | 'workoutId'>) => `/clients/${r.clientId}/workouts/${r.workoutId}`;
 
-/** Upcoming workouts: day label, client, workout · N exercises · ~N min last time, Next; today's rows keep their action. */
+/** Upcoming workouts: day label, client, workout · N exercises · about N minutes last time, Next; today's rows keep their action. */
 export function UpcomingList({
   rows,
   today,
@@ -86,7 +86,7 @@ export function UpcomingList({
       {rows.map((r) => {
         const todayRow = today.get(r.workoutId);
         const action = todayRow ? todayAction(todayRow, coachId, liveByClient.get(r.clientId)) : null;
-        const sub = [r.name, r.swappedFrom ? `swapped from ${r.swappedFrom}` : null, r.exercises !== null ? plural(r.exercises, 'exercise', 'exercises') : null, r.lastMinutes !== null ? `~${r.lastMinutes} min last time` : null]
+        const sub = [r.name, r.swappedFrom ? `swapped from ${r.swappedFrom}` : null, r.exercises !== null ? plural(r.exercises, 'exercise', 'exercises') : null, r.lastMinutes !== null ? `about ${r.lastMinutes} ${r.lastMinutes === 1 ? 'minute' : 'minutes'} last time` : null]
           .filter(Boolean)
           .join(' · ');
         return (

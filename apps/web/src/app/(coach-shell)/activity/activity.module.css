@@ -1,23 +1,28 @@
 /* Activity feed. Colours, radii and sizes only via var(--ct-*). Every control is at least 44 px tall. The list is
    capped so a row stays readable on a wide screen. */
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 760px; }
-.caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.caption { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
 .empty { margin: 0; color: var(--ct-ink-muted); }
 
 /* The client filter, drawn as a "Client: All ▾" pill; full width on a phone. */
 .filter { width: min(100%, 320px); }
 
 /* One heading per day, then one row per workout: the whole row opens the log. */
-.feed { display: flex; flex-direction: column; gap: var(--ct-space-6); }
+.feed { display: flex; flex-direction: column; gap: 28px; }
 .dayHeading {
+  /* Section label (painter rule 26): 12/800 caps, tracking .08em, text2; the space around it separates the groups. */
   margin: 0;
   padding-bottom: var(--ct-space-1);
-  font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-section-heading);
-  color: var(--ct-ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  color: var(--ct-text2);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
 }
+/* One day's rows sit on one L1 card: edge hairline, sh-md, top highlight (rules 2, 26). */
+.day .dayCard { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); overflow: hidden; }
+.day { gap: var(--ct-space-2); }
 .workout { font-weight: var(--ct-weight-body); }
 /* "52 min · 18 sets · 1,080 kg lifted": each fact stays on one line, so "lifted" never sits alone. */
 .facts { display: inline; font-variant-numeric: tabular-nums; }

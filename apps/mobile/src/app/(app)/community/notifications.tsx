@@ -14,10 +14,12 @@ import {
   type NotificationFilter,
   type NotificationItem,
 } from '@caltracker/shared';
-import { cardLevels, colors, shadow } from '@caltracker/design-tokens';
+import { colors } from '@caltracker/design-tokens';
 import { NotificationsOffBanner } from '@/components/push/notifications-off-banner';
 import { Screen } from '@/components/ui';
 import { Chip, Pill } from '@/components/ui/kit-parts';
+import { inboxRowStyle } from '@/components/ui/painter-community';
+import { ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { markNotificationsRead, namesOf, postTitlesOf } from '@/lib/community-api';
@@ -116,8 +118,8 @@ export default function NotificationsScreen() {
       {sections.length === 0 ? <Text style={text('body')}>{notifications.length === 0 ? 'No activity yet' : 'Nothing here'}</Text> : null}
       {sections.map((section) => (
         <View key={section.key} style={{ gap: space[2] }} testID={`notifications-section-${section.key}`}>
-          <View style={[styles.between, { paddingHorizontal: space[2] }]}>
-            <Text style={[text('caption'), styles.groupTitle, { color: c.text2 }]} accessibilityRole="header">
+          <View style={[styles.between, sectionLabelSpacing]}>
+            <Text style={ladderText('sectionLabel', scheme)} accessibilityRole="header">
               {section.title}
             </Text>
             <Text style={[text('caption'), { color: c.text2 }]}>{section.count}</Text>
@@ -128,7 +130,6 @@ export default function NotificationsScreen() {
             const action = notificationAction(n);
             const title = n.postId ? titles[n.postId] : undefined;
             const badge = notificationBadge(n.kind);
-            const edge = unread ? cardLevels[scheme].heroBorder : c.divider;
             return (
               <Pressable
                 key={n.key}
@@ -138,19 +139,19 @@ export default function NotificationsScreen() {
                 disabled={!n.postId}
                 onPress={() => n.postId && router.push({ pathname: '/community/[id]', params: { id: n.postId } })}
                 style={({ pressed }) => [
-                  styles.item,
-                  { backgroundColor: unread ? c.selectedTint : c.card, borderColor: edge, boxShadow: shadow.sm[scheme], padding: space[3], gap: space[3] },
+                  inboxRowStyle(unread, scheme),
+                  { padding: space[3], gap: space[3] },
                   pressed && { opacity: pressedOpacity },
                 ]}
               >
                 <AvatarStack names={n.actorIds.map(nameOf)} badge={badge} ring={unread ? c.selectedTint : c.card} />
                 <View style={[styles.flex, { gap: 2 }]}>
-                  <Text style={text('body')} numberOfLines={2}>
+                  <Text style={text('body')}>
                     <Text style={styles.bold}>{who}</Text> {action}
                   </Text>
                   <View style={[styles.row, { gap: 6 }]}>
                     {unread ? <View testID="notification-unread-dot" style={[styles.dot, { backgroundColor: c.brand }]} /> : null}
-                    <Text style={[text('caption'), { color: c.text2 }, styles.shrink]} numberOfLines={1}>
+                    <Text style={[text('caption'), { color: c.text2 }, styles.shrink]}>
                       {title ? `${postAge(n.createdAt, now)} · ${title}` : postAge(n.createdAt, now)}
                     </Text>
                   </View>
@@ -211,8 +212,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 1, fontFamily: fontFamilyFor('sans', 800) },
-  item: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 1, minHeight: 64 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   avatarBox: { width: 44, height: 44 },
   stackBack: { position: 'absolute', left: 0, top: 0 },
