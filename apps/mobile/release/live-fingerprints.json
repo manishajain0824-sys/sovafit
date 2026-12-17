@@ -9,6 +9,10 @@
       {
         "fingerprint": "63437534a88d47dcdc7e3e133463cf7ca74f26f9",
         "build": "20"
+      },
+      {
+        "fingerprint": "53dab656078bb2b81cc10b2f99eb529baa3918a9",
+        "build": "18 (new app app.sovafit.client, new Apple team)"
       }
     ],
     "staging": [
