@@ -1628,6 +1628,38 @@ export type Database = {
           },
         ]
       }
+      client_energy_settings: {
+        Row: {
+          base_factor: number
+          client_id: string
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          base_factor?: number
+          client_id: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          base_factor?: number
+          client_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_energy_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_flags: {
         Row: {
           assessment_id: string | null
@@ -2605,6 +2637,7 @@ export type Database = {
           log_id: string | null
           measurement_id: string | null
           metric_key: string | null
+          on_date: string | null
           plan_choice_id: string | null
           read_at: string | null
           recipient_id: string
@@ -2623,6 +2656,7 @@ export type Database = {
           log_id?: string | null
           measurement_id?: string | null
           metric_key?: string | null
+          on_date?: string | null
           plan_choice_id?: string | null
           read_at?: string | null
           recipient_id: string
@@ -2641,6 +2675,7 @@ export type Database = {
           log_id?: string | null
           measurement_id?: string | null
           metric_key?: string | null
+          on_date?: string | null
           plan_choice_id?: string | null
           read_at?: string | null
           recipient_id?: string
@@ -5766,8 +5801,10 @@ export type Database = {
           extra_fat_g: number | null
           extra_protein_g: number | null
           high_days: number[] | null
+          high_days_from: string
           hints_on: boolean
           id: string
+          manual_high_dates: string[]
           note: string
           pattern: string
           positive_on: boolean
@@ -5798,8 +5835,10 @@ export type Database = {
           extra_fat_g?: number | null
           extra_protein_g?: number | null
           high_days?: number[] | null
+          high_days_from?: string
           hints_on?: boolean
           id?: string
+          manual_high_dates?: string[]
           note?: string
           pattern: string
           positive_on?: boolean
@@ -5830,8 +5869,10 @@ export type Database = {
           extra_fat_g?: number | null
           extra_protein_g?: number | null
           high_days?: number[] | null
+          high_days_from?: string
           hints_on?: boolean
           id?: string
+          manual_high_dates?: string[]
           note?: string
           pattern?: string
           positive_on?: boolean
@@ -9055,6 +9096,10 @@ export type Database = {
         }
         Returns: string
       }
+      save_client_energy_settings: {
+        Args: { p_base_factor: number; p_client_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
       save_coach_home_prefs: {
         Args: {
           p_collapsed: string[]
@@ -9127,7 +9172,9 @@ export type Database = {
         Args: {
           p_client_id: string
           p_effective_from: string
+          p_high_days_from?: string
           p_hints_on?: boolean
+          p_manual_high_dates?: string[]
           p_note?: string
           p_plan: Json
           p_positive_on?: boolean
