@@ -68,7 +68,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
     <Screen>
       <Logo />
       {banner ? (
-        <Card>
+        <Card variant="l1">
           <View style={NOTE_ROW}>
             <Text testID="log-note" style={[text('sectionHeading'), NOTE_TEXT]}>
               {banner}
@@ -78,7 +78,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
         </Card>
       ) : null}
       {question ? (
-        <Card testID="join-invite-question">
+        <Card variant="l1" testID="join-invite-question">
           <Text style={text('screenTitle')} accessibilityRole="header">
             {question.title}
           </Text>
@@ -87,7 +87,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
           <Button testID="join-invite" title={question.button} onPress={() => void joinCoach()} busy={joining} />
         </Card>
       ) : (
-        <Card>
+        <Card variant="l1">
           <Text style={text('screenTitle')} accessibilityRole="header">
             Ask your coach for an invite
           </Text>
@@ -113,7 +113,7 @@ function CoachAccountScreen({ account }: { account: CoachAccount }) {
   return (
     <Screen>
       <Logo />
-      <Card testID="coach-account">
+      <Card variant="l1" testID="coach-account">
         <Text style={text('screenTitle')} accessibilityRole="header" testID="coach-account-title">
           This is a coach account
         </Text>
