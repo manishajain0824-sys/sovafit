@@ -1,19 +1,18 @@
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
 import { bestsList, localToday, personalBestRows } from '@caltracker/shared';
 import { LoadState, SectionHeader } from '@/components/progress/parts';
-import { Screen } from '@/components/ui';
+import { Card, Screen } from '@/components/ui';
 import { deviceZone } from '@/lib/progress-hub-api';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** Personal bests: the best lift for each exercise (from the stored records), newest first. A row opens its history. */
 export default function BestsScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space } = useTheme();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const pull = usePullRefresh();
@@ -32,7 +31,7 @@ export default function BestsScreen() {
             No personal bests yet. Finish a workout with weights and your first ones show here.
           </Text>
         ) : null}
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <Pressable
             key={r.exerciseId}
             testID={`best-${r.exerciseId}`}
@@ -40,16 +39,19 @@ export default function BestsScreen() {
             accessibilityLabel={`${r.name}: ${r.value}, ${r.detail}, ${r.when}`}
             accessibilityHint="Opens its strength history"
             onPress={() => router.push({ pathname: '/progress-detail/strength', params: { exercise: r.exerciseId } })}
-            style={({ pressed }) => [styles.row, { borderRadius: radius.button, padding: space[3], gap: space[3] }, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => pressed && { opacity: pressedOpacity }}
           >
-            <View style={styles.grow}>
-              <Text style={text('sectionHeading')}>{r.name}</Text>
-              <Text style={text('caption')}>{r.detail}</Text>
-            </View>
-            <View style={styles.end}>
-              <Text style={text('sectionHeading')}>{r.value}</Text>
-              <Text style={text('caption')}>{r.when}</Text>
-            </View>
+            {/* One hero per screen (rule 27): the newest best. The rest are wide row cards with the left accent line. */}
+            <Card variant={i === 0 ? 'hero' : 'row'} accent={i === 0} style={styles.row}>
+              <View style={styles.grow}>
+                <Text style={text('sectionHeading')}>{r.name}</Text>
+                <Text style={text('caption')}>{r.detail}</Text>
+              </View>
+              <View style={styles.end}>
+                <Text style={text('sectionHeading')}>{r.value}</Text>
+                <Text style={text('caption')}>{r.when}</Text>
+              </View>
+            </Card>
           </Pressable>
         ))}
       </View>
@@ -58,7 +60,7 @@ export default function BestsScreen() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, borderWidth: borderWidth.card, borderColor: palette.border },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 12 },
   grow: { flex: 1 },
   end: { alignItems: 'flex-end' },
 });
