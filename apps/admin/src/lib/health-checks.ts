@@ -55,7 +55,7 @@ const JOB_WORDS: Record<string, string> = {
   'billing-expire-trials': 'ending trials',
   'billing-trial-emails': 'trial emails',
   'billing-rebalance': 'seat rebalancing',
-  'health-check': 'this daily health check',
+  'health-check': 'this health check',
 };
 
 export const jobWords = (name: string) => JOB_WORDS[name] ?? 'a background job';
