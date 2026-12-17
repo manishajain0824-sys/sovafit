@@ -29,6 +29,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { FoodCallError, addFoodToMeal, fetchFavouriteOf, fetchMealRefs, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
 import { getPickedFood } from '@/lib/food-pick';
+import { setPendingIngredient } from '@/lib/recipe-draft';
 import { getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -47,7 +48,7 @@ export default function FoodDetailScreen() {
   const { lift } = useTheme();
   const food = useFood();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ fdcId?: string; day?: string }>();
+  const params = useLocalSearchParams<{ fdcId?: string; day?: string; pick?: string }>();
   const [today] = useState(() => localToday());
   // The meal and day picked on Add a meal (null when opened from anywhere else).
   const [target] = useState(() => getFoodTarget());
@@ -154,6 +155,14 @@ export default function FoodDetailScreen() {
 
   const title = item?.snapshot.name ?? 'Food';
   const canAdd = !!item && !!serving && quantity !== null && !busy;
+  // Picking an ingredient for my own recipe: the button adds this food, serving and amount to the recipe and goes back to it
+  // (Add food and this screen are the two sheets above the recipe).
+  const picking = params.pick === 'recipe';
+  function addToRecipe() {
+    if (!item || !serving || quantity === null) return;
+    setPendingIngredient({ foodVersionId: item.versionId, snapshot: item.snapshot, servingLabel: serving.label, quantity });
+    router.dismiss(2);
+  }
   return (
     <Screen
       inSheet
@@ -181,8 +190,8 @@ export default function FoodDetailScreen() {
       }
       footer={
         <Button
-          title={busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
-          onPress={() => (target ? void add(target.meal) : setCardOpen(true))}
+          title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
+          onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
           disabled={!canAdd}
           testID="food-add-to"
         />

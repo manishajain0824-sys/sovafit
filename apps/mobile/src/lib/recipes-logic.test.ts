@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isJustShared,
+  logLabel,
+  makesLine,
+  newShareCount,
+  newSharesLine,
+  recipeFromRows,
+  recipesForTab,
+  scaledNumbers,
+  searchRecipes,
+  servingLine,
+  stepServings,
+  toggleFavourite,
+  totalLine,
+  type RecipeItem,
+} from './recipes-logic';
+
+const item = (id: string, extra: Partial<RecipeItem> = {}): RecipeItem => ({
+  id,
+  name: `Recipe ${id}`,
+  ownerRole: 'coach',
+  ownerId: 'coach-1',
+  versionId: `v-${id}`,
+  yieldServings: 4,
+  gramsPerServing: 349,
+  perServing: { kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 },
+  howTo: '',
+  photo: null,
+  updatedAt: '2026-12-10T10:00:00Z',
+  sharedAt: null,
+  ...extra,
+});
+
+describe('recipeFromRows', () => {
+  const recipe = {
+    id: 'r1',
+    name: 'Chicken rice bowl',
+    owner_id: 'c1',
+    owner_role: 'coach',
+    yield_servings: 4,
+    how_to: '1. Roast',
+    photo_path: 'ws/r1-p.webp',
+    photo_thumb_path: 'ws/r1-p-thumb.webp',
+    photo_width: 800,
+    photo_height: 600,
+    updated_at: '2026-12-10T10:00:00Z',
+    current_version_id: 'v1',
+    deleted_at: null,
+  };
+  const version = { id: 'v1', kcal: '457', protein_g: '43.6', carbs_g: '52', fat_g: '9.2', fiber_g: '5', grams_per_serving: '349' };
+
+  it('turns a recipe and its current version into one item (numbers arrive as strings)', () => {
+    const r = recipeFromRows(recipe, version, '2026-12-12T09:00:00Z');
+    expect(r).toMatchObject({ id: 'r1', versionId: 'v1', gramsPerServing: 349, sharedAt: '2026-12-12T09:00:00Z', ownerRole: 'coach' });
+    expect(r?.perServing).toEqual({ kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 });
+    expect(r?.photo).toEqual({ path: 'ws/r1-p.webp', thumbPath: 'ws/r1-p-thumb.webp', width: 800, height: 600 });
+  });
+  it('drops a recipe with no version, or a deleted one', () => {
+    expect(recipeFromRows({ ...recipe, current_version_id: null }, undefined, null)).toBeNull();
+    expect(recipeFromRows(recipe, undefined, null)).toBeNull();
+    expect(recipeFromRows({ ...recipe, deleted_at: '2026-12-11T00:00:00Z' }, version, null)).toBeNull();
+  });
+  it('has no photo unless both paths are there', () => {
+    expect(recipeFromRows({ ...recipe, photo_thumb_path: null }, version, null)?.photo).toBeNull();
+  });
+});
+
+describe('recipesForTab', () => {
+  const coach = item('a', { sharedAt: '2026-12-12T09:00:00Z' });
+  const mine = item('b', { ownerRole: 'client', ownerId: 'me' });
+  const all = [item('z', { name: 'Zucchini', ownerRole: 'client', ownerId: 'me' }), coach, mine];
+  it('From your coach holds coach recipes only', () => {
+    expect(recipesForTab(all, 'coach', new Set(), 'me').map((r) => r.id)).toEqual(['a']);
+  });
+  it('Mine holds my own recipes, A to Z', () => {
+    expect(recipesForTab(all, 'mine', new Set(), 'me').map((r) => r.id)).toEqual(['b', 'z']);
+  });
+  it('Favourites holds starred ones from either side', () => {
+    expect(recipesForTab(all, 'favourites', new Set(['a', 'z']), 'me').map((r) => r.id)).toEqual(['a', 'z']);
+  });
+  it('a recipe owned by someone else is never in Mine', () => {
+    expect(recipesForTab([item('x', { ownerRole: 'client', ownerId: 'other' })], 'mine', new Set(), 'me')).toEqual([]);
+  });
+});
+
+describe('searchRecipes', () => {
+  const list = [item('a', { name: 'Lentil soup' }), item('b', { name: 'Chicken rice bowl' })];
+  it('matches any part of the name, ignoring case and spaces at the ends', () => {
+    expect(searchRecipes(list, '  RICE ').map((r) => r.id)).toEqual(['b']);
+  });
+  it('an empty search keeps everything', () => {
+    expect(searchRecipes(list, ' ')).toHaveLength(2);
+  });
+});
+
+describe('new shares', () => {
+  it('words one and many', () => {
+    expect(newSharesLine(1)).toBe('Your coach shared 1 new recipe.');
+    expect(newSharesLine(2)).toBe('Your coach shared 2 new recipes.');
+  });
+});
+
+describe('what is new since I last looked', () => {
+  const times = ['2026-12-14T10:00:00Z', '2026-12-12T09:00:00Z', '2026-12-01T09:00:00Z'];
+  it('counts shares after the last look, or all when I never looked', () => {
+    expect(newShareCount(times, '2026-12-10T00:00:00Z')).toBe(2);
+    expect(newShareCount(times, '2026-12-15T00:00:00Z')).toBe(0);
+    expect(newShareCount(times, null)).toBe(3);
+    expect(newShareCount([], null)).toBe(0);
+  });
+  it('marks a coach recipe Just shared only when it came after the last look', () => {
+    expect(isJustShared(item('a', { sharedAt: '2026-12-12T09:00:00Z' }), '2026-12-10T00:00:00Z')).toBe(true);
+    expect(isJustShared(item('a', { sharedAt: '2026-12-12T09:00:00Z' }), '2026-12-13T00:00:00Z')).toBe(false);
+    expect(isJustShared(item('a', { sharedAt: '2026-12-12T09:00:00Z' }), null)).toBe(true);
+    expect(isJustShared(item('b'), null)).toBe(false);
+  });
+});
+
+describe('favourites', () => {
+  it('toggles an id without changing the original set', () => {
+    const base = new Set(['a']);
+    expect([...toggleFavourite(base, 'b')]).toEqual(['a', 'b']);
+    expect([...toggleFavourite(base, 'a')]).toEqual([]);
+    expect([...base]).toEqual(['a']);
+  });
+});
+
+describe('servings', () => {
+  it('steps by a quarter and never below a quarter', () => {
+    expect(stepServings(1, 1)).toBe(1.25);
+    expect(stepServings(0.25, -1)).toBe(0.25);
+  });
+  it('scales the per-serving numbers (kcal whole, grams 1 dp)', () => {
+    const s = scaledNumbers(item('a'), 1.5);
+    expect(s).toEqual({ kcal: 686, protein: 65.4, carbs: 78, fat: 13.8, grams: 523.5 });
+  });
+  it('lines read as the mockup', () => {
+    expect(servingLine(349)).toBe('1 serving is 349 g');
+    expect(totalLine(523.5)).toBe('That is 524 g in total.');
+    expect(makesLine(4)).toBe('Makes 4 servings');
+    expect(makesLine(1)).toBe('Makes 1 serving');
+    expect(logLabel(1.5)).toBe('Log 1.5 servings');
+    expect(logLabel(1)).toBe('Log 1 serving');
+  });
+});

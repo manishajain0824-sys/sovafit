@@ -8,6 +8,7 @@ import { KcalCard } from '@/components/food/kcal-card';
 import { MealGroupCard } from '@/components/food/meal-group-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { RecipesCard } from '@/components/food/recipes-card';
+import { RecipesLink } from '@/components/food/recipes-link';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
@@ -178,6 +179,7 @@ export default function FoodScreen() {
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
       <RecipesCard meals={food.coachMeals} coachName={food.coachName} />
+      <RecipesLink />
 
       {food.failed.map((op) => (
         <View key={op.opId} style={styles.failedBox} testID="food-failed">

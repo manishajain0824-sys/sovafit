@@ -1,0 +1,133 @@
+import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { RecipeRow } from '@/components/food/recipe-row';
+import { FoodInput } from '@/components/food/food-input';
+import { font, foodText } from '@/components/food/food-type';
+import { SearchIcon } from '@/components/food/icons';
+import { Segmented } from '@/components/progress/parts';
+import { Button, ErrorText, Screen } from '@/components/ui';
+import { BackButton } from '@/components/ui/nav-buttons';
+import { recipePhotoUrls } from '@/lib/recipes-api';
+import { RECIPE_TABS, newSharesLine, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
+import { useRecipes } from '@/lib/use-recipes';
+import { useSession } from '@/lib/session';
+import { palette, radius } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+const EMPTY: Record<RecipeTab, string> = {
+  coach: 'Your coach has not shared a recipe with you yet.',
+  mine: 'You have not made a recipe yet. Tap New recipe to build one.',
+  favourites: 'Tap the star on a recipe to keep it here.',
+};
+
+/**
+ * Food > Recipes (mockup 6): "From your coach", "Mine" and "Favourites", search, a line when new recipes were shared
+ * (the bell says the same), and one card per recipe with a star. Stars live on this phone.
+ */
+export default function RecipesScreen() {
+  const router = useRouter();
+  const { lift } = useTheme();
+  const { session } = useSession();
+  const me = session?.user.id ?? null;
+  const { recipes, favourites, seenAt, status, reload, toggleStar } = useRecipes();
+  const [tab, setTab] = useState<RecipeTab>('coach');
+  const [query, setQuery] = useState('');
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [refreshing, setRefreshing] = useState(false);
+
+  const shown = useMemo(() => searchRecipes(recipesForTab(recipes, tab, favourites, me), query), [recipes, tab, favourites, me, query]);
+  const fresh = useMemo(() => recipes.filter((r) => r.sharedAt !== null && (seenAt === null || r.sharedAt > seenAt)).length, [recipes, seenAt]);
+
+  const missingKey = recipes.flatMap((r) => (r.photo && !urls[r.photo.thumbPath] ? [r.photo.thumbPath] : [])).join('|');
+  useEffect(() => {
+    if (!missingKey) return;
+    let alive = true;
+    void recipePhotoUrls(missingKey.split('|')).then((u) => alive && setUrls((prev) => ({ ...prev, ...u })));
+    return () => {
+      alive = false;
+    };
+  }, [missingKey]);
+
+  return (
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        void reload().finally(() => setRefreshing(false));
+      }}
+    >
+      <View style={styles.header}>
+        <BackButton testID="recipes-back" accessibilityLabel="Back" fallback="/food" />
+        <View style={styles.flex}>
+          <Text style={[font(700, 13), foodText.muted]}>Food</Text>
+          <Text style={foodText.title} accessibilityRole="header" testID="recipes-title">
+            Recipes
+          </Text>
+        </View>
+      </View>
+
+      <Segmented options={RECIPE_TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
+
+      {fresh > 0 && tab === 'coach' ? (
+        <View style={[styles.banner, lift()]} testID="recipes-new-banner" accessibilityRole="summary">
+          <Text style={font(700, 14)}>{newSharesLine(fresh)}</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.search}>
+        <SearchIcon />
+        <FoodInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search recipes"
+          accessibilityLabel="Search recipes"
+          testID="recipes-search"
+          autoCorrect={false}
+          returnKeyType="search"
+          wrapStyle={styles.flex}
+          style={[font(500, 16), styles.input]}
+        />
+      </View>
+
+      {status === 'failed' || status === 'offline' ? (
+        <ErrorText testID="recipes-error" code="food_list_failed">
+          {status === 'offline' ? 'No signal. Check your connection and try again.' : "Couldn't load your recipes. Please try again."}
+        </ErrorText>
+      ) : null}
+
+      {status === 'loading' ? (
+        <Text style={[font(500, 15), foodText.muted]}>Loading…</Text>
+      ) : shown.length === 0 ? (
+        <Text style={[font(500, 15), foodText.muted]} testID="recipes-empty">
+          {query.trim() ? 'No recipes match that search.' : EMPTY[tab]}
+        </Text>
+      ) : (
+        <View style={styles.list}>
+          {shown.map((r) => (
+            <RecipeRow
+              key={r.id}
+              recipe={r}
+              photoUrl={r.photo ? urls[r.photo.thumbPath] : undefined}
+              seenAt={seenAt}
+              starred={favourites.has(r.id)}
+              onOpen={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+              onStar={() => toggleStar(r.id)}
+            />
+          ))}
+        </View>
+      )}
+
+      {tab === 'mine' ? <Button title="New recipe" variant="secondary" testID="recipes-new" onPress={() => router.push('/recipes/edit')} /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex: { flex: 1 },
+  banner: { minHeight: 44, borderRadius: radius.input, backgroundColor: palette.card, paddingHorizontal: 14, paddingVertical: 10, justifyContent: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line },
+  input: { minHeight: 44 },
+  list: { gap: 10 },
+});
