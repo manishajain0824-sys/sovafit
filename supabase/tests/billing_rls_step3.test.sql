@@ -1,4 +1,4 @@
--- Billing Step 3, PR 2 (20261216600000_billing_apply.sql): nobody signed in (coach of A, staff of A, client of A, coach
+-- Billing Step 3, PR 2 (20261217100000_billing_apply.sql): nobody signed in (coach of A, staff of A, client of A, coach
 -- of B) and nobody anonymous can read or write the billing tables directly; payments and invoices reach a coach only
 -- through the owner-only RPCs, for their own workspace; the state writer is service-role only; every new function has
 -- an empty search_path and no grant to anon / public.

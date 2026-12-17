@@ -1,4 +1,4 @@
--- Billing Step 3, PR 2 (20261216600000_billing_apply.sql): invoice numbers are gap-free per financial year and series
+-- Billing Step 3, PR 2 (20261217100000_billing_apply.sql): invoice numbers are gap-free per financial year and series
 -- (a second allocation waits for the first; a rolled-back one leaves no gap), test vs live series by
 -- app_config.billing_invoices_live, one invoice per captured payment, GST split as shared/billing/tax.ts, and invoices
 -- survive the workspace's deletion (tax records).
