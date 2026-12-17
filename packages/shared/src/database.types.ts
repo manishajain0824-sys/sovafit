@@ -5285,7 +5285,7 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "meal_plans_current_version_id_fkey"
+            foreignKeyName: "meal_plans_current_version_fk"
             columns: ["current_version_id"]
             isOneToOne: false
             referencedRelation: "meal_plan_versions"
@@ -8348,10 +8348,6 @@ export type Database = {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined
       }
-      clear_meal_plan_choice: {
-        Args: { p_assignment_id: string; p_day: string; p_slot: string }
-        Returns: undefined
-      }
       claim_invites: {
         Args: never
         Returns: {
@@ -8395,6 +8391,10 @@ export type Database = {
           timezone: string
           workspace_id: string
         }[]
+      }
+      clear_meal_plan_choice: {
+        Args: { p_assignment_id: string; p_day: string; p_slot: string }
+        Returns: undefined
       }
       clear_planned_swap: { Args: { p_workout_id: string }; Returns: undefined }
       client_notifications_on: {
@@ -9105,7 +9105,11 @@ export type Database = {
         Returns: string
       }
       save_client_energy_settings: {
-        Args: { p_base_factor: number; p_client_id: string; p_workspace_id: string }
+        Args: {
+          p_base_factor: number
+          p_client_id: string
+          p_workspace_id: string
+        }
         Returns: undefined
       }
       save_coach_home_prefs: {
@@ -9458,7 +9462,7 @@ export type Database = {
           p_plan_item_id: string
           p_slot: string
         }
-        Returns: string | null
+        Returns: string
       }
       swap_program_days: {
         Args: {
