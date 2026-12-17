@@ -107,3 +107,6 @@ dl.narrowOnly { display: grid; }
   .controls label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
+/* ---------- Painter G9 (P23): list and history cards, nested tiles. Style only. ---------- */
+.card { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.tile { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }

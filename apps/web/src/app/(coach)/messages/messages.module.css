@@ -295,3 +295,15 @@
   .bellSlot { display: inline-flex; flex: none; }
   .filters:has(.bellSlot) .toggle { margin-left: auto; }
 }
+
+/* ---------- Painter G9 (P23): pane cards, soft bubbles, nested day pill. Style only. ---------- */
+.pane { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.bubble { box-shadow: var(--ct-shadow-sm); }
+.itemTheirs .bubble { border: 1px solid var(--ct-card-edge); }
+.bubble.bubbleFailed { box-shadow: inset 0 0 0 2px var(--ct-error); }
+.day { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.toggle { background: var(--ct-card-nest); box-shadow: inset 0 0 0 1px var(--ct-line), var(--ct-shadow-sm); }
+.toggle[aria-pressed='true'] { background: var(--ct-selected); box-shadow: var(--ctx-selected-ring, var(--ct-shadow-sm)); }
+@media (max-width: 599.98px) {
+  .inboxPane, .threadPane { border-width: 0; box-shadow: none; }
+}
