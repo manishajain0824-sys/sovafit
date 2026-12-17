@@ -1673,6 +1673,8 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
+export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';

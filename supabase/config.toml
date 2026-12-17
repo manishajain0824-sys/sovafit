@@ -447,6 +447,12 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Called only by the pg_cron insights jobs (public.insights_dispatch), which have no JWT and send the
+# x-insights-secret header instead (checked in the function against INSIGHTS_RUN_SECRET). So the gateway check is off.
+[functions.insights-run]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Food search for the phone and the coach web: the signed-in user's JWT (checked again in the function with auth.getUser).
 # Needs the FDC_API_KEY secret for USDA (docs/runbooks/food-search.md); barcode lookups through Open Food Facts need no key.
 [functions.food-search]
