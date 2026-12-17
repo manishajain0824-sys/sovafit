@@ -16,14 +16,14 @@ const dayLabel = (iso: IsoDate) => new Date(`${iso}T00:00:00Z`).toLocaleDateStri
 const rangeLabel = (monday: IsoDate) => `${dayLabel(monday)} to ${dayLabel(addDays(monday, 6))}`;
 
 export const FLAG_TEXT: Record<EnergyFlag, string> = { effort_not_given: 'Effort not given, counted as Good', time_estimated: 'Time estimated' };
-export const STALE_TEXT: Record<BmrStale, string> = {
+export const staleText = (units: EnergyData['units']): Record<BmrStale, string> => ({
   scan_old: `The scan is more than ${SCAN_STALE_WEEKS} weeks old`,
-  scan_weight_moved: `Weight has moved more than ${SCAN_STALE_KG} kg since the scan`,
-};
+  scan_weight_moved: `Weight has moved more than ${formatWeight(SCAN_STALE_KG, units)} since the scan`,
+});
 
 /** The source chip's words and whether a warning goes with it. */
-export function bmrChip(v: WeekView): { label: string; tone: 'success' | 'neutral' | 'warning'; warnings: string[] } {
-  const warnings = v.bmr.stale.map((s) => STALE_TEXT[s]);
+export function bmrChip(v: WeekView, units: EnergyData['units']): { label: string; tone: 'success' | 'neutral' | 'warning'; warnings: string[] } {
+  const warnings = v.bmr.stale.map((s) => staleText(units)[s]);
   switch (v.bmr.source) {
     case 'inbody':
       return { label: 'Resting energy from the InBody scan', tone: 'success', warnings };
@@ -79,7 +79,7 @@ function DayRow({ d, hasBase }: { d: DayView; hasBase: boolean }) {
             ))}
           </ul>
         ) : d.scheduled.length > 0 && !d.isFuture ? (
-          <p className={styles.muted}>Not done</p>
+          <p className={styles.muted}>Planned, not logged</p>
         ) : null}
       </div>
       <div className={styles.dayNums}>
@@ -120,7 +120,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
   const [error, setError] = useState<FieldError | null>(null);
   const weekStart = data.weekStarts[idx] as IsoDate;
   const v = buildWeekView(data, weekStart);
-  const chip = bmrChip(v);
+  const chip = bmrChip(v, data.units);
   const name = firstName || 'The client';
   const parsed = parseFactor(factorText);
 
@@ -180,7 +180,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
         <b>
           {v.plan.done} of {v.plan.planned}
         </b>{' '}
-        planned workout days done · {v.plan.extra} extra · {v.plan.missed} missed · 4-week average {Math.round(v.avgDone4w * 10) / 10} days
+        planned workout days done · {v.plan.extra} extra · {v.plan.missed} not logged · 4-week average {Math.round(v.avgDone4w * 10) / 10} days
       </p>
 
       <ul className={styles.days}>

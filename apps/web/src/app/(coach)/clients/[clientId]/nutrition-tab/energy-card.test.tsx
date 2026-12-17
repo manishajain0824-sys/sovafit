@@ -27,17 +27,17 @@ describe('EnergyCard', () => {
 
   it('shows planned vs done, the sessions (minutes, effort, kcal) and the week totals', () => {
     const t = text(html(fixture()));
-    expect(t).toContain('2 of 3 planned workout days done · 0 extra · 0 missed · 4-week average 0.5 days');
+    expect(t).toContain('2 of 3 planned workout days done · 0 extra · 0 not logged · 4-week average 0.5 days');
     expect(t).toContain('60 min · Good · est. 320 kcal');
     expect(t).toContain('Planned: Lower body');
     expect(t).toContain('2,160 + 320 burn');
     expect(t).toContain('Body uses so far');
   });
 
-  it('flags an extra workout day and a missed one', () => {
+  it('flags an extra workout day and a planned day not logged', () => {
     const t = text(html(fixture({ logs: [log('a', '2026-12-14'), log('x', '2026-12-15')] })));
     expect(t).toContain('Extra workout');
-    expect(t).toContain('1 extra · 1 missed');
+    expect(t).toContain('1 extra · 1 not logged');
   });
 
   it('no scan: says the resting energy is from a formula; with nothing at all it asks for a weigh-in', () => {
@@ -54,6 +54,9 @@ describe('EnergyCard', () => {
     expect(old).toContain('Using a formula until there is a new scan');
     const moved = text(html(fixture({ weighIns: [{ date: d('2026-12-10'), weightKg: 83 }] })));
     expect(moved).toContain('Weight has moved more than 2 kg since the scan');
+    const lb = text(html(fixture({ units: 'lb', weighIns: [{ date: d('2026-12-10'), weightKg: 83 }] })));
+    expect(lb).toContain('Weight has moved more than 4 lb since the scan');
+    expect(lb).not.toContain(' kg since');
   });
 
   it('feel missing and auto-finished: each session says so', () => {
