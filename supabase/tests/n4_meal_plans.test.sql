@@ -1,7 +1,7 @@
 begin;
 select plan(175);
 
--- N4 meal plans (20261218210000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
+-- N4 meal plans (20261218460000_n4_meal_plans.sql). Workspace A: coach A, clients A1, A2, A3 (paused), A5 (parity
 -- fixture). Workspace B: coach B, client B1.
 select tests.create_user('mp-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('mp-a1@t.local', 'Client A1') as a1 \gset
