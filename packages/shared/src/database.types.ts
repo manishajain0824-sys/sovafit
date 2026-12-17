@@ -7486,7 +7486,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
-      admin_two_step_setup_take: { Args: { p_user_id: string }; Returns: boolean }
+      admin_two_step_setup_take: {
+        Args: { p_user_id: string }
+        Returns: boolean
+      }
       admin_view_as_snapshot: { Args: { p_user_id: string }; Returns: Json }
       analytics_internal: { Args: never; Returns: boolean }
       apply_award: { Args: { p_log_id: string; p_result: Json }; Returns: Json }
