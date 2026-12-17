@@ -79,3 +79,16 @@
   .macros, .macroTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .photo { width: 88px; height: 88px; }
 }
+
+/* ---------- Painter G9 (P28): panel and form cards with a hairline edge, nested macro tiles, photo tiles. Style only. ---------- */
+.panelQuiet { border-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-sm), inset 0 1px 0 var(--ct-card-highlight); }
+.macroTile { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.macroTile dt { color: var(--ct-text2); }
+.thumb { box-shadow: var(--ct-shadow-sm); }
+.thumbInitial { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); color: var(--ct-text2); }
+.photoEmpty, .photoInitial { background: var(--ct-card-nest); color: var(--ct-text2); }
+.photoInitial { border: 1px solid var(--ct-card-nest-bd); }
+.label, .macroLabel, .detailHeading { font-weight: 800; }
+@container (min-width: 900px) {
+  .panel:not(.panelQuiet) { border-color: var(--ct-card-edge); background: var(--ct-card); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+}
