@@ -1500,8 +1500,11 @@ export {
   filterShareClients,
   idsToShare,
   ingredientGrams,
+  minutesLine,
   parseCookedWeight,
+  parseMinutes,
   parseYield,
+  recipeTimesLine,
   pickableClients,
   pickedLabel,
   recipeDraftTotals,
@@ -1682,3 +1685,5 @@ export {
   unreadGroupTotal,
   type MuteChoice,
 } from './messages/group';
+export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';

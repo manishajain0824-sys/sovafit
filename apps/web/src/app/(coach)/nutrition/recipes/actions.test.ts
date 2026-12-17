@@ -34,6 +34,10 @@ const base = {
   yieldServings: '4',
   cookedWeightG: '',
   howTo: '1. Cook.',
+  description: ' Bright and quick. ',
+  categories: ['vegetarian' as const],
+  prepMinutes: '10',
+  cookMinutes: '',
   ingredients: [{ foodVersionId: FV, servingLabel: '100 g', quantity: 2 }],
   photo: null,
   dropPaths: [] as string[],
@@ -50,8 +54,14 @@ describe('saveRecipe', () => {
     await expect(saveRecipe(base)).resolves.toEqual({ ok: true, recipeId: REC });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.fn).toBe('save_recipe');
-    expect(calls[0]?.args.p_recipe).toMatchObject({ workspace_id: WS, id: REC, name: 'Chicken rice bowl', yield_servings: 4, cooked_weight_g: null });
+    expect(calls[0]?.args.p_recipe).toMatchObject({ workspace_id: WS, id: REC, name: 'Chicken rice bowl', yield_servings: 4, cooked_weight_g: null, description: 'Bright and quick.', categories: ['vegetarian'], prep_minutes: 10, cook_minutes: null });
     expect(calls[0]?.args.p_ingredients).toEqual([{ food_version_id: FV, serving_label: '100 g', quantity: 2 }]);
+  });
+
+  it('refuses a description over 500 characters or not text, before calling the database', async () => {
+    await expect(saveRecipe({ ...base, description: 'x'.repeat(501) })).resolves.toMatchObject({ ok: false });
+    await expect(saveRecipe({ ...base, description: 5 as unknown as string })).resolves.toMatchObject({ ok: false });
+    expect(calls).toHaveLength(0);
   });
 
   it('refuses bad details before calling the database', async () => {

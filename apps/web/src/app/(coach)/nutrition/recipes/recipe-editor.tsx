@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
+  MAX_RECIPE_CATEGORIES,
+  RECIPE_CATEGORY_GROUPS,
+  RECIPE_CATEGORY_LABELS,
   RECIPE_LIMITS,
   RECIPE_PHOTO_BUCKET,
   RECIPE_PHOTO_MAX_BYTES,
@@ -25,7 +28,7 @@ import {
   type RecipePhoto,
   type ShareClient,
 } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ErrorText, PageHeader, PainterCard, PhoneActionBar, SectionLabel, errorFromText, notAContact, type FieldError } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, FilterChip, PageHeader, PainterCard, PhoneActionBar, SectionLabel, errorFromText, notAContact, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { PhotoError, compressPhoto } from '@/lib/image-resize';
 import type { RecipeDetail } from '@/lib/recipes';
@@ -57,12 +60,16 @@ function formFrom(initial: RecipeDetail | null): RecipeForm {
     yieldServings: String(initial.yieldServings),
     cookedWeightG: initial.cookedWeightG === null ? '' : String(initial.cookedWeightG),
     howTo: initial.howTo,
+    description: initial.description ?? '',
+    categories: initial.categories,
+    prepMinutes: initial.prepMinutes === null ? '' : String(initial.prepMinutes),
+    cookMinutes: initial.cookMinutes === null ? '' : String(initial.cookMinutes),
     ingredients: initial.ingredients,
   };
 }
 
 const signature = (f: RecipeForm, photoPath: string | null, newFile: boolean) =>
-  JSON.stringify([f.name, f.yieldServings, f.cookedWeightG, f.howTo, f.ingredients.map((i) => [i.foodVersionId, i.servingLabel, i.quantity]), photoPath, newFile]);
+  JSON.stringify([f.name, f.yieldServings, f.cookedWeightG, f.howTo, f.description, f.categories, f.prepMinutes, f.cookMinutes, f.ingredients.map((i) => [i.foodVersionId, i.servingLabel, i.quantity]), photoPath, newFile]);
 
 /** A food as a new ingredient line: its first serving (else 100 g), amount 1. */
 function lineFor(food: LoggableFood): RecipeFormIngredient {
@@ -105,6 +112,8 @@ export function RecipeEditor({
   const fileRef = useRef<HTMLInputElement>(null);
 
   const patch = (p: Partial<RecipeForm>) => setForm((f) => ({ ...f, ...p }));
+  // Characters as the database counts them (code points), so an emoji counts once.
+  const descriptionLength = Array.from(form.description).length;
   const setLine = (index: number, p: Partial<RecipeFormIngredient>) => setForm((f) => ({ ...f, ingredients: f.ingredients.map((l, i) => (i === index ? { ...l, ...p } : l)) }));
 
   const previewRef = useRef<string | null>(null);
@@ -157,6 +166,10 @@ export function RecipeEditor({
         yieldServings: form.yieldServings,
         cookedWeightG: form.cookedWeightG,
         howTo: form.howTo,
+        description: form.description,
+        categories: form.categories,
+        prepMinutes: form.prepMinutes,
+        cookMinutes: form.cookMinutes,
         ingredients: form.ingredients.map(({ foodVersionId, servingLabel, quantity }) => ({ foodVersionId, servingLabel, quantity })),
         photo,
         dropPaths: before.filter((p) => !keep.has(p)),
@@ -168,7 +181,7 @@ export function RecipeEditor({
       setBaseline(signature(form, photo?.path ?? null, false));
       await guard.release();
       if (isNew || andShare) router.replace(`/nutrition/recipes/${recipeId}${andShare ? '?share=1' : ''}`);
-      else router.push('/nutrition/recipes');
+      else router.push(`/nutrition/recipes/${recipeId}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof PhotoError ? errorFromText(err.message, 'recipe_photo_failed') : { code: 'recipe_save_failed' });
@@ -180,7 +193,7 @@ export function RecipeEditor({
   async function cancel() {
     if (!(await guard.confirm())) return;
     await guard.release();
-    router.push('/nutrition/recipes');
+    router.push(isNew ? '/nutrition/recipes' : `/nutrition/recipes/${recipeId}`);
   }
 
   async function confirmRemove() {
@@ -258,6 +271,23 @@ export function RecipeEditor({
                 spellCheck={false}
               />
             </label>
+            <label className={styles.field}>
+              <span className={styles.labelRow}>
+                <span className={styles.label}>Description (optional)</span>
+                <span className={cx(styles.counter, descriptionLength > RECIPE_LIMITS.descriptionMax && styles.counterOver)} aria-live="polite" data-testid="recipe-description-count">
+                  {descriptionLength}/{RECIPE_LIMITS.descriptionMax}
+                </span>
+              </span>
+              <textarea
+                className={styles.textarea}
+                rows={3}
+                value={form.description}
+                onChange={(e) => patch({ description: e.target.value })}
+                maxLength={RECIPE_LIMITS.descriptionMax}
+                placeholder="A line or two clients see under the name"
+                data-testid="recipe-description"
+              />
+            </label>
             <div className={styles.row2}>
               <label className={styles.field}>
                 <span className={styles.label}>Servings it makes</span>
@@ -269,6 +299,43 @@ export function RecipeEditor({
               </label>
             </div>
             <span id="cooked-hint" className={styles.hint}>Cooked weight is in grams (g).</span>
+            <div className={styles.row2}>
+              <label className={styles.field}>
+                <span className={styles.label}>Prep time (optional)</span>
+                <input className={cx(styles.input, styles.num)} inputMode="numeric" value={form.prepMinutes} onChange={(e) => patch({ prepMinutes: e.target.value })} placeholder="min" data-testid="recipe-prep" />
+              </label>
+              <label className={styles.field}>
+                <span className={styles.label}>Cook time (optional)</span>
+                <input className={cx(styles.input, styles.num)} inputMode="numeric" value={form.cookMinutes} onChange={(e) => patch({ cookMinutes: e.target.value })} placeholder="min" data-testid="recipe-cook" />
+              </label>
+            </div>
+            <div className={styles.field} role="group" aria-label="Categories">
+              <span className={styles.label}>Category</span>
+              {RECIPE_CATEGORY_GROUPS.map((g) => (
+                <div key={g.key} className={styles.field} role="group" aria-label={g.label}>
+                  <span className={styles.hint}>{g.label}</span>
+                  <div className={styles.chips}>
+                    {g.categories.map((c) => {
+                      const on = form.categories.includes(c);
+                      const full = !on && form.categories.length >= MAX_RECIPE_CATEGORIES;
+                      return (
+                        <FilterChip
+                          key={c}
+                          selected={on}
+                          aria-disabled={full || undefined}
+                          onClick={() => {
+                            if (!full) patch({ categories: on ? form.categories.filter((x) => x !== c) : [...form.categories, c] });
+                          }}
+                          data-testid={`recipe-category-${c}`}
+                        >
+                          {RECIPE_CATEGORY_LABELS[c]}
+                        </FilterChip>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
           </PainterCard>
 
           <PainterCard variant="l1" className={styles.block}>
@@ -480,7 +547,7 @@ function IngredientSearch({ onPick, disabled }: { onPick: (food: LoggableFood) =
 
 // ---- Remove --------------------------------------------------------------------------------------------------------
 
-function RemoveDialog({ name, onConfirm, onClose }: { name: string; onConfirm: () => Promise<ErrorCode | null>; onClose: () => void }) {
+export function RemoveDialog({ name, onConfirm, onClose }: { name: string; onConfirm: () => Promise<ErrorCode | null>; onClose: () => void }) {
   const [pending, setPending] = useState(false);
   const [code, setCode] = useState<ErrorCode | null>(null);
   return (

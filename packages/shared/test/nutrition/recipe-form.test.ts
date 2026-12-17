@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyNutrients, recipeTotals, type FoodSnapshot } from '../../src/nutrition/food-nutrients';
 import {
+  RECIPE_LIMITS,
   emptyRecipeForm,
   filterShareClients,
   idsToShare,
@@ -14,6 +15,9 @@ import {
   recipeSharedLabel,
   recipeWholeLine,
   saveRecipeArgs,
+  parseMinutes,
+  recipeTimesLine,
+  minutesLine,
   selectAllShown,
   shareButtonLabel,
   togglePicked,
@@ -123,7 +127,7 @@ describe('recipeDraftTotals', () => {
 describe('saveRecipeArgs', () => {
   it('builds the save_recipe arguments without nutrients or grams', () => {
     const args = saveRecipeArgs('ws', 'rid', form({ howTo: ' 1. Cook. ', cookedWeightG: '400' }), null);
-    expect(args.p_recipe).toEqual({ workspace_id: 'ws', id: 'rid', name: 'Chicken rice bowl', yield_servings: 2, cooked_weight_g: 400, how_to: '1. Cook.', photo: null });
+    expect(args.p_recipe).toEqual({ workspace_id: 'ws', id: 'rid', name: 'Chicken rice bowl', yield_servings: 2, cooked_weight_g: 400, how_to: '1. Cook.', description: null, categories: [], prep_minutes: null, cook_minutes: null, photo: null });
     expect(args.p_ingredients).toEqual([
       { food_version_id: 'v1', serving_label: '100 g', quantity: 2 },
       { food_version_id: 'v2', serving_label: 'g', quantity: 300 },
@@ -172,5 +176,55 @@ describe('labels', () => {
     expect(recipeWholeLine({ kcal: 1828, grams: 1397, servings: 4 })).toBe('Whole recipe: 1,828 kcal, 1,397 g, 4 servings');
     expect(recipeWholeLine({ kcal: 300, grams: 250, servings: 1 })).toBe('Whole recipe: 300 kcal, 250 g, 1 serving');
     expect([0, 1, 2].map(recipeSharedLabel)).toEqual(['Not shared yet', 'Shared with 1 client', 'Shared with 2 clients']);
+  });
+});
+
+describe('categories and minutes', () => {
+  it('parses minutes: empty is null, whole 0 to 1440, else invalid', () => {
+    expect(parseMinutes('')).toBeNull();
+    expect(parseMinutes(' 25 ')).toBe(25);
+    expect(parseMinutes('0')).toBe(0);
+    expect(parseMinutes('1440')).toBe(1440);
+    expect(parseMinutes('1441')).toBe('invalid');
+    expect(parseMinutes('2.5')).toBe('invalid');
+    expect(parseMinutes('abc')).toBe('invalid');
+  });
+
+  it('flags bad minutes in the field checks', () => {
+    expect(recipeFormProblems(form({ prepMinutes: '9999' }))).toContain('Prep time: whole minutes, or leave it empty.');
+    expect(recipeFormProblems(form({ cookMinutes: 'x' }))).toContain('Cook time: whole minutes, or leave it empty.');
+  });
+
+  it('sends categories and minutes to save_recipe (null when empty)', () => {
+    const a = saveRecipeArgs('ws', 'rid', form({ categories: ['vegetarian'], prepMinutes: '10', cookMinutes: '' }), null);
+    expect(a.p_recipe).toMatchObject({ categories: ['vegetarian'], prep_minutes: 10, cook_minutes: null });
+    expect(saveRecipeArgs('ws', 'rid', form(), null).p_recipe).toMatchObject({ categories: [], prep_minutes: null, cook_minutes: null });
+  });
+
+  it('words times as "about N min"', () => {
+    expect(minutesLine(5)).toBe('about 5 min');
+    expect(minutesLine(90)).toBe('about 1 h 30 min');
+    expect(minutesLine(120)).toBe('about 2 h');
+    expect(recipeTimesLine(15, 30)).toBe('Prep about 15 min · Cook about 30 min');
+    expect(recipeTimesLine(null, 30)).toBe('Cook about 30 min');
+    expect(recipeTimesLine(null, null)).toBeNull();
+  });
+});
+
+describe('recipe description', () => {
+  it('starts empty and is sent trimmed, blank as null', () => {
+    expect(emptyRecipeForm().description).toBe('');
+    expect(saveRecipeArgs('ws', 'rid', form({ description: '  Warm and filling.  ' }), null).p_recipe.description).toBe('Warm and filling.');
+    expect(saveRecipeArgs('ws', 'rid', form({ description: '   ' }), null).p_recipe.description).toBeNull();
+  });
+  it('is left out when the caller does not send it, so the saved one stays', () => {
+    const rest: Omit<RecipeForm, 'description'> & { description?: string } = form();
+    delete rest.description;
+    expect('description' in saveRecipeArgs('ws', 'rid', rest, null).p_recipe).toBe(false);
+  });
+  it('allows up to 500 characters', () => {
+    expect(RECIPE_LIMITS.descriptionMax).toBe(500);
+    expect(recipeFieldProblems(form({ description: 'x'.repeat(500) }))).toEqual([]);
+    expect(recipeFieldProblems(form({ description: 'x'.repeat(501) }))).toContain('The description can be up to 500 characters.');
   });
 });
