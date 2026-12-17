@@ -1,13 +1,13 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { UNDER_18_MESSAGE, birthDateFromParts, birthDateParts, localToday, type BirthDateParts, type ErrorCode } from '@caltracker/shared';
 import { BirthDateFields } from '@/components/profile/birth-date-fields';
 import { BackCircle } from '@/components/settings/settings-list';
 import { Button, ErrorText, Screen } from '@/components/ui';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fetchMyBirthDate, saveMyBirthDate } from '@/lib/birth-date-api';
 import { useSession } from '@/lib/session';
-import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -68,7 +68,11 @@ export default function DateOfBirthScreen() {
         <Text style={text('body')}>Your age helps your coach plan your training. Only you and your coach can see it.</Text>
       </View>
       {parts === null ? (
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+        <View accessibilityLabel="Loading" testID="dob-loading" style={{ flexDirection: 'row', gap: space[2.5] }}>
+          <Skeleton width={72} height={56} radius={12} />
+          <Skeleton width={72} height={56} radius={12} />
+          <Skeleton width={104} height={56} radius={12} />
+        </View>
       ) : (
         <>
           <BirthDateFields

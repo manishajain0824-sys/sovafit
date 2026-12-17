@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+import { chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -147,5 +147,39 @@ describe.each(['light', 'dark'] as const)('long card gradient in %s', (t) => {
     const img = longCardImage(t);
     expect(img).toContain(`linear-gradient(270deg, ${accentLong[t].edgeFrom} 0%`);
     expect(img).toContain(`linear-gradient(90deg, ${accentLong[t].washFrom} 0%`);
+  });
+});
+
+describe.each(themes)('chart styles in %s', (t) => {
+  const c = colors[t];
+  it('chartStyle reads the chartTheme tokens (primary line, divider grid, 11 px text2 axis, 42% rest bars)', () => {
+    const s = chartStyle(t);
+    expect(s.line).toBe(c.primary);
+    expect(s.lineWidth).toBe(chartTheme.lineWidth);
+    expect(s.grid).toBe(c.divider);
+    expect(s.axisSize).toBe(11);
+    expect(s.axisText).toBe(c.text2);
+    expect(s.areaTop).toMatch(/^rgba\(.*, 0\.18\)$/);
+    expect(s.areaBottom).toMatch(/, 0\)$/);
+    expect(s.barChosen).toBe(s.line);
+    expect(s.barRest).toMatch(/, 0\.42\)$/);
+    expect(s.emptyTrack).toBe(c.track);
+  });
+  it('chartStyle picks the metric colour', () => {
+    expect(chartStyle(t, 'volume').line).toBe(chartTheme.metric[t].volume);
+  });
+  it('chartEmptyStyle is a dashed outline in the track colour', () => {
+    expect(chartEmptyStyle(t)).toMatchObject({ borderStyle: 'dashed', borderColor: c.track });
+  });
+  it('weekBarFill: all = primary, some = primary 42%, none and rest = track', () => {
+    expect(weekBarFill('all', t)).toBe(c.primary);
+    expect(weekBarFill('some', t)).toMatch(/, 0\.42\)$/);
+    expect(weekBarFill('none', t)).toBe(c.track);
+    expect(weekBarFill('rest', t)).toBe(c.track);
+  });
+  it('calendarDayStyle: done = primary fill + onPrimary text, today = 2 px primary ring, plain day = text', () => {
+    expect(calendarDayStyle(true, false, t)).toMatchObject({ box: { backgroundColor: c.primary }, textColor: c.onPrimary });
+    expect(calendarDayStyle(false, true, t).box).toMatchObject({ borderWidth: 2, borderColor: c.primary });
+    expect(calendarDayStyle(false, false, t)).toMatchObject({ box: { backgroundColor: 'transparent' }, textColor: c.text });
   });
 });

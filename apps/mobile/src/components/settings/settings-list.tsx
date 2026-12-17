@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { ACCOUNT_ROW_MIN, accountGroupTitle, accountListCard } from '@/components/ui/painter-account';
 import { ChevronIcon } from './icons';
 
 /**
@@ -10,13 +11,13 @@ import { ChevronIcon } from './icons';
  * tappable, a secondary-text value and a chevron on the right.
  */
 export function SettingsGroup({ title, children, testID }: { title: string; children: ReactNode; testID?: string }) {
-  const { text, space, lift } = useTheme();
+  const { scheme } = useTheme();
   return (
     <View testID={testID}>
-      <Text style={[text('caption'), styles.groupTitle, { paddingHorizontal: space[1], paddingBottom: space[1] }]} accessibilityRole="header">
+      <Text style={accountGroupTitle(scheme)} accessibilityRole="header">
         {title}
       </Text>
-      <View style={[styles.group, lift()]}>
+      <View style={accountListCard(scheme)}>
         <View style={styles.inner}>{children}</View>
       </View>
     </View>
@@ -91,11 +92,9 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
 
 const styles = StyleSheet.create({
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 1.1, color: palette.text2 },
-  // A card of rows; each row draws the divider under it and the last one is tucked under the card's edge.
-  group: { backgroundColor: palette.card, borderRadius: 16, overflow: 'hidden' },
+  // The card of rows (accountListCard); each row draws the divider under it and the last one is tucked under the card's edge.
   inner: { marginBottom: -1 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: ACCOUNT_ROW_MIN },
   label: { flex: 1, fontSize: 16 },
   value: { color: palette.text2 },
   danger: { color: palette.error },
