@@ -130,6 +130,7 @@ export default function GroupMembers() {
                   <SwitchRow
                     testID={muted ? 'group-unmute' : 'group-mute'}
                     label="Mute notifications"
+                    labelMaxScale={2.2}
                     note={muted ? 'Notifications for this group are muted.' : null}
                     on={muted}
                     onToggle={() => (muted ? mute('off') : setMuting(true))}
