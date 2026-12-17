@@ -70,5 +70,7 @@ describe('painter kit (P3)', () => {
     const html = renderToStaticMarkup(<MountainPage><p>page</p></MountainPage>);
     expect(html).toBe('<div class="mt-host mt-page"><div aria-hidden="true" class="mt-art"><div class="mt-band"></div><div class="mt-band2"></div></div><p>page</p></div>');
     expect(css).toMatch(/@media \(max-width: 599\.98px\) \{ \.mt-page \{ min-height: 0; \} \.mt-page > \.mt-art \{ display: none; \} \}/);
+    expect(css).toMatch(/@media \(min-width: 600px\) and \(max-width: 1199\.98px\) \{\s*\.mt-page > \.mt-art \{ bottom: auto; height: min\(100dvh, 1200px\); \}\s*\.mt-page > \.mt-art \.mt-band \{ background-size: auto max\(140%, 107\.5vw\); -webkit-mask-image: [^;]+transparent 100%\); mask-image: /);
+    expect(css).toMatch(/@media \(min-width: 1200px\) \{\s*\.mt-page > \.mt-art \{ bottom: auto; height: 100dvh; \}[^}]*transparent 100%\)/);
   });
 });
