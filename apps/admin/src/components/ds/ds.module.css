@@ -1,0 +1,70 @@
+/* Admin design system. Colours only via var(--ct-*). Text sizes in rem so the browser's text size setting applies;
+   every flex and grid child may shrink (min-width: 0) and wrap, so large text never scrolls the page sideways. */
+
+.title { margin: 0; font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.875rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.subtitle { margin: 0; font-size: 0.875rem; color: var(--ct-text2); }
+.header { display: flex; flex-direction: column; gap: var(--ct-space-1); }
+
+.grid { display: grid; gap: var(--ct-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+
+.card, .hero, .tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  min-width: 0;
+  padding: var(--ct-space-4);
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 20px;
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-md);
+}
+.hero {
+  border-color: var(--ct-hero-border);
+  background: radial-gradient(240px 100px at top left, var(--ct-hero-glow), transparent 72%), var(--ct-card);
+  box-shadow: var(--ct-shadow-lg);
+}
+.tile {
+  border-bottom: 3px solid var(--ct-accent-small-line);
+  background: linear-gradient(to top, var(--ct-tile-wash-from), var(--ct-tile-wash-to) 55%), var(--ct-card);
+}
+.cardTitle { margin: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.label { margin: 0; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text2); }
+.value { font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.75rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.note { margin: 0; font-size: 0.875rem; color: var(--ct-text2); overflow-wrap: anywhere; }
+
+.pill {
+  display: inline-flex;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 2px 10px;
+  border: 1.5px solid transparent;
+  border-radius: var(--ct-radius-pill);
+  box-shadow: var(--ct-shadow-sm);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.neutral { background: var(--ct-fill); color: var(--ct-text); border-color: var(--ct-divider); }
+.good { background: var(--ct-success-bg); color: var(--ct-success-text); border-color: var(--ct-success); }
+.watch { background: var(--ct-warning-bg); color: var(--ct-text); border-color: var(--ct-warning); }
+.problem { background: var(--ct-error-bg); color: var(--ct-text); border-color: var(--ct-error); }
+
+.empty { border: 1px dashed var(--ct-line); border-radius: 16px; padding: var(--ct-space-4); display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+
+.links { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); margin: 0; padding: 0; list-style: none; }
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--ct-space-4);
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-button);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  color: var(--ct-text);
+}
+
+.chart { width: 100%; height: auto; display: block; }
+.bar { fill: var(--ct-primary); }
+
+.skeleton { height: 1rem; border-radius: 8px; background: var(--ct-loading); }

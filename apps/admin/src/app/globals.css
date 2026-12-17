@@ -2,7 +2,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+/* color-scheme comes with the theme tokens (lib/theme.ts). */
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;

@@ -1,0 +1,11 @@
+.field { display: flex; flex-direction: column; gap: 2px; font-size: 0.75rem; font-weight: 700; color: var(--ct-text2); min-width: 0; }
+.select {
+  min-height: 44px;
+  width: 100%;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-input);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  font: inherit;
+  font-size: 1rem;
+}
