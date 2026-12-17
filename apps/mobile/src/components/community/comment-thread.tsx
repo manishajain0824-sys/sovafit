@@ -9,6 +9,8 @@ import type { FeedComment } from '@/lib/community-api';
 import { initials } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { wrapWhenLarge } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useTheme } from '@/theme/use-theme';
 
 const SANS_500 = fontFamilyFor('sans', 500);
@@ -90,6 +92,7 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
   const reactions = useReactions({ target: { commentId: c.id }, rows: c.reactions, me: p.me, onChanged: p.onChanged, avoidRef: box });
   const [open, setOpen] = useState(false);
   const stub = c.deletedAt !== null;
+  const large = useLargeText();
 
   if (stub) {
     return (
@@ -108,7 +111,7 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
   const age = commentTimeLabel(postAge(c.createdAt, p.now), c.editedAt);
   const main = (
     <>
-      <View style={styles.head}>
+      <View style={[styles.head, wrapWhenLarge(large)]}>
         <Text style={[styles.name, { color: palette.ink, flexShrink: 1 }]}>
           {c.authorName}
         </Text>
@@ -131,7 +134,7 @@ function CommentRow({ c, replyCount, avatar, ...p }: { c: FeedComment; replyCoun
         </Pressable>
       </View>
       <ClampedBody body={c.body} mentionName={mentionName} expanded={open} onExpand={() => setOpen(true)} />
-      <View style={styles.actions}>
+      <View style={[styles.actions, wrapWhenLarge(large)]}>
         {reactions.inline}
         <Pressable
           testID={`comment-reply-${c.id}`}
@@ -268,7 +271,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   col: { flex: 1, minWidth: 0 },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 20 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
   name: { fontFamily: SANS_800, fontSize: 15, lineHeight: 18 },
   caption: { fontFamily: SANS_500, fontSize: 12 },
   spacer: { flex: 1 },
@@ -280,7 +283,7 @@ const styles = StyleSheet.create({
   body: { fontFamily: SANS_500, fontSize: 16, lineHeight: 22, marginTop: 3 },
   measure: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   link: { textDecorationLine: 'underline' },
-  actions: { flexDirection: 'row', alignItems: 'center', height: 28, marginTop: 4, gap: 6, zIndex: 2 },
+  actions: { flexDirection: 'row', alignItems: 'center', minHeight: 28, marginTop: 4, gap: 6, zIndex: 2 },
   reply: { minHeight: 28, justifyContent: 'center', paddingHorizontal: 8 },
   actionText: { fontFamily: SANS_700, fontSize: 13 },
   count: { fontFamily: SANS_500, marginLeft: -8 },
