@@ -120,7 +120,7 @@ describe('recipe filters', () => {
       { key: 'protein:chicken', label: 'Chicken' },
       { key: 'meal:snack', label: 'Snack' },
       { key: 'range:kcal', label: 'Up to 650 kcal' },
-      { key: 'range:protein', label: '30 g+ protein' },
+      { key: 'range:protein', label: 'Protein 30 g+' },
     ]);
     for (const p of activeFilterPills(f)) f = clearFilterPill(f, p.key);
     expect(f).toEqual(NO_RECIPE_FILTERS);

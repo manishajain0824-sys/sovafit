@@ -119,6 +119,8 @@ export default function RecipeDetailScreen() {
   }, [photoPath]);
 
   const [cardOpen, setCardOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
+  const [descLong, setDescLong] = useState(false);
   const [busy, setBusy] = useState(false);
   const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +268,28 @@ export default function RecipeDetailScreen() {
             >
               {recipe.name}
             </Text>
+            {recipe.description ? (
+              <View style={styles.gap4}>
+                <Text
+                  style={[font(500, 15), foodText.muted]}
+                  numberOfLines={descOpen ? undefined : 2}
+                  onTextLayout={(e) => {
+                    if (!descOpen && e.nativeEvent.lines.length > 2) setDescLong(true);
+                  }}
+                  testID="recipe-description"
+                >
+                  {recipe.description}
+                </Text>
+                {descLong ? (
+                  <TextButton
+                    title={descOpen ? 'See less' : 'See more'}
+                    align="start"
+                    onPress={() => setDescOpen((o) => !o)}
+                    testID="recipe-description-toggle"
+                  />
+                ) : null}
+              </View>
+            ) : null}
             <View style={styles.sub}>
               <View style={styles.chip}>
                 <Text style={font(800, 12)}>

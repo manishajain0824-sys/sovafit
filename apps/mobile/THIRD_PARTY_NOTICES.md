@@ -60,6 +60,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## IconOven (wrap icon in the recipe Filters sheet)
+
+Source: https://iconoven.com (IconOven by Appic Marketing, MIT licence, same terms as the Hugeicons notice above). The
+burrito icon paths in `apps/mobile/src/components/food/recipe-filter-icons.tsx` (Wraps) are copied from it (no package
+installed).
+
 ## IconPark (turkey icon in the recipe Filters sheet)
 
 Source: https://github.com/bytedance/IconPark (Apache License 2.0, Copyright (c) ByteDance). The turkey icon paths in

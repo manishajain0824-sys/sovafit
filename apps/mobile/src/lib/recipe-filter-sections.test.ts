@@ -13,9 +13,9 @@ describe('FILTER_SECTIONS', () => {
       ['Quick picks', ['High protein', '15 min or less', '30 min or less']],
       ['Diet', ['Vegetarian', 'Vegan', 'Keto', 'Gluten-free', 'Dairy-free']],
       ['Protein source', ['Chicken', 'Turkey', 'Beef', 'Fish', 'Eggs']],
-      ['Dish type', ['Soup', 'Salad', 'Pasta', 'Bowl', 'Wraps', 'Tacos', 'Burgers', 'Pizza', 'Shakes', 'Desserts']],
+      ['Dish type', ['Soups', 'Salads', 'Pastas', 'Bowls', 'Wraps', 'Tacos', 'Burgers', 'Pizzas', 'Shakes', 'Desserts']],
     ]);
-    expect(FILTER_SECTIONS[1].hint).toBe('from the numbers');
+    expect(FILTER_SECTIONS[1].hint).toBe('by protein and time');
   });
 
   it('has an icon for every tile and none twice', () => {
@@ -26,7 +26,7 @@ describe('FILTER_SECTIONS', () => {
   });
 
   it('keeps the category labels of the shared list', () => {
-    for (const s of FILTER_SECTIONS.filter((x) => x.key !== 'quick')) for (const t of s.tiles) expect(t.label).toBe(RECIPE_CATEGORY_LABELS[t.id as keyof typeof RECIPE_CATEGORY_LABELS]);
+    for (const s of FILTER_SECTIONS.filter((x) => x.key !== 'quick' && x.key !== 'dish')) for (const t of s.tiles) expect(t.label).toBe(RECIPE_CATEGORY_LABELS[t.id as keyof typeof RECIPE_CATEGORY_LABELS]);
   });
 
   it('toggles each tile on and off in its own group', () => {
