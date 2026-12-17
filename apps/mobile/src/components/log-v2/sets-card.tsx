@@ -7,6 +7,7 @@ import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNod
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { Cell, FieldNavContext, SpeedCaption, useRowNumberSize, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
 import type { SetsCardModel } from '@/lib/logger-v2-rows';
@@ -260,7 +261,8 @@ export function SetsCard({
   /** A line right under the header (Auto progression's "Suggested 140 lb · ↑ +5 lb"); null or omitted shows none. */
   subline?: ReactNode;
 }) {
-  const { logText: text, space, radius, lift } = useTheme();
+  const { logText: text, space, radius, scheme } = useTheme();
+  const hero = painterCardStyle('hero', scheme);
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   // iPhone SE: tighter padding and gaps, so 3 sets and the buttons fit without scrolling (logger-v2-layout.ts). Other
@@ -274,7 +276,7 @@ export function SetsCard({
     cellWidth,
   );
   return (
-    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3] - 2, gap }, lift()]}>
+    <View testID={`sets-card-${idKey}`} style={[styles.card, { borderWidth: hero.borderWidth, borderColor: hero.borderColor, boxShadow: hero.boxShadow }, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3] - 2, gap }]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
       <View>
         <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>

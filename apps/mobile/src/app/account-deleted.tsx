@@ -2,7 +2,9 @@ import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+import { deletedTickStyle } from '@/components/ui/painter-account';
+import { ladderText } from '@/components/ui/painter-style';
 import { accountDeletedPassed, clearAccountDeletedPass } from '@/lib/account-deleted-pass';
 import { signOutAndForget } from '@/lib/sign-out';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -15,7 +17,7 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function AccountDeletedScreen() {
   const router = useRouter();
-  const { text, space, bigLabel } = useTheme();
+  const { text, space, bigLabel, scheme } = useTheme();
   const signedOut = useRef<Promise<unknown> | null>(null);
   const [allowed] = useState(accountDeletedPassed);
 
@@ -37,11 +39,13 @@ export default function AccountDeletedScreen() {
   return (
     <SafeAreaView style={styles.page} edges={['top', 'bottom']}>
       <View style={[styles.column, { gap: space[4.5], paddingHorizontal: space[6] }]}>
-        <Svg width={72} height={72} viewBox="0 0 24 24" fill="none" stroke={palette.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Circle cx={12} cy={12} r={10} fill={palette.brand} />
-          <Path d="M7.5 12.5l3 3 6-6.5" />
-        </Svg>
-        <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" testID="account-deleted-title">
+        {/* Painter frame e1: the tick in a primary circle with the onPrimary mark (decorative). */}
+        <View style={deletedTickStyle(scheme).circle} accessible={false}>
+          <Svg width={40} height={40} viewBox="0 0 24 24" fill="none" stroke={deletedTickStyle(scheme).mark} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M5 12.5l4.5 4.5L19 7.5" />
+          </Svg>
+        </View>
+        <Text style={[ladderText('pageTitle', scheme), styles.title]} accessibilityRole="header" testID="account-deleted-title">
           Your account has been deleted
         </Text>
         <Text style={[text('body'), styles.body]}>Everything you saved in Sovafit is gone. Thanks for training with us.</Text>
@@ -61,8 +65,8 @@ export default function AccountDeletedScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 28, textAlign: 'center' },
-  body: { fontSize: 16, lineHeight: 23, color: palette.text2, textAlign: 'center' },
+  title: { textAlign: 'center' },
+  body: { fontSize: 16, lineHeight: 23, color: palette.text2, textAlign: 'center', maxWidth: 290 },
   button: {
     minWidth: 240,
     minHeight: 52,

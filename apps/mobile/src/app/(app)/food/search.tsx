@@ -1,12 +1,15 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, customFoodLabel } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
+import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { BarcodeIcon, SearchIcon } from '@/components/food/icons';
+import { undoBarStyle } from '@/components/ui/painter-food';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, fetchMyFoods, findItemIdByKey, fetchFavouriteFoods, fetchRecentFoods, type ListedFood } from '@/lib/food-items-api';
@@ -18,6 +21,7 @@ import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
 import { useSession } from '@/lib/session';
+import { useTheme } from '@/theme/use-theme';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 
 const SEARCH_DELAY_MS = 450;
@@ -33,6 +37,8 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
  * lists say so instead of looking empty.
  */
 export default function SearchFoodScreen() {
+  const { scheme } = useTheme();
+  const inv = undoBarStyle(scheme);
   const router = useRouter();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ day?: string; q?: string }>();
@@ -166,7 +172,7 @@ export default function SearchFoodScreen() {
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text style={[foodText.title, styles.title, styles.flex]} accessibilityRole="header">
+            <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
               Add food
             </Text>
             <CloseButton testID="search-food-close" onPress={() => router.back()} />
@@ -199,10 +205,10 @@ export default function SearchFoodScreen() {
             </Pressable>
           </View>
           {suggested ? (
-            <View style={styles.chip} testID="food-region-chip">
+            <View style={[styles.chip, painterCardStyle('l1', scheme), { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }]} testID="food-region-chip">
               <Text style={[font(700, 15), styles.flex]}>Show {suggested.foods} foods first?</Text>
-              <Pressable onPress={() => void answerChip(true)} accessibilityRole="button" accessibilityLabel={`Yes, show ${suggested.foods} foods first`} testID="food-region-yes" style={({ pressed }) => [styles.chipYes, pressed && { opacity: pressedOpacity }]}>
-                <Text style={[font(800, 15), { color: palette.onSelected }]}>Yes</Text>
+              <Pressable onPress={() => void answerChip(true)} accessibilityRole="button" accessibilityLabel={`Yes, show ${suggested.foods} foods first`} testID="food-region-yes" style={({ pressed }) => [styles.chipYes, { backgroundColor: palette.primary }, pressed && { opacity: pressedOpacity }]}>
+                <Text style={[font(800, 15), { color: palette.onPrimary }]}>Yes</Text>
               </Pressable>
               <Pressable onPress={() => void answerChip(false)} accessibilityRole="button" accessibilityLabel="Not now" testID="food-region-no" style={({ pressed }) => [styles.chipNo, pressed && { opacity: pressedOpacity }]}>
                 <Text style={font(700, 15)}>Not now</Text>
@@ -212,15 +218,9 @@ export default function SearchFoodScreen() {
           {chipError ? (
             <ErrorText testID="food-region-save-error" code="form_save_failed" />
           ) : null}
-          <Pressable
-            onPress={() => router.push({ pathname: '/food/custom', params: day })}
-            accessibilityRole="button"
-            accessibilityLabel="Create a food"
-            testID="food-create"
-            style={({ pressed }) => [styles.create, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={font(700, 15)}>+ Create a food</Text>
-          </Pressable>
+          <View style={styles.createRow}>
+            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push({ pathname: '/food/custom', params: day })} />
+          </View>
           {listError ? (
             <ErrorText testID="food-list-error" code="food_list_failed">
               {listError}
@@ -228,12 +228,12 @@ export default function SearchFoodScreen() {
           ) : null}
 
           {added ? (
-            <View style={styles.quiet} testID="food-quick-added">
-              <Text style={[font(700, 14), styles.flex]} accessibilityLiveRegion="polite">
+            <View style={[styles.quiet, styles.bar, inv.bar]} testID="food-quick-added">
+              <Text style={[font(700, 14), styles.flex, inv.text]} accessibilityLiveRegion="polite">
                 {added.text}
               </Text>
-              <Pressable onPress={() => void undoAdd()} accessibilityRole="button" accessibilityLabel="Undo" testID="food-quick-undo" hitSlop={8} style={({ pressed }) => [styles.retry, pressed && { opacity: pressedOpacity }]}>
-                <Text style={font(800, 14)}>Undo</Text>
+              <Pressable onPress={() => void undoAdd()} accessibilityRole="button" accessibilityLabel="Undo" testID="food-quick-undo" hitSlop={8} style={({ pressed }) => [styles.retry, inv.button, { borderRadius: 22 }, pressed && { opacity: pressedOpacity }]}>
+                <Text style={[font(800, 14), inv.buttonText]}>Undo</Text>
               </Pressable>
             </View>
           ) : null}
@@ -248,6 +248,7 @@ export default function SearchFoodScreen() {
 
           {searching ? (
             <View style={styles.section}>
+              <FoodGroup>
               {merged.map((m) =>
                 m.ref ? (
                   <Row
@@ -269,6 +270,7 @@ export default function SearchFoodScreen() {
                   />
                 ),
               )}
+              </FoodGroup>
               {state === 'error' ? (
                 <View style={styles.quiet} testID="food-search-error">
                   <Text style={[font(500, 14), foodText.muted, styles.flex]} accessibilityLiveRegion="polite">
@@ -280,7 +282,9 @@ export default function SearchFoodScreen() {
                 </View>
               ) : state === 'searching' ? (
                 <View style={styles.more} testID="food-search-loading" accessibilityRole="progressbar" accessibilityLabel="Searching more">
-                  <ActivityIndicator color={palette.text2} />
+                  <View style={styles.flex}>
+                    <FoodSkeleton rows={1} />
+                  </View>
                   <Text style={[font(500, 15), foodText.muted]} testID={slow ? 'food-search-slow' : undefined} accessibilityLiveRegion="polite">
                     {slow ? 'Still searching…' : 'Searching more…'}
                   </Text>
@@ -296,8 +300,8 @@ export default function SearchFoodScreen() {
               Search for a food above, or create your own. Foods you log show up here.
             </Text>
           ) : !loaded ? (
-            <View style={styles.state} testID="food-lists-loading">
-              <ActivityIndicator color={palette.text2} />
+            <View style={[styles.state, styles.fullWidth]} testID="food-lists-loading">
+              <FoodSkeleton rows={4} />
             </View>
           ) : null}
         </View>
@@ -309,19 +313,15 @@ export default function SearchFoodScreen() {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={foodText.overline} accessibilityRole="header">
-        {title}
-      </Text>
-      <View style={styles.divider} />
-      {children}
+      <FoodSectionLabel>{title}</FoodSectionLabel>
+      <FoodGroup>{children}</FoodGroup>
     </View>
   );
 }
 
 function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: string; meta: string | null; line: string; onPress: () => void; onAdd?: () => void; adding?: boolean; testID: string }) {
   return (
-    <Fragment>
-      <View style={styles.row}>
+    <View style={styles.row}>
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
@@ -335,22 +335,9 @@ function Row({ name, meta, line, onPress, onAdd, adding, testID }: { name: strin
           {meta ? <Text style={[font(500, 13), foodText.muted]}>{meta}</Text> : null}
           <Text style={[font(500, 13), foodText.muted]}>{line}</Text>
         </Pressable>
-        {onAdd ? (
-          <Pressable
-            onPress={onAdd}
-            disabled={adding}
-            accessibilityRole="button"
-            accessibilityLabel={`Add ${name} again`}
-            accessibilityState={{ disabled: !!adding }}
-            testID={`${testID}-add`}
-            style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-          >
-            {adding ? <ActivityIndicator color={palette.text2} /> : <Text style={font(800, 22)}>+</Text>}
-          </Pressable>
-        ) : null}
+        {onAdd ? <FoodPlusButton onPress={onAdd} disabled={adding} busy={adding} label={`Add ${name} again`} testID={`${testID}-add`} /> : null}
       </View>
-      <View style={styles.divider} />
-    </Fragment>
+
   );
 }
 
@@ -360,21 +347,20 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  title: { fontSize: 26 },
+  fullWidth: { alignSelf: 'stretch', alignItems: 'stretch' },
   // The search box carries the brand colour (owner round 2: it was barely noticeable).
   search: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderRadius: 16, borderWidth: 2, borderColor: palette.primary, backgroundColor: inputFill },
   searchInput: { minHeight: 48 },
   scan: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 },
-  create: { minHeight: 44, alignSelf: 'flex-start', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  createRow: { alignSelf: 'flex-start' },
   section: { gap: 6, marginTop: 8 },
-  divider: { height: 1, backgroundColor: palette.divider },
-  row: { minHeight: 56, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: { minHeight: 56, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   state: { paddingVertical: 24, alignItems: 'center', gap: 12 },
   quiet: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bar: { borderRadius: 16, paddingLeft: 16, paddingRight: 8 },
   retry: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  plus: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
   more: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  chip: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card },
-  chipYes: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: palette.selected, alignItems: 'center', justifyContent: 'center' },
-  chipNo: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  chip: {},
+  chipYes: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  chipNo: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
 });

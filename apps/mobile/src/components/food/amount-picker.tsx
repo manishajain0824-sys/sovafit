@@ -1,8 +1,9 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { servingDisplay, stepAmount, type ServingOption } from '@caltracker/shared';
-import { chipOnEdge, chipOnFill, chipOnText, inputFill, palette, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { FoodInput } from './food-input';
+import { FoodChip } from './food-ui';
 import { font, foodText } from './food-type';
 
 /**
@@ -35,17 +36,14 @@ export function AmountPicker({
         {choices.map((c) => {
           const on = c.label === serving.label;
           return (
-            <Pressable
+            <FoodChip
               key={c.label}
+              label={servingDisplay(c.label)}
+              selected={on}
               onPress={() => onServing(c)}
-              accessibilityRole="button"
               accessibilityLabel={`${servingDisplay(c.label)}, ${c.grams} grams`}
-              accessibilityState={{ selected: on }}
               testID={`serving-${c.label}`}
-              style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(700, 15), on && styles.chipOnText]}>{servingDisplay(c.label)}</Text>
-            </Pressable>
+            />
           );
         })}
       </View>
@@ -83,11 +81,8 @@ export function AmountPicker({
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
-  chipOnText: { color: chipOnText },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   amountWrap: { flex: 1 },
   amount: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14, textAlign: 'center' },
 });

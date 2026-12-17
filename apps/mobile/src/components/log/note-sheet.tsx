@@ -5,8 +5,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, TextField } from '@/components/ui';
 import { SheetHeader } from '@/components/ui/nav-buttons';
 import { closeAsking } from '@/lib/use-discard-guard';
-import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
+import { contentMaxWidth, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { formNoteBox } from '@/components/ui/painter-logger';
 
 const NOTE_MAX = 500;
 
@@ -38,7 +39,8 @@ export function NoteSheet({
   /** Logger v2: the sans sheet title (as its History sheet). */
   sans?: boolean;
 }) {
-  const { space, text, radius } = useTheme();
+  const { space, text, radius, scheme } = useTheme();
+  const noteBox = formNoteBox(scheme);
   const [draft, setDraft] = useState(initial);
   useEffect(() => setDraft(initial), [initial, exerciseName]);
 
@@ -57,8 +59,8 @@ export function NoteSheet({
         >
           <SheetHeader title={title ?? `Note · ${exerciseName ?? ''}`} closeTestID="note-cancel" onClose={close} sans={sans} />
           {past?.map((n, i) => (
-            <View key={i} testID={`note-past-${i}`} style={[styles.past, { borderRadius: radius.input, padding: space[3], gap: space[1] }]}>
-              <Text style={[text('caption'), styles.who]}>{n.who}</Text>
+            <View key={i} testID={`note-past-${i}`} style={[noteBox.box, { borderRadius: radius.input, padding: space[3], gap: space[1] }]}>
+              <Text style={[text('caption'), noteBox.who]}>{n.who}</Text>
               <Text style={text('body')}>{n.text}</Text>
             </View>
           ))}
@@ -89,6 +91,4 @@ export function NoteSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
-  past: { backgroundColor: palette.card },
-  who: { color: palette.text2 },
 });

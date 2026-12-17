@@ -1,15 +1,18 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { DeleteConfirmDialog } from '@/components/settings/delete-confirm-dialog';
 import { BackCircle } from '@/components/settings/settings-list';
-import { Button, ErrorText, Screen, TextField } from '@/components/ui';
+import { Button, Divider, ErrorText, Screen, TextField } from '@/components/ui';
+import { deleteButtonStyle, deleteCalloutStyle, deleteFieldStyle } from '@/components/ui/painter-account';
+import { ladderText, painterCardStyle } from '@/components/ui/painter-style';
 import { grantAccountDeletedPass } from '@/lib/account-deleted-pass';
 import { DELETE_LIST, DELETE_WORD, canConfirmDelete, deleteMyAccount, deleteWithReauth, historyWarning, type DeleteResult } from '@/lib/delete-account';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { answerDeleteConfirm, type DeleteConfirmAnswer } from '@/lib/delete-confirm';
 import { useCoachProfile } from '@/lib/use-coach-profile';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -17,10 +20,11 @@ import type { ShownError } from '@/lib/error-shown';
  * Settings -> Privacy -> Delete account (approved account-canvas Delete board). What is erased, the coach warning, type
  * DELETE (any letter case) to turn the button on. On success it goes to the "Your account has been deleted" screen, which signs out.
  * A coach signed in on the phone gets the server's "write to support" message and nothing is deleted.
+ * P16: the button now opens "Are you sure?" (No closes it, the typed DELETE stays); only Yes runs confirm(), unchanged.
  */
 export default function DeleteAccountScreen() {
   const router = useRouter();
-  const { text, space, caret } = useTheme();
+  const { text, space, caret, scheme } = useTheme();
   const coach = useCoachProfile();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,6 +32,10 @@ export default function DeleteAccountScreen() {
   // Set when the server asked for a fresh sign-in (reauth_required): its message, shown above a password field.
   const [reauth, setReauth] = useState<string | null>(null);
   const [password, setPassword] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // Set while a Yes is running, so a double tap on Yes can never send two deletions.
+  const running = useRef(false);
   const email = useSession().session?.user.email ?? null;
   const ready = canConfirmDelete(typed) && !busy && (reauth === null || password.length > 0);
 
@@ -57,59 +65,69 @@ export default function DeleteAccountScreen() {
     setError({ code: result.status === 'coach_account' ? 'delete_coach_account' : 'delete_account_failed', text: result.message });
   }
 
+  const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm);
+  const btn = deleteButtonStyle(ready || busy, scheme);
+  const callout = deleteCalloutStyle(scheme);
+
   const footer = (
-    <View style={{ gap: space[2] }}>
+    <View style={[styles.foot, { gap: space[2] }]}>
+      <Divider edge="top" />
       <Pressable
         testID="delete-account-confirm"
-        onPress={() => void confirm()}
+        onPress={() => setAsking(true)}
         disabled={!ready}
         accessibilityRole="button"
         accessibilityLabel="Delete my account"
         accessibilityState={{ disabled: !ready, busy }}
-        style={({ pressed }) => [styles.button, ready && styles.buttonOn, pressed && styles.pressed]}
+        style={({ pressed }) => [btn.box, pressed && styles.pressed]}
       >
         {busy ? (
-          <ActivityIndicator color={palette.dangerDeep} accessibilityLabel="Deleting your account" />
+          <ActivityIndicator color={btn.spinner} accessibilityLabel="Deleting your account" />
         ) : (
-          <Text style={[text('screenTitle'), styles.buttonLabel, ready && styles.buttonLabelOn]}>Delete my account</Text>
+          <Text style={btn.label}>Delete my account</Text>
         )}
       </Pressable>
       {error ? <ErrorText testID="delete-account-error" code={error.code}>{error.text}</ErrorText> : null}
       {/* Only while it's off: any letter case works, so "type DELETE" next to an on button read as wrong (b11 review). */}
       {ready || busy ? null : (
-        <Text style={[text('caption'), styles.centre, styles.hint]}>
+        <Text style={[ladderText('meta', scheme), styles.centre]}>
           {canConfirmDelete(typed) ? 'The button turns on once you enter your password.' : `The button turns on once you type ${DELETE_WORD}.`}
         </Text>
       )}
       {/* A real button, not a "Cancel" link: the way out is the ‹ at the top or this. */}
       <Button testID="delete-account-cancel" variant="secondary" title="Keep my account" onPress={back} />
+      <DeleteConfirmDialog visible={asking} scheme={scheme} onNo={() => answer('no')} onYes={() => answer('yes')} />
     </View>
   );
 
   return (
     <Screen footer={footer}>
-      <View style={{ gap: space[4.5] }}>
+      <View style={{ gap: space[3.5] }}>
         <View style={styles.startSelf}>
           <BackCircle testID="delete-account-back" label="Back to Privacy" fallback="/privacy" />
         </View>
-        <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
+        <Text style={ladderText('pageTitle', scheme)} accessibilityRole="header">
           Delete your account?
         </Text>
-        <Text style={[text('body'), styles.body]}>This permanently erases everything in Sovafit that belongs to you:</Text>
-        <View style={styles.list} testID="delete-account-list">
-          {DELETE_LIST.map((item) => (
-            <View key={item} style={[styles.bulletRow, { gap: space[2] }]}>
-              <Text style={[text('body'), styles.body]}>•</Text>
-              <Text style={[text('body'), styles.body, styles.flex]}>{item}</Text>
-            </View>
-          ))}
+        {/* The hero (audit G5 section 12B): what is erased, with the coach warning nested in it. */}
+        <View style={painterCardStyle('hero', scheme)}>
+          <Text style={[text('body'), styles.body, { color: palette.text }]}>This permanently erases everything in Sovafit that belongs to you:</Text>
+          <View style={styles.list} testID="delete-account-list">
+            {DELETE_LIST.map((item) => (
+              <View key={item} style={[styles.bulletRow, { gap: space[2] }]}>
+                <Text style={[text('body'), styles.bullet]}>•</Text>
+                <Text style={[text('body'), styles.bullet, styles.flex]}>{item}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={callout.box}>
+            <Text style={callout.text} testID="delete-account-warning">
+              {historyWarning(coach?.name)}
+            </Text>
+          </View>
         </View>
-        <View style={[styles.callout, { paddingHorizontal: space[4], paddingVertical: space[3.5] }]}>
-          <Text style={[text('sectionHeading'), styles.calloutText]} testID="delete-account-warning">
-            {historyWarning(coach?.name)}
-          </Text>
-        </View>
-        <Text style={[text('sectionHeading'), styles.label]} nativeID="delete-confirm-label">
+        <View style={[painterCardStyle('l1', scheme), styles.confirmCard]}>
+        <Text style={ladderText('cardTitle', scheme)} nativeID="delete-confirm-label">
           Type {DELETE_WORD} to confirm
         </Text>
         <TextInput
@@ -120,6 +138,8 @@ export default function DeleteAccountScreen() {
             setTyped(v);
             setError(null);
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           editable={!busy}
           autoCapitalize="characters"
           autoCorrect={false}
@@ -128,7 +148,7 @@ export default function DeleteAccountScreen() {
           returnKeyType="done"
           accessibilityLabel={`Type ${DELETE_WORD} to confirm`}
           accessibilityLabelledBy="delete-confirm-label"
-          style={[text('sectionHeading'), styles.input, { paddingHorizontal: space[3.5] }]}
+          style={[text('sectionHeading'), deleteFieldStyle(focused, scheme), styles.input]}
         />
         {reauth !== null ? (
           <View style={{ gap: space[2] }} testID="delete-account-reauth">
@@ -150,6 +170,7 @@ export default function DeleteAccountScreen() {
             />
           </View>
         ) : null}
+        </View>
       </View>
     </Screen>
   );
@@ -157,46 +178,16 @@ export default function DeleteAccountScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  link: { minHeight: tapTarget.min, justifyContent: 'center' },
-  centreSelf: { alignSelf: 'center' },
   startSelf: { alignSelf: 'flex-start' },
-  linkLabel: { fontSize: 16 },
-  title: { fontSize: 30 },
-  body: { fontSize: 16, lineHeight: 23 },
-  // The board's list: 6 pt between items.
+  body: { fontSize: 15, lineHeight: 21 },
+  // The mockup's list: 14/20 600, 6 pt between items.
   list: { gap: 6 },
-  bulletRow: { flexDirection: 'row', paddingLeft: 6 },
-  callout: {
-    borderWidth: borderWidth.card,
-    borderColor: palette.line,
-    borderRadius: 18,
-    backgroundColor: palette.celebrateBg,
-  },
-  calloutText: { fontSize: 15, lineHeight: 21 },
-  label: { fontSize: 15 },
-  input: {
-    minHeight: 52,
-    borderRadius: 14,
-    borderWidth: borderWidth.card,
-    borderColor: palette.line,
-    fontSize: 18,
-    letterSpacing: 1,
-    color: palette.ink,
-  },
-  // Off: the board's pale red. On: filled red, so it's clear the button now works.
-  button: {
-    minHeight: 52,
-    borderRadius: 16,
-    borderWidth: borderWidth.card,
-    borderColor: palette.danger,
-    backgroundColor: palette.dangerBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonOn: { backgroundColor: palette.danger },
-  buttonLabel: { fontSize: 17, color: palette.dangerDeep },
-  buttonLabelOn: { color: white },
-  hint: { fontSize: 13 },
+  bulletRow: { flexDirection: 'row', paddingLeft: 4 },
+  bullet: { fontSize: 14, lineHeight: 20, color: palette.text },
+  confirmCard: { padding: 14, gap: 8 },
+  input: { fontSize: 20, letterSpacing: 1 },
+  // The pinned footer sits under a divider hairline (frame c1).
+  foot: { paddingTop: 12 },
   centre: { textAlign: 'center' },
   pressed: { opacity: pressedOpacity },
 });

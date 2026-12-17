@@ -1,49 +1,15 @@
 /*
- * AuthShell: sign-in and the other signed-out pages. Its own fixed palette (the app icon's espresso, copper and cream,
- * from the approved mockup), never themed, like the public site's stylesheet. Every rule is scoped to the shell.
+ * AuthShell: sign-in and the other signed-out pages (painter G6, P21). The panel follows the coach's Appearance (Light or
+ * Dark, owner decision 1): every colour is a theme token, so the kit components inside (buttons, fields, errors) match
+ * the coach app. Every rule is scoped to the shell.
  */
 @layer ct-base, ct-ui, ct-shared;
 @layer ct-ui {
 /*
- * Signed-out pages (approved sign-in design D, 2026-11-30): a full-bleed coaching photo and a solid espresso panel
- * docked on the right. The panel is always dark, whatever the Appearance setting, so the theme roles are re-pointed
- * here to the app icon's espresso, copper and cream (no green, no pink). Every kit component inside (buttons, fields,
- * errors) picks them up through var(--ct-*).
+ * Signed-out pages (approved sign-in design D, 2026-11-30, restyled in painter G6): a full-bleed coaching photo and a
+ * solid panel in the page colour docked on the right; the form sits in the page's one hero card (rule 27).
  */
 .shell {
-  --ct-bg: #1B1410;            /* espresso: the panel */
-  --ct-card: #140E0B;          /* fields, a step darker than the panel */
-  --ct-fill: #3A2B22;
-  --ct-surface: #3A2B22;
-  --ct-text: #F3EDE4;          /* cream */
-  --ct-ink: #F3EDE4;
-  --ct-text2: #C7B5A5;
-  --ct-ink-muted: #C7B5A5;
-  --ct-copper-text: #DDA683;   /* light copper: links */
-  --ct-primary: #B8734F;       /* copper: the passkey button (dark label 5.0 : 1) */
-  --ct-on-primary: #1A100A;
-  --ct-brand: #B8734F;
-  --ct-meter: #B8734F;
-  --ct-logo-mark: #B8734F;
-  --ct-line: #A89280;          /* field and secondary-button borders, >= 3 : 1 on the panel and the fields */
-  --ct-border-strong: #A89280;
-  --ct-divider: rgba(243, 237, 228, 0.16);
-  --ct-border: rgba(243, 237, 228, 0.16);
-  --ct-selected: #F3EDE4;
-  --ct-on-selected: #1B1410;
-  --ct-success: #DDA683;
-  --ct-success-text: #DDA683;
-  --ct-success-bg: #2C211B;    /* notices: a warm tint, not green */
-  --ct-on-success: #1B1410;
-  --ct-warning: #DDA683;
-  --ct-warning-bg: #2C211B;
-  --ct-info: #DDA683;
-  --ct-info-bg: #2C211B;
-  --ct-error: #EBA27E;
-  --ct-error-bg: #3A2420;
-  --ct-on-error: #1B1410;
-  --ct-focus-ring-gap: 0 0 0 var(--ct-focus-ring-offset) #1B1410;
-  color-scheme: dark;
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 540px;
@@ -54,7 +20,7 @@
 .photo {
   position: relative;
   overflow: hidden;
-  background: #2A1C14;
+  background: var(--ct-fill);
 }
 .photo img {
   position: absolute;
@@ -64,13 +30,12 @@
   object-fit: cover;
   object-position: 34% 50%;
 }
-/* A soft espresso fade at the foot of the photo. */
+/* A soft fade into the panel's colour along the photo's right edge (the foot on iPad portrait and phones). */
 .photo::after {
   content: '';
   position: absolute;
-  inset: auto 0 0 0;
-  height: 40%;
-  background: linear-gradient(to top, rgba(15, 11, 9, 0.72), rgba(15, 11, 9, 0));
+  inset: 0;
+  background: linear-gradient(90deg, transparent 55%, color-mix(in srgb, var(--ct-bg) 55%, transparent) 100%);
 }
 
 .panel {
@@ -80,10 +45,10 @@
   margin-left: -28px;
   display: flex;
   flex-direction: column;
-  padding: 40px 64px 24px;
+  padding: 34px 48px 24px;
   border-radius: 28px 0 0 28px;
   background: var(--ct-bg);
-  box-shadow: -24px 0 60px -30px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--ct-shadow-lg);
 }
 .header { display: flex; }
 /* The lockup is 1.9em tall: 42 px. */
@@ -94,38 +59,46 @@
   align-content: center;
   padding: 24px 0 48px;
 }
+/* The hero card (rule 27: the one card holding the main action): card fill, accent border, the corner glow. */
 .card {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--ct-space-6);
+  gap: var(--ct-space-4);
+  padding: 28px 26px;
+  border: 1px solid var(--ct-hero-border);
+  border-radius: var(--ct-radius-card);
+  background: radial-gradient(240px 100px at 0 0, var(--ct-hero-glow), transparent 72%), var(--ct-card);
+  box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight);
 }
 .heading { display: flex; flex-direction: column; gap: 6px; }
 .footer {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--ct-space-4);
   padding-top: var(--ct-space-2);
-  border-top: 1px solid rgba(243, 237, 228, 0.12);
+  border-top: 1px solid var(--ct-divider);
   color: var(--ct-text2);
 }
 .copy { margin: 0 0 0 auto; font-size: var(--ct-size-caption); }
 
-/* The title is the app font at 28 px (24 px on phones); the greeting plain secondary text. Two classes, so they beat the kit's. */
+/* The title is the painter serif at 30 px (26 px on phones); the greeting plain secondary text. Two classes, so they
+   beat the kit's. */
 .heading .title {
-  font-family: var(--ct-font-sans), system-ui, sans-serif;
-  font-size: 28px;
+  font-family: var(--ct-font-serif), Georgia, serif;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
-.heading .note { color: var(--ct-ink-muted); font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); }
+.heading .note { color: var(--ct-text2); font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
 @media (max-width: 699.98px) {
-  .heading .title { font-size: 24px; }
+  .heading .title { font-size: 26px; }
 }
 
 /* Landscape iPad and small laptops: a narrower panel, the photo refocused so the client stays clear of it. */
@@ -145,8 +118,9 @@
     margin: -28px 0 0;
     padding: 32px 20px 16px;
     border-radius: 28px 28px 0 0;
-    box-shadow: 0 -20px 50px -30px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--ct-shadow-lg);
   }
+  .photo::after { background: linear-gradient(180deg, transparent 50%, color-mix(in srgb, var(--ct-bg) 45%, transparent) 100%); }
   .header { justify-content: center; }
   .mid { flex: none; justify-items: center; padding: 36px 0; }
   .footer { max-width: none; }
@@ -158,7 +132,7 @@
   .photo img { object-position: 28% 40%; }
   .header { justify-content: flex-start; }
   .mid { justify-items: stretch; padding: 28px 0 20px; }
-  .card { max-width: none; }
+  .card { max-width: none; padding: 20px 18px; }
 }
 
 /* Short phones (iPhone SE and smaller, or zoomed text): the photo band shrinks, so Email, Password and Continue stay
