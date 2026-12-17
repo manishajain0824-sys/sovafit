@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
+import { accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { longCardImage, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -78,7 +78,7 @@ describe.each(themes)('Pill, Chip and controls in %s', (t) => {
     const s = iconButtonStyle(t);
     expect(s.box.width).toBe(36);
     expect(36 + 2 * s.hitSlop).toBe(44);
-    expect(iconTileStyle(t)).toMatchObject({ width: 40, borderRadius: 12 });
+    expect(iconTileStyle(t)).toMatchObject({ width: 40, borderRadius: 12, backgroundColor: iconTileOnGradient[t].fill });
   });
   it('segment: selected is a primary fill with onPrimary text', () => {
     expect(segmentStyle(true, t)).toMatchObject({ box: { backgroundColor: colors[t].primary }, text: { color: colors[t].onPrimary } });
@@ -130,5 +130,13 @@ describe.each(themes)('Add pill and section hairline in %s', (t) => {
     expect(r.soft.height).toBe(1);
     expect(r.strong.backgroundColor).toMatch(/, 0\.3\)$/);
     expect(r.soft.backgroundColor).toMatch(/, 0\.06\)$/);
+  });
+});
+
+describe.each(['light', 'dark'] as const)('long card gradient in %s', (t) => {
+  it('runs right to left (270deg) over the left accent wash', () => {
+    const img = longCardImage(t);
+    expect(img).toContain(`linear-gradient(270deg, ${accentLong[t].edgeFrom} 0%`);
+    expect(img).toContain(`linear-gradient(90deg, ${accentLong[t].washFrom} 0%`);
   });
 });

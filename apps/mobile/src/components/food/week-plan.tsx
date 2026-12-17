@@ -11,6 +11,7 @@ import {
   type WeekRow,
   type WeekView,
 } from '@caltracker/shared';
+import { longCardImage, onGradientTileFill } from '@/components/ui/painter-style';
 import { tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font } from './food-type';
@@ -20,8 +21,6 @@ import { font } from './food-type';
 // palette accent only, 6 px left bar, a soft left gradient and an icon tile.
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
-/** `#RRGGBB` plus an alpha byte; anything else falls back to no tint. */
-const tint = (hex: string, alpha: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${alpha}` : 'transparent');
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 function Arrow({ up, color, size = 14 }: { up: boolean; color: string; size?: number }) {
@@ -182,7 +181,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
 
 /** The read-only week: each day's own target, eaten, and status. Only the coach can change the plan. */
 export function WeekPlanCard({ week }: { week: WeekView }) {
-  const { colors, lift, text } = useTheme();
+  const { colors, lift, text, scheme } = useTheme();
   const sunday = week.rows[6].date;
   const range = `${formatPlainDayMonth(week.monday)} – ${formatPlainDayMonth(sunday)}`;
   const from = week.planFrom ? ` · from ${formatPlainWeekday(week.planFrom)} ${formatPlainDayMonth(week.planFrom)}` : '';
@@ -191,12 +190,12 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
       testID="food-week-card"
       style={[
         styles.card,
-        { backgroundColor: tileFill, borderLeftColor: colors.accentText, backgroundImage: `linear-gradient(90deg, ${tint(colors.accentText, '1F')} 0%, ${tint(colors.accentText, '00')} 45%)` },
+        { backgroundColor: tileFill, borderLeftColor: colors.accentText, backgroundImage: longCardImage(scheme) },
         lift('card'),
       ]}
     >
       <View style={styles.head}>
-        <View style={[styles.iconTile, { backgroundColor: tint(colors.accentText, '24') }]}>
+        <View style={[styles.iconTile, { backgroundColor: onGradientTileFill(scheme) }]}>
           <CalendarIcon color={colors.accentText} />
         </View>
         <View style={styles.flex}>
