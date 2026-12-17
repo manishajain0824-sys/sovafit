@@ -3,25 +3,31 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { foodErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { barcodeLookupChain, foodErrorMessage, type LoggableFood } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { BARCODE_TYPES, resolveScan, type ScanResult } from '@/lib/barcode-scan';
-import { FoodCallError, lookupBarcode } from '@/lib/food-items-api';
+import { FoodCallError, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood } from '@/lib/food-pick';
+import { useSession } from '@/lib/session';
 import { palette, pressedOpacity, viewfinder } from '@/theme/theme';
 
 type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; code: string } | { kind: 'invalid' } | { kind: 'error'; text: string };
 
 /**
  * Scan a barcode to log a food. The camera asks for permission only when this screen opens (the person tapped Scan);
- * the picture never leaves the phone, only the digits go to the existing food lookup. A hit opens the food detail
- * (serving picker, then add as usual); a miss offers Create a food with the digits kept.
+ * the picture never leaves the phone, only the digits go to the existing food lookup. Lookup order: a food someone in
+ * this workspace saved for the barcode (one database read), then Open Food Facts (only on a workspace miss). A hit opens
+ * the food detail (serving picker, then add as usual); a miss offers Create a food with the digits kept, and the saved
+ * food is found by the next scan.
  */
 export default function ScanFoodScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ day?: string }>();
+  const { session, workspace } = useSession();
+  const workspaceId = workspace?.workspaceId ?? null;
+  const me = session?.user.id ?? null;
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'scanning' });
   const [torch, setTorch] = useState(false);
@@ -39,7 +45,8 @@ export default function ScanFoodScreen() {
       setPhase({ kind: 'looking' });
       setTorch(false);
       try {
-        const r: ScanResult<LoggableFood> = await resolveScan(data, lookupBarcode);
+        const lookup = barcodeLookupChain<LoggableFood>((code) => (workspaceId ? lookupWorkspaceBarcode(workspaceId, me, code) : Promise.resolve(null)), lookupBarcode);
+        const r: ScanResult<LoggableFood> = await resolveScan(data, lookup);
         if (r.kind === 'found') {
           setPickedFood(r.food);
           router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
@@ -50,7 +57,7 @@ export default function ScanFoodScreen() {
         setPhase({ kind: 'error', text: foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline) });
       }
     },
-    [router, params.day],
+    [router, params.day, workspaceId, me],
   );
 
   const again = () => {
@@ -91,7 +98,7 @@ export default function ScanFoodScreen() {
         <Text style={font(800, 18)} accessibilityRole="header">
           Not found
         </Text>
-        <Text style={[font(500, 15), foodText.muted]}>We don't have barcode {phase.code} yet. You can add it as your own food.</Text>
+        <Text style={[font(500, 15), foodText.muted]}>We don't have barcode {phase.code} yet. Add it as your own food and the next scan will find it.</Text>
         <Button title="Create a food" testID="scan-create" onPress={() => router.replace({ pathname: '/food/custom', params: { barcode: phase.code } })} />
         <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
         {byName}
