@@ -3,7 +3,7 @@
 --   * A day after today is re-copied: the client gets the other day's workout, and a planned swap on the old copy goes.
 --   * Today's copy stays as the client has it. Its planned alternate swap survives only when that alternate is also
 --     on the day traded into today's place; otherwise it goes, with its unread bell line.
---   * Today also gets the other day's workout (Live Sync adds missing copies), unless the client already logged today's.
+--   * Today gets nothing added beside the kept copy (20261217600000): the client has one workout today.
 --   * Logs are never changed.
 begin;
 select plan(17);
@@ -80,8 +80,8 @@ select tests.act_as(:'coach');
 select is(public.swap_program_days(:'prog', 1::smallint, 1::smallint, 6::smallint), 2, 'the coach trades days 1 and 6');
 reset role;
 select pg_temp.commit_triggers();
-select is(pg_temp.days(:'asg_drop'), array['1 Pull', '1 Push', '2 Core', '4 Legs', '6 Push'],
-  'today keeps Push and also gets Pull; day 6 is now Push');
+select is(pg_temp.days(:'asg_drop'), array['1 Push', '2 Core', '4 Legs', '6 Push'],
+  'today keeps Push and gets nothing beside it; day 6 is now Push');
 select results_eq(format($$select source_id from public.planned_swaps where workout_id = %L$$, :'keep_today'),
   format($$values (%L::uuid)$$, :'alt_both'), 'the swap whose alternate is on both days survives');
 select is((select count(*)::int from public.planned_swaps where workout_id = :'drop_today'), 0,
@@ -97,7 +97,7 @@ select tests.act_as(:'coach');
 select is(public.swap_program_days(:'prog', 1::smallint, 2::smallint, 4::smallint), 2, 'the coach trades days 2 and 4');
 reset role;
 select pg_temp.commit_triggers();
-select is(pg_temp.days(:'asg_drop'), array['1 Pull', '1 Push', '2 Legs', '4 Core', '6 Push'],
+select is(pg_temp.days(:'asg_drop'), array['1 Push', '2 Legs', '4 Core', '6 Push'],
   'tomorrow is now Legs and day 4 Core');
 select is((select count(*)::int from public.workouts where id = :'drop_tomorrow'), 0, 'tomorrow''s old copy is gone');
 select is((select count(*)::int from public.planned_swaps where client_id = :'c_drop'), 0,
