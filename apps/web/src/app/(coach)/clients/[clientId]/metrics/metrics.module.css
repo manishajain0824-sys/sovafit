@@ -194,3 +194,15 @@
 .requiredWord { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .requiredAll { display: grid; gap: var(--ct-space-2); padding: var(--ct-space-3); border-radius: var(--ct-radius-card); background: var(--ct-fill); }
 .requiredAllButtons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ct-space-2); }
+
+/* ---------- Painter G9 (P23): metric cards with a curved bottom line, pill range track, nested panels. Style only. ---------- */
+.ranges { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); border-radius: var(--ct-radius-pill); }
+.range { border-radius: var(--ct-radius-pill); }
+.range[aria-pressed='true'] { background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
+@media (hover: hover) { .range[aria-pressed='true']:hover { background: var(--ct-primary); } }
+.latest { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); background: var(--ct-card); }
+.switch, .newMetricForm, .requiredAll { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+@container (min-width: 560px) {
+  .card { position: relative; border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+  .card::after { content: ''; position: absolute; inset: auto 0 0 0; height: 16px; border-radius: 0 0 var(--ct-radius-card) var(--ct-radius-card); border-bottom: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
+}
