@@ -4,7 +4,7 @@ import type { SectionKey } from './layout';
 import type { UpcomingRow } from './upcoming';
 
 // A collapsed section keeps a one-line summary beside its heading (mockup "Collapsed sections"), so the number still
-// shows: "6 clients · 82% · 5 PRs", "Maya Reyes, today", "4 clients", "Cora Lane finished … · 2 h ago", "1 form".
+// shows: "6 clients · 82% · 5 PRs", "Maya Reyes, today", "4 clients", "Cora Lane finished … · 2 hours ago", "1 form".
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

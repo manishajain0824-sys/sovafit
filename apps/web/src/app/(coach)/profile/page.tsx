@@ -1,5 +1,5 @@
 import { CoachAvatar } from '@/components/coach-avatar';
-import { ButtonLink, Card, PageHeader } from '@/components/ui';
+import { ButtonLink, Card, MountainPage, PageHeader } from '@/components/ui';
 import { coachAvatarUrl } from '@/lib/avatar-url';
 import { requireCoach } from '@/lib/auth';
 import { loadSecurityRow } from '@/lib/coach-security/server';
@@ -64,6 +64,7 @@ export default async function ProfilePage() {
   const appearance = parseAppearance((await cookies()).get(THEME_COOKIE)?.value, fallback);
 
   return (
+    <MountainPage>
     <div className={styles.page}>
       <PageHeader title="Profile" action={<NotificationBell placement="phone" />} subtitle="Your clients see your photo, name, business and bio in the app." />
 
@@ -115,5 +116,6 @@ export default async function ProfilePage() {
         <SignOut />
       </div>
     </div>
+    </MountainPage>
   );
 }

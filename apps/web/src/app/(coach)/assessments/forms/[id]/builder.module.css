@@ -243,3 +243,9 @@
 .select { min-height: var(--ct-tap-min); max-width: 100%; padding: 0 var(--ct-space-3); border: var(--ct-border-width-secondary-button) solid var(--ct-line); border-radius: var(--ct-radius-input); background: var(--ctx-input, var(--ct-card)); color: var(--ct-text); font: inherit; font-weight: var(--ct-weight-section-heading); }
 @media (max-width: 599.98px) { .select { font-size: 16px; } }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--ct-space-3); }
+
+/* ---------- Painter G10 (P24): section list and question cards, nested chips. Style only. ---------- */
+.nav { background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.question { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.chip, .typeChip { box-shadow: var(--ct-shadow-sm); }
+.answer, .followBox { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }

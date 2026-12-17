@@ -713,3 +713,28 @@
   .dayRow .rest { order: 1; flex: 1 1 auto; padding: 0; font-size: var(--ct-size-body); }
   .dayRow .addButton { order: 2; flex: none; width: var(--ct-tap-min); }
 }
+
+/* ---------- Painter G8 (P22): hairline edge + soft shadow cards, opaque nested cells and chips, pill week tabs. Style only. ---------- */
+.rows { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.settingsToggle { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.library { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.libraryItem { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.libraryItem:hover { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm); }
+.cell { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); }
+.cellOver { border-color: var(--ct-primary); box-shadow: inset 0 0 0 2px var(--ct-primary); background: var(--ct-selected-tint); }
+.chip { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
+.dayRow { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.weekTabs { border: 1px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); }
+.weekTab { border-radius: var(--ct-radius-pill); color: var(--ct-text2); font-weight: 800; }
+.weekTab[aria-selected='true'] { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
+.toast { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.dialog, .sheet { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.notesBox { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.summaryNumber { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); }
+/* Phone: the compact calendar rows stay one 44 px row each (the painter edge would add 2 px and break the one-screen week); the list itself carries the edge. */
+@media (max-width: 599.98px) {
+  .dayList { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+  .dayRow { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+  .dayRow .chip { border: 0; }
+}

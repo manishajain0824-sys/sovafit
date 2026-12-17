@@ -23,12 +23,12 @@ export const ACTIVITY_SHOWN = 5;
 const SLOT: Record<string, string> = { initial: 'Initial', retest_1: 'Retest 1', retest_2: 'Retest 2' };
 const KIND_RANK: Record<PrKind, number> = { heaviest: 0, reps_at_weight: 1, e1rm: 2 };
 
-/** "Just now", "25 min ago", "2 h ago" today; "Yesterday"; else "28 Nov" (days in the coach's time zone). */
+/** "Just now", "25 minutes ago", "2 hours ago" today; "Yesterday"; else "28 Nov" (days in the coach's time zone). */
 export function timeAgo(at: string, nowMs: number, timeZone: string): string {
   const mins = Math.floor((nowMs - Date.parse(at)) / 60_000);
   const day = localDateOf(at, timeZone);
   const today = localDateOf(new Date(nowMs).toISOString(), timeZone);
-  if (day === today) return mins < 1 ? 'Just now' : mins < 60 ? `${mins} min ago` : `${Math.floor(mins / 60)} h ago`;
+  if (day === today) return mins < 1 ? 'Just now' : mins < 60 ? `${mins} ${mins === 1 ? 'minute' : 'minutes'} ago` : `${Math.floor(mins / 60)} ${mins < 120 ? 'hour' : 'hours'} ago`;
   // The calendar day before (not 24 hours back, which misses on a 23- or 25-hour day when the clocks change).
   const yesterday = addDays(today, -1);
   if (day === yesterday) return 'Yesterday';

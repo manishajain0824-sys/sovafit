@@ -33,9 +33,11 @@ describe('coachNotificationLine', () => {
 describe('notificationWhen', () => {
   it('"Just now", minutes, hours, "Yesterday", then the day (UTC)', () => {
     expect(notificationWhen('2026-12-02T11:59:30Z', now, 'UTC')).toBe('Just now');
-    expect(notificationWhen('2026-12-02T11:55:00Z', now, 'UTC')).toBe('5m ago');
-    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'UTC')).toBe('2h ago');
-    expect(notificationWhen('2026-12-01T12:00:01Z', now, 'UTC')).toBe('23h ago');
+    expect(notificationWhen('2026-12-02T11:55:00Z', now, 'UTC')).toBe('5 minutes ago');
+    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'UTC')).toBe('2 hours ago');
+    expect(notificationWhen('2026-12-01T12:00:01Z', now, 'UTC')).toBe('23 hours ago');
+    expect(notificationWhen('2026-12-02T11:59:00Z', now, 'UTC')).toBe('1 minute ago');
+    expect(notificationWhen('2026-12-02T11:00:00Z', now, 'UTC')).toBe('1 hour ago');
     expect(notificationWhen('2026-12-01T10:00:00Z', now, 'UTC')).toBe('Yesterday');
     expect(notificationWhen('2026-12-01T00:00:00Z', now, 'UTC')).toBe('Yesterday');
     expect(notificationWhen('2026-11-30T23:59:00Z', now, 'UTC')).toBe('Mon 30 Nov');
@@ -44,7 +46,7 @@ describe('notificationWhen', () => {
   });
   it('"Yesterday" is the previous calendar day in the given zone', () => {
     // Auckland (UTC+13): now is 3 Dec 01:00; 1 Dec 23:00 is two days back, 2 Dec 00:30 is yesterday.
-    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'Pacific/Auckland')).toBe('2h ago');
+    expect(notificationWhen('2026-12-02T10:00:00Z', now, 'Pacific/Auckland')).toBe('2 hours ago');
     expect(notificationWhen('2026-12-01T10:00:00Z', now, 'Pacific/Auckland')).toBe('Tue 1 Dec');
     expect(notificationWhen('2026-12-01T11:30:00Z', now, 'Pacific/Auckland')).toBe('Yesterday');
     expect(notificationWhen('2026-11-27T12:00:00Z', now, 'Pacific/Auckland')).toBe('Sat 28 Nov');

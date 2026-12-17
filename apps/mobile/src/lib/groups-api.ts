@@ -80,7 +80,7 @@ export async function loadGroup(groupId: string, me: string): Promise<GroupInfo 
     archived: group.data.archived_at !== null,
     mutedUntil: mine.data.muted_until,
     lastReadAt: read.data?.last_read_at ?? null,
-    members: (profiles.data ?? []).map((p) => ({ userId: p.user_id, name: p.display_name ?? '', role: p.role === 'coach' ? 'coach' : 'client' })),
+    members: (profiles.data ?? []).map((p) => ({ userId: p.user_id, name: p.display_name ?? '', role: p.role === 'coach' ? 'coach' : 'client', avatarPath: p.avatar_path })),
   };
 }
 
