@@ -335,7 +335,7 @@ export function PostItem({
         </View>
       ) : null}
       {variant === 'feed' ? (
-        <View style={[styles.row, { gap: space[2] }]}>
+        <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
           {reactionPill}
           <Pressable
             testID="comments-button"

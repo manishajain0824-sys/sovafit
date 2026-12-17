@@ -90,9 +90,10 @@ export default function NotificationsScreen() {
   const c = colors[scheme];
   return (
     <Screen>
-      <View style={[styles.row, { gap: space[2.5] }]}>
+      {/* Wraps at large text: "Read all" drops below instead of squeezing the title into a mid-word break. */}
+      <View style={[styles.row, styles.wrap, { gap: space[2.5] }]}>
         <BackButton testID="notifications-back" accessibilityLabel="Back" fallback="/community" />
-        <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
+        <Text style={[text('screenTitle'), styles.shrink]} accessibilityRole="header">
           Notifications
         </Text>
         {anyUnread ? (
@@ -211,6 +212,7 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   flex: { flex: 1 },
   shrink: { flexShrink: 1 },
+  wrap: { flexWrap: 'wrap' },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   dot: { width: 7, height: 7, borderRadius: 4 },
   avatarBox: { width: 44, height: 44 },

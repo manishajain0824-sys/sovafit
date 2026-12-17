@@ -288,7 +288,7 @@ export default function PostScreen() {
             accessibilityLabel={`More options for ${post.authorName}’s post`}
             onPress={() => openPostMenu(postMenu, post)}
             hitSlop={moreButton.hitSlop}
-            style={({ pressed }) => [moreButton.box, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [moreButton.box, styles.moreGrow, pressed && { opacity: pressedOpacity }]}
           >
             <Text style={text('sectionHeading')}>•••</Text>
           </Pressable>
@@ -362,6 +362,8 @@ const styles = StyleSheet.create({
   editingRing: { borderWidth: 2, borderColor: smallPrimary },
   editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   editBar: { minHeight: 44 },
+  // The ••• grows with the text size instead of clipping inside a fixed circle.
+  moreGrow: { width: undefined, height: undefined, minWidth: 44, minHeight: 44, paddingHorizontal: 8 },
   replyBar: { minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
   replyCancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   editCancel: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
