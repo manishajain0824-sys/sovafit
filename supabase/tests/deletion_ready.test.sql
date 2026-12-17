@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(67);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -110,6 +110,10 @@ select is(
     'progress_photos(client_id)>auth.users:c',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
+    -- N2 recipes: a share goes with the client; who shared/made a version and a recipe's owner are cleared (a client's
+    -- own recipe is then hidden and emptied by recipes_owner_gone).
+    'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
+    'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
     'scan_field_settings(updated_by)>auth.users:n',
     'sticker_awards(client_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
@@ -150,7 +154,7 @@ select is(
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
         'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
-        'scan-attachments']::text[],
+        'recipe-photos', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------
@@ -323,6 +327,19 @@ insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'De
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
+-- Recipes (N2): a coach recipe shared with Vic, and Vic's own recipe with steps, a photo and a version.
+select gen_random_uuid() as dr_cr, gen_random_uuid() as dr_vr, gen_random_uuid() as dr_vrp \gset
+insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings)
+values (:'dr_cr', :'ws', :'coach', 'coach', 'DR coach recipe', 2);
+insert into public.recipe_shares (recipe_id, workspace_id, client_id, shared_by) values (:'dr_cr', :'ws', :'vic', :'coach');
+insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings, how_to, photo_path, photo_thumb_path,
+  photo_width, photo_height)
+values (:'dr_vr', :'ws', :'vic', 'client', 'DR Vic recipe', 1, 'Vic secret steps',
+  :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp', :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '-thumb.webp', 100, 100);
+insert into public.recipe_versions (recipe_id, name, yield_servings, total_grams, grams_per_serving, kcal, protein_g, carbs_g,
+  fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, sugar_100g,
+  sat_fat_100g, sodium_100g, created_by)
+values (:'dr_vr', 'DR Vic recipe', 1, 100, 100, 100, 1, 1, 1, 0, 0, 0, 0, 100, 1, 1, 1, 0, 0, 0, 0, :'vic');
 
 -- Kay's own things, which must all survive.
 select tests.create_log(:'ws', :'kay') as kay_log \gset
@@ -391,6 +408,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'ws' || '/' || :'conv' || '/vic.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
   ('progress-photos', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'vic'),
+  ('recipe-photos', :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp', :'vic'),
   ('avatars', :'kay' || '/avatar.webp', :'kay'),
   ('meal-photos', :'ws' || '/' || :'kay' || '/m-2.webp', :'kay'),
   ('message-images', :'ws' || '/' || :'kay_conv' || '/coach.webp', :'coach'),
@@ -404,7 +422,8 @@ insert into storage.objects (bucket_id, name, owner_id) values
 select results_eq(
   format('select bucket_id, name from public.storage_objects_for_user(%L) order by 1, 2', :'vic'),
   format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('group-chat-images', %L),
-    ('meal-photos', %L), ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('scan-attachments', %L)$$,
+    ('meal-photos', %L), ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('recipe-photos', %L),
+    ('scan-attachments', %L)$$,
     :'vic' || '/avatar.webp',
     :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
@@ -413,6 +432,7 @@ select results_eq(
     :'ws' || '/' || :'conv' || '/coach.webp',
     :'ws' || '/' || :'conv' || '/vic.webp',
     :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp',
+    :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp',
     :'ws' || '/' || :'vic' || '/' || :'scan_file' || '.pdf'),
   'Vic''s files are listed, including those the coach uploaded, and nothing of Kay''s or the coach''s');
 
@@ -448,6 +468,10 @@ select
 
 -- ---------- The delete ----------
 select lives_ok(format('delete from auth.users where id = %L', :'vic'), 'deleting Vic''s account succeeds');
+select is((select row(deleted_at is not null, how_to, photo_path is null, owner_id is null)::text from public.recipes where id = :'dr_vr'),
+  '(t,"",t,t)', 'Vic''s own recipe is hidden, its steps and photo cleared');
+select is((select count(*)::int from public.recipes where id = :'dr_cr' and deleted_at is null)
+  + (select count(*)::int from public.recipe_shares where recipe_id = :'dr_cr'), 1, 'the coach recipe stays; Vic''s share goes');
 
 -- Every user column in public (with or without a foreign key), counted for Vic. Zero everywhere.
 create function pg_temp.rows_for(p_user uuid) returns table (col text, n bigint)
