@@ -21,7 +21,7 @@ select is(
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
-    'award_bonus_queue', 'awards', 'billing_email_log', 'billing_events', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
+    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_flags', 'client_form_answers', 'client_forms', 'client_goals', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
@@ -33,14 +33,14 @@ select is(
   'every table with a workspace_id is on the reviewed list (a new one must be added here)');
 
 -- Every foreign key to workspaces cascades, so deleting the workspace takes the rows with it. Reviewed exceptions
--- (set null): billing_events and billing_payments (payment and tax records outlive the workspace, with a name
--- snapshot), workspace_billing.referred_by_workspace (the referrer leaving must not delete the referred coach's row).
+-- (set null): billing_events, billing_payments and billing_invoices (payment and tax records outlive the workspace,
+-- with a name snapshot), workspace_billing.referred_by_workspace (the referrer leaving must not delete the referred coach's row).
 select is(
   (select array_agg(format('%s:%s', c.conrelid::regclass, c.confdeltype) order by c.conrelid::regclass::text)
    from pg_constraint c
    where c.contype = 'f' and c.confrelid = 'public.workspaces'::regclass and c.confdeltype <> 'c'),
   -- coach_signups and trial_claims: the sign-up record and the one-trial-per-person claim outlive the workspace.
-  array['billing_events:n', 'billing_payments:n', 'coach_signups:n', 'trial_claims:n', 'workspace_billing:n']::text[],
+  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'trial_claims:n', 'workspace_billing:n']::text[],
   'every foreign key to workspaces is on delete cascade (reviewed set-null exceptions only)');
 
 -- A workspace_id column without a foreign key to workspaces must hang off a parent row that has one (children of
@@ -81,8 +81,10 @@ select is(
      and exists (select 1 from information_schema.columns x
                  where x.table_schema = 'public' and x.column_name = 'workspace_id'
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)) y),
-  array['log_exercises(exercise_id)>exercises', 'workout_exercises(exercise_id)>exercises',
-        'workout_substitutes(exercise_id)>exercises']::text[] collate "C",
+  -- billing_invoices(billing_payment_id): a payment row is never deleted with a workspace (its key to workspaces is
+  -- set null, above), so this key can't block a workspace delete; it stops anyone deleting an invoiced payment.
+  array['billing_invoices(billing_payment_id)>billing_payments', 'log_exercises(exercise_id)>exercises',
+        'workout_exercises(exercise_id)>exercises', 'workout_substitutes(exercise_id)>exercises']::text[] collate "C",
   'every restrict / no-action key into a workspace table is on the reviewed list');
 select is(
   (select array_agg(c.conrelid::regclass::text order by c.conrelid::regclass::text)
@@ -91,6 +93,7 @@ select is(
      and exists (select 1 from information_schema.columns x
                  where x.table_schema = 'public' and x.column_name = 'workspace_id'
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)
+     and c.confrelid <> 'public.billing_payments'::regclass  -- never deleted with a workspace (reviewed above)
      and position(format('public.%s ', c.conrelid::regclass::text)
                   in pg_get_functiondef('private.admin_delete_coach_blocker(uuid, uuid)'::regprocedure)) = 0),
   null, 'the delete blocker checks every one of them');
