@@ -6,7 +6,9 @@ import {
   closerRecipe,
   countedItems,
   dayPickFit,
+  filterRecipes,
   mealTypeForTime,
+  normalizeRecipeCategories,
   pickFit,
   planDay,
   planDayTotals,
@@ -17,6 +19,8 @@ import {
   type IsoDate,
   type MacroFit,
   type MealPlanSlot,
+  type RecipeCategory,
+  type RecipeFilters,
   type PlanDay,
   type PlanItem,
   type PlanMacros,
@@ -268,15 +272,49 @@ export function swapOptions(data: PlanData, day: PlanDay, slot: MealPlanSlot): S
 
 // ---- recipe book picks ------------------------------------------------------------------------------------------------
 
-export type BookRecipe = PlanMacros & { recipeId: string; versionId: string; name: string; shared: boolean };
-export type BookRow = { recipe_id: string; version_id: string; name: string; kcal: Num; protein_g: Num; carbs_g: Num; fat_g: Num; shared: boolean | null };
+export type BookRecipe = PlanMacros & {
+  recipeId: string;
+  versionId: string;
+  name: string;
+  shared: boolean;
+  categories: RecipeCategory[];
+  description?: string | null;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+};
+export type BookRow = {
+  recipe_id: string;
+  version_id: string;
+  name: string;
+  kcal: Num;
+  protein_g: Num;
+  carbs_g: Num;
+  fat_g: Num;
+  shared: boolean | null;
+  categories?: string[] | null;
+  description?: string | null;
+  prep_minutes?: number | null;
+  cook_minutes?: number | null;
+};
 export function bookFromRow(r: BookRow): BookRecipe {
-  return { recipeId: r.recipe_id, versionId: r.version_id, name: r.name, shared: r.shared === true, kcal: num(r.kcal), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) };
+  return { recipeId: r.recipe_id, versionId: r.version_id, name: r.name, shared: r.shared === true, categories: normalizeRecipeCategories(r.categories), description: r.description ?? null, prepMinutes: r.prep_minutes ?? null, cookMinutes: r.cook_minutes ?? null, kcal: num(r.kcal), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) };
 }
 
 export function searchBook(book: readonly BookRecipe[], query: string): BookRecipe[] {
   const q = query.trim().toLowerCase();
   return q ? book.filter((r) => r.name.toLowerCase().includes(q)) : [...book];
+}
+
+/** The book through the Filters sheet (quick picks, categories, per-serving numbers); Pick your meals hides the Meal group, the tab sets it. */
+export function filterBook(book: readonly BookRecipe[], filters: RecipeFilters): BookRecipe[] {
+  const rows = book.map((r) => ({
+    r,
+    categories: r.categories,
+    perServing: { kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat },
+    prepMinutes: r.prepMinutes,
+    cookMinutes: r.cookMinutes,
+  }));
+  return filterRecipes(rows, filters).map((x) => x.r);
 }
 
 export const PICK_LIMITS = { min: 0.25, max: 20, step: 0.25, perMeal: 5 } as const;

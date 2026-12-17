@@ -8728,6 +8728,7 @@ export type Database = {
           carbs_g: number
           categories: string[]
           cook_minutes: number
+          description: string
           fat_g: number
           grams_per_serving: number
           kcal: number
