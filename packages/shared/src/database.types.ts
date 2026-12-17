@@ -6303,6 +6303,275 @@ export type Database = {
         }
         Relationships: []
       }
+      recipe_ingredients: {
+        Row: {
+          brand: string | null
+          food_version_id: string
+          grams: number
+          id: string
+          name: string
+          position: number
+          quantity: number
+          recipe_id: string
+          serving_label: string
+        }
+        Insert: {
+          brand?: string | null
+          food_version_id: string
+          grams: number
+          id?: string
+          name: string
+          position: number
+          quantity: number
+          recipe_id: string
+          serving_label: string
+        }
+        Update: {
+          brand?: string | null
+          food_version_id?: string
+          grams?: number
+          id?: string
+          name?: string
+          position?: number
+          quantity?: number
+          recipe_id?: string
+          serving_label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_ingredients_food_version_id_fkey"
+            columns: ["food_version_id"]
+            isOneToOne: false
+            referencedRelation: "food_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipe_ingredients_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recipe_shares: {
+        Row: {
+          client_id: string
+          created_at: string
+          recipe_id: string
+          shared_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          recipe_id: string
+          shared_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          recipe_id?: string
+          shared_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_shares_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipe_shares_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recipe_versions: {
+        Row: {
+          carbs_100g: number
+          carbs_g: number
+          created_at: string
+          created_by: string | null
+          fat_100g: number
+          fat_g: number
+          fiber_100g: number
+          fiber_g: number
+          grams_per_serving: number
+          id: string
+          kcal: number
+          kcal_100g: number
+          micros: Json
+          micros_100g: Json
+          name: string
+          protein_100g: number
+          protein_g: number
+          recipe_id: string
+          sat_fat_100g: number
+          sat_fat_g: number
+          sodium_100g: number
+          sodium_mg: number
+          sugar_100g: number
+          sugar_g: number
+          total_grams: number
+          yield_servings: number
+        }
+        Insert: {
+          carbs_100g: number
+          carbs_g: number
+          created_at?: string
+          created_by?: string | null
+          fat_100g: number
+          fat_g: number
+          fiber_100g: number
+          fiber_g: number
+          grams_per_serving: number
+          id?: string
+          kcal: number
+          kcal_100g: number
+          micros?: Json
+          micros_100g?: Json
+          name: string
+          protein_100g: number
+          protein_g: number
+          recipe_id: string
+          sat_fat_100g: number
+          sat_fat_g: number
+          sodium_100g: number
+          sodium_mg: number
+          sugar_100g: number
+          sugar_g: number
+          total_grams: number
+          yield_servings: number
+        }
+        Update: {
+          carbs_100g?: number
+          carbs_g?: number
+          created_at?: string
+          created_by?: string | null
+          fat_100g?: number
+          fat_g?: number
+          fiber_100g?: number
+          fiber_g?: number
+          grams_per_serving?: number
+          id?: string
+          kcal?: number
+          kcal_100g?: number
+          micros?: Json
+          micros_100g?: Json
+          name?: string
+          protein_100g?: number
+          protein_g?: number
+          recipe_id?: string
+          sat_fat_100g?: number
+          sat_fat_g?: number
+          sodium_100g?: number
+          sodium_mg?: number
+          sugar_100g?: number
+          sugar_g?: number
+          total_grams?: number
+          yield_servings?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_versions_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recipes: {
+        Row: {
+          categories: string[]
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          created_at: string
+          current_version_id: string | null
+          deleted_at: string | null
+          description: string | null
+          how_to: string
+          id: string
+          name: string
+          owner_id: string | null
+          owner_role: string
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          prep_minutes: number | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number
+        }
+        Insert: {
+          categories?: string[]
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          created_at?: string
+          current_version_id?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          how_to?: string
+          id?: string
+          name: string
+          owner_id?: string | null
+          owner_role: string
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          prep_minutes?: number | null
+          updated_at?: string
+          workspace_id: string
+          yield_servings: number
+        }
+        Update: {
+          categories?: string[]
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          created_at?: string
+          current_version_id?: string | null
+          deleted_at?: string | null
+          description?: string | null
+          how_to?: string
+          id?: string
+          name?: string
+          owner_id?: string | null
+          owner_role?: string
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          prep_minutes?: number | null
+          updated_at?: string
+          workspace_id?: string
+          yield_servings?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipes_current_version_fk"
+            columns: ["current_version_id"]
+            isOneToOne: false
+            referencedRelation: "recipe_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       referrals: {
         Row: {
           first_paid_at: string | null
@@ -7597,6 +7866,10 @@ export type Database = {
         Args: { p_name: string; p_write: boolean }
         Returns: boolean
       }
+      can_access_recipe_photo: {
+        Args: { p_name: string; p_write: boolean }
+        Returns: boolean
+      }
       can_block_in_community: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: boolean
@@ -8425,6 +8698,10 @@ export type Database = {
         Args: { p_client_id: string; p_lines: Json; p_workspace_id: string }
         Returns: undefined
       }
+      save_recipe: {
+        Args: { p_ingredients: Json; p_recipe: Json }
+        Returns: Json
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -8584,6 +8861,10 @@ export type Database = {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
         Returns: number
       }
+      share_recipe: {
+        Args: { p_client_ids: string[]; p_recipe_id: string }
+        Returns: number
+      }
       shares_workspace_with: { Args: { other: string }; Returns: boolean }
       show_custom_metric_for_all: { Args: { p_id: string }; Returns: undefined }
       signup_check_code: {
@@ -8715,6 +8996,10 @@ export type Database = {
         Returns: string[]
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
+      unshare_recipe: {
+        Args: { p_client_ids: string[]; p_recipe_id: string }
+        Returns: number
+      }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
       update_meal_item: {
         Args: {

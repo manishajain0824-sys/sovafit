@@ -36,6 +36,17 @@ create table public.recipes (
   yield_servings numeric(5, 2) not null check (yield_servings between 1 and 100),
   cooked_weight_g numeric(8, 1) check (cooked_weight_g is null or cooked_weight_g between 1 and 100000),
   how_to text not null default '' check (char_length(how_to) <= 4000),
+  -- Optional short intro shown under the name (owner, 17 Dec 2026). Null when empty; 500 = RECIPE_DESCRIPTION_MAX.
+  description text check (description is null or (char_length(description) between 1 and 500 and description = btrim(description))),
+  -- Allowed values (meal, diet, protein source, dish type) and the max of 12 = RECIPE_CATEGORIES /
+  -- MAX_RECIPE_CATEGORIES in packages/shared/src/nutrition/recipe-categories.ts. To add one (e.g. pork): extend that list, this check and the
+  -- same list in save_recipe (a new migration replaces both).
+  categories text[] not null default '{}'
+    check (cardinality(categories) <= 12 and categories <@ array['breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free',
+      'chicken', 'turkey', 'beef', 'fish', 'eggs', 'soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza',
+      'shakes', 'desserts']::text[]),
+  prep_minutes smallint check (prep_minutes is null or prep_minutes between 0 and 1440),
+  cook_minutes smallint check (cook_minutes is null or cook_minutes between 0 and 1440),
   photo_path text,
   photo_thumb_path text,
   photo_width integer check (photo_width between 1 and 1600),
@@ -272,7 +283,7 @@ revoke execute on function public.recipe_versions_immutable(), private.recipe_us
 -- ---------------------------------------------------------------------------------------------------------------
 -- save_recipe
 -- ---------------------------------------------------------------------------------------------------------------
--- p_recipe: {workspace_id, id?, name, yield_servings, cooked_weight_g?, how_to?, photo? {path, thumb_path, width, height}
+-- p_recipe: {workspace_id, id?, name, yield_servings, cooked_weight_g?, how_to?, description?, categories? text[], prep_minutes?, cook_minutes?, photo? {path, thumb_path, width, height}
 --   | null, delete?}. p_ingredients: [{food_version_id, serving_label, quantity}] (1 to 60; ignored for delete).
 -- A coach of the workspace saves a coach recipe (any coach edits any coach recipe of the workspace); a current client
 -- saves their own. With an id that exists it edits that recipe (same workspace, same owner kind, own if client); with
@@ -297,6 +308,10 @@ declare
   v_yield numeric;
   v_cooked numeric;
   v_how text;
+  v_desc text;
+  v_cats text[];
+  v_prep smallint;
+  v_cook smallint;
   v_photo jsonb;
   it jsonb;
   v_ver uuid;
@@ -384,6 +399,45 @@ begin
   v_how := coalesce(p_recipe ->> 'how_to', '');
   if char_length(v_how) > 4000 then
     raise exception 'The steps must be 4000 characters or fewer.' using errcode = '22023';
+  end if;
+  -- Description: optional, trimmed, up to 500 characters; null or blank clears, omitted keeps (none for a new recipe).
+  if p_recipe ? 'description' then
+    if jsonb_typeof(p_recipe -> 'description') not in ('string', 'null') then
+      raise exception 'The description is not valid.' using errcode = '22023';
+    end if;
+    v_desc := nullif(btrim(p_recipe ->> 'description'), '');
+    if char_length(v_desc) > 500 then
+      raise exception 'The description must be 500 characters or fewer.' using errcode = '22023';
+    end if;
+  end if;
+  -- Categories: omitted keeps the saved ones (none for a new recipe). Duplicates are dropped.
+  if p_recipe ? 'categories' then
+    if jsonb_typeof(p_recipe -> 'categories') <> 'array'
+       or exists (select 1 from jsonb_array_elements(p_recipe -> 'categories') c where jsonb_typeof(c) <> 'string') then
+      raise exception 'The categories are not valid.' using errcode = '22023';
+    end if;
+    select coalesce(array_agg(distinct c #>> '{}' order by c #>> '{}'), '{}') into v_cats
+    from jsonb_array_elements(p_recipe -> 'categories') c;
+    if cardinality(v_cats) > 12 or not v_cats <@ array['breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free',
+      'chicken', 'turkey', 'beef', 'fish', 'eggs', 'soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza',
+      'shakes', 'desserts']::text[] then
+      raise exception 'The categories are not valid.' using errcode = '22023';
+    end if;
+  end if;
+  -- Prep and cook minutes: optional, whole minutes 0 to 1440; null or omitted clears (omitted keeps on update).
+  if p_recipe ? 'prep_minutes' and jsonb_typeof(p_recipe -> 'prep_minutes') <> 'null' then
+    if jsonb_typeof(p_recipe -> 'prep_minutes') <> 'number' or (p_recipe ->> 'prep_minutes')::numeric not between 0 and 1440
+       or (p_recipe ->> 'prep_minutes')::numeric <> trunc((p_recipe ->> 'prep_minutes')::numeric) then
+      raise exception 'The prep time is not valid.' using errcode = '22023';
+    end if;
+    v_prep := (p_recipe ->> 'prep_minutes')::smallint;
+  end if;
+  if p_recipe ? 'cook_minutes' and jsonb_typeof(p_recipe -> 'cook_minutes') <> 'null' then
+    if jsonb_typeof(p_recipe -> 'cook_minutes') <> 'number' or (p_recipe ->> 'cook_minutes')::numeric not between 0 and 1440
+       or (p_recipe ->> 'cook_minutes')::numeric <> trunc((p_recipe ->> 'cook_minutes')::numeric) then
+      raise exception 'The cook time is not valid.' using errcode = '22023';
+    end if;
+    v_cook := (p_recipe ->> 'cook_minutes')::smallint;
   end if;
   if p_recipe ? 'photo' then
     v_photo := p_recipe -> 'photo';
@@ -474,6 +528,10 @@ begin
   -- Recipe row
   if v_exists then
     update public.recipes set name = v_name, yield_servings = v_yield, cooked_weight_g = v_cooked, how_to = v_how,
+      description = case when p_recipe ? 'description' then v_desc else description end,
+      categories = case when p_recipe ? 'categories' then v_cats else categories end,
+      prep_minutes = case when p_recipe ? 'prep_minutes' then v_prep else prep_minutes end,
+      cook_minutes = case when p_recipe ? 'cook_minutes' then v_cook else cook_minutes end,
       photo_path = case when p_recipe ? 'photo' then v_photo ->> 'path' else photo_path end,
       photo_thumb_path = case when p_recipe ? 'photo' then v_photo ->> 'thumb_path' else photo_thumb_path end,
       photo_width = case when p_recipe ? 'photo' then (v_photo ->> 'width')::integer else photo_width end,
@@ -482,9 +540,9 @@ begin
     where id = v_id;
   else
     insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings, cooked_weight_g, how_to,
-      photo_path, photo_thumb_path, photo_width, photo_height)
+      description, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height)
     values (coalesce(v_id, gen_random_uuid()), v_ws, v_uid, v_role, v_name, v_yield, v_cooked, v_how,
-      v_photo ->> 'path', v_photo ->> 'thumb_path', (v_photo ->> 'width')::integer, (v_photo ->> 'height')::integer)
+      v_desc, coalesce(v_cats, '{}'), v_prep, v_cook, v_photo ->> 'path', v_photo ->> 'thumb_path', (v_photo ->> 'width')::integer, (v_photo ->> 'height')::integer)
     returning * into v_recipe;
     v_id := v_recipe.id;
   end if;
@@ -773,13 +831,14 @@ create policy recipe_photos_delete on storage.objects for delete to authenticate
 -- ---------------------------------------------------------------------------------------------------------------
 -- A client's account goes: owner_id is set null by the foreign key (it cannot cascade: coach recipes must outlive a
 -- staff coach, and logged items point at versions). For a client's own recipe this trigger also hides it and clears
--- the steps and photo, so nothing personal stays visible to the coach (the numbers stay in the versions, like foods).
+-- the steps, description and photo, so nothing personal stays visible to the coach (the numbers stay in the versions, like foods).
 create function private.recipes_owner_gone() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if new.owner_id is null and old.owner_id is not null and new.owner_role = 'client' then
     new.deleted_at := coalesce(new.deleted_at, now());
     new.how_to := '';
+    new.description := null;
     new.photo_path := null;
     new.photo_thumb_path := null;
     new.photo_width := null;
