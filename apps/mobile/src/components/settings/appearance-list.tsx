@@ -5,6 +5,7 @@ import { ANDROID_MATCH_HINT, APPEARANCE_OPTIONS } from '@/theme/appearance';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useAppearance } from '@/theme/use-appearance';
 import { Divider } from '@/components/ui/divider';
+import { ACCOUNT_ROW_MIN, accountListCard, accountTickColor } from '@/components/ui/painter-account';
 import { useTheme } from '@/theme/use-theme';
 
 const ICON: Record<Appearance, string[]> = {
@@ -19,12 +20,12 @@ const ICON: Record<Appearance, string[]> = {
  * code into it and comes back here (theme/android-theme.ts).
  */
 export function AppearanceList() {
-  const { text, space, colors, lift } = useTheme();
+  const { text, space, colors, scheme } = useTheme();
   const [value, set] = useAppearance();
   const hint = Platform.OS === 'android' ? ANDROID_MATCH_HINT : APPEARANCE_OPTIONS.find((o) => o.value === 'system')?.hint;
   return (
     <View style={{ gap: 6 }}>
-      <View style={[styles.group, lift()]} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
+      <View style={accountListCard(scheme)} accessibilityRole="radiogroup" accessibilityLabel="Appearance">
         {APPEARANCE_OPTIONS.map((o, i) => {
           const on = o.value === value;
           return (
@@ -46,7 +47,7 @@ export function AppearanceList() {
               </Svg>
               <Text style={[text('sectionHeading'), styles.label]}>{o.label}</Text>
               {on ? (
-                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={colors.copperText} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" testID={`appearance-${o.value}-on`}>
+                <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={accountTickColor(scheme)} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" testID={`appearance-${o.value}-on`}>
                   <Path d="M5 12.5l4.5 4.5L19 7.5" />
                 </Svg>
               ) : null}
@@ -60,8 +61,7 @@ export function AppearanceList() {
 }
 
 const styles = StyleSheet.create({
-  group: { backgroundColor: palette.card, borderRadius: 16, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: ACCOUNT_ROW_MIN },
   label: { flex: 1, fontSize: 16 },
   hint: { color: palette.text2, paddingHorizontal: 4 },
   pressed: { opacity: pressedOpacity },
