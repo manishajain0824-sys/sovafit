@@ -6,38 +6,39 @@
 
 /* "Trust this device for 30 days". */
 .checkRow { display: inline-flex; align-items: center; gap: var(--ct-space-3); min-height: var(--ct-tap-min); font-weight: 600; cursor: pointer; align-self: flex-start; }
-.checkRow input { width: 24px; height: 24px; margin: 0; accent-color: var(--ct-ink); flex: none; }
+.checkRow input { width: 24px; height: 24px; margin: 0; accent-color: var(--ct-primary); flex: none; }
 
 /* Text links under the main button ("Use a recovery code", "Back", "Sign out"). */
 .links { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
 .link {
   display: inline-flex; align-items: center; justify-content: center; min-height: var(--ct-tap-min); min-width: var(--ct-tap-min);
   padding: 0 var(--ct-space-2); border: 0; background: none; font: inherit; font-weight: var(--ct-weight-section-heading);
-  color: var(--ct-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+  color: var(--ct-copper-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
 
-.codeInput { font-variant-numeric: tabular-nums; letter-spacing: 0.3em; }
+.codeInput { font-variant-numeric: tabular-nums; letter-spacing: 0.3em; font-size: 20px; }
 
-/* SEC2 step 1: pick a method. */
+/* SEC2 step 1: pick a method. Nested rows on the hero card (painter G6); the recommended one has the primary edge. */
 .methods { display: flex; flex-direction: column; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
 .method {
-  display: flex; align-items: center; gap: var(--ct-space-3); width: 100%; min-height: 64px; padding: var(--ct-space-3);
-  border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); background: var(--ct-card);
-  font: inherit; color: var(--ct-ink); text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: var(--ct-space-3); width: 100%; min-height: 64px; padding: var(--ct-space-3) var(--ct-space-3-5);
+  border: 1.5px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-button); background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm); font: inherit; color: var(--ct-ink); text-align: left; cursor: pointer;
 }
 .method:hover { border-color: var(--ct-ink); }
 .method:disabled { cursor: progress; opacity: 0.7; }
-.methodRecommended { border-color: var(--ct-text); background: var(--ct-card); }
+.methodRecommended { border-color: var(--ct-primary); }
 .methodIcon {
-  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px;
-  background: var(--ct-fill);
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px;
+  background: var(--ct-fill); border: 1px solid var(--ct-primary); color: var(--ct-primary);
 }
 .methodText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.methodName { font-weight: 700; }
+.methodName { font-weight: 800; }
 .methodSub { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .badge {
-  align-self: flex-start; padding: 1px 8px; border-radius: var(--ct-radius-pill);
-  background: var(--ct-success-bg); color: var(--ct-success-text); font-size: var(--ct-size-caption); font-weight: 700;
+  align-self: flex-start; padding: 1px 10px; border-radius: var(--ct-radius-pill);
+  background: color-mix(in srgb, var(--ct-primary) 14%, var(--ct-card)); color: var(--ct-text);
+  border: 1px solid color-mix(in srgb, var(--ct-primary) 55%, transparent); font-size: var(--ct-size-caption); font-weight: 800;
 }
 .chevron { flex: none; color: var(--ct-ink-muted); }
 
@@ -52,7 +53,8 @@
 /* SEC2 step 3: recovery codes, two columns, monospaced. */
 .codes {
   display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2) var(--ct-space-4); margin: 0;
-  padding: var(--ct-space-4); border-radius: var(--ct-radius-input); background: var(--ct-success-bg); list-style: none;
+  padding: var(--ct-space-3); border: 1px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-button);
+  background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); list-style: none; font-weight: 700; letter-spacing: 0.06em;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; text-align: center;
 }
 .codeActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-3); }

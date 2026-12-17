@@ -10,15 +10,13 @@ const PENDING_RESTYLE: string[] = [];
 // The public site (sovafit.app) is not the coach app: it has one fixed palette from the approved mockup, defined once
 // at the top of its stylesheet (pine, copper, cream, plus the drawn app screens' colours), and is never themed.
 // Every rule in it is scoped to its wrapper, so it can't reach a coach page.
-// The signed-out pages (AuthShell: sign-in, forgot password, two-step) are always the approved espresso design, whatever
-// the coach's Appearance, so they also keep one fixed palette (the app icon's espresso, copper, cream), scoped to the
-// shell's wrapper.
+// The signed-out pages (AuthShell) follow the coach's Appearance since painter G6 (P21), so they use tokens like every
+// other coach page and are checked for raw colours too.
 // The Coaching Plans presentation (app/(coach-shell)/plans/plans-stage.module.css) is always the owner-approved matte charcoal
 // and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
 // scoped to its stage.
 const OWN_PALETTE = [
   'components/site/r7/r7.module.css',
-  'components/ui/auth-shell.module.css',
   'app/(coach-shell)/plans/plans-stage.module.css',
 ];
 
