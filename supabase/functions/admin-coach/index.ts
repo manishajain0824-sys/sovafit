@@ -6,8 +6,9 @@ import { renderWorkspaceClosedEmail } from './email.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey, publishableKey } from '../_shared/keys.ts';
 
-// Admin site "Add coach" and "Delete coach" (owner admins only, two-step sign-in). The admin site has no service-role
-// key: it calls this function with the admin's JWT, as it does send-invite. Migration 20261110004000_admin_coach.sql.
+// Admin site "Add coach" and "Delete coach" (owner admins only, two-step sign-in). The admin site only uses its
+// secret key for two-step (apps/admin/src/lib/admin-security/store.ts): it calls this function with the admin's JWT, as
+// it does send-invite. Migration 20261110004000_admin_coach.sql.
 //
 // POST { action: 'create', email, firstName, lastName, workspaceName }
 //   200 { created: true, userId, workspaceId }

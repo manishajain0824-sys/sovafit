@@ -29,13 +29,13 @@ export const DAY_KIND_LABELS: Record<DayKind, string> = {
 
 export type LinearPlan = { pattern: 'linear' };
 /** `extra` is the grams added on each higher day; the lower days give the same grams back between them. */
-export type HighDaysFrom = 'weekdays' | 'scheduled';
+export type HighDaysFrom = 'weekdays' | 'scheduled' | 'manual';
 /**
  * `highDaysFrom` (E2, default 'weekdays' = the fixed `highDays`, exactly as before): with 'scheduled' the higher days
  * are that ISO week's distinct scheduled workout dates (earliest `ZIGZAG_MAX_HIGH_DAYS`), see `resolveWeekPlan`.
  * `highDays` stays stored as the fallback for old phone builds and offline caches.
  */
-export type ZigzagPlan = { pattern: 'zigzag'; highDays: readonly number[]; extra: MacroGrams; highDaysFrom?: HighDaysFrom };
+export type ZigzagPlan = { pattern: 'zigzag'; highDays: readonly number[]; extra: MacroGrams; highDaysFrom?: HighDaysFrom; manualHighDates?: readonly IsoDate[] };
 /** `train` and `rest` are grams added to (or cut from) the base; `overrides` replace a kind's target outright. */
 export type TrainingRestPlan = {
   pattern: 'training_rest';
@@ -181,14 +181,36 @@ export function scheduledHighDays(scheduledOn: Iterable<IsoDate>, date: IsoDate,
   return inWeek.slice(0, cap).map((d) => isoWeekday(d));
 }
 
+/** ISO weekdays of the distinct manually chosen dates inside the week of `date`, earliest first, at most `cap`. */
+export function manualHighWeekdays(manualOn: Iterable<IsoDate>, date: IsoDate, cap: number = ZIGZAG_MAX_HIGH_DAYS): IsoWeekday[] {
+  return scheduledHighDays(manualOn, date, cap);
+}
+
+/** Coach-chosen high dates may start this week and reach this many weeks ahead (Q5b). */
+export const MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD = 8;
+export type ManualHighDatesIssue = 'duplicate' | 'out_of_range' | 'too_many_in_week';
+
+/** Why a set of manual high dates cannot be saved, or null: no duplicates, this week .. 8 weeks ahead, max 3 per week. */
+export function manualHighDatesIssue(dates: readonly IsoDate[], today: IsoDate): ManualHighDatesIssue | null {
+  if (new Set(dates).size !== dates.length) return 'duplicate';
+  const first = startOfWeek(today);
+  const last = addDays(first, 7 * (MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD + 1) - 1);
+  if (dates.some((x) => x < first || x > last)) return 'out_of_range';
+  const perWeek = new Map<IsoDate, number>();
+  for (const x of dates) perWeek.set(startOfWeek(x), (perWeek.get(startOfWeek(x)) ?? 0) + 1);
+  return [...perWeek.values()].some((n) => n > ZIGZAG_MAX_HIGH_DAYS) ? 'too_many_in_week' : null;
+}
+
 /**
  * The plan to apply to the week of `date`. A zigzag with `highDaysFrom: 'scheduled'` becomes a weekdays zigzag over
- * that week's scheduled workout days (0 workouts -> linear); the low-day reduction is then balanced over the week's
- * real count, so the week still totals 7 x base. Every other plan is returned as is.
+ * that week's scheduled workout days (0 workouts -> linear); 'manual' does the same over the coach's chosen dates in
+ * that week, falling back to the scheduled days when none is chosen. The low-day reduction is then balanced over the
+ * week's real count, so the week still totals 7 x base. Every other plan is returned as is.
  */
 export function resolveWeekPlan(plan: WeekPlan, date: IsoDate, trainingDays: ReadonlySet<IsoDate>): WeekPlan {
-  if (plan.pattern !== 'zigzag' || plan.highDaysFrom !== 'scheduled') return plan;
-  const highDays = scheduledHighDays(trainingDays, date);
+  if (plan.pattern !== 'zigzag' || (plan.highDaysFrom !== 'scheduled' && plan.highDaysFrom !== 'manual')) return plan;
+  const chosen = plan.highDaysFrom === 'manual' ? manualHighWeekdays(plan.manualHighDates ?? [], date) : [];
+  const highDays = chosen.length > 0 ? chosen : scheduledHighDays(trainingDays, date);
   if (highDays.length === 0) return { pattern: 'linear' };
   return { pattern: 'zigzag', highDays, extra: plan.extra, highDaysFrom: 'weekdays' };
 }
@@ -367,7 +389,7 @@ export function validateWeekPlan(base: NutritionGoal, plan: WeekPlan, floorKcal:
   }
   if (plan.pattern === 'zigzag') {
     validateZigzag(base, plan, floorKcal, out);
-    if (plan.highDaysFrom === 'scheduled') validateScheduledZigzag(base, plan, floorKcal, out);
+    if (plan.highDaysFrom === 'scheduled' || plan.highDaysFrom === 'manual') validateScheduledZigzag(base, plan, floorKcal, out);
   } else validateTrainingRest(base, plan, floorKcal, out);
   if (warnKcal !== undefined && out.errors.length === 0) {
     const lowest =
@@ -375,7 +397,7 @@ export function validateWeekPlan(base: NutritionGoal, plan: WeekPlan, floorKcal:
         ? lowestLowerKcal(
             base.calories,
             gramsKcal(plan.extra),
-            plan.highDaysFrom === 'scheduled' ? ZIGZAG_MAX_HIGH_DAYS : normalizeHighDays(plan.highDays).length,
+            plan.highDaysFrom === 'scheduled' || plan.highDaysFrom === 'manual' ? ZIGZAG_MAX_HIGH_DAYS : normalizeHighDays(plan.highDays).length,
           )
         : Math.min(
             plan.overrides?.training?.calories ?? base.calories + gramsKcal(plan.train),
