@@ -100,10 +100,11 @@ for (const theme of THEMES)
     test.describe(`${name}, ${theme}`, () => {
       test.use(use);
 
-      test('Run an assessment is the copper card, and every line of words on it is at least 4.5 : 1', async ({ page }, testInfo) => {
+      test('Run an assessment is the painter hero card, and every line of words on it is at least 4.5 : 1', async ({ page }, testInfo) => {
         const hero = await openHome(page, theme);
-        // A gradient, no picture.
-        await expect(hero).toHaveCSS('background-image', /linear-gradient/);
+        // The painter hero (rule 27): a hairline edge and a soft copper glow over the card fill, no picture.
+        await expect(hero).toHaveCSS('background-image', /radial-gradient/);
+        await expect(hero).toHaveCSS('border-top-width', '1px');
         await expect(hero.getByTestId('run-hero-picture')).toHaveCount(0);
         await expect(hero.getByText('Movement · Imbalances · Exercise recommendations')).toBeVisible();
 
