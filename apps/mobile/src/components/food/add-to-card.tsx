@@ -1,12 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { DEFAULT_MEALS, type DefaultMeal } from '@caltracker/shared';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { mealIconTile, palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
-
-/** Glyph before each meal title (owner, round 2: e.g. a waffle for breakfast). */
-export const MEAL_GLYPH: Record<DefaultMeal, string> = { Breakfast: '🧇', Lunch: '🥗', Dinner: '🍝', Snack: '🍎' };
+import { MealTypeIcon } from './meal-type-icon';
 
 /**
  * The small card the single "Add to" button opens: Breakfast / Lunch / Dinner / Snack with the time-of-day choice
@@ -46,9 +44,10 @@ export function AddToCard({
               testID={`add-to-${m}`}
               style={({ pressed }) => [styles.row, m === suggested && styles.suggested, (pressed || disabled) && { opacity: pressedOpacity }]}
             >
-              <Text style={styles.glyph} accessible={false}>
-                {MEAL_GLYPH[m]}
-              </Text>
+              {/* Owner, 17 Dec 2026: the meal cards' rule-18 icon tiles replace the emoji. */}
+              <View style={styles.tile} accessible={false}>
+                <MealTypeIcon type={m} size={22} />
+              </View>
               <Text style={[font(700, 17), styles.flex]}>{m}</Text>
             </Pressable>
           ))}
@@ -74,6 +73,6 @@ const styles = StyleSheet.create({
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, borderRadius: radius.tile, borderWidth: 1.5, borderColor: 'transparent' },
   suggested: { borderColor: palette.primary, backgroundColor: palette.surface },
   close: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  glyph: { fontSize: 24 },
+  tile: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: mealIconTile },
   flex: { flex: 1 },
 });

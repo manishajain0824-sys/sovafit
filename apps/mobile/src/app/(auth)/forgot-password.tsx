@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
+import { authLeadStyle } from '@/components/ui/painter-auth';
 import { Button, ErrorText, TextButton, TextField } from '@/components/ui';
 import { RESET_SENT, requestPasswordReset } from '@/lib/forgot-password';
 import { supabase } from '@/lib/supabase';
@@ -17,7 +18,7 @@ export default function ForgotPassword() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
-  const { text } = useTheme();
+  const { scheme } = useTheme();
 
   async function submit() {
     if (busy) return;
@@ -33,14 +34,14 @@ export default function ForgotPassword() {
     <AuthShell title="Reset your password" note="It happens!">
       {sent ? (
         <>
-          <Text testID="reset-sent" style={text('body')} accessibilityLiveRegion="polite">
+          <Text testID="reset-sent" style={authLeadStyle(scheme)} accessibilityLiveRegion="polite">
             {RESET_SENT}
           </Text>
-          <Text style={text('body')}>Open the link to set a new password, then come back here and sign in.</Text>
+          <Text style={authLeadStyle(scheme)}>Open the link to set a new password, then come back here and sign in.</Text>
         </>
       ) : (
         <>
-          <Text style={text('body')}>Enter your email and we'll send you a link to set a new password.</Text>
+          <Text style={authLeadStyle(scheme)}>Enter your email and we'll send you a link to set a new password.</Text>
           <TextField
             testID="reset-email-input"
             label="Email"

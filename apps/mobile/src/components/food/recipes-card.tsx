@@ -4,6 +4,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatMacro, type CoachMeal } from '@caltracker/shared';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipesCard } from '@/lib/coach-recipes-logic';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PlateIcon } from './icons';
@@ -15,7 +16,7 @@ import { PlateIcon } from './icons';
  */
 export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[]; coachName: string | null }) {
   const router = useRouter();
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, scheme, colors } = useTheme();
   const card = recipesCard(meals, coachName);
   const [urls, setUrls] = useState<Record<string, string>>({});
 
@@ -31,7 +32,7 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
 
   if (!card) return null;
   return (
-    <View style={[styles.card, { borderRadius: radius.card, padding: space[4], gap: space[3] }, lift()]} testID="food-recipes-card">
+    <View style={[painterCardStyle('l1', scheme), { gap: space[3] }]} testID="food-recipes-card">
       <View style={styles.header}>
         <Text style={[text('sectionHeading'), styles.flex]} accessibilityRole="header">
           {card.title}
@@ -45,7 +46,7 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
           hitSlop={4}
           style={({ pressed }) => [styles.seeAll, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('sectionHeading'), styles.link]}>{card.seeAll}</Text>
+          <Text style={[text('sectionHeading'), styles.link, { color: colors.accentText }]}>{card.seeAll}</Text>
         </Pressable>
         ) : null}
       </View>
@@ -61,9 +62,9 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
               accessibilityLabel={[m.name, kcal].filter(Boolean).join(', ')}
               accessibilityHint="Shows the recipe"
               onPress={() => router.push({ pathname: '/coach-meals/[id]', params: { id: m.id } })}
-              style={({ pressed }) => [styles.tile, { gap: space[1] }, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.tile, painterCardStyle('nested', scheme), { gap: space[1], padding: space[2] }, pressed && { opacity: pressedOpacity }]}
             >
-              <View style={[styles.photo, { borderRadius: radius.input }]}>
+              <View style={[styles.photo, { borderRadius: radius.input - 4 }]}>
                 {url ? <Image source={{ uri: url }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : m.photo ? null : <PlateIcon size={32} />}
               </View>
               <Text style={text('sectionHeading')} numberOfLines={2}>
@@ -83,11 +84,10 @@ export function RecipesCard({ meals, coachName }: { meals: readonly CoachMeal[];
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.card },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   seeAll: { minHeight: 44, justifyContent: 'center' },
-  link: { textDecorationLine: 'underline' },
+  link: { textDecorationLine: 'none' },
   tiles: { flexDirection: 'row', alignItems: 'flex-start' },
   tile: { flex: 1 },
   photo: { aspectRatio: 1.2, overflow: 'hidden', backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },

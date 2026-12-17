@@ -33,6 +33,7 @@ import { draftFromParams } from '@/lib/meal-prefill';
 import { useFood } from '@/lib/use-food';
 import { inputFill, palette, pressedOpacity, radius, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
 const UNIT: Record<MacroKey, string> = { calories: 'kcal', protein: 'g', carbs: 'g', fat: 'g' };
@@ -51,7 +52,7 @@ const toText = (n: number | null) => (n === null ? '' : String(n));
  * typing; when editing, ⋯ holds Delete meal. Saving queues the meal on the phone and closes at once.
  */
 export default function MealScreen() {
-  const { text, bigLabel } = useTheme();
+  const { text, bigLabel, scheme } = useTheme();
   const router = useRouter();
   const food = useFood();
   const params = useLocalSearchParams<Record<string, string>>();
@@ -247,7 +248,7 @@ export default function MealScreen() {
       // Pinned: the title and close stay in view while the keyboard is up; only the fields scroll (build 13 review).
       header={
         <View style={styles.header}>
-          <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
             {before ? 'Edit meal' : 'New meal'}
           </Text>
           {before ? (
@@ -265,6 +266,7 @@ export default function MealScreen() {
         onClose={() => setMenuOpen(false)}
       />
 
+      <View style={[painterCardStyle('l1', scheme), styles.detailsCard]}>
       <View style={styles.field}>
         <Text style={font(700, 15)}>Name</Text>
         <FoodInput
@@ -305,6 +307,7 @@ export default function MealScreen() {
           />
         </View>
       </View>
+      </View>
 
       {before ? <MealItems mealId={before.id} onItems={setItemCount} onChanged={() => void food.loadDay(before.eatenOn)} /> : null}
       {hasItems ? (
@@ -315,7 +318,7 @@ export default function MealScreen() {
         <>
       <View style={styles.grid}>
         {MACRO_KEYS.map((k) => (
-          <View key={k} style={[styles.field, styles.cell]}>
+          <View key={k} style={[styles.field, styles.cell, painterCardStyle('tile', scheme), { gap: 6 }]}>
             <Text style={font(700, 15)}>{MACRO_NAMES[k]}</Text>
             <View style={[styles.input, styles.unitBox]}>
               <FoodInput
@@ -372,7 +375,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 6 },
   // Flat fields: one grey box with a visible edge, no box around it.
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
@@ -391,6 +394,7 @@ const styles = StyleSheet.create({
   photoSlotFull: { borderStyle: 'solid', backgroundColor: palette.surface },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   cell: { flexBasis: '47%', flexGrow: 1 },
+  detailsCard: { gap: 12 },
   unitBox: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   number: { minHeight: 46 },
   note: { minHeight: 80, paddingVertical: 12, textAlignVertical: 'top' },

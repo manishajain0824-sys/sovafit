@@ -1,6 +1,6 @@
 -- Admin roles, audit log and admin management (docs/superpowers/specs/2026-11-09-admin-dashboard-design.md).
 begin;
-select plan(50);
+select plan(53);
 
 select tests.create_user('ac-owner@t.local', 'Olive Owner') as owner \gset
 select tests.create_user('ac-support@t.local', 'Sue Port') as support \gset
@@ -11,6 +11,8 @@ select tests.create_user('ac-unconfirmed@t.local', 'Una Confirmed', false) as un
 -- Bootstrap is a plain SQL insert (docs/runbooks/admin.md), never a migration.
 insert into public.admin_users (user_id, role)
 values (:'owner', 'owner'), (:'support', 'support'), (:'ro', 'readonly');
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at)
+select gen_random_uuid(), u, 'one', 'totp', 'verified', 'x', now(), now() from unnest(array[:'owner', :'support']::uuid[]) u;
 
 -- Structure.
 select ok((select bool_and(c.relrowsecurity) from pg_class c
@@ -87,6 +89,24 @@ select is((select count(*)::int from public.admin_audit_log), 0, 'denied calls w
 
 -- owner adds a support admin and one audit row is written.
 select tests.act_as_aal(:'owner', 'aal2');
+reset role;
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at)
+values (gen_random_uuid(), :'newbie', 'unfinished', 'totp', 'unverified', 'x', now(), now());
+select tests.act_as_aal(:'owner', 'aal2');
+select throws_ok(format('select public.admin_set_admin(%L, %L)', 'ac-new@t.local', 'support'), 'P0001',
+  'admin: ask them to set up two-step first', 'an account without a verified authenticator cannot become an admin');
+reset role;
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at)
+values (gen_random_uuid(), :'newbie', 'one', 'totp', 'verified', 'x', now(), now());
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at)
+values (gen_random_uuid(), :'newbie', 'two', 'totp', 'verified', 'x', now(), now());
+select tests.act_as_aal(:'owner', 'aal2');
+select throws_ok(format('select public.admin_set_admin(%L, %L)', 'ac-new@t.local', 'support'), 'P0001',
+  'admin: that account has more than one authenticator; remove the extra one first', 'two verified authenticators are refused');
+reset role;
+delete from auth.mfa_factors where user_id = :'newbie' and friendly_name = 'two';
+select tests.act_as_aal(:'owner', 'aal2');
+select is((select count(*)::int from public.admin_list_admins() where email = 'ac-new@t.local'), 0, 'nothing was added by the refusals');
 select is(public.admin_set_admin(' AC-New@T.local ', 'support'), :'newbie'::uuid, 'owner adds Ned by email (any case)');
 reset role;
 select results_eq(format('select role::text, created_by from public.admin_users where user_id = %L', :'newbie'),
