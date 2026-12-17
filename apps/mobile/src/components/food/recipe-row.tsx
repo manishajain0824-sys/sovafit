@@ -1,8 +1,9 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { recipeMetaLine } from '@caltracker/shared';
+import { RECIPE_CATEGORY_LABELS, recipeMetaLine, recipeTimesLine } from '@caltracker/shared';
 import { isJustShared, type RecipeItem } from '@/lib/recipes-logic';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { CategoryChips } from './category-chips';
 import { font } from './food-type';
 import { PlateIcon, StarIcon } from './icons';
 
@@ -27,13 +28,14 @@ export function RecipeRow({
 }) {
   const { lift } = useTheme();
   const meta = recipeMetaLine(recipe.perServing);
+  const times = recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes);
   const fresh = isJustShared(recipe, seenAt);
   return (
     <View style={[styles.card, lift()]}>
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${recipe.name}, ${meta}${fresh ? ', just shared' : ''}`}
+        accessibilityLabel={`${recipe.name}, ${meta}${times ? `, ${times}` : ''}${recipe.categories.length > 0 ? `, ${recipe.categories.map((c) => RECIPE_CATEGORY_LABELS[c]).join(', ')}` : ''}${fresh ? ', just shared' : ''}`}
         accessibilityHint="Opens the recipe"
         testID={`recipe-${recipe.id}`}
         style={({ pressed }) => [styles.main, pressed && { opacity: pressedOpacity }]}
@@ -46,6 +48,8 @@ export function RecipeRow({
             {recipe.name}
           </Text>
           <Text style={[font(500, 13), styles.meta]}>{meta}</Text>
+          {times ? <Text style={[font(500, 13), styles.meta]}>{times}</Text> : null}
+          <CategoryChips categories={recipe.categories} />
           {fresh ? (
             <View style={styles.chip}>
               <Text style={[font(800, 12), styles.chipText]}>Just shared</Text>

@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readSeenAt } from './recipe-local';
+import { readSeenAtWithBaseline } from './recipe-seen';
 import { fetchShareTimes } from './recipes-api';
 import { newShareCount } from './recipes-logic';
 import { useSession } from './session';
@@ -24,7 +24,7 @@ export function useNewRecipeCount(): number {
   useFocusEffect(
     useCallback(() => {
       if (!userId || !workspaceId) return;
-      void Promise.all([fetchShareTimes(userId, workspaceId), readSeenAt(userId)]).then(
+      void Promise.all([fetchShareTimes(userId, workspaceId), readSeenAtWithBaseline(userId, workspaceId)]).then(
         ([times, seen]) => alive.current && setCount(newShareCount(times, seen)),
         () => undefined,
       );

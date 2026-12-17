@@ -19,6 +19,7 @@ import {
   type RecipeFormIngredient,
   type RecipePhoto,
 } from '@caltracker/shared';
+import { CategoryToggles } from '@/components/food/category-chips';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { CloseIcon } from '@/components/food/icons';
@@ -29,6 +30,7 @@ import { FoodCallError } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { setPendingIngredient, takePendingIngredient, withIngredient } from '@/lib/recipe-draft';
 import { deleteMyRecipe, fetchIngredientFoods, fetchRecipeIngredients, recipePhotoUrls, saveMyRecipe, uploadRecipePhoto } from '@/lib/recipes-api';
+import { formFromRecipe } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
@@ -73,7 +75,7 @@ export default function RecipeEditScreen() {
           return f ? [{ foodVersionId: r.foodVersionId, snapshot: f.snapshot, servingLabel: r.servingLabel, quantity: r.quantity }] : [];
         });
         if (!alive) return;
-        setForm({ name: existing.name, yieldServings: amountText(existing.yieldServings), cookedWeightG: '', howTo: existing.howTo, ingredients });
+        setForm(formFromRecipe(existing, ingredients));
         setStored(existing.photo);
         setLoaded(true);
         if (existing.photo) void recipePhotoUrls([existing.photo.path]).then((u) => alive && setStoredUrl(u[existing.photo!.path] ?? null));
@@ -209,6 +211,25 @@ export default function RecipeEditScreen() {
         testID="recipe-yield-input"
         {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
       />
+      <View style={styles.times}>
+        <View style={styles.flex}>
+          <TextField label="Prep time (optional)" value={form.prepMinutes} onChangeText={(prepMinutes) => patch({ prepMinutes })} placeholder="min" testID="recipe-prep-input" {...numericInputProps('whole', Platform.OS === 'ios' && Platform.isPad)} />
+        </View>
+        <View style={styles.flex}>
+          <TextField label="Cook time (optional)" value={form.cookMinutes} onChangeText={(cookMinutes) => patch({ cookMinutes })} placeholder="min" testID="recipe-cook-input" {...numericInputProps('whole', Platform.OS === 'ios' && Platform.isPad)} />
+        </View>
+      </View>
+      <View style={styles.gap}>
+        <Text style={foodText.overline} accessibilityRole="header">
+          Category
+        </Text>
+        <CategoryToggles
+          selected={form.categories}
+          onToggle={(c) => patch({ categories: form.categories.includes(c) ? form.categories.filter((x) => x !== c) : [...form.categories, c] })}
+          label="Categories"
+          testIDPrefix="recipe-category"
+        />
+      </View>
 
       <View style={styles.gap} testID="recipe-edit-ingredients">
         <Text style={foodText.overline} accessibilityRole="header">
@@ -275,6 +296,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   gap: { gap: 8 },
+  times: { flexDirection: 'row', gap: 12 },
   photo: { height: 140, borderRadius: radius.card, overflow: 'hidden', backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   ing: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: radius.input, backgroundColor: palette.card, padding: 12 },
   qtyWrap: { width: 64 },

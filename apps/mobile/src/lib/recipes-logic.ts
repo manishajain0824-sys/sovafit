@@ -1,6 +1,6 @@
 // Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
 // Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
-import { stepAmount, type RecipePhoto } from '@caltracker/shared';
+import { normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto } from '@caltracker/shared';
 
 export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 
@@ -15,6 +15,11 @@ export type RecipeItem = {
   gramsPerServing: number;
   perServing: RecipeNumbers;
   howTo: string;
+  /** Grams of the whole cooked dish (null = not set). */
+  cookedWeightG: number | null;
+  categories: RecipeCategory[];
+  prepMinutes: number | null;
+  cookMinutes: number | null;
   photo: RecipePhoto | null;
   updatedAt: string;
   /** When my coach shared it with me (null for my own recipes). */
@@ -28,6 +33,10 @@ export type RecipeRow = {
   owner_role: string;
   yield_servings: number | string;
   how_to: string;
+  cooked_weight_g: number | string | null;
+  categories: string[] | null;
+  prep_minutes: number | null;
+  cook_minutes: number | null;
   photo_path: string | null;
   photo_thumb_path: string | null;
   photo_width: number | null;
@@ -39,7 +48,7 @@ export type RecipeRow = {
 
 export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
 
-export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
+export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
 export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
 
 /** One recipe with its current version; null when it has none yet or was removed. */
@@ -55,6 +64,10 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
     gramsPerServing: Number(v.grams_per_serving),
     perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
     howTo: r.how_to,
+    cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
+    categories: normalizeRecipeCategories(r.categories),
+    prepMinutes: r.prep_minutes,
+    cookMinutes: r.cook_minutes,
     photo:
       r.photo_path && r.photo_thumb_path && r.photo_width && r.photo_height
         ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width, height: r.photo_height }
@@ -122,3 +135,29 @@ export const newShareCount = (times: readonly string[], seenAt: string | null): 
 
 /** "Just shared": a coach recipe shared after I last looked. */
 export const isJustShared = (r: RecipeItem, seenAt: string | null): boolean => r.sharedAt !== null && (seenAt === null || r.sharedAt > seenAt);
+
+const amount = (n: number) => String(Math.round(n * 100) / 100);
+
+/** The edit form for one of my recipes. Everything the recipe has is carried over, cooked weight included (it has no other home on screen). */
+export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[]): RecipeForm {
+  return {
+    name: r.name,
+    yieldServings: amount(r.yieldServings),
+    cookedWeightG: r.cookedWeightG === null ? '' : String(r.cookedWeightG),
+    howTo: r.howTo,
+    categories: r.categories,
+    prepMinutes: r.prepMinutes === null ? '' : String(r.prepMinutes),
+    cookMinutes: r.cookMinutes === null ? '' : String(r.cookMinutes),
+    ingredients,
+  };
+}
+
+/** The recipes in a category (all when none is picked). */
+export const filterByCategory = (list: readonly RecipeItem[], category: RecipeCategory | null): RecipeItem[] =>
+  category === null ? [...list] : list.filter((r) => r.categories.includes(category));
+
+/** The first time this phone looks, shares that already exist count as seen: returns the time to store (the newest share), else null. */
+export function baselineSeenAt(times: readonly string[], seenAt: string | null): string | null {
+  if (seenAt !== null || times.length === 0) return null;
+  return times.reduce((a, b) => (b > a ? b : a));
+}

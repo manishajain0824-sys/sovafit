@@ -7,7 +7,6 @@ import { font, foodText } from '@/components/food/food-type';
 import { KcalCard } from '@/components/food/kcal-card';
 import { MealGroupCard } from '@/components/food/meal-group-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
-import { RecipesCard } from '@/components/food/recipes-card';
 import { RecipesLink } from '@/components/food/recipes-link';
 import { FeedbackCard } from '@/components/food/feedback-card';
 import { WeekPlanCard } from '@/components/food/week-plan';
@@ -24,7 +23,7 @@ import { useTheme } from '@/theme/use-theme';
 
 /**
  * Food: a 7-day strip, the day's kcal card against the coach's targets, + Add meal (the Add a meal sheet: search,
- * recent meals in one tap, a photo, a new meal), "Recipes from <coach>" (hidden when the coach shares none) and the
+ * recent meals in one tap, a photo, a new meal), the Recipes row (with the "N new" line) and the
  * day's meals. Works with no signal: meals are queued on the phone and saved when back online.
  */
 export default function FoodScreen() {
@@ -40,7 +39,7 @@ export default function FoodScreen() {
   const [view, setView] = useState<'day' | 'week'>('day');
 
   const loadDay = food?.loadDay;
-  // The coach's recipes for the Recipes card: the saved list shows at once, a fresh one loads on each visit.
+  // The coach's saved meals for Add a meal search: the saved list shows at once, a fresh one loads on each visit.
   const loadCoachMeals = food?.loadCoachMeals;
   useFocusEffect(
     useCallback(() => {
@@ -178,7 +177,6 @@ export default function FoodScreen() {
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
-      <RecipesCard meals={food.coachMeals} coachName={food.coachName} />
       <RecipesLink />
 
       {food.failed.map((op) => (

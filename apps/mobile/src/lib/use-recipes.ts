@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FoodCallError } from './food-items-api';
-import { readFavs, readSeenAt, writeFavs, writeSeenAt } from './recipe-local';
+import { readFavs, writeFavs, writeSeenAt } from './recipe-local';
+import { readSeenAtWithBaseline } from './recipe-seen';
 import { fetchRecipes } from './recipes-api';
 import { toggleFavourite, type RecipeItem } from './recipes-logic';
 import { useSession } from './session';
@@ -52,7 +53,7 @@ export function useRecipes(): RecipesState {
     useCallback(() => {
       if (!userId) return undefined;
       let opened = true;
-      void Promise.all([readFavs(userId), readSeenAt(userId)]).then(([f, s]) => {
+      void Promise.all([readFavs(userId), (workspaceId ? readSeenAtWithBaseline(userId, workspaceId) : Promise.resolve(null)).catch(() => null)]).then(([f, s]) => {
         if (!opened || !alive.current) return;
         setFavourites(f);
         setSeenAt(s);
@@ -62,7 +63,7 @@ export function useRecipes(): RecipesState {
         opened = false;
         void writeSeenAt(userId, new Date().toISOString());
       };
-    }, [userId, reload]),
+    }, [userId, workspaceId, reload]),
   );
 
   const toggleStar = useCallback(
