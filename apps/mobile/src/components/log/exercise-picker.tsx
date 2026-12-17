@@ -19,8 +19,10 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { loadExerciseIndexCached, loadRecentExerciseIds } from '@/lib/exercise-index-api';
 import type { LoadedExerciseIndex } from '@/lib/exercise-index';
-import { chipOnPageText, contentMaxWidth, inkChipFill, palette, sheetFill } from '@/theme/theme';
+import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { chipStyle } from '@/components/ui/painter-style';
+import { sheetOptionStyle } from '@/components/ui/painter-logger';
 import { track } from '@/lib/analytics/client';
 import { RemoveExerciseButton } from './log-sheets';
 import type { ShownError } from '@/lib/error-shown';
@@ -44,7 +46,7 @@ const detailOf = (r: ExerciseIndexRow): ExerciseDetail => ({
 });
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   return (
     <Pressable
       testID={`chip-${label}`}
@@ -54,12 +56,12 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
       accessibilityState={{ selected: active }}
       style={[
         styles.chip,
-        { borderRadius: radius.input, paddingHorizontal: space[3] },
-        active && { backgroundColor: inkChipFill },
+        chipStyle(active, scheme).box,
+        { minHeight: tapTarget.min, borderRadius: radius.input, paddingHorizontal: space[3] },
       ]}
     >
-      {/* Ink on the grey chip (the muted caption grey was hard to read; b11 review). */}
-      <Text style={[text('caption'), { color: active ? chipOnPageText : palette.ink }]}>{label}</Text>
+      {/* Painter G1: the kit chip (selected = tint + edge); the text token passes AA on both. */}
+      <Text style={[text('caption'), { color: chipStyle(active, scheme).text.color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -92,7 +94,7 @@ export function ExercisePicker({
   /** Swapping: the exercise being swapped, left out of the list. */
   excludeId?: string;
 }) {
-  const { text, space, radius, sheetTitle } = useTheme();
+  const { text, space, radius, sheetTitle, scheme } = useTheme();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<SearchFilters>(NO_FILTERS);
   const [data, setData] = useState<LoadedExerciseIndex | null>(null);
@@ -219,6 +221,7 @@ export function ExercisePicker({
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.result,
+                  sheetOptionStyle(false, scheme).box,
                   { borderRadius: radius.input, paddingHorizontal: space[3.5], paddingVertical: space[2.5], gap: space[3] },
                   pressed && styles.pressed,
                 ]}
@@ -252,8 +255,8 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center' },
   fill0: { flex: 1 },
   chipRow: { flexGrow: 0, minHeight: tapTarget.min },
-  chip: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.surface },
-  result: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.surface },
+  chip: { justifyContent: 'center' },
+  result: { minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center' },
   pressed: { backgroundColor: palette.border },
   soft: { color: palette.text2 },
 });

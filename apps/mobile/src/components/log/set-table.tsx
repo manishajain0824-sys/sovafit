@@ -1387,7 +1387,8 @@ const styles = StyleSheet.create({
   // A ticked set: borderless grey cells (approved LT boards), still editable.
   inputDone: { borderColor: 'transparent', backgroundColor: 'transparent' },
   // The box being typed in: the copper ring (the logger's "now editing" state, UI rules §3).
-  inputFocused: { borderColor: palette.brand, borderWidth: 3 },
+  // Painter G1: the focused cell is the primary ring (no green for accents, rule 16).
+  inputFocused: { borderColor: palette.primary, borderWidth: 3 },
   // Read only: no box to type in, just the number on the row (dashed, so it doesn't look tappable).
   inputReadOnly: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: palette.text2 },
   inputInvalid: { borderColor: palette.error },
