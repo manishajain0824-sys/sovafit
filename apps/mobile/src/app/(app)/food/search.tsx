@@ -35,7 +35,7 @@ const macroLine = (kcal: number, p: number, c: number, f: number) => `${Math.rou
 export default function SearchFoodScreen() {
   const router = useRouter();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ day?: string; q?: string }>();
+  const params = useLocalSearchParams<{ day?: string; q?: string; pick?: string }>();
   const food = useFood();
   const me = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -102,9 +102,12 @@ export default function SearchFoodScreen() {
     }
   };
   const day = params.day ? { day: params.day } : {};
+  // Picking an ingredient for my own recipe: foods open as usual, but nothing is quick-added to a meal, and the detail adds to the recipe.
+  const picking = params.pick === 'recipe';
+  const openParams = picking ? { ...day, pick: 'recipe' } : day;
   const open = (f: LoggableFood) => {
     setPickedFood(f);
-    router.push({ pathname: '/food/detail', params: day });
+    router.push({ pathname: '/food/detail', params: openParams });
   };
   // One list: regional and USDA rows together, ranked by how well the name matches (local first on ties), no source headings.
   // A food already under Recent matches, or listed twice (a local ref row and the live/cached USDA hit for the same fdcId), shows once; the local row wins.
@@ -242,8 +245,8 @@ export default function SearchFoodScreen() {
               {addError}
             </ErrorText>
           ) : null}
-          {matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
-          {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {matchFavs.length > 0 ? <Section title={searching ? 'Favourite matches' : 'Favourites'}>{matchFavs.map((f) => <Row key={f.versionId} testID={`food-fav-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
+          {matchRecent.length > 0 ? <Section title={searching ? 'Recent matches' : 'Recent'}>{matchRecent.map((f) => <Row key={f.versionId} testID={`food-recent-${f.snapshot.name}`} name={f.snapshot.name} meta={f.snapshot.brand} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} onAdd={!picking && recentQuickAdd(f, '') ? () => void quickAdd(f) : undefined} adding={addingId === f.versionId} />)}</Section> : null}
           {matchMine.length > 0 ? <Section title="My foods">{matchMine.map((f) => <Row key={f.versionId} testID={`food-mine-${f.snapshot.name}`} name={f.snapshot.name} meta={[f.snapshot.brand, customFoodLabel(f, me)].filter(Boolean).join(' · ') || null} line={macroLine(f.snapshot.per100g.kcal, f.snapshot.per100g.protein, f.snapshot.per100g.carbs, f.snapshot.per100g.fat)} onPress={() => open(f)} />)}</Section> : null}
 
           {searching ? (
@@ -265,7 +268,7 @@ export default function SearchFoodScreen() {
                     name={titleCaseIfShouting(m.hit!.name)}
                     meta={m.hit!.brand ? titleCaseIfShouting(m.hit!.brand) : null}
                     line={macroLine(m.hit!.kcal, m.hit!.protein, m.hit!.carbs, m.hit!.fat)}
-                    onPress={() => router.push({ pathname: '/food/detail', params: { fdcId: m.hit!.fdcId, ...day } })}
+                    onPress={() => router.push({ pathname: '/food/detail', params: { fdcId: m.hit!.fdcId, ...openParams } })}
                   />
                 ),
               )}
