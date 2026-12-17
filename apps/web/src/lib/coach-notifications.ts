@@ -8,6 +8,9 @@ import {
   customMetricDefinition,
   isCustomMetricKey,
   isMetricKey,
+  MEAL_PLAN_SWAPPED,
+  mealPlanSwappedHref,
+  mealPlanSwappedLine,
   notificationWhen,
   WORKOUT_SWAPPED,
   workoutSwappedHref,
@@ -160,6 +163,21 @@ export async function loadNotifications(
           initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
           line: workoutSwappedLine(name.first, plannedName.get(r.workout_id) ?? null, r.swap_name),
           href: workoutSwappedHref(r.client_id),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === MEAL_PLAN_SWAPPED) {
+      if (!r.swap_name) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: mealPlanSwappedLine(name.first, r.swap_name),
+          href: mealPlanSwappedHref(r.client_id),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
         },

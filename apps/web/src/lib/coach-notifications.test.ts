@@ -131,6 +131,18 @@ describe('loadNotifications', () => {
     expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['s1', 'Client swapped Upper B – Pull for Zone 2 Cardio', '/clients/client-maya/training']]);
   });
 
+  it('shows a meal swap line that opens the Nutrition tab, and the badge count agrees with the list', async () => {
+    const d = fakeDb({
+      coach_notifications: [
+        line({ id: 'm1', kind: 'meal_plan_swapped', metric_key: null, value: null, plan_choice_id: 'pc1', swap_name: 'Lunch: Chicken bowl' }),
+      ],
+      profiles: [{ id: COACH, units: 'lb' }, { id: MAYA, first_name: 'Client', last_name: 'A' }],
+    });
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['m1', 'Client swapped Lunch: Chicken bowl', '/clients/client-maya/nutrition']]);
+    expect(await loadNotificationCount(d, COACH, WS)).toBe(items.filter((i) => i.unread).length);
+  });
+
   it("only reads the coach's own lines, in the workspace they are working in", async () => {
     expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });
