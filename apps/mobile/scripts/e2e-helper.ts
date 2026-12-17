@@ -28,7 +28,9 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-meals client@demo.local   the seed coach shares "Protein oats" (450 kcal, 35/52/11 g)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-meals client@demo.local   remove the Demo Coaching shared meals
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-recipe client@demo.local   the seed coach shares "E2E Rice bowl" (4 servings, vegetarian, 10 min prep)
-//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first; the recipe stays when the service role cannot delete it)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-meal-plan client@demo.local   end that plan's assignments (the plan and E2E recipe stay; seeding again reuses them; run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-cleanup -   delete "E2E " posts, reports, blocks and the buddy
@@ -1347,7 +1349,12 @@ export async function cleanupCoachRecipe(): Promise<void> {
   const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
   if (wsErr) throw wsErr;
   const del = await admin.from('recipes').delete().eq('workspace_id', ws.id).eq('name', E2E_RECIPE);
-  if (del.error) throw del.error;
+  if (del.error) {
+    // The service role has no write grant on recipes (read only since N2): the recipe stays and seed-coach-recipe reuses it.
+    if (del.error.code !== '42501') throw del.error;
+    console.log(`Left "${E2E_RECIPE}" in place (no delete grant); seeding again reuses it.`);
+    return;
+  }
   const food = await admin.from('foods').delete().eq('workspace_id', ws.id).eq('kind', 'custom').eq('owner_role', 'coach').eq('name', E2E_RECIPE_FOOD);
   if (food.error) throw food.error;
 }
@@ -1360,6 +1367,13 @@ export async function seedCoachRecipe(email: string): Promise<void> {
   const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
   if (wsErr) throw wsErr;
   const coach = await coachClient();
+  const existing = await admin.from('recipes').select('id').eq('workspace_id', ws.id).eq('name', E2E_RECIPE).is('deleted_at', null).limit(1).maybeSingle();
+  if (existing.error) throw existing.error;
+  if (existing.data) {
+    const again = await coach.rpc('share_recipe', { p_recipe_id: existing.data.id, p_client_ids: [clientId] });
+    if (again.error) throw again.error;
+    return;
+  }
   const food = await coach.rpc('save_custom_food', { p_food: { workspace_id: ws.id, name: E2E_RECIPE_FOOD, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 } });
   if (food.error) throw food.error;
   const id = randomUUID();
@@ -1370,6 +1384,62 @@ export async function seedCoachRecipe(email: string): Promise<void> {
   if (saved.error) throw saved.error;
   const shared = await coach.rpc('share_recipe', { p_recipe_id: id, p_client_ids: [clientId] });
   if (shared.error) throw shared.error;
+}
+
+const E2E_MEAL_PLAN = 'E2E Meal plan';
+
+const utcDay = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Ends the E2E meal plan's assignments yesterday (the website's "End plan"; meal plans have no delete grant for the service
+ * role, so the plan itself stays and seeding again saves a new version of it). Run cleanup-food first for the meals.
+ */
+export async function cleanupMealPlan(): Promise<void> {
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const { data: plans, error } = await admin.from('meal_plans').select('id').eq('workspace_id', ws.id).eq('name', E2E_MEAL_PLAN);
+  if (error) throw error;
+  const live = await admin.from('client_meal_plans').select('id, starts_on, ends_on').in('plan_id', plans.map((p) => p.id)).neq('status', 'ended');
+  if (live.error) throw live.error;
+  if (live.data.length === 0) return;
+  const coach = await coachClient();
+  for (const a of live.data) {
+    const start = new Date(`${a.starts_on}T00:00:00Z`).getTime() - 86_400_000;
+    const last = new Date(Math.max(start, Date.now() - 86_400_000)).toISOString().slice(0, 10);
+    const ended = await coach.rpc('end_meal_plan', { p_assignment_id: a.id, p_last_day: last < a.ends_on ? last : a.ends_on });
+    if (ended.error) throw ended.error;
+  }
+}
+
+/**
+ * The seed coach saves "E2E Meal plan" (1-week cycle, run for 2 weeks from today) and assigns it to the client, through the
+ * same functions the website uses: Lunch is "E2E Chicken bowl" on today's weekday and "E2E Tuna wrap" on the other days (so
+ * Swap has a meal to choose), Dinner is "Client picks from recipe book" (650 kcal budget) every day. "E2E Rice bowl" is shared
+ * with the client for the recipe book. The plan starts on the database's today (UTC).
+ */
+export async function seedMealPlan(email: string): Promise<void> {
+  await cleanupMealPlan();
+  await seedCoachRecipe(email);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`User ${email} not found`);
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const today = utcDay();
+  const todayDow = ((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  const items = Array.from({ length: 7 }, (_, i) => i + 1).flatMap((day) => [
+    day === todayDow
+      ? { kind: 'quick', week: 1, day, slot: 'Lunch', position: 0, alt_group: null, name: 'E2E Chicken bowl', kcal: 520, protein: 45, carbs: 50, fat: 14 }
+      : { kind: 'quick', week: 1, day, slot: 'Lunch', position: 0, alt_group: null, name: 'E2E Tuna wrap', kcal: 480, protein: 38, carbs: 45, fat: 12 },
+    { kind: 'pick', week: 1, day, slot: 'Dinner', position: 0, alt_group: null, name: 'Pick from recipe book', kcal: 650, protein: 45, carbs: 60, fat: 20 },
+  ]);
+  const coach = await coachClient();
+  const old = await admin.from('meal_plans').select('id').eq('workspace_id', ws.id).eq('name', E2E_MEAL_PLAN).limit(1).maybeSingle();
+  if (old.error) throw old.error;
+  const saved = await coach.rpc('save_meal_plan', { p_plan: { workspace_id: ws.id, ...(old.data ? { id: old.data.id } : {}), name: E2E_MEAL_PLAN, note: '', cycle_weeks: 1, items } as never });
+  if (saved.error) throw saved.error;
+  const planId = (saved.data as { plan_id: string }).plan_id;
+  const assigned = await coach.rpc('assign_meal_plan', { p_plan_id: planId, p_client_ids: [clientId], p_starts_on: today, p_weeks: 2 });
+  if (assigned.error) throw assigned.error;
 }
 
 /** Deletes every meal (and meal photo) and the targets of the seed demo client. Nobody else's. */
@@ -1520,6 +1590,8 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup-coach-meals') await cleanupCoachMeals();
   else if (action === 'seed-coach-recipe') await seedCoachRecipe(email);
   else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
+  else if (action === 'seed-meal-plan') await seedMealPlan(email);
+  else if (action === 'cleanup-meal-plan') await cleanupMealPlan();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);
   else if (action === 'community-cleanup') await communityCleanup();

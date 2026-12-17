@@ -58,11 +58,14 @@ export function MealGroupCard({
   urls,
   onOpen,
   onAdd,
+  planChip,
 }: {
   group: MealGroup<ShownMeal>;
   urls: Record<string, string>;
   onOpen: (meal: ShownMeal) => void;
   onAdd: () => void;
+  /** N4: how this meal compares with the plan ("As planned", "Swapped within plan", "Something else"). */
+  planChip?: string | null;
 }) {
   const { lift } = useTheme();
   const large = useLargeText();
@@ -80,6 +83,11 @@ export function MealGroupCard({
           <Text style={[font(700, 15), large ? styles.titleFull : styles.flex]} accessibilityRole="header">
             {type}
           </Text>
+          {planChip ? (
+            <View style={styles.planChip} testID={`food-group-${key}-plan-chip`}>
+              <Text style={[font(800, 12), foodText.muted]}>{planChip}</Text>
+            </View>
+          ) : null}
           <View style={[styles.pill, large && styles.pillBelow]} accessible accessibilityLabel={`${groupNumber(calories)} kilocalories`} testID={`food-group-${key}-kcal`}>
             <Text style={font(800, 16)} maxFontSizeMultiplier={1.3}>
               {groupNumber(calories)} <Text style={[font(700, 12), foodText.muted]}>kcal</Text>
@@ -163,6 +171,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   rowText: { flex: 1, gap: 1 },
   failed: { color: palette.error },
+  planChip: { paddingHorizontal: 10, minHeight: 24, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
   pillBelow: { alignSelf: 'flex-start' },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99, backgroundColor: PILL },
   plus: { alignSelf: 'flex-end', width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
