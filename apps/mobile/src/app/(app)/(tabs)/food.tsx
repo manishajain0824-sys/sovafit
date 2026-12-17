@@ -9,6 +9,7 @@ import { MealGroupCard } from '@/components/food/meal-group-card';
 import { MessageCoachButton } from '@/components/food/message-coach';
 import { RecipesLink } from '@/components/food/recipes-link';
 import { FeedbackCard } from '@/components/food/feedback-card';
+import { PlanDayCard, PlanSlotCard, slotChipLabel } from '@/components/food/plan-parts';
 import { WeekPlanCard } from '@/components/food/week-plan';
 import { Segmented } from '@/components/progress/parts';
 import { OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
@@ -16,7 +17,9 @@ import { mealPhotoUrls } from '@/lib/food-api';
 import { MAX_WEEKS_BACK, msUntilMidnight } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { HeaderIcons } from '@/components/today/header-icons';
+import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
+import { useMealPlan } from '@/lib/use-meal-plan';
 import { palette, pressedOpacity, radius, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -38,6 +41,9 @@ export default function FoodScreen() {
   // N3: Day | Week, shown only while the coach's weekly plan applies to the selected week.
   const [view, setView] = useState<'day' | 'week'>('day');
 
+  // N4: the coach's meal plan for the selected day (null view: no plan covers it).
+  const plan = useMealPlan(day);
+  const planView = plan.view;
   const loadDay = food?.loadDay;
   // The coach's saved meals for Add a meal search: the saved list shows at once, a fresh one loads on each visit.
   const loadCoachMeals = food?.loadCoachMeals;
@@ -177,6 +183,9 @@ export default function FoodScreen() {
       {feedback ? <FeedbackCard feedback={feedback} testID={showWeek ? 'food-feedback-week' : 'food-feedback-day'} /> : null}
       <Toast message={food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
 
+      {planView && !showWeek ? <PlanDayCard view={planView} line={dayCardLine(planView, today)} onOpen={() => router.push({ pathname: '/meal-plan', params: { day } })} /> : null}
+      <Toast message={plan.error} onHide={plan.clearError} testID="plan-error" />
+
       <RecipesLink />
 
       {food.failed.map((op) => (
@@ -196,15 +205,34 @@ export default function FoodScreen() {
           {status === 'loading' ? 'Loading…' : day === today ? 'No meals yet today.' : 'No meals logged this day.'}
         </Text>
       ) : null}
-      {groups.map((g) => (
-        <MealGroupCard
-          key={g.type}
-          group={g}
-          urls={urls}
-          onOpen={(m) => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })}
-          onAdd={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
-        />
-      ))}
+      {groups.map((g) => {
+        const slot = planView?.slots.find((s) => s.slot === g.type);
+        if (slot?.open) {
+          return (
+            <PlanSlotCard
+              key={g.type}
+              slot={slot}
+              busy={plan.busy}
+              book={plan.book}
+              onLog={(item) => void plan.log(g.type, item.id)}
+              onSwap={() => router.push({ pathname: '/meal-plan/swap', params: { day, slot: g.type } })}
+              onPick={() => router.push({ pathname: '/meal-plan/pick', params: { day, slot: g.type } })}
+              onUndo={() => void plan.undo(g.type)}
+              onElse={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
+            />
+          );
+        }
+        return (
+          <MealGroupCard
+            key={g.type}
+            group={g}
+            urls={urls}
+            planChip={slot ? slotChipLabel(slot.state) : null}
+            onOpen={(m) => router.push({ pathname: '/food/meal', params: { id: m.id, day: m.eatenOn } })}
+            onAdd={() => router.push({ pathname: '/food/add', params: { day, meal: g.type } })}
+          />
+        );
+      })}
       {/* No coach, no chat: nothing to message. */}
       {food.coachName !== null ? <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} /> : null}
     </Screen>
