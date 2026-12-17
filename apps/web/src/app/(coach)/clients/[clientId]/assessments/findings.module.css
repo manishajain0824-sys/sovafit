@@ -162,3 +162,9 @@
 .moreHead { margin-top: var(--ct-space-2); }
 .empty { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-surface); }
 .footerExtra { display: flex; justify-content: flex-end; }
+
+/* ---------- Painter G10 (P24): muscle group cards, nested options and menus. Style only. ---------- */
+.tabs, .lockedNote, .changeMenu, .statusChoices, .empty { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.exGroup { background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.option { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.picker { box-shadow: var(--ct-shadow-lg); }
