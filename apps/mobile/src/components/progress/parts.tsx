@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Button, ErrorText, OfflineTitle } from '@/components/ui';
+import { Button, Card, ErrorText, OfflineTitle } from '@/components/ui';
 import { PROGRESS_LOAD_FAILED } from '@/lib/body-api';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { palette, pressedOpacity, white, TITLE_MAX_SCALE, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { ChevronIcon } from '@/components/ui/icons';
 import { fontFamilyFor } from '@/theme/fonts';
+import { segmentStyle, segmentTrackStyle } from '@/components/ui/painter-style';
 
 /** A You-tab section's top row: a round back button (to the You tab, route /progress), the title, and an optional action on the right. */
 export function SectionHeader({
@@ -56,14 +57,32 @@ export function Segmented<K extends string>({
   onChange,
   label,
   testIDPrefix,
+  kit = false,
 }: {
   options: readonly { key: K; label: string }[];
   value: K;
   onChange: (k: K) => void;
   label: string;
   testIDPrefix: string;
+  /** Painter look: a track with a primary-filled selected option (P9). */
+  kit?: boolean;
 }) {
-  const { text, radius, space, refresh, lift } = useTheme();
+  const { text, radius, space, refresh, lift, scheme } = useTheme();
+  if (kit) {
+    return (
+      <View accessibilityRole="tablist" accessibilityLabel={label} style={segmentTrackStyle(scheme)}>
+        {options.map((o) => {
+          const on = o.key === value;
+          const s = segmentStyle(on, scheme);
+          return (
+            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
+              <Text style={s.text}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={[styles.segments, refresh && styles.segmentsRefresh, { borderRadius: radius.input, padding: space[1] }, lift('outline')]}>
       {options.map((o) => {
@@ -88,9 +107,22 @@ export function Segmented<K extends string>({
 export type StatTone = 'card' | 'ink' | 'surface' | 'bg';
 
 /** A small number with a label under it ("3/4" / "workouts"). One element for VoiceOver. */
-export function StatBox({ value, label, sub, tone = 'surface', testID }: { value: string; label: string; sub?: string | null; tone?: StatTone; testID?: string }) {
+export function StatBox({ value, label, sub, tone = 'surface', testID, kit = false }: { value: string; label: string; sub?: string | null; tone?: StatTone; testID?: string; /** Painter look: a small tile card (P9). */ kit?: boolean }) {
   const { text, radius, space } = useTheme();
   const onInk = tone === 'ink';
+  if (kit) {
+    return (
+      <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${sub ? `, ${sub}` : ''}`} style={styles.stat}>
+        <Card variant="tile" style={styles.kitTile}>
+          <Text style={text('bigNumber')} numberOfLines={1} adjustsFontSizeToFit>
+            {value}
+          </Text>
+          <Text style={[text('sectionHeading'), styles.small]}>{label}</Text>
+          {sub ? <Text style={[text('sectionHeading'), styles.small]}>{sub}</Text> : null}
+        </Card>
+      </View>
+    );
+  }
   return (
     <View
       testID={testID}
@@ -161,6 +193,7 @@ const styles = StyleSheet.create({
   stat: { flex: 1, minWidth: 0 },
   inked: { borderWidth: borderWidth.card, borderColor: palette.line },
   small: { fontSize: 12 },
+  kitTile: { flex: 1, gap: 2 },
   inkCard: { backgroundColor: palette.card },
   overline: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 13 },
 });
