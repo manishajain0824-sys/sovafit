@@ -81,6 +81,13 @@ export const chipOnText = dynamicColor(colors.light.onSelected, colors.dark.onSe
 export const inkChipFill = dynamicColor(colors.light.ink, colors.dark.ink, REFRESH_LIGHT.ink, XD.selectedTint);
 /** Their edge: the outline they already have (`line`); copper in the dark refresh. */
 export const inkChipEdge = dynamicColor(colors.light.line, colors.dark.line, REFRESH_LIGHT.line, XD.selectedEdge);
+/**
+ * A selected filter tile (round icon tile, mockup v54): Light = accent fill, ink outline, white icon; Dark = copper tint,
+ * copper outline, ivory icon (the tile also glows, see recipe-filters.tsx).
+ */
+export const tileOnFill = dynamicColor(colors.light.primary, XD.selectedTint);
+export const tileOnEdge = dynamicColor(colors.light.text, XD.selectedEdge);
+export const tileOnIcon = dynamicColor(colors.light.onPrimary, REFRESH_DARK.text);
 /** chipOnText for the chips whose label is the page colour today (metric and flag sheets): same idea, light in the dark refresh. */
 export const chipOnPageText = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.bg, REFRESH_DARK.text);
 /** The ring round the current set or exercise in the logger: the text colour (ivory in Dark); copper in the dark refresh. */

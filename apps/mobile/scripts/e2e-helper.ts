@@ -27,6 +27,8 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-food client@demo.local   delete the demo client's meals and targets
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-meals client@demo.local   the seed coach shares "Protein oats" (450 kcal, 35/52/11 g)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-meals client@demo.local   remove the Demo Coaching shared meals
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-recipe client@demo.local   the seed coach shares "E2E Rice bowl" (4 servings, vegetarian, 10 min prep)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-cleanup -   delete "E2E " posts, reports, blocks and the buddy
@@ -1337,6 +1339,39 @@ export async function seedCoachMeals(): Promise<void> {
   if (error) throw error;
 }
 
+const E2E_RECIPE = 'E2E Rice bowl';
+const E2E_RECIPE_FOOD = 'E2E Rice';
+
+/** Removes the E2E recipe (versions, ingredients and shares go with it) and its pantry food. Meals that logged it must be gone first (cleanup-food). */
+export async function cleanupCoachRecipe(): Promise<void> {
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const del = await admin.from('recipes').delete().eq('workspace_id', ws.id).eq('name', E2E_RECIPE);
+  if (del.error) throw del.error;
+  const food = await admin.from('foods').delete().eq('workspace_id', ws.id).eq('kind', 'custom').eq('owner_role', 'coach').eq('name', E2E_RECIPE_FOOD);
+  if (food.error) throw food.error;
+}
+
+/** The seed coach builds "E2E Rice bowl" (200 g of a 130 kcal/100 g food, makes 4, vegetarian, prep 10 min) and shares it with the client, through the same functions the website uses. */
+export async function seedCoachRecipe(email: string): Promise<void> {
+  await cleanupCoachRecipe();
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`User ${email} not found`);
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const coach = await coachClient();
+  const food = await coach.rpc('save_custom_food', { p_food: { workspace_id: ws.id, name: E2E_RECIPE_FOOD, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 } });
+  if (food.error) throw food.error;
+  const id = randomUUID();
+  const saved = await coach.rpc('save_recipe', {
+    p_recipe: { workspace_id: ws.id, id, name: E2E_RECIPE, yield_servings: 4, how_to: '1. Cook the rice.\n2. Serve.', categories: ['vegetarian'], prep_minutes: 10, cook_minutes: 20 } as never,
+    p_ingredients: [{ food_version_id: food.data, serving_label: 'g', quantity: 200 }] as never,
+  });
+  if (saved.error) throw saved.error;
+  const shared = await coach.rpc('share_recipe', { p_recipe_id: id, p_client_ids: [clientId] });
+  if (shared.error) throw shared.error;
+}
+
 /** Deletes every meal (and meal photo) and the targets of the seed demo client. Nobody else's. */
 export async function cleanupFood(email: string): Promise<void> {
   if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`cleanup-food only clears ${DEMO_CLIENT}`);
@@ -1483,6 +1518,8 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup-food') await cleanupFood(email);
   else if (action === 'seed-coach-meals') await seedCoachMeals();
   else if (action === 'cleanup-coach-meals') await cleanupCoachMeals();
+  else if (action === 'seed-coach-recipe') await seedCoachRecipe(email);
+  else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);
   else if (action === 'community-cleanup') await communityCleanup();

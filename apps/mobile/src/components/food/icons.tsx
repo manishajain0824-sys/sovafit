@@ -114,3 +114,12 @@ export function HeartIcon({ size = 22, filled = false }: { size?: number; filled
     </Svg>
   );
 }
+
+/** Recipe star: outline when off, filled (ink) when on. */
+export function StarIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} fill={filled ? palette.ink : 'none'} {...hidden}>
+      <Path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z" />
+    </Svg>
+  );
+}
