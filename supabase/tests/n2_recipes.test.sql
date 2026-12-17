@@ -1,7 +1,7 @@
 begin;
 select plan(160);
 
--- N2 recipes (20261218200000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
+-- N2 recipes (20261218450000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
 select tests.create_user('rc-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('rc-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('rc-a2@t.local', 'Client A2') as a2 \gset
