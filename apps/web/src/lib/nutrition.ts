@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import { loadClientMealPlan, type ClientMealPlan } from '@/lib/meal-plan-client';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 
 // N1 nutrition reads (migration 20261208700000): the macro calculator's prefill, the client's Nutrition tab (coach's
@@ -129,6 +130,8 @@ export type NutritionTabData = {
   wording: FeedbackWording;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
+  /** N4: the client's assigned meal plan with this week's planned vs eaten (none = no plan). */
+  mealPlan: ClientMealPlan;
 };
 
 const PLAN_COLUMNS =
@@ -229,6 +232,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     };
   });
   const coachRow = history.find((h) => h.byRole === 'coach') ?? null;
+  const mealPlan = await loadClientMealPlan(supabase, workspaceId, clientId, profile.data?.time_zone);
   return {
     active: active.data ? { ...goalOf(active.data.calories, active.data.protein_g, active.data.carbs_g, active.data.fat_g), minCalories: n(active.data.min_calories) } : null,
     coach: coachRow ? { ...coachRow.after, at: coachRow.createdAt, kind: coachRow.kind } : null,
@@ -237,5 +241,6 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     wording: cleanWording(wording.data?.lines),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
+    mealPlan,
   };
 }

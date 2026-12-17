@@ -1,0 +1,20 @@
+/* Client Nutrition tab: Meal plan card, planned vs eaten grid, swaps. Neutral dividers between meals, no colour bands; a difference is never red. */
+.num { font-variant-numeric: lining-nums tabular-nums; }
+.gridWrap { overflow-x: auto; }
+.grid { display: grid; grid-template-columns: 84px repeat(7, minmax(56px, 1fr)); min-width: 560px; }
+.grid > * { padding: var(--ct-space-2); text-align: center; }
+.head { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); }
+.slotName { text-align: left !important; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); display: flex; align-items: center; }
+.divider { border-top: 3px solid var(--ct-border-strong); } /* thick neutral divider between meals */
+.mark { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; color: var(--ct-ink); }
+.markNone, .markDash { color: var(--ct-ink-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.legend li { display: inline-flex; align-items: center; gap: var(--ct-space-1); }
+.totalsRow { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; }
+.swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.swap { display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-bg); font-size: var(--ct-size-body); }
+.field { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.input { box-sizing: border-box; width: 100%; min-height: var(--ct-button-min-height); padding: var(--ct-space-3); border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong); border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.radio { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; cursor: pointer; }
+.radio input { width: 20px; height: 20px; accent-color: var(--ct-ink); }
