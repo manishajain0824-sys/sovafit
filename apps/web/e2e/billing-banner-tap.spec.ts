@@ -45,8 +45,13 @@ test.beforeAll(async ({}, testInfo) => {
 
 test.afterAll(async () => {
   try {
-    if (coach) await deleteCoach(admin, coach);
-    await admin.from('app_config').update({ billing_enabled: false }).eq('id', true);
+    // Turn the global switch off first, so a failed coach delete can't leave billing on for the whole local DB.
+    try {
+      const { error } = await admin.from('app_config').update({ billing_enabled: false }).eq('id', true);
+      if (error) throw new Error(`billing_enabled restore failed: ${error.message}`);
+    } finally {
+      if (coach) await deleteCoach(admin, coach);
+    }
   } finally {
     rmSync(SWITCH_LOCK, { recursive: true, force: true });
   }
