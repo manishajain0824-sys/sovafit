@@ -1,15 +1,15 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addDays, groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
 import { MEAL_PLAN_TEXT } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ButtonLink, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { endPlanLastDay } from '@/lib/meal-plan-builder';
-import type { ClientMealPlan } from '@/lib/meal-plan-client';
+import { endPlanLastDay, type NewItem } from '@/lib/meal-plan-builder';
+import type { ClientMealPlan, PlanMeal } from '@/lib/meal-plan-client';
 import { gridCell, weekSummary, type GridMark } from '@/lib/meal-plan-view';
 import { useAfterAction } from '@/lib/page-refresh';
-import { endMealPlan, setMealPlanDay } from '@/app/(coach)/nutrition/plans/actions';
+import { endMealPlan, searchPlanSources, setMealPlanDay } from '@/app/(coach)/nutrition/plans/actions';
 import styles from './nutrition.module.css';
 import planStyles from './meal-plan.module.css';
 
@@ -150,27 +150,45 @@ export function MealPlanSection({ clientId, firstName, data, readOnly }: { clien
         )}
       </Card>
 
-      {editing ? <EditDayDialog assignmentId={assignment.id} dates={data.week.map((d) => d.date)} today={data.today} onDone={() => void after()} onClose={() => setEditing(false)} /> : null}
+      {editing ? <EditDayDialog assignmentId={assignment.id} planMeals={data.planMeals} dates={data.week.map((d) => d.date)} today={data.today} onDone={() => void after()} onClose={() => setEditing(false)} /> : null}
       {ending ? <EndDialog assignmentId={assignment.id} planName={assignment.planName} firstName={name} startsOn={assignment.startsOn} endsOn={assignment.endsOn} today={data.today} onDone={() => void after()} onClose={() => setEnding(false)} /> : null}
     </>
   );
 }
 
-function EditDayDialog({ assignmentId, dates, today, onDone, onClose }: { assignmentId: string; dates: string[]; today: string; onDone: () => void; onClose: () => void }) {
+function EditDayDialog({ assignmentId, planMeals, dates, today, onDone, onClose }: { assignmentId: string; planMeals: PlanMeal[]; dates: string[]; today: string; onDone: () => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
   const [day, setDay] = useState(dates.includes(today) ? today : dates[0]!);
   const [slot, setSlot] = useState<MealPlanSlot>('Lunch');
-  const [mode, setMode] = useState<'reset' | 'clear' | 'quick'>('reset');
+  const [mode, setMode] = useState<'reset' | 'clear' | 'meal' | 'quick'>('reset');
+  const [chosen, setChosen] = useState<NewItem | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<NewItem[]>([]);
+  const mine = [...planMeals.filter((m) => m.slot === slot), ...planMeals.filter((m) => m.slot !== slot)];
+  useEffect(() => {
+    if (!searching) return () => {};
+    let live = true;
+    const t = setTimeout(() => {
+      void searchPlanSources(q).then((r) => {
+        if (live && r.ok) setFound([...r.recipes, ...r.coachMeals]);
+      });
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q, searching]);
   const [line, setLine] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '' });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const n = (s: string) => (Number.isFinite(Number(s)) && s.trim() !== '' ? Number(s) : 0);
-  const ok = mode !== 'quick' || (line.name.trim() !== '' && n(line.kcal) > 0);
+  const ok = mode === 'meal' ? chosen !== null : mode !== 'quick' || (line.name.trim() !== '' && n(line.kcal) > 0);
 
   async function save() {
     setPending(true);
     setError(null);
-    const out = await setMealPlanDay(assignmentId, day, slot, mode === 'quick' ? { mode, name: line.name, kcal: n(line.kcal), protein: n(line.protein), carbs: n(line.carbs), fat: n(line.fat) } : { mode });
+    const out = await setMealPlanDay(assignmentId, day, slot, mode === 'meal' && chosen ? { mode: 'item', item: chosen } : mode === 'quick' ? { mode, name: line.name, kcal: n(line.kcal), protein: n(line.protein), carbs: n(line.carbs), fat: n(line.fat) } : { mode: mode === 'meal' ? 'reset' : mode });
     setPending(false);
     if (!out.ok) return setError(out.code);
     onDone();
@@ -189,7 +207,7 @@ function EditDayDialog({ assignmentId, dates, today, onDone, onClose }: { assign
       footer={
         <>
           <Button variant="secondary" onClick={() => ref.current?.requestClose()} disabled={pending} phSafe>Cancel</Button>
-          <Button onClick={() => void save()} pending={pending} disabled={!ok} disabledReason="Add a name and calories" data-testid="edit-day-save" phSafe>Save</Button>
+          <Button onClick={() => void save()} pending={pending} disabled={!ok} disabledReason={mode === 'meal' ? 'Pick a meal' : 'Add a name and calories'} data-testid="edit-day-save" phSafe>Save</Button>
         </>
       }
     >
@@ -209,7 +227,26 @@ function EditDayDialog({ assignmentId, dates, today, onDone, onClose }: { assign
       </div>
       <label className={planStyles.radio}><input type="radio" name="day-mode" checked={mode === 'reset'} onChange={() => setMode('reset')} /> Back to the plan</label>
       <label className={planStyles.radio}><input type="radio" name="day-mode" checked={mode === 'clear'} onChange={() => setMode('clear')} /> Nothing planned for this meal</label>
-      <label className={planStyles.radio}><input type="radio" name="day-mode" checked={mode === 'quick'} onChange={() => setMode('quick')} data-testid="edit-day-quick" /> A different meal</label>
+      <label className={planStyles.radio}><input type="radio" name="day-mode" checked={mode === 'meal'} onChange={() => setMode('meal')} data-testid="edit-day-meal" /> A meal from the plan or a recipe</label>
+      <label className={planStyles.radio}><input type="radio" name="day-mode" checked={mode === 'quick'} onChange={() => setMode('quick')} data-testid="edit-day-quick" /> A quick line</label>
+      {mode === 'meal' ? (
+        <div className={planStyles.field}>
+          <ul className={planStyles.picks} aria-label="Plan meals">
+            {mine.map((m, i) => <PickRow key={`${m.item.kind}-${m.item.refId ?? m.item.name}-${i}`} item={m.item} chosen={chosen} onPick={setChosen} />)}
+            {mine.length === 0 ? <li className={styles.muted}>No meals in this plan to pick from.</li> : null}
+          </ul>
+          {searching ? (
+            <>
+              <input className={planStyles.input} type="search" aria-label="Search all recipes" placeholder="Search all recipes" value={q} onChange={(e) => setQ(e.target.value)} data-testid="edit-day-search" autoComplete="off" />
+              <ul className={planStyles.picks} aria-label="Recipes found">
+                {found.map((f) => <PickRow key={`${f.kind}-${f.refId}`} item={f} chosen={chosen} onPick={setChosen} />)}
+              </ul>
+            </>
+          ) : (
+            <Button variant="secondary" size="compact" onClick={() => setSearching(true)} data-testid="edit-day-search-open" phSafe>Search all recipes</Button>
+          )}
+        </div>
+      ) : null}
       {mode === 'quick' ? (
         <>
           <label className={planStyles.field}>
@@ -264,5 +301,17 @@ function EndDialog({ assignmentId, planName, firstName, startsOn, endsOn, today,
       <p>{firstName} stops seeing this plan from today. What they logged stays in their history.</p>
       {error ? <ErrorText code={error} /> : null}
     </AdaptiveDialog>
+  );
+}
+
+function PickRow({ item, chosen, onPick }: { item: NewItem; chosen: NewItem | null; onPick: (i: NewItem) => void }) {
+  const on = chosen !== null && chosen.kind === item.kind && chosen.refId === item.refId && chosen.name === item.name;
+  return (
+    <li>
+      <button type="button" className={cx(planStyles.pickBtn, on && planStyles.pickOn)} aria-pressed={on} onClick={() => onPick(item)} data-testid="edit-day-pick">
+        <span>{item.name}</span>
+        <span className={planStyles.num}>{groupNumber(Math.round(item.kcal))} kcal</span>
+      </button>
+    </li>
   );
 }

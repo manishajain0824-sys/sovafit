@@ -102,4 +102,23 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await expect(page.getByTestId('meal-plan-name')).toContainText(name);
   await expect(page.getByTestId('plan-vs-eaten')).toBeVisible();
   await expect(page.getByTestId('plan-swaps')).toContainText('No swaps this week');
+
+  // Edit a day: pick a meal from the plan (listed before any search) for this client only.
+  await page.getByTestId('meal-plan-edit-day').click();
+  const edit = page.getByRole('dialog', { name: 'Edit a day' });
+  await edit.getByTestId('edit-day-meal').check();
+  await expect(edit.getByTestId('edit-day-pick').first()).toBeVisible();
+  await edit.getByTestId('edit-day-search-open').click();
+  await expect(edit.getByTestId('edit-day-search')).toBeVisible();
+  await edit.getByTestId('edit-day-pick').filter({ hasText: 'Tuna salad' }).click();
+  await edit.getByTestId('edit-day-save').click();
+  await expect(edit).toBeHidden();
+  const asg = await admin.from('client_meal_plans').select('id').eq('plan_id', saved.data.id).single();
+  const days = await admin.from('client_meal_plan_days').select('slot, items').eq('assignment_id', asg.data!.id);
+  expect(days.data).toHaveLength(1);
+  expect(JSON.stringify(days.data![0]!.items)).toContain('Tuna salad');
+
+  // The Training calendar names the plan over the days on screen.
+  await page.goto(`/clients/${client.id}/training`);
+  await expect(page.getByTestId('calendar-plan-bar').first()).toContainText(name);
 });

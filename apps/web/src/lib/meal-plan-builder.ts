@@ -195,6 +195,21 @@ export function itemsFromRows(rows: readonly PlanRow[]): BuilderItem[] {
 
 export type PlanForm = { id: string | null; name: string; note: string; cycleWeeks: number };
 
+/** One item as the definer functions take it (no week or day): refs only for food, recipe and coach meal items. */
+export function toItemPayload(i: NewItem, position: number, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  const base = { kind: i.kind, position, alt_group: null, ...extra };
+  switch (i.kind) {
+    case 'food':
+      return { ...base, food_version_id: i.refId, serving_label: i.servingLabel, quantity: i.quantity };
+    case 'recipe':
+      return { ...base, recipe_version_id: i.refId, serving_label: i.servingLabel, quantity: i.quantity };
+    case 'coach_meal':
+      return { ...base, coach_meal_id: i.refId };
+    default:
+      return { ...base, name: i.name, kcal: i.kcal, protein: i.protein, carbs: i.carbs, fat: i.fat };
+  }
+}
+
 /** The `p_plan` for `save_meal_plan`. Food, recipe and coach meal items send only a reference (the server reads the numbers). */
 export function toSavePlan(workspaceId: string, form: PlanForm, items: readonly BuilderItem[]): Record<string, unknown> {
   const out: Record<string, unknown>[] = items

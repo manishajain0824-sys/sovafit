@@ -753,7 +753,3 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 
 /* A past client's message history, under the calendar. */
 .historyHeading { margin: var(--ct-space-4) 0 var(--ct-space-2); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
-
-/* N4: the thin "Meal plan: <name>" bar above a client's calendar (shown when a plan covers the week). */
-.planBar { margin: 0 0 var(--ct-space-2); padding: var(--ct-space-1) var(--ct-space-3); border-left: 3px solid var(--ct-copper); border-radius: var(--ct-radius-input); background: var(--ct-surface); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
-.planBar strong { color: var(--ct-ink); }
