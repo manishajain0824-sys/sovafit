@@ -7,7 +7,7 @@ import { FRESH_CODE_SECONDS } from './fresh';
 // legacy SUPABASE_SERVICE_ROLE_KEY; a Worker secret). Server-only
 // (a browser import is a build error; a unit test also checks no client file imports it). Every function takes the
 // user and session id from the caller's verified session, never from the browser, and touches only that account's own
-// two-step state (20261128210000_admin_secure_sessions.sql, 20261217200000_admin_needs_authenticator.sql):
+// two-step state (20261128210000_admin_secure_sessions.sql, 20261217550000_admin_needs_authenticator.sql):
 //   * admin_mfa_attempts: wrong codes and the lock-out (5 tries, then 15 minutes);
 //   * admin_secure_sessions: the sessions whose code this server checked. The database requires one for every admin_*
 //     function, so an aal2 token from codes guessed straight against Supabase Auth opens nothing.

@@ -1,7 +1,7 @@
 begin;
 select plan(9);
 
--- Two-step set-up for an account that is not (yet) an admin (20261217200000_admin_needs_authenticator.sql): the set-up
+-- Two-step set-up for an account that is not (yet) an admin (20261217550000_admin_needs_authenticator.sql): the set-up
 -- is rate-limited and audited by the server only, and even with a verified authenticator and an aal2 token the account
 -- reads nothing.
 
