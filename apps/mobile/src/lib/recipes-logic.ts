@@ -15,6 +15,8 @@ export type RecipeItem = {
   gramsPerServing: number;
   perServing: RecipeNumbers;
   howTo: string;
+  /** Optional short description (null = none). */
+  description: string | null;
   /** Grams of the whole cooked dish (null = not set). */
   cookedWeightG: number | null;
   categories: RecipeCategory[];
@@ -33,6 +35,7 @@ export type RecipeRow = {
   owner_role: string;
   yield_servings: number | string;
   how_to: string;
+  description: string | null;
   cooked_weight_g: number | string | null;
   categories: string[] | null;
   prep_minutes: number | null;
@@ -48,7 +51,7 @@ export type RecipeRow = {
 
 export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
 
-export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
+export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
 export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
 
 /** One recipe with its current version; null when it has none yet or was removed. */
@@ -64,6 +67,7 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
     gramsPerServing: Number(v.grams_per_serving),
     perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
     howTo: r.how_to,
+    description: r.description ?? null,
     cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
     categories: normalizeRecipeCategories(r.categories),
     prepMinutes: r.prep_minutes,
@@ -145,6 +149,7 @@ export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[
     yieldServings: amount(r.yieldServings),
     cookedWeightG: r.cookedWeightG === null ? '' : String(r.cookedWeightG),
     howTo: r.howTo,
+    description: r.description ?? '',
     categories: r.categories,
     prepMinutes: r.prepMinutes === null ? '' : String(r.prepMinutes),
     cookMinutes: r.cookMinutes === null ? '' : String(r.cookMinutes),
