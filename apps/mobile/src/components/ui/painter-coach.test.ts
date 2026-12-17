@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cardLevels, colors, contrastRatio, shadow } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { bigButtonStyle, bubbleStyle, sendButtonStyle, switchStyle } = await import('./painter-coach');
+const { bigButtonStyle, bubbleStyle, sendButtonStyle, switchStyle, chatRowStyle, filterPillStyle } = await import('./painter-coach');
 
 describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
   const c = colors[t];
@@ -19,6 +19,14 @@ describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
   it('bubbles: theirs on the card with the edge hairline, both with a 1 px border', () => {
     expect(bubbleStyle(false, t)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, borderBottomLeftRadius: 6 });
     expect(bubbleStyle(true, t)).toMatchObject({ borderWidth: 1, borderBottomRightRadius: 6 });
+  });
+  it('chats list: rows are cards with the edge hairline; filter pills and row text stay readable', () => {
+    expect(chatRowStyle(t)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, boxShadow: shadow.sm[t] });
+    for (const fg of [c.text, c.text2, c.accentText]) expect(contrastRatio(fg, c.card)).toBeGreaterThanOrEqual(4.5);
+    const off = filterPillStyle(false, t);
+    expect(off.face.backgroundColor).toBe(c.card);
+    expect(contrastRatio(off.label.color as string, c.card)).toBeGreaterThanOrEqual(4.5);
+    expect(filterPillStyle(true, t).face).toMatchObject({ backgroundColor: c.selectedTint, borderColor: c.selectedEdge });
   });
   it('send: primary when ready, flat fill with a readable muted label when off', () => {
     expect(sendButtonStyle(true, t).box.backgroundColor).toBe(c.primary);

@@ -1,5 +1,5 @@
 // Painter G4 (P12) coach inbox styles: coach screen buttons, chat bubbles and Send, notification switches. Pure functions of the design tokens.
-import { cardLevels, colors, shadow, type ThemeName } from '@caltracker/design-tokens';
+import { cardLevels, colors, radius, shadow, type ThemeName } from '@caltracker/design-tokens';
 import type { TextStyle, ViewStyle } from 'react-native';
 
 /** The Coach screen's big pills (mockup `.big2`): filled primary, or card with a primary border; the count pill inverts. */
@@ -37,4 +37,17 @@ export function switchStyle(on: boolean, scheme: ThemeName): { track: ViewStyle;
   return on
     ? { track: { backgroundColor: c.primary, borderColor: c.primary, alignItems: 'flex-end' }, knob: { backgroundColor: c.onPrimary } }
     : { track: { backgroundColor: c.fill, borderColor: cardLevels[scheme].edge, alignItems: 'flex-start' }, knob: { backgroundColor: c.text2 } };
+}
+
+/** A conversation in the Chats list: its own card with the edge hairline. */
+export function chatRowStyle(scheme: ThemeName): ViewStyle {
+  return { backgroundColor: colors[scheme].card, borderColor: cardLevels[scheme].edge, borderWidth: 1, borderRadius: radius.card, boxShadow: shadow.sm[scheme] };
+}
+
+/** The All / Unread / Groups pills: the picked one on the selected tint, the others like small cards. */
+export function filterPillStyle(on: boolean, scheme: ThemeName): { face: ViewStyle; label: TextStyle } {
+  const c = colors[scheme];
+  return on
+    ? { face: { backgroundColor: c.selectedTint, borderWidth: 1.5, borderColor: c.selectedEdge, boxShadow: shadow.sm[scheme] }, label: { color: c.accentText } }
+    : { face: { backgroundColor: c.card, borderWidth: 1, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] }, label: { color: c.text2 } };
 }
