@@ -1,4 +1,4 @@
-import { Card, Grid, LinkRow, NotBuilt, Note, StatusPill, Tile } from '@/components/ds';
+import { Card, Grid, NotBuilt, Note, StatusPill, Tile } from '@/components/ds';
 import { fromJson } from '@/lib/admin-data';
 import { billingCounts } from '@/lib/billing';
 import { loadBillingByWorkspace } from '@/lib/billing-data';
@@ -42,7 +42,6 @@ export async function BusinessHome({ role }: { role: AdminRole }) {
         {role === 'owner' ? <Tile label="Money" value="Not live yet" note="Billing is not switched on, so nobody is charged." /> : null}
       </Grid>
       <NotBuilt title="Needs you">One list of what to act on, with Done and Snooze.</NotBuilt>
-      <LinkRow links={[{ href: '/overview', label: 'Full overview' }, { href: '/coaches', label: 'Coaches' }]} />
     </>
   );
 }

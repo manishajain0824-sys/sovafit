@@ -20,5 +20,6 @@ export async function runHealthCheck(_prev: RunHealthState): Promise<RunHealthSt
   const runAt = (j: unknown) => (j && typeof j === 'object' && 'run_at' in j ? String((j).run_at) : null);
   const ignored = !before.error && runAt(before.data) !== null && runAt(before.data) === runAt(res.data);
   revalidatePath('/overview');
+  revalidatePath('/home/health');
   return ignored ? 'recent' : 'ran';
 }

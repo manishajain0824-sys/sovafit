@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { ScreenHeader } from '@/components/ds';
+import { LinkRow, ScreenHeader } from '@/components/ds';
 import { BusinessHome } from '@/components/homes/business-home';
 import { BillingHome, ContentHome, GrowthHome, HealthHome, SupportHome } from '@/components/homes/simple-homes';
 import { requireAdmin } from '@/lib/admin';
-import { parseTab, tabsFor } from '@/lib/nav';
+import { menuFor, parseTab } from '@/lib/nav';
 
 type Params = { params: Promise<{ tab: string }> };
 
@@ -17,8 +17,9 @@ export default async function HomePage({ params }: Params) {
   const admin = await requireAdmin();
   const id = parseTab((await params).tab);
   if (!id) notFound();
-  const tab = tabsFor(admin.role).find((t) => t.id === id);
-  if (!tab) redirect('/not-authorised?reason=role');
+  const group = menuFor(admin.role).find((g) => g.tab.id === id);
+  if (!group) redirect('/not-authorised?reason=role');
+  const { tab, links } = group;
   const home = {
     business: <BusinessHome role={admin.role} />,
     support: <SupportHome />,
@@ -31,6 +32,8 @@ export default async function HomePage({ params }: Params) {
     <>
       <ScreenHeader title={tab.label} subtitle="Home" />
       {home}
+      {/* The same pages as this tab's menu group: the tablet rail shows tabs only. */}
+      {links.length > 0 ? <LinkRow links={links} /> : null}
     </>
   );
 }

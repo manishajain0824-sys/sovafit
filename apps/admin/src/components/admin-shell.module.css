@@ -1,9 +1,13 @@
 /* Phone (< 600): top logo, bottom bar, the grouped menu as a sheet. Tablet: 76 px rail. Desktop (>= 1200): 232 px sidebar. */
-.shell { display: flex; flex-direction: column; min-height: 100dvh; background: var(--ct-bg); --bar: 4.25rem; }
+.shell { position: relative; display: flex; flex-direction: column; min-height: 100dvh; background: var(--ct-bg); --bar: 4.25rem; }
 
 .topbar { display: flex; align-items: center; gap: var(--ct-space-3); padding: var(--ct-space-3) var(--ct-space-4) 0; }
 .staging {
-  display: inline-block;
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 22;
+  pointer-events: none;
   padding: 1px 8px;
   border: 1.5px solid var(--ct-text);
   border-radius: var(--ct-radius-pill);
@@ -120,14 +124,14 @@
   }
 }
 
-/* Rail: the six tabs as icons with a small label; their pages are linked from each tab's Home. */
+/* Rail: the six tabs as icons with a small label, their pages in smaller text under each (also linked from the tab's Home). */
 @media (min-width: 600px) and (max-width: 1199.98px) {
   .nav, .nav.open { flex: 0 0 76px; padding: var(--ct-space-3) 4px; align-items: stretch; }
   .brand { display: flex; flex-direction: column; justify-content: center; padding: 0 0 4px; }
-  .wide, .sub, .role, .who { display: none; }
+  .wide, .role, .who { display: none; }
   .narrow { display: block; }
-  .staging { font-size: 0.625rem; padding: 0 4px; letter-spacing: 0; }
   .link { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0; font-size: 0.75rem; text-align: center; }
+  .sub { min-height: 44px; font-size: 0.6875rem; font-weight: 500; color: var(--ct-text2); }
   .signOut { margin: 0; }
 }
 

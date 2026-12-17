@@ -29,14 +29,14 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
     <div className={styles.shell}>
       <header className={styles.topbar}>
         <Logo />
-        {staging ? <span className={styles.staging}>STAGING</span> : null}
       </header>
+      {/* One tag for every width: the local and staging warning is in the page once. */}
+      {staging ? <span className={styles.staging}>STAGING</span> : null}
 
       <nav aria-label="Admin" id="admin-menu" className={`${styles.nav} ${more ? styles.open : ''}`} onKeyDown={(e) => e.key === 'Escape' && setOpenOn(null)}>
         <span className={styles.brand}>
           <span className={styles.wide}><Logo /></span>
           <span className={styles.narrow}><Logo variant="mark" /></span>
-          {staging ? <span className={styles.staging}>STAGING</span> : null}
         </span>
         <span className={styles.role}>ADMIN · {role.toUpperCase()}</span>
         <Link href={home} aria-current={current(path === home)} className={styles.link}>

@@ -1,4 +1,4 @@
-import { Card, Grid, LinkRow, NotBuilt, Tile } from '@/components/ds';
+import { Card, Grid, NotBuilt, Tile } from '@/components/ds';
 import { HealthCard } from '@/components/health-card';
 import { PeopleSearch } from '@/components/people-search';
 import { fromJson } from '@/lib/admin-data';
@@ -15,7 +15,6 @@ export async function SupportHome() {
     <>
       <Card title="Find a person" hero>
         <PeopleSearch people={people} />
-        <LinkRow links={[{ href: '/clients', label: 'Clients' }, { href: '/coaches', label: 'Coaches' }, { href: '/logs', label: 'Invites and notifications' }]} />
       </Card>
       <Grid>
         <NotBuilt title="Notes">A notes box on each person.</NotBuilt>
@@ -39,7 +38,6 @@ export function BillingHome({ role }: { role: AdminRole }) {
         <NotBuilt title="Invoices, GST and export">For the accountant.</NotBuilt>
         <NotBuilt title="Promo codes and influencer statements">After payments go live.</NotBuilt>
       </Grid>
-      <LinkRow links={[{ href: '/billing', label: 'Billing log' }]} />
     </>
   );
 }
@@ -59,7 +57,6 @@ export async function HealthHome({ role }: { role: AdminRole }) {
   return (
     <>
       <HealthCard run={run} stale={healthIsStale(run, new Date())} canRun={roleAtLeast(role, 'support')} />
-      <LinkRow links={[{ href: '/logs', label: 'Logs' }, { href: '/audit', label: 'Audit log' }, ...(role === 'owner' ? [{ href: '/admins', label: 'Admins' }] : [])]} />
       <Grid>
         <NotBuilt title="App settings">Changing app settings here, with a code and a reason.</NotBuilt>
         <NotBuilt title="Email delivery and last backup">Whether emails arrive, and when the last backup ran.</NotBuilt>
