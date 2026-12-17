@@ -16,6 +16,7 @@ import { HeaderIcons } from '@/components/today/header-icons';
 import { Card, IconTile, OfflineTitle, Pill, Screen, SectionLabel } from '@/components/ui';
 import { ladderText } from '@/components/ui/painter-style';
 import { AppleIcon, BarsIcon, ChevronRight, ClockIcon, PawIcon, TrendIcon, TrophyIcon } from '@/components/today/icons';
+import { useLargeText } from '@/lib/use-large-text';
 import { buildProgress } from '@/lib/progress';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
@@ -44,6 +45,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
  */
 export default function ProgressScreen() {
   const { text, space, colors, scheme } = useTheme();
+  const large = useLargeText();
   const router = useRouter();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
@@ -109,14 +111,14 @@ export default function ProgressScreen() {
       <SectionLabel>This week</SectionLabel>
       <Card variant="hero" testID="progress-week-card">
         {stats ? (
-          <View style={[styles.statRow, { gap: space[2] }]}>
+          <View style={[styles.statRow, large && styles.statRowStack, { gap: space[2] }]}>
             {stats.map((st) => (
-              <Card key={st.small} variant="nested" style={styles.stat} testID={`progress-stat-${st.small.replace(/ /g, '-')}`}>
-                <View accessible accessibilityLabel={`${st.big} ${st.small}`} style={styles.statInner}>
+              <Card key={st.small} variant="nested" style={large ? undefined : styles.stat} testID={`progress-stat-${st.small.replace(/ /g, '-')}`}>
+                <View accessible accessibilityLabel={`${st.big} ${st.small}`} style={[styles.statInner, large && styles.statInnerStack]}>
                   <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                     {st.big}
                   </Text>
-                  <Text style={[text('caption'), styles.statSmall]}>
+                  <Text style={[text('caption'), styles.statSmall, large && styles.statSmallStack]}>
                     {st.small}
                   </Text>
                 </View>
@@ -173,7 +175,7 @@ export default function ProgressScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
               accessibilityHint={`Opens ${r.title}`}
-              style={({ pressed }) => [styles.tile, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.tile, large && styles.tileFull, pressed && { opacity: pressedOpacity }]}
             >
               <Card variant="tile" style={[styles.tileCard, { gap: 2 }]}>
                 <View style={styles.tileHead}>
@@ -234,7 +236,11 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   statRow: { flexDirection: 'row' },
   stat: { flex: 1 },
+  statRowStack: { flexDirection: 'column' },
   statInner: { alignItems: 'center' },
+  statInnerStack: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
+  statSmallStack: { flexShrink: 1 },
+  tileFull: { flexBasis: '100%' },
   statBig: { fontSize: 26 },
   statSmall: { textAlign: 'center', color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   sentence: { fontSize: 16 },
