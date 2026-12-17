@@ -187,19 +187,19 @@ export default function ProgressScreen() {
                 </View>
                 {split ? (
                   <View testID={`${r.testID}-value`} accessible accessibilityLabel={r.value}>
-                    <Text style={[text('sectionHeading'), styles.liftName]} numberOfLines={2}>
+                    <Text style={[text('sectionHeading'), styles.liftName]} numberOfLines={large ? undefined : 2}>
                       {split.name}
                     </Text>
-                    <Text style={[text('sectionHeading'), styles.liftWeight]} numberOfLines={1}>
+                    <Text style={[text('sectionHeading'), styles.liftWeight]} numberOfLines={large ? undefined : 1}>
                       {split.weight}
                     </Text>
                   </View>
                 ) : (
-                  <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                  <Text style={[text('sectionHeading'), styles.rowValue]} testID={`${r.testID}-value`} numberOfLines={large ? undefined : 1} adjustsFontSizeToFit={!large} minimumFontScale={0.75}>
                     {r.value}
                   </Text>
                 )}
-                <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={2}>
+                <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={large ? undefined : 2}>
                   {r.sub}
                 </Text>
               </Card>

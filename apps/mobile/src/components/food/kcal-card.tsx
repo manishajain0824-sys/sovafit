@@ -49,7 +49,7 @@ export function KcalCard({
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')]]} testID="food-kcal-card">
       {dateLabel ? (
         <View style={styles.kindRow}>
-          <Text style={font(800, 15)} accessibilityRole="header">
+          <Text style={[font(800, 15), styles.on]} accessibilityRole="header">
             {dateLabel}
           </Text>
           <DayKindChip kind={kind} />
@@ -81,7 +81,7 @@ export function KcalCard({
               <MacroIcon kind={b.key} color={color} />
               <Text style={[font(800, 14), { color }]}>{NAMES[b.key]}</Text>
               <Text style={[font(700, 13), styles.muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`}>
-                <Text style={font(800, 13)}>{b.eaten}</Text>
+                <Text style={[font(800, 13), styles.on]}>{b.eaten}</Text>
                 {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>
             </View>
