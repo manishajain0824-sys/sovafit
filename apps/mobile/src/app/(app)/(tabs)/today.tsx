@@ -17,6 +17,7 @@ import { PushCard } from '@/components/today/push-card';
 import { DobCard } from '@/components/today/dob-card';
 import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile, UndoBar } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
+import { I1Cards } from '@/components/today/i1-cards';
 import { NudgeCards } from '@/components/today/nudge-cards';
 import { useFormNotice, useFormTile } from '@/lib/use-forms';
 import { CoachLoggingCard } from '@/components/today/coach-logging-card';
@@ -564,6 +565,9 @@ export default function Today() {
 
         {/* Gentle automation nudges (missed session, quiet week, scan): neutral wording, dismissable. */}
         {data !== null && userId ? <NudgeCards userId={userId} /> : null}
+
+        {/* I1 cards (training-day target, protein ideas): only while the coach's automation is on; hidden for the day with one tap. */}
+        {data !== null && userId ? <I1Cards userId={userId} workoutName={data.kind === 'today' ? (data.workouts[0]?.name ?? null) : null} /> : null}
 
         {/* A workout going that isn't one of today's cards (an unplanned one, another day's): the card says it otherwise. */}
         {inProgress &&

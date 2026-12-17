@@ -65,6 +65,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.dobCardDismissed.',
   // A1: Today's gentle nudges put away with x (per account, forgotten on Sign out).
   'caltracker.nudgesDismissed.',
+  // I1: Today's protein-ideas / training-day cards put away for the day (per account, forgotten on Sign out).
+  'caltracker.i1CardsHidden.',
   'caltracker.metricGroupsCollapsed.',
   'caltracker.conversation.',
   'caltracker.foodRegionAsked.',
@@ -102,6 +104,7 @@ const KNOWN_WRITERS = new Set([
   'lib/use-access.ts',
   'components/today/push-card.tsx',
   'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>
+  'lib/i1-cards-api.ts', // caltracker.i1CardsHidden.<user>
   'components/metrics/metrics-screen-v2.tsx', // caltracker.metricGroupsCollapsed.<user>
   'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
