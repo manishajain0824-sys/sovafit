@@ -1,5 +1,49 @@
-/* Subscription placeholder (billing step 2). Colours and sizes only via var(--ct-*). */
+/* Subscription (billing step 2 and 4). Painter G7 (P20, frames s1-s3, s1p): style only. Colours and sizes only via var(--ct-*).
+   Unlayered, so these win over the layered kit and ui classes; everything is scoped under .page so the shared billing
+   pieces (seat line, invite list, confirm button) keep their look on the Clients page. */
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 640px; }
-.summary { margin: 0; font-weight: 600; }
+
+/* The one hero (rule 27): the summary card. Accent border, top-left glow, sh-lg. */
+.page .hero {
+  border: 1px solid var(--ct-hero-border);
+  background: radial-gradient(240px 100px at 0 0, var(--ct-hero-glow), transparent 72%), var(--ct-card);
+  box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight);
+}
+.summary { margin: 0; font-size: 15px; line-height: 20px; font-weight: 800; }
+
+/* Clients and Who's active: L1 cards (rules 2, 26): edge hairline, sh-md, top highlight. */
+.page .card {
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-4);
+  border: 1px solid var(--ct-card-edge);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
+}
+.page .card h2 { font-size: 15px; line-height: 20px; font-weight: 800; }
+.page .card > p { font-size: var(--ct-size-caption); font-weight: 600; line-height: 1.4; }
+
+/* Seat line: numbers in text weight 800, the words in text2; the meter is a 7 px track, red when full (words say it too). */
+.page [data-seat-line] p { font-size: 13px; font-weight: 600; }
+.page [data-seat-line] strong { font-weight: 800; }
+.page [data-seat-line] > div { height: 7px; background: var(--ct-track); }
+.page [data-seat-line] [data-full=''] { background: var(--ct-error); }
+
+/* Pending invites: list rows with a hairline between them (none above the first). */
+.page .card ul > li { min-height: 56px; }
+.page .card ul > li:first-child { padding-top: 0; border-top: 0; }
+.page .card ul > li > span > span:last-child { font-size: 12px; line-height: 16px; font-weight: 600; }
+
+/* Secondary actions (rule 27): Cancel invite and Choose who's active as outlined pills, 1.5 px primary edge, card fill, sh-sm. */
+/* `li > button` only: the confirm dialog renders inside the row and keeps its own Keep / danger buttons. */
+.page .card li > button,
+.page .card > div > a {
+  border: 1.5px solid var(--ct-primary);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
+  color: var(--ct-text);
+  box-shadow: var(--ct-shadow-sm);
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .note { margin: 0; color: var(--ct-text2); font-size: var(--ct-size-caption); }
 .note a { color: var(--ct-copper-text); }
