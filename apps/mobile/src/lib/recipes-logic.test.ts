@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  baselineSeenAt,
+  filterByCategory,
+  formFromRecipe,
   isJustShared,
   logLabel,
   makesLine,
@@ -26,6 +29,10 @@ const item = (id: string, extra: Partial<RecipeItem> = {}): RecipeItem => ({
   gramsPerServing: 349,
   perServing: { kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 },
   howTo: '',
+  cookedWeightG: null,
+  categories: [],
+  prepMinutes: null,
+  cookMinutes: null,
   photo: null,
   updatedAt: '2026-12-10T10:00:00Z',
   sharedAt: null,
@@ -40,6 +47,10 @@ describe('recipeFromRows', () => {
     owner_role: 'coach',
     yield_servings: 4,
     how_to: '1. Roast',
+    cooked_weight_g: '1397.5',
+    categories: ['vegetarian', 'bogus'],
+    prep_minutes: 15,
+    cook_minutes: null,
     photo_path: 'ws/r1-p.webp',
     photo_thumb_path: 'ws/r1-p-thumb.webp',
     photo_width: 800,
@@ -55,6 +66,10 @@ describe('recipeFromRows', () => {
     expect(r).toMatchObject({ id: 'r1', versionId: 'v1', gramsPerServing: 349, sharedAt: '2026-12-12T09:00:00Z', ownerRole: 'coach' });
     expect(r?.perServing).toEqual({ kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 });
     expect(r?.photo).toEqual({ path: 'ws/r1-p.webp', thumbPath: 'ws/r1-p-thumb.webp', width: 800, height: 600 });
+  });
+  it('carries cooked weight, categories and times', () => {
+    const r = recipeFromRows(recipe, version, null);
+    expect(r).toMatchObject({ cookedWeightG: 1397.5, categories: ['vegetarian'], prepMinutes: 15, cookMinutes: null });
   });
   it('drops a recipe with no version, or a deleted one', () => {
     expect(recipeFromRows({ ...recipe, current_version_id: null }, undefined, null)).toBeNull();
@@ -142,5 +157,34 @@ describe('servings', () => {
     expect(makesLine(1)).toBe('Makes 1 serving');
     expect(logLabel(1.5)).toBe('Log 1.5 servings');
     expect(logLabel(1)).toBe('Log 1 serving');
+  });
+});
+
+describe('formFromRecipe', () => {
+  it('keeps cooked weight, categories and times so an edit does not wipe them', () => {
+    const f = formFromRecipe(item('a', { name: 'Soup', yieldServings: 2.5, howTo: 'Boil', cookedWeightG: 900, categories: ['vegetarian'], prepMinutes: 10, cookMinutes: 45 }), []);
+    expect(f).toMatchObject({ name: 'Soup', yieldServings: '2.5', cookedWeightG: '900', howTo: 'Boil', categories: ['vegetarian'], prepMinutes: '10', cookMinutes: '45' });
+  });
+  it('shows empty text when they were never set', () => {
+    expect(formFromRecipe(item('a'), [])).toMatchObject({ cookedWeightG: '', prepMinutes: '', cookMinutes: '' });
+  });
+});
+
+describe('filterByCategory', () => {
+  const list = [item('a', { categories: ['vegetarian'] }), item('b')];
+  it('keeps everything with no category, and only matching ones with one', () => {
+    expect(filterByCategory(list, null)).toHaveLength(2);
+    expect(filterByCategory(list, 'vegetarian').map((r) => r.id)).toEqual(['a']);
+  });
+});
+
+describe('baselineSeenAt', () => {
+  it('on the first look marks existing shares as seen (the newest share time)', () => {
+    expect(baselineSeenAt(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], null)).toBe('2026-12-05T00:00:00Z');
+    expect(newShareCount(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], baselineSeenAt(['2026-12-01T00:00:00Z', '2026-12-05T00:00:00Z'], null))).toBe(0);
+  });
+  it('does nothing once seen, or with no shares', () => {
+    expect(baselineSeenAt(['2026-12-05T00:00:00Z'], '2026-12-02T00:00:00Z')).toBeNull();
+    expect(baselineSeenAt([], null)).toBeNull();
   });
 });

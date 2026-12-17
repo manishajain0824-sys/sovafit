@@ -21,6 +21,8 @@ import {
   type DefaultMeal,
 } from '@caltracker/shared';
 import { AddToCard } from '@/components/food/add-to-card';
+import { CategoryChips } from '@/components/food/category-chips';
+import { recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
@@ -274,6 +276,12 @@ export default function RecipeDetailScreen() {
                 {makesLine(recipe.yieldServings)}
               </Text>
             </View>
+            <CategoryChips categories={recipe.categories} />
+            {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes) ? (
+              <Text style={[font(500, 14), foodText.muted]} testID="recipe-times">
+                {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
+              </Text>
+            ) : null}
           </View>
 
           {error ? (
