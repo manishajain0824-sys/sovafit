@@ -9,3 +9,9 @@
   font: inherit;
   font-size: 1rem;
 }
+
+/* In the 76 px rail the word does not fit: the control keeps its accessible name. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .field span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .select { font-size: 0.75rem; padding: 0; }
+}
