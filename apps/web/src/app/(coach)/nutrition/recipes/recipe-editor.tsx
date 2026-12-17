@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   RECIPE_LIMITS,
   RECIPE_PHOTO_BUCKET,
+  RECIPE_PHOTO_MAX_BYTES,
   coachMealPhotoPaths,
   emptyRecipeForm,
   type ErrorCode,
@@ -126,7 +127,7 @@ export function RecipeEditor({
 
   async function uploadNew(): Promise<RecipePhoto | null> {
     if (!file) return stored ? { path: stored.path, thumbPath: stored.thumbPath, width: stored.width, height: stored.height } : null;
-    const c = await compressPhoto(file);
+    const c = await compressPhoto(file, Infinity, RECIPE_PHOTO_MAX_BYTES);
     const size = await sizeOf(c.full);
     const paths = coachMealPhotoPaths(workspaceId, recipeId, crypto.randomUUID(), c.ext);
     const supabase = createBrowserSupabase();
