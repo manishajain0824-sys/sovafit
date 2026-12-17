@@ -472,7 +472,25 @@ export function cleanRuleParams(key: string, raw: Record<string, unknown>): Rule
   return out;
 }
 
-export type RuleSetting = { key: InsightRuleKey; enabled: boolean; params: RuleParams };
+export type RuleSetting = { key: InsightRuleKey; enabled: boolean; params: RuleParams; clientCard?: boolean };
+
+// The two switches that put a card on the client's own screen (PR 7 mobile reads them with my_i1_card_switches()). Both
+// start OFF. "training_day" is its own automation key; the protein card is protein_under's client_card setting, and it
+// only shows while "Protein under target" is also on.
+export const CLIENT_CARDS = [
+  { id: 'training_day', name: 'Training day card', summary: 'Shows each client a Training day card on training days with their day’s target.' },
+  { id: 'protein_ideas', name: 'Protein ideas card for the client', summary: 'Shows each client a Protein ideas card. Works only while Protein under target is on.' },
+] as const;
+export type ClientCardId = (typeof CLIENT_CARDS)[number]['id'];
+export type ClientCardState = Record<ClientCardId, boolean>;
+
+/** Both client cards for all clients. No row is OFF. */
+export async function loadClientCards(supabase: Db, workspaceId: string): Promise<ClientCardState> {
+  const { data, error } = await supabase.from('automation_settings').select('key, enabled, params').eq('workspace_id', workspaceId).is('client_id', null).in('key', ['training_day', 'protein_under']);
+  if (error) throw new Error(`Could not load the client cards: ${error.message}`);
+  const protein = data.find((r) => r.key === 'protein_under');
+  return { training_day: data.find((r) => r.key === 'training_day')?.enabled ?? false, protein_ideas: asObject(protein?.params).client_card === true };
+}
 
 /** The workspace-wide (all clients) I1 settings. RLS: coach only. A rule with no row is off with its defaults. */
 export async function loadInsightRules(supabase: Db, workspaceId: string): Promise<RuleSetting[]> {
@@ -483,7 +501,7 @@ export async function loadInsightRules(supabase: Db, workspaceId: string): Promi
     const stored = asObject(row?.params);
     const params = { ...defaultRuleParams(rule) };
     for (const f of rule.fields) if (typeof stored[f.id] === 'number') params[f.id] = stored[f.id] as number;
-    return { key: rule.key, enabled: row?.enabled ?? false, params };
+    return { key: rule.key, enabled: row?.enabled ?? false, params, ...(rule.key === 'protein_under' ? { clientCard: stored.client_card === true } : {}) };
   });
 }
 

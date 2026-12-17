@@ -8097,6 +8097,7 @@ export type Database = {
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_group_ids: { Args: never; Returns: string[] }
+      my_i1_card_switches: { Args: never; Returns: Json }
       my_locked_workspaces: { Args: never; Returns: string[] }
       my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
       my_pending_invite: {
@@ -8653,15 +8654,6 @@ export type Database = {
       swap_client_workout: {
         Args: { p_library_id: string; p_workout_id: string }
         Returns: string
-      }
-      swap_program_days: {
-        Args: {
-          p_day_a: number
-          p_day_b: number
-          p_program_id: string
-          p_week: number
-        }
-        Returns: number
       }
       swap_workout_days: {
         Args: { p_day_a: string; p_day_b: string }

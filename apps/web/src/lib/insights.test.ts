@@ -5,6 +5,7 @@ import { findCausalPhrase, findInsightBannedWord } from '@caltracker/shared';
 import {
   CATEGORIES,
   CATEGORY_LABEL,
+  CLIENT_CARDS,
   INSIGHT_RULES,
   STATUS_LABEL,
   actionHref,
@@ -31,9 +32,11 @@ describe('I1 rules match the database', () => {
     const defaults: Record<string, Record<string, number>> = {};
     const fn = /function private\.automation_defaults[\s\S]*?\$\$;/.exec(SQL)![0];
     for (const m of fn.matchAll(/when '(\w+)' then '(\{[^']*\})'::jsonb/g)) defaults[m[1]!] = JSON.parse(m[2]!) as Record<string, number>;
-    expect(INSIGHT_RULES.map((r) => r.key).sort()).toEqual(Object.keys(specs).filter((k) => !['checkin_reminder', 'missed_session', 'quiet_week', 'rescan'].includes(k)).sort());
+    expect(INSIGHT_RULES.map((r) => r.key).sort()).toEqual(Object.keys(specs).filter((k) => !['checkin_reminder', 'missed_session', 'quiet_week', 'rescan', 'training_day'].includes(k)).sort());
     for (const r of INSIGHT_RULES) {
-      expect(Object.fromEntries(r.fields.map((f) => [f.id, [f.min, f.max]]))).toEqual(specs[r.key]);
+      // client_card (a bool) is the coach's separate client-card switch, covered by the CLIENT_CARDS test below.
+      const numeric = Object.fromEntries(Object.entries(specs[r.key]!).filter(([, v]) => v !== 'bool'));
+      expect(Object.fromEntries(r.fields.map((f) => [f.id, [f.min, f.max]]))).toEqual(numeric);
       for (const f of r.fields) expect(defaults[r.key]?.[f.id]).toBe(f.default);
     }
   });
@@ -160,5 +163,19 @@ describe('draft', () => {
     expect(t['Weight change']).toBe('Not enough data (2 weigh-ins)');
     expect(t['Avg sleep']).toBe('Not logged');
     expect(t['Open insights']).toBe('0');
+  });
+});
+
+describe('client cards (I1 PR5 settings)', () => {
+  const sql = SQL;
+  it('mirrors the migration: training_day is a key with no params, client_card is a protein_under bool defaulting off', () => {
+    expect(CLIENT_CARDS.map((c) => c.id)).toEqual(['training_day', 'protein_ideas']);
+    expect(sql).toContain("when 'training_day' then '{}'::jsonb");
+    expect(sql).toContain('"client_card": false');
+    expect(sql).toContain('"client_card": "bool"');
+  });
+  it('uses the approved card names and never states a cause', () => {
+    expect(CLIENT_CARDS.map((c) => c.name)).toEqual(['Training day card', 'Protein ideas card for the client']);
+    for (const c of CLIENT_CARDS) expect(findCausalPhrase(`${c.name} ${c.summary}`)).toBeNull();
   });
 });

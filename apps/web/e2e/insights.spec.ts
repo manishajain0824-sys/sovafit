@@ -184,11 +184,29 @@ test('the I1 rules on Automations all start off and switch on', async ({ page })
     await rules.getByTestId('switch-protein_under').click();
     await expect(rules.getByTestId('switch-protein_under')).toHaveAttribute('aria-checked', 'true');
     const row = await admin.from('automation_settings').select('enabled, params').eq('workspace_id', s.workspaceId).eq('key', 'protein_under').single();
-    expect(row.data).toEqual({ enabled: true, params: { pct: 80, days: 4 } });
+    expect(row.data).toEqual({ enabled: true, params: { pct: 80, days: 4, client_card: false } });
     // A number out of bounds blocks Save.
     const card = rules.locator('[data-automation="protein_under"]');
     await card.getByLabel(/Under/).fill('99');
     await expect(card.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    // The two client cards start off too. The protein card changes only the client_card setting and keeps the rule's numbers.
+    const cards = page.getByTestId('client-cards');
+    await expect(cards.getByRole('switch')).toHaveCount(2);
+    for (const sw of await cards.getByRole('switch').all()) await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await cards.getByTestId('switch-training_day').click();
+    await expect(cards.getByTestId('switch-training_day')).toHaveAttribute('aria-checked', 'true');
+    await cards.getByTestId('switch-protein_ideas').click();
+    await expect(cards.getByTestId('switch-protein_ideas')).toHaveAttribute('aria-checked', 'true');
+    const td = await admin.from('automation_settings').select('enabled').eq('workspace_id', s.workspaceId).eq('key', 'training_day').single();
+    expect(td.data).toEqual({ enabled: true });
+    const pu = await admin.from('automation_settings').select('enabled, params').eq('workspace_id', s.workspaceId).eq('key', 'protein_under').single();
+    expect(pu.data).toEqual({ enabled: true, params: { pct: 80, days: 4, client_card: true } });
+    // Saving the rule's numbers keeps the card on.
+    await card.getByLabel(/Under/).fill('70');
+    await card.getByRole('button', { name: 'Save changes' }).click();
+    await expect(card.getByText('Saved')).toBeVisible();
+    const kept = await admin.from('automation_settings').select('params').eq('workspace_id', s.workspaceId).eq('key', 'protein_under').single();
+    expect(kept.data?.params).toEqual({ pct: 70, days: 4, client_card: true });
   } finally {
     await deleteCoach(admin, s);
   }

@@ -4,7 +4,7 @@ import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { loadAutomationRuns, loadAutomationSettings } from '@/lib/automations';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { loadInsightRules } from '@/lib/insights';
+import { loadClientCards, loadInsightRules } from '@/lib/insights';
 import { InsightRules } from './insight-rules';
 import { AutomationsView, type ClientOption } from './automations-view';
 
@@ -34,10 +34,11 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
   // Only one of the coach's own current clients scopes the page; anything else shows "All my clients".
   const clientId = UUID.test(asked) && ids.includes(asked) ? asked : null;
 
-  const [rows, runs, rules] = await Promise.all([
+  const [rows, runs, rules, cards] = await Promise.all([
     loadAutomationSettings(supabase, workspaceId, clientId),
     loadAutomationRuns(supabase, workspaceId, clientId),
     clientId ? Promise.resolve(null) : loadInsightRules(supabase, workspaceId),
+    clientId ? Promise.resolve(null) : loadClientCards(supabase, workspaceId),
   ]);
 
   return (
@@ -48,7 +49,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
         action={<NotificationBell placement="phone" />}
       />
       <AutomationsView clients={clients} clientId={clientId} rows={rows} runs={runs} />
-      {rules ? <InsightRules settings={rules} /> : null}
+      {rules && cards ? <InsightRules settings={rules} cards={cards} /> : null}
     </MountainPage>
   );
 }
