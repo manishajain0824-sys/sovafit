@@ -18,9 +18,12 @@ import {
 export type FilterTile = { id: string; label: string; iconKey: string; on: (f: RecipeFilters) => boolean; toggle: (f: RecipeFilters) => RecipeFilters };
 export type FilterSection = { key: 'meal' | 'quick' | 'diet' | 'protein' | 'dish'; title: string; hint?: string; tiles: FilterTile[] };
 
+/** Dish type tiles read as plurals in the sheet (the recipe's own tag keeps the shared label). */
+const DISH_TILE_LABELS: Partial<Record<RecipeCategory, string>> = { soup: 'Soups', salad: 'Salads', pasta: 'Pastas', bowl: 'Bowls', pizza: 'Pizzas' };
+
 const categoryTile = (c: RecipeCategory, on: (f: RecipeFilters) => boolean): FilterTile => ({
   id: c,
-  label: RECIPE_CATEGORY_LABELS[c],
+  label: DISH_TILE_LABELS[c] ?? RECIPE_CATEGORY_LABELS[c],
   iconKey: c,
   on,
   toggle: (f) => toggleFilterCategory(f, c),
@@ -32,7 +35,7 @@ export const FILTER_SECTIONS: readonly FilterSection[] = [
   {
     key: 'quick',
     title: 'Quick picks',
-    hint: 'from the numbers',
+    hint: 'by protein and time',
     tiles: FILTER_QUICK_PICKS.map((q) => ({ id: q, label: QUICK_PICK_LABELS[q], iconKey: q, on: (f) => f.quick.includes(q), toggle: (f) => toggleQuickPick(f, q) })),
   },
   { key: 'diet', title: 'Diet', tiles: FILTER_DIETS.map((c) => categoryTile(c, (f) => f.diets.includes(c))) },

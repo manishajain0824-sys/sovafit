@@ -155,7 +155,7 @@ function rangePill(key: FilterMacro, r: FilterRange): string {
   const u = FILTER_BOUNDS[key].unit;
   const what = key === 'kcal' ? '' : ` ${FILTER_BOUNDS[key].label.toLowerCase()}`;
   if (r.min === null) return `Up to ${r.max} ${u}${what}`;
-  if (r.max === null) return key === 'kcal' ? `${r.min}+ kcal` : `${r.min} ${u}+${what}`;
+  if (r.max === null) return key === 'kcal' ? `${r.min}+ kcal` : `${FILTER_BOUNDS[key].label} ${r.min} ${u}+`;
   if (r.min === r.max) return `${r.min} ${u}${what}`;
   return `${r.min}–${r.max} ${u}${what}`;
 }

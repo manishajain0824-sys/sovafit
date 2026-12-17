@@ -28,6 +28,9 @@ import { FILTER_ICONS } from './recipe-filter-icons';
 import { RangeSlider } from './range-slider';
 import { font, foodText } from './food-type';
 
+/** Counts and slider values: the sans face with tabular lining numerals, so digits do not jump. */
+const nums = { fontVariant: ['tabular-nums', 'lining-nums'] } as const;
+
 const matchesLine = (n: number) => `${n} ${n === 1 ? 'recipe matches' : 'recipes match'}`;
 const showLabel = (n: number) => `Show ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
 
@@ -42,7 +45,6 @@ function Pill({ label, selected, removable, onPress, testID, accessibilityLabel 
       style={({ pressed }) => [styles.pill, selected ? styles.pillOn : styles.pillOff, pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[font(700, 13), selected && styles.onText]}>
-        {selected ? '✓ ' : ''}
         {label}
         {removable ? ' ×' : ''}
       </Text>
@@ -85,7 +87,7 @@ export function RecipeFilterBar({
           <Text style={font(800, 13)}>Filters</Text>
           {count > 0 ? (
             <View style={styles.badge} testID={`${testIDPrefix}-count`}>
-              <Text style={[font(800, 11.5), styles.badgeText]}>{count}</Text>
+              <Text style={[font(800, 11.5), nums, styles.badgeText]}>{count}</Text>
             </View>
           ) : null}
         </Pressable>
@@ -97,7 +99,7 @@ export function RecipeFilterBar({
       </ScrollView>
       {count > 0 ? (
         <View style={styles.results}>
-          <Text style={[font(500, 13), foodText.muted]} testID={`${testIDPrefix}-matches`}>
+          <Text style={[font(500, 13), foodText.muted, nums]} testID={`${testIDPrefix}-matches`}>
             {matchesLine(matches(filters))}
           </Text>
           <Pressable onPress={() => onChange(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-clear`} style={styles.clearLink}>
@@ -130,7 +132,7 @@ function RangeRow({ k, filters, onChange, testIDPrefix }: { k: FilterMacro; filt
     <View style={styles.range} testID={`${testIDPrefix}-range-${k}`}>
       <View style={styles.rangeHead}>
         <Text style={[font(700, 15), foodText.muted]}>{b.label}</Text>
-        <Text style={[font(800, 15), active && styles.copper]} testID={`${testIDPrefix}-range-${k}-summary`}>
+        <Text style={[font(800, 15), nums, active && styles.copper]} testID={`${testIDPrefix}-range-${k}-summary`}>
           {rangeSummary(k, r)}
         </Text>
       </View>
@@ -149,7 +151,7 @@ function GroupTitle({ title, hint }: { title: string; hint?: string }) {
           {title}
         </Text>
       </View>
-      {hint ? <Text style={[font(700, 11), foodText.muted]}>{hint}</Text> : null}
+      {hint ? <Text style={[font(700, 11), styles.hint]}>{hint}</Text> : null}
     </View>
   );
 }
@@ -253,7 +255,7 @@ export function RecipeFilterSheet({
               testID={`${testIDPrefix}-sheet-show`}
               style={({ pressed }) => [styles.show, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(800, 16), styles.showText]}>{showLabel(n)}</Text>
+              <Text style={[font(800, 16), nums, styles.showText]}>{showLabel(n)}</Text>
             </Pressable>
           </View>
         </View>
@@ -271,6 +273,7 @@ const styles = StyleSheet.create({
   titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   titleBar: { width: 4, height: 16, borderRadius: 2, backgroundColor: palette.primary },
   titleText: { color: palette.text },
+  hint: { color: palette.text, opacity: 0.75 },
   tiles: { flexDirection: 'row' },
   tile: { flex: 1, alignItems: 'center', gap: 7, minHeight: tapTarget.min },
   tilePad: { flex: 1 },

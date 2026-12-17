@@ -29,6 +29,7 @@ const item = (id: string, extra: Partial<RecipeItem> = {}): RecipeItem => ({
   gramsPerServing: 349,
   perServing: { kcal: 457, protein: 43.6, carbs: 52, fat: 9.2, fiber: 5 },
   howTo: '',
+  description: null,
   cookedWeightG: null,
   categories: [],
   prepMinutes: null,
@@ -47,6 +48,7 @@ describe('recipeFromRows', () => {
     owner_role: 'coach',
     yield_servings: 4,
     how_to: '1. Roast',
+    description: 'Sticky roast chicken',
     cooked_weight_g: '1397.5',
     categories: ['vegetarian', 'bogus'],
     prep_minutes: 15,
@@ -70,6 +72,10 @@ describe('recipeFromRows', () => {
   it('carries cooked weight, categories and times', () => {
     const r = recipeFromRows(recipe, version, null);
     expect(r).toMatchObject({ cookedWeightG: 1397.5, categories: ['vegetarian'], prepMinutes: 15, cookMinutes: null });
+  });
+  it('carries the description (null when the column is blank)', () => {
+    expect(recipeFromRows(recipe, version, null)?.description).toBe('Sticky roast chicken');
+    expect(recipeFromRows({ ...recipe, description: null }, version, null)?.description).toBeNull();
   });
   it('drops a recipe with no version, or a deleted one', () => {
     expect(recipeFromRows({ ...recipe, current_version_id: null }, undefined, null)).toBeNull();
@@ -163,6 +169,8 @@ describe('servings', () => {
 describe('formFromRecipe', () => {
   it('keeps cooked weight, categories and times so an edit does not wipe them', () => {
     const f = formFromRecipe(item('a', { name: 'Soup', yieldServings: 2.5, howTo: 'Boil', cookedWeightG: 900, categories: ['vegetarian'], prepMinutes: 10, cookMinutes: 45 }), []);
+    expect(formFromRecipe(item('a', { description: 'Slow and cosy' }), []).description).toBe('Slow and cosy');
+    expect(f.description).toBe('');
     expect(f).toMatchObject({ name: 'Soup', yieldServings: '2.5', cookedWeightG: '900', howTo: 'Boil', categories: ['vegetarian'], prepMinutes: '10', cookMinutes: '45' });
   });
   it('shows empty text when they were never set', () => {
