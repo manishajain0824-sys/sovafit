@@ -44,12 +44,12 @@ export default async function SubscriptionPage() {
   return (
     <div className={styles.page}>
       <PageHeader title="Subscription" />
-      <Card>
+      <Card className={styles.hero}>
         <p className={styles.summary} data-ph-safe="">{summary}</p>
       </Card>
 
       {limited ? (
-        <Card className={billingStyles.section} aria-labelledby="seats-title">
+        <Card className={`${billingStyles.section} ${styles.card}`} aria-labelledby="seats-title">
           <h2 id="seats-title" className={billingStyles.sectionTitle}>
             Clients
           </h2>
@@ -60,7 +60,7 @@ export default async function SubscriptionPage() {
       ) : null}
 
       {limited && limits.paused > 0 ? (
-        <Card className={billingStyles.section}>
+        <Card className={`${billingStyles.section} ${styles.card}`}>
           <h2 className={billingStyles.sectionTitle}>Who&apos;s active</h2>
           <p className={billingStyles.muted}>
             {`${limits.paused} ${limits.paused === 1 ? 'client is' : 'clients are'} paused. Paused clients can't use the app until you make them active. Nothing is deleted.`}
