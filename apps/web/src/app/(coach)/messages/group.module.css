@@ -31,3 +31,6 @@
 
 .iconRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
 .fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; }
+
+/* ---------- Painter G9 (P23): nested quote with an edge. Style only. ---------- */
+.quote { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
