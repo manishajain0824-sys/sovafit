@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { elevatedFill, featureFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { accentLine, cardOverlay, painterCardStyle, type PainterCardVariant } from './painter-style';
+import Svg, { Path } from 'react-native-svg';
+import { accentLine, cardOverlay, painterCardStyle, tileBottomLine, type PainterCardVariant } from './painter-style';
 
 /**
  * How a card sits on the page. Today all three are the card colour with no border and no shadow (UI rules §2.8). With
@@ -43,12 +44,24 @@ export function Card({
     const v = variant as PainterCardVariant;
     const overlay = cardOverlay(v, scheme);
     const line = accentLine(v, scheme, accent);
+    const tile = v === 'tile' ? tileBottomLine(scheme) : null;
     return (
       <View testID={testID} style={[painterCardStyle(v, scheme, parentRadius), style]}>
         {overlay ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, overlay]} testID={testID ? `${testID}-overlay` : undefined} /> : null}
         {line ? (
           <View pointerEvents="none" style={line.clip} testID={testID ? `${testID}-accent` : undefined}>
             <View pointerEvents="none" style={line.line} />
+          </View>
+        ) : null}
+        {tile ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} testID={testID ? `${testID}-accent` : undefined}>
+            <Svg style={tile.left} width={tile.r} height={tile.r}>
+              <Path d={tile.leftPath} fill={tile.color} />
+            </Svg>
+            <View style={tile.strip} />
+            <Svg style={tile.right} width={tile.r} height={tile.r}>
+              <Path d={tile.rightPath} fill={tile.color} />
+            </Svg>
           </View>
         ) : null}
         {children}
