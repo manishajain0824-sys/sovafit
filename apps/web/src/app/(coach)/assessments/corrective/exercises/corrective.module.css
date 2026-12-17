@@ -246,3 +246,10 @@
 @media (max-width: 599.98px) {
   .page header > div > div:last-child:has(.createButton) { flex: 1 1 100%; }
 }
+
+/* ---------- Painter G10 (P24): open pane card, filter chips, nested boxes. Style only. ---------- */
+.muscleMenu { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.filterChip { background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.pane { padding: var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.segment, .tag { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.pickRow:not(.pickRowOn), .dirChoice:not(.dirChoiceOn) { background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }

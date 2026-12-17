@@ -1,5 +1,5 @@
 begin;
-select plan(65);
+select plan(66);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -26,6 +26,7 @@ select is(
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
+    'billing_checkout_attempts(created_by)>auth.users:n',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
     'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
     'body_metrics(entered_by)>auth.users:n',
@@ -201,6 +202,10 @@ insert into public.form_pins (coach_id, workspace_id, template_id)
 select :'vic', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
 -- A Home layout under Vic's id too (coach_home_prefs; written as the owner, whatever Vic's role).
 insert into public.coach_home_prefs (coach_id, workspace_id) values (:'vic', :'ws');
+-- A checkout attempt under Vic's id (billing_checkout_attempts.created_by; in real use only the owner starts one): the
+-- attempt is the workspace's and stays, with the user cleared.
+insert into public.billing_checkout_attempts (workspace_id, razorpay_subscription_id, tier_code, interval, market, created_by)
+values (:'ws', 'dr_sub_vic', 'solo', 'month', 'usd', :'vic');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
@@ -557,6 +562,8 @@ select is((select favorites from after_counts), (select favorites from before_co
 select is((select form_pins from after_counts), (select form_pins from before_counts), 'the coach keeps their pinned forms');
 select is((select form_pins from before_counts), 1::bigint, 'the coach''s pinned form was seeded');
 select is((select coach_meals from after_counts), (select coach_meals from before_counts), 'the coach keeps their meal list');
+select is((select created_by from public.billing_checkout_attempts where razorpay_subscription_id = 'dr_sub_vic'), null,
+  'a checkout attempt stays with the workspace, its creator cleared');
 select is((select kay_logs from after_counts), (select kay_logs from before_counts), 'Kay keeps her logs');
 select is((select kay_sets from after_counts), (select kay_sets from before_counts), 'Kay keeps her sets');
 select is((select kay_messages from after_counts), (select kay_messages from before_counts), 'Kay keeps her messages');
