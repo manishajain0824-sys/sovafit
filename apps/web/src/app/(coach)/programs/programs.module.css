@@ -736,4 +736,5 @@
   .dayList { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
   .dayRow { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
   .dayRow + .dayRow { border-top: 1px solid var(--ct-border); }
+  .dayRow .chip { border: 0; }
 }
