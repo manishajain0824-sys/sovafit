@@ -434,7 +434,7 @@ export function ReminderSwitches({ clientId, firstName, initial }: { clientId: s
     setPending(true);
     setError(null);
     try {
-      const r = await saveAutomation({ clientId, key: 'missed_session', enabled: next.enabled, params: { push: next.push }, wording: null });
+      const r = await saveAutomation({ clientId, key: 'missed_session', enabled: next.enabled, params: { push: next.push }, wording: next.wording });
       if (!r.ok) {
         setState(prev);
         setError({ code: r.code });

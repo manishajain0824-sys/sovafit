@@ -6,14 +6,14 @@ const row = (clientId: string | null, enabled: boolean, push: boolean) => ({ cli
 
 describe('reminderOf (the next-morning reminder switch)', () => {
   it('is off, no push, when nothing is saved', () => {
-    expect(reminderOf([], 'c1')).toEqual({ enabled: false, push: false });
+    expect(reminderOf([], 'c1')).toEqual({ enabled: false, push: false, wording: null });
   });
   it("uses the client's own row before the all-clients row", () => {
-    expect(reminderOf([row(null, true, true), row('c1', false, false)], 'c1')).toEqual({ enabled: false, push: false });
-    expect(reminderOf([row(null, true, true), row('c2', false, false)], 'c1')).toEqual({ enabled: true, push: true });
+    expect(reminderOf([row(null, true, true), row('c1', false, false)], 'c1')).toEqual({ enabled: false, push: false, wording: null });
+    expect(reminderOf([row(null, true, true), row('c2', false, false)], 'c1')).toEqual({ enabled: true, push: true, wording: null });
   });
   it('ignores other automations', () => {
-    expect(reminderOf([{ ...row('c1', true, true), key: 'quiet_week' as const }], 'c1')).toEqual({ enabled: false, push: false });
+    expect(reminderOf([{ ...row('c1', true, true), key: 'quiet_week' as const }], 'c1')).toEqual({ enabled: false, push: false, wording: null });
   });
 });
 

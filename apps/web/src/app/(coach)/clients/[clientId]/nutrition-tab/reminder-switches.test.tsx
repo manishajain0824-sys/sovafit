@@ -30,7 +30,7 @@ const sw = (label: string) => host.querySelector<HTMLButtonElement>(`button[role
 
 describe('Also remind the client the next morning', () => {
   it('is off with no push switch until turned on, then saves for this client only', async () => {
-    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: false, push: false }} />));
+    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: false, push: false, wording: null }} />));
     expect(sw('Also remind the client the next morning')?.getAttribute('aria-checked')).toBe('false');
     expect(sw('Send as a push')).toBeNull();
     await act(async () => { sw('Also remind the client the next morning')!.click(); await Promise.resolve(); });
@@ -38,15 +38,23 @@ describe('Also remind the client the next morning', () => {
     await act(async () => { sw('Send as a push')!.click(); await Promise.resolve(); });
     expect(save).toHaveBeenLastCalledWith({ clientId: CLIENT, key: 'missed_session', enabled: true, params: { push: true }, wording: null });
   });
+  it('sends the current custom wording back unchanged when a switch is tapped', async () => {
+    const wording = { title: 'Still on for today?', body: 'Want to move it?' };
+    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: false, push: false, wording }} />));
+    await act(async () => { sw('Also remind the client the next morning')!.click(); await Promise.resolve(); });
+    expect(save).toHaveBeenCalledWith({ clientId: CLIENT, key: 'missed_session', enabled: true, params: { push: false }, wording });
+    await act(async () => { sw('Send as a push')!.click(); await Promise.resolve(); });
+    expect(save).toHaveBeenLastCalledWith({ clientId: CLIENT, key: 'missed_session', enabled: true, params: { push: true }, wording });
+  });
   it('goes back and shows the error when the save fails', async () => {
     save.mockResolvedValue({ ok: false, code: 'automation_save_failed' });
-    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: false, push: false }} />));
+    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: false, push: false, wording: null }} />));
     await act(async () => { sw('Also remind the client the next morning')!.click(); await Promise.resolve(); });
     expect(sw('Also remind the client the next morning')?.getAttribute('aria-checked')).toBe('false');
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
   });
   it('never says "missed" in what the coach reads', () => {
-    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: true, push: true }} />));
+    act(() => root.render(<ReminderSwitches clientId={CLIENT} firstName="Sam" initial={{ enabled: true, push: true, wording: null }} />));
     expect(host.textContent ?? '').not.toMatch(/miss/i);
   });
 });
