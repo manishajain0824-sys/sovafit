@@ -56,7 +56,8 @@ export function memberRows(members: readonly GroupMember[], me: string, blocked:
       userId: m.userId,
       label: self ? 'You' : name,
       name,
-      avatarPath: m.avatarPath ?? null,
+      // No photo for someone I blocked, so none is signed or shown.
+      avatarPath: !self && blocked.has(m.userId) ? null : (m.avatarPath ?? null),
       isCoach: m.role === 'coach',
       self,
       opensCard: inCommunity && !blocked.has(m.userId),

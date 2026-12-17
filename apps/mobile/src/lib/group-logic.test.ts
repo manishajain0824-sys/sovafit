@@ -99,6 +99,12 @@ describe('group info screen', () => {
     expect(rows[2]).toMatchObject({ isCoach: false, avatarPath: null });
   });
 
+  it('gives no photo path for someone I blocked, but keeps my own', () => {
+    const rows = memberRows(people, 'me', new Set(['coach', 'me']), true);
+    expect(rows.find((r) => r.userId === 'coach')?.avatarPath).toBeNull();
+    expect(rows.find((r) => r.self)?.avatarPath).toBe(people.find((p) => p.userId === 'me')?.avatarPath ?? null);
+  });
+
   it('opens no card for someone I blocked, or when I am not in the community', () => {
     expect(memberRows(people, 'me', new Set(['v']), true).map((r) => r.opensCard)).toEqual([true, true, false]);
     expect(memberRows(people, 'me', new Set(), false).some((r) => r.opensCard)).toBe(false);

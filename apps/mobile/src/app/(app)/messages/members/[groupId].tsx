@@ -104,7 +104,7 @@ export default function GroupMembers() {
               <Text style={text('caption')} testID="group-member-count">{memberCountLabel(rows.length)}</Text>
             </View>
             <SettingsGroup title="Members">
-              {rows.map((r) => (
+              {rows.map((r, i) => (
                 <Pressable
                   key={r.userId}
                   testID="group-member"
@@ -120,7 +120,7 @@ export default function GroupMembers() {
                     <Text style={[text('body'), styles.memberName]}>{r.label}</Text>
                     {r.isCoach ? <CoachBadge /> : null}
                   </View>
-                  <Divider inset={space[3]} />
+                  {i < rows.length - 1 ? <Divider inset={space[3]} /> : null}
                 </Pressable>
               ))}
             </SettingsGroup>
