@@ -23,12 +23,13 @@
   width: var(--ct-tap-min);
   height: var(--ct-tap-min);
   border-radius: var(--ct-radius-pill);
-  background: var(--ctx-button-bg, var(--ct-card));
-  box-shadow: var(--ctx-button-ring, inset 0 0 0 1px var(--ct-divider));
+  background: var(--ct-card);
+  border: 1px solid var(--ct-card-edge);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
 }
-.iconButton:hover { background: var(--ct-fill); }
-.dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
+.iconButton:hover { background: var(--ct-selected-tint); }
+.dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: var(--ct-radius-pill); background: var(--ct-primary); box-shadow: 0 0 0 2px var(--ct-card); }
 /* iPhone: Messages is a tab with its own dot, so the header leaves it out; the phone bell is here (iPad and desktop
    use the header bell beside Messages). */
 .bell { display: none; }
@@ -56,18 +57,12 @@
   padding: var(--ct-space-3-5) var(--ct-space-4);
   border-radius: var(--ct-radius-card);
   background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
+  /* Painter L1 card (rules 2, 26): edge hairline, sh-md, top highlight. */
+  border: 1px solid var(--ct-card-edge);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
 }
 @media (max-width: 599.98px) {
   .card { gap: var(--ct-space-2); padding: var(--ct-space-3) var(--ct-space-3-5); }
-}
-/* Pinned forms: a quiet wash of the copper card's colour (much fainter than Run an assessment, so that one leads). Its
-   words stay 4.5:1 or more at both ends, in every look (pinned-card-contrast.test.ts). */
-/* The standard looks have no card lift, and in Light the wash's tinted corner is the page colour: a 1 px inside hairline
-   in the divider colour keeps the card's edge (as the Quick actions do). The refresh looks keep their own lift. */
-.card[data-home-section='pinned'] {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--ct-brand) 12%, var(--ct-card)) 0%, var(--ct-card) 70%);
-  box-shadow: var(--ctx-lift, inset 0 0 0 1px var(--ct-divider));
 }
 /* Phone: the last row's full-width Fill in sits as close to the card's bottom edge as the heading does to its top (the
    kit row footer's own 12 px under it would double the card padding). Only when the list ends the card (no Show all). */
@@ -76,7 +71,7 @@
 /* The client search: the minimum tap height (the shared box is 48 px). */
 .plain[data-home-section='search'] input { height: var(--ct-tap-min); }
 .cardHead { display: flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); }
-.cardTitle { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--ct-space-2); margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); min-width: 0; }
+.cardTitle { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--ct-space-2); margin: 0; font-size: 15px; line-height: 20px; font-weight: 800; min-width: 0; }
 .summary {
   flex: 1 1 auto;
   min-width: 0;
@@ -101,7 +96,8 @@
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-2);
   color: var(--ct-copper-text);
-  font-weight: var(--ct-weight-button);
+  font-size: 13px;
+  font-weight: 800;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -120,7 +116,7 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   color: var(--ct-text2);
   cursor: pointer;
 }
-.chevron:hover { background: var(--ct-fill); color: var(--ct-text); }
+.chevron:hover { background: var(--ct-selected-tint); color: var(--ct-text); }
 .chevron svg { transition: transform 160ms ease; }
 .chevron[aria-expanded='false'] svg { transform: rotate(-90deg); }
 @media (prefers-reduced-motion: reduce) {
@@ -136,64 +132,67 @@ button.headLink { border: 0; background: transparent; font: inherit; font-weight
   gap: var(--ct-space-2);
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border-radius: var(--ct-radius-card);
+  /* Secondary (rule 27): the 1.5px primary hairline, card fill, sh-sm. */
+  border: 1.5px solid var(--ct-primary);
+  border-radius: var(--ct-radius-pill);
   background: var(--ct-card);
-  box-shadow: var(--ctx-lift, inset 0 0 0 1px var(--ct-divider));
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
-  font-weight: var(--ct-weight-button);
+  font-weight: 800;
   text-decoration: none;
 }
-.quickAction:hover { background: var(--ct-fill); }
+.quickAction:hover { background: var(--ct-selected-tint); }
 @media (max-width: 599.98px) {
   .quick { gap: var(--ct-space-2); }
   .quickAction { gap: 6px; padding: 0 var(--ct-space-2); font-size: var(--ct-size-body); white-space: nowrap; }
 }
-.quickAction svg { color: var(--ct-copper-text); }
+.quickAction svg { color: var(--ct-primary); }
 
 /* ---------- Client overview ---------- */
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 /* Four across only when each tile has room for "Workout adherence" on one line (iPad portrait: 2 × 2). */
 @media (max-width: 899.98px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: var(--ct-space-3); border-left: 1px solid var(--ct-divider); }
+/* Each tile is a small card (rules 1, 20): edge hairline, sh-md, the curved primary line on its bottom edge and an upward wash. */
+.tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--ct-space-3) var(--ct-space-3-5) var(--ct-space-3-5);
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 14px;
+  background: linear-gradient(0deg, var(--ct-tile-wash-from), var(--ct-tile-wash-to) 55%), var(--ct-card);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
+}
+.tile::after { content: ''; position: absolute; inset: auto 0 0 0; height: 16px; border-radius: 0 0 14px 14px; border-bottom: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
 /* Each tile is a button that opens its breakdown: no button look, the label underlines on hover. */
 button.tile {
   margin: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  padding-right: 0;
-  border-top: 0;
-  border-right: 0;
-  border-bottom: 0;
-  background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 button.tile:hover .tileLabel { text-decoration: underline; text-underline-offset: 3px; }
-button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4px; border-radius: 4px; }
-.tile:first-child { border-left: 0; padding-left: 0; }
-@media (max-width: 899.98px) {
-  .tile:nth-child(odd) { border-left: 0; padding-left: 0; }
-}
+button.tile:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 .tileValue {
   display: flex;
   align-items: center;
   gap: var(--ct-space-2);
   /* The page's sans in every look (the big-number serif has old-style figures: "0" read as "o" in Dark). */
-  font-family: inherit;
-  font-size: 26px;
-  line-height: 1.2;
-  font-weight: var(--ct-weight-big-number);
+  /* Card value (rule 27 type ladder): Playfair 700 20/24, lining figures so a 0 never reads as an o. */
+  font-family: var(--ct-family-screen-title);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 700;
   font-variant-numeric: lining-nums tabular-nums;
 }
-@media (max-width: 699.98px) {
-  .tileValue { font-size: 23px; }
-}
-.tileValue svg { color: var(--ct-copper-text); flex: none; width: 22px; height: 22px; }
-.tileLabel { font-weight: var(--ct-weight-button); }
+.tileValue svg { color: var(--ct-primary); flex: none; width: 20px; height: 20px; }
+.tileLabel { font-size: 14px; line-height: 20px; font-weight: 800; }
 .tileLabel::after { content: ' ›'; color: var(--ct-text2); }
 .tileShort { display: none; }
 /* Phone: "Workout adherence" wraps and makes its row taller than the other, so it reads "Adherence" (its caption says
@@ -206,7 +205,7 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
 @media (min-width: 900px) {
   .tileLabel { white-space: nowrap; }
 }
-.tileSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.tileSub { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ct-text2); }
 .problem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3); margin: 0; color: var(--ct-text2); }
 
 /* The period picker: a pill that opens a small menu (Last 7 days, Last 30 days, Custom range with two dates). */
@@ -224,13 +223,14 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   gap: var(--ct-space-1);
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border: 0;
-  border-radius: var(--ct-radius-pill);
-  background: var(--ctx-button-bg, var(--ct-fill));
-  box-shadow: var(--ctx-button-ring, none);
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 12px;
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
-  font-weight: var(--ct-weight-section-heading);
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -244,9 +244,10 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   gap: var(--ct-space-1);
   width: min(300px, calc(100vw - 32px));
   padding: var(--ct-space-2);
-  border-radius: var(--ct-radius-card);
-  background: var(--ctx-elevated, var(--ct-card));
-  box-shadow: var(--ctx-lift-elevated, 0 0 0 1px var(--ct-divider));
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 14px;
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-lg);
 }
 .periodOption {
   display: flex;
@@ -262,8 +263,8 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   text-align: left;
   cursor: pointer;
 }
-.periodOption:hover { background: var(--ct-fill); }
-.periodOption[aria-pressed='true'] { color: var(--ct-copper-text); font-weight: var(--ct-weight-button); }
+.periodOption:hover { background: var(--ct-selected-tint); }
+.periodOption[aria-pressed='true'] { background: var(--ct-selected-tint); color: var(--ct-text); font-weight: 800; }
 .customRange { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ct-space-2); padding: var(--ct-space-2) var(--ct-space-1) 0; }
 .customRange label { display: flex; flex-direction: column; gap: var(--ct-space-1); font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .customRange input {
@@ -273,9 +274,9 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   box-sizing: border-box;
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-2);
-  border: 1px solid var(--ct-line);
-  border-radius: var(--ct-radius-input);
-  background: var(--ctx-input, var(--ct-bg));
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 10px;
+  background: var(--ct-card-nest);
   color: var(--ct-text);
   font: inherit;
 }
@@ -295,19 +296,22 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   min-height: 34px;
   padding: 0 var(--ct-space-3);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-fill);
-  font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-button);
+  background: var(--ct-card-nest);
+  border: 1px solid var(--ct-card-nest-bd);
+  box-shadow: var(--ct-shadow-sm);
+  color: var(--ct-text2);
+  font-size: 12px;
+  font-weight: 800;
 }
-.dayToday { background: var(--ct-selected-tint); color: var(--ct-text); box-shadow: inset 0 0 0 1px var(--ct-copper-text); }
+.dayToday { background: var(--ct-selected-tint); color: var(--ct-text); border-color: var(--ct-primary); }
 .upWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 /* The client and workout open the workout (#5): a full-height tap area, no underline, a light wash on hover. */
 .upLink { align-self: stretch; justify-content: center; margin: calc(-1 * var(--ct-space-2)); padding: var(--ct-space-2); border-radius: var(--ct-radius-input); color: inherit; text-decoration: none; }
 .upLink:hover, .upLink:focus-visible { background: var(--ct-surface); }
 .upName { display: flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-button); min-width: 0; }
 .upName > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.upSub { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
-.next { flex: none; padding: 1px var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-primary); color: var(--ct-on-primary); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.upSub { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ct-text2); overflow-wrap: anywhere; }
+.next { flex: none; padding: 1px var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-primary); color: var(--ct-on-primary); font-size: 11px; font-weight: 800; box-shadow: var(--ct-shadow-sm); }
 @media (max-width: 599.98px) {
   /* One width for every day ("Today", "Tomorrow"), so the names line up. */
   .dayChip { min-width: 86px; padding: 0 var(--ct-space-2); }
@@ -321,14 +325,16 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-fill);
-  color: var(--ct-copper-text);
+  width: 34px;
+  height: 34px;
+  /* Icon tile (rule 18): opaque fill, 1px primary hairline, outline glyph in primary. */
+  border: 1px solid var(--ct-primary);
+  border-radius: 10px;
+  background: var(--ct-card-nest);
+  color: var(--ct-primary);
 }
 .actText { flex: 1 1 auto; min-width: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
-.actWhen { flex: none; font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
+.actWhen { flex: none; font-size: 12px; font-weight: 600; color: var(--ct-text2); white-space: nowrap; }
 
 /* ---------- Edit Home ---------- */
 .editBar { display: flex; justify-content: center; padding-top: var(--ct-space-2); }
@@ -340,14 +346,15 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   padding: 0 var(--ct-space-4);
   border: 0;
   border-radius: var(--ct-radius-pill);
-  background: var(--ctx-button-bg, var(--ct-card));
-  box-shadow: var(--ctx-button-ring, inset 0 0 0 1px var(--ct-line));
+  border: 1.5px solid var(--ct-primary);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
-  font-weight: var(--ct-weight-button);
+  font-weight: 800;
   cursor: pointer;
 }
-.editButton:hover { background: var(--ct-fill); }
+.editButton:hover { background: var(--ct-selected-tint); }
 .edit { display: flex; flex-direction: column; gap: var(--ct-space-3); width: 100%; max-width: 860px; margin-inline: auto; }
 .editTop { display: flex; justify-content: flex-end; }
 .resetShort { display: none; }
@@ -366,12 +373,14 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   gap: var(--ct-space-3);
   min-height: 64px;
   padding: var(--ct-space-2) var(--ct-space-3);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
+  /* Nested look (rule 14): opaque nest fill, hairline, sh-sm; the picked row takes the primary hairline and sh-md. */
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 14px;
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
 }
 .editRow[data-dragging] { opacity: 0.55; }
-.editRow[data-picked] { box-shadow: inset 0 0 0 2px var(--ct-copper-text); }
+.editRow[data-picked] { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-md), inset 0 0 0 1px var(--ct-primary); }
 /* The drop line: where the section lands. */
 .editRow[data-drop='before']::before,
 .editRow[data-drop='after']::after {
@@ -381,7 +390,7 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   right: var(--ct-space-2);
   height: 3px;
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-brand);
+  background: var(--ct-primary);
 }
 .editRow[data-drop='before']::before { top: -6px; }
 .editRow[data-drop='after']::after { bottom: -6px; }
@@ -401,7 +410,7 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
 }
 .handle:hover { background: var(--ct-fill); color: var(--ct-text); }
 .editWho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.editName { font-weight: var(--ct-weight-button); }
+.editName { font-weight: 800; }
 .editSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .always { font-size: var(--ct-size-caption); color: var(--ct-text2); white-space: nowrap; }
 .switchLabel { display: inline-flex; align-items: center; gap: var(--ct-space-2); min-height: var(--ct-tap-min); font-size: var(--ct-size-caption); color: var(--ct-text2); cursor: pointer; }
@@ -435,7 +444,7 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
 .saveError { margin: 0; color: var(--ct-error); font-size: var(--ct-size-caption); }
 .bareRow { display: flex; align-items: center; gap: var(--ct-space-2); min-width: 0; }
 .bareBody { flex: 1 1 auto; min-width: 0; }
-.count { font-size: var(--ct-size-body); font-weight: var(--ct-weight-body); color: var(--ct-text2); font-variant-numeric: tabular-nums; }
+.count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; color: var(--ct-text2); font-variant-numeric: tabular-nums; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Done: the page's one filled button while editing. */
 .doneButton {
@@ -444,9 +453,10 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
   border: 0;
   border-radius: var(--ct-radius-pill);
   background: var(--ct-primary);
+  box-shadow: var(--ct-shadow-md);
   color: var(--ct-on-primary);
   font: inherit;
-  font-weight: var(--ct-weight-button);
+  font-weight: 800;
   cursor: pointer;
 }
 .doneButton:disabled { opacity: 0.6; cursor: default; }
@@ -460,6 +470,6 @@ button.tile:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 4p
 
 /* A Client overview tile's breakdown (overview-detail.tsx). */
 .detailBody { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
-.detailHeading { margin: var(--ct-space-4) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); }
+.detailHeading { margin: var(--ct-space-4) 0 0; font-size: 12px; line-height: 16px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text2); }
 .detailEnd { font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .detailWaiting { color: var(--ct-text2); white-space: nowrap; }

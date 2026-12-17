@@ -10,8 +10,8 @@ const clients = [
 describe('timeAgo', () => {
   it('reads like the mockup', () => {
     expect(timeAgo('2026-12-03T14:59:40Z', NOW, 'UTC')).toBe('Just now');
-    expect(timeAgo('2026-12-03T14:35:00Z', NOW, 'UTC')).toBe('25 min ago');
-    expect(timeAgo('2026-12-03T13:00:00Z', NOW, 'UTC')).toBe('2 h ago');
+    expect(timeAgo('2026-12-03T14:35:00Z', NOW, 'UTC')).toBe('25 minutes ago');
+    expect(timeAgo('2026-12-03T13:00:00Z', NOW, 'UTC')).toBe('2 hours ago');
     expect(timeAgo('2026-12-02T09:00:00Z', NOW, 'UTC')).toBe('Yesterday');
     expect(timeAgo('2026-11-28T09:00:00Z', NOW, 'UTC')).toBe('28 Nov');
   });
@@ -51,7 +51,7 @@ describe('recentActivity', () => {
       'Leo Park returned Initial client questionnaire',
     ]);
     expect(items.map((i) => i.kind)).toEqual(['workout', 'pr', 'assessment', 'form']);
-    expect(items[0]!.when).toBe('2 h ago');
+    expect(items[0]!.when).toBe('2 hours ago');
     expect(items[2]!.when).toBe('Yesterday');
     expect(items[0]!.href).toBe('/clients/cora/logs/l1');
   });

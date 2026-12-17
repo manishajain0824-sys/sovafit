@@ -171,6 +171,14 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
 .mt-band2 { background: linear-gradient(90deg, var(--ct-bg) 0, var(--ct-bg) 16%, color-mix(in srgb, var(--ct-bg) 60%, transparent) 30%, color-mix(in srgb, var(--ct-bg) 20%, transparent) 44%, transparent 58%);
   -webkit-mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 45%, color-mix(in srgb, var(--ct-bg) 50%, transparent) 55%, color-mix(in srgb, var(--ct-bg) 12%, transparent) 62%, transparent 68%);
   mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 45%, color-mix(in srgb, var(--ct-bg) 50%, transparent) 55%, color-mix(in srgb, var(--ct-bg) 12%, transparent) 62%, transparent 68%); }
+/* A whole coach page on the mountain: the host bleeds over the content gutters (coach.module.css .content) so the art
+   runs edge to edge; none on a phone (rule 23: phone mountain only on the first screen). */
+.mt-page {
+  margin: calc(-1 * (var(--coach-content-top, 0px) + env(safe-area-inset-top))) calc(-1 * var(--coach-content-x, 0px)) 0;
+  padding: calc(var(--coach-content-top, 0px) + env(safe-area-inset-top)) var(--coach-content-x, 0px) 0;
+  min-height: 100dvh;
+}
+@media (max-width: 599.98px) { .mt-page { min-height: 0; } .mt-page > .mt-art { display: none; } }
 }
 :root { --mt: url('/art/mountain-light.webp'); }
 :root[data-theme='dark'] { --mt: url('/art/mountain-dark.webp'); }

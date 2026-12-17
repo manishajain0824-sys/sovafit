@@ -7,9 +7,10 @@
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.15;
 }
-.caption { margin: var(--ct-space-1) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
-.card { display: flex; flex-direction: column; gap: var(--ct-space-4); }
-.sectionHeading { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.caption { margin: var(--ct-space-1) 0 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
+/* Each card is an L1 card (rules 2, 26): edge hairline, sh-md, top highlight. */
+.page .card { display: flex; flex-direction: column; gap: var(--ct-space-4); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.sectionHeading { margin: 0; font-size: 15px; line-height: 20px; font-weight: 800; }
 
 .form { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .nameRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-4); }
@@ -31,13 +32,14 @@
   min-height: var(--ct-tap-min);
   min-width: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border: 0;
-  border-radius: var(--ct-radius-input);
-  background: transparent;
+  border: 1.5px solid var(--ct-primary);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
   color: var(--ct-text);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-line);
+  box-shadow: var(--ct-shadow-sm);
   font: inherit;
-  font-weight: var(--ct-weight-section-heading);
+  font-size: 13px;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -50,10 +52,10 @@
 .signOutDialog {
   width: min(420px, calc(100vw - 32px));
   padding: var(--ct-space-6);
-  border: 0;
   border-radius: var(--ct-radius-card);
-  background: var(--ctx-elevated, var(--ct-card));
-  box-shadow: var(--ctx-lift-elevated, none);
+  border: 1px solid var(--ct-card-edge);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-lg);
   color: var(--ct-text);
 }
 .signOutDialog::backdrop { background: var(--ct-scrim); }
