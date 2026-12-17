@@ -44,7 +44,7 @@ export function ActivityFeed({ rows, now }: { rows: FeedRow[]; now: string }) {
           <h2 id={`day-${g.day}`} className={styles.dayHeading}>
             {g.label}
           </h2>
-          <RowList aria-label={`Finished workouts, ${g.label}`}>
+          <RowList className={styles.dayCard} aria-label={`Finished workouts, ${g.label}`}>
             {g.items.map((r) => (
               <ListRow
                 key={r.id}

@@ -18,6 +18,7 @@ import { DEFAULT_LAYOUT, periodLabel, periodRange, type HomeLayout, type Period,
 import { createLayoutSaver, type LayoutChange } from '@/lib/home-v2/layout-saver';
 import { collapsedSummaries } from '@/lib/home-v2/summary';
 import { RowActionToast } from '@/components/row-toast';
+import { MountainPage } from '@/components/ui';
 import { lastMinutesByWorkout, upcomingRows } from '@/lib/home-v2/upcoming';
 import { useBrowserToday } from '@/lib/local-today';
 import { useUrlChoice } from '@/lib/url-state';
@@ -255,6 +256,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   if (editing) {
     // The header's icons stay where they were (Messages, the bell): the bell doesn't jump back into the menu.
     return (
+      <MountainPage>
       <div className={styles.page} data-home-v2="" data-editing="">
         <div className={styles.editTop}>{headIcons}</div>
         <EditHome
@@ -282,6 +284,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
           }}
         />
       </div>
+      </MountainPage>
     );
   }
 
@@ -458,6 +461,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
   };
 
   return (
+    <MountainPage>
     <div className={styles.page} data-home-v2="">
       <header className={styles.header}>
         <div className={home.headText}>
@@ -496,6 +500,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         </button>
       </div>
     </div>
+    </MountainPage>
   );
 }
 
