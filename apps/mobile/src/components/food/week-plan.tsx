@@ -12,8 +12,8 @@ import {
   type WeekRow,
   type WeekView,
 } from '@caltracker/shared';
-import { longCardImage, onGradientTileFill } from '@/components/ui/painter-style';
-import { tileFill } from '@/theme/theme';
+import { longCardImage, onGradientTileFill, painterCardStyle } from '@/components/ui/painter-style';
+import { dayKindChipColors } from '@/components/ui/painter-food';
 import { useTheme } from '@/theme/use-theme';
 import { font } from './food-type';
 
@@ -61,7 +61,8 @@ function CalendarIcon({ color, size = 20 }: { color: string; size?: number }) {
 
 /** The day-kind chip. Nothing for a Linear day (no plan): the card stays as it was. */
 export function DayKindChip({ kind, testID }: { kind: DayKind | null; testID?: string }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const chip = dayKindChipColors(scheme);
   if (kind === null || kind === 'standard') return null;
   const label = DAY_KIND_LABELS[kind];
   if (kind === 'higher' || kind === 'lower') {
@@ -80,9 +81,9 @@ export function DayKindChip({ kind, testID }: { kind: DayKind | null; testID?: s
   }
   const training = kind === 'training';
   return (
-    <View accessible accessibilityLabel={label} testID={testID} style={[styles.chip, { backgroundColor: colors.successBg, borderColor: colors.success }]}>
-      <View style={[styles.kindMark, { backgroundColor: colors.success, borderRadius: training ? 2 : 4 }]} />
-      <Text style={[font(800, 12), { color: colors.successText }]} maxFontSizeMultiplier={1.4}>
+    <View accessible accessibilityLabel={label} testID={testID} style={[styles.chip, { backgroundColor: chip.fill, borderColor: chip.edge }]}>
+      <View style={[styles.kindMark, { backgroundColor: chip.mark, borderRadius: training ? 2 : 4 }]} />
+      <Text style={[font(800, 12), { color: chip.label }]} maxFontSizeMultiplier={1.4}>
         {training ? 'Training' : 'Rest'}
       </Text>
     </View>
@@ -124,7 +125,7 @@ function rowLabel(r: WeekRow, floor: number): string {
 }
 
 function Row({ r, floor }: { r: WeekRow; floor: number }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const today = r.status === 'today';
   let middle;
   if (r.status === 'not_logged') {
@@ -152,8 +153,8 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
     middle = (
       <View style={styles.barWrap}>
         {r.status === 'on_track' ? <CheckCircle color={colors.success} /> : null}
-        <View style={[styles.track, { backgroundColor: colors.fill }, r.status === 'upcoming' && [styles.dashed, { borderColor: colors.line }]]}>
-          {pct > 0 ? <View style={[styles.fill, { width: `${pct}%`, backgroundColor: colors.accentText }]} /> : null}
+        <View style={[styles.track, { backgroundColor: colors.track }, r.status === 'upcoming' && [styles.dashed, { borderColor: colors.line }]]}>
+          {pct > 0 ? <View style={[styles.fill, { width: `${pct}%`, backgroundColor: colors.primary }]} /> : null}
         </View>
       </View>
     );
@@ -164,7 +165,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
       accessible
       accessibilityLabel={rowLabel(r, floor)}
       testID={`food-week-row-${r.date}`}
-      style={[styles.row, today && [styles.todayRow, { backgroundColor: colors.selectedTint }]]}
+      style={[styles.row, today && [styles.todayRow, painterCardStyle('nested', scheme, 20), { padding: 6, paddingLeft: 9, gap: 8, flexDirection: 'row' as const }]]}
     >
       {today ? <AccentEdge radius={10} width={3} tint={colors.accentText} /> : null}
       <Text style={[font(800, 14), styles.dow, { color: colors.text }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
@@ -183,7 +184,7 @@ function Row({ r, floor }: { r: WeekRow; floor: number }) {
 
 /** The read-only week: each day's own target, eaten, and status. Only the coach can change the plan. */
 export function WeekPlanCard({ week }: { week: WeekView }) {
-  const { colors, lift, text, scheme } = useTheme();
+  const { colors, text, scheme } = useTheme();
   const sunday = week.rows[6].date;
   const range = `${formatPlainDayMonth(week.monday)} – ${formatPlainDayMonth(sunday)}`;
   const from = week.planFrom ? ` · from ${formatPlainWeekday(week.planFrom)} ${formatPlainDayMonth(week.planFrom)}` : '';
@@ -192,8 +193,7 @@ export function WeekPlanCard({ week }: { week: WeekView }) {
       testID="food-week-card"
       style={[
         styles.card,
-        { backgroundColor: tileFill, backgroundImage: longCardImage(scheme) },
-        lift('card'),
+        { ...painterCardStyle('l1', scheme), padding: 16, paddingLeft: 22, gap: 12, backgroundImage: longCardImage(scheme) },
       ]}
     >
       <AccentEdge radius={20} width={6} tint={colors.accentText} />
