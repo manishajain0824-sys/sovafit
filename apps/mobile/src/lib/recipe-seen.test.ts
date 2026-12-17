@@ -34,8 +34,10 @@ describe('readSeenAtWithBaseline', () => {
     expect(await readSeenAtWithBaseline('u', 'w')).toBe('2026-12-02T00:00:00Z');
     expect(store.written).toEqual([]);
   });
-  it('no shares yet: stays unset so a later share is new', async () => {
-    expect(await readSeenAtWithBaseline('u', 'w')).toBeNull();
-    expect(store.written).toEqual([]);
+  it('no shares yet: stores now, so a share that comes later is new', async () => {
+    const seen = await readSeenAtWithBaseline('u', 'w');
+    expect(seen).not.toBeNull();
+    expect(store.written).toEqual([seen]);
+    expect(newShareCount([new Date(Date.parse(seen!) + 1000).toISOString()], seen)).toBe(1);
   });
 });

@@ -1,0 +1,93 @@
+# Food tab > Recipes (N2 PR7, mockup 6). The seed coach shares "E2E Rice bowl" (vegetarian, 4 servings, 65 kcal a serving).
+# The first open shows nothing new; after the share the Recipes row on the Food tab says "Your coach shared 1 new recipe."; it opens the list (the recipe carries a
+# Vegetarian chip, a "Prep about 10 min" line and "Just shared"); the card opens the recipe; Log 1 serving adds it to
+# lunch and opens the meal. Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: tab-food
+    timeout: 20000
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible:
+      id: food-recipes-link
+    timeout: 10000
+- assertNotVisible: 'Recipes from .*'
+- takeScreenshot: n2-food-recipes-row
+
+# The first open baselines what exists as seen: nothing is new. Then the coach shares a recipe: the row says 1 new.
+- assertVisible: 'From your coach, yours and your favourites'
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }
+- tapOn:
+    id: tab-today
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible: 'Your coach shared 1 new recipe.'
+    timeout: 15000
+- takeScreenshot: n2-food-recipes-new
+
+# Open the list: the recipe is there with its category and time.
+- tapOn:
+    id: food-recipes-link
+- extendedWaitUntil:
+    visible:
+      id: recipes-title
+    timeout: 10000
+- assertVisible: 'E2E Rice bowl.*'
+- assertVisible: 'Vegetarian'
+- assertVisible: 'Prep about 10 min.*'
+- takeScreenshot: n2-recipes-list
+
+# The Vegetarian filter keeps it.
+- tapOn:
+    id: recipes-filter-vegetarian
+- assertVisible: 'E2E Rice bowl.*'
+
+# Open the recipe and log 1 serving.
+- tapOn: 'E2E Rice bowl.*'
+- extendedWaitUntil:
+    visible:
+      id: recipe-name
+      text: 'E2E Rice bowl'
+    timeout: 10000
+- assertVisible:
+    id: recipe-kcal
+    text: '65.*'
+- assertVisible:
+    id: recipe-times
+- takeScreenshot: n2-recipe-detail
+- tapOn:
+    id: recipe-log
+- tapOn:
+    id: add-to-lunch
+- extendedWaitUntil:
+    visible:
+      id: meal-name
+    timeout: 20000
+- assertVisible: 'E2E Rice bowl.*'
+- takeScreenshot: n2-recipe-logged
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
