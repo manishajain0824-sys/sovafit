@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CategoryToggles } from '@/components/food/category-chips';
+import { RecipeFilterBar } from '@/components/food/recipe-filters';
 import { RecipeRow } from '@/components/food/recipe-row';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
@@ -9,9 +9,9 @@ import { SearchIcon } from '@/components/food/icons';
 import { Segmented } from '@/components/progress/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
-import type { RecipeCategory } from '@caltracker/shared';
+import { NO_RECIPE_FILTERS, activeFilterCount, filterRecipes, type RecipeFilters } from '@caltracker/shared';
 import { recipePhotoUrls } from '@/lib/recipes-api';
-import { RECIPE_TABS, filterByCategory, newSharesLine, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
+import { RECIPE_TABS, newSharesLine, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { palette, radius } from '@/theme/theme';
@@ -35,11 +35,13 @@ export default function RecipesScreen() {
   const { recipes, favourites, seenAt, status, reload, toggleStar } = useRecipes();
   const [tab, setTab] = useState<RecipeTab>('coach');
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<RecipeCategory | null>(null);
+  const [filters, setFilters] = useState<RecipeFilters>(NO_RECIPE_FILTERS);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [refreshing, setRefreshing] = useState(false);
 
-  const shown = useMemo(() => searchRecipes(filterByCategory(recipesForTab(recipes, tab, favourites, me), category), query), [recipes, tab, favourites, me, query, category]);
+  const tabList = useMemo(() => recipesForTab(recipes, tab, favourites, me), [recipes, tab, favourites, me]);
+  const matches = (f: RecipeFilters) => searchRecipes(filterRecipes(tabList, f), query).length;
+  const shown = useMemo(() => searchRecipes(filterRecipes(tabList, filters), query), [tabList, filters, query]);
   const fresh = useMemo(() => recipes.filter((r) => r.sharedAt !== null && (seenAt === null || r.sharedAt > seenAt)).length, [recipes, seenAt]);
 
   const missingKey = recipes.flatMap((r) => (r.photo && !urls[r.photo.thumbPath] ? [r.photo.thumbPath] : [])).join('|');
@@ -93,7 +95,7 @@ export default function RecipesScreen() {
         />
       </View>
 
-      <CategoryToggles selected={category ? [category] : []} onToggle={(c) => setCategory((cur) => (cur === c ? null : c))} label="Filter by category" testIDPrefix="recipes-filter" />
+      <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="recipes-filter" />
 
       {status === 'failed' || status === 'offline' ? (
         <ErrorText testID="recipes-error" code="food_list_failed">
@@ -105,7 +107,7 @@ export default function RecipesScreen() {
         <Text style={[font(500, 15), foodText.muted]}>Loading…</Text>
       ) : shown.length === 0 ? (
         <Text style={[font(500, 15), foodText.muted]} testID="recipes-empty">
-          {query.trim() || category ? 'No recipes match that search.' : EMPTY[tab]}
+          {query.trim() || activeFilterCount(filters) > 0 ? 'No recipes match that search.' : EMPTY[tab]}
         </Text>
       ) : (
         <View style={styles.list}>
