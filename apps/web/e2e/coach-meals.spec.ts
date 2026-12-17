@@ -251,7 +251,7 @@ test.describe('on an iPhone', () => {
     await expect(detail).toContainText('530 kcal');
     await detail.getByRole('link', { name: 'Back to Meals' }).click();
     await expect(page).toHaveURL(/\/meals$/);
-    await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
 
     // The phone's Back gesture works too: open again, go back.
     await row.click();
@@ -318,6 +318,6 @@ test.describe('on an iPhone', () => {
     await expect(dialog).toContainText('Discard changes?');
     await dialog.getByRole('button', { name: 'Discard' }).click();
     await expect(page).toHaveURL(/\/meals$/);
-    await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
   });
 });

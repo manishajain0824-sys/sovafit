@@ -1,6 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@caltracker/shared';
 import { expect, test } from '@playwright/test';
-import { serviceClient, signInAsCoach } from './helpers';
+import { COACH_EMAIL, serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
 // The coach website's Nutrition page (N2 PR6): the Meals | Recipes | Meal plans tabs, the recipe builder and the share
 // picker, where a client who already has the recipe is locked. Seeds its own food, recipe names and clients, removes them after.
@@ -25,16 +26,17 @@ test.afterAll(async () => {
   }
 });
 
-/** A coach pantry food of 130 kcal per 100 g (like cooked rice). */
+/** A coach pantry food of 130 kcal per 100 g (like cooked rice), saved the way the app does: through save_custom_food as the coach. */
 async function seedFood(name: string): Promise<void> {
-  const id = randomUUID();
-  const food = await admin.from('foods').insert({ id, kind: 'custom', workspace_id: workspaceId, owner_role: 'coach', name });
+  const coach = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const signedIn = await coach.auth.signInWithPassword({ email: COACH_EMAIL, password: 'demo-password-123' });
+  if (signedIn.error) throw signedIn.error;
+  await vouchForSession(coach);
+  const saved = await coach.rpc('save_custom_food', { p_food: { workspace_id: workspaceId, name, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3, fiber: 0.4 } });
+  if (saved.error) throw saved.error;
+  const food = await admin.from('food_versions').select('food_id').eq('id', saved.data).single();
   if (food.error) throw food.error;
-  created.foods.push(id);
-  const version = await admin.from('food_versions').insert({ food_id: id, name, kcal: 130, protein_g: 2.7, carbs_g: 28, fat_g: 0.3, fiber_g: 0.4 }).select('id').single();
-  if (version.error) throw version.error;
-  const set = await admin.from('foods').update({ current_version_id: version.data.id }).eq('id', id);
-  if (set.error) throw set.error;
+  created.foods.push(food.data.food_id);
 }
 
 async function seedClient(lastName: string): Promise<string> {
