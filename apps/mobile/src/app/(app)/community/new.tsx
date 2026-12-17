@@ -150,7 +150,7 @@ export default function NewPostScreen() {
       // Post stays pinned above the keyboard, so it is always reachable while typing.
       footer={
         <View style={{ gap: space[2] }}>
-          <Text style={[text('caption'), styles.centre]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="new-post-audience">
+          <Text style={[text('caption'), styles.centre]} testID="new-post-audience">
             Only your coach’s group sees this
           </Text>
           <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} onPress={() => void submit()} />

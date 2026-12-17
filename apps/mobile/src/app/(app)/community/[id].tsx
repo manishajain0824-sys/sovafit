@@ -248,7 +248,7 @@ export default function PostScreen() {
             // "Write something" goes as soon as there is something.
             if ((error?.code === 'comment_empty' || error?.code === 'comment_unchanged') && t.trim()) setError(null);
           }}
-          style={[text('body'), styles.input, { borderRadius: radius.pill, paddingHorizontal: space[3.5], paddingVertical: space[2.5] }]}
+          style={[text('body'), styles.input, large && styles.inputStacked, { borderRadius: radius.pill, paddingHorizontal: space[3.5], paddingVertical: space[2.5] }]}
         />
         <Pressable
           testID="comment-send"
@@ -384,5 +384,7 @@ const styles = StyleSheet.create({
   sendOffBox: { backgroundColor: 'transparent', overflow: 'hidden' },
   sendFillOff: { backgroundColor: smallPrimary, opacity: 0.35 },
   onOff: { color: palette.text },
+  // Stacked composer (fontScale >= 1.5): flex:1 would collapse the input in an auto-height footer.
+  inputStacked: { flex: 0, alignSelf: 'stretch' },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.line, color: palette.ink, textAlignVertical: 'center' },
 });
