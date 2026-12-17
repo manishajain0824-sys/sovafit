@@ -81,3 +81,6 @@
   cursor: pointer;
 }
 .close:hover { background: var(--ct-divider); }
+
+/* ---------- Painter G10 (P24): section chips. Style only. ---------- */
+.chip { border-color: var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
