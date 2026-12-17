@@ -26,6 +26,7 @@ import {
   loadFood,
   loadNutrition,
   loadForms,
+  loadClientInsights,
   loadLimitations,
   loadMetrics,
   loadOverview,
@@ -35,7 +36,7 @@ import {
   type ShellCoach,
 } from './load-tabs';
 import { loadTraining, trainingQuery } from './load-training';
-import { DocumentsTab, FoodTab, FormsTab, LimitationsTab, MetricsTab, NutritionTab, OverviewTab, SettingsTab, TrainingTab } from './tab-views';
+import { DocumentsTab, FoodTab, InsightsTab, FormsTab, LimitationsTab, MetricsTab, NutritionTab, OverviewTab, SettingsTab, TrainingTab } from './tab-views';
 import { oldLinkTarget, shellTitle } from './old-links';
 
 // The client page (/clients/<id> and its tabs) as a coach shell page: built once, the same for everyone, and filled in
@@ -115,6 +116,10 @@ async function loadTab(supabase: ReturnType<typeof createBrowserSupabase>, coach
     case 'forms': {
       const data = await loadForms(supabase, coach, clientId, check, route.formId);
       return data ? (c: ClientRef) => <FormsTab client={c} data={data} /> : none();
+    }
+    case 'insights': {
+      const data = await loadClientInsights(supabase, coach, clientId, check);
+      return data ? (c: ClientRef) => <InsightsTab client={c} data={data} openId={params.get('open')} category={params.get('category')} /> : none();
     }
     case 'settings': {
       const data = await loadSettings(supabase, coach, clientId, check);

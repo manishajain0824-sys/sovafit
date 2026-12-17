@@ -65,6 +65,13 @@ export const NAV_ICONS = {
       <path d="M3 12h4l3-7 4 14 3-7h4" />
     </Icon>
   ),
+  // A spark over a baseline: Insights (I1).
+  insights: (
+    <Icon>
+      <path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M4 17.5h16" />
+      <path d="M8 14a4 4 0 1 1 8 0" />
+    </Icon>
+  ),
   messages: (
     <Icon>
       <path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-8L7 21v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5Z" />

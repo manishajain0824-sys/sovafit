@@ -1,0 +1,47 @@
+/* Insights and alerts, weekly drafts. Tokens only (UI rules §1, §2); every control is at least 44 tall. */
+.page { display: flex; flex-direction: column; gap: var(--ct-space-4); max-width: 1100px; min-width: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.filters :global(.chip) { display: inline-flex; align-items: center; justify-content: center; min-width: var(--ct-tap-min); min-height: var(--ct-tap-min); text-decoration: none; }
+.filters :global(.chip)[data-selected] { background: var(--ct-selected-tint); border: 1.5px solid var(--ct-selected-edge); }
+.block { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-4); align-items: start; }
+@media (min-width: 1100px) { .split:has([data-testid='insight-detail']) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: 56px; padding: var(--ct-space-3); border: 1px solid var(--ct-divider); border-radius: var(--ct-radius-card); background: var(--ct-card); color: var(--ct-text); text-decoration: none; }
+.row:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+.rowSelected { border-color: var(--ct-primary); }
+.rowMain { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
+.rowTitle { font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
+.rowSub { font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
+.status { flex: none; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.empty { margin: 0; padding: var(--ct-space-4) 0; color: var(--ct-text2); }
+
+.detail { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+.detailHead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ct-space-3); }
+.detailTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
+.kicker { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.close { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); padding: 0 var(--ct-space-2); color: var(--ct-text); }
+.plain { margin: 0; overflow-wrap: anywhere; }
+.caption { margin: 0; min-height: 1lh; font-size: var(--ct-size-caption); color: var(--ct-text2); overflow-wrap: anywhere; }
+.facts, .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ct-space-3); margin: 0; }
+.facts dt, .lines dt { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.facts dd, .lines dd { margin: 0; overflow-wrap: anywhere; }
+.table { width: 100%; border-collapse: collapse; margin-bottom: var(--ct-space-2); }
+.table th, .table td { text-align: left; padding: var(--ct-space-2); border-bottom: 1px solid var(--ct-divider); }
+.table th { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.noteBox { display: flex; flex-direction: column; gap: var(--ct-space-2); align-items: flex-start; }
+.noteBox > * { align-self: stretch; }
+.noteBox > button { align-self: flex-start; }
+.log { margin: 0; padding-left: var(--ct-space-4); color: var(--ct-text2); font-size: var(--ct-size-caption); }
+
+/* Weekly draft */
+.banner { margin: 0; padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-fill); border: 1px solid var(--ct-divider); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--ct-space-2); margin: 0; }
+.tile { padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
+.tile dt { font-size: var(--ct-size-caption); color: var(--ct-text2); }
+.tile dd { margin: 0; font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
+.help { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
+
+/* Home card */
+.homeCard { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }

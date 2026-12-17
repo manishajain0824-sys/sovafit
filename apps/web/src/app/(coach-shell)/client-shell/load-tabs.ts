@@ -40,6 +40,7 @@ import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadClientOverview, type ClientOverview } from '@/lib/client-overview';
 import { loadClientStrengthIn } from '@/lib/client-strength';
 import { loadNutritionTab, type NutritionTabData } from '@/lib/nutrition';
+import { loadDrafts, loadInsights, type DraftRow, type InsightRow } from '@/lib/insights';
 import { loadAutomationRuns, loadCheckinSchedule, pickClientZone, type RunRow, type ScheduleRow } from '@/lib/automations';
 import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDetail, type ClientFormSummary } from '@/lib/forms';
 
@@ -89,6 +90,17 @@ export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: C
 async function afterCheck<T>(check: ClientCheck, reads: Promise<T>): Promise<{ client: ClientRef; value: T } | null> {
   const [found, value] = await Promise.all([check, held(reads)]);
   return found ? { client: found.client, value: value() } : null;
+}
+
+export type InsightsData = { rows: InsightRow[]; drafts: DraftRow[] };
+
+/** The client's Insights tab (I1): their insights and their weekly draft waiting for Send. Coach-only rows (RLS). */
+export async function loadClientInsights(supabase: Db, coach: ShellCoach, clientId: string, check: ClientCheck): Promise<InsightsData | null> {
+  const done = await afterCheck(
+    check,
+    Promise.all([loadInsights(supabase, coach.workspaceId, { clientId }), loadDrafts(supabase, coach.workspaceId, { clientId })]),
+  );
+  return done ? { rows: done.value[0], drafts: done.value[1] } : null;
 }
 
 export async function loadOverview(supabase: Db, coach: ShellCoach, clientId: string, check: ClientCheck): Promise<ClientOverview | null> {

@@ -11,6 +11,8 @@ import { DocumentsView } from '@/app/(coach)/clients/[clientId]/documents-tab/do
 import { FoodView } from '@/app/(coach)/clients/[clientId]/food-tab/food-view';
 import { NutritionView } from '@/app/(coach)/clients/[clientId]/nutrition-tab/nutrition-view';
 import type { NutritionTabData } from '@/lib/nutrition';
+import { InsightsView } from '@/app/(coach)/insights/insights-view';
+import { isCategory } from '@/lib/insights';
 import { FormsTabView } from '@/app/(coach)/clients/[clientId]/forms-tab/forms-tab-view';
 import { LimitationsView } from '@/app/(coach)/clients/[clientId]/assessments/limitations-view';
 import { MetricsView } from '@/app/(coach)/clients/[clientId]/metrics/metrics-view';
@@ -27,7 +29,7 @@ import { Card } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
 import type { DocumentRow } from '@/app/(coach)/clients/[clientId]/documents-tab/documents-view';
-import type { FoodData, FormsData, LimitationsData, MetricsData, ShellCoach } from './load-tabs';
+import type { FoodData, FormsData, InsightsData, LimitationsData, MetricsData, ShellCoach } from './load-tabs';
 import type { TrainingData, TrainingQuery } from './load-training';
 
 // Each tab of the client page, drawn from what the browser read (load-tabs.ts, load-training.ts) exactly as its
@@ -153,6 +155,19 @@ export function FoodTab({ client, data, serverZone, pickedWeek }: { client: Clie
 
 export function DocumentsTab({ client, coach, documents }: { client: Client; coach: ShellCoach; documents: DocumentRow[] }) {
   return <DocumentsView workspaceId={coach.workspaceId} client={{ id: client.id, firstName: client.firstName }} documents={documents} readOnly={readOnlyOf(client)} />;
+}
+
+export function InsightsTab({ client, data, openId, category }: { client: Client; data: InsightsData; openId: string | null; category: string | null }) {
+  return (
+    <InsightsView
+      rows={data.rows}
+      drafts={data.drafts}
+      basePath={`/clients/${client.id}/insights`}
+      category={isCategory(category) ? category : 'all'}
+      openId={openId}
+      clientScoped
+    />
+  );
 }
 
 export function FormsTab({ client, data }: { client: Client; data: FormsData }) {

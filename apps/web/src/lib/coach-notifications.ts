@@ -18,6 +18,7 @@ import {
   type MetricRef,
 } from '@caltracker/shared';
 import { coachUnits } from '@/lib/coach-units';
+import { draftBellLine, draftHref, insightBellLine, insightHref } from '@/lib/insights';
 import { initials } from '@/app/(coach)/clients/avatar';
 
 // The coach's bell (coach_notifications, migration 20261203100300): a client typed in or changed a metric value. All
@@ -71,7 +72,7 @@ export async function loadNotifications(
   const [rows, me] = await Promise.all([
     supabase
       .from('coach_notifications')
-      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, goal_change_id, created_at, read_at')
+      .select('id, client_id, kind, metric_key, value, log_id, workout_id, swap_name, goal_change_id, insight_id, draft_id, created_at, read_at')
       .eq('recipient_id', userId)
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
@@ -88,7 +89,9 @@ export async function loadNotifications(
   const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
   const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
   const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
-  const [profiles, customs, logs, swapped, goals, coachGoals] = await Promise.all([
+  // I1: the new insight / weekly draft lines. Titles come from the insight itself (coach-only rows, RLS).
+  const insightIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'insight' && r.insight_id ? [r.insight_id] : [])))];
+  const [profiles, customs, logs, swapped, goals, coachGoals, insights] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
       ? supabase.from('custom_metrics').select('id, name, kind, unit_label, min, max, decimals, archived_at').in('id', customIds)
@@ -116,7 +119,10 @@ export async function loadNotifications(
           .maybeSingle(),
       ),
     ),
+    insightIds.length > 0 ? supabase.from('client_insights').select('id, title').in('id', insightIds) : Promise.resolve({ data: [], error: null }),
   ]);
+  if (insights.error) throw new Error(`Could not load insights: ${insights.error.message}`);
+  const insightTitle = new Map(insights.data.map((i) => [i.id, i.title]));
   const coachKcalOf = new Map<string, number | null>();
   for (const c of coachGoals) {
     if (c.error) throw new Error(`Could not load coach goals: ${c.error.message}`);
@@ -160,6 +166,23 @@ export async function loadNotifications(
           initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
           line: workoutSwappedLine(name.first, plannedName.get(r.workout_id) ?? null, r.swap_name),
           href: workoutSwappedHref(r.client_id),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === 'insight' || r.kind === 'weekly_draft') {
+      const title = r.kind === 'insight' && r.insight_id ? insightTitle.get(r.insight_id) : undefined;
+      const target = r.kind === 'insight' ? r.insight_id : r.draft_id;
+      if (!target || (r.kind === 'insight' && !title)) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: r.kind === 'insight' ? insightBellLine(name.first, title as string) : draftBellLine(name.first),
+          href: r.kind === 'insight' ? insightHref(target) : draftHref(target),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
         },

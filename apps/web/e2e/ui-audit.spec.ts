@@ -34,6 +34,8 @@ type AuditPage = { name: string; path: string; act?: (page: Page) => Promise<voi
 // finished workout the coach logged, so the logger (with its Exercises list and Swap picker open) and the finished log are checked.
 // `trainingCards`: a fresh client with a workout today, so the Training tab's phone date bar and Last/Next cards are always
 // checked (the demo client shows them only while another test has put a workout on its calendar).
+// `insights`: a fresh client with an insight and a weekly draft (rules switched on in the demo workspace), so the open insight and
+// the draft screen are checked, not only the empty list.
 type Group = {
   name: string;
   pages: AuditPage[];
@@ -44,6 +46,7 @@ type Group = {
   assessment?: true;
   session?: true;
   trainingCards?: true;
+  insights?: true;
   signedOut?: AuditPage[];
 };
 
@@ -80,6 +83,17 @@ const GROUPS: Group[] = [
       { name: 'Client forms', path: `${CLIENT}/forms` },
       { name: 'Client limitations', path: `${CLIENT}/limitations` },
       { name: 'Client settings', path: `${CLIENT}/settings` },
+    ],
+  },
+  {
+    name: 'insights',
+    insights: true,
+    pages: [
+      { name: 'Insights', path: '/insights' },
+      { name: 'Insight open', path: '/insights?open=:insightId' },
+      { name: 'Weekly check-in draft', path: '/insights/drafts/:draftId' },
+      { name: 'Automations', path: '/automations' },
+      { name: 'Client insights', path: '/clients/:insightClient/insights' },
     ],
   },
   {
@@ -403,6 +417,37 @@ for (const { size, use } of SIZES) {
           await seedLoggerWorkout(admin, { workspaceId: ws, clientId: ids.cardsClient, scheduledOn: today });
           // Deleting the client takes their workouts with them.
           cleanup.push(() => admin.auth.admin.deleteUser(ids.cardsClient!));
+        }
+        if (group.insights) {
+          const ws = await demoWorkspace(admin);
+          ids.insightClient = await freshClient(admin, ws, 'Audit', `Insight${unique().slice(-5)}`);
+          const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+          const monday = new Date();
+          monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7);
+          const week = monday.toISOString().slice(0, 10);
+          // The client's own rows turn both rules on for them only; the demo workspace's own settings are left as they are.
+          for (const key of ['logging_dropped', 'checkin_draft']) {
+            const own = await admin.from('automation_settings').insert({ workspace_id: ws, client_id: ids.insightClient, key, enabled: true, params: {}, wording: {} });
+            if (own.error) throw own.error;
+          }
+          const up = await admin.rpc('upsert_client_insights', {
+            p_workspace_id: ws,
+            p_items: [{ client_id: ids.insightClient, rule_key: 'logging_dropped', period_key: 'current', period_start: day(-27), period_end: day(-1), sufficiency: 'limited', severity: 6, title: 'Logging dropped', summary: 'Food logged on 1 of the last 7 days, after 6 of 7 in each of the 3 weeks before.', evidence: { lastWeekDays: 1, earlierWeekDays: [6, 6, 7] } }],
+          });
+          if (up.error) throw up.error;
+          const dr = await admin.rpc('save_weekly_drafts', {
+            p_workspace_id: ws,
+            p_items: [{ client_id: ids.insightClient, week_start: week, summary: { sessionsDone: 2, sessionsPlanned: 4, prs: 1, avgFeel: 4, daysLogged: 5, avgKcal: 2050, avgKcalTarget: 2300, avgProteinG: null, avgProteinTarget: 150, weightChangeKg: null, weighIns: 2, avgSleepHours: null, openInsights: 1 }, message: 'Hi Audit, thanks for this week: 2 sessions done. How are you feeling about next week?' }],
+          });
+          if (dr.error) throw dr.error;
+          const ins = await admin.from('client_insights').select('id').eq('client_id', ids.insightClient).single();
+          const drf = await admin.from('client_weekly_drafts').select('id').eq('client_id', ids.insightClient).single();
+          if (ins.error) throw ins.error;
+          if (drf.error) throw drf.error;
+          ids.insightId = ins.data.id;
+          ids.draftId = drf.data.id;
+          // Deleting the client takes their insights, drafts and settings with them.
+          cleanup.push(() => admin.auth.admin.deleteUser(ids.insightClient!));
         }
         if (group.communityPost) {
           const ws = await demoWorkspace(admin);

@@ -26,6 +26,7 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ClientSearch } from '../client-search';
 import { HomeSkeleton } from '../home-skeleton';
 import { dayFormat, LiveCard, useGreeting, useMinute } from '../home-view';
+import { InsightsHomeCard } from '@/app/(coach)/insights/home-card';
 import { PinnedForms } from '../pinned-forms';
 import home from '../home.module.css';
 import { EditHome } from './edit-home';
@@ -489,6 +490,8 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
       ) : null}
 
       <div className={styles.grid}>{layout.order.filter((k) => !layout.hidden.includes(k)).map((k) => SECTIONS[k]())}</div>
+
+      <InsightsHomeCard workspaceId={coach.workspaceId} />
 
       {/* A new failure shows the toast again, even after Dismiss (a new key). */}
       <RowActionToast key={errorShown} pending={false} error={changeError} pendingText="" />

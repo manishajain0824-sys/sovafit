@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
-import { PageHeader } from '@/components/ui';
+import { MountainPage, PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { loadAutomationRuns, loadAutomationSettings } from '@/lib/automations';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
+import { loadInsightRules } from '@/lib/insights';
+import { InsightRules } from './insight-rules';
 import { AutomationsView, type ClientOption } from './automations-view';
 
 export const metadata: Metadata = { title: 'Automations' };
@@ -32,19 +34,21 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
   // Only one of the coach's own current clients scopes the page; anything else shows "All my clients".
   const clientId = UUID.test(asked) && ids.includes(asked) ? asked : null;
 
-  const [rows, runs] = await Promise.all([
+  const [rows, runs, rules] = await Promise.all([
     loadAutomationSettings(supabase, workspaceId, clientId),
     loadAutomationRuns(supabase, workspaceId, clientId),
+    clientId ? Promise.resolve(null) : loadInsightRules(supabase, workspaceId),
   ]);
 
   return (
-    <>
+    <MountainPage>
       <PageHeader
         title="Automations"
         subtitle="Ready-made messages that go out by themselves. All start off. Your clients only ever get friendly, positive ones."
         action={<NotificationBell placement="phone" />}
       />
       <AutomationsView clients={clients} clientId={clientId} rows={rows} runs={runs} />
-    </>
+      {rules ? <InsightRules settings={rules} /> : null}
+    </MountainPage>
   );
 }

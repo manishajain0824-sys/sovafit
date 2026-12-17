@@ -17,6 +17,8 @@ export const CLIENT_TABS = [
   { segment: 'documents', path: '/documents', label: 'Documents', short: 'Docs' },
   // Questionnaires sent to the client and their answers (QN5, QN8).
   { segment: 'forms', path: '/forms', label: 'Forms' },
+  // Patterns noticed in this client's data, for the coach only (I1).
+  { segment: 'insights', path: '/insights', label: 'Insights' },
 ] as const;
 
 type More = { before: boolean; after: boolean };

@@ -188,7 +188,7 @@
      padding are 654 px in Chromium on a Mac but 679 px on Linux (whole-pixel glyph advances), so they no longer fit
      there and an arrow covered "Forms". 4 px padding plus a 4 px gap keeps 12 px between labels and every tab at least
      44 px wide and tall, and brings the row to ~643 px on Linux. The underline follows the narrower padding. */
-  .tabs .tabList.tabList { gap: var(--ct-space-1); }
+  .tabs .tabList.tabList { gap: 0; }
   .tabList .tab.tab { padding: 0 var(--ct-space-1); }
   .tabCurrent.tabCurrent::after { left: var(--ct-space-1); right: var(--ct-space-1); }
 }

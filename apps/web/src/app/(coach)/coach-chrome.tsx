@@ -34,6 +34,8 @@ const NAV_BEFORE_LIBRARY: NavItem[] = [
 const NAV_AFTER_LIBRARY: NavItem[] = [
   { href: '/meals', label: 'Meals', icon: 'meals' },
   { href: '/activity', label: 'Activity', icon: 'activity' },
+  // Patterns Sovafit noticed in the clients' data, coach-only (I1).
+  { href: '/insights', label: 'Insights', icon: 'insights' },
   { href: '/community', label: 'Community', icon: 'community' },
   // Run an assessment (also for someone not in the app yet), with Corrective and Forms (AS1).
   { href: '/assessments', label: 'Assessments', icon: 'assessments', firstInMore: true, rail: 'Assess\u00ADments' },

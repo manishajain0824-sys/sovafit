@@ -32,6 +32,7 @@ const TAB_TITLES: Partial<Record<ClientTabSegment, string>> = {
   nutrition: 'Nutrition',
   documents: 'Documents',
   forms: 'Forms',
+  insights: 'Insights',
   settings: 'Settings',
 };
 
