@@ -1,7 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
   STRENGTH_RANGES,
   STRENGTH_RANGE_LABELS,
@@ -15,16 +14,18 @@ import {
   strengthStats,
   type StrengthRange,
 } from '@caltracker/shared';
+import { EmptyChart } from '@/components/charts/empty-chart';
 import { LineChart } from '@/components/charts/line-chart';
-import { InkCard, LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
+import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
 import { StrengthPicker } from '@/components/progress/strength-picker';
-import { Screen } from '@/components/ui';
+import { Card, Pill, Screen, SectionLabel } from '@/components/ui';
+import { chipStyle } from '@/components/ui/painter-style';
 import { readLastExercise, rememberLastExercise } from '@/lib/progress-hub-api';
 import { useSession } from '@/lib/session';
 import { chartModel } from '@/lib/strength-logic';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
-import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@/theme/theme';
+import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useStacked } from '@/components/today/parts';
 
@@ -35,7 +36,7 @@ import { useStacked } from '@/components/today/parts';
  * time, and the recent sessions with "Heaviest yet" tags. The last exercise picked is remembered on the phone.
  */
 export default function StrengthScreen() {
-  const { text, space, radius, hairline } = useTheme();
+  const { text, space, scheme, colors } = useTheme();
   const stacked = useStacked();
   const params = useLocalSearchParams<{ exercise?: string }>();
   const userId = useSession().session?.user.id ?? null;
@@ -105,13 +106,15 @@ export default function StrengthScreen() {
               accessibilityRole="button"
               accessibilityLabel={`Exercise: ${exercise.name}. Change`}
               accessibilityHint="Opens the list of your exercises"
-              style={({ pressed }) => [styles.pickerButton, { borderRadius: radius.button, paddingHorizontal: space[4], gap: space[2.5] }, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => pressed && { opacity: pressedOpacity }}
             >
-              <View style={styles.grow}>
-                <Text style={text('caption')}>Exercise</Text>
-                <Text style={text('sectionHeading')}>{exercise.name}</Text>
-              </View>
-              <Text style={text('sectionHeading')}>Change ▾</Text>
+              <Card variant="l1" style={styles.pickerButton}>
+                <View style={styles.grow}>
+                  <Text style={text('caption')}>Exercise</Text>
+                  <Text style={text('sectionHeading')}>{exercise.name}</Text>
+                </View>
+                <Text style={text('sectionHeading')}>Change ▾</Text>
+              </Card>
             </Pressable>
 
             {chips.length > 1 ? (
@@ -120,6 +123,7 @@ export default function StrengthScreen() {
                 <View style={[styles.chips, { gap: space[2] }]}>
                   {chips.map((c) => {
                     const on = c.exerciseId === exercise.exerciseId;
+                    const chip = chipStyle(on, scheme);
                     return (
                       <Pressable
                         key={c.exerciseId}
@@ -127,9 +131,10 @@ export default function StrengthScreen() {
                         onPress={() => choose(c.exerciseId)}
                         accessibilityRole="button"
                         accessibilityState={{ selected: on }}
-                        style={({ pressed }) => [styles.chip, { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, on && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
+                        hitSlop={chip.hitSlop}
+                        style={({ pressed }) => [chip.box, pressed && { opacity: pressedOpacity }]}
                       >
-                        <Text style={[text('sectionHeading'), on && styles.onInk]}>{c.name}</Text>
+                        <Text style={chip.text}>{c.name}</Text>
                       </Pressable>
                     );
                   })}
@@ -143,32 +148,36 @@ export default function StrengthScreen() {
                 testID="strength-value"
                 accessible
                 accessibilityLabel={`Heaviest weight: ${view.stats.heaviest ?? 'none'}${view.stats.change ? `, ${view.stats.change.text}` : ''}`}
-                style={[styles.tile, !stacked && styles.half, { borderRadius: radius.card, padding: space[3.5], gap: space[1] }]}
+                style={[!stacked && styles.half]}
               >
+                <Card variant="tile" style={{ gap: space[1] }}>
                 <Text style={text('caption')}>Heaviest weight</Text>
                 <Text style={text('bigNumber')} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {view.stats.heaviest ?? '–'}
                 </Text>
-                {view.stats.change ? <Text style={[text('sectionHeading'), styles.change]}>{view.stats.change.text}</Text> : null}
+                {view.stats.change ? <Text style={[text('sectionHeading'), { color: colors.text }]}>{view.stats.change.text}</Text> : null}
+                </Card>
               </View>
               <View
                 testID="strength-e1rm"
                 accessible
                 accessibilityLabel={`Estimated 1-rep max: ${view.stats.e1rm ?? 'none'}, ${view.stats.e1rmDetail}`}
-                style={[styles.tile, !stacked && styles.half, { borderRadius: radius.card, padding: space[3.5], gap: space[1] }]}
+                style={[!stacked && styles.half]}
               >
+                <Card variant="tile" style={{ gap: space[1] }}>
                 <Text style={text('caption')}>Estimated 1-rep max</Text>
                 <Text style={text('bigNumber')} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {view.stats.e1rm ?? '–'}
                 </Text>
                 <Text style={text('caption')}>{view.stats.e1rmDetail}</Text>
+                </Card>
               </View>
             </View>
             <Text style={text('body')} testID="strength-summary">
               {view.line}
             </Text>
 
-            <InkCard>
+            <Card variant="hero">
               {view.chart.points.length > 0 ? (
                 <LineChart
                   resetKey={`${exercise.exerciseId}-${range}`}
@@ -180,7 +189,9 @@ export default function StrengthScreen() {
                   xLabel={view.chart.xLabel}
                   onPick={setPicked}
                 />
-              ) : null}
+              ) : (
+                <EmptyChart testID="strength-chart-empty" />
+              )}
               {readout ? (
                 <Text style={text('caption')} accessibilityLiveRegion="polite" testID="strength-readout">
                   {readout}
@@ -189,6 +200,7 @@ export default function StrengthScreen() {
               <Segmented
                 label="Time range"
                 testIDPrefix="strength-range"
+                kit
                 options={STRENGTH_RANGES.map((r) => ({ key: r, label: STRENGTH_RANGE_LABELS[r] }))}
                 value={range}
                 onChange={(r) => {
@@ -196,30 +208,28 @@ export default function StrengthScreen() {
                   setPicked(null);
                 }}
               />
-            </InkCard>
+            </Card>
 
             {view.sessions.length > 0 ? (
               <View style={{ gap: space[2] }}>
-                <Text style={text('sectionHeading')} accessibilityRole="header">
-                  Recent sessions
-                </Text>
+                <SectionLabel>Recent sessions</SectionLabel>
                 {view.sessions.map((s) => (
                   <View
                     key={s.key}
                     accessible
                     accessibilityLabel={s.label}
                     testID={`strength-session-${s.key}`}
-                    style={[styles.session, { borderRadius: radius.input + 2, paddingHorizontal: space[3.5], paddingVertical: space[2.5], gap: space[2.5] }]}
+                    style={{ minHeight: 44 }}
                   >
+                    <Card variant="row">
                     <View style={styles.grow}>
                       <Text style={text('sectionHeading')}>{s.set}</Text>
                       <Text style={text('caption')}>{s.meta}</Text>
                     </View>
                     {s.heaviestYet ? (
-                      <Text style={[text('caption'), styles.yetTag, { borderRadius: radius.pill, paddingHorizontal: space[2] }]} testID="strength-heaviest-yet">
-                        Heaviest yet
-                      </Text>
+                      <Pill label="Heaviest yet" variant="neutral" testID="strength-heaviest-yet" />
                     ) : null}
+                    </Card>
                   </View>
                 ))}
               </View>
@@ -245,15 +255,8 @@ export default function StrengthScreen() {
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderWidth: borderWidth.card, borderColor: palette.line, backgroundColor: palette.bg },
+  pickerButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line, backgroundColor: palette.bg },
-  chipOn: { backgroundColor: inkChipFill, borderColor: inkChipEdge },
-  onInk: { color: chipOnText },
   tiles: { flexDirection: 'row' },
-  tile: { backgroundColor: palette.surface },
   half: { flex: 1, minWidth: 0 },
-  change: { color: palette.magentaDeep },
-  session: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min, borderWidth: borderWidth.card, borderColor: palette.border },
-  yetTag: { color: palette.magentaDeep, backgroundColor: palette.pink, overflow: 'hidden', paddingVertical: 2 },
 });
