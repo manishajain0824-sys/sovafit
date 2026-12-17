@@ -13,6 +13,8 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { useRevealOnFocus } from '@/components/ui/screen';
 import { addComment, deleteComment, editComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
+import { composerDirection } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
@@ -200,6 +202,7 @@ export default function PostScreen() {
     }
   };
 
+  const large = useLargeText();
   const sendIsOff = sending || (editing ? edit.status !== 'ok' : !draft.trim());
   const moreButton = iconButtonStyle(scheme);
   const footer = post ? (
@@ -228,7 +231,7 @@ export default function PostScreen() {
           </Pressable>
         </View>
       ) : null}
-      <View style={[styles.row, { gap: space[2] }]}>
+      <View style={[styles.row, { gap: space[2], flexDirection: composerDirection(large) }, large && styles.stretch]}>
         <TextInput
           selectionColor={caret}
           ref={inputRef}
@@ -257,6 +260,7 @@ export default function PostScreen() {
           onPress={() => void send()}
           style={({ pressed }) => [
             styles.send,
+            large && styles.sendStacked,
             { borderRadius: radius.pill, paddingHorizontal: space[4] },
             // Off: only the fill dims (a see-through layer below); the label keeps full strength (4.5 : 1 or more).
             sendIsOff && styles.sendOffBox,
@@ -290,7 +294,7 @@ export default function PostScreen() {
             hitSlop={moreButton.hitSlop}
             style={({ pressed }) => [moreButton.box, styles.moreGrow, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={text('sectionHeading')}>•••</Text>
+            <Text style={text('sectionHeading')} maxFontSizeMultiplier={1.3}>•••</Text>
           </Pressable>
         ) : null}
       </View>
@@ -363,6 +367,8 @@ const styles = StyleSheet.create({
   editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   editBar: { minHeight: 44 },
   // The ••• grows with the text size instead of clipping inside a fixed circle.
+  stretch: { alignItems: 'stretch' },
+  sendStacked: { alignSelf: 'stretch', alignItems: 'center' },
   moreGrow: { width: undefined, height: undefined, minWidth: 44, minHeight: 44, paddingHorizontal: 8 },
   replyBar: { minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
   replyCancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

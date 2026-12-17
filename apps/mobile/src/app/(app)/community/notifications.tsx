@@ -23,6 +23,7 @@ import { ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { markNotificationsRead, namesOf, postTitlesOf } from '@/lib/community-api';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useCommunity } from '@/lib/use-community';
 import { usePush } from '@/lib/use-push';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -93,7 +94,7 @@ export default function NotificationsScreen() {
       {/* Wraps at large text: "Read all" drops below instead of squeezing the title into a mid-word break. */}
       <View style={[styles.row, styles.wrap, { gap: space[2.5] }]}>
         <BackButton testID="notifications-back" accessibilityLabel="Back" fallback="/community" />
-        <Text style={[text('screenTitle'), styles.shrink]} accessibilityRole="header">
+        <Text style={[text('screenTitle'), styles.shrink]} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
           Notifications
         </Text>
         {anyUnread ? (

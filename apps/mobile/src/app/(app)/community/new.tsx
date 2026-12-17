@@ -12,6 +12,7 @@ import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { createPost, previewCard } from '@/lib/community-api';
 import { markWorkoutShared } from '@/lib/shared-workouts';
 import { PhotoError, pickPhotos, preparePhoto, type PreparedPhoto } from '@/lib/community-photo';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useCommunity } from '@/lib/use-community';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -135,7 +136,7 @@ export default function NewPostScreen() {
   // A sheet: title on the left, the grey × on the right.
   const titleRow = (
     <View style={[styles.row, { gap: space[2] }]}>
-      <Text style={[text('screenTitle'), styles.flex]} accessibilityRole="header">
+      <Text style={[text('screenTitle'), styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
         {card ? 'Share to community' : 'New post'}
       </Text>
       <CloseButton testID="new-post-cancel" onPress={() => router.back()} />
@@ -149,7 +150,7 @@ export default function NewPostScreen() {
       // Post stays pinned above the keyboard, so it is always reachable while typing.
       footer={
         <View style={{ gap: space[2] }}>
-          <Text style={[text('caption'), styles.centre]} testID="new-post-audience">
+          <Text style={[text('caption'), styles.centre]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="new-post-audience">
             Only your coach’s group sees this
           </Text>
           <Button title={failed ? 'Retry' : 'Post'} testID="new-post-submit" busy={posting} disabled={preparing} onPress={() => void submit()} />
