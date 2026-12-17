@@ -1,5 +1,5 @@
 // Server reads for the coach's recipes (N2 PR 6). Writes go through the save_recipe / share_recipe functions (nutrition/recipes/actions.ts).
-import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, type FoodVersionRow, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
+import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, normalizeRecipeCategories, type RecipeCategory, type FoodVersionRow, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 const SIGNED_FOR_S = 3600;
@@ -10,6 +10,9 @@ export type ListedRecipe = {
   name: string;
   perServing: { kcal: number; protein: number } | null;
   shared: number;
+  categories: RecipeCategory[];
+  prepMinutes: number | null;
+  cookMinutes: number | null;
   thumbUrl: string | null;
   updatedAt: string;
 };
@@ -29,7 +32,7 @@ export async function listRecipes(workspaceId: string): Promise<ListedRecipe[]> 
   const [recipes, shares] = await Promise.all([
     supabase
       .from('recipes')
-      .select('id, name, photo_thumb_path, updated_at, recipe_versions!recipes_current_version_fk(kcal, protein_g)')
+      .select('id, name, categories, prep_minutes, cook_minutes, photo_thumb_path, updated_at, recipe_versions!recipes_current_version_fk(kcal, protein_g)')
       .eq('workspace_id', workspaceId)
       .eq('owner_role', 'coach')
       .is('deleted_at', null)
@@ -48,6 +51,9 @@ export async function listRecipes(workspaceId: string): Promise<ListedRecipe[]> 
       name: r.name,
       perServing: v ? { kcal: Number(v.kcal), protein: Number(v.protein_g) } : null,
       shared: counts.get(r.id) ?? 0,
+      categories: normalizeRecipeCategories(r.categories),
+      prepMinutes: r.prep_minutes,
+      cookMinutes: r.cook_minutes,
       thumbUrl: r.photo_thumb_path ? (urls[r.photo_thumb_path] ?? null) : null,
       updatedAt: r.updated_at,
     };
@@ -60,6 +66,10 @@ export type RecipeDetail = {
   yieldServings: number;
   cookedWeightG: number | null;
   howTo: string;
+  description: string | null;
+  categories: RecipeCategory[];
+  prepMinutes: number | null;
+  cookMinutes: number | null;
   photo: (RecipePhoto & { url: string | null }) | null;
   updatedAt: string;
   ingredients: RecipeFormIngredient[];
@@ -73,7 +83,7 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
   const [recipe, lines, shares, members] = await Promise.all([
     supabase
       .from('recipes')
-      .select('id, name, yield_servings, cooked_weight_g, how_to, photo_path, photo_thumb_path, photo_width, photo_height, updated_at')
+      .select('id, name, yield_servings, cooked_weight_g, how_to, description, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at')
       .eq('id', id)
       .eq('workspace_id', workspaceId)
       .eq('owner_role', 'coach')
@@ -115,6 +125,10 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
     yieldServings: Number(r.yield_servings),
     cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
     howTo: r.how_to,
+    description: r.description,
+    categories: normalizeRecipeCategories(r.categories),
+    prepMinutes: r.prep_minutes,
+    cookMinutes: r.cook_minutes,
     photo: r.photo_path && r.photo_thumb_path ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0, url: urls[r.photo_path] ?? null } : null,
     updatedAt: r.updated_at,
     ingredients,

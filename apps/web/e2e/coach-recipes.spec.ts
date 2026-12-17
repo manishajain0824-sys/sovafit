@@ -82,6 +82,8 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await page.getByRole('link', { name: 'New recipe' }).click();
   await page.getByTestId('recipe-name').fill(recipe);
   await page.getByTestId('recipe-yield').fill('2');
+  await page.getByTestId('recipe-description').fill('Quick and filling.');
+  await expect(page.getByTestId('recipe-description-count')).toHaveText('18/500');
   await page.getByTestId('ingredient-search').fill(food);
   await page.getByTestId('ingredient-result').filter({ hasText: food }).first().click();
   await page.getByLabel(`Amount of ${food}`).fill('2');
@@ -110,7 +112,10 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   // Open it again: Ana is locked, Select all skips her, only Ben is picked.
   await page.goto(`/nutrition/recipes/${saved.data.id}`);
   await expect(page.getByTestId('recipe-shared-label')).toHaveText('Shared with 1 client');
-  await page.getByRole('button', { name: 'Share with clients' }).click();
+  // Shared: the bar offers Unshare; sharing with more clients is in the ⋯ menu.
+  await expect(page.getByTestId('recipe-unshare')).toBeVisible();
+  await page.getByRole('button', { name: 'More for this recipe' }).click();
+  await page.getByRole('menuitem', { name: 'Share with clients' }).click();
   const again = page.getByRole('dialog', { name: 'Share recipe' });
   await expect(again.getByRole('checkbox', { name: /Rita Ana/ })).toBeDisabled();
   await again.getByRole('button', { name: 'Select all' }).click();
@@ -126,6 +131,23 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   const both = await admin.from('recipe_shares').select('client_id').eq('recipe_id', saved.data.id);
   expect(new Set(both.data?.map((r) => r.client_id))).toEqual(new Set([ana, ben]));
   expect(both.data).toHaveLength(2);
+
+  // The recipe page: the Nutrition tab works its numbers out from the ingredients (2 x 100 g makes 260 kcal; one serving is 130).
+  await page.goto(`/nutrition/recipes/${saved.data.id}`);
+  await expect(page.getByTestId('recipe-description')).toHaveText('Quick and filling.');
+  await expect(page.getByTestId('recipe-view-for')).toHaveText('For 2 servings');
+  await page.getByTestId('recipe-tab-nutrition').click();
+  await expect(page.getByTestId('recipe-nutrition-total')).toContainText('Total per serving');
+  await expect(page.getByTestId('recipe-nutrition-total')).toContainText('130');
+  await page.getByRole('tab', { name: /Whole recipe/ }).click();
+  await expect(page.getByTestId('recipe-nutrition-total')).toContainText('260');
+
+  // Unshare stops sharing with everyone who has it.
+  await page.getByTestId('recipe-unshare').click();
+  await page.getByTestId('unshare-confirm').click();
+  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared yet');
+  const none = await admin.from('recipe_shares').select('client_id').eq('recipe_id', saved.data.id);
+  expect(none.data).toHaveLength(0);
 
   // The server is idempotent too: sharing with the same client again adds nothing.
 });

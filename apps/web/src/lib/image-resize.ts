@@ -5,7 +5,7 @@
  * (the sizes for chat photos live in @caltracker/shared).
  */
 
-import { FULL_MAX_EDGE, THUMB_MAX_EDGE, fitWithin, type PhotoExt } from '@caltracker/shared';
+import { FULL_MAX_EDGE, THUMB_MAX_EDGE, RecipePhotoTooBigError, fitPhotoUnder, fitWithin, type PhotoExt } from '@caltracker/shared';
 import type { AvatarExt } from './avatar-files';
 
 export const AVATAR_MAX_PX = 1600;
@@ -128,8 +128,11 @@ export class PhotoError extends Error {}
 
 const PHOTO_ERROR = "This browser can't prepare photos.";
 
-/** Decodes a picked chat photo (upright) and returns the full-size and thumbnail blobs, always in the same format. */
-export async function compressPhoto(file: File, maxBytes = Infinity): Promise<{ full: Blob; thumb: Blob; ext: PhotoExt }> {
+/**
+ * Decodes a picked photo (upright) and returns the full-size and thumbnail blobs, always in the same format. With
+ * `fitBytes` the full photo is re-encoded smaller (lower quality, then a shorter edge) until it is at most that size.
+ */
+export async function compressPhoto(file: File, maxBytes = Infinity, fitBytes?: number): Promise<{ full: Blob; thumb: Blob; ext: PhotoExt }> {
   if (!file.type.startsWith('image/')) throw new PhotoError('Only photos can be sent.');
   let decoded: Awaited<ReturnType<typeof decode>>;
   try {
@@ -140,12 +143,20 @@ export async function compressPhoto(file: File, maxBytes = Infinity): Promise<{ 
   const { source, w, h, close } = decoded;
   try {
     if (!(w > 0 && h > 0)) throw new PhotoError("That file isn't a photo this browser can read.");
-    const full = await encodeUnder(canvasToBlob(drawFit(source, w, h, FULL_MAX_EDGE)), maxBytes);
+    const full =
+      fitBytes === undefined
+        ? await encodeUnder(canvasToBlob(drawFit(source, w, h, FULL_MAX_EDGE)), maxBytes)
+        : await fitPhotoUnder(
+            (step) => encodeWithFallback(canvasToBlob(drawFit(source, w, h, step.maxEdge)), step.quality),
+            (out) => out.blob.size,
+            fitBytes,
+          );
     // Same format as the full photo, so the photo and its thumbnail always share one extension (and path pattern).
     const thumb = await canvasToBlob(drawFit(source, w, h, THUMB_MAX_EDGE))(full.blob.type, 0.85);
     if (!thumb || thumb.type !== full.blob.type) throw new PhotoError(PHOTO_ERROR);
     return { full: full.blob, thumb, ext: full.ext };
   } catch (e) {
+    if (e instanceof RecipePhotoTooBigError) throw new PhotoError(e.message);
     throw e instanceof PhotoError ? e : new PhotoError(PHOTO_ERROR);
   } finally {
     close();

@@ -13,6 +13,7 @@ import {
   type FoodHit,
   type FoodVersionRow,
   type LoggableFood,
+  type RecipeCategory,
   type RecipeLine,
   type RecipePhoto,
 } from '@caltracker/shared';
@@ -28,6 +29,11 @@ export type RecipeInput = {
   yieldServings: string;
   cookedWeightG: string;
   howTo: string;
+  /** Optional short intro (blank = none, up to 500 characters). */
+  description: string;
+  categories: RecipeCategory[];
+  prepMinutes: string;
+  cookMinutes: string;
   ingredients: RecipeLine[];
   /** Already uploaded by the browser, or null for no photo. */
   photo: RecipePhoto | null;
@@ -70,6 +76,7 @@ export async function saveRecipe(input: RecipeInput): Promise<SaveRecipeOutcome>
   const { workspaceId } = await requireCoach(); // never trust a client-supplied workspace id
   const where = 'action:recipes.saveRecipe';
   if (!isUuid(input.id) || input.ingredients.some((i) => !isUuid(i.foodVersionId))) return fail('request_invalid', where);
+  if (typeof input.description !== 'string') return fail('request_invalid', where);
   if (recipeFieldProblems(input).length > 0) return fail('recipe_details_invalid', where);
 
   const p = input.photo;
