@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { PageHeader } from '@/components/ui';
+import { MountainPage, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { NAV_ICONS, type NavIconName } from '../nav-icons';
 import { HOW_TOS } from './how-tos';
@@ -34,6 +34,7 @@ function topicIcon(href: string): NavIconName {
 export default async function HelpPage() {
   await requireCoach();
   return (
+    <MountainPage>
     <div className={styles.page}>
       <PageHeader title="Help" action={<NotificationBell placement="phone" />} subtitle={<span data-ph-safe="">Short how-tos. Still stuck? Write to us, we reply within a working day.</span>} />
       <ul className={styles.list} aria-label="How-tos">
@@ -64,5 +65,6 @@ export default async function HelpPage() {
       </ul>
       <SupportBox />
     </div>
+    </MountainPage>
   );
 }

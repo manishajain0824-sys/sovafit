@@ -172,3 +172,12 @@
   .tabs li { flex: none; }
   .tab { padding: 0 var(--ct-space-3); border-radius: 10px; font-size: 14px; white-space: nowrap; }
 }
+
+/* ---------- Painter G8 (P22): the section tabs are a pill segment on a nested track; selected = a filled primary pill (as the Planner). Style only. ---------- */
+.tabs { border: 1px solid var(--ct-card-nest-bd); border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); }
+.tab { border-radius: var(--ct-radius-pill); color: var(--ct-text2); font-weight: 800; }
+.tab:hover { border-color: var(--ct-card-edge); color: var(--ct-text); }
+.tabOn, .tabOn:hover { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: var(--ct-shadow-sm); }
+.popover { border-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.sheet { border-top-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+@media (max-width: 599.98px) { .tab { border-radius: var(--ct-radius-pill); } .tabs { border-radius: var(--ct-radius-pill); } }

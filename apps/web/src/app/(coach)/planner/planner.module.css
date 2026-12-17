@@ -1,4 +1,5 @@
-/* Library > Planner (board luis-dec8). Colours, radii and sizes only via var(--ct-*); every control at least 44 px
+/* Library > Planner (board luis-dec8), painter restyle P13 (mockups/painter/coach-planner.html): hairline edge + soft shadow cards, pill segments, opaque nested rows. Style only.
+    Colours, radii and sizes only via var(--ct-*); every control at least 44 px
    tall. The columns scroll sideways in their own box, never the page (ui-rules §1.4). */
 .page { display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; }
 .intro { display: block; }
@@ -17,31 +18,34 @@
 /* ---------- Toolbar ---------- */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2) var(--ct-space-3); }
 /* A segmented control (rulebook §2.3): the selected one a card pill with a text outline. */
-.seg { display: inline-flex; gap: var(--ct-space-1); padding: var(--ct-space-1); border-radius: var(--ct-radius-button); background: var(--ct-fill); }
+.seg { display: inline-flex; gap: 2px; padding: var(--ct-space-1); border-radius: var(--ct-radius-pill); background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
 .segItem {
   display: inline-flex;
   align-items: center;
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3-5);
   border: var(--ct-border-width-secondary-button) solid transparent;
-  border-radius: var(--ct-radius-input);
+  border-radius: var(--ct-radius-pill);
   color: var(--ct-text2);
   font-weight: var(--ct-weight-section-heading);
   text-decoration: none;
   white-space: nowrap;
 }
-.segItem[aria-current='page'] { border-color: var(--ct-text); background: var(--ct-card); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+/* Selected = a filled primary pill, the others plain text (rule 12). */
+.segItem[aria-current='page'] { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); font-weight: var(--ct-weight-button); box-shadow: var(--ct-shadow-sm); }
 
 .add { position: relative; flex: 1 1 240px; max-width: 360px; display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .search, .select {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border: 1px solid var(--ct-card-nest-bd);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-card);
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
 }
+.search:focus-visible, .select:focus-visible { border-color: var(--ct-primary); }
 .search[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
 .hint { margin: 0; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .matches {
@@ -56,7 +60,8 @@
   list-style: none;
   border-radius: var(--ct-radius-input);
   background: var(--ct-card);
-  box-shadow: 0 0 0 1px var(--ct-divider), 0 12px 28px -12px var(--ct-scrim);
+  border: 1px solid var(--ct-card-edge);
+  box-shadow: var(--ct-shadow-lg);
   max-height: 320px;
   overflow-y: auto;
 }
@@ -73,14 +78,14 @@
   text-align: left;
   cursor: pointer;
 }
-.match:hover { background: var(--ct-fill); }
+.match:hover { background: var(--ct-selected-tint); }
 .noMatch { padding: var(--ct-space-3); color: var(--ct-text2); }
 
-.programCard { padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); box-shadow: inset 0 0 0 1px var(--ct-divider); }
+.programCard { padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-card); background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
 .programControls, .pickedHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3) var(--ct-space-4); }
 .programText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cardEyebrow { font-size: var(--ct-size-caption); color: var(--ct-text2); }
-.programName { font-size: var(--ct-size-section-heading); }
+.programName { font-family: var(--ct-font-serif), Georgia, serif; font-size: var(--ct-size-section-heading); font-weight: 700; }
 .select {
   max-width: 320px;
   width: 100%;
@@ -114,9 +119,10 @@
   gap: var(--ct-space-2);
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-3-5);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-divider);
+  border: 1px solid var(--ct-card-nest-bd);
   border-radius: var(--ct-radius-pill);
-  background: transparent;
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text2);
   font: inherit;
   font-size: var(--ct-size-caption);
@@ -124,20 +130,20 @@
   cursor: pointer;
 }
 /* On: a light copper tint and border (mockup), with aria-pressed for screen readers. */
-.toggle[aria-pressed='true'] { border-color: var(--ct-brand); background: color-mix(in srgb, var(--ct-brand) 16%, transparent); color: var(--ct-text); }
+.toggle[aria-pressed='true'] { border: 1.5px solid var(--ct-pill-action-border); background: var(--ct-pill-action-bg); color: var(--ct-pill-action-fg); }
 .toggleDot, .repeatDot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ct-brand); }
 
 .options { position: relative; }
 .optionsMenu {
   position: absolute; z-index: 20; top: calc(100% + var(--ct-space-1)); right: 0; min-width: 200px;
   display: flex; flex-direction: column; padding: var(--ct-space-1);
-  border: 1px solid var(--ct-border); border-radius: var(--ct-radius-input); background: var(--ct-card); box-shadow: 0 0 0 1px var(--ct-divider), 0 12px 28px -12px var(--ct-scrim);
+  border: 1px solid var(--ct-card-edge); border-radius: 14px; background: var(--ct-card); box-shadow: var(--ct-shadow-lg);
 }
 .optionsItem {
   width: 100%; justify-content: space-between; padding: 0 var(--ct-space-3);
   border-radius: var(--ct-radius-input); font-size: var(--ct-size-body);
 }
-.optionsItem:hover, .optionsItem:focus-visible { background: var(--ct-fill); }
+.optionsItem:hover, .optionsItem:focus-visible { background: var(--ct-selected-tint); }
 
 .status { margin: 0; min-height: 1.2em; font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .status:empty { display: none; }
@@ -165,7 +171,7 @@
   border: 0; background: transparent; color: var(--ct-text); font-size: 20px; line-height: 1; cursor: pointer;
 }
 /* The 36px circle is drawn inside the 44px tap target. */
-.stripArrow::before { content: ''; position: absolute; inset: 4px; border: 1px solid var(--ct-border); border-radius: 50%; background: var(--ct-surface); }
+.stripArrow::before { content: ''; position: absolute; inset: 4px; border: 1px solid var(--ct-card-edge); border-radius: 50%; background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
 .stripArrow > span { position: relative; }
 .stripArrow:hover:not(:disabled)::before { border-color: var(--ct-text); }
 .stripArrow:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: -2px; border-radius: 50%; }
@@ -177,16 +183,16 @@
 .strip::before { left: 0; background: linear-gradient(to right, var(--ct-bg), transparent); }
 .strip::after { right: 0; background: linear-gradient(to left, var(--ct-bg), transparent); }
 .strip[data-start]::before, .strip[data-end]::after { opacity: 0; }
-.stripBar { flex: 1 1 auto; height: 3px; border-radius: 2px; background: var(--ct-fill); overflow: hidden; }
-.stripThumb { position: relative; display: block; width: 30%; height: 100%; border-radius: 2px; background: var(--ct-text2); }
+.stripBar { flex: 1 1 auto; height: 6px; border-radius: 9px; background: var(--ct-track); overflow: hidden; }
+.stripThumb { position: relative; display: block; width: 30%; height: 100%; border-radius: 9px; background: var(--ct-primary); opacity: 0.7; }
 
 .column {
   display: flex;
   flex-direction: column;
-  border-radius: var(--ct-radius-input);
+  border-radius: var(--ct-radius-card);
   background: var(--ct-card);
-  box-shadow: inset 0 0 0 1px var(--ct-divider);
-  border-top: 3px solid var(--ct-brand);
+  border: 1px solid var(--ct-card-edge);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
   /* A long day (12+ exercises) scrolls inside its card, with the title kept in view. */
   max-height: min(78vh, 760px);
   overflow-x: hidden;
@@ -195,22 +201,25 @@
 }
 .column[aria-busy] .rowButton { cursor: progress; }
 .columnHead { position: sticky; top: 0; z-index: 2; background: var(--ct-card);  display: flex; flex-direction: column; gap: 2px; padding: var(--ct-space-2-5) var(--ct-space-3) var(--ct-space-2); }
-.dayLabel { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ct-text2); }
-.columnTitle { margin: 0; padding-right: var(--ct-space-8); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); line-height: 1.25; overflow-wrap: anywhere; }
+.dayLabel { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ct-copper-text); }
+.columnTitle { margin: 0; padding-right: var(--ct-space-8); font-family: var(--ct-font-serif), Georgia, serif; font-size: 18px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .meta { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 
 .sectionLabel {
-  padding: var(--ct-space-1) var(--ct-space-3) 2px;
-  border-top: 1px solid var(--ct-divider);
-  background: var(--ct-fill);
-  font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-button);
+  margin: 6px var(--ct-space-3) 0;
+  padding: 5px 12px;
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
+  font-size: 12px;
+  font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ct-text2);
+  color: var(--ct-text);
 }
 .rows { margin: 0; padding: 0; list-style: none; }
-.row, .editRow { border-top: 1px solid var(--ct-divider); }
+.row { border-top: 1px solid var(--ct-divider); }
 .rowButton {
   display: flex;
   flex-direction: column;
@@ -225,7 +234,7 @@
   text-align: left;
   cursor: pointer;
 }
-.rowButton:hover { background: var(--ct-fill); }
+.rowButton:hover { background: var(--ct-selected-tint); }
 /* The name wraps as text, so the repeat dot stays right after its last word. */
 .rowName { display: block; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
 .rowName .repeatDot { margin-left: var(--ct-space-1); vertical-align: 1px; }
@@ -236,7 +245,7 @@
 .repeat { background: color-mix(in srgb, var(--ct-brand) 14%, transparent); }
 
 /* ---------- The exercise being edited in place (mockup: one compact row) ---------- */
-.editRow { background: var(--ct-fill); box-shadow: inset 3px 0 0 var(--ct-brand); }
+.editRow { margin: 6px var(--ct-space-2); border: 1px solid var(--ct-card-nest-bd); border-radius: 12px; background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .editor {
   display: flex;
   flex-direction: column;
@@ -269,9 +278,9 @@
 .field {
   min-height: var(--ct-tap-min);
   padding: 0 var(--ct-space-1);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-input);
-  background: var(--ct-bg);
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 8px;
+  background: var(--ct-card);
   color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-body);
@@ -281,15 +290,16 @@
 .fieldSets { width: 2.5rem; }
 .fieldReps { width: 3rem; }
 .fieldLoad { width: 3.25rem; }
-.field:focus { border-color: var(--ct-text); }
+.field:focus { border-color: var(--ct-primary); }
 .field[aria-invalid='true'] { border-color: var(--ct-error); }
 .okButton { margin-left: auto; }
 .iconButton {
   width: var(--ct-tap-min);
   height: var(--ct-tap-min);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-input);
-  background: transparent;
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 10px;
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
   font-size: var(--ct-size-section-heading);
@@ -301,7 +311,7 @@
 .unsaved { font-weight: var(--ct-weight-button); color: var(--ct-copper-text); }
 
 /* ---------- Rest days ---------- */
-.restColumn { background: transparent; box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-divider); }
+.restColumn { background: var(--ct-card); }
 .restColumn { overflow: visible; }
 .restBody { padding: 0 var(--ct-space-3) var(--ct-space-3); }
 /* A rest day: a slim tab (about 52px) with a vertical label, so it reads as a gap between workout cards. */
@@ -314,7 +324,7 @@
 .restTabButton:hover { color: var(--ct-text); }
 .restTabButton:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: 2px; }
 .restTabLabel { writing-mode: vertical-rl; white-space: nowrap; }
-.restTabPlus { font-size: 18px; line-height: 1; color: var(--ct-primary); }
+.restTabPlus { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--ct-primary); border-radius: 12px; background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); font-size: 18px; line-height: 1; color: var(--ct-primary); }
 .restBody .add { max-width: none; }
 
 /* ---------- Unsaved changes: a bar that stays in view at the bottom ---------- */
@@ -325,10 +335,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-2);
-  padding: var(--ct-space-2) var(--ct-space-3);
-  border-radius: var(--ct-radius-input);
+  padding: var(--ct-space-3) var(--ct-space-4);
+  border-radius: var(--ct-radius-card);
   background: var(--ct-card);
-  box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-brand), 0 12px 28px -12px var(--ct-scrim);
+  border: 1px solid var(--ct-hero-border);
+  box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight);
 }
 .saveRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .saveText { font-size: var(--ct-size-caption); min-width: 0; overflow-wrap: anywhere; }
@@ -342,17 +353,18 @@
   gap: var(--ct-space-1);
   min-height: var(--ct-tap-min);
   padding: var(--ct-space-3-5) var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: 14px;
+  background: var(--ct-card-nest);
+  box-shadow: var(--ct-shadow-sm);
   color: var(--ct-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.choice:hover { border-color: var(--ct-text); }
-.choiceDefault { border-color: var(--ct-primary); box-shadow: inset 0 0 0 1px var(--ct-primary); }
-.choice[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+.choice:hover { border-color: var(--ct-primary); }
+.choiceDefault { border-color: var(--ct-primary); box-shadow: var(--ct-shadow-sm), inset 0 0 0 1px var(--ct-primary); }
+.choice[aria-disabled='true'] { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
 .choiceTitle { font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); }
 .choiceSub { font-size: var(--ct-size-caption); color: var(--ct-text2); }
 .choiceSub strong { color: var(--ct-text); }
@@ -396,9 +408,10 @@
   display: flex;
   flex-direction: column;
   padding: var(--ct-space-1);
-  border-radius: var(--ct-radius-input);
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 14px;
   background: var(--ct-card);
-  box-shadow: 0 0 0 1px var(--ct-divider), 0 8px 24px color-mix(in srgb, var(--ct-scrim) 40%, transparent);
+  box-shadow: var(--ct-shadow-lg);
 }
 .menuItem {
   min-height: 44px;
@@ -412,7 +425,7 @@
   text-align: left;
   cursor: pointer;
 }
-.menuItem:hover:not(:disabled), .menuItem:focus-visible { background: var(--ct-fill); }
+.menuItem:hover:not(:disabled), .menuItem:focus-visible { background: var(--ct-selected-tint); }
 .menuItem:disabled { color: var(--ct-text2); opacity: 0.5; cursor: default; }
 .menuDanger { color: var(--ct-error); }
 .rowLine { display: flex; align-items: stretch; }
@@ -427,17 +440,17 @@
   padding: var(--ct-space-1) var(--ct-space-3);
   border: 0;
   border-top: 1px solid var(--ct-divider);
-  background: var(--ct-fill);
+  background: var(--ct-card-nest);
   color: var(--ct-text2);
   font: inherit;
   font-size: var(--ct-size-caption);
-  font-weight: var(--ct-weight-button);
+  font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
 }
 .renameBox { display: flex; gap: var(--ct-space-1); padding-right: var(--ct-space-8); }
-.renameInput { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 var(--ct-space-2); border: 1px solid var(--ct-divider); border-radius: var(--ct-radius-input); background: var(--ct-bg); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); }
+.renameInput { flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 0 var(--ct-space-2); border: 1px solid var(--ct-card-nest-bd); border-radius: 10px; background: var(--ct-card); color: var(--ct-text); font: inherit; font-size: var(--ct-size-caption); }
 
 /* Program Overview + Muscle Coverage: compact, secondary to the workout days; side by side from iPad landscape. */
 .analytics { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); align-items: start; }

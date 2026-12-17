@@ -519,3 +519,12 @@
   .runBar > div:last-child > * { flex: 1 1 auto; }
 }
 .caution { display: block; font-size: var(--ct-size-caption); color: var(--ct-text); font-weight: var(--ct-weight-button); }
+
+/* ---------- Painter G10 (P24): cards with a hairline edge, nested panels. Style only. ---------- */
+.card { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.followUp, .pick, .segments, .severity { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.compareColumn:not([data-empty]) { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.howToPopover { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+@media print {
+  .followUp, .pick, .compareColumn:not([data-empty]) { box-shadow: none; }
+}

@@ -6,7 +6,7 @@ import { addDays, localToday, todayRows } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import { checkInput } from '@/lib/daily-check';
 import { todayAction } from '@/lib/home-actions';
-import { PageHeader } from '@/components/ui';
+import { MountainPage, PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { loadHomeData, type HomeData } from '@/lib/coach-home';
 import { liveLogByClient, loadLiveLogs, type ClientLiveLog } from '@/lib/home-live';
@@ -68,6 +68,7 @@ export function ScheduleView() {
   const todayById = new Map(todayRows(input.workouts, input.clients, today).map((r) => [r.workout.id, r]));
 
   return (
+    <MountainPage>
     <div className={styles.page}>
       <PageHeader title="Schedule" back={{ href: '/home', label: 'Home' }} subtitle="Planned workouts, next 7 days" action={<NotificationBell placement="phone" />} />
       {days.map((d) => (
@@ -97,7 +98,7 @@ export function ScheduleView() {
                         {r.next ? <span className={styles.next}>Next</span> : null}
                       </span>
                       <span className={styles.sub}>
-                        {[r.name, r.swappedFrom ? `swapped from ${r.swappedFrom}` : null, r.exercises !== null ? `${r.exercises} ${r.exercises === 1 ? 'exercise' : 'exercises'}` : null, r.lastMinutes !== null ? `~${r.lastMinutes} min last time` : null]
+                        {[r.name, r.swappedFrom ? `swapped from ${r.swappedFrom}` : null, r.exercises !== null ? `${r.exercises} ${r.exercises === 1 ? 'exercise' : 'exercises'}` : null, r.lastMinutes !== null ? `about ${r.lastMinutes} ${r.lastMinutes === 1 ? 'minute' : 'minutes'} last time` : null]
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
@@ -126,5 +127,6 @@ export function ScheduleView() {
         </section>
       ))}
     </div>
+    </MountainPage>
   );
 }
