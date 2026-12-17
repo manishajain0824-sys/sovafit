@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from '@/components/admin.module.css';
 import { ActionStatus, ConfirmAction } from '@/components/confirm-dialog';
+import { ActivityTabs } from '@/components/activity-tabs';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
 import { PersonFilter } from '@/components/person-filter';
@@ -15,7 +16,7 @@ import { roleAtLeast } from '@/lib/roles';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { cancelInvite, resendInvite } from './actions';
 
-export const metadata: Metadata = { title: 'Logs' };
+export const metadata: Metadata = { title: 'Activity' };
 
 const STATUS: Record<string, { label: string; tone: PillTone }> = {
   pending: { label: 'Pending', tone: 'blue' },
@@ -39,15 +40,11 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
   if (pushes?.error) throw new Error(`Could not load notifications: ${pushes.error.message}`);
   if (invites?.error) throw new Error(`Could not load invites: ${invites.error.message}`);
   const uniquePeople = [...new Map(people.map((p) => [p.user_id, p])).values()].sort((a, b) => a.name.localeCompare(b.name));
-  const tabHref = (t: string) => `/logs?tab=${t}${person ? `&person=${person}` : ''}`;
 
   return (
     <>
-      <PageHeader title="Logs" subtitle="Notifications and invites, newest first" />
-      <div className={styles.tabs} role="navigation" aria-label="Log type">
-        <Link href={tabHref('notifications')} aria-current={tab === 'notifications' ? 'page' : undefined} className={`${styles.tab} ${tab === 'notifications' ? styles.tabActive : ''}`}>Notifications</Link>
-        <Link href={tabHref('invites')} aria-current={tab === 'invites' ? 'page' : undefined} className={`${styles.tab} ${tab === 'invites' ? styles.tabActive : ''}`}>Invites</Link>
-      </div>
+      <PageHeader title="Activity" subtitle="Notifications and invites, newest first" />
+      <ActivityTabs view={tab} canAudit={canAct} person={person} />
       <div className={styles.filters}>
         <PersonFilter key={`${tab}-${person ?? ''}`} people={uniquePeople} selectedId={person} baseHref={`/logs?tab=${tab}`} />
       </div>
@@ -55,7 +52,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
       <div className={styles.panel}>
         {pushes ? (
           pushes.data.length === 0 ? (
-            <p className={styles.empty}>No notifications.</p>
+            <p className={styles.empty}>No notifications yet. They appear here when the app sends one.</p>
           ) : (
             <div className={styles.tableWrap}>
               <table className={styles.table}>
@@ -82,7 +79,7 @@ export default async function LogsPage({ searchParams }: { searchParams: Promise
           )
         ) : invites ? (
           invites.data.length === 0 ? (
-            <p className={styles.empty}>No invites.</p>
+            <p className={styles.empty}>No invites yet. They appear here when a coach invites a client.</p>
           ) : (
             <ActionStatus>
               <div className={styles.tableWrap}>

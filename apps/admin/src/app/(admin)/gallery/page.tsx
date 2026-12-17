@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { BarChart, Card, Grid, LinkRow, NotBuilt, Note, ScreenHeader, Skeleton, StatusPill, Tile } from '@/components/ds';
+import { BarChart, Card, Grid, LinkRow, NotBuilt, Note, SampleBadge, ScreenHeader, Skeleton, StatusPill, Tile } from '@/components/ds';
+import { DangerDemo } from '@/components/ds/danger-demo';
 import { ThemeSwitch } from '@/components/ds/theme-switch';
 import { requireAdmin } from '@/lib/admin';
 import { currentTheme } from '@/lib/theme-server';
@@ -31,6 +32,16 @@ export default async function GalleryPage() {
       <Card title="Chart">
         <BarChart title="Sample workouts" points={[{ label: 'Mon', value: 4 }, { label: 'Tue', value: 7 }, { label: 'Wed', value: 2 }, { label: 'Thu', value: 9 }]} />
       </Card>
+      <DangerDemo />
+      <Card title="Empty list">
+        <Note>No invites waiting. New ones appear here when a coach invites a client.</Note>
+      </Card>
+      <Card title="Something went wrong">
+        <StatusPill tone="problem">Could not load</StatusPill>
+        <Note>Check your connection, then try again.</Note>
+        <LinkRow links={[{ href: '/gallery?retry=1', label: 'Try again' }]} />
+      </Card>
+      <SampleBadge />
       <Card title="Not built yet and loading">
         <NotBuilt title="Promo codes">This arrives in a later step.</NotBuilt>
         <Skeleton />

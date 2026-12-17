@@ -152,8 +152,8 @@
 /* The drawn lockup (Sova owl + "sovafit"), sized by height: md 36 px (tiny owl, under 48), lg 65 px (full owl). Its
    width follows the drawing (aspect-ratio set inline from LOGO_LOCKUP). */
 .logoLockup { height: 1.9em; width: auto; flex: none; display: block; }
-.logo-md { font-size: 19px; }
-.logo-lg { font-size: 34px; letter-spacing: var(--ct-tracking-screen-title); }
+.logo-md { font-size: 1.1875rem; }
+.logo-lg { font-size: 2.125rem; letter-spacing: var(--ct-tracking-screen-title); }
 
 /* ---------- Screen title ---------- */
 .screenTitle {
@@ -183,7 +183,7 @@
 .authTagline {
   margin: var(--ct-space-4) 0 0;
   max-width: 22ch;
-  font-size: 22px;
+  font-size: 1.375rem;
   font-weight: var(--ct-weight-screen-title);
   letter-spacing: var(--ct-tracking-screen-title);
   line-height: 1.12;

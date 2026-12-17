@@ -21,5 +21,6 @@ export async function runHealthCheck(_prev: RunHealthState): Promise<RunHealthSt
   const ignored = !before.error && runAt(before.data) !== null && runAt(before.data) === runAt(res.data);
   revalidatePath('/overview');
   revalidatePath('/home/health');
+  revalidatePath('/home/business');
   return ignored ? 'recent' : 'ran';
 }

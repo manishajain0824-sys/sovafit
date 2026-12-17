@@ -36,7 +36,7 @@ export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stal
           })}
         </div>
       ) : (
-        <p className={styles.empty}>No health check has run yet. It runs every day at 06:40 UTC.</p>
+        <p className={styles.empty}>No health check has run yet. It runs every day at <LocalTime iso="2026-01-01T06:40:00Z" kind="time" />.</p>
       )}
       <div className={styles.healthFoot}>
         <p className={styles.panelNote}>

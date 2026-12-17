@@ -31,8 +31,7 @@ const PAGES: ReadonlyArray<{ href: string; label: string; tab: TabId; fallback: 
   { href: '/coaches', label: 'Coaches', tab: 'business', fallback: 'support' },
   { href: '/clients', label: 'Clients', tab: 'support', fallback: 'business' },
   { href: '/billing', label: 'Billing log', tab: 'billing', fallback: 'health' },
-  { href: '/logs', label: 'Logs', tab: 'health', fallback: 'health' },
-  { href: '/audit', label: 'Audit log', tab: 'health', fallback: 'health' },
+  { href: '/logs', label: 'Activity', tab: 'health', fallback: 'health' },
   { href: '/admins', label: 'Admins', tab: 'health', fallback: 'health', ownerOnly: true },
 ];
 
@@ -49,12 +48,23 @@ export function menuFor(role: AdminRole) {
   }));
 }
 
-/** The phone bar's middle: up to three of the person's tabs (Home and More sit either side). */
+/** The phone bar: up to four of the person's tabs, the main one first; More sits after them. */
 export function bottomTabs(role: AdminRole): Tab[] {
-  const order: readonly TabId[] = role === 'owner' ? ['support', 'billing', 'health'] : ROLE_TABS[role];
+  const order: readonly TabId[] = role === 'owner' ? ['business', 'support', 'billing', 'health'] : [MAIN_TAB[role], ...ROLE_TABS[role].filter((id) => id !== MAIN_TAB[role])];
   return order.map((id) => TABS.find((t) => t.id === id)!);
 }
 
-export const isActive = (path: string, href: string): boolean => path === href || path.startsWith(`${href}/`);
+/** The audit log is part of Activity. */
+const PART_OF: Readonly<Record<string, string>> = { '/logs': '/audit' };
+const under = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
+export const isActive = (path: string, href: string): boolean => under(path, href) || (href in PART_OF && under(path, PART_OF[href]!));
 
 export const parseTab = (value: string): TabId | null => TABS.find((t) => t.id === value)?.id ?? null;
+
+const ROLE_NAMES: ReadonlyArray<[AdminRole, string]> = [['owner', 'Owners'], ['support', 'support'], ['readonly', 'read-only admins']];
+
+/** Who has this tab, in words, for the line under each Home's title. */
+export function whoSees(id: TabId): string {
+  const names = ROLE_NAMES.filter(([role]) => ROLE_TABS[role].includes(id)).map(([, name]) => name);
+  return names.length === 1 ? `${names[0]} only` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}

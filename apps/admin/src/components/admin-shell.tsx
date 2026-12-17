@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { AdminRole } from '@/lib/roles';
 import type { Theme } from '@/lib/theme';
-import { bottomTabs, isActive, mainTab, menuFor } from '@/lib/nav';
+import { bottomTabs, isActive, menuFor } from '@/lib/nav';
 import { Logo } from '@/components/ui/logo';
 import { ThemeSwitch } from '@/components/ds/theme-switch';
 import { NavIcon } from './nav-icon';
@@ -23,7 +23,6 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
   const [openOn, setOpenOn] = useState<string | null>(null);
   const more = openOn === path;
   const groups = menuFor(role);
-  const home = `/home/${mainTab(role)}`;
   const current = (active: boolean) => (active ? ('page' as const) : undefined);
   return (
     <div className={styles.shell}>
@@ -39,13 +38,10 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
           <span className={styles.narrow}><Logo variant="mark" /></span>
         </span>
         <span className={styles.role}>ADMIN · {role.toUpperCase()}</span>
-        <Link href={home} aria-current={current(path === home)} className={styles.link}>
-          <NavIcon name="home" />
-          <span>Home</span>
-        </Link>
+        <div className={styles.scroll}>
         {groups.map((g) => (
           <div key={g.tab.id} className={styles.group}>
-            <Link href={g.tab.href} aria-current={current(path === g.tab.href && path !== home)} className={`${styles.link} ${styles.tab}`}>
+            <Link href={g.tab.href} aria-current={current(path === g.tab.href)} className={`${styles.link} ${styles.tab}`}>
               <NavIcon name={g.tab.id} />
               <span>{g.tab.label}</span>
             </Link>
@@ -56,23 +52,21 @@ export function AdminShell({ name, role, staging, theme, children }: Props) {
             ))}
           </div>
         ))}
-        <span className={styles.spacer} />
-        <ThemeSwitch initial={theme} />
-        <span className={styles.who}>Signed in as {name} · 2-step on</span>
-        <form action="/auth/sign-out" method="post">
-          <button type="submit" className={styles.signOut}>Sign out</button>
-        </form>
+        </div>
+        <div className={styles.foot}>
+          <ThemeSwitch initial={theme} />
+          <span className={styles.who}>Signed in as {name} · 2-step on</span>
+          <form action="/auth/sign-out" method="post">
+            <button type="submit" className={styles.signOut}>Sign out</button>
+          </form>
+        </div>
       </nav>
 
       <main className={styles.main}>{children}</main>
 
       <nav aria-label="Quick menu" className={styles.bar}>
-        <Link href={home} aria-current={current(path === home)} className={styles.barItem}>
-          <NavIcon name="home" />
-          <span>Home</span>
-        </Link>
         {bottomTabs(role).map((t) => (
-          <Link key={t.id} href={t.href} aria-current={current(path === t.href && path !== home)} className={styles.barItem}>
+          <Link key={t.id} href={t.href} aria-current={current(path === t.href)} className={styles.barItem}>
             <NavIcon name={t.id} />
             <span>{t.label}</span>
           </Link>

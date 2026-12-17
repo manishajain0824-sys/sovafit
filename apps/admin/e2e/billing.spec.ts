@@ -69,7 +69,7 @@ test('a comped coach shows unlimited and the reason', async ({ page }) => {
   await page.goto(`/coaches/${coach.id}`);
   const billing = page.getByRole('region', { name: `Billing · Partner Gym ${t}` });
   await expect(billing).toContainText('Unlimited');
-  await expect(billing).toContainText('Comped · Partner · no end date');
+  await expect(billing).toContainText('Free access · Partner · no end date');
   await expect(billing).toContainText('No paused clients');
 });
 
@@ -144,7 +144,7 @@ test('overview shows plan counts and the revenue placeholder', async ({ page }) 
   const admin = await createUser({ role: 'readonly', enrolled: true });
   await signInAdmin(page, admin);
   const billing = page.getByRole('region', { name: 'Billing' });
-  for (const label of ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Comped']) await expect(billing.getByText(label, { exact: true })).toBeVisible();
+  for (const label of ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Free access']) await expect(billing.getByText(label, { exact: true })).toBeVisible();
   for (const label of ['Trials active', 'Trials ending in 3 days', 'Near limit', 'Over limit', 'Paused clients']) {
     await expect(billing.getByText(label, { exact: true })).toBeVisible();
   }

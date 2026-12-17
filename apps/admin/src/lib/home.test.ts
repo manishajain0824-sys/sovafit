@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachNumbers, dailyCheck, freeAccess, meterText } from './home';
+import { coachNumbers, dailyCheck, freeAccess, meterText, trend, versus } from './home';
 import type { HealthCheck, HealthRun } from './health-checks';
 
 const now = new Date('2026-12-16T12:00:00Z');
@@ -39,9 +39,25 @@ describe('freeAccess', () => {
 });
 
 describe('meterText', () => {
-  it('shows a percentage, or says it is unknown', () => {
+  it('shows a percentage, or says it is not measured', () => {
     expect(meterText(run([check('ok', 'db_size', 37)]), 'db_size')).toBe('37%');
-    expect(meterText(run([]), 'db_size')).toBe('unknown');
-    expect(meterText(null, 'storage_size')).toBe('unknown');
+    expect(meterText(run([]), 'db_size')).toBe('Not measured yet');
+    expect(meterText(null, 'storage_size')).toBe('Not measured yet');
+  });
+});
+
+describe('versus', () => {
+  it('says how this week compares with last week in words', () => {
+    expect(versus({ this_week: 5, last_week: 3 })).toBe('+2 vs last week');
+    expect(versus({ this_week: 1, last_week: 4 })).toBe('-3 vs last week');
+    expect(versus({ this_week: 0, last_week: 0 })).toBe('Same as last week');
+  });
+});
+
+describe('trend', () => {
+  it('says whether it is growing or slipping, in words', () => {
+    expect(trend({ this_week: 5, last_week: 3 }).word).toBe('Growing');
+    expect(trend({ this_week: 1, last_week: 4 }).word).toBe('Slipping');
+    expect(trend({ this_week: 2, last_week: 2 }).word).toBe('Steady');
   });
 });

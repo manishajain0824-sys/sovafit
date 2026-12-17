@@ -1,4 +1,5 @@
-import { Card, Grid, NotBuilt, Tile } from '@/components/ds';
+import { BarChart, Card, Grid, NotBuilt, Note, SampleBadge, Tile } from '@/components/ds';
+import styles from '@/components/ds/ds.module.css';
 import { HealthCard } from '@/components/health-card';
 import { PeopleSearch } from '@/components/people-search';
 import { fromJson } from '@/lib/admin-data';
@@ -14,12 +15,13 @@ export async function SupportHome() {
   return (
     <>
       <Card title="Find a person" hero>
+        <Note>Type a name or email to open their page.</Note>
         <PeopleSearch people={people} />
       </Card>
       <Grid>
-        <NotBuilt title="Notes">A notes box on each person.</NotBuilt>
-        <NotBuilt title="Account-deletion requests">Who asked, when, and where it stands.</NotBuilt>
-        <NotBuilt title="Community reports">Posts people reported, to read.</NotBuilt>
+        <NotBuilt title="Notes">A notes box on each person. Until then, keep notes where you do today.</NotBuilt>
+        <NotBuilt title="Account-deletion requests">Who asked, when, and where it stands. Until then, handle requests from the support email.</NotBuilt>
+        <NotBuilt title="Community reports">Posts people reported, to read. Until then, coaches remove posts in their own community.</NotBuilt>
       </Grid>
     </>
   );
@@ -28,14 +30,13 @@ export async function SupportHome() {
 export function BillingHome({ role }: { role: AdminRole }) {
   return (
     <>
-      {role === 'owner' ? (
-        <Grid>
-          <Tile label="Money" value="Not live yet" note="Billing is not switched on, so nobody is charged." />
-        </Grid>
-      ) : null}
+      <Card title="Money" hero>
+        <p className={styles.word}>{role === 'owner' ? 'Not live yet' : 'Owners only'}</p>
+        <Note>Billing is not switched on, so nobody is charged. Free-access dates are on each coach’s page.</Note>
+      </Card>
       <Grid>
-        <NotBuilt title="Free access and comp codes">Giving free months and sign-up codes.</NotBuilt>
-        <NotBuilt title="Invoices, GST and export">For the accountant.</NotBuilt>
+        <NotBuilt title="Free access and comp codes">Giving free months and sign-up codes. Until then, set free access per coach in the database runbook.</NotBuilt>
+        <NotBuilt title="Invoices, GST and export">For the accountant. Nothing to export until payments start.</NotBuilt>
         <NotBuilt title="Promo codes and influencer statements">After payments go live.</NotBuilt>
       </Grid>
     </>
@@ -43,11 +44,37 @@ export function BillingHome({ role }: { role: AdminRole }) {
 }
 
 export function ContentHome() {
-  return <NotBuilt title="Library">Counts, newest items, and hiding a wrong food, exercise or sticker.</NotBuilt>;
+  return (
+    <>
+      <Card title="Library at a glance" hero>
+        <SampleBadge />
+        <Grid compact>
+          <Tile label="Foods" value="1,240" />
+          <Tile label="Exercises" value="312" />
+          <Tile label="Stickers" value="48" />
+        </Grid>
+      </Card>
+      <Grid>
+        <NotBuilt title="Fixes">Hiding a wrong food, exercise or sticker. Until then, ask a developer to hide it.</NotBuilt>
+        <NotBuilt title="Reported items">What people flagged as wrong, to check.</NotBuilt>
+      </Grid>
+    </>
+  );
 }
 
 export function GrowthHome() {
-  return <NotBuilt title="Referrals">Referral codes, who invited whom, and free months earned and used.</NotBuilt>;
+  return (
+    <>
+      <Card title="Sign-ups over time" hero>
+        <SampleBadge />
+        <BarChart title="New sign-ups" points={[{ label: '3 weeks ago', value: 3 }, { label: '2 weeks ago', value: 6 }, { label: 'last week', value: 4 }, { label: 'this week', value: 8 }]} />
+      </Card>
+      <Grid>
+        <NotBuilt title="Invites">How many invites were sent, opened and joined. This week’s counts are on Overview.</NotBuilt>
+        <NotBuilt title="Referrals">Referral codes, who invited whom, and free months earned and used.</NotBuilt>
+      </Grid>
+    </>
+  );
 }
 
 export async function HealthHome({ role }: { role: AdminRole }) {

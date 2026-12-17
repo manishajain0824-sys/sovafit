@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from '@/components/admin.module.css';
 import { LocalTime } from '@/components/local-time';
+import { ActivityTabs } from '@/components/activity-tabs';
 import { PageHeader } from '@/components/page-header';
 import { Button, SelectField } from '@/components/ui';
 import { requireAdmin } from '@/lib/admin';
 import { auditActionLabel, nameOr } from '@/lib/admin-data';
 import { createServerSupabase } from '@/lib/supabase/server';
 
-export const metadata: Metadata = { title: 'Audit log' };
+export const metadata: Metadata = { title: 'Activity' };
 
 type AuditRow = { action: string; target_user_id: string | null; target_name: string | null; details: unknown };
 
@@ -36,7 +37,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Audit log" subtitle={admin.role === 'owner' ? 'Every admin action, newest first' : 'Your actions, newest first'} />
+      <PageHeader title="Activity" subtitle={admin.role === 'owner' ? 'Every admin action, newest first' : 'Your actions, newest first'} />
+      <ActivityTabs view="audit" canAudit />
       <form method="get" className={styles.filters}>
         <SelectField label="What" name="action" defaultValue={sp.action ?? ''}>
           <option value="">Everything</option>
@@ -52,7 +54,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       </form>
       <div className={styles.panel}>
         {rows.length === 0 ? (
-          <p className={styles.empty}>Nothing logged yet.</p>
+          <p className={styles.empty}>Nothing logged yet. Admin actions appear here as they happen.</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>

@@ -24,6 +24,12 @@ describe('adminTokenCss', () => {
     const dark = css.slice(css.indexOf(':root[data-theme="dark"]{'));
     for (const name of ['--ct-bg:', '--ct-card:', '--ct-surface-sidebar:', '--ct-shadow-md:', '--ct-card-edge:', 'color-scheme:dark']) expect(dark).toContain(name);
   });
+  it('uses the copper accent of the UI rules in both themes', () => {
+    const at = css.indexOf(':root[data-theme="dark"]{');
+    expect(css.slice(0, at)).toContain('--ct-primary:#8E5030;');
+    expect(css.slice(at)).toContain('--ct-primary:#B8734F;');
+    expect(css.slice(0, at).lastIndexOf('--ct-primary:')).toBe(css.indexOf('--ct-primary:#8E5030;'));
+  });
   it('follows the computer setting for "system"', () => {
     expect(css).toContain('@media (prefers-color-scheme: dark){:root[data-theme="system"]{');
   });

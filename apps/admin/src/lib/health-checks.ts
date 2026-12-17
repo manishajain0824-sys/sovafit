@@ -36,7 +36,7 @@ export const healthStatusLabel = (s: HealthStatus) => (s === 'fail' ? 'Fail' : s
 
 /** "12", "37%", "41% bad" for the value column. */
 export function healthValueText(c: HealthCheck): string {
-  if (c.value === null) return 'unknown';
+  if (c.value === null) return 'not measured yet';
   if (SIZE_KEYS.has(c.check_key)) return `${c.value}%`;
   if (c.check_key === 'push_bad_outcomes') return `${Math.round(c.value * 100)}% bad`;
   if (c.check_key === 'cron_jobs') return c.value === 0 ? 'all on time' : `${c.value} late`;
@@ -98,7 +98,7 @@ export function healthNote(c: HealthCheck): string | null {
 
 /** The pill: label and tone. An unknown build is neutral, not OK. */
 export function healthPill(c: HealthCheck): { label: string; tone: 'lime' | 'tape' | 'red' | 'grey' } {
-  if (c.check_key === 'app_build' && c.value === null && c.status === 'ok') return { label: 'Unknown', tone: 'grey' };
+  if (c.check_key === 'app_build' && c.value === null && c.status === 'ok') return { label: 'Not measured', tone: 'grey' };
   return { label: healthStatusLabel(c.status), tone: c.status === 'fail' ? 'red' : c.status === 'warn' ? 'tape' : 'lime' };
 }
 

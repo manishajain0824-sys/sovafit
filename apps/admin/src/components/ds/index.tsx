@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
-import { barRects, chartSummary, type ChartPoint } from '@/lib/chart';
+import { barShares, chartSummary, type ChartPoint } from '@/lib/chart';
 import styles from './ds.module.css';
 
 /** Admin design system: the pieces the new Homes are made of. No data calls; everything comes in as props. */
@@ -14,8 +14,8 @@ export function ScreenHeader({ title, subtitle }: { title: string; subtitle?: Re
   );
 }
 
-export function Grid({ children }: { children: ReactNode }) {
-  return <div className={styles.grid}>{children}</div>;
+export function Grid({ children, compact = false }: { children: ReactNode; compact?: boolean }) {
+  return <div className={compact ? styles.gridCompact : styles.grid}>{children}</div>;
 }
 
 /** A named region. `hero` is for one card per screen. */
@@ -51,6 +51,11 @@ export function Note({ children }: { children: ReactNode }) {
   return <p className={styles.note}>{children}</p>;
 }
 
+/** Marks anything made up, so it can never be read as a real number. */
+export function SampleBadge() {
+  return <span className={`${styles.pill} ${styles.sample}`}>Sample data</span>;
+}
+
 /** Something planned but not built: said plainly, never an empty table. */
 export function NotBuilt({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -59,6 +64,20 @@ export function NotBuilt({ title, children }: { title: string; children: ReactNo
       <p className={styles.cardTitle}>{title}</p>
       <p className={styles.note}>{children}</p>
     </div>
+  );
+}
+
+/** A short list inside a card: what it is, and a small note under it. */
+export function ItemList({ items }: { items: ReadonlyArray<{ title: string; note: string }> }) {
+  return (
+    <ul className={styles.items}>
+      {items.map((i) => (
+        <li key={i.title} className={styles.item}>
+          <span className={styles.itemTitle}>{i.title}</span>
+          <span className={styles.note}>{i.note}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -73,14 +92,20 @@ export function LinkRow({ links }: { links: ReadonlyArray<{ href: string; label:
 }
 
 export function BarChart({ title, points }: { title: string; points: readonly ChartPoint[] }) {
-  const summary = chartSummary(title, points);
+  const shares = barShares(points);
   return (
-    <div>
-      <svg className={styles.chart} viewBox="0 0 300 80" role="img" aria-label={summary}>
-        {barRects(points, 300, 80).map((r, i) => <rect key={points[i]!.label} className={styles.bar} rx={4} {...r} />)}
-      </svg>
-      <p className={styles.note}>{summary}</p>
-    </div>
+    <figure className={styles.chartBox} role="img" aria-label={chartSummary(title, points)}>
+      <figcaption className={styles.note}>{title}</figcaption>
+      <div className={styles.chart}>
+        {points.map((p, i) => (
+          <div key={p.label} className={styles.column}>
+            <span className={styles.barValue}>{p.value}</span>
+            <span className={styles.bar} style={{ blockSize: `${shares[i]! * 5}rem` }} />
+            <span className={styles.note}>{p.label}</span>
+          </div>
+        ))}
+      </div>
+    </figure>
   );
 }
 

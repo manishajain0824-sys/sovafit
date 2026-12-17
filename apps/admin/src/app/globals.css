@@ -11,7 +11,8 @@ body {
   color: var(--ct-ink);
   font-family: var(--ct-font-sans), system-ui, sans-serif;
   font-weight: var(--ct-weight-body);
-  font-size: var(--ct-size-body);
+  /* rem, so the browser's text size setting applies. */
+  font-size: 0.9375rem;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }

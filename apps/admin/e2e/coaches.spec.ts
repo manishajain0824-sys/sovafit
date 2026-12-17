@@ -80,7 +80,9 @@ test('delete coach needs the exact workspace name, then the row is gone and the 
   await page.goto('/clients');
   await expect(page.getByRole('region', { name: 'No coach' }).getByRole('link', { name: `Kay K${t}` })).toBeVisible();
 
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Audit log' }).click();
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Activity' }).click();
+
+  await page.getByRole('navigation', { name: 'Log type' }).getByRole('link', { name: 'Audit log' }).click();
   const audit = page.getByRole('row', { name: /Deleted a coach/ }).first();
   await expect(audit).toContainText(`Luca Banks${t}`);
   await expect(audit).toContainText(`Delete Me ${t}`);

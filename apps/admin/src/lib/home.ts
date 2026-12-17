@@ -31,5 +31,16 @@ export function freeAccess(rows: ReadonlyArray<{ status: string | null; comp_unt
 /** "37%" for the database or storage meter. */
 export function meterText(run: HealthRun | null, key: 'db_size' | 'storage_size'): string {
   const value = run?.checks.find((c) => c.check_key === key)?.value;
-  return value === null || value === undefined ? 'unknown' : `${value}%`;
+  return value === null || value === undefined ? 'Not measured yet' : `${value}%`;
+}
+
+export function versus(pair: { this_week: number; last_week: number }): string {
+  const d = pair.this_week - pair.last_week;
+  return d === 0 ? 'Same as last week' : `${d > 0 ? '+' : ''}${d} vs last week`;
+}
+
+export function trend(pair: { this_week: number; last_week: number }): { word: string; tone: 'good' | 'watch' | 'neutral' } {
+  if (pair.this_week > pair.last_week) return { word: 'Growing', tone: 'good' };
+  if (pair.this_week < pair.last_week) return { word: 'Slipping', tone: 'watch' };
+  return { word: 'Steady', tone: 'neutral' };
 }

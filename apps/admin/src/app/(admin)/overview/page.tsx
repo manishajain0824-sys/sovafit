@@ -100,13 +100,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
 
       <Panel title={`Coaches · ${new Set(coaches.map((c) => c.user_id)).size}`}>
         {coaches.length === 0 ? (
-          <p className={styles.empty}>No coaches yet.</p>
+          <p className={styles.empty}>No coaches yet. Add one on the Coaches page.</p>
         ) : (
           <>
             <div className={`${styles.tableWrap} ${styles.coachTable}`}>
               <table className={styles.table}>
                 <thead>
-                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS / LIMIT · PLAN</th><th>HEALTH</th></tr>
+                  <tr><th>COACH</th><th>LAST ACTIVE</th><th>THIS WEEK</th><th>CLIENTS (OF LIMIT) · PLAN</th><th>HEALTH</th></tr>
                 </thead>
                 <tbody>
                   {coaches.map((c) => {
@@ -148,7 +148,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                       <span className={styles.coachValue}>{coachWeekLabel(c)}</span>
                     </div>
                     <div className={styles.coachLine}>
-                      <span className={styles.coachKey}>Clients / limit · plan</span>
+                      <span className={styles.coachKey}>Clients (of limit) · plan</span>
                       <span className={styles.coachValue}>{seatCell(c.workspace_id, c.clients)}</span>
                     </div>
                   </div>

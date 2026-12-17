@@ -33,3 +33,15 @@ for (const role of ['owner', 'support', 'readonly'] as const) {
     else await expect(page).toHaveURL(/\/not-authorised\?reason=role$/);
   });
 }
+
+test('Home keeps the week or month choice, and a sample item can be marked done', async ({ page }) => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInAdmin(page, owner);
+  await page.goto('/home/business');
+  await page.getByRole('navigation', { name: 'Compare by' }).getByRole('link', { name: 'This month' }).click();
+  await expect(page).toHaveURL(/period=month$/);
+  await page.goto('/home/business');
+  await expect(page.getByRole('navigation', { name: 'Compare by' }).getByRole('link', { name: 'This month' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: /^Done: A coach/ }).click();
+  await expect(page.getByRole('region', { name: 'Needs you (2)' })).toBeVisible();
+});

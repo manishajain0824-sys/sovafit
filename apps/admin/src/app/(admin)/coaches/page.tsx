@@ -61,7 +61,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
       <FlagFilter selected={flag} hrefFor={(f) => withParam('/coaches', sp, 'flag', f)} />
       <div className={styles.panel}>
         {rows.length === 0 ? (
-          <p className={styles.empty}>{flag ? 'No coaches with this flag.' : 'No coaches yet.'}</p>
+          <p className={styles.empty}>{flag ? 'No coaches with this flag. Clear the filter to see everyone.' : 'No coaches yet. Add the first one above.'}</p>
         ) : (
           <div className={styles.tableWrap}>
             <table className={styles.table}>

@@ -13,7 +13,8 @@
   border-radius: var(--ct-radius-pill);
   background: var(--ct-warning-bg);
   color: var(--ct-text);
-  font-size: 0.75rem;
+  /* Capped on a phone so large text never puts the tag over the logo. */
+  font-size: min(0.75rem, 3vw);
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -33,9 +34,13 @@
   flex-direction: column;
   gap: var(--ct-space-1);
   padding: var(--ct-space-4);
-  background: var(--ct-side);
-  overflow-y: auto;
+  background: var(--ct-surface-sidebar);
+  overflow: hidden;
 }
+/* The links scroll; Appearance and Sign out stay at the bottom, also at large text sizes. */
+.scroll { flex: 1 1 auto; min-height: 6rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.foot { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.foot > * { flex: none; }
 .nav.open { display: flex; position: fixed; inset: 0 0 calc(var(--bar) + env(safe-area-inset-bottom)) 0; z-index: 20; }
 .brand { display: none; align-items: center; flex-wrap: wrap; gap: var(--ct-space-2); padding: 0 10px 4px; }
 .narrow { display: none; }
@@ -59,21 +64,18 @@
 .tab { font-weight: 800; }
 .sub { padding-left: 40px; font-weight: 500; }
 .link[aria-current='page'] { background: var(--ct-fill); border-color: var(--ct-text); font-weight: 800; }
-.spacer { display: none; }
 .who { font-size: 0.8125rem; color: var(--ct-text2); padding: 8px 10px 0; }
 .signOut {
-  margin: 0 10px;
-  padding: 0;
-  border: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-button);
   background: none;
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
   color: var(--ct-text);
-  min-height: 44px;
 }
 
 .bar {
@@ -83,7 +85,7 @@
   display: flex;
   min-height: var(--bar);
   padding-bottom: env(safe-area-inset-bottom);
-  background: var(--ct-side);
+  background: var(--ct-surface-sidebar);
   border-top: 1px solid var(--ct-divider);
 }
 .barItem {
@@ -132,12 +134,21 @@
   .narrow { display: block; }
   .link { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0; font-size: 0.75rem; text-align: center; }
   .sub { min-height: 44px; font-size: 0.6875rem; font-weight: 500; color: var(--ct-text2); }
-  .signOut { margin: 0; }
+  .signOut {
+  width: 100%;
+  min-height: 44px;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-button);
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--ct-text);
 }
 
 @media (min-width: 1200px) {
   .nav, .nav.open { flex: 0 0 232px; padding: var(--ct-space-6) var(--ct-space-4); }
   .brand { display: flex; }
   .main { padding: var(--ct-space-8, 32px) var(--ct-space-10, 40px); }
-  .spacer { display: block; flex: 1; }
 }

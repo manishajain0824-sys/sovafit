@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bottomTabs, isActive, mainTab, menuFor, parseTab, tabsFor } from './nav';
+import { bottomTabs, isActive, mainTab, menuFor, parseTab, tabsFor, whoSees } from './nav';
 import type { AdminRole } from './roles';
 
 const ROLES: AdminRole[] = ['owner', 'support', 'readonly'];
@@ -14,7 +14,7 @@ describe('tabs by role', () => {
 });
 
 describe('menuFor', () => {
-  const everyone = ['/overview', '/coaches', '/clients', '/logs', '/billing', '/audit'];
+  const everyone = ['/overview', '/coaches', '/clients', '/logs', '/billing'];
   it('keeps every page each role could open before, exactly once', () => {
     for (const role of ROLES) {
       const got = links(role);
@@ -29,15 +29,15 @@ describe('menuFor', () => {
       support: ['Clients'],
       billing: ['Billing log'],
       content: [],
-      health: ['Logs', 'Audit log', 'Admins'],
+      health: ['Activity', 'Admins'],
       growth: [],
     });
   });
 });
 
 describe('bottomTabs (phone)', () => {
-  it('takes up to three tabs between Home and More', () => {
-    expect(ROLES.map((r) => bottomTabs(r).map((t) => t.id))).toEqual([['support', 'billing', 'health'], ['support', 'health'], ['business', 'health']]);
+  it('takes up to four tabs before More, the main one first', () => {
+    expect(ROLES.map((r) => bottomTabs(r).map((t) => t.id))).toEqual([['business', 'support', 'billing', 'health'], ['support', 'health'], ['health', 'business']]);
   });
 });
 
@@ -45,9 +45,19 @@ describe('isActive and parseTab', () => {
   it('matches the page and pages under it only', () => {
     expect(isActive('/coaches/abc', '/coaches')).toBe(true);
     expect(isActive('/coaches-old', '/coaches')).toBe(false);
+    expect(isActive('/audit', '/logs')).toBe(true);
   });
   it('accepts only real tab names', () => {
     expect(parseTab('health')).toBe('health');
     expect(parseTab('money')).toBeNull();
+  });
+});
+
+describe('whoSees', () => {
+  it('names the roles that have each tab', () => {
+    expect(whoSees('business')).toBe('Owners and read-only admins');
+    expect(whoSees('support')).toBe('Owners and support');
+    expect(whoSees('billing')).toBe('Owners only');
+    expect(whoSees('health')).toBe('Owners, support and read-only admins');
   });
 });

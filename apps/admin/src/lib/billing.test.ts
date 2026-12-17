@@ -50,7 +50,7 @@ const row = (o: Partial<BillingRow> = {}): BillingRow => ({
 
 describe('planLabel', () => {
   it('names the plan the coach is on', () => {
-    expect(planLabel(row({ status: 'comped' }))).toBe('Comped');
+    expect(planLabel(row({ status: 'comped' }))).toBe('Free access');
     expect(planLabel(row({ status: 'trialing' }))).toBe('Trial');
     expect(planLabel(row({ status: 'free' }))).toBe('Free');
     expect(planLabel(row({ status: 'lapsed', tier_code: 'pro' }))).toBe('Free');
@@ -66,7 +66,7 @@ describe('planLabel', () => {
 describe('labels', () => {
   it('status in plain words', () => {
     expect(['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped', null].map((s) => statusLabel(s as BillingRow['status'])))
-      .toEqual(['Trial', 'Free', 'Paying', 'Payment failing', 'Lapsed', 'Cancelled', 'Comped', 'No billing row']);
+      .toEqual(['Trial', 'Free', 'Paying', 'Payment failing', 'Lapsed', 'Cancelled', 'Free access', 'No billing row']);
   });
   it('market and limit', () => {
     expect(marketLabel('usd')).toBe('USA (USD)');
@@ -151,7 +151,7 @@ describe('billingCounts', () => {
         { label: 'Solo', count: 0 },
         { label: 'Pro', count: 1 },
         { label: 'Studio', count: 0 },
-        { label: 'Comped', count: 1 },
+        { label: 'Free access', count: 1 },
       ],
       trialsActive: 2,
       trialsEnding: 1,

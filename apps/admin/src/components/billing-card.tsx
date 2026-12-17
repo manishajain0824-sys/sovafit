@@ -31,7 +31,7 @@ function compFact(row: BillingRow) {
   if (row.status !== 'comped') return 'Not comped';
   return (
     <>
-      Comped{row.comp_reason ? ` · ${row.comp_reason}` : ''} · {row.comp_until ? <>until <LocalTime iso={row.comp_until} kind="date" /></> : 'no end date'}
+      Free access{row.comp_reason ? ` · ${row.comp_reason}` : ''} · {row.comp_until ? <>until <LocalTime iso={row.comp_until} kind="date" /></> : 'no end date'}
     </>
   );
 }
@@ -65,7 +65,7 @@ export function BillingCard({ workspaceName, row, paused, payments, now }: {
           {row.client_limit === null ? row.seats_in_use : `${row.seats_in_use} of ${row.client_limit}`}
         </Fact>
         <Fact label="Trial ends">{trialFact(row)}</Fact>
-        <Fact label="Comped">{compFact(row)}</Fact>
+        <Fact label="Free access">{compFact(row)}</Fact>
         <Fact label="Next renewal">{row.current_period_end ? <LocalTime iso={row.current_period_end} kind="date" /> : '—'}</Fact>
       </dl>
       <h3 className={styles.subTitle}>Paused clients</h3>

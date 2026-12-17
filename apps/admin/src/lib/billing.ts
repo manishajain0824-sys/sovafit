@@ -41,13 +41,13 @@ const TRIAL_ENDING_DAYS = 3;
 const NEAR_LIMIT = 0.8;
 
 const TIER_NAME: Record<BillingTier, string> = { free: 'Free', solo: 'Solo', pro: 'Pro', studio: 'Studio' };
-const PLAN_ORDER = ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Comped'] as const;
+const PLAN_ORDER = ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Free access'] as const;
 
-/** The plan the coach is on now: Trial, Free, Solo, Pro, Studio or Comped. Lapsed (and no billing row) is Free. */
+/** The plan the coach is on now: Trial, Free, Solo, Pro, Studio or Free access. Lapsed (and no billing row) is Free. */
 export function planLabel(row: Pick<BillingRow, 'status' | 'tier_code'>): string {
   switch (row.status) {
     case 'comped':
-      return 'Comped';
+      return 'Free access';
     case 'trialing':
       return 'Trial';
     case 'active':
@@ -66,7 +66,7 @@ const STATUS_LABEL: Record<BillingStatus, string> = {
   past_due: 'Payment failing',
   lapsed: 'Lapsed',
   cancelled: 'Cancelled',
-  comped: 'Comped',
+  comped: 'Free access',
 };
 
 export function statusLabel(status: BillingStatus | null): string {

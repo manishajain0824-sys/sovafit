@@ -66,7 +66,8 @@ test('resend an expired invite from Logs writes an audit row', async ({ page }) 
   expect(sql(`select expires_at > now() from public.client_invites where id = ${lit(inviteId)}`)).toBe('t');
 
   // And it is in the audit log.
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Audit log' }).click();
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Activity' }).click();
+  await page.getByRole('navigation', { name: 'Log type' }).getByRole('link', { name: 'Audit log' }).click();
   await expect(page.getByRole('row', { name: /Resent an invite/ }).first()).toBeVisible();
 });
 

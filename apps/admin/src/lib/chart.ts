@@ -1,13 +1,9 @@
 export type ChartPoint = { label: string; value: number };
 
-/** Bar positions for an inline SVG chart: equal slots, a 10% gap each side, heights against the largest value. */
-export function barRects(points: readonly ChartPoint[], width: number, height: number) {
+/** Each bar's height as a share (0 to 1) of the largest value. */
+export function barShares(points: readonly ChartPoint[]): number[] {
   const max = Math.max(0, ...points.map((p) => p.value));
-  const slot = width / (points.length || 1);
-  return points.map((p, i) => {
-    const h = max > 0 ? (Math.max(0, p.value) / max) * height : 0;
-    return { x: i * slot + slot * 0.1, y: height - h, width: slot * 0.8, height: h };
-  });
+  return points.map((p) => (max > 0 ? Math.max(0, p.value) / max : 0));
 }
 
 /** The chart in words, for screen readers and as the line under the picture. */

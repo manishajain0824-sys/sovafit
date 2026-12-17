@@ -53,7 +53,7 @@ Money shows "Money: not live yet" until billing is switched on. Never a made-up 
 - No migration, no new or changed `admin_*` function, no change to sign-in, `requireAdmin`, role rank, CSP or Turnstile.
 - Nothing goes to staging or production: the preview is screenshots and a local run.
 
-Left for later from the shell PR: the URL moves (`/overview`, `/billing`, `/logs`, `/audit`) and the one Activity page.
+Left for later from the shell PR: the URL moves (`/overview`, `/billing`, `/logs`, `/audit`) and merging the Activity views into one URL (the menu already says Activity, with the audit log as a tab).
 
 ## 5. Build order after the preview (not yet approved)
 | Step | Work | Ships |

@@ -105,7 +105,7 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
       ))}
       <Panel title="Clients">
         {coach.clients.length === 0 ? (
-          <p className={styles.empty}>No clients yet.</p>
+          <p className={styles.empty}>No clients yet. The coach invites them from their own app.</p>
         ) : (
           <ul className={styles.lines}>
             {coach.clients.map((c) => (
