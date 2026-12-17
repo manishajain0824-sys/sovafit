@@ -82,7 +82,7 @@ export function DayKindChip({ kind, testID }: { kind: DayKind | null; testID?: s
   return (
     <View accessible accessibilityLabel={label} testID={testID} style={[styles.chip, { backgroundColor: colors.successBg, borderColor: colors.success }]}>
       <View style={[styles.kindMark, { backgroundColor: colors.success, borderRadius: training ? 2 : 4 }]} />
-      <Text style={[font(800, 12), { color: colors.successText }]} maxFontSizeMultiplier={1.4} numberOfLines={1}>
+      <Text style={[font(800, 12), { color: colors.successText }]} maxFontSizeMultiplier={1.4}>
         {training ? 'Training' : 'Rest'}
       </Text>
     </View>
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 20, padding: 16, paddingLeft: 22, gap: 12, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconTile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, borderWidth: 1.5, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', flexShrink: 0, gap: 5, borderWidth: 1.5, borderRadius: 99, paddingHorizontal: 9, paddingVertical: 2 },
   arrowChip: { paddingHorizontal: 9, paddingVertical: 3 },
   kindMark: { width: 8, height: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 10 },
