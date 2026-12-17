@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cardLevels, colors, contrastRatio, shadow } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { formBarColors, formEditLink, formHeaderTitle, formNoteBox, formNumberBadge, formRoundBack, formSavedText, heroCtaStyle, painterSpinnerColor, revealStage } = await import('./painter-logger');
+const { bottomSheetStyle, formBarColors, formEditLink, formHeaderTitle, formNoteBox, formNumberBadge, formRoundBack, formSavedText, heroCtaStyle, painterSpinnerColor, revealStage, sheetOptionStyle, statusChipStyle, toolPillStyle } = await import('./painter-logger');
 
 const AA = 4.5;
 const NON_TEXT = 3;
@@ -69,5 +69,35 @@ describe.each(['light', 'dark'] as const)('logger, reveal and form styles in %s'
 
   it('round back is the card-fill icon button', () => {
     expect(formRoundBack(t)).toMatchObject({ backgroundColor: c.card, borderWidth: 1, borderColor: cardLevels[t].edge, boxShadow: shadow.sm[t] });
+  });
+
+  it('sheet options: off is nest with readable text, on is primary with onPrimary, outline keeps the nest', () => {
+    const off = sheetOptionStyle(false, t);
+    expect(off.box).toMatchObject({ backgroundColor: cardLevels[t].nest, borderColor: cardLevels[t].nestBd, boxShadow: shadow.sm[t] });
+    expect(contrastRatio(off.text.color as string, cardLevels[t].nest)).toBeGreaterThanOrEqual(AA);
+    const on = sheetOptionStyle(true, t);
+    expect(on.box.backgroundColor).toBe(c.primary);
+    expect(contrastRatio(on.text.color as string, c.primary)).toBeGreaterThanOrEqual(AA);
+    const ring = sheetOptionStyle(true, t, true);
+    expect(ring.box).toMatchObject({ backgroundColor: cardLevels[t].nest, borderWidth: 1.5, borderColor: c.primary });
+    expect(contrastRatio(c.primary, cardLevels[t].nest)).toBeGreaterThanOrEqual(NON_TEXT);
+  });
+
+  it('bottom sheet is the card fill with the edge hairline', () => {
+    expect(bottomSheetStyle(t)).toMatchObject({ backgroundColor: c.card, borderTopWidth: 1, borderColor: cardLevels[t].edge });
+  });
+
+  it('status chip label passes AA on its fill', () => {
+    const s = statusChipStyle(t);
+    expect(s.box).toMatchObject({ backgroundColor: c.fill, borderColor: c.divider });
+    expect(contrastRatio(s.text.color as string, c.fill)).toBeGreaterThanOrEqual(AA);
+  });
+
+  it('tool pills: card + edge idle, tint + primary ring running; the text token passes AA on both', () => {
+    expect(toolPillStyle(false, t)).toMatchObject({ backgroundColor: c.card, borderWidth: 1, borderColor: cardLevels[t].edge, boxShadow: shadow.sm[t] });
+    const run = toolPillStyle(true, t);
+    expect(run).toMatchObject({ backgroundColor: c.selectedTint, borderWidth: 1.5, borderColor: c.primary });
+    expect(contrastRatio(c.text, c.selectedTint)).toBeGreaterThanOrEqual(AA);
+    expect(contrastRatio(c.primary, c.selectedTint)).toBeGreaterThanOrEqual(NON_TEXT);
   });
 });

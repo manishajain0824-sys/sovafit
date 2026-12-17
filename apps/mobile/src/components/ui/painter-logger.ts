@@ -84,3 +84,36 @@ export const formEditLink = (scheme: ThemeName): TextStyle => ({ ...ladderText('
 export function formRoundBack(scheme: ThemeName): ViewStyle {
   return { backgroundColor: colors[scheme].card, borderWidth: 1, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] };
 }
+
+/**
+ * A pickable option inside a logger sheet (mockup `.feel span`, `.li`): off = nest fill, nest hairline, sh-sm, text;
+ * on = the filled primary with its onPrimary label (feel) — `outline` keeps the nest fill and draws a 1.5 px primary
+ * edge instead (the chosen substitute card, `.li.on`).
+ */
+export function sheetOptionStyle(on: boolean, scheme: ThemeName, outline: boolean = false): { box: ViewStyle; text: TextStyle } {
+  const c = colors[scheme];
+  const lv = cardLevels[scheme];
+  const off: ViewStyle = { backgroundColor: lv.nest, borderWidth: 1, borderColor: lv.nestBd, boxShadow: shadow.sm[scheme] };
+  if (!on) return { box: off, text: { color: c.text } };
+  if (outline) return { box: { ...off, borderWidth: 1.5, borderColor: c.primary }, text: { color: c.text } };
+  return { box: { ...off, backgroundColor: c.primary, borderColor: c.primary }, text: { color: c.onPrimary } };
+}
+
+/** A bottom sheet's surface (mockup `.sheet`): card fill with the edge hairline on top. */
+export function bottomSheetStyle(scheme: ThemeName): ViewStyle {
+  return { backgroundColor: colors[scheme].card, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1, borderColor: cardLevels[scheme].edge };
+}
+
+/** A small status capsule in the logger (mockup `.sync`, the coach chip): fill, divider hairline, text2 label. */
+export function statusChipStyle(scheme: ThemeName): { box: ViewStyle; text: TextStyle } {
+  const c = colors[scheme];
+  return { box: { backgroundColor: c.fill, borderWidth: 1, borderColor: c.divider }, text: { color: c.text2, fontFamily: fontFamilyFor('sans', 800) } };
+}
+
+/** The logger's tool pills (mockup `.pillt`): card fill, edge hairline, sh-sm; running (`.run`) = selected tint, 1.5 px primary edge. */
+export function toolPillStyle(running: boolean, scheme: ThemeName): ViewStyle {
+  const c = colors[scheme];
+  return running
+    ? { backgroundColor: c.selectedTint, borderWidth: 1.5, borderColor: c.primary, boxShadow: shadow.sm[scheme] }
+    : { backgroundColor: c.card, borderWidth: 1, borderColor: cardLevels[scheme].edge, boxShadow: shadow.sm[scheme] };
+}

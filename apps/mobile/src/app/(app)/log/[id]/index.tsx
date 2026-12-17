@@ -7,6 +7,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Image,
   Keyboard,
   Platform,
   Pressable,
@@ -160,6 +161,7 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 import { heroCtaStyle, painterSpinnerColor } from '@/components/ui/painter-logger';
+import { stickerImage } from '@/lib/sticker-assets';
 import { useLargeText } from '@/lib/use-large-text';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
@@ -218,7 +220,7 @@ export default function LogScreen() {
   // copy, read again on every change (approved LG5 board). Once finished (or unreadable) the full banner shows.
   const coach = useCoachLogging(id);
   const router = useRouter();
-  const { text, scheme } = useTheme();
+  const { text, space, scheme } = useTheme();
   const { log: active, ready } = useActiveLog();
   const units = useUnitPrefs();
   const local = active && active.id === id ? active : null;
@@ -256,9 +258,19 @@ export default function LogScreen() {
     return (
       <Screen>
         <Card variant={log ? 'hero' : 'l1'}>
-          <Text style={text('sectionHeading')}>
-            {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
-          </Text>
+          {/* Mockup L "ended": the kit's sticker art beside the words (ram = finished, corgi = not on this phone); decorative. */}
+          <View style={[styles.endRow, { gap: space[3] }]}>
+            <Image
+              source={stickerImage(log ? 'ram' : 'corgi', 'sm') ?? undefined}
+              style={styles.endArt}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+            <Text style={[text('sectionHeading'), styles.flexText]}>
+              {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
+            </Text>
+          </View>
           <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
         </Card>
       </Screen>
@@ -2009,6 +2021,9 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, alignItems: 'center', minHeight: tapTarget.min, justifyContent: 'center' },
   elapsed: { width: 56, textAlign: 'right', color: palette.text2 },
   centre: { textAlign: 'center' },
+  endRow: { flexDirection: 'row', alignItems: 'center' },
+  endArt: { width: 64, height: 64 },
+  flexText: { flex: 1 },
   sansTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24, letterSpacing: -0.3 },
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
