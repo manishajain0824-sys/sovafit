@@ -37,9 +37,11 @@ import { AdaptiveDialog, Button, ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
-import { addProgramWorkout } from '../programs/actions';
-import { duplicateWorkout } from '../workouts/actions';
-import { saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary } from './actions';
+import { addProgramWorkout, saveSlotCopy } from '../programs/actions';
+import { duplicateWorkout, previewWorkout } from '../workouts/actions';
+import { daySwapTodayClients, saveExerciseMuscles, saveOnlyThisProgram, saveToLibrary, swapProgramDays } from './actions';
+import { NO_DAY_SWAP, applyDaySwap, daySwapReducer, swapLabel, swapTouches, type TodayClients } from './day-swap';
+import { DaySwapDialog } from './day-swap-dialog';
 import { ActionMenu } from './action-menu';
 import { MusclesDialog } from './muscles-dialog';
 import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
@@ -81,6 +83,8 @@ type Column = { key: string; day: number | null; workoutId: string | null; remov
 /** The row being edited in place: which column (a workout can be on two days) and which exercise. */
 type Editing = { column: string; workoutId: string; row: PlannerRow };
 type Scope = 'library' | 'program';
+/** The card whose "Swap Day N workout" picker is open. */
+type DayPick = { day: number; slotId: string; workoutId: string };
 
 const href = (q: Record<string, string>) => `/planner?${new URLSearchParams(q).toString()}`;
 const scopeQuery = (scope: ProgramScope): Record<string, string> => (scope === 'full' ? { scope: 'full' } : {});
@@ -112,20 +116,30 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   const [fillGroup, setFillGroup] = useState<CoverageGroupId | null>(null);
   const [fillPick, setFillPick] = useState<ExercisePick | null>(null);
   const [lastWorkout, setLastWorkout] = useState<string | null>(null);
+  // Whole-day swap (plan §4): the one pending swap (saved only on Save), and the open picker.
+  const [swapState, dispatchSwap] = useReducer(daySwapReducer, NO_DAY_SWAP);
+  const [dayPick, setDayPick] = useState<DayPick | null>(null);
+  const [dayPickLoading, setDayPickLoading] = useState(false);
+  const [todayClients, setTodayClients] = useState<TodayClients | null>(null);
+  const pendingSwap = swapState.pending;
+  // The Library workout a pending swap puts on a day: shown (and counted) until saved.
+  const swapDoc = pendingSwap?.kind === 'library' && pendingSwap.programId === program?.id ? pendingSwap.doc : null;
+  const shownSlots = useMemo(() => applyDaySwap(slots, pendingSwap, program?.id), [slots, pendingSwap, program?.id]);
 
-  const docOf = (workoutId: string | null) => (workoutId ? (state.drafts[workoutId] ?? docs[workoutId] ?? null) : null);
+  const docOf = (workoutId: string | null) =>
+    workoutId ? (state.drafts[workoutId] ?? docs[workoutId] ?? (swapDoc?.id === workoutId ? swapDoc : null)) : null;
 
   const columns: Column[] = useMemo(() => {
     if (mode === 'program') {
       if (!program) return [];
-      return programWeekDays(slots, week).flatMap((day, i): Column[] =>
+      return programWeekDays(shownSlots, week).flatMap((day, i): Column[] =>
         day.length === 0
           ? [{ key: `rest-${i + 1}`, day: i + 1, workoutId: null, removable: false }]
           : day.map((s) => ({ key: s.id, day: i + 1, workoutId: s.workoutId, removable: false })),
       );
     }
     return picked.map((id) => ({ key: id, day: null, workoutId: id, removable: true }));
-  }, [mode, program, slots, week, picked]);
+  }, [mode, program, shownSlots, week, picked]);
 
   const shownDocs = columns.map((c) => docOf(c.workoutId)).filter((d): d is WorkoutDoc => d !== null);
   const repeats = repeatedExerciseIds(shownDocs);
@@ -173,7 +187,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   const analytics = useMemo(() => {
     const full = mode === 'program' && programScope === 'full' && program !== null;
     const times = new Map<string, number>();
-    if (full) for (const [id, n] of slotOccurrences(slots, 'full', week)) times.set(id, n);
+    if (full) for (const [id, n] of slotOccurrences(shownSlots, 'full', week)) times.set(id, n);
     else for (const c of columns) if (c.workoutId) times.set(c.workoutId, (times.get(c.workoutId) ?? 0) + 1);
     const list = [...times].flatMap(([id, occurrences]) => {
       const d = docOf(id);
@@ -182,7 +196,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     return programAnalytics({ scope: full ? 'full' : mode === 'program' ? 'week' : 'picked', docs: list, exerciseMuscles: muscleTable, weeks: program?.weeks });
     // docOf only reads state.drafts and docs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns, state.drafts, docs, muscleTable, mode, programScope, program, slots, week]);
+  }, [columns, state.drafts, docs, swapDoc, muscleTable, mode, programScope, program, shownSlots, week]);
   const fullProgram = mode === 'program' && programScope === 'full' && program !== null;
   const scopeLabel = program && mode === 'program' ? (fullProgram ? `Full program, ${program.weeks} weeks` : `Week ${week} of ${program.weeks}`) : 'Picked workouts';
 
@@ -196,6 +210,91 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  const swapRef = useRef(swapState);
+  useEffect(() => {
+    swapRef.current = swapState;
+  }, [swapState]);
+
+  // A pending swap belongs to its program: picking another program (or Picked mode) drops it, as Discard would.
+  useEffect(() => {
+    if (pendingSwap && !swapState.saving && pendingSwap.programId !== program?.id) dispatchSwap({ type: 'discard' });
+  }, [pendingSwap, swapState.saving, program?.id]);
+
+  function openDayPick(p: DayPick) {
+    if (!program) return;
+    setDayPick(p);
+    setTodayClients(null);
+    const asked = { programId: program.id, week };
+    // Best effort: without the answer the picker shows no "today" note.
+    void daySwapTodayClients(asked)
+      .then((out) => setTodayClients(out.ok ? out.today : {}))
+      .catch(() => setTodayClients({}));
+  }
+
+  async function pickLibraryForDay(p: DayPick, workoutId: string) {
+    if (!program) return;
+    setDayPickLoading(true);
+    try {
+      const loaded = await previewWorkout(workoutId);
+      if (!loaded) {
+        setStatus(errorMessage('workout_not_in_library'));
+      } else {
+        dispatchSwap({ type: 'pick', swap: { kind: 'library', programId: program.id, week, day: p.day, slotId: p.slotId, doc: loaded.doc } });
+        setStatus('');
+      }
+    } catch {
+      setStatus(errorMessage('server_error'));
+    } finally {
+      setDayPickLoading(false);
+      setDayPick(null);
+    }
+  }
+
+  function pickDayForDay(p: DayPick, other: number) {
+    if (!program) return;
+    dispatchSwap({ type: 'pick', swap: { kind: 'days', programId: program.id, week, dayA: p.day, dayB: other } });
+    setStatus('');
+    setDayPick(null);
+  }
+
+  /**
+   * Save of the pending whole-day swap: no scope question (it is always this program only). Two days trade in one
+   * transaction (swap_program_days); a Library pick is copied and the day pointed at the copy (saveSlotCopy, which
+   * deletes the copy again if pointing fails). A failed save keeps the swap to try again; one that worked leaves with
+   * the refresh, so the screen never shows the old days in between.
+   */
+  async function saveDaySwap(): Promise<boolean> {
+    const cur = swapRef.current;
+    const w = cur.pending;
+    if (!w || cur.saving) return false;
+    dispatchSwap({ type: 'saveStart' });
+    setStatus('Saving…');
+    let ok = false;
+    let message: string;
+    try {
+      if (w.kind === 'days') {
+        const out = await swapProgramDays({ programId: w.programId, week: w.week, dayA: w.dayA, dayB: w.dayB });
+        ok = out.ok;
+        message = out.ok ? `Swapped Day ${w.dayA} and Day ${w.dayB}.` : errorMessage(out.code);
+      } else {
+        const out = await saveSlotCopy({ slotId: w.slotId, doc: w.doc });
+        ok = out.ok;
+        message = out.ok ? `Day ${w.day} now has “${out.name}”, a copy for this program.` : errorMessage(out.code);
+      }
+    } catch {
+      message = errorMessage('program_save_failed');
+    }
+    setStatus(message);
+    if (ok) {
+      startNav(() => {
+        dispatchSwap({ type: 'saveEnd', ok: true });
+        router.refresh();
+      });
+    } else {
+      dispatchSwap({ type: 'saveEnd', ok: false });
+    }
+    return ok;
+  }
 
   async function save(workoutId: string, scope: Scope): Promise<boolean> {
     const doc = stateRef.current.drafts[workoutId];
@@ -235,16 +334,20 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     else void save(workoutId, 'library');
   }
 
-  const savingAny = dirtyIds.some((id) => isSaving(state, id));
+  const savingAny = dirtyIds.some((id) => isSaving(state, id)) || swapState.saving;
+  const unsavedCount = dirtyIds.length + (pendingSwap ? 1 : 0);
 
   // Save Changes: every changed workout. A program week asks the scope question for each in turn (the same prompt as
   // the per-workout Save); picked workouts are Library workouts, so they save straight away.
   function onSaveAll() {
     const todo = dirtyIds.filter((id) => !isSaving(state, id));
-    if (todo.length === 0) return;
+    const swap = pendingSwap !== null && !swapState.saving;
+    if (todo.length === 0 && !swap) return;
     setEditing(null);
     if (mode === 'program' && program) {
-      setAskQueue(todo);
+      // The day swap first (it asks nothing), then the question for each changed workout.
+      if (swap) void saveDaySwap().then(() => todo.length && setAskQueue(todo));
+      else setAskQueue(todo);
       return;
     }
     void (async () => {
@@ -266,6 +369,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
   async function addToDay(day: number, workoutId: string) {
     if (!program) return;
     setAdding(null);
+    if (swapTouches(pendingSwap, program.id, week, day)) return setStatus('Save or discard the day swap first.');
     setStatus('Adding…');
     try {
       await addProgramWorkout({ id: crypto.randomUUID(), programId: program.id, week, day, workoutId });
@@ -402,10 +506,10 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
               Clear all
             </Button>
           ) : null}
-          <Button size="compact" disabled={dirtyIds.length === 0 || savingAny} onClick={onSaveAll} data-ph-capture-attribute-label="planner_save_all">
+          <Button size="compact" disabled={unsavedCount === 0 || savingAny} onClick={onSaveAll} data-ph-capture-attribute-label="planner_save_all">
             {savingAny ? 'Saving…' : 'Save Changes'}
           </Button>
-          <span className={cx(styles.saveState, dirtyIds.length > 0 && styles.unsaved)}>{dirtyIds.length > 0 ? 'Unsaved' : 'Saved'}</span>
+          <span className={cx(styles.saveState, unsavedCount > 0 && styles.unsaved)}>{unsavedCount > 0 ? 'Unsaved' : 'Saved'}</span>
         </div>
       </div>
       <p role="status" className={styles.status}>
@@ -429,7 +533,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
                 day={c.day!}
                 adding={adding === c.day}
                 library={library}
-                onStart={() => setAdding(c.day)}
+                onStart={() => (swapTouches(pendingSwap, program?.id, week, c.day) ? setStatus('Save or discard the day swap first.') : setAdding(c.day))}
                 onCancel={() => setAdding(null)}
                 onAdd={(id) => void addToDay(c.day!, id)}
               />
@@ -437,9 +541,27 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
               <WorkoutColumn
                 key={c.key}
                 column={c}
-                doc={docOf(c.workoutId)}
-                dirty={state.drafts[c.workoutId] !== undefined}
-                locked={isSaving(state, c.workoutId)}
+                doc={swapDoc !== null && pendingSwap?.kind === 'library' && pendingSwap.slotId === c.key && pendingSwap.week === week ? swapDoc : docOf(c.workoutId)}
+                dirty={state.drafts[c.workoutId] !== undefined || swapTouches(pendingSwap, program?.id, week, c.day)}
+                locked={isSaving(state, c.workoutId) || (swapDoc !== null && pendingSwap?.kind === 'library' && pendingSwap.slotId === c.key && pendingSwap.week === week)}
+                daySwap={
+                  mode === 'program' && program && c.day !== null
+                    ? {
+                        blocked:
+                          pendingSwap !== null
+                            ? 'Save or discard the day swap first.'
+                            : state.drafts[c.workoutId] !== undefined || isSaving(state, c.workoutId)
+                              ? 'Save or discard the changes to this workout first.'
+                              : null,
+                        onOpen: () => {
+                          // A blocked pill says why in the status line (read out), not only in its tooltip.
+                          const why = pendingSwap !== null ? 'Save or discard the day swap first.' : state.drafts[c.workoutId!] !== undefined ? 'Save or discard the changes to this workout first.' : null;
+                          if (why) setStatus(why);
+                          else openDayPick({ day: c.day!, slotId: c.key, workoutId: c.workoutId! });
+                        },
+                      }
+                    : null
+                }
                 units={units}
                 repeats={markRepeats ? repeats : null}
                 showLoad={showLoad}
@@ -470,8 +592,40 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
         </div>
       ) : null}
 
-      {dirtyIds.length > 0 ? (
+      {unsavedCount > 0 ? (
         <div className={styles.saveBar} role="region" aria-label="Unsaved changes">
+          {pendingSwap ? (
+            <div className={styles.saveRow}>
+              <span className={styles.saveText}>
+                <strong>{swapLabel(pendingSwap, week)}</strong> · <span className={styles.unsaved}>{swapState.saving ? 'Saving…' : 'Not saved yet'}</span>
+              </span>
+              <div className={styles.saveActions}>
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  aria-label={`Discard day swap, ${swapLabel(pendingSwap, week)}`}
+                  aria-disabled={swapState.saving || undefined}
+                  onClick={() => {
+                    if (swapState.saving) return;
+                    dispatchSwap({ type: 'discard' });
+                    setStatus('');
+                  }}
+                >
+                  Discard
+                </Button>
+                <Button
+                  size="compact"
+                  aria-label={`Save day swap, ${swapLabel(pendingSwap, week)}`}
+                  aria-busy={swapState.saving || undefined}
+                  aria-disabled={swapState.saving || undefined}
+                  onClick={() => void saveDaySwap()}
+                  data-ph-capture-attribute-label="planner_day_swap_save"
+                >
+                  {swapState.saving ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {dirtyIds.map((id) => {
             const saving = isSaving(state, id);
             const name = docOf(id)?.name ?? '';
@@ -526,6 +680,21 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             }
             setSwapping(null);
           }}
+        />
+      ) : null}
+
+      {dayPick && program ? (
+        <DaySwapDialog
+          day={dayPick.day}
+          library={library.filter((w) => w.id !== dayPick.workoutId)}
+          otherDays={programWeekDays(slots, week).flatMap((daySlots, i) =>
+            i + 1 === dayPick.day ? [] : [{ day: i + 1, label: `Day ${i + 1} · ${daySlots.length ? daySlots.map((x) => x.workoutName).join(', ') : 'Rest'}` }],
+          )}
+          today={todayClients}
+          busy={dayPickLoading}
+          onPickLibrary={(id) => void pickLibraryForDay(dayPick, id)}
+          onPickDay={(d) => pickDayForDay(dayPick, d)}
+          onClose={() => !dayPickLoading && setDayPick(null)}
         />
       ) : null}
 
@@ -772,6 +941,7 @@ function WorkoutColumn({
   others,
   onMove,
   onDuplicate,
+  daySwap,
 }: {
   column: Column;
   doc: WorkoutDoc | null;
@@ -791,6 +961,8 @@ function WorkoutColumn({
   others: { id: string; name: string }[];
   onMove: (row: PlannerRow, toId: string) => void;
   onDuplicate: () => void;
+  /** Program days: the Swap pill, or why it can't be used now (null = it can). */
+  daySwap: { blocked: string | null; onOpen: () => void } | null;
 }) {
   const titleId = useId();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -806,7 +978,27 @@ function WorkoutColumn({
   return (
     <section className={styles.column} aria-labelledby={titleId} aria-busy={locked || undefined}>
       <header className={styles.columnHead}>
-        {column.day !== null ? <span className={styles.dayLabel}>Day {column.day}</span> : null}
+        {column.day !== null ? (
+          <div className={styles.dayRow}>
+            <span className={styles.dayLabel}>Day {column.day}</span>
+            {daySwap ? (
+              <button
+                type="button"
+                className={styles.swapPill}
+                aria-label={`Swap Day ${column.day} workout`}
+                aria-disabled={daySwap.blocked !== null || locked || undefined}
+                title={daySwap.blocked ?? undefined}
+                onClick={() => !locked && daySwap.onOpen()}
+                data-ph-capture-attribute-label="planner_day_swap"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 8h14l-3-3M20 16H6l3 3" />
+                </svg>
+                Swap
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {renaming !== null ? (
           <div className={styles.renameBox}>
             <input
