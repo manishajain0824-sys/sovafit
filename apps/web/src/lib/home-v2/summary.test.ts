@@ -10,14 +10,14 @@ describe('collapsedSummaries', () => {
         overview,
         upcoming: [{ clientName: 'Maya Reyes', dayLabel: 'Today' }],
         attentionClients: 4,
-        activity: [{ text: 'Cora Lane finished Knee strengthening', when: '2 h ago' }],
+        activity: [{ text: 'Cora Lane finished Knee strengthening', when: '2 hours ago' }],
         pinned: 1,
       }),
     ).toEqual({
       overview: '6 clients · 82% · 5 PRs',
       upcoming: 'Maya Reyes, today',
       attention: '4 clients',
-      activity: 'Cora Lane finished Knee strengthening · 2 h ago',
+      activity: 'Cora Lane finished Knee strengthening · 2 hours ago',
       pinned: '1 form',
     });
   });

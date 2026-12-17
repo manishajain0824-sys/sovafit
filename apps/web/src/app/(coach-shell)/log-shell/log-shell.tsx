@@ -17,7 +17,7 @@ import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { ParentBackLink } from '@/components/back-link';
 import { LiveRefresh } from '@/components/live-refresh';
 import { TrainingNowHost } from '@/components/training-now/training-now-host';
-import { ButtonLink, Chip } from '@/components/ui';
+import { ButtonLink, Chip, MountainPage } from '@/components/ui';
 import { WeightEachProvider } from '@/components/weight-each';
 import { useCoach } from '@/lib/coach-gate/use-coach';
 import { loadLogPage, type LogPage } from '@/lib/log-page-data';
@@ -138,6 +138,7 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
   const volumeKg = logVolumeKg(log);
 
   return (
+    <MountainPage>
     <div className={styles.page}>
       {/* Just finished here as a session: award it (only a finished log, and only once). */}
       {awardNow && log.status === 'completed' ? <AwardKickoff logId={log.id} /> : null}
@@ -189,5 +190,6 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
       <Comments logId={log.id} comments={page.comments} />
       <LiveRefresh on={[{ table: 'workout_logs', filter: `id=eq.${log.id}` }, { table: 'awards', filter: `log_id=eq.${log.id}` }]} renderedAt={at} />
     </div>
+    </MountainPage>
   );
 }
