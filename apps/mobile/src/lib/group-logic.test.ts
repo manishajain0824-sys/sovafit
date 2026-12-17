@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { canActOn, createIconUrlCache, isNewLostSet, replaceThread, groupPreview, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { canActOn, createIconUrlCache, isNewLostSet, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -76,5 +76,31 @@ describe('createIconUrlCache', () => {
     cache.set('p', 'u', 0);
     cache.drop('p');
     expect(cache.get('p', 1)).toBeUndefined();
+  });
+});
+
+describe('group info screen', () => {
+  const people: GroupMember[] = [
+    { userId: 'coach', name: 'Luis', role: 'coach', avatarPath: 'u/coach.jpg' },
+    { userId: 'me', name: 'Sam', role: 'client' },
+    { userId: 'v', name: 'Vaishali', role: 'client', avatarPath: null },
+  ];
+
+  it('counts members in plain words', () => {
+    expect(memberCountLabel(1)).toBe('1 member');
+    expect(memberCountLabel(3)).toBe('3 members');
+  });
+
+  it('shows me as "You" but opens my card under my own name, and tags the coach', () => {
+    const rows = memberRows(people, 'me', new Set(), true);
+    expect(rows.map((r) => r.label)).toEqual(['Luis', 'You', 'Vaishali']);
+    expect(rows[1]).toMatchObject({ name: 'Sam', self: true, opensCard: true });
+    expect(rows[0]).toMatchObject({ isCoach: true, avatarPath: 'u/coach.jpg', opensCard: true });
+    expect(rows[2]).toMatchObject({ isCoach: false, avatarPath: null });
+  });
+
+  it('opens no card for someone I blocked, or when I am not in the community', () => {
+    expect(memberRows(people, 'me', new Set(['v']), true).map((r) => r.opensCard)).toEqual([true, true, false]);
+    expect(memberRows(people, 'me', new Set(), false).some((r) => r.opensCard)).toBe(false);
   });
 });

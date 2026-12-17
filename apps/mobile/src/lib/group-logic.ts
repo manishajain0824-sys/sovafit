@@ -4,7 +4,7 @@ import { mergeById, type Message } from '@caltracker/shared';
 /** `removed`: a coach removed it. `expired`: its photos are past the 90 days groups keep them. */
 export type GroupMessage = Message & { removed?: boolean; expired?: boolean };
 
-export type GroupMember = { userId: string; name: string; role: 'coach' | 'client' };
+export type GroupMember = { userId: string; name: string; role: 'coach' | 'client'; avatarPath?: string | null };
 
 export type GroupMessageRow = {
   id: string;
@@ -38,6 +38,30 @@ export function replaceThread(fetched: GroupMessage[], arrived: GroupMessage[]):
 
 export function senderName(members: readonly GroupMember[], userId: string): string {
   return members.find((m) => m.userId === userId)?.name || 'Former member';
+}
+
+export const memberCountLabel = (n: number): string => `${n} ${n === 1 ? 'member' : 'members'}`;
+
+export type MemberRow = { userId: string; label: string; name: string; avatarPath: string | null; isCoach: boolean; self: boolean; opensCard: boolean };
+
+/**
+ * The group info list. A row opens the member's Community profile card only when I'm in the community, and never for
+ * someone I blocked (Community hides them too); the card itself returns only what I may see.
+ */
+export function memberRows(members: readonly GroupMember[], me: string, blocked: ReadonlySet<string>, inCommunity: boolean): MemberRow[] {
+  return members.map((m) => {
+    const name = senderName(members, m.userId);
+    const self = m.userId === me;
+    return {
+      userId: m.userId,
+      label: self ? 'You' : name,
+      name,
+      avatarPath: m.avatarPath ?? null,
+      isCoach: m.role === 'coach',
+      self,
+      opensCard: inCommunity && !blocked.has(m.userId),
+    };
+  });
 }
 
 /** What a long press offers. Coaches can't be blocked (database rule). */
