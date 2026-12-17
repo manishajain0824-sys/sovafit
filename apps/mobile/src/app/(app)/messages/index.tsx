@@ -19,7 +19,8 @@ import {
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
-import { colors, radius, shadow } from '@caltracker/design-tokens';
+import { colors, groupSpace, radius } from '@caltracker/design-tokens';
+import { chatRowStyle, filterPillStyle } from '@/components/ui/painter-coach';
 import { ladderText } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity, space } from '@/theme/theme';
@@ -96,12 +97,11 @@ export default function ChatsList() {
                 hitSlop={{ top: 6, bottom: 6 }}
                 style={({ pressed }) => [
                   styles.pill,
-                  on ? { backgroundColor: c.selectedTint, borderWidth: 1.5, borderColor: c.selectedEdge } : { backgroundColor: c.card, borderWidth: 1, borderColor: c.divider },
-                  { boxShadow: shadow.sm[scheme] },
+                  filterPillStyle(on, scheme).face,
                   pressed && { opacity: pressedOpacity },
                 ]}
               >
-                <Text style={[styles.pillText, { color: on ? c.accentText : c.text2 }]}>{f.label}</Text>
+                <Text style={[styles.pillText, filterPillStyle(on, scheme).label]}>{f.label}</Text>
                 {count > 0 ? <Text style={[styles.pillText, { color: c.accentText }]}>{count}</Text> : null}
               </Pressable>
             );
@@ -147,7 +147,7 @@ function Row({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={chatRowLabel(row)}
       onPress={onOpen}
-      style={({ pressed }) => [styles.row, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.row, chatRowStyle(scheme), pressed && { opacity: pressedOpacity }]}
     >
       {row.kind === 'coach' ? (
         <CoachAvatar name={row.name} url={row.avatarUrl} size={AVATAR} />
@@ -167,7 +167,6 @@ function Row({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
             </View>
           ) : null}
         </View>
-        <View style={[styles.separator, { backgroundColor: c.divider }]} />
       </View>
     </Pressable>
   );
@@ -178,20 +177,19 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space[4], paddingVertical: space[2] },
   title: { paddingHorizontal: space[4], paddingBottom: space[3] },
-  filters: { flexDirection: 'row', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space[1], minHeight: 36, paddingHorizontal: space[3.5], borderRadius: radius.pill },
   pillText: { fontSize: 14, fontFamily: fontFamilyFor('sans', 800) },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   failed: { alignItems: 'center', gap: space[3], padding: space[6] },
-  list: { paddingBottom: space[6] },
+  list: { gap: groupSpace.betweenCards, paddingBottom: space[6] },
   empty: { textAlign: 'center', padding: space[6], color: palette.text2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingLeft: space[4], minHeight: 72 },
-  textCol: { flex: 1, justifyContent: 'center', gap: space[1], paddingTop: space[2.5], paddingRight: space[4] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], marginHorizontal: space[4], paddingHorizontal: space[3], minHeight: 72 },
+  textCol: { flex: 1, minWidth: 0, justifyContent: 'center', gap: space[1], paddingVertical: space[2.5] },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   name: { flex: 1 },
   timeUnread: { fontFamily: fontFamilyFor('sans', 800) },
   preview: { flex: 1 },
   badge: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontSize: 12, fontFamily: fontFamilyFor('sans', 800) },
-  separator: { height: StyleSheet.hairlineWidth, marginTop: space[2.5] },
 });

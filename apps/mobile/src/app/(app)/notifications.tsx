@@ -12,7 +12,10 @@ import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { DEVICE, SETTINGS_APP } from '@/lib/platform-copy';
 import { usePush } from '@/lib/use-push';
-import { inkSwitchKnob, inkSwitchTrack, palette, pressedOpacity } from '@/theme/theme';
+import { pressedOpacity } from '@/theme/theme';
+import { Card } from '@/components/ui/card';
+import { switchStyle } from '@/components/ui/painter-coach';
+import { iconButtonStyle, ladderText } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 import { Divider } from '@/components/ui/divider';
@@ -31,7 +34,7 @@ const TIME_TITLES: Record<TimeField, string> = {
  */
 export default function NotificationsSettingsScreen() {
   const router = useRouter();
-  const { text, space, radius } = useTheme();
+  const { text, space, scheme } = useTheme();
   const { permission, prefs, prefsSource, updatePrefs } = usePush();
   const editable = prefsEditable(prefsSource);
   const note = prefsNote(prefsSource);
@@ -60,7 +63,7 @@ export default function NotificationsSettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back to Settings"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings'))}
-          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+          style={({ pressed }) => [iconButtonStyle(scheme).box, styles.back, pressed && styles.pressed]}
         >
           <ChevronIcon direction="left" />
         </Pressable>
@@ -78,12 +81,12 @@ export default function NotificationsSettingsScreen() {
         </Text>
       ) : null}
 
-      {settingsSections(current, coach).map((section) => (
-        <View key={section.title} style={{ gap: space[1] }}>
-          <Text style={[text('caption'), styles.groupTitle, { paddingHorizontal: space[1] }]} accessibilityRole="header">
+      {settingsSections(current, coach).map((section, s) => (
+        <View key={section.title} style={{ gap: space[2] }}>
+          <Text style={[ladderText('sectionLabel', scheme), { paddingHorizontal: space[1] }]} accessibilityRole="header">
             {section.title}
           </Text>
-          <View style={[styles.group, { borderRadius: radius.card }]}>
+          <Card variant={s === 0 ? 'hero' : 'l1'} style={styles.group}>
             {section.rows.map((row, i) => (
               <SettingsRowView
                 key={row.kind === 'switch' ? row.type : row.kind === 'time' ? row.field : 'quiet'}
@@ -95,7 +98,7 @@ export default function NotificationsSettingsScreen() {
                 onTime={(field) => setEditing(field)}
               />
             ))}
-          </View>
+          </Card>
         </View>
       ))}
 
@@ -139,7 +142,8 @@ function SettingsRowView({
   onToggle: () => void;
   onTime: (field: TimeField) => void;
 }) {
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
+  const sw = switchStyle(row.kind !== 'time' && row.on, scheme);
   const label = (
     <View style={[styles.flex, { gap: 2 }]}>
       <Text style={text('sectionHeading')}>{row.label}</Text>
@@ -178,8 +182,8 @@ function SettingsRowView({
       style={({ pressed }) => [...frame, (pressed || disabled) && styles.pressed, paused && styles.paused]}
     >
       {label}
-      <View style={[styles.track, row.on ? styles.trackOn : styles.trackOff]}>
-        <View style={[styles.knob, row.on && styles.knobOn]} />
+      <View style={[styles.track, sw.track]}>
+        <View style={[styles.knob, sw.knob]} />
       </View>
       {line}
     </Pressable>
@@ -200,25 +204,18 @@ const styles = StyleSheet.create({
     borderRadius: tapTarget.min / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: palette.surface,
   },
   pressed: { opacity: pressedOpacity },
-  groupTitle: { textTransform: 'uppercase', letterSpacing: 0.6 },
-  group: { borderWidth: borderWidth.card, borderColor: palette.line, overflow: 'hidden' },
+  group: { padding: 0, gap: 0 },
   item: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingVertical: 6 },
   track: {
     width: TRACK_W,
     height: TRACK_H,
     borderRadius: TRACK_H / 2,
     borderWidth: borderWidth.card,
-    borderColor: palette.line,
     justifyContent: 'center',
     paddingHorizontal: 3,
   },
-  // "On" is ink, not lime (UI rules §2.4: lime is for creating things only).
-  trackOn: { backgroundColor: inkSwitchTrack, alignItems: 'flex-end' },
-  trackOff: { backgroundColor: palette.surface, alignItems: 'flex-start' },
-  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: palette.ink },
-  knobOn: { backgroundColor: inkSwitchKnob },
+  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2 },
   paused: { opacity: 0.55 },
 });
