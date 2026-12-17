@@ -17,6 +17,7 @@ import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { palette, pressedOpacity, smallPrimary, white } from '@/theme/theme';
+import { iconButtonStyle } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import type { ShownError } from '@/lib/error-shown';
@@ -200,12 +201,12 @@ export default function PostScreen() {
   };
 
   const sendIsOff = sending || (editing ? edit.status !== 'ok' : !draft.trim());
-  const circle = [styles.circle, { borderRadius: radius.pill }];
+  const moreButton = iconButtonStyle(scheme);
   const footer = post ? (
     <View style={{ gap: space[1] }}>
       {replyingTo ? (
         <View style={[styles.row, styles.replyBar, { backgroundColor: colors.highlight, borderColor: palette.divider, paddingLeft: space[4] }]} testID="reply-bar">
-          <Text style={[text('caption'), styles.flex, { color: palette.text2 }]} numberOfLines={1}>
+          <Text style={[text('caption'), styles.flex, { color: palette.text2 }]}>
             Replying to <Text style={{ color: palette.ink, fontFamily: fontFamilyFor('sans', 800) }}>{replyingTo.name}</Text>
           </Text>
           <Pressable testID="reply-cancel" accessibilityRole="button" accessibilityLabel="Cancel reply" onPress={stopReply} style={({ pressed }) => [styles.replyCancel, pressed && { opacity: pressedOpacity }]}>
@@ -286,7 +287,8 @@ export default function PostScreen() {
             accessibilityRole="button"
             accessibilityLabel={`More options for ${post.authorName}’s post`}
             onPress={() => openPostMenu(postMenu, post)}
-            style={({ pressed }) => [circle, pressed && { opacity: pressedOpacity }]}
+            hitSlop={moreButton.hitSlop}
+            style={({ pressed }) => [moreButton.box, pressed && { opacity: pressedOpacity }]}
           >
             <Text style={text('sectionHeading')}>•••</Text>
           </Pressable>
@@ -353,7 +355,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   title: { fontSize: 18, fontFamily: fontFamilyFor('sans', 800) },
   eyebrow: { fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
-  circle: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface },
   commentRow: { flexDirection: 'row', alignItems: 'flex-start' },
   bubble: { backgroundColor: palette.surface, borderTopLeftRadius: 4, borderTopRightRadius: 16, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
   // A full 44 pt target; the negative margins keep the bubble as tight as the mockup draws it.
