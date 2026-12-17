@@ -1,0 +1,164 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { findBannedWord, validateMealPlan, type MealPlanSlot, type PlanMacros } from '@caltracker/shared';
+import { fail, failFor, type ActionFailure } from '@/lib/action-result';
+import { requireCoach } from '@/lib/auth';
+import { toPlanItems, toSavePlan, type BuilderItem, type NewItem } from '@/lib/meal-plan-builder';
+import { createServerSupabase } from '@/lib/supabase/server';
+import type { ErrorCode } from '@caltracker/shared';
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const isUuid = (s: string) => new RegExp(`^${UUID}$`, 'i').test(s);
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+const SLOTS: readonly string[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
+
+type DbError = { code?: string | null; message?: string | null; hint?: string | null } | null;
+
+/** The plain code for a refusal of a meal plan function: 42501 not yours, 22023 bad details (banned_word hint = a word that is not allowed), 54000 too many. */
+function planCode(error: NonNullable<DbError>, fallback: ErrorCode, where: string): ActionFailure {
+  switch (error.code) {
+    case '42501':
+      return failFor(error, fallback === 'meal_plan_save_failed' ? 'meal_plan_not_found' : fallback, where);
+    case '22023':
+      return fail(error.hint === 'banned_word' ? 'meal_plan_word_not_allowed' : 'meal_plan_invalid', where);
+    case '54000':
+      return fail('meal_plan_limit_reached', where);
+    default:
+      return failFor(error, fallback, where);
+  }
+}
+
+export type PlanInput = { id: string | null; name: string; note: string; cycleWeeks: number; items: BuilderItem[] };
+export type SavePlanOutcome = { ok: true; planId: string; versionId: string | null } | ActionFailure;
+
+/** Saves a plan: new items make a new version (clients already on the plan keep theirs until it is assigned again). */
+export async function saveMealPlan(input: PlanInput): Promise<SavePlanOutcome> {
+  const { workspaceId } = await requireCoach(); // never trust a client-supplied workspace id
+  const where = 'action:mealPlans.saveMealPlan';
+  if (input.id !== null && !isUuid(input.id)) return fail('request_invalid', where);
+  if (input.items.some((i) => i.refId !== null && !isUuid(i.refId))) return fail('request_invalid', where);
+  const word = [input.name, input.note, ...input.items.map((i) => i.name)].some((t) => findBannedWord(t) !== null);
+  if (word) return fail('meal_plan_word_not_allowed', where);
+  const checked = validateMealPlan({ name: input.name, note: input.note, cycleWeeks: input.cycleWeeks, items: toPlanItems(input.items.filter((i) => i.week <= input.cycleWeeks)) });
+  if (checked.errors.length > 0) return fail('meal_plan_invalid', where);
+
+  const supabase = await createServerSupabase();
+  const p_plan = toSavePlan(workspaceId, { id: input.id, name: input.name, note: input.note, cycleWeeks: input.cycleWeeks }, input.items);
+  const { data, error } = await supabase.rpc('save_meal_plan', { p_plan: p_plan as never });
+  if (error) return planCode(error, 'meal_plan_save_failed', where);
+  const out = data as { plan_id: string; version_id: string | null } | null;
+  revalidatePath('/nutrition/plans');
+  return { ok: true, planId: out?.plan_id ?? input.id ?? '', versionId: out?.version_id ?? null };
+}
+
+/** Archives a plan: it leaves the library; clients already on it keep it until it ends. */
+export async function archiveMealPlan(planId: string, name: string): Promise<{ ok: true } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.archiveMealPlan';
+  if (!isUuid(planId)) return fail('meal_plan_not_found', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('save_meal_plan', { p_plan: { workspace_id: workspaceId, id: planId, name, archived: true } as never });
+  if (error) return planCode(error, 'meal_plan_save_failed', where);
+  revalidatePath('/nutrition/plans');
+  return { ok: true };
+}
+
+export type AssignOutcome = { ok: true; assigned: number; shared: number; belowMinimum: number } | ActionFailure;
+
+/** Assigns the plan's current version to the picked clients. Warnings (below minimum, off target) never block. */
+export async function assignMealPlan(planId: string, clientIds: string[], startsOn: string, weeks: number): Promise<AssignOutcome> {
+  await requireCoach();
+  const where = 'action:mealPlans.assignMealPlan';
+  const ids = [...new Set(clientIds)];
+  if (!isUuid(planId) || ids.length < 1 || ids.length > 50 || !ids.every(isUuid) || !isDate(startsOn) || !Number.isInteger(weeks) || weeks < 1 || weeks > 26) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('assign_meal_plan', { p_plan_id: planId, p_client_ids: ids, p_starts_on: startsOn, p_weeks: weeks });
+  if (error) return planCode(error, 'meal_plan_assign_failed', where);
+  const out = data as { assignments?: { below_minimum?: string[] }[]; shared?: number } | null;
+  const list = out?.assignments ?? [];
+  revalidatePath('/nutrition/plans');
+  revalidatePath('/clients', 'layout');
+  return { ok: true, assigned: list.length, shared: Number(out?.shared ?? 0), belowMinimum: list.filter((a) => (a.below_minimum ?? []).length > 0).length };
+}
+
+/** Ends an assignment after `lastDay` (past days keep what was planned). */
+export async function endMealPlan(assignmentId: string, lastDay: string): Promise<{ ok: true } | ActionFailure> {
+  await requireCoach();
+  const where = 'action:mealPlans.endMealPlan';
+  if (!isUuid(assignmentId) || !isDate(lastDay)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('end_meal_plan', { p_assignment_id: assignmentId, p_last_day: lastDay });
+  if (error) return planCode(error, 'meal_plan_end_failed', where);
+  revalidatePath('/clients', 'layout');
+  return { ok: true };
+}
+
+export type DayChange =
+  | { mode: 'reset' }
+  | { mode: 'clear' }
+  | ({ mode: 'quick'; name: string } & PlanMacros);
+
+/** The coach's change to one meal of one day for one client: back to the plan, nothing planned, or one quick line. */
+export async function setMealPlanDay(assignmentId: string, day: string, slot: MealPlanSlot, change: DayChange): Promise<{ ok: true } | ActionFailure> {
+  await requireCoach();
+  const where = 'action:mealPlans.setMealPlanDay';
+  if (!isUuid(assignmentId) || !isDate(day) || !SLOTS.includes(slot)) return fail('request_invalid', where);
+  let p_items: unknown;
+  if (change.mode === 'reset') p_items = null;
+  else if (change.mode === 'clear') p_items = [];
+  else {
+    const name = change.name.trim();
+    if (name === '' || name.length > 40) return fail('meal_plan_invalid', where);
+    if (findBannedWord(name) !== null) return fail('meal_plan_word_not_allowed', where);
+    p_items = [{ kind: 'quick', position: 0, name, kcal: change.kcal, protein: change.protein, carbs: change.carbs, fat: change.fat }];
+  }
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_meal_plan_day', { p_assignment_id: assignmentId, p_day: day, p_slot: slot, p_items: p_items as never });
+  if (error) return planCode(error, 'meal_plan_day_failed', where);
+  revalidatePath('/clients', 'layout');
+  return { ok: true };
+}
+
+// ---- Sources for "Add to <meal>" (foods come from searchIngredients in the recipes actions) --------------------------
+
+export type PlanSources = { ok: true; recipes: NewItem[]; coachMeals: NewItem[] } | ActionFailure;
+
+/** The coach's recipes (1 serving each) and coach meals matching a name, as ready-to-add plan items. */
+export async function searchPlanSources(q: string): Promise<PlanSources> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:mealPlans.searchPlanSources';
+  const text = q.trim().slice(0, 60);
+  const supabase = await createServerSupabase();
+  const like = `%${text.replace(/[%_\\,()]/g, ' ').trim()}%`;
+  const [recipes, meals] = await Promise.all([
+    supabase
+      .from('recipes')
+      .select('id, name, recipe_versions!recipes_current_version_fk(id, kcal, protein_g, carbs_g, fat_g)')
+      .eq('workspace_id', workspaceId)
+      .eq('owner_role', 'coach')
+      .is('deleted_at', null)
+      .ilike('name', like)
+      .order('updated_at', { ascending: false })
+      .limit(12),
+    supabase.from('coach_meals').select('id, name, calories, protein_g, carbs_g, fat_g').eq('workspace_id', workspaceId).is('deleted_at', null).ilike('name', like).order('name').limit(12),
+  ]);
+  if (recipes.error && meals.error) return fail('ingredient_search_failed', where);
+  const recipeItems: NewItem[] = [];
+  for (const r of recipes.data ?? []) {
+    const v = r.recipe_versions as unknown as { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string } | null;
+    if (v) recipeItems.push({ kind: 'recipe', refId: v.id, servingLabel: '1 serving', quantity: 1, name: r.name, kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g) });
+  }
+  const mealItems: NewItem[] = (meals.data ?? []).map((m) => ({
+    kind: 'coach_meal' as const,
+    refId: m.id,
+    servingLabel: null,
+    quantity: null,
+    name: m.name,
+    kcal: Number(m.calories ?? 0),
+    protein: Number(m.protein_g ?? 0),
+    carbs: Number(m.carbs_g ?? 0),
+    fat: Number(m.fat_g ?? 0),
+  }));
+  return { ok: true, recipes: recipeItems, coachMeals: mealItems };
+}

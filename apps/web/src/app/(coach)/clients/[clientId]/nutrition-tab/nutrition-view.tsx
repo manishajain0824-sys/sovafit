@@ -10,6 +10,7 @@ import { useAfterAction } from '@/lib/page-refresh';
 import { planSummary } from '@/lib/week-plan-editor';
 import styles from './nutrition.module.css';
 import weekStyles from './week-plan.module.css';
+import { MealPlanSection } from './meal-plan-section';
 import { WeekPlanEditor } from './week-plan-editor';
 import { WordingEditor } from './wording-editor';
 
@@ -133,6 +134,8 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           </div>
         ) : null}
       </Card>
+
+      <MealPlanSection clientId={clientId} firstName={firstName} data={data.mealPlan} readOnly={readOnly} />
 
       {!readOnly && active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? (
         <WeekPlanEditor

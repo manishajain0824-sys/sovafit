@@ -1,0 +1,105 @@
+import { expect, test } from '@playwright/test';
+import { serviceClient, signInAsCoach } from './helpers';
+
+// N4 PR3: a coach builds a meal plan (a choice of two lunches, a "client picks from recipe book" slot), sees the day
+// total chip, assigns it to a client, and the client's Nutrition tab shows the plan. Seeds its own client and plan name.
+const admin = serviceClient();
+const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const created: { users: string[]; planNames: string[] } = { users: [], planNames: [] };
+let workspaceId: string;
+
+test.beforeAll(async () => {
+  const ws = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (ws.error) throw ws.error;
+  workspaceId = ws.data.id;
+});
+
+test.afterAll(async () => {
+  const plans = await admin.from('meal_plans').select('id').eq('workspace_id', workspaceId).in('name', created.planNames);
+  const ids = (plans.data ?? []).map((p) => p.id);
+  if (ids.length) {
+    await admin.from('client_meal_plans').delete().in('plan_id', ids);
+    await admin.from('meal_plans').update({ current_version_id: null }).in('id', ids);
+    await admin.from('meal_plan_versions').delete().in('plan_id', ids);
+    await admin.from('meal_plans').delete().in('id', ids);
+  }
+  for (const id of created.users) await admin.auth.admin.deleteUser(id);
+});
+
+async function seedClient(): Promise<{ id: string; last: string }> {
+  const last = `Plan${unique()}`;
+  const u = await admin.auth.admin.createUser({ email: `coach-plans-${unique()}@example.com`, password: 'client-password-123', email_confirm: true, user_metadata: { first_name: 'Pia', last_name: last } });
+  if (u.error) throw u.error;
+  created.users.push(u.data.user.id);
+  const m = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: u.data.user.id, role: 'client' });
+  if (m.error) throw m.error;
+  return { id: u.data.user.id, last };
+}
+
+test('a coach builds a plan with a choice and a recipe-book slot, assigns it, and sees it on the client', async ({ page }) => {
+  const name = `E2E Plan ${unique()}`;
+  created.planNames.push(name);
+  const client = await seedClient();
+
+  await signInAsCoach(page);
+  await page.goto('/nutrition/plans');
+  await page.getByRole('link', { name: 'New meal plan' }).click();
+  await page.getByTestId('plan-name').fill(name);
+  await page.getByLabel('Day target in kcal').fill('800');
+
+  // Monday lunch: a quick line, then a second option offered as a choice.
+  await page.getByTestId('cell-1-Lunch').click();
+  const add = page.getByRole('dialog', { name: /Add to Mon lunch/ });
+  await add.getByRole('tab', { name: 'Quick line' }).click();
+  await add.getByTestId('line-name').fill('Chicken wrap');
+  await add.getByTestId('line-kcal').fill('780');
+  await add.getByTestId('line-add').click();
+  await add.getByTestId('offer-choice').check();
+  await add.getByTestId('line-name').fill('Tuna salad');
+  await add.getByTestId('line-kcal').fill('600');
+  await add.getByTestId('line-add').click();
+  await add.getByRole('tab', { name: 'Recipe book' }).click();
+  await expect(add.getByTestId('offer-choice')).toBeHidden();
+  await add.getByTestId('add-done').click();
+
+  // Only the first option counts: 780 against 800 fits (a tick, no words).
+  await expect(page.getByTestId('total-1')).toContainText('780');
+  await expect(page.getByTestId('total-1').getByTestId('day-chip')).toHaveAttribute('data-fit', 'tick');
+  await expect(page.getByTestId('total-2').getByTestId('day-chip')).toHaveAttribute('aria-label', 'Free day');
+
+  // Tuesday snack: a recipe-book slot with a budget.
+  await page.getByTestId('cell-2-Snack').click();
+  const book = page.getByRole('dialog', { name: /Add to Tue snack/ });
+  await book.getByRole('tab', { name: 'Recipe book' }).click();
+  await book.getByTestId('line-name').fill('Pick from recipe book');
+  await book.getByTestId('line-kcal').fill('250');
+  await book.getByTestId('line-add').click();
+  await book.getByTestId('add-done').click();
+  await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
+
+  await page.getByTestId('plan-save').click();
+  await expect(page).toHaveURL(/\/nutrition\/plans$/);
+  const saved = await admin.from('meal_plans').select('id, current_version_id').eq('workspace_id', workspaceId).eq('name', name).single();
+  if (saved.error) throw saved.error;
+  const items = await admin.from('meal_plan_items').select('kind, name, alt_group').eq('version_id', saved.data.current_version_id!);
+  expect(items.data).toHaveLength(3);
+  expect(items.data?.filter((i) => i.alt_group !== null)).toHaveLength(2);
+  expect(items.data?.map((i) => i.kind).sort()).toEqual(['pick', 'quick', 'quick']);
+
+  // Assign from the plan: the below-minimum warning never blocks, and the plan lands on the client.
+  await page.goto(`/nutrition/plans/${saved.data.id}`);
+  await page.getByTestId('assign-open').click();
+  const dialog = page.getByRole('dialog', { name: 'Assign to clients' });
+  await dialog.getByRole('checkbox', { name: new RegExp(client.last) }).check();
+  await dialog.getByTestId('assign-confirm').click();
+  await expect(dialog.getByTestId('assign-result')).toContainText('Assigned to 1 client');
+  const assigned = await admin.from('client_meal_plans').select('client_id, status').eq('plan_id', saved.data.id);
+  expect(assigned.data).toEqual([{ client_id: client.id, status: 'active' }]);
+  await dialog.getByTestId('assign-done').click();
+
+  // The client's Nutrition tab: the plan card, the grid and the key.
+  await page.goto(`/clients/${client.id}/nutrition`);
+  await expect(page.getByTestId('meal-plan-name')).toContainText(name);
+  await expect(page.getByTestId('plan-vs-eaten')).toBeVisible();
+  await expect(page.getByTestId('plan-swaps')).toContainText('No swaps this week');
+});

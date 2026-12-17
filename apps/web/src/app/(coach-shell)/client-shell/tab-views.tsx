@@ -9,6 +9,8 @@ import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
 import pageStyles from '@/app/(coach)/clients/[clientId]/client-page.module.css';
 import { DocumentsView } from '@/app/(coach)/clients/[clientId]/documents-tab/documents-view';
 import { FoodView } from '@/app/(coach)/clients/[clientId]/food-tab/food-view';
+import { planBarForWeek } from '@/lib/meal-plan-view';
+import { localToday, startOfWeek } from '@caltracker/shared';
 import { NutritionView } from '@/app/(coach)/clients/[clientId]/nutrition-tab/nutrition-view';
 import type { NutritionTabData } from '@/lib/nutrition';
 import { FormsTabView } from '@/app/(coach)/clients/[clientId]/forms-tab/forms-tab-view';
@@ -43,9 +45,15 @@ export function OverviewTab({ client, coach, data }: { client: Client; coach: Sh
 
 export function TrainingTab({ client, coach, data, query }: { client: Client; coach: ShellCoach; data: TrainingData; query: TrainingQuery }) {
   const { history } = data;
+  const planBar = planBarForWeek(data.mealPlanSpans, startOfWeek(query.from ?? localToday()));
   return (
     <div className={calendarStyles.page}>
       {/* The calendar (assign a program, add a workout) comes first; stickers, bests and strength sit below. */}
+      {planBar ? (
+        <p className={calendarStyles.planBar} data-testid="calendar-plan-bar">
+          Meal plan: <strong>{planBar.name}</strong>{planBar.cycleLabel ? ` · ${planBar.cycleLabel}` : ''}
+        </p>
+      ) : null}
       <ClientCalendar
         client={client}
         coachId={coach.userId}

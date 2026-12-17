@@ -53,7 +53,7 @@ async function seedClient(lastName: string): Promise<string> {
   return u.data.user.id;
 }
 
-test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans is an empty placeholder', async ({ page }) => {
+test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans opens the plan library', async ({ page }) => {
   await signInAsCoach(page);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Nutrition' })).toHaveAttribute('href', '/nutrition');
   await page.goto('/nutrition');
