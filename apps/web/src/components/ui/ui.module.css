@@ -254,9 +254,11 @@
 .revealButton:hover,
 .revealButton[aria-pressed='true'] { color: var(--ct-ink); }
 .revealButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
-/* Signed-out pages (AuthShell): Continue and the other secondary buttons are filled a step lighter than the panel. */
-.authScope .secondary { background: var(--ct-fill); }
-.authScope .secondary:hover:not([aria-disabled='true']) { box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+/* Signed-out pages (AuthShell, painter G6): Continue and the other secondary buttons are the card colour with a primary
+   edge; fields sit on the nested fill so they stand out from the hero card (the input border stays >= 3 : 1). */
+.authScope .secondary { background: var(--ct-card); box-shadow: inset 0 0 0 1.5px var(--ct-primary); }
+.authScope .secondary:hover:not([aria-disabled='true']) { background: var(--ct-card-nest); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-text); }
+.authScope .input { background: var(--ct-card-nest); }
 
 /* Pressed main buttons (both themes, DT-1): the deeper pressed fill and a white label (Obsidian on Deep Copper is 2.8 : 1). */
 .primary:active:not([aria-disabled='true']),

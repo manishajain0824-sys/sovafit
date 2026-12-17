@@ -1,10 +1,11 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { amountText, foodErrorMessage, servingDisplay, stepAmount } from '@caltracker/shared';
 import { FoodCallError, deleteMealItem, fetchMealItems, updateMealItem, type MealItem } from '@/lib/food-items-api';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { ErrorText } from '@/components/ui';
 import { font, foodText } from './food-type';
+import { FoodGroup, FoodSectionLabel, FoodSkeleton } from './food-ui';
 
 const errorText = (e: unknown) => foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.offline);
 
@@ -58,16 +59,14 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
     ]);
   }
 
-  if (items === null) return <ActivityIndicator color={palette.text2} testID="meal-items-loading" />;
+  if (items === null) return <FoodSkeleton rows={3} testID="meal-items-loading" />;
   if (items.length === 0 && !error) return null;
   return (
     <View style={styles.wrap} testID="meal-items">
-      <Text style={foodText.overline} accessibilityRole="header">
-        Foods
-      </Text>
+      <FoodSectionLabel>Foods</FoodSectionLabel>
+      <FoodGroup>
       {items.map((i) => (
-        <Fragment key={i.id}>
-        <View style={styles.row} testID={`meal-item-${i.name}`}>
+        <View key={i.id} style={styles.row} testID={`meal-item-${i.name}`}>
           <View style={styles.flex}>
             <Text style={font(700, 16)} numberOfLines={2}>
               {i.name}
@@ -79,9 +78,8 @@ export function MealItems({ mealId, onItems, onChanged }: { mealId: string; onIt
           <Round label={`More ${i.name}`} testID={`item-more-${i.name}`} disabled={busyId !== null} onPress={() => void run(i.id, () => updateMealItem(i.id, stepAmount(i.quantity, 1), i.servingLabel))} text="+" />
           <Round label={`Remove ${i.name}`} testID={`item-delete-${i.name}`} disabled={busyId !== null} onPress={() => confirmDelete(i)} text="✕" />
         </View>
-        <View style={styles.divider} />
-        </Fragment>
       ))}
+      </FoodGroup>
       {error ? (
         <ErrorText testID="meal-items-error" code="meal_item_failed">
           {error}
@@ -102,7 +100,6 @@ function Round({ text, label, onPress, disabled, testID }: { text: string; label
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   flex: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64 },
-  divider: { height: 1, backgroundColor: palette.divider },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 64, paddingHorizontal: 16 },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /** A coach's comment on one of the client's workouts, inline in the chat; tapping opens that workout's summary. */
 export function CommentCard({ title, body, onPress }: { title: string; body: string; onPress: () => void }) {
-  const { text, lift } = useTheme();
+  const { text, scheme } = useTheme();
   return (
     <Pressable
       testID="coach-workout-comment"
@@ -12,7 +13,7 @@ export function CommentCard({ title, body, onPress }: { title: string; body: str
       accessibilityLabel={`Comment on your workout, ${title}: ${body}`}
       accessibilityHint="Opens the workout"
       onPress={onPress}
-      style={({ pressed }) => [styles.card, lift(), pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [painterCardStyle('l1', scheme), styles.card, pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[text('sectionHeading'), styles.kicker]}>Comment on your workout</Text>
       <Text style={[text('sectionHeading'), styles.title]}>{title}</Text>
@@ -29,7 +30,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
     paddingVertical: space[2.5],
     borderRadius: 16,
-    backgroundColor: palette.card,
   },
   kicker: { fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.6, color: palette.text2 },
   title: { fontSize: 15 },

@@ -13,6 +13,8 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { useRevealOnFocus } from '@/components/ui/screen';
 import { addComment, deleteComment, editComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
+import { composerDirection } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useCommunity } from '@/lib/use-community';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
@@ -200,6 +202,7 @@ export default function PostScreen() {
     }
   };
 
+  const large = useLargeText();
   const sendIsOff = sending || (editing ? edit.status !== 'ok' : !draft.trim());
   const moreButton = iconButtonStyle(scheme);
   const footer = post ? (
@@ -228,7 +231,7 @@ export default function PostScreen() {
           </Pressable>
         </View>
       ) : null}
-      <View style={[styles.row, { gap: space[2] }]}>
+      <View style={[styles.row, { gap: space[2], flexDirection: composerDirection(large) }, large && styles.stretch]}>
         <TextInput
           selectionColor={caret}
           ref={inputRef}
@@ -245,7 +248,7 @@ export default function PostScreen() {
             // "Write something" goes as soon as there is something.
             if ((error?.code === 'comment_empty' || error?.code === 'comment_unchanged') && t.trim()) setError(null);
           }}
-          style={[text('body'), styles.input, { borderRadius: radius.pill, paddingHorizontal: space[3.5], paddingVertical: space[2.5] }]}
+          style={[text('body'), styles.input, large && styles.inputStacked, { borderRadius: radius.pill, paddingHorizontal: space[3.5], paddingVertical: space[2.5] }]}
         />
         <Pressable
           testID="comment-send"
@@ -257,6 +260,7 @@ export default function PostScreen() {
           onPress={() => void send()}
           style={({ pressed }) => [
             styles.send,
+            large && styles.sendStacked,
             { borderRadius: radius.pill, paddingHorizontal: space[4] },
             // Off: only the fill dims (a see-through layer below); the label keeps full strength (4.5 : 1 or more).
             sendIsOff && styles.sendOffBox,
@@ -288,9 +292,9 @@ export default function PostScreen() {
             accessibilityLabel={`More options for ${post.authorName}’s post`}
             onPress={() => openPostMenu(postMenu, post)}
             hitSlop={moreButton.hitSlop}
-            style={({ pressed }) => [moreButton.box, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [moreButton.box, styles.moreGrow, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={text('sectionHeading')}>•••</Text>
+            <Text style={text('sectionHeading')} maxFontSizeMultiplier={1.3}>•••</Text>
           </Pressable>
         ) : null}
       </View>
@@ -362,6 +366,10 @@ const styles = StyleSheet.create({
   editingRing: { borderWidth: 2, borderColor: smallPrimary },
   editLabel: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   editBar: { minHeight: 44 },
+  // The ••• grows with the text size instead of clipping inside a fixed circle.
+  stretch: { alignItems: 'stretch' },
+  sendStacked: { alignSelf: 'stretch', alignItems: 'center' },
+  moreGrow: { width: undefined, height: undefined, minWidth: 44, minHeight: 44, paddingHorizontal: 8 },
   replyBar: { minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
   replyCancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   editCancel: { minHeight: 44, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
@@ -376,5 +384,7 @@ const styles = StyleSheet.create({
   sendOffBox: { backgroundColor: 'transparent', overflow: 'hidden' },
   sendFillOff: { backgroundColor: smallPrimary, opacity: 0.35 },
   onOff: { color: palette.text },
+  // Stacked composer (fontScale >= 1.5): flex:1 would collapse the input in an auto-height footer.
+  inputStacked: { flex: 0, alignSelf: 'stretch' },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderWidth: 1.5, borderColor: palette.line, color: palette.ink, textAlignVertical: 'center' },
 });

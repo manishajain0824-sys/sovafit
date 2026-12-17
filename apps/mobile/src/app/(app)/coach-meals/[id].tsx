@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FoodGroup, FoodSectionLabel } from '@/components/food/food-ui';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { foodText } from '@/components/food/food-type';
 import { PlateIcon } from '@/components/food/icons';
 import { Button, Screen } from '@/components/ui';
@@ -24,7 +26,7 @@ const NO_PHOTO = 150;
 export default function CoachMealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { text, radius } = useTheme();
+  const { text, radius, scheme } = useTheme();
   const food = useFood();
   const { id } = useLocalSearchParams<{ id: string }>();
   const meal = food?.coachMeals.find((m) => m.id === id) ?? null;
@@ -89,7 +91,7 @@ export default function CoachMealScreen() {
               key={t.key}
               accessible
               accessibilityLabel={`${t.value} ${t.unit}`}
-              style={[styles.tile, { borderRadius: radius.input, paddingVertical: space[2] }]}
+              style={[styles.tile, painterCardStyle('tile', scheme), { padding: space[2], gap: 0, alignItems: 'center' }]}
               testID={`coach-meal-${t.key}`}
             >
               <Text style={styles.tileNumber}>{t.value}</Text>
@@ -101,23 +103,21 @@ export default function CoachMealScreen() {
 
       {ingredients.length > 0 ? (
         <View testID="coach-meal-ingredients">
-          <Text style={[text('sectionHeading'), styles.heading]} accessibilityRole="header">
-            Ingredients
-          </Text>
-          {ingredients.map((line, i) => (
-            <Fragment key={`${i}-${line}`}>
-              {i > 0 ? <View style={styles.divider} /> : null}
-              <Text style={[text('body'), styles.row]}>{line}</Text>
-            </Fragment>
-          ))}
+          <FoodSectionLabel>Ingredients</FoodSectionLabel>
+          <FoodGroup>
+            {ingredients.map((line, i) => (
+              <Text key={`${i}-${line}`} style={[text('body'), styles.row]}>
+                {line}
+              </Text>
+            ))}
+          </FoodGroup>
         </View>
       ) : null}
 
       {steps.length > 0 ? (
-        <View style={{ gap: space[3] }} testID="coach-meal-steps">
-          <Text style={text('sectionHeading')} accessibilityRole="header">
-            How to make it
-          </Text>
+        <View style={{ gap: space[2] }} testID="coach-meal-steps">
+          <FoodSectionLabel>How to make it</FoodSectionLabel>
+          <View style={[painterCardStyle('l1', scheme), { gap: space[3] }]}>
           {steps.map((step, i) => (
             <View key={`${i}-${step}`} style={[styles.step, { gap: space[3] }]} accessible accessibilityLabel={`Step ${i + 1}. ${step}`}>
               <View style={[styles.stepNumber, { borderRadius: radius.pill }]}>
@@ -126,6 +126,7 @@ export default function CoachMealScreen() {
               <Text style={[text('body'), styles.flex]}>{step}</Text>
             </View>
           ))}
+          </View>
         </View>
       ) : null}
     </Screen>
@@ -138,14 +139,12 @@ const styles = StyleSheet.create({
   placeholder: { alignItems: 'center', justifyContent: 'center' },
   back: { position: 'absolute', left: space[4] },
   tiles: { flexDirection: 'row' },
-  tile: { flex: 1, alignItems: 'center', backgroundColor: palette.fill },
+  tile: { flex: 1 },
   // Numbers in Bricolage 18/800 (FD2); the serif is only for the name.
   tileNumber: { ...foodText.heading },
-  heading: { paddingBottom: space[1] },
-  row: { paddingVertical: space[2.5] },
-  divider: { height: 1, backgroundColor: palette.divider },
+  row: { paddingVertical: space[2.5], paddingHorizontal: space[4] },
   step: { flexDirection: 'row', alignItems: 'flex-start' },
-  stepNumber: { width: 24, height: 24, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  stepNumber: { width: 24, height: 24, marginTop: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.selectedTint },
   stepNumberText: { color: palette.text, fontVariant: ['tabular-nums'] },
   flex: { flex: 1 },
 });

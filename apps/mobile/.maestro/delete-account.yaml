@@ -1,0 +1,96 @@
+# Delete account end to end (P16) on a throwaway client, never the demo account: type DELETE, tap Delete my account,
+# answer No once (the dialog closes, DELETE stays), then Yes, which runs the real deletion and shows "Your account has
+# been deleted"; Back to sign in opens sign-in. Run via `pnpm --filter mobile e2e .maestro/delete-account.yaml`.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-delete@x.com
+  PASSWORD: e2e-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: create-user, EMAIL: '${EMAIL}', NAME: 'Delete Me' }
+# Sign in with no coach, then link to the demo coach (the same steps as no-invite.yaml), so the coach warning shows.
+- launchApp:
+    clearState: true
+- tapOn:
+    id: email-input
+- waitForAnimationToEnd
+- inputText: ${EMAIL}
+- tapOn:
+    id: password-input
+- waitForAnimationToEnd
+- inputText: ${PASSWORD}
+- runFlow: helpers/submit.yaml
+- tapOn:
+    text: Not Now
+    optional: true
+- assertVisible: 'Ask your coach for an invite'
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: invite, EMAIL: '${EMAIL}', NAME: 'Delete Me' }
+- tapOn: 'Check again'
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- tapOn:
+    id: today-settings
+- extendedWaitUntil:
+    visible:
+      id: settings-account
+    timeout: 10000
+- tapOn:
+    id: settings-privacy-delete
+- tapOn:
+    id: settings-delete-account
+# On a small phone (SE) the field sits under the pinned buttons: scroll the page up first.
+- swipe:
+    start: 50%, 60%
+    end: 50%, 20%
+- waitForAnimationToEnd
+- tapOn:
+    id: delete-account-input
+- inputText: 'DELETE'
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible:
+    id: delete-account-confirm
+    enabled: true
+# No: the dialog closes, the typed word stays, nothing is deleted.
+- tapOn:
+    id: delete-account-confirm
+- assertVisible:
+    id: delete-confirm-dialog
+- tapOn:
+    id: delete-confirm-no
+- assertNotVisible:
+    id: delete-confirm-dialog
+- assertVisible:
+    id: delete-account-input
+    text: 'DELETE'
+# Yes: the existing deletion runs.
+- tapOn:
+    id: delete-account-confirm
+- assertVisible:
+    id: delete-confirm-dialog
+- assertVisible: 'Yes, delete my account'
+- tapOn:
+    id: delete-confirm-yes
+- extendedWaitUntil:
+    visible:
+      id: account-deleted-title
+    timeout: 20000
+- takeScreenshot: p16-account-deleted
+- tapOn:
+    id: account-deleted-sign-in
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 10000
+# Leave nothing behind if the deletion left any trace.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup, EMAIL: '${EMAIL}' }

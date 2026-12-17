@@ -6,6 +6,8 @@
   justify-content: space-between;
   gap: var(--ct-space-2) var(--ct-space-4);
   margin-bottom: var(--ct-space-4);
+  /* Desktop: stop short of the bell fixed top right of the page (--coach-bell-room, coach.module.css). */
+  margin-right: var(--coach-bell-room, 0px);
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 1px solid var(--ct-card-edge);
   border-radius: var(--ct-radius-tile);
@@ -24,6 +26,10 @@
 .icon { flex: none; color: var(--ct-error); }
 
 .link {
+  /* 44px tap target (--ct-tap-min), the words stay where they were. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ct-tap-min);
   color: var(--ct-copper-text);
   font-weight: var(--ct-weight-button);
   text-decoration: underline;
