@@ -231,7 +231,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
       .catch(() => setTodayClients({}));
   }
 
-  async function pickLibraryForDay(p: DayPick, workoutId: string) {
+  async function pickLibraryForDay(p: DayPick, workoutId: string, note: string | null) {
     if (!program) return;
     setDayPickLoading(true);
     try {
@@ -239,7 +239,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
       if (!loaded) {
         setStatus(errorMessage('workout_not_in_library'));
       } else {
-        dispatchSwap({ type: 'pick', swap: { kind: 'library', programId: program.id, week, day: p.day, slotId: p.slotId, doc: loaded.doc } });
+        dispatchSwap({ type: 'pick', swap: { kind: 'library', programId: program.id, week, day: p.day, slotId: p.slotId, doc: loaded.doc, note } });
         setStatus('');
       }
     } catch {
@@ -250,9 +250,9 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     }
   }
 
-  function pickDayForDay(p: DayPick, other: number) {
+  function pickDayForDay(p: DayPick, other: number, note: string | null) {
     if (!program) return;
-    dispatchSwap({ type: 'pick', swap: { kind: 'days', programId: program.id, week, dayA: p.day, dayB: other } });
+    dispatchSwap({ type: 'pick', swap: { kind: 'days', programId: program.id, week, dayA: p.day, dayB: other, note } });
     setStatus('');
     setDayPick(null);
   }
@@ -267,6 +267,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     const cur = swapRef.current;
     const w = cur.pending;
     if (!w || cur.saving) return false;
+    // Marked saving at once (not on the next render), so a second click or Save Changes can't send the swap twice.
+    swapRef.current = { ...cur, saving: true };
     dispatchSwap({ type: 'saveStart' });
     setStatus('Saving…');
     let ok = false;
@@ -346,7 +348,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
     setEditing(null);
     if (mode === 'program' && program) {
       // The day swap first (it asks nothing), then the question for each changed workout.
-      if (swap) void saveDaySwap().then(() => todo.length && setAskQueue(todo));
+      // A failed day swap stops here: no workout is saved or asked about until the coach tries again.
+      if (swap) void saveDaySwap().then((ok) => ok && todo.length > 0 && setAskQueue(todo));
       else setAskQueue(todo);
       return;
     }
@@ -598,6 +601,7 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
             <div className={styles.saveRow}>
               <span className={styles.saveText}>
                 <strong>{swapLabel(pendingSwap, week)}</strong> · <span className={styles.unsaved}>{swapState.saving ? 'Saving…' : 'Not saved yet'}</span>
+                {pendingSwap.note ? <span className={styles.swapBarNote}>{pendingSwap.note}</span> : null}
               </span>
               <div className={styles.saveActions}>
                 <Button
@@ -692,8 +696,8 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
           )}
           today={todayClients}
           busy={dayPickLoading}
-          onPickLibrary={(id) => void pickLibraryForDay(dayPick, id)}
-          onPickDay={(d) => pickDayForDay(dayPick, d)}
+          onPickLibrary={(id, note) => void pickLibraryForDay(dayPick, id, note)}
+          onPickDay={(d, note) => pickDayForDay(dayPick, d, note)}
           onClose={() => !dayPickLoading && setDayPick(null)}
         />
       ) : null}

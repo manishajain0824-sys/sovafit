@@ -31,8 +31,9 @@ export function DaySwapDialog({
   today: TodayClients | null;
   busy?: boolean;
   policy?: TodaySwapPolicy;
-  onPickLibrary: (id: string) => void;
-  onPickDay: (day: number) => void;
+  /** `note`: the today warning shown for that option, if any (the Save bar repeats it). */
+  onPickLibrary: (id: string, note: string | null) => void;
+  onPickDay: (day: number, note: string | null) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -74,7 +75,7 @@ export function DaySwapDialog({
                 type="button"
                 className={styles.swapOption}
                 aria-disabled={busy || libraryCheck.disabled || undefined}
-                onClick={() => !busy && !libraryCheck.disabled && onPickLibrary(w.id)}
+                onClick={() => !busy && !libraryCheck.disabled && onPickLibrary(w.id, libraryCheck.message)}
                 data-ph-capture-attribute-label="planner_day_swap_library"
               >
                 <span className={styles.choiceTitle}>{w.name}</span>
@@ -95,7 +96,7 @@ export function DaySwapDialog({
                   className={styles.swapOption}
                   aria-disabled={busy || check.disabled || undefined}
                   aria-describedby={check.message ? noteId : undefined}
-                  onClick={() => !busy && !check.disabled && onPickDay(d.day)}
+                  onClick={() => !busy && !check.disabled && onPickDay(d.day, check.message)}
                   data-ph-capture-attribute-label="planner_day_swap_day"
                 >
                   <span className={styles.choiceTitle}>{d.label}</span>

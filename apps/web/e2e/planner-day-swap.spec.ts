@@ -68,8 +68,8 @@ test('trade two days: pending in the Save bar, nothing written until Save, Save 
   await expect(saveBar(page)).toContainText('Day 2 and Day 4 · Not saved yet');
   await expect(page.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
   expect(await daysOf(s.pId)).toEqual([{ day: 2, workout_id: s.aId }, { day: 4, workout_id: s.bId }]);
-  // No scope question: Save writes it straight away.
-  await saveBar(page).getByRole('button', { name: 'Save day swap, Day 2 and Day 4' }).click();
+  // No scope question: Save writes it straight away. A double click saves once (twice would trade the days back).
+  await saveBar(page).getByRole('button', { name: 'Save day swap, Day 2 and Day 4' }).dblclick({ force: true });
   await expect(page.getByRole('status')).toHaveText('Swapped Day 2 and Day 4.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(saveBar(page)).toHaveCount(0);

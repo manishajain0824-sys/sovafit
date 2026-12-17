@@ -7,9 +7,13 @@ import type { WorkoutDoc } from '@caltracker/shared';
  * - `library`: put a copy of a Library workout on one program day (saveSlotCopy: copy, then point the day at it).
  * Nothing reaches the database before Save; Discard (or leaving the program) drops the pending swap.
  */
-export type DaySwap =
+export type DaySwap = (
   | { kind: 'days'; programId: string; week: number; dayA: number; dayB: number }
-  | { kind: 'library'; programId: string; week: number; day: number; slotId: string; doc: WorkoutDoc };
+  | { kind: 'library'; programId: string; week: number; day: number; slotId: string; doc: WorkoutDoc }
+) & {
+  /** The picker's "today" warning for this swap (TODAY_SWAP_POLICY 'warn'), repeated in the Save bar. */
+  note?: string | null;
+};
 
 export type DaySwapState = { pending: DaySwap | null; saving: boolean };
 export type DaySwapAction = { type: 'pick'; swap: DaySwap } | { type: 'discard' } | { type: 'saveStart' } | { type: 'saveEnd'; ok: boolean };
@@ -88,7 +92,9 @@ export type TodayClients = Readonly<Record<number, number>>;
 
 export type TodayCheck = { disabled: boolean; message: string | null };
 
-const clientsText = (n: number) => `${n} ${n === 1 ? 'client' : 'clients'}`;
+/** "Day 2 is today for 1 client who hasn’t logged it yet" / "… 3 clients who haven’t …". */
+const todayPart = (day: number, n: number) =>
+  `Day ${day} is today for ${n} ${n === 1 ? 'client who hasn’t' : 'clients who haven’t'} logged it yet`;
 
 /** The days of a swap that are some client's unlogged today, with how many clients, in day order. */
 export function todayDaysOf(days: readonly number[], today: TodayClients): { day: number; clients: number }[] {
@@ -99,10 +105,10 @@ export function todayDaysOf(days: readonly number[], today: TodayClients): { day
 export function todaySwapCheck(policy: TodaySwapPolicy, days: readonly number[], today: TodayClients): TodayCheck {
   const hit = todayDaysOf(days, today);
   if (policy === 'allow' || hit.length === 0) return { disabled: false, message: null };
-  const what = hit.map((h) => `Day ${h.day} is today for ${clientsText(h.clients)}`).join('; ');
+  const what = hit.map((h) => todayPart(h.day, h.clients)).join('; ');
   return policy === 'block'
-    ? { disabled: true, message: `Can’t swap: ${what} who haven’t logged it yet.` }
-    : { disabled: false, message: `${what} who haven’t logged it yet. Swapping can give them two workouts today.` };
+    ? { disabled: true, message: `Can’t swap: ${what}.` }
+    : { disabled: false, message: `${what}. Swapping can give them two workouts today.` };
 }
 
 /** A date (YYYY-MM-DD) in a time zone; null for an unknown zone. */

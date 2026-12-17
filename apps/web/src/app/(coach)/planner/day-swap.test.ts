@@ -118,7 +118,13 @@ describe('today swap policy (owner decision pending)', () => {
   it('block: disabled with the reason', () => {
     const c = todaySwapCheck('block', [5, 2], today);
     expect(c.disabled).toBe(true);
-    expect(c.message).toBe('Can’t swap: Day 2 is today for 3 clients; Day 5 is today for 1 client who haven’t logged it yet.');
+    expect(c.message).toBe('Can’t swap: Day 2 is today for 3 clients who haven’t logged it yet; Day 5 is today for 1 client who hasn’t logged it yet.');
+  });
+
+  it('one client reads "client who hasn’t", more read "clients who haven’t" (warn and block)', () => {
+    expect(todaySwapCheck('warn', [5], today).message).toBe('Day 5 is today for 1 client who hasn’t logged it yet. Swapping can give them two workouts today.');
+    expect(todaySwapCheck('block', [5], today).message).toBe('Can’t swap: Day 5 is today for 1 client who hasn’t logged it yet.');
+    expect(todaySwapCheck('block', [2], today).message).toBe('Can’t swap: Day 2 is today for 3 clients who haven’t logged it yet.');
   });
 
   it('every mode: no note when neither day is anyone’s unlogged today', () => {
