@@ -27,7 +27,7 @@ export type HomeData = {
   assignments: CheckAssignment[];
   /** Personal records from recent workouts; the browser counts the ones in its own week. */
   prs: PrEvent[];
-  /** Finished logs read (newest first): the redesigned Home's "~N min last time" and Recent activity. */
+  /** Finished logs read (newest first): the redesigned Home's "about N minutes last time" and Recent activity. */
   recentLogs?: { id: string; clientId: string; name: string; startedAt: string; finishedAt: string }[];
 };
 

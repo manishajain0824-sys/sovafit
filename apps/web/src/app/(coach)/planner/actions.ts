@@ -1,12 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { WorkoutDoc, baseWorkoutName, cleanMuscleEdit, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
+import { PROGRAM_WEEKS_MAX, WorkoutDoc, baseWorkoutName, cleanMuscleEdit, duplicateWorkoutDoc, isProgramCopy, programCopyName } from '@caltracker/shared';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { workoutCheckCode } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { saveWorkout, type SaveWorkoutOutcome } from '../workouts/actions';
+import { clientToday, dateIn, programDayOn, type TodayClients } from './day-swap';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WHERE = 'action:planner.saveOnlyThisProgram';
@@ -209,4 +210,119 @@ export async function saveExerciseMuscles(
   }
   revalidatePath('/planner');
   return { ok: true, primary, secondary };
+}
+
+const SWAP_WHERE = 'action:planner.swapProgramDays';
+const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+type DaysInput = { programId: string; week: number; dayA: number; dayB: number };
+const validDays = (i: DaysInput | null | undefined): i is DaysInput =>
+  !!i && typeof i.programId === 'string' && UUID.test(i.programId) && isInt(i.week, 1, PROGRAM_WEEKS_MAX) && isInt(i.dayA, 1, 7) && isInt(i.dayB, 1, 7) && i.dayA !== i.dayB;
+
+/**
+ * The Planner's "Other days this week" swap, on Save: trades every workout (and the days' alternates) of two days of one
+ * program week in one transaction (swap_program_days, SECURITY INVOKER: RLS and the column grants decide). The program
+ * must be in the signed-in coach's workspace (requireCoach) on top of RLS. 42501 (not the coach's program) reads as
+ * the program gone; 22023 (a day or week the program doesn't have) as the day gone.
+ */
+export async function swapProgramDays(input: DaysInput): Promise<{ ok: true; moved: number } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (!validDays(input)) return fail('request_invalid', SWAP_WHERE);
+  const supabase = await createServerSupabase();
+  const own = await supabase.from('programs').select('id').eq('id', input.programId).eq('workspace_id', workspaceId).maybeSingle();
+  if (own.error) return fail('program_save_failed', SWAP_WHERE);
+  if (!own.data) return fail('program_deleted', SWAP_WHERE);
+  const { data, error } = await supabase.rpc('swap_program_days', {
+    p_program_id: input.programId,
+    p_week: input.week,
+    p_day_a: input.dayA,
+    p_day_b: input.dayB,
+  });
+  if (error) {
+    const code = error.code === '42501' ? 'program_deleted' : error.code === '22023' ? 'program_day_gone' : 'program_save_failed';
+    return fail(code, SWAP_WHERE);
+  }
+  revalidatePath(`/programs/${input.programId}`);
+  revalidatePath('/planner');
+  return { ok: true, moved: typeof data === 'number' ? data : 0 };
+}
+
+const TODAY_WHERE = 'action:planner.daySwapTodayClients';
+const DAY_MS = 86_400_000;
+
+/**
+ * For the day-swap picker's "today" check (TODAY_SWAP_POLICY): per day of `week`, how many clients on this program have
+ * it as their today (as Live Sync's client_today works it out) and haven't started or finished a workout today. Only
+ * current clients, assignments not ended or cancelled by today. Reads only; the workspace comes from requireCoach.
+ */
+export async function daySwapTodayClients(input: { programId: string; week: number }): Promise<{ ok: true; today: TodayClients } | ActionFailure> {
+  const { workspaceId } = await requireCoach();
+  if (!input || typeof input.programId !== 'string' || !UUID.test(input.programId) || !isInt(input.week, 1, PROGRAM_WEEKS_MAX)) {
+    return fail('request_invalid', TODAY_WHERE);
+  }
+  const supabase = await createServerSupabase();
+  try {
+    const assignments = await supabase
+      .from('program_assignments')
+      .select('id, client_id, start_date, end_date, cancelled_on')
+      .eq('program_id', input.programId)
+      .eq('workspace_id', workspaceId);
+    if (assignments.error) return fail('server_error', TODAY_WHERE);
+    if (assignments.data.length === 0) return { ok: true, today: {} };
+    const clientIds = [...new Set(assignments.data.map((a) => a.client_id))];
+    const [members, staff] = await Promise.all([
+      supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client').in('user_id', clientIds),
+      supabase.from('workspace_members').select('user_id, role').eq('workspace_id', workspaceId).in('role', ['owner', 'staff']),
+    ]);
+    if (members.error || staff.error) return fail('server_error', TODAY_WHERE);
+    const current = new Set(members.data.map((m) => m.user_id));
+    const staffIds = [...staff.data].sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner')).map((m) => m.user_id);
+    const profiles = await supabase.from('profiles').select('id, time_zone').in('id', [...new Set([...clientIds, ...staffIds])]);
+    if (profiles.error) return fail('server_error', TODAY_WHERE);
+    const zoneOf = new Map(profiles.data.map((p) => [p.id, p.time_zone]));
+    const staffZones = staffIds.map((id) => zoneOf.get(id));
+    const now = new Date();
+
+    const candidates: { assignmentId: string; clientId: string; day: number; today: string; zone: string | null }[] = [];
+    for (const a of assignments.data) {
+      if (!current.has(a.client_id)) continue;
+      const zones = [zoneOf.get(a.client_id), ...staffZones];
+      const today = clientToday(zones, now);
+      if ((a.end_date && a.end_date < today) || (a.cancelled_on && a.cancelled_on <= today)) continue;
+      const on = programDayOn(a.start_date, today);
+      if (!on || on.week !== input.week) continue;
+      const zone = zones.find((z): z is string => !!z && z !== 'UTC' && dateIn(z, now) !== null) ?? null;
+      candidates.push({ assignmentId: a.id, clientId: a.client_id, day: on.day, today, zone });
+    }
+    if (candidates.length === 0) return { ok: true, today: {} };
+
+    // Started or done logs from the last two days (covers every zone's today), and the calendar day of their workouts.
+    const since = new Date(now.getTime() - 2 * DAY_MS).toISOString();
+    const logs = await supabase
+      .from('workout_logs')
+      .select('client_id, workout_id, started_at, finished_at')
+      .in('client_id', [...new Set(candidates.map((c) => c.clientId))])
+      .in('status', ['in_progress', 'completed'])
+      .gte('started_at', since);
+    if (logs.error) return fail('server_error', TODAY_WHERE);
+    const workoutIds = [...new Set(logs.data.map((l) => l.workout_id).filter((id): id is string => id !== null))];
+    const copies = workoutIds.length
+      ? await supabase.from('workouts').select('id, assignment_id, scheduled_on').in('id', workoutIds)
+      : { data: [] as { id: string; assignment_id: string | null; scheduled_on: string | null }[], error: null };
+    if (copies.error) return fail('server_error', TODAY_WHERE);
+    const copyOf = new Map(copies.data.map((c) => [c.id, c]));
+
+    const today: Record<number, number> = {};
+    for (const c of candidates) {
+      const logged = logs.data.some((l) => {
+        if (l.client_id !== c.clientId) return false;
+        const copy = l.workout_id ? copyOf.get(l.workout_id) : undefined;
+        if (copy && copy.assignment_id === c.assignmentId && copy.scheduled_on === c.today) return true;
+        return c.zone !== null && dateIn(c.zone, new Date(l.finished_at ?? l.started_at)) === c.today;
+      });
+      if (!logged) today[c.day] = (today[c.day] ?? 0) + 1;
+    }
+    return { ok: true, today };
+  } catch {
+    return fail('server_error', TODAY_WHERE);
+  }
 }
