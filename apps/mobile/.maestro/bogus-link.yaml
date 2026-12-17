@@ -1,5 +1,5 @@
 # A deep link without a valid code must show a friendly error, never a hanging spinner or a session.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - launchApp:
     clearState: true

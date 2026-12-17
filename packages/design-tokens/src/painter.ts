@@ -128,3 +128,38 @@ export const tileWash = {
   light: { from: rgba(colors.light.primary, 0.1), to: rgba(colors.light.primary, 0), end: 0.55 },
   dark: { from: rgba(colors.dark.primary, 0.1), to: rgba(colors.dark.primary, 0), end: 0.55 },
 } as const;
+
+/**
+ * Icon tile on a gradient or accent card (owner, 16 Dec): the tile's inside is a solid, darker fill than the card's wash so
+ * the glyph (primary, or accentText on the week card) reads at >= 3 : 1. Dark = the card toward black; Light = the card
+ * toward the primary slate. One token for every tile that sits on a gradient card.
+ */
+function iconTileOnGradientFor(t: ThemeName) {
+  const c = colors[t];
+  return { fill: t === 'dark' ? mixHex(c.card, '#000000', 0.55) : mixHex(c.card, c.primary, 0.2) } as const;
+}
+export const iconTileOnGradient = { light: iconTileOnGradientFor('light'), dark: iconTileOnGradientFor('dark') } as const;
+
+/**
+ * Long accent card (the Food week card): a gradient INSIDE the card running right to left. `edge` is a stronger card
+ * surface at the right edge (a see-through overlay, so it works over any card fill) fading out by `edgeEnd`, so the edge
+ * separates from the page gradient; the accent wash stays on the left. `peak` is the strongest right-edge surface over the
+ * card and `leftPeak` the accent wash's, where text is measured.
+ */
+function accentLongFor(t: ThemeName) {
+  const c = colors[t];
+  const edgeColor = t === 'dark' ? c.text : c.primary;
+  const edgeAlpha = t === 'dark' ? 0.06 : 0.12;
+  const washAlpha = 0.12;
+  return {
+    edgeFrom: rgba(edgeColor, edgeAlpha),
+    edgeTo: rgba(edgeColor, 0),
+    edgeEnd: 0.6,
+    washFrom: rgba(c.accentText, washAlpha),
+    washTo: rgba(c.accentText, 0),
+    washEnd: 0.45,
+    peak: mixHex(c.card, edgeColor, edgeAlpha),
+    leftPeak: mixHex(c.card, c.accentText, washAlpha),
+  } as const;
+}
+export const accentLong = { light: accentLongFor('light'), dark: accentLongFor('dark') } as const;

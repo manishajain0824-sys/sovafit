@@ -1,6 +1,6 @@
 # From Today: Start goes straight to the first set (no overview or Start section in between, approved Today board,
 # 2026-11-19). Waits for the first page. Inputs (env): NAME (the workout's name on Today).
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - extendedWaitUntil:
     visible: '${NAME}'

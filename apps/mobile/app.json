@@ -9,7 +9,7 @@
     "scheme": "caltracker",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "app.caltracker.client",
+      "bundleIdentifier": "app.sovafit.client",
       "buildNumber": "18",
       "icon": {
         "light": "./assets/images/icon.png",
@@ -23,7 +23,7 @@
       }
     },
     "android": {
-      "package": "app.caltracker.client",
+      "package": "app.sovafit.client",
       "adaptiveIcon": {
         "backgroundColor": "#0E0B0C",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -55,6 +55,14 @@
           "photosPermission": "Sovafit uses your photos so you can set your profile photo, send photos to your coach, share them in your community and log your meals.",
           "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Sovafit uses your camera so you can take your profile photo, photograph your meals for your coach, take your progress photos and scan food barcodes. Barcode scanning happens on your phone; only the number is looked up.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [

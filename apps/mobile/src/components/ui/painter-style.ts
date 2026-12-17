@@ -1,6 +1,6 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
-import { hexAlpha, accentSmall, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconBadgeTint, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
+import { hexAlpha, accentLong, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
 import type { TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
@@ -139,9 +139,9 @@ export function chipStyle(selected: boolean, scheme: ThemeName): { box: ViewStyl
   };
 }
 
-/** Icon tile: the shared 40 px badge with the 12 px radius and the theme's primary tint. */
+/** Icon tile: the shared 40 px badge with the 12 px radius. Its inside is the darker on-gradient fill (every tile sits on an accent or gradient card), so the glyph keeps >= 3 : 1. */
 export function iconTileStyle(scheme: ThemeName): ViewStyle {
-  return { width: iconBadge.size, height: iconBadge.size, borderRadius: iconBadge.radius, backgroundColor: iconBadgeTint[scheme], alignItems: 'center', justifyContent: 'center' };
+  return { width: iconBadge.size, height: iconBadge.size, borderRadius: iconBadge.radius, backgroundColor: iconTileOnGradient[scheme].fill, alignItems: 'center', justifyContent: 'center' };
 }
 
 /** Icon button: 36 visual round, card fill, edge hairline, sh-sm; hitSlop brings it to 44. */
@@ -183,4 +183,15 @@ export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: V
     strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
     soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
   };
+}
+
+/** The long accent card's right-to-left gradient (the Food week card): a stronger surface at the right edge fading out, over the accent wash on the left. */
+export function longCardImage(scheme: ThemeName): string {
+  const a = accentLong[scheme];
+  return `linear-gradient(270deg, ${a.edgeFrom} 0%, ${a.edgeTo} ${Math.round(a.edgeEnd * 100)}%), linear-gradient(90deg, ${a.washFrom} 0%, ${a.washTo} ${Math.round(a.washEnd * 100)}%)`;
+}
+
+/** The week card's icon tile fill (solid, darker than the card). */
+export function onGradientTileFill(scheme: ThemeName): string {
+  return iconTileOnGradient[scheme].fill;
 }

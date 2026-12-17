@@ -1,6 +1,6 @@
 # Smoke: the client signs in with email and password on a fresh install and lands on Today. A wrong password first
 # shows the error and keeps them on the form.
-appId: app.caltracker.client
+appId: app.sovafit.client
 name: sign-in
 env:
   EMAIL: client@demo.local

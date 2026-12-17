@@ -1,5 +1,5 @@
 # From Metrics: open Apple Health, tap Sync now, come back to Metrics.
-appId: app.caltracker.client
+appId: app.sovafit.client
 ---
 - tapOn:
     id: apple-health-row

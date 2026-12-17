@@ -12,7 +12,7 @@
 #   - the optional +LB column with a faint BW; Drop set only once a set has added weight.
 # Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/logger-v2-superset.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

@@ -1,5 +1,5 @@
 # The coach's swap switch off: no day can be dragged (Luis #50). Same week as day-drag-swap.yaml.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

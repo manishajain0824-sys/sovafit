@@ -2,7 +2,7 @@
 # reps on set 1, tick it and finish. The Finish workout? sheet says the other two sets aren't ticked and will be
 # saved as not done; then the reveal and the summary.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123

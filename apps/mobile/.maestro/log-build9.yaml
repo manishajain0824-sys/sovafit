@@ -4,7 +4,7 @@
 #        into the drop row (not the set above); one ‹ › Done bar; Mark all ticks at once with Undo for 5 seconds.
 # Needs the on-screen keypad (simulator: I/O → Keyboard → Connect Hardware Keyboard off).
 # Run via `pnpm --filter mobile e2e .maestro/log-build9.yaml`.
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
