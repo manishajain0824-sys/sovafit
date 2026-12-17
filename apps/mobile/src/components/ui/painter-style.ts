@@ -1,6 +1,6 @@
 // Painter kit styles (P1, rules 21, 26, 27): pure functions from the design tokens, so each variant is unit-tested without a renderer.
 // Colours come from @caltracker/design-tokens only (no raw hex or rgba here: theme/no-raw-colours.test.ts).
-import { hexAlpha, accentLong, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
+import { hexAlpha, accentLong, chartTheme, type ChartMetric, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
 import type { ColorValue, TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
 
@@ -211,4 +211,56 @@ export function longCardImage(scheme: ThemeName): string {
 /** The week card's icon tile fill (solid, darker than the card). */
 export function onGradientTileFill(scheme: ThemeName): string {
   return iconTileOnGradient[scheme].fill;
+}
+
+/**
+ * Chart look (P9, rule 5; audit G3 section 9) resolved from `chartTheme` for one theme: primary line + 18% to 0 area, divider
+ * gridlines, 11 px text2 axis text, bars (chosen solid, the rest 42%), the value bubble and the empty (dashed track) look.
+ * One function so Strength, Metrics and the empty state read from the same tokens in Light and Dark.
+ */
+export function chartStyle(scheme: ThemeName, metric: ChartMetric = 'weight') {
+  const c = colors[scheme];
+  const line = chartTheme.metric[scheme][metric];
+  return {
+    line,
+    lineWidth: chartTheme.lineWidth,
+    areaTop: hexAlpha(line, 0.18),
+    areaBottom: hexAlpha(line, 0),
+    grid: c[chartTheme.grid.color],
+    gridWidth: chartTheme.grid.width,
+    axisSize: chartTheme.axis.fontSize,
+    axisText: c[chartTheme.axis.color],
+    guide: c.text2,
+    barChosen: line,
+    barRest: hexAlpha(line, 0.42),
+    barRadius: chartTheme.barRadius,
+    dotRing: c.card,
+    bubbleFill: c.text,
+    bubbleText: c.bg,
+    emptyTrack: c[chartTheme.empty.track],
+    emptyText: c[chartTheme.empty.text],
+  } as const;
+}
+
+/** The dashed empty chart (a range with no sessions): a dashed outline on the track colour, no data, no copy. */
+export function chartEmptyStyle(scheme: ThemeName): ViewStyle {
+  const s = chartStyle(scheme);
+  return { height: 120, borderRadius: radius.input, borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.emptyTrack, backgroundColor: 'transparent' };
+}
+
+export type WeekState = 'all' | 'some' | 'none' | 'rest';
+/** Weekly bar fill (Consistency): all planned done = solid primary, some = primary 42%, none or rest = the track. Status, not time, so the legend stays. */
+export function weekBarFill(state: WeekState, scheme: ThemeName): string {
+  const s = chartStyle(scheme, 'consistency');
+  const primary = colors[scheme].primary;
+  return state === 'all' ? primary : state === 'some' ? hexAlpha(primary, 0.42) : s.emptyTrack;
+}
+
+/** Calendar day (Consistency): a worked-out day is a primary fill with onPrimary text; today carries a 2 px primary ring. */
+export function calendarDayStyle(trained: boolean, isToday: boolean, scheme: ThemeName): { box: ViewStyle; textColor: string } {
+  const c = colors[scheme];
+  return {
+    box: { backgroundColor: trained ? c.primary : 'transparent', ...(isToday ? { borderWidth: 2, borderColor: c.primary } : null) },
+    textColor: trained ? c.onPrimary : c.text,
+  };
 }

@@ -4,7 +4,9 @@ import { AlbumGrid } from '@/components/stickers/album-grid';
 import { Journey } from '@/components/stickers/journey';
 import { StickerSheet } from '@/components/stickers/sticker-sheet';
 import { SectionHeader } from '@/components/progress/parts';
-import { Screen } from '@/components/ui';
+import { Card, Screen } from '@/components/ui';
+import { updatingChipStyle } from '@/components/ui/painter-body';
+import { ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
 import { weekKey } from '@caltracker/shared';
 import { albumModel, type AlbumData, type AlbumItem } from '@/lib/album-logic';
 import { deviceTimeZone } from '@/lib/awards';
@@ -20,7 +22,9 @@ import { useTheme } from '@/theme/use-theme';
  * and shared progressFacts as Today and Progress, so the numbers always agree.
  */
 export default function ZooScreen() {
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
+  const chip = updatingChipStyle(scheme);
+  const label = [ladderText('sectionLabel', scheme), sectionLabelSpacing];
   const units = useUnits();
   const newStickers = useNewStickers();
   const set2 = useStickerSet2();
@@ -57,74 +61,89 @@ export default function ZooScreen() {
     <Screen refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
       <SectionHeader title="Zoo book" backTestID="zoo-back" backLabel="Back" offline={album.status === 'offline'} />
       {facts.updating ? (
-        <Text style={text('body')} testID="zoo-updating" accessibilityLiveRegion="polite">
-          Updating… your latest workout is still syncing.
-        </Text>
+        <View style={{ gap: space[2] }} testID="zoo-updating" accessible accessibilityLabel="Updating. Your latest workout is still syncing." accessibilityLiveRegion="polite">
+          <View style={chip.box}>
+            <Text style={chip.text}>Updating…</Text>
+          </View>
+          <Text style={text('body')}>Your latest workout is still syncing.</Text>
+        </View>
       ) : null}
 
       <Journey journey={model.journey} onOpen={setOpen} />
 
       <View style={{ gap: space[3] }}>
-        <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-animals-title">
+        <Text style={label} accessibilityRole="header" testID="zoo-animals-title">
           Animals
         </Text>
         <Text style={text('caption')} testID="zoo-animals-count">
           {model.animals.title}
         </Text>
-        <AlbumGrid items={model.animals.items} onOpen={setOpen} />
+        <Card variant="l1">
+          <AlbumGrid items={model.animals.items} onOpen={setOpen} />
+        </Card>
       </View>
 
       {model.dinos ? (
         <View style={{ gap: space[3] }}>
-          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-dinos-title">
+          <Text style={label} accessibilityRole="header" testID="zoo-dinos-title">
             Dinosaurs
           </Text>
           <Text style={text('caption')} testID="zoo-dinos-count">
             {model.dinos.title}
           </Text>
-          <AlbumGrid items={model.dinos.items} onOpen={setOpen} />
+          <Card variant="l1">
+            <AlbumGrid items={model.dinos.items} onOpen={setOpen} />
+          </Card>
         </View>
       ) : null}
 
       <View style={{ gap: space[3] }}>
-        <Text style={text('sectionHeading')} accessibilityRole="header">
+        <Text style={label} accessibilityRole="header">
           Rare finds
         </Text>
         <Text style={text('caption')} testID="zoo-rare-count">
           {model.rare.title}
         </Text>
-        <AlbumGrid items={model.rare.items} onOpen={setOpen} />
+        <Card variant="l1">
+          <AlbumGrid items={model.rare.items} onOpen={setOpen} />
+        </Card>
       </View>
 
       {model.legends ? (
         <View style={{ gap: space[3] }}>
-          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-legends-title">
+          <Text style={label} accessibilityRole="header" testID="zoo-legends-title">
             Legends
           </Text>
           <Text style={text('caption')} testID="zoo-legends-count">
             {model.legends.title}
           </Text>
-          <AlbumGrid items={model.legends.items} onOpen={setOpen} />
+          <Card variant="l1">
+            <AlbumGrid items={model.legends.items} onOpen={setOpen} />
+          </Card>
         </View>
       ) : null}
 
       {model.moments ? (
         <View style={{ gap: space[3] }}>
-          <Text style={text('sectionHeading')} accessibilityRole="header" testID="zoo-moments-title">
+          <Text style={label} accessibilityRole="header" testID="zoo-moments-title">
             Moments
           </Text>
           <Text style={text('caption')} testID="zoo-moments-count">
             {model.moments.title}
           </Text>
-          <AlbumGrid items={model.moments.items} onOpen={setOpen} />
+          <Card variant="l1">
+            <AlbumGrid items={model.moments.items} onOpen={setOpen} />
+          </Card>
         </View>
       ) : null}
 
       <View style={{ gap: space[3] }}>
-        <Text style={text('sectionHeading')} accessibilityRole="header">
+        <Text style={label} accessibilityRole="header">
           Surprise drops
         </Text>
-        <AlbumGrid items={model.drops} onOpen={setOpen} hideLocked />
+        <Card variant="l1">
+          <AlbumGrid items={model.drops} onOpen={setOpen} hideLocked />
+        </Card>
       </View>
 
       <StickerSheet item={opened} onClose={() => setOpen(null)} />
