@@ -143,6 +143,9 @@ export const CLIENT_TEXT = {
   rescan: { audience: 'client', title: 'Time for a new scan', body: 'A fresh scan helps your coach keep your plan on track.' },
   protein_ideas: { audience: 'client', title: 'Protein ideas for today', body: 'Here are a few easy ideas to add protein today.' },
   training_day: { audience: 'client', title: 'Training day', body: 'Training day: your target today is {kcal} kcal.' },
+  // I1-10 weekly draft: the coach edits it and presses Send; it is never sent on its own.
+  weekly_draft: { audience: 'client', title: 'Weekly check-in', body: 'Hi {name}, thanks for this week: {done} {sessions} done. How are you feeling about next week?' },
+  weekly_draft_quiet: { audience: 'client', title: 'Weekly check-in', body: 'Hi {name}, how did this week go for you? Anything I can help with for next week?' },
 } as const satisfies Record<string, AutomationText & { audience: 'client' }>;
 
 /** Coach messages: facts, the period, "in the same week"; never a cause. `{...}` slots are filled by fillText. */
