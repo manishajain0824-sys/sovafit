@@ -985,6 +985,53 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export {
+  FIT_TOLERANCE,
+  MEAL_PLAN_LIMITS,
+  MEAL_PLAN_SLOTS,
+  MEAL_PLAN_TEXT,
+  SLOT_STATE_LABELS,
+  closerRecipe,
+  countedItems,
+  cycleWeekOf,
+  dayFit,
+  dayPickFit,
+  emptyPlanDay,
+  fitCheck,
+  fitChip,
+  macroFit,
+  nextPlannedLine,
+  pickFit,
+  planAdherence,
+  planDay,
+  planDayTotals,
+  planSlotTotals,
+  planWeekDates,
+  plannedVsEaten,
+  sumMacros,
+  validateMealPlan,
+} from './food/meal-plan';
+export type {
+  Adherence,
+  DayComparison,
+  EatenMeal,
+  Fit,
+  FitChip,
+  MacroFit,
+  MealPlanDraft,
+  PlanAssignment,
+  PlanDay,
+  PlanItem,
+  PlanMacros,
+  PlanOverride,
+  MealPlanSlot,
+  PlanSlotDay,
+  MealPlanValidation,
+  PlanVersion,
+  SlotComparison,
+  PlanSlotState,
+  ValidateOptions,
+} from './food/meal-plan';
 export { mealGroups } from './food/meal-groups';
 export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
