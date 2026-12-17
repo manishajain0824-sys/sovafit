@@ -57,7 +57,7 @@ export function KcalCard({
       ) : null}
       <View style={styles.top}>
         <Ring fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
-          <Text style={[styles.big, restyled && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE}>
+          <Text style={[styles.big, restyled && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
             {card.headline}
           </Text>
           <Text style={[font(700, 12), styles.muted, styles.center]} testID="food-kcal-caption" maxFontSizeMultiplier={1.2}>
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   bar: { gap: 4 },
   barHead: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
   flex: { flex: 1 },
-  kindRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   track: { height: 7, borderRadius: 4, backgroundColor: trackOnFeature, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4 },
 });

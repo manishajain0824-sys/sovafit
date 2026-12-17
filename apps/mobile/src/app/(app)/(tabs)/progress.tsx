@@ -116,7 +116,7 @@ export default function ProgressScreen() {
                   <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                     {st.big}
                   </Text>
-                  <Text style={[text('caption'), styles.statSmall]} numberOfLines={1}>
+                  <Text style={[text('caption'), styles.statSmall]}>
                     {st.small}
                   </Text>
                 </View>
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   stat: { flex: 1 },
   statInner: { alignItems: 'center' },
   statBig: { fontSize: 26 },
-  statSmall: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
+  statSmall: { textAlign: 'center', color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   sentence: { fontSize: 16 },
   goalTitle: { fontSize: 16 },
   // The six sections: separate small cards, two per row (rule 20: all treated alike).
