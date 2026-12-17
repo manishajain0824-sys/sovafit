@@ -5,13 +5,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import { tapTarget } from '@caltracker/design-tokens';
 import { METRIC_RANGES, METRIC_RANGE_LABELS, formatMetricValue, formatShortDate, localToday, type MetricEntry, type MetricKey, type MetricRange } from '@caltracker/shared';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { LogMetricSheetLegacy as LogMetricSheet } from '@/components/metrics/log-metric-sheet-legacy';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { LoadState, SectionHeader, Segmented } from '@/components/progress/parts';
-import { Screen, TextButton } from '@/components/ui';
+import { Card, Screen, TextButton } from '@/components/ui';
+import { listCardStyle } from '@/components/ui/painter-body';
+import { pillStyle } from '@/components/ui/painter-style';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { appleHealthStatus, type AppleHealthMetric } from '@/lib/apple-health-logic';
 import { useAppleHealth, useAppleHealthDataChanged } from '@/lib/apple-health-sync';
@@ -22,7 +24,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useBody, useMetrics, usePullRefresh } from '@/lib/use-progress-data';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
-import { contentMaxWidth, elevatedFill, palette, pressedOpacity, sheetFill, smallPrimary } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
 
@@ -35,7 +37,8 @@ const HISTORY_SHOWN = 8;
  * client's own can be changed or deleted.
  */
 export function MetricsScreenLegacy() {
-  const { text, space, radius, refresh, restyled, lift } = useTheme();
+  const { text, space, scheme } = useTheme();
+  const logPill = pillStyle('action', scheme);
   const router = useRouter();
   const { workspace } = useSession();
   const units = useUnits();
@@ -91,9 +94,10 @@ export function MetricsScreenLegacy() {
               accessibilityRole="button"
               accessibilityLabel="Log a metric"
               onPress={() => setSheet({ key: 'weight_kg', editing: null })}
-              style={({ pressed }) => [styles.create, restyled && styles.createRefresh, { borderRadius: radius.pill, paddingHorizontal: space[4.5] }, pressed && styles.pressed]}
+              hitSlop={logPill.hitSlop}
+              style={({ pressed }) => [logPill.box, pressed && styles.pressed]}
             >
-              <Text style={[text('sectionHeading'), restyled && styles.onSmallPrimary]}>+ Log</Text>
+              <Text style={logPill.text}>+ Log</Text>
             </Pressable>
           }
         />
@@ -129,9 +133,8 @@ export function MetricsScreenLegacy() {
               value={range}
               onChange={setRange}
             />
-            {/* Light-theme refresh: the metric rows sit in one lifted (elevated) card instead of on the page. */}
-            <View style={refresh ? [styles.listCard, { borderRadius: radius.card, paddingHorizontal: space[4] }, lift('elevated')] : undefined}>
-              {refresh ? null : <Divider edge="top" />}
+            {/* Painter: the metric rows sit in one hero card (rule 27). */}
+            <Card variant="hero" style={listCardStyle} testID="metric-list-card">
               {rows.map((r) => (
                 <MetricRowView
                   key={r.key}
@@ -144,7 +147,7 @@ export function MetricsScreenLegacy() {
                   today={today}
                 />
               ))}
-            </View>
+            </Card>
           </>
         ) : null}
 
@@ -160,9 +163,10 @@ export function MetricsScreenLegacy() {
                 accessibilityRole="button"
                 accessibilityLabel={`View printout from ${formatShortDate(lastScan.measuredOn, today)}`}
                 onPress={() => void openPrintout(lastScan.attachmentPath!)}
-                style={({ pressed }) => [styles.outline, { borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && styles.pressed]}
+                hitSlop={logPill.hitSlop}
+                style={({ pressed }) => [logPill.box, pressed && styles.pressed]}
               >
-                <Text style={text('sectionHeading')}>View printout</Text>
+                <Text style={logPill.text}>View printout</Text>
               </Pressable>
             ) : null}
           </View>
@@ -317,12 +321,6 @@ const styles = StyleSheet.create({
   entry: { minHeight: tapTarget.min },
   action: { minHeight: tapTarget.min, minWidth: tapTarget.min, justifyContent: 'center', alignItems: 'flex-end' },
   underline: { textDecorationLine: 'underline' },
-  // Light-theme refresh: "+ Log" is a small burnt-orange button with a white label (5.8 : 1); dark: button copper (4.6 : 1).
-  createRefresh: { backgroundColor: smallPrimary, borderWidth: 0 },
-  onSmallPrimary: { color: palette.onPrimary },
-  listCard: { backgroundColor: elevatedFill },
-  create: { minHeight: tapTarget.min, justifyContent: 'center', backgroundColor: palette.brand, borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
-  outline: { minHeight: tapTarget.min, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   pressed: { opacity: pressedOpacity },
   sheet: { flex: 1, backgroundColor: sheetFill },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
