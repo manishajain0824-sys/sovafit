@@ -25,6 +25,8 @@ import { SwitchRow } from '@/components/metrics/parts';
 import { Sticker } from '@/components/stickers/sticker';
 import { Screen, TextField } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { listCardStyle, nestedBoxStyle } from '@/components/ui/painter-community';
+import { chipStyle } from '@/components/ui/painter-style';
 import { fetchAlbum, readCachedAlbum } from '@/lib/album-api';
 import type { AlbumData } from '@/lib/album-logic';
 import { myProfile, type FeedPost } from '@/lib/community-api';
@@ -32,7 +34,7 @@ import { loadMyCardSettings, saveMyCardSettings } from '@/lib/profile-card-api';
 import { useSession } from '@/lib/session';
 import { useCommunity } from '@/lib/use-community';
 import { fontFamilyFor } from '@/theme/fonts';
-import { elevatedFill, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const STICKER_NAME = new Map(STICKERS.map((s) => [s.key, s.name]));
@@ -45,7 +47,8 @@ const NO_POSTS: FeedPost[] = [];
  * a one-line bio; a shelf of up to 6 stickers picked from the ones I earned. Preview opens my card as others see it.
  */
 export default function EditProfileCardScreen() {
-  const { text, space, radius, lift } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
+  const previewChip = chipStyle(false, scheme);
   const { session, workspace } = useSession();
   const { community } = useCommunity();
   const me = session?.user.id ?? '';
@@ -140,9 +143,10 @@ export default function EditProfileCardScreen() {
             accessibilityRole="button"
             accessibilityLabel="Preview my card"
             onPress={() => setPreview({ id: me, name, avatarUrl })}
-            style={({ pressed }) => [styles.pill, lift('button'), { borderRadius: radius.pill, paddingHorizontal: space[3.5] }, pressed && { opacity: pressedOpacity }]}
+            hitSlop={previewChip.hitSlop}
+            style={({ pressed }) => [previewChip.box, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={text('sectionHeading')}>Preview</Text>
+            <Text style={previewChip.text}>Preview</Text>
           </Pressable>
         ) : null}
       </View>
@@ -163,7 +167,7 @@ export default function EditProfileCardScreen() {
       {settings ? (
         <>
           <View style={{ gap: space[2] }}>
-            <View style={[styles.card, lift(), { borderRadius: radius.card, paddingHorizontal: space[3] }]}>
+            <View style={[listCardStyle(scheme), { paddingHorizontal: space[3] }]}>
               <View style={[styles.row, styles.alwaysRow, { gap: space[3] }]} accessible accessibilityLabel={`Name and photo, ${name}, always shown`}>
                 <CoachAvatar name={name} url={avatarUrl} size={36} ring={1.5} self />
                 <View style={styles.flex}>
@@ -246,7 +250,7 @@ export default function EditProfileCardScreen() {
                     style={({ pressed }) => [styles.pick, { borderRadius: radius.input }, on && styles.pickOn, pressed && { opacity: pressedOpacity }]}
                   >
                     <Sticker stickerKey={a.key} size={PICK_ART} shiny={a.shiny} variant="sm" />
-                    <Text style={[text('caption'), styles.pickName, on && styles.pickNameOn]} numberOfLines={1}>
+                    <Text style={[text('caption'), styles.pickName, on && styles.pickNameOn]}>
                       {label}
                     </Text>
                     {on ? (
@@ -260,7 +264,7 @@ export default function EditProfileCardScreen() {
             </View>
           </View>
 
-          <View style={[styles.note, { borderRadius: radius.input, padding: space[3], gap: space[2] }]}>
+          <View style={[nestedBoxStyle(scheme), styles.note, { gap: space[2] }]}>
             <Text style={styles.noteMark}>i</Text>
             <Text style={[text('caption'), styles.flex]}>
               <Text style={styles.bold}>Never on your card:</Text> weight, body fat, Apple Health readings, pain flags or your coach’s notes.
@@ -278,8 +282,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   flex: { flex: 1 },
-  pill: { minHeight: 44, justifyContent: 'center', backgroundColor: elevatedFill },
-  card: { backgroundColor: palette.card },
   alwaysRow: { minHeight: 56 },
   always: { fontFamily: fontFamilyFor('sans', 700) },
   divider: { height: 1, backgroundColor: palette.divider },
@@ -291,7 +293,7 @@ const styles = StyleSheet.create({
   pickNameOn: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   order: { position: 'absolute', top: 4, right: 6, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.brand },
   orderText: { color: palette.onBrand, fontFamily: fontFamilyFor('sans', 800), fontSize: 13 },
-  note: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.divider },
+  note: { flexDirection: 'row', alignItems: 'flex-start' },
   noteMark: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 800), fontSize: 16, lineHeight: 18 },
   bold: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
 });

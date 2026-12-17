@@ -15,6 +15,7 @@ import {
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Sticker } from '@/components/stickers/sticker';
 import { Button, useReduceMotion } from '@/components/ui';
+import { nestedBoxStyle } from '@/components/ui/painter-community';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { fetchProfileCard } from '@/lib/profile-card-api';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -34,7 +35,7 @@ const CLOSE_DRAG = 90;
  * the rest only what the member switched on. Close with the ×, a tap on the dimmed feed or a swipe down.
  */
 export function ProfileCardSheet({ person, communityId, me, onClose }: { person: CardPerson | null; communityId: string; me: string; onClose: () => void }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   const insets = useSafeAreaInsets();
@@ -131,7 +132,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
                     testID={s.testID}
                     accessible
                     accessibilityLabel={`${s.value} ${s.caption}`}
-                    style={[styles.stat, { borderRadius: radius.input, padding: space[2.5] }]}
+                    style={[nestedBoxStyle(scheme), styles.stat]}
                   >
                     <Text style={styles.statValue} maxFontSizeMultiplier={1.4}>
                       {s.value}
@@ -158,7 +159,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
                         {row.map((s) => (
                           <View key={s.key} style={styles.shelfItem} accessible accessibilityLabel={STICKER_NAME.get(s.key) ?? s.key}>
                             <Sticker stickerKey={s.key} size={SHELF_ART} shiny={s.shiny} variant="sm" />
-                            <Text style={[text('caption'), styles.centerText]} numberOfLines={1}>
+                            <Text style={[text('caption'), styles.centerText]}>
                               {STICKER_NAME.get(s.key) ?? ''}
                             </Text>
                           </View>
@@ -176,7 +177,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
             {mine ? (
               <View style={{ gap: space[3] }}>
                 {card !== undefined && bare ? (
-                  <View style={[styles.note, { borderRadius: radius.input, padding: space[3], gap: space[2] }]} testID="profile-card-hint">
+                  <View style={[nestedBoxStyle(scheme), styles.note, { gap: space[2] }]} testID="profile-card-hint">
                     <Text style={styles.noteMark}>i</Text>
                     <Text style={[text('caption'), styles.flex]}>
                       Your group sees <Text style={styles.bold}>only your name and photo</Text>. You can add your streak, stickers and a short bio.
@@ -209,13 +210,13 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' },
   stats: { flexDirection: 'row' },
-  stat: { flex: 1, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider },
+  stat: { flex: 1 },
   statValue: { color: palette.text, fontFamily: fontFamilyFor('sans', 800), fontSize: 22, lineHeight: 26, fontVariant: ['tabular-nums'] },
   shelfHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 },
   shelfRow: { flexDirection: 'row' },
   shelfItem: { flex: 1, alignItems: 'center' },
   ledge: { height: 6, borderRadius: 3, marginHorizontal: 6, backgroundColor: palette.divider },
-  note: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: palette.fill, borderWidth: 1, borderColor: palette.divider },
+  note: { flexDirection: 'row', alignItems: 'flex-start' },
   noteMark: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 800), fontSize: 16, lineHeight: 18 },
   bold: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },

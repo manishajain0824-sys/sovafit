@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { compactMacroLine, groupNumber, mealTitle, type MealGroup, type MealType } from '@caltracker/shared';
 import type { ShownMeal } from '@/lib/food-logic';
+import { useLargeText } from '@/lib/use-large-text';
 import { photoUri } from '@/lib/outbox-files';
 
 import { mealIconTile as TILE, mealKcalPill as PILL, palette, pressedOpacity, tileFill } from '@/theme/theme';
@@ -64,6 +65,7 @@ export function MealGroupCard({
   onAdd: () => void;
 }) {
   const { lift } = useTheme();
+  const large = useLargeText();
   const { type, meals, calories } = group;
   const key = type.toLowerCase();
   return (
@@ -74,11 +76,11 @@ export function MealGroupCard({
       </View>
       <View style={styles.divider} />
       <View style={styles.body}>
-        <View style={styles.head}>
-          <Text style={[font(700, 15), styles.flex]} accessibilityRole="header">
+        <View style={[styles.head, large && styles.headStack]}>
+          <Text style={[font(700, 15), large ? styles.titleFull : styles.flex]} accessibilityRole="header">
             {type}
           </Text>
-          <View style={styles.pill} accessible accessibilityLabel={`${groupNumber(calories)} kilocalories`} testID={`food-group-${key}-kcal`}>
+          <View style={[styles.pill, large && styles.pillBelow]} accessible accessibilityLabel={`${groupNumber(calories)} kilocalories`} testID={`food-group-${key}-kcal`}>
             <Text style={font(800, 16)} maxFontSizeMultiplier={1.3}>
               {groupNumber(calories)} <Text style={[font(700, 12), foodText.muted]}>kcal</Text>
             </Text>
@@ -155,10 +157,13 @@ const styles = StyleSheet.create({
   // Room on the right for the kcal pill (top) and the + (bottom).
   body: { flex: 1, gap: 6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  titleFull: { alignSelf: 'stretch' },
+  headStack: { flexDirection: 'column', alignItems: 'flex-start', alignSelf: 'stretch' },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   rowText: { flex: 1, gap: 1 },
   failed: { color: palette.error },
+  pillBelow: { alignSelf: 'flex-start' },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99, backgroundColor: PILL },
   plus: { alignSelf: 'flex-end', width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });
