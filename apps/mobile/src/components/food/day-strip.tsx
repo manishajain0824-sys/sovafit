@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tapTarget } from '@caltracker/design-tokens';
 import type { IsoDate, StripDay } from '@caltracker/shared';
-import { chipOnFill, chipOnText, palette, pressedOpacity, tileFill } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { painterCardStyle, tileBottomLine } from '@/components/ui/painter-style';
 
 /** Day chips stop growing here, so seven still fit across a phone at the largest text sizes. */
 const DAY_MAX_SCALE = 1.4;
@@ -69,7 +70,9 @@ function Arrow({ direction, label, onPress, disabled, testID }: { direction: 'le
 function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolean; onPress: () => void }) {
   const label = `${day.dow} ${day.num}${day.isToday ? ', today' : day.hasMeals ? ', meals logged' : ''}`;
   const ink = selected ? styles.onSelected : !day.hasMeals && !day.isToday ? styles.quiet : null;
-  const { lift, darkRefresh } = useTheme();
+  const { scheme, colors } = useTheme();
+  const tile = painterCardStyle('tile', scheme);
+  const bottom = tileBottomLine(scheme);
   return (
     <Pressable
       onPress={onPress}
@@ -79,9 +82,10 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       testID={day.isToday ? 'food-day-today' : `food-day-${day.day}`}
       style={({ pressed }) => [
         styles.day,
-        selected ? styles.daySelected : styles.dayEmpty,
-        // Dark-theme refresh: the selected day is the copper tint with a copper hairline (no shadow).
-        lift(selected ? (darkRefresh ? 'segment' : 'feature') : 'card'),
+        // Rule 20 tile with its bottom accent line; the selected day is a filled primary tile.
+        tile,
+        { padding: 0, gap: 1, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
+        selected && { backgroundColor: colors.primary, borderColor: colors.primary },
         pressed && { opacity: pressedOpacity },
       ]}
     >
@@ -89,6 +93,7 @@ function DayButton({ day, selected, onPress }: { day: StripDay; selected: boolea
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(700, 12), ink]}>{day.dow}</Text>
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 18), ink]}>{day.num}</Text>
       <Text maxFontSizeMultiplier={DAY_MAX_SCALE} style={[font(800, 10), styles.mark, selected ? styles.onSelected : styles.pip]}>{day.hasMeals ? '●' : ''}</Text>
+      {selected ? null : <View style={bottom.strip} pointerEvents="none" />}
     </Pressable>
   );
 }
@@ -98,15 +103,11 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center' },
   arrow: { minWidth: tapTarget.min, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.3 },
-  day: { flex: 1, minHeight: 66, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 4 },
-  // Light-theme refresh: white, lifted tiles (elevatedFill is the card colour otherwise).
-  dayEmpty: { backgroundColor: tileFill },
-  // Selected: the solid ink (dark: ivory) tile, the same as the Workouts strip (TH3–TH4).
-  daySelected: { backgroundColor: chipOnFill },
-  onSelected: { color: chipOnText },
+  day: { flex: 1, minHeight: 66 },
+  onSelected: { color: palette.onPrimary },
   pip: { color: palette.brand },
   todayDot: { width: 6, height: 6, borderRadius: 3 },
-  todayDotOn: { backgroundColor: palette.text },
+  todayDotOn: { backgroundColor: palette.primary },
   quiet: { color: palette.text2 },
   mark: { height: 14, lineHeight: 14 },
 });

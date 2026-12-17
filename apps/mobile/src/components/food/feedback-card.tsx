@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Feedback } from '@caltracker/shared';
 import { tileFill } from '@/theme/theme';
+import { onGradientTileFill } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { font } from './food-type';
@@ -25,7 +26,7 @@ function Mark({ praise, color }: { praise: boolean; color: string }) {
 }
 
 export function FeedbackCard({ feedback, testID }: { feedback: Feedback; testID: string }) {
-  const { colors, lift } = useTheme();
+  const { colors, lift, scheme } = useTheme();
   return (
     <View
       accessible
@@ -38,7 +39,7 @@ export function FeedbackCard({ feedback, testID }: { feedback: Feedback; testID:
       ]}
     >
       <AccentEdge radius={20} width={6} tint={colors.accentText} />
-      <View style={[styles.iconTile, { backgroundColor: tint(colors.accentText, '24') }]}>
+      <View style={[styles.iconTile, { backgroundColor: onGradientTileFill(scheme) }]}>
         <Mark praise={feedback.kind === 'praise'} color={colors.accentText} />
       </View>
       <View style={styles.flex}>
