@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import {
   FILTER_MEALS,
@@ -17,6 +18,7 @@ import {
   toggleFilterMeal,
   toggleFilterProtein,
   type FilterMacro,
+  type FilterProtein,
   type RecipeFilters,
 } from '@caltracker/shared';
 import { Modal } from '@/components/ui/app-modal';
@@ -159,6 +161,67 @@ function RangeRow({ k, filters, onChange, testIDPrefix }: { k: FilterMacro; filt
   );
 }
 
+const ICONS: Record<FilterProtein, ReactNode> = {
+  vegetarian: (
+    <>
+      <Path d="M4.5 19.5c1-5 4-9 8.5-11.5l3 3C13.5 15.5 9.5 18.5 4.5 19.5z" />
+      <Path d="M8.5 15.5l2-2M11 12.5l1.5-1.5" />
+      <Path d="M16 8l3.5-3.5M15 6.5l1-3.5M17.5 9l3.5-1" />
+    </>
+  ),
+  chicken: (
+    <>
+      <Path d="M14.5 3.5c3.3 0 6 2.7 6 6 0 4.2-4.6 6.6-7.7 4.7l-3.3 3.3" />
+      <Path d="M14.5 3.5c-3.6 0-6.4 3.9-4.7 7.4L6.5 14.2" />
+      <Path d="M6.5 14.2a1.6 1.6 0 1 0-1.9 2.4M9.5 17.5a1.6 1.6 0 1 1-2.4 1.9" />
+    </>
+  ),
+  turkey: (
+    <>
+      <Path d="M3 13.5h18c0 3.6-4 6-9 6s-9-2.4-9-6z" />
+      <Path d="M5.5 13.5C5.5 9.5 8.4 7 12 7s6.5 2.5 6.5 6.5" />
+      <Path d="M7.5 7.5 5 4.5M16.5 7.5 19 4.5" />
+      <Circle cx={4.6} cy={4} r={1.2} />
+      <Circle cx={19.4} cy={4} r={1.2} />
+    </>
+  ),
+  beef: (
+    <>
+      <Path d="M5.5 6.5C9.5 3.5 18 3.5 19.8 9.5c1.6 5.3-2.3 9.5-7.8 9.5-5.2 0-8.5-2.6-8.5-6.3 0-2.6.6-4.7 2-6.2z" />
+      <Circle cx={14} cy={11} r={2.2} />
+      <Path d="M7.5 9.5c1-1 2.5-1.6 4-1.6" />
+    </>
+  ),
+  fish: (
+    <>
+      <Path d="M2.5 12c3.3-4.4 8.8-6.2 13.5-3l4.5-3.5v13L16 15c-4.7 3.2-10.2 1.4-13.5-3z" />
+      <Circle cx={7.5} cy={11} r={1} />
+      <Path d="M11 9.5c.8 1.6.8 3.4 0 5" />
+    </>
+  ),
+};
+
+/** A protein source as a round tile (v51): line icon in a 56 pt circle, label under it; picked = filled accent circle, 2.5 pt outline and a tick badge. */
+function ProteinTile({ p, on, onPress, testID }: { p: FilterProtein; on: boolean; onPress: () => void; testID: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={RECIPE_CATEGORY_LABELS[p]} testID={testID} style={({ pressed }) => [styles.tile, pressed && { opacity: pressedOpacity }]}>
+      <View style={[styles.circle, on ? styles.circleOn : styles.circleOff]}>
+        <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={on ? palette.onPrimary : palette.text} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+          {ICONS[p]}
+        </Svg>
+        {on ? (
+          <View style={styles.tick}>
+            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={palette.bg} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+              <Path d="M5 12.5l4.5 4.5L19 7.5" />
+            </Svg>
+          </View>
+        ) : null}
+      </View>
+      <Text style={[font(on ? 800 : 700, 12), !on && { opacity: 0.8 }]}>{RECIPE_CATEGORY_LABELS[p]}</Text>
+    </Pressable>
+  );
+}
+
 function Step({ glyph, label, disabled, onPress, testID }: { glyph: string; label: string; disabled: boolean; onPress: () => void; testID: string }) {
   return (
     <Pressable
@@ -220,9 +283,9 @@ export function RecipeFilterSheet({
               </Text>
             ) : null}
             <Text style={[font(800, 12), foodText.muted, styles.caps]}>Protein source</Text>
-            <View style={styles.wrap}>
+            <View style={styles.tiles}>
               {FILTER_PROTEINS.map((p) => (
-                <Pill key={p} label={RECIPE_CATEGORY_LABELS[p]} selected={draft.proteins.includes(p)} onPress={() => setDraft(toggleFilterProtein(draft, p))} testID={`${testIDPrefix}-sheet-${p}`} />
+                <ProteinTile key={p} p={p} on={draft.proteins.includes(p)} onPress={() => setDraft(toggleFilterProtein(draft, p))} testID={`${testIDPrefix}-sheet-${p}`} />
               ))}
             </View>
             {meal ? null : (
@@ -264,6 +327,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bar: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
+  tiles: { flexDirection: 'row', justifyContent: 'space-between' },
+  tile: { flex: 1, alignItems: 'center', gap: 7, minHeight: tapTarget.min },
+  circle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  circleOff: { backgroundColor: palette.card, borderWidth: borderWidth.secondaryButton, borderColor: chipOffEdge },
+  circleOn: { backgroundColor: chipOnFill, borderWidth: 2.5, borderColor: chipOnEdge, shadowColor: palette.primary, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+  tick: { position: 'absolute', top: -3, right: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: palette.text, alignItems: 'center', justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: { minHeight: tapTarget.min, paddingHorizontal: 14, borderRadius: 999, borderWidth: borderWidth.secondaryButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pillOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
