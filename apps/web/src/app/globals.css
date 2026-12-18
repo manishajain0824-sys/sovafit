@@ -163,9 +163,9 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
 /* Mountain header (rule 23, desktop coach web): ~/sovafit-ops/mockups/painter/mountain-header.css, behind the page. Put it first in a position:relative .mt-host. */
 .mt-host { position: relative; }
 .mt-host > * { position: relative; z-index: 1; }
-.mt-host > .mt-art { position: absolute; z-index: 0; inset: 0; pointer-events: none; }
+.mt-host > .mt-art { position: absolute; z-index: 0; inset: 0 0 auto 0; height: 100dvh; pointer-events: none; } /* one screen tall, so a tall page (Profile) shows the same art as Home */
 .mt-band, .mt-band2 { position: absolute; inset: 0; }
-.mt-band { background: var(--mt) right 76.3% / auto 235% no-repeat; opacity: var(--mo, 1);
+.mt-band { background: var(--mt) right 76.3% / auto 235vh no-repeat; opacity: var(--mo, 1);
   -webkit-mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 70%, color-mix(in srgb, var(--ct-bg) 90%, transparent) 78%, color-mix(in srgb, var(--ct-bg) 78%, transparent) 85%, color-mix(in srgb, var(--ct-bg) 66%, transparent) 91%, color-mix(in srgb, var(--ct-bg) 55%, transparent) 96%, color-mix(in srgb, var(--ct-bg) 45%, transparent) 100%);
   mask-image: linear-gradient(180deg, var(--ct-bg) 0, var(--ct-bg) 70%, color-mix(in srgb, var(--ct-bg) 90%, transparent) 78%, color-mix(in srgb, var(--ct-bg) 78%, transparent) 85%, color-mix(in srgb, var(--ct-bg) 66%, transparent) 91%, color-mix(in srgb, var(--ct-bg) 55%, transparent) 96%, color-mix(in srgb, var(--ct-bg) 45%, transparent) 100%); }
 .mt-band2 { background: linear-gradient(90deg, var(--ct-bg) 0, var(--ct-bg) 16%, color-mix(in srgb, var(--ct-bg) 60%, transparent) 30%, color-mix(in srgb, var(--ct-bg) 20%, transparent) 44%, transparent 58%);
