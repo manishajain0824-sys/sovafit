@@ -65,7 +65,7 @@ export async function SiteShell({
     </>
   );
   return (
-    <div className={`${s.root} ${sans.variable}`}>
+    <div className={`${s.root} ${sans.variable}`} data-follow-device="">
       <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       <a className={s.skip} href="#main">
         Skip to content

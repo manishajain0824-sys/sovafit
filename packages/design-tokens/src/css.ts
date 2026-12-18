@@ -52,11 +52,15 @@ export function lookVars(t: ThemeName): string {
 
 export function toThemedCssVariables(): string {
   const dark = `${colorVars('dark')}${statusVars('dark')}${painterVars('dark')}${lookVars('dark')}color-scheme:dark;`;
+  const light = `${colorVars('light')}${statusVars('light')}${painterVars('light')}${lookVars('light')}color-scheme:light;`;
   return (
     toCssVariables('light') +
     `:root{color-scheme:light;}` +
     `:root[${THEME_ATTRIBUTE}="dark"]{${dark}}` +
-    `@media (prefers-color-scheme: dark){:root[${THEME_ATTRIBUTE}="system"]{${dark}}}`
+    `@media (prefers-color-scheme: dark){:root[${THEME_ATTRIBUTE}="system"]{${dark}}}` +
+    // The public site follows the device when nothing is pinned: with no JS the server still writes the default
+    // (dark), so on a light device hand it the light tokens back. A pinned choice sets data-sf-theme and is left alone.
+    `@media (prefers-color-scheme: light){:root[${THEME_ATTRIBUTE}="dark"]:has([data-follow-device]):not([data-sf-theme]){${light}}}`
   );
 }
 
