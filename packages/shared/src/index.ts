@@ -1135,6 +1135,7 @@ export {
   zooRow,
 } from './progress/facts';
 export type { FinishedLite, HubRow, ProgressFacts, ProgressFactsInput, StickerLite, StoredStreak } from './progress/facts';
+export * from './nutrition/recipe-categories';
 export * from './analytics/index';
 export * from './push/index';
 export * from './admin/index';
