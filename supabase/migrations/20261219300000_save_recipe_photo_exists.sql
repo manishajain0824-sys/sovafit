@@ -1,5 +1,5 @@
 -- save_recipe: refuse a photo whose file (or thumbnail) is not in storage (follow-up to #586 security review, should-fix).
--- Only change from 20261218450000: the existence check after the photo shape check (23514). Still security definer,
+-- Only change from 20261218450000: the path-binding check, then the existence check, after the photo shape check (23514). Still security definer,
 -- search_path '', grants unchanged (create or replace keeps them).
 create or replace function public.save_recipe(p_recipe jsonb, p_ingredients jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -155,6 +155,14 @@ begin
        or jsonb_typeof(v_photo -> 'width') is distinct from 'number'
        or jsonb_typeof(v_photo -> 'height') is distinct from 'number' then
       raise exception 'The photo is not valid.' using errcode = '22023';
+    end if;
+    -- The paths must belong to this workspace and recipe BEFORE storage is looked at, so a real file elsewhere
+    -- and a missing file give the same error (no existence oracle across workspaces).
+    if v_photo is not null and (v_id is null
+        or (v_photo ->> 'path') !~ ('^' || v_ws::text || '/' || v_id::text
+          || '-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')
+        or (v_photo ->> 'thumb_path') is distinct from regexp_replace(v_photo ->> 'path', '\.(webp|jpg)$', '-thumb.\1')) then
+      raise exception 'The photo is not valid.' using errcode = '23514';
     end if;
     -- The files must already be uploaded (photo goes to storage before save_recipe).
     if v_photo is not null and (select count(distinct o.name) from storage.objects o

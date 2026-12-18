@@ -1,5 +1,5 @@
 begin;
-select plan(164);
+select plan(167);
 
 -- N2 recipes (20261218450000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
 select tests.create_user('rc-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -286,6 +286,20 @@ select lives_ok(format($$select public.save_recipe(json_build_object('workspace_
   'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 800, 'height', 600))::jsonb, %L::jsonb)$$,
   :'ws_a', :'r1', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '.webp', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '-thumb.webp',
   current_setting('app.ings')), 'an uploaded photo still saves');
+-- Existence oracle: another workspace's real file and a missing file give the same error.
+select tests.act_as(:'coach_b');
+select lives_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L), ('recipe-photos', %L)$$,
+  :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '-thumb.webp'),
+  'coach B uploads a real photo into workspace B');
+select tests.act_as(:'coach_a');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'x', 'yield_servings', 1,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 10, 'height', 10))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r_new', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '-thumb.webp',
+  current_setting('app.ings')), '23514', 'The photo is not valid.', 'a real file in another workspace is refused with the generic error');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'x', 'yield_servings', 1,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 10, 'height', 10))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r_new', :'ws_b' || '/' || :'r_new' || '-' || :'p2' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p2' || '-thumb.webp',
+  current_setting('app.ings')), '23514', 'The photo is not valid.', 'and a missing file there gives the identical error');
 select tests.act_as(:'a1');
 select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos'), 2, 'a shared client reads the recipe photo');
 select throws_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$$,
