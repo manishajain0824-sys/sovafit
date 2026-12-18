@@ -4886,6 +4886,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "meal_items_recipe_version_fk"
+            columns: ["recipe_version_id"]
+            isOneToOne: false
+            referencedRelation: "recipe_versions"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "meal_items_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
