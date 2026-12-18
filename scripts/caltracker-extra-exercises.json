@@ -895,5 +895,24 @@
       "Hold for a few seconds, then relax."
     ],
     "images": []
+  },
+  {
+    "id": "caltracker:isometric-hamstring-hold-on-med-ball",
+    "name": "Isometric Hamstring Hold on Med Ball",
+    "force": "static",
+    "level": "beginner",
+    "mechanic": "isolation",
+    "equipment": "medicine ball",
+    "primaryMuscles": ["hamstrings"],
+    "secondaryMuscles": ["glutes"],
+    "category": "strength",
+    "trackingType": "time",
+    "instructions": [
+      "Lie on your back with one heel on a medicine ball and the other leg raised or bent, arms resting at your sides.",
+      "Press your heel into the ball and lift your hips so your body forms a straight line from shoulders to knee.",
+      "Hold the position, keeping your hips level and the ball still.",
+      "Lower your hips with control and switch sides."
+    ],
+    "images": []
   }
 ]
