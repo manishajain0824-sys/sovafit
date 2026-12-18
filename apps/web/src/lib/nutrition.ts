@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import type { EnergyData } from '@/lib/energy';
+import { loadClientMealPlan, type ClientMealPlan } from '@/lib/meal-plan-client';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 import { loadAutomationSettings } from '@/lib/automations';
 import { reminderOf, type Reminder } from '@/lib/reminder-setting';
@@ -136,6 +137,8 @@ export type NutritionTabData = {
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
   /** Energy loop E4: the Energy card's rows (loaded beside the tab's own reads; null until then or when they failed). */
   energy: EnergyData | null;
+  /** N4: the client's assigned meal plan with this week's planned vs eaten (none = no plan). */
+  mealPlan: ClientMealPlan;
 };
 
 const PLAN_COLUMNS =
@@ -240,6 +243,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     };
   });
   const coachRow = history.find((h) => h.byRole === 'coach') ?? null;
+  const mealPlan = await loadClientMealPlan(supabase, workspaceId, clientId, profile.data?.time_zone);
   return {
     active: active.data ? { ...goalOf(active.data.calories, active.data.protein_g, active.data.carbs_g, active.data.fat_g), minCalories: n(active.data.min_calories) } : null,
     coach: coachRow ? { ...coachRow.after, at: coachRow.createdAt, kind: coachRow.kind } : null,
@@ -250,5 +254,6 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
     energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
+    mealPlan,
   };
 }

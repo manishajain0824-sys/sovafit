@@ -55,6 +55,9 @@ export const extraWorkoutDayHref = (clientId: string): string => `/clients/${cli
 export const HIGH_DAY_MOVED = 'high_day_moved';
 export const HIGH_DAY_MISSED = 'high_day_missed';
 
+/** The bell's meal kind: the client swapped or picked a meal in their plan (n4_meal_plans migration). */
+export const MEAL_PLAN_SWAPPED = 'meal_plan_swapped';
+
 /** Every kind the bell's list can show; the badge counts only these so it never counts a line nobody can see. */
 export const BELL_KINDS = [
   'metric_logged',
@@ -65,6 +68,7 @@ export const BELL_KINDS = [
   EXTRA_WORKOUT_DAY,
   HIGH_DAY_MOVED,
   HIGH_DAY_MISSED,
+  MEAL_PLAN_SWAPPED,
 ] as const;
 
 /** "Sam moved a higher day from Mon 14 Dec to Wed 16 Dec". Neutral. */
@@ -81,6 +85,14 @@ export function highDayMissedLine(clientFirstName: string, onDate: IsoDate): str
 
 /** Where both lines lead: the client's Nutrition tab (the week plan). */
 export const highDayHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
+
+/** "Client A swapped Lunch: Chicken bowl" (`swapName` is stored as "Slot: meal chosen"). */
+export function mealPlanSwappedLine(clientFirstName: string, swapName: string): string {
+  return `${clientFirstName.trim() || 'A client'} swapped ${swapName.trim() || 'a meal'}`;
+}
+
+/** Where a meal swap line leads: the client's Nutrition tab. */
+export const mealPlanSwappedHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
 
 /**
  * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,

@@ -1,0 +1,98 @@
+/* Meal plans: library list, builder week grid, add panel, assign dialog. Tokens only; numbers use sans lining digits (owner, 17 Dec). */
+.num { font-variant-numeric: lining-nums tabular-nums; }
+.hint { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.label { font-size: var(--ct-size-body); font-weight: var(--ct-weight-section-heading); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field { display: flex; flex-direction: column; gap: var(--ct-space-2); min-width: 0; }
+.input, .textarea, .select {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--ct-button-min-height);
+  padding: var(--ct-space-3) var(--ct-space-3-5);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; font-size: var(--ct-size-body);
+}
+.textarea { line-height: 1.5; resize: vertical; }
+.input:focus-visible, .textarea:focus-visible, .select:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
+.row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ct-space-2); }
+.footerRow { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); justify-content: flex-end; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
+.spacer { flex: 1; }
+.block { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: var(--ct-space-4); min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+
+/* ---------- Builder grid: meals down, Mon to Sun across ---------- */
+.gridWrap { overflow-x: auto; padding-bottom: var(--ct-space-2); }
+.grid { display: grid; grid-template-columns: 84px repeat(7, minmax(112px, 1fr)); gap: var(--ct-space-2); min-width: 900px; }
+.dayHead { text-align: center; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); padding: var(--ct-space-1) 0; }
+.slotName { display: flex; align-items: center; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); }
+.cell {
+  position: relative; display: flex; flex-direction: column; gap: var(--ct-space-1); min-height: 76px; padding: var(--ct-space-2);
+  border-radius: var(--ct-radius-input); background: var(--ct-card, var(--ct-bg)); border: 1px solid var(--ct-divider); box-shadow: var(--ct-shadow-sm);
+  text-align: left; color: var(--ct-ink); font: inherit; cursor: pointer; min-width: 0;
+}
+.cell:focus-visible, .optBtn:focus-visible, .chipBtn:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.cellEmpty { background: transparent; border-style: dashed; box-shadow: none; color: var(--ct-ink-muted); align-items: center; justify-content: center; font-size: var(--ct-size-caption); }
+.cellSelected { border-color: var(--ct-ink); outline: var(--ct-border-width-secondary-button) solid var(--ct-ink); outline-offset: -2px; }
+.item { display: flex; flex-direction: column; min-width: 0; font-size: var(--ct-size-caption); }
+.itemName { overflow-wrap: anywhere; font-weight: var(--ct-weight-button); color: var(--ct-ink); }
+.itemSub { color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; }
+.or { align-self: flex-start; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: var(--ct-ink-muted); text-transform: uppercase; padding: 0 var(--ct-space-1); }
+.choice { display: flex; flex-direction: column; gap: var(--ct-space-1); border-left: 3px solid var(--ct-copper); padding-left: var(--ct-space-2); }
+.choiceTag { font-size: 11px; font-weight: 800; color: var(--ct-copper-text); }
+.book { border-style: dashed; border-color: var(--ct-copper); }
+.totals { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); padding: var(--ct-space-2) 0; font-weight: var(--ct-weight-button); }
+.totalNum { font-size: var(--ct-size-section-heading); font-variant-numeric: lining-nums tabular-nums; font-family: var(--ct-family-body, inherit); }
+.totalsLabel { display: flex; align-items: center; font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); }
+
+/* ---------- Day-total chip: tick, arrow with percent, dashed dash. No words; the label is for screen readers and the tap popover ---------- */
+.chipWrap { position: relative; display: inline-flex; }
+.chipBtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 24px; min-width: 24px; padding: 0 var(--ct-space-2);
+  border-radius: 999px; border: 1px solid transparent; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; font-variant-numeric: lining-nums tabular-nums;
+}
+.chipBtn::after { content: ''; position: absolute; inset: -10px; } /* 44px hit area */
+.chipTick { background: var(--ct-success-bg); color: var(--ct-success-text); }
+.chipArrow { background: var(--ct-warning-bg); color: var(--ct-ink); }
+.chipDash { background: transparent; color: var(--ct-ink-muted); border: 1px dashed var(--ct-border-strong); }
+.chipPop {
+  position: absolute; z-index: 5; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 220px;
+  padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card, var(--ct-bg));
+  border: 1px solid var(--ct-border-strong); box-shadow: var(--ct-shadow-md); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-ink);
+}
+
+/* ---------- Cell popover (inline swap) and add panel ---------- */
+.pop {
+  position: absolute; z-index: 6; top: calc(100% + 4px); left: 0; width: 248px; max-width: 80vw; display: flex; flex-direction: column; gap: var(--ct-space-2);
+  padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-card, var(--ct-bg)); border: 1px solid var(--ct-border-strong); box-shadow: var(--ct-shadow-lg);
+}
+.popRow { display: flex; align-items: center; gap: var(--ct-space-2); justify-content: space-between; min-width: 0; }
+.optBtn { min-height: 44px; border: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; padding: 0 var(--ct-space-3); cursor: pointer; text-align: left; }
+.results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); max-height: 260px; overflow: auto; }
+.result { display: flex; width: 100%; justify-content: space-between; gap: var(--ct-space-3); min-height: 44px; align-items: center; padding: var(--ct-space-2) var(--ct-space-3); border: 0; border-radius: var(--ct-radius-input); background: var(--ct-surface); color: var(--ct-ink); font: inherit; text-align: left; cursor: pointer; }
+.result:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.added { color: var(--ct-success-text); font-weight: 800; }
+.check { display: flex; align-items: center; gap: var(--ct-space-2); min-height: 44px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--ct-ink); }
+
+/* ---------- Library list ---------- */
+.listColumn { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+
+/* ---------- Assign dialog ---------- */
+.pickList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.pick { display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); min-width: 0; }
+.pickTop { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 44px; }
+.pickTop label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--ct-space-3); cursor: pointer; }
+.pickTop input { width: 20px; height: 20px; flex: none; accent-color: var(--ct-ink); }
+.pickName { min-width: 0; overflow-wrap: anywhere; font-weight: var(--ct-weight-button); }
+.fitChip { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--ct-space-2); border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.fitOk { background: var(--ct-success-bg); color: var(--ct-success-text); }
+.fitCheck { background: var(--ct-warning-bg); color: var(--ct-ink); }
+.fitBelow { background: transparent; border: 1px solid var(--ct-border-strong); color: var(--ct-ink); }
+.sharedList { margin: 0; padding-left: var(--ct-space-4); display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.note { padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); display: flex; flex-direction: column; gap: var(--ct-space-1); }
+
+@container (max-width: 599.98px) {
+  .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.cellWrap { position: relative; min-width: 0; display: flex; }
+.cellWrap > .cell { flex: 1; }
