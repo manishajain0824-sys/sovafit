@@ -91,8 +91,42 @@
 .sharedList { margin: 0; padding-left: var(--ct-space-4); display: flex; flex-direction: column; gap: var(--ct-space-1); }
 .note { padding: var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); display: flex; flex-direction: column; gap: var(--ct-space-1); }
 
-@container (max-width: 599.98px) {
-  .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .cellWrap { position: relative; min-width: 0; display: flex; }
 .cellWrap > .cell { flex: 1; }
+.gridRow { display: contents; }
+.optional { font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+.unitField { position: relative; display: flex; min-width: 0; }
+.unitField > .input { padding-right: calc(var(--ct-space-3-5) + 4ch); }
+.unit { position: absolute; right: var(--ct-space-3-5); top: 50%; transform: translateY(-50%); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); pointer-events: none; }
+.weeks > button { padding-inline: var(--ct-space-3-5); white-space: nowrap; }
+.copyReason { flex: 1 0 100%; text-align: right; }
+.dayTabs, .totalUnit, .phoneActions { display: none; }
+.wideOnly { display: contents; }
+
+/* ---------- Phone (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control ---------- */
+@container (max-width: 599.98px) {
+  .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings { grid-template-columns: minmax(0, 1fr); }
+  .weeks { flex: 1 0 100%; }
+  .weeks > button { min-height: 44px; padding-inline: 0; }
+  .copyBtn { min-height: 44px; }
+  .copyReason { text-align: left; }
+  .wideOnly { display: none; }
+  .phoneActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+  .phoneActions:empty { display: none; }
+  .phoneActions > button { flex: 1 1 auto; }
+  .dayTabs { display: flex; }
+  .dayTabs > button { min-width: 0; min-height: 44px; padding-inline: 0; }
+  .gridWrap { overflow-x: visible; padding-bottom: 0; }
+  .grid { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .headRow, .otherDay { display: none; }
+  .slotName { margin-top: var(--ct-space-1); }
+  .cell { min-height: 56px; justify-content: center; padding: var(--ct-space-2) var(--ct-space-3); }
+  .cell .item { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--ct-space-3); font-size: var(--ct-size-body); }
+  .cell .itemSub { flex: none; font-size: var(--ct-size-caption); }
+  .pop { width: 100%; max-width: none; }
+  .totalRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); min-height: 44px; margin-top: var(--ct-space-1); padding: var(--ct-space-1) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); }
+  .totalRow .totalsLabel { font-size: var(--ct-size-body); color: var(--ct-ink); }
+  .totals { flex-direction: row; gap: var(--ct-space-2); padding: 0; }
+  .totalUnit { display: inline; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
+}
