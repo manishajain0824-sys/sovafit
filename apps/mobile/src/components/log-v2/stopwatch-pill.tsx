@@ -21,7 +21,6 @@ function Glyph({ d, color }: { d: string; color: ColorValue }) {
 
 /** Stopwatch (a dial with a hand and a top button): the clock that counts up. Copper while it runs. */
 const STOPWATCH = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M9.5 2h5';
-const RESET = 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5';
 
 export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; onToggle: () => void; onReset: () => void }) {
   const { radius, scheme } = useTheme();

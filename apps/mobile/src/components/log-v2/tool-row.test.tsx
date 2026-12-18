@@ -50,10 +50,10 @@ describe('the logger tool row', () => {
     const bar = SegmentBar({ name: 'Squat', hasNote: true, onHistory: () => {}, onNotes: () => {} }) as unknown as El;
     for (const b of find(bar, (e) => e.type === 'Pressable')) {
       const style = (b.props.style as (s: { pressed: boolean }) => unknown[])({ pressed: false }).flat(Infinity) as Record<string, unknown>[];
-      const flat = Object.assign({}, ...style.filter(Boolean));
+      const flat = Object.assign({}, ...style.filter(Boolean)) as Record<string, number | undefined>;
       expect(flat.flex).toBe(1);
       expect(flat.width).toBeUndefined();
-      expect(flat.minHeight as number).toBeGreaterThanOrEqual(44);
+      expect(flat.minHeight ?? 0).toBeGreaterThanOrEqual(44);
     }
   });
 });

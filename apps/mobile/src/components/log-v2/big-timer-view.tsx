@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: tapTarget.min + 8 },
   title: { color: palette.text, flexShrink: 1 },
   close: { minWidth: tapTarget.min + 12, minHeight: tapTarget.min + 4, alignItems: 'center', justifyContent: 'center' },
-  closeText: { color: palette.primary },
+  closeText: { color: palette.copperText },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   time: { width: '100%', textAlign: 'center', fontSize: BIG_TIME_SIZE, lineHeight: BIG_TIME_SIZE * 1.15, color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'] },
   timeRunning: { color: palette.copperText },
