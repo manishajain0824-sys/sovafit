@@ -104,7 +104,7 @@ export async function loadNotifications(
   const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
   const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
   const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
-  // from_date (high_day_moved) exists only once 20261218600000 has run, so it is read on its own, only when such a line is there.
+  // from_date (high_day_moved) exists only once 20261218700000 has run, so it is read on its own, only when such a line is there.
   const movedIds = rows.data.flatMap((r) => (r.kind === HIGH_DAY_MOVED ? [r.id] : []));
   const movedFrom = new Map<string, string | null>();
   if (movedIds.length > 0) {
