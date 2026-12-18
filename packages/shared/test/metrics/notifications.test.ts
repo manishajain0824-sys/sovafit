@@ -4,6 +4,9 @@ import {
   coachNotificationLine,
   handBackRequestHref,
   handBackRequestLine,
+  highDayHref,
+  highDayMissedLine,
+  highDayMovedLine,
   notificationWhen,
   workoutSwappedHref,
   workoutSwappedLine,
@@ -81,5 +84,18 @@ describe('workout swaps', () => {
   });
   it('leads to the client\'s Training tab', () => {
     expect(workoutSwappedHref('c1')).toBe('/clients/c1/training');
+  });
+});
+
+describe('high day lines', () => {
+  it('words a moved higher day neutrally', () => {
+    expect(highDayMovedLine('Sam', '2026-12-14', '2026-12-16')).toBe('Sam moved a higher day from Mon 14 Dec to Wed 16 Dec');
+    expect(highDayMovedLine(' ', '2026-12-14', '2026-12-16')).toBe('A client moved a higher day from Mon 14 Dec to Wed 16 Dec');
+  });
+  it('words a missed higher day as not logged, without blame', () => {
+    expect(highDayMissedLine('Sam', '2026-12-16')).toBe('Sam had a higher day on Wed 16 Dec with nothing logged');
+  });
+  it('leads to the Nutrition tab', () => {
+    expect(highDayHref('c1')).toBe('/clients/c1/nutrition');
   });
 });
