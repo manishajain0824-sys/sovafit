@@ -398,7 +398,7 @@ export function HomeV2({ coach, home: data, loadedAt, onReload }: { coach: GateC
         onToggle={toggle('upcoming')}
         link={{ href: '/schedule', label: 'View schedule', short: 'Schedule' }}
       >
-        <UpcomingList rows={upcoming} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
+        <UpcomingList rows={shownUpcoming ? upcoming : null} today={todayById} coachId={coach.userId} liveByClient={liveByClient} />
       </SectionCard>
     ),
     attention: () => (

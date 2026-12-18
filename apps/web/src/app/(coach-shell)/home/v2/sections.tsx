@@ -69,11 +69,13 @@ export function UpcomingList({
   coachId,
   liveByClient,
 }: {
-  rows: UpcomingRow[];
+  /** null while Home is still loading: a quiet placeholder, never the empty message. */
+  rows: UpcomingRow[] | null;
   today: Map<string, TodayRow>;
   coachId: string;
   liveByClient: Map<string, ClientLiveLog>;
 }) {
+  if (!rows) return <div className={cx(home.skeleton, home.skeletonBar)} role="status" aria-busy="true" aria-label="Loading" />;
   if (rows.length === 0) {
     return (
       <p className={home.empty}>

@@ -14,7 +14,7 @@ export const onlyThisLabel = (exerciseName: string, badge: string) => `Only ${ex
 
 /**
  * "+ Set ▾" on an exercise in a linked superset. The button adds a set to every exercise in the superset (a round,
- * see addRound): each copies its own last set. The ▾ opens a small menu with "Only <name> (<badge>)", which adds a set
+ * see addRound), or, while some have fewer sets than the longest, only to those (they catch up): each copies its own last set. The ▾ opens a small menu with "Only <name> (<badge>)", which adds a set
  * to this exercise alone. `phone`: the phone editor's bottom bar (two lines, opens upward).
  */
 export function SupersetAddSet({
@@ -31,7 +31,7 @@ export function SupersetAddSet({
   onRound: () => void;
   onOnlyThis: () => void;
   phone?: boolean;
-  /** An exercise in the superset already has the most sets allowed: no more rounds. */
+  /** Every exercise in the superset already has the most sets allowed: no more rounds. */
   full?: boolean;
   /** This exercise already has the most sets allowed. */
   onlyFull?: boolean;
