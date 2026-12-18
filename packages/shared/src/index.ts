@@ -1798,3 +1798,4 @@ export type {
 } from './nutrition/energy';
 export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
 export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
+export * from './nutrition/recipe-filters';

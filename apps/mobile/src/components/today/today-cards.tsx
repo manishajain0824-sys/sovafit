@@ -24,7 +24,9 @@ import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
 import type { WorkoutStatus } from '@/lib/active-log-logic';
+import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useSession } from '@/lib/session';
+import { useMealPlan } from '@/lib/use-meal-plan';
 import { fetchLatestPosts, readCachedPosts } from '@/lib/today-api';
 import {
   communityHeadline,
@@ -594,6 +596,9 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
   const card = useMemo(() => (meals ? foodCard(meals, targets) : null), [meals, targets]);
   const line = useMemo(() => (meals ? foodLine(meals, targets) : null), [meals, targets]);
   const stacked = useStacked();
+  // N4: the next planned meal as one neutral line ("Next: Lunch, Chicken rice bowl"), only while a plan has one open today.
+  const plan = useMealPlan(today).view;
+  const planLine = plan && !plan.plan.free && plan.next ? dayCardLine(plan, today) : null;
   if (!card || !line) return null;
 
   return (
@@ -623,6 +628,11 @@ export function FoodCard({ refreshKey }: { refreshKey: number }) {
       <Text style={[text('caption'), styles.mealsLine]} numberOfLines={1}>
         {card.meals}
       </Text>
+      {planLine ? (
+        <Text style={text('caption')} numberOfLines={1} testID="today-plan-line">
+          {planLine}
+        </Text>
+      ) : null}
     </Card>
   );
 }
