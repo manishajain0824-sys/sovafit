@@ -4,9 +4,10 @@ import { Modal } from '@/components/ui/app-modal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
-import { chipOnEdge, chipOnFill, chipOnText, contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity, sheetFill, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
+import { FoodChip } from './food-ui';
 import { CaretIcon, CloseIcon } from './icons';
 
 /**
@@ -45,6 +46,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" importantForAccessibility="no" accessibilityElementsHidden />
       <View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} accessibilityViewIsModal testID="when-sheet">
+        <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={styles.column}>
           <View style={styles.head}>
             <Text style={[font(800, 20), styles.flex]} accessibilityRole="header">
@@ -78,34 +80,19 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
   );
 }
 
-function Chip({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID: string }) {
-  const { hairline } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      testID={testID}
-      style={({ pressed }) => [styles.chip, selected && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
-    >
-      <Text style={[font(700, 15), selected && styles.onInk]}>{label}</Text>
-    </Pressable>
-  );
-}
+const Chip = FoodChip;
 
 const styles = StyleSheet.create({
   line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
   scrim: { flex: 1, backgroundColor: palette.onBrand, opacity: stickerTheme.scrimOpacity },
-  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 12, paddingHorizontal: 16 },
+  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12, paddingHorizontal: 16 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
+  grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line, marginBottom: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   close: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
-  onInk: { color: chipOnText },
   onPrimary: { color: palette.onPrimary },
   done: { marginTop: 6, minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });
