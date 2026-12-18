@@ -11,6 +11,7 @@ import {
   liveExercises,
   logSetCount,
   logVolumeKg,
+  parseWorkoutLogDocLenient,
   MONTHS_SHORT,
   needsPick,
   readFinishNotes,
@@ -44,7 +45,37 @@ export function startOrResume(
       : 'build' in from
         ? from.build(makeId, nowIso)
         : startLogFromWorkout(from, makeId, nowIso);
-  return { ...fresh, revision: 1 };
+  const log = { ...fresh, revision: 1 };
+  // A new log the store could not read back would be moved aside as corrupt a second after it opened (a plan
+  // with an exercise that has no sets): refuse it here instead, before anything is saved or sent.
+  if (!parseWorkoutLogDocLenient(log).success) {
+    const empty = log.blocks.flatMap((b) => b.exercises).find((e) => e.sets.length === 0);
+    throw new UnstartableWorkoutError(log.name, empty?.exerciseName ?? null);
+  }
+  return log;
+}
+
+/** A new workout can't be started because its plan is unreadable (e.g. an exercise with no sets). Message is for the client. */
+export class UnstartableWorkoutError extends Error {
+  constructor(
+    readonly workoutName: string,
+    readonly exerciseName: string | null,
+  ) {
+    super(unstartableNote(workoutName, exerciseName));
+    this.name = 'UnstartableWorkoutError';
+  }
+}
+
+/** What a failed start tells the client, and the report's `step` (no names or values): the plan's own note when it can't be started. */
+export function startFailure(e: unknown, generic: string): { message: string; step: 'start_unstartable' | 'start_failed' } {
+  return e instanceof UnstartableWorkoutError ? { message: e.message, step: 'start_unstartable' } : { message: generic, step: 'start_failed' };
+}
+
+/** "Upper A can't be started: Bench Press has no sets. Ask your coach to update it." (generic when no exercise is to blame). */
+export function unstartableNote(workoutName: string, exerciseName: string | null): string {
+  return exerciseName === null
+    ? `${workoutName} can’t be started. Ask your coach to update it.`
+    : `${workoutName} can’t be started: ${exerciseName} has no sets. Ask your coach to update it.`;
 }
 
 /** What a new log starts from: a planned workout, an unplanned workout's name, or a builder (Swap today's workout). */
