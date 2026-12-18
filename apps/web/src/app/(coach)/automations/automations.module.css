@@ -39,3 +39,10 @@
 .historyName { font-weight: var(--ct-weight-section-heading); overflow-wrap: anywhere; }
 .empty { margin: 0; padding: var(--ct-space-4) 0; color: var(--ct-text2); }
 .skeleton { height: 120px; border-radius: var(--ct-radius-card); background: var(--ct-fill); }
+
+/* ---------- Painter G9 (P28): L1 cards with a hairline edge, nested preview, switch with a soft shadow, 800 headings. Style only. ---------- */
+.card { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.title, .toggleLabel, .historyName { font-weight: 800; }
+.preview { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.switch::after { box-shadow: var(--ct-shadow-sm); }
+.historyRow { border-bottom-color: var(--ct-divider); }

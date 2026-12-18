@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Platform, StyleSheet, Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
 import { LegalLinks } from '@/components/legal-links';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 import type { ShownError } from '@/lib/error-shown';
 import { forgotPasswordHref } from '@/lib/forgot-password';
 import { emailFieldError, signIn, signInFieldErrors, type SignInFieldErrors } from '@/lib/sign-in';
-import { palette } from '@/theme/theme';
+import { authCentredLeadStyle } from '@/components/ui/painter-auth';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -25,7 +25,7 @@ export default function SignIn() {
   const [error, setError] = useState<ShownError | null>(null);
   const [fields, setFields] = useState<SignInFieldErrors>({});
   const passwordRef = useRef<TextFieldHandle>(null);
-  const { text } = useTheme();
+  const { scheme } = useTheme();
 
   async function submit() {
     if (busy) return;
@@ -95,14 +95,10 @@ export default function SignIn() {
       <Button testID="submit-button" title={busy ? 'Signing in...' : 'Sign in'} onPress={() => void submit()} busy={busy} />
       <TextButton testID="go-forgot-password" href={forgotPasswordHref(email)} title="Forgot password?" />
       {/* Invite only: accounts are made from a coach's invite link, so there is no sign-up here. */}
-      <Text testID="invite-only-note" style={[text('body'), styles.note]}>
+      <Text testID="invite-only-note" style={authCentredLeadStyle(scheme)}>
         New here? Ask your coach for an invite.
       </Text>
       <LegalLinks />
     </AuthShell>
   );
 }
-
-const styles = StyleSheet.create({
-  note: { color: palette.text2, textAlign: 'center' },
-});

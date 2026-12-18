@@ -73,6 +73,12 @@ describe('checkAdminCode (admin two-step, on the server)', () => {
     await checkAdminCode(supabase, 'u1', '123456', 'f-new');
     expect(challengeAndVerify).toHaveBeenCalledWith({ factorId: 'f1', code: '123456' });
   });
+  it('refuses an account with more than one verified authenticator, without asking Supabase', async () => {
+    factors = [{ id: 'f1', factor_type: 'totp', status: 'verified' }, { id: 'f2', factor_type: 'totp', status: 'verified' }];
+    expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toContain('more than one authenticator');
+    expect(challengeAndVerify).not.toHaveBeenCalled();
+    expect(clearFailures).not.toHaveBeenCalled();
+  });
   it('the first code of a new authenticator, only while there is no verified one', async () => {
     factors = [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }];
     await checkAdminCode(supabase, 'u1', '123456', 'f-new');

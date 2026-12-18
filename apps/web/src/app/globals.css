@@ -178,9 +178,9 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
   padding: calc(var(--coach-content-top, 0px) + env(safe-area-inset-top)) var(--coach-content-x, 0px) 0;
   min-height: 100dvh;
 }
-@media (max-width: 599.98px) { .mt-page { min-height: 0; } .mt-page > .mt-art { display: none; } }
-/* No art on a phone, so no stacking context either: the page's own menus and popovers must be able to rise above the tab bar. */
-@media (max-width: 599.98px) { .mt-page > * { z-index: auto; } }
+@media (max-width: 1199.98px) { .mt-page { min-height: 0; } .mt-page > .mt-art { display: none; } }
+/* No art below desktop, so no stacking context either: the page's own menus and popovers must be able to rise above the tab bar. */
+@media (max-width: 1199.98px) { .mt-page > * { z-index: auto; } }
 }
 :root { --mt: url('/art/mountain-light.webp'); }
 :root[data-theme='dark'] { --mt: url('/art/mountain-dark.webp'); }

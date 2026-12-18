@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(69);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user

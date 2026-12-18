@@ -7,6 +7,7 @@ import {
   Alert,
   BackHandler,
   FlatList,
+  Image,
   Keyboard,
   Platform,
   Pressable,
@@ -159,6 +160,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { Divider } from '@/components/ui/divider';
+import { heroCtaStyle, painterSpinnerColor } from '@/components/ui/painter-logger';
+import { stickerImage } from '@/lib/sticker-assets';
+import { useLargeText } from '@/lib/use-large-text';
 
 type Screen = { mode: 'overview' } | { mode: 'start'; section: number } | { mode: 'pages'; section: number; page: number };
 /** Add: after `afterBlockId` ("+ Exercise" on a page), or at the end (null: the overview and section start). */
@@ -216,7 +220,7 @@ export default function LogScreen() {
   // copy, read again on every change (approved LG5 board). Once finished (or unreadable) the full banner shows.
   const coach = useCoachLogging(id);
   const router = useRouter();
-  const { text } = useTheme();
+  const { text, space, scheme } = useTheme();
   const { log: active, ready } = useActiveLog();
   const units = useUnitPrefs();
   const local = active && active.id === id ? active : null;
@@ -245,7 +249,7 @@ export default function LogScreen() {
   if (!ready || units === null || view === 'loading') {
     return (
       <Screen>
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+        <ActivityIndicator color={painterSpinnerColor(scheme)} accessibilityLabel="Loading" />
       </Screen>
     );
   }
@@ -253,10 +257,20 @@ export default function LogScreen() {
   if (!log || log.status !== 'in_progress') {
     return (
       <Screen>
-        <Card>
-          <Text style={text('sectionHeading')}>
-            {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
-          </Text>
+        <Card variant={log ? 'hero' : 'l1'}>
+          {/* Mockup L "ended": the kit's sticker art beside the words (ram = finished, corgi = not on this phone); decorative. */}
+          <View style={[styles.endRow, { gap: space[3] }]}>
+            <Image
+              source={stickerImage(log ? 'ram' : 'corgi', 'sm') ?? undefined}
+              style={styles.endArt}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+            />
+            <Text style={[text('sectionHeading'), styles.flexText]}>
+              {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
+            </Text>
+          </View>
           <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
         </Card>
       </Screen>
@@ -1648,7 +1662,9 @@ function SectionPages({
   /** + Exercise on a page: add one right after that page's block; null hides it (read only). */
   onAddExercise: ((afterBlockId: string | null) => void) | null;
 }) {
-  const { text, logText, space, radius, bigLabel } = useTheme();
+  const { text, logText, space, radius, bigLabel, scheme } = useTheme();
+  const largeText = useLargeText();
+  const cta = heroCtaStyle(scheme);
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   // While the Undo bar floats over the bottom of the pages, they can scroll their last row up clear of it.
@@ -1851,9 +1867,9 @@ function SectionPages({
             ph-label={nextLabel === 'Finish workout' ? 'log_finish_workout' : undefined}
             onPress={() => onNext(page)}
             accessibilityRole="button"
-            style={({ pressed }) => [styles.done, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, footerSlot, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.done, cta.box, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, footerSlot, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[logText('button'), styles.onPrimary, bigLabel()]} numberOfLines={1}>
+            <Text style={[logText('button'), styles.onPrimary, bigLabel()]} numberOfLines={largeText ? 2 : 1}>
               {nextLabel}
             </Text>
           </Pressable>
@@ -2005,6 +2021,9 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, alignItems: 'center', minHeight: tapTarget.min, justifyContent: 'center' },
   elapsed: { width: 56, textAlign: 'right', color: palette.text2 },
   centre: { textAlign: 'center' },
+  endRow: { flexDirection: 'row', alignItems: 'center' },
+  endArt: { width: 64, height: 64 },
+  flexText: { flex: 1 },
   sansTitle: { fontFamily: fontFamilyFor('sans', 800), fontSize: 24, letterSpacing: -0.3 },
   edge: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pageContent: { alignItems: 'center' },
