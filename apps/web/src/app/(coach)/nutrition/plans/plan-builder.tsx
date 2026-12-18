@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { groupNumber, type ErrorCode, type MealPlanSlot } from '@caltracker/shared';
 import { MEAL_PLAN_LIMITS, MEAL_PLAN_SLOTS, validateMealPlan } from '@caltracker/shared';
-import { Button, ErrorText, PageHeader, PainterCard, PhoneActionBar, SectionLabel, Segment, type FieldError } from '@/components/ui';
+import { AdaptiveDialog, Button, ErrorText, PageHeader, PainterCard, SectionLabel, Segment, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,
@@ -17,6 +17,7 @@ import {
   dayTotals,
   removeItem,
   swapItem,
+  swapSuggestions,
   toPlanItems,
   type BuilderItem,
   type Cell,
@@ -24,7 +25,6 @@ import {
 } from '@/lib/meal-plan-builder';
 import type { PlanDetail } from '@/lib/meal-plans';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
-import { NutritionTabs } from '../nutrition-tabs';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, saveMealPlan } from './actions';
 import { AddPanel } from './add-panel';
@@ -33,20 +33,23 @@ import { FitChipButton } from './fit-chip';
 import styles from './plans.module.css';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 const WEEK_CHOICES = [1, 2, 3, 4] as const;
 const slotWord = (s: MealPlanSlot) => s.toLowerCase();
+const fullDay = (d: number) => FULL_DAYS[d - 1] ?? '';
+const signed = (n: number) => (n > 0 ? `+${groupNumber(n)}` : n < 0 ? `−${groupNumber(-n)}` : '0');
 const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[]) =>
   JSON.stringify([name, note, cycle, items.map((i) => [i.week, i.day, i.slot, i.position, i.altGroup, i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal, i.protein, i.carbs, i.fat])]);
 
-type Adding = { cell: Cell; swapKey: string | null };
-
 /**
- * The meal plan builder (mockup 3): a week grid of meals by day. Tap a cell to swap or remove what is in it, add to it
- * or offer a choice (up to 3 options). Each day shows its total with a tick, an arrow with a percent, or a dashed dash
- * (a free day), checked against the optional day target. A plan never changes a client's targets.
+ * The meal plan builder, laid out as mockup 3 (owner, 19 Dec): the week tabs and the day target on one line, the week grid
+ * beside an "Add to Tuesday lunch" panel, and one row of actions at the end. Tapping a meal selects it: the panel adds to
+ * it (or offers a choice, up to 3 options) and a filled meal gets a swap button with quick picks from the plan. Each day
+ * shows its total with a tick, an arrow with a percent, or a dashed dash (a free day), checked against the optional day
+ * target. A plan never changes a client's targets.
  *
- * Phone width (mockup 3, "Phone width 390"): the same grid shows one day per screen, picked from a Mon to Sun control,
- * with the meals stacked; the action bar keeps Save and Discard and the assign actions sit at the end of the page.
+ * Phone width (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control, the meals stacked, the
+ * panel under the day and the actions at the end of the page. Between the two the panel sits under the full week grid.
  */
 export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: PlanDetail | null; workspaceId: string; openAssignFor: string | null }) {
   const router = useRouter();
@@ -55,24 +58,30 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
   const [note, setNote] = useState(detail?.note ?? '');
   const [cycle, setCycle] = useState(detail?.cycleWeeks ?? 1);
   const [items, setItems] = useState<BuilderItem[]>(detail?.items ?? []);
-  const [week, setWeek] = useState(1);
-  // The day on screen at phone width (one day per screen); wider screens show all seven and ignore it.
-  const [phoneDay, setPhoneDay] = useState<number>(1);
+  // The meal the panel adds to. Its day is also the day on screen at phone width (one day per screen).
+  const [picked, setPicked] = useState<Cell>({ week: 1, day: 1, slot: 'Breakfast' });
   const [target, setTarget] = useState('');
+  const [targetFocus, setTargetFocus] = useState(false);
+  // The meal whose swap pop-over is open, and the item the panel is replacing ("Search all recipes").
   const [open, setOpen] = useState<Cell | null>(null);
-  const [adding, setAdding] = useState<Adding | null>(null);
+  const [swapKey, setSwapKey] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [assigning, setAssigning] = useState(openAssignFor !== null && detail !== null);
   const [baseline, setBaseline] = useState(() => signature(detail?.name ?? '', detail?.note ?? '', detail?.cycleWeeks ?? 1, detail?.items ?? []));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
   const [removing, setRemoving] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   const dirty = signature(name, note, cycle, items) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/plans' });
   const targetKcal = Number(target.replace(',', '.')) > 0 ? Number(target.replace(',', '.')) : null;
-  const shownWeek = Math.min(week, cycle);
+  // Reads "1,800" as in the mockup; plain digits while typing.
+  const targetShown = !targetFocus && targetKcal !== null && /^\d+$/.test(target.trim()) ? groupNumber(targetKcal) : target;
+  const shownWeek = Math.min(picked.week, cycle);
+  const selected: Cell = { ...picked, week: shownWeek };
+  const phoneDay = picked.day;
+  const swapping = swapKey !== null ? items.find((i) => i.key === swapKey) ?? null : null;
   const checked = validateMealPlan({ name, note, cycleWeeks: cycle, items: toPlanItems(items.filter((i) => i.week <= cycle)) });
 
   useEffect(() => {
@@ -89,14 +98,13 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
   }, [open]);
 
   function onAdd(item: NewItem, asChoice: boolean): string | null {
-    if (!adding) return null;
-    const { cell, swapKey } = adding;
-    if (swapKey) {
-      setItems((cur) => swapItem(cur, swapKey, item));
+    if (swapping) {
+      setItems((cur) => swapItem(cur, swapping.key, item));
+      setSwapKey(null);
       return null;
     }
-    const first = cellItems(items, cell)[0];
-    const out = addToCell(items, cell, item, asChoice && first ? { choiceWith: first.key } : {});
+    const first = cellItems(items, selected)[0];
+    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: first.key } : {});
     if (out.problem) return out.problem;
     setItems(out.items);
     return null;
@@ -150,72 +158,56 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
   const status = pending ? 'Saving…' : planId === null ? null : dirty ? 'Unsaved changes' : 'All changes saved';
   const problems = [...checked.errors];
   const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0;
+  const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0];
+  const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
+  // On a phone the panel sits under the day: bring it into view when there is nothing else to do with the meal.
+  const showPanel = () => requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
 
-  const assignActions = (testId: string) => (
-    <>
-      {planId !== null ? (
-        <Button variant="secondary" onClick={() => setAssigning(true)} disabled={dirty || !detail || detail.items.length === 0} disabledReason={dirty ? 'Save your changes first' : 'Save the plan first'} phSafe data-testid={testId}>
-          Assign to clients
-        </Button>
-      ) : null}
-      {dirty && canSave && planId === null ? (
-        <Button variant="secondary" onClick={() => void saveThenAssign()} pending={pending} phSafe>
-          Save and assign
-        </Button>
-      ) : null}
-    </>
-  );
+  function pick(cell: Cell, toPanel: boolean) {
+    setPicked(cell);
+    setSwapKey(null);
+    setOpen(null);
+    if (toPanel) showPanel();
+  }
 
   return (
-    <div className={nutriStyles.page} ref={rootRef}>
+    <div className={styles.page}>
       <div className={nutriStyles.inner}>
-        <PageHeader title="Nutrition" titleAs="p" />
-        <NutritionTabs current="plans" />
-        <form onSubmit={(e) => { e.preventDefault(); void saveAndLeave(); }} className={nutriStyles.form} aria-labelledby="plan-title" noValidate>
-          <PageHeader titleId="plan-title" title={planId === null ? 'New meal plan' : name.trim() || 'Meal plan'} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals. It never changes a client's targets." />
+        <div className={nutriStyles.form} role="group" aria-labelledby="plan-title">
+          <PageHeader titleId="plan-title" title={name.trim() || (planId === null ? 'New meal plan' : 'Meal plan')} back={{ href: '/nutrition/plans', label: 'All meal plans' }} subtitle="A plan is a guide for meals. It never changes a client's targets." />
 
-          <PainterCard variant="l1" className={styles.block}>
+          {/* Not in mockup 3 (it shows a named plan): the plan still needs its name, note and cycle length. */}
+          <PainterCard variant="l1" className={cx(styles.block, styles.details)}>
             <label className={styles.field}>
               <span className={styles.label}>Name</span>
               <input className={styles.input} value={name} maxLength={MEAL_PLAN_LIMITS.nameMax + 10} onChange={(e) => setName(e.target.value)} data-testid="plan-name" autoComplete="off" />
             </label>
             <label className={styles.field}>
-              <span className={styles.label}>Note (optional)</span>
-              <textarea className={styles.textarea} rows={2} value={note} maxLength={MEAL_PLAN_LIMITS.noteMax + 10} onChange={(e) => setNote(e.target.value)} />
+              <span className={styles.label}>Repeats every</span>
+              <select className={styles.select} value={cycle} onChange={(e) => { setCycle(Number(e.target.value)); pick({ ...picked, week: 1 }, false); }} data-testid="plan-cycle">
+                {WEEK_CHOICES.map((n) => <option key={n} value={n}>{n === 1 ? '1 week' : `${n} weeks`}</option>)}
+              </select>
             </label>
-            <div className={cx(styles.row2, styles.settings)}>
-              <label className={styles.field}>
-                <span className={styles.label}>Repeats every</span>
-                <select className={styles.select} value={cycle} onChange={(e) => { setCycle(Number(e.target.value)); setWeek(1); }} data-testid="plan-cycle">
-                  {WEEK_CHOICES.map((n) => <option key={n} value={n}>{n === 1 ? '1 week' : `${n} weeks`}</option>)}
-                </select>
-              </label>
-              <label className={styles.field} data-testid="plan-target-field">
-                <span className={styles.label}>Check fit against a day target <span className={styles.optional}>(optional)</span></span>
-                <span className={styles.unitField}>
-                  <input className={cx(styles.input, styles.num)} inputMode="numeric" placeholder="For example 1800" aria-label="Day target in kcal" value={target} onChange={(e) => setTarget(e.target.value)} data-testid="plan-target" />
-                  <span className={styles.unit} aria-hidden="true">kcal</span>
-                </span>
-              </label>
-            </div>
+            <label className={cx(styles.field, styles.noteField)}>
+              <span className={styles.label}>Note <span className={styles.optional}>(optional)</span></span>
+              <textarea className={styles.textarea} rows={1} value={note} maxLength={MEAL_PLAN_LIMITS.noteMax + 10} onChange={(e) => setNote(e.target.value)} />
+            </label>
           </PainterCard>
 
-          <PainterCard variant="l1" className={styles.block}>
-            <div className={styles.toolbar}>
-              {cycle > 1 ? (
-                <Segment className={cx(styles.weeks)} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => setWeek(Number(v))} aria-label="Week of the cycle" />
-              ) : (
-                <SectionLabel as="h3">Week 1</SectionLabel>
-              )}
-              {cycle > 1 ? <span className={styles.hint}>Repeats every {cycle} weeks</span> : null}
-              <span className={styles.spacer} />
-              <Button variant="secondary" size="compact" className={styles.copyBtn} onClick={() => setCopying(true)} disabled={items.length === 0} disabledReason="Add a meal first" phSafe data-testid="copy-open">
-                Copy day
-              </Button>
-              {items.length === 0 ? <span className={cx(styles.hint, styles.copyReason)} data-testid="copy-reason">Add a meal first, then you can copy the day.</span> : null}
-            </div>
-            <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => { setPhoneDay(Number(v)); setOpen(null); }} aria-label="Day of the week" />
-            <div className={styles.gridWrap}>
+          <div className={styles.weekRow}>
+            <Segment className={cx(styles.weeks)} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => pick({ ...picked, week: Number(v) }, false)} aria-label="Week of the cycle" />
+            <span className={styles.meta}>{cycle > 1 ? `Repeats every ${cycle} weeks` : 'Repeats every week'}</span>
+            <label className={styles.targetField} data-testid="plan-target-field">
+              <span>Check fit against</span>
+              <b>Day target</b>
+              <input className={cx(styles.targetInput, styles.num)} inputMode="numeric" placeholder="optional" aria-label="Day target in kcal" value={targetShown} onChange={(e) => setTarget(e.target.value.replace(/,(?=\d{3})/g, ''))} onFocus={() => setTargetFocus(true)} onBlur={() => setTargetFocus(false)} data-testid="plan-target" style={{ width: `${(targetShown || 'optional').length + 1}ch` }} />
+              <b>kcal</b>
+            </label>
+          </div>
+
+          <div className={styles.cols}>
+            <PainterCard variant="hero" className={styles.gridCard}>
+              <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => pick({ ...picked, day: Number(v) }, false)} aria-label="Day of the week" />
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
@@ -227,25 +219,28 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                     {DAYS.map((day) => {
                       const cell: Cell = { week: shownWeek, day, slot };
                       const here = cellItems(items, cell);
+                      const on = isPicked(cell);
                       const isOpen = open?.week === shownWeek && open.day === day && open.slot === slot;
+                      const groups = cellGroups(here);
+                      const only = here.length === 1 ? here[0]! : null;
                       return (
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, isOpen && styles.cellSelected, here.some((i) => i.kind === 'pick') && styles.book)}
-                            aria-expanded={isOpen}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && styles.cellSelected, isOpen && styles.cellSwap, on && here.length > 0 && styles.cellHasSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            aria-pressed={on}
                             aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
-                            onClick={() => (here.length === 0 ? setAdding({ cell, swapKey: null }) : setOpen(isOpen ? null : cell))}
+                            onClick={() => pick(cell, here.length === 0)}
                             data-testid={`cell-${day}-${slot}`}
                           >
                             {here.length === 0 ? (
                               <span>Free</span>
                             ) : (
-                              cellGroups(here).map((g, gi) =>
+                              groups.map((g, gi) =>
                                 g.options.length > 1 ? (
                                   <span key={gi} className={styles.choice}>
                                     <span className={styles.choiceTag}>Choose 1</span>
-                                    {g.options.map((o) => <Line key={o.key} item={o} />)}
+                                    {g.options.map((o) => <span key={o.key} className={styles.opt}><Line item={o} /></span>)}
                                   </span>
                                 ) : (
                                   <Line key={g.options[0]!.key} item={g.options[0]!} />
@@ -253,23 +248,40 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                               )
                             )}
                           </button>
+                          {on && here.length > 0 ? (
+                            <button type="button" className={styles.swapBtn} aria-label="Swap this meal" title="Swap this meal" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : cell)} data-testid="swap-open">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h11l-3-3M17 16H6l3 3" /></svg>
+                            </button>
+                          ) : null}
                           {isOpen ? (
-                            <div className={styles.pop} role="group" aria-label={`${dayName(day)} ${slotWord(slot)}`} data-testid="cell-pop">
-                              {here.map((i) => (
-                                <div key={i.key} className={styles.popRow}>
-                                  <span className={styles.item}>
-                                    <span className={styles.itemName}>{i.name}</span>
-                                    <span className={styles.itemSub}>{i.kind === 'pick' ? `Up to ${groupNumber(i.kcal)} kcal` : `${groupNumber(i.kcal)} kcal`}</span>
-                                  </span>
-                                  <span className={styles.toolbar}>
-                                    <Button variant="quiet" size="compact" onClick={() => { setAdding({ cell, swapKey: i.key }); setOpen(null); }} aria-label={`Swap ${i.name}`} data-testid="swap-item">Swap</Button>
-                                    <Button variant="quiet" size="compact" onClick={() => setItems((cur) => removeItem(cur, i.key))} aria-label={`Remove ${i.name}`} data-testid="remove-item">×</Button>
-                                  </span>
+                            <div className={cx(styles.pop, day > 4 && styles.popEnd)} role="group" aria-label={`Swap ${fullDay(day)} ${slotWord(slot)}`} data-testid="cell-pop">
+                              <SectionLabel as="p" className={styles.panelTitle}>Swap {dayName(day)} {slotWord(slot)}</SectionLabel>
+                              {only
+                                ? swapSuggestions(items, only.key).map((sug) => (
+                                    <button key={`${sug.item.kind}-${sug.item.refId}-${sug.item.name}-${sug.item.kcal}`} type="button" className={styles.popRow} onClick={() => { setItems((cur) => swapItem(cur, only.key, sug.item)); setOpen(null); }} data-testid="swap-suggestion">
+                                      <span className={styles.rowText}>
+                                        <b>{sug.item.name}</b>
+                                        <span className={cx(styles.meta, styles.num)}>{groupNumber(sug.item.kcal)} kcal · {signed(sug.delta)}</span>
+                                      </span>
+                                      <span className={styles.chip}>Swap</span>
+                                    </button>
+                                  ))
+                                : here.map((i) => (
+                                    <div key={i.key} className={styles.popRow}>
+                                      <span className={styles.rowText}>
+                                        <b>{i.name}</b>
+                                        <span className={cx(styles.meta, styles.num)}>{i.kind === 'pick' ? `Up to ${groupNumber(i.kcal)} kcal` : `${groupNumber(i.kcal)} kcal`}</span>
+                                      </span>
+                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => { setSwapKey(i.key); setOpen(null); showPanel(); }} aria-label={`Swap ${i.name}`} data-testid="swap-item">Swap</button>
+                                      <button type="button" className={cx(styles.chip, styles.chipTap)} onClick={() => setItems((cur) => removeItem(cur, i.key))} aria-label={`Remove ${i.name}`} data-testid="remove-item">×</button>
+                                    </div>
+                                  ))}
+                              {only ? (
+                                <div className={styles.popFoot}>
+                                  <button type="button" className={styles.quietLink} onClick={() => { setSwapKey(only.key); setOpen(null); showPanel(); }} data-testid="swap-item">Search all recipes</button>
+                                  <button type="button" className={styles.quietLink} onClick={() => { setItems((cur) => removeItem(cur, only.key)); setOpen(null); }} aria-label={`Remove ${only.name}`} data-testid="remove-item">Remove</button>
                                 </div>
-                              ))}
-                              <Button variant="secondary" size="compact" onClick={() => { setAdding({ cell, swapKey: null }); setOpen(null); }} data-testid="add-item" phSafe>
-                                + Add to {slotWord(slot)}
-                              </Button>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>
@@ -282,7 +294,7 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                   {DAYS.map((day) => {
                     const t = dayTotals(items, shownWeek, day);
                     return (
-                      <div key={day} role="gridcell" className={cx(styles.totals, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
+                      <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
                         {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : null}
                         <FitChipButton chip={dayChip(t ? t.kcal : null, targetKcal)} />
                       </div>
@@ -290,23 +302,44 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
                   })}
                 </div>
               </div>
-            </div>
-            <p className={styles.hint}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
-          </PainterCard>
+            </PainterCard>
+
+            <AddPanel
+              key={`${selected.week}-${selected.day}-${selected.slot}-${swapping?.key ?? ''}`}
+              panelRef={panelRef}
+              title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
+              slot={selected.slot}
+              canChoose={cellItems(items, selected).length > 0}
+              swapping={swapping ? swapping.name : null}
+              onAdd={onAdd}
+              onCancelSwap={() => setSwapKey(null)}
+            />
+          </div>
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          <PhoneActionBar status={status} label="Meal plan actions">
-            <Button variant="secondary" onClick={() => void cancel()} disabled={pending} phSafe>
-              {dirty ? 'Discard changes' : 'Close'}
-            </Button>
-            <span className={styles.wideOnly}>{assignActions('assign-open')}</span>
-            <Button type="submit" pending={pending} disabled={!canSave || (!dirty && planId !== null)} disabledReason={name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? 'No changes to save'} phSafe data-testid="plan-save">
+          {/* Mockup 3: one row of actions at the end of the page, on every width. */}
+          <div className={styles.acts} role="group" aria-label="Meal plan actions">
+            <Button size="compact" onClick={() => void saveAndLeave()} pending={pending} disabled={!canSave || (!dirty && planId !== null)} disabledReason={saveReason ?? 'No changes to save'} phSafe data-testid="plan-save">
               {pending ? 'Saving…' : 'Save plan'}
             </Button>
-          </PhoneActionBar>
-          {/* Phone: the bar keeps Save and Discard; the other actions sit at the end of the page (mockup 3). */}
-          <div className={styles.phoneActions}>{assignActions('assign-open-phone')}</div>
+            {planId !== null ? (
+              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setAssigning(true)} disabled={dirty || !detail || detail.items.length === 0} disabledReason={dirty ? 'Save your changes first' : 'Save the plan first'} phSafe data-testid="assign-open">
+                Assign to clients
+              </Button>
+            ) : (
+              <Button variant="secondary" size="compact" className={styles.pill} onClick={() => void saveThenAssign()} disabled={!canSave || pending} disabledReason={saveReason ?? 'Saving'} phSafe data-testid="save-assign">
+                Save and assign
+              </Button>
+            )}
+            <Button variant="secondary" size="compact" className={styles.pill} onClick={() => setCopying(true)} disabled={items.length === 0} disabledReason="Add a meal first" phSafe data-testid="copy-open">
+              Copy day
+            </Button>
+            <Button variant="quiet" size="compact" className={styles.discard} onClick={() => void cancel()} disabled={pending} phSafe data-testid="plan-discard">
+              {dirty ? 'Discard changes' : 'Close'}
+            </Button>
+          </div>
+          {status ? <p className={styles.hint} role="status" aria-live="polite" data-testid="plan-status">{status}</p> : null}
           {planId !== null ? (
             <div className={styles.footerRow} style={{ justifyContent: 'flex-start' }}>
               <Button variant="quiet" onClick={() => setRemoving(true)} phSafe>Archive plan</Button>
@@ -322,18 +355,8 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
               </div>
             </div>
           ) : null}
-        </form>
+        </div>
         {guard.prompt}
-        {adding ? (
-          <AddPanel
-            title={`Add to ${dayName(adding.cell.day)} ${slotWord(adding.cell.slot)}`}
-            slot={adding.cell.slot}
-            canChoose={cellItems(items, adding.cell).length > 0}
-            swapping={adding.swapKey !== null}
-            onAdd={onAdd}
-            onClose={() => setAdding(null)}
-          />
-        ) : null}
         {copying ? <CopyDialog cycle={cycle} week={shownWeek} onCopy={(fn) => setItems((cur) => fn(cur))} onClose={() => setCopying(false)} /> : null}
         {assigning && detail ? <AssignDialog plan={detail} workspaceId={workspaceId} preselect={openAssignFor} onClose={() => { setAssigning(false); if (openAssignFor) router.replace(`/nutrition/plans/${detail.id}`); }} /> : null}
       </div>
@@ -344,13 +367,11 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
 function Line({ item }: { item: BuilderItem }) {
   return (
     <span className={styles.item}>
-      <span className={styles.itemName}>{item.name}</span>
-      <span className={styles.itemSub}>{item.kind === 'pick' ? `Recipe book · up to ${groupNumber(item.kcal)} kcal` : `${groupNumber(item.kcal)} kcal`}</span>
+      <span className={styles.itemName}>{item.kind === 'pick' ? 'Recipe book' : item.name}</span>
+      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)} kcal` : `${groupNumber(item.kcal)} kcal`}</span>
     </span>
   );
 }
-
-import { AdaptiveDialog, type AdaptiveDialogHandle } from '@/components/ui';
 
 function CopyDialog({ cycle, week, onCopy, onClose }: { cycle: number; week: number; onCopy: (fn: (items: BuilderItem[]) => BuilderItem[]) => void; onClose: () => void }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
