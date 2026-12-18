@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const notFound = vi.hoisted(() => vi.fn(() => { throw new Error('NEXT_NOT_FOUND'); }));
-const requireAdmin = vi.hoisted(() => vi.fn(async () => ({})));
+const requireAdmin = vi.hoisted(() => vi.fn(() => Promise.resolve({})));
 
 vi.mock('next/navigation', () => ({ notFound }));
 vi.mock('@/lib/admin', () => ({ requireAdmin }));
-vi.mock('@/lib/theme-server', () => ({ currentTheme: async () => 'light' }));
+vi.mock('@/lib/theme-server', () => ({ currentTheme: () => Promise.resolve('light') }));
 
 import GalleryPage from './page';
 
