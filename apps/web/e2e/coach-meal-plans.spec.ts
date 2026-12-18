@@ -37,6 +37,8 @@ async function seedClient(): Promise<{ id: string; last: string }> {
 }
 
 test('a coach builds a plan with a choice and a recipe-book slot, assigns it, and sees it on the client', async ({ page }) => {
+  // A long journey: about 28 s of real steps on a loaded CI shard (trace: no step hangs), so the 30 s default is too tight. Slow = 90 s; a real hang still fails.
+  test.slow();
   const name = `E2E Plan ${unique()}`;
   created.planNames.push(name);
   const client = await seedClient();

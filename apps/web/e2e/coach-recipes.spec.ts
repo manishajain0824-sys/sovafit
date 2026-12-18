@@ -80,6 +80,8 @@ test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans opens the
 });
 
 test('a coach builds a recipe and shares it; a client who already has it is locked and never sent a second copy', async ({ page }) => {
+  // A long journey: about 28 s of real steps on a loaded CI shard (trace: no step hangs), so the 30 s default is too tight. Slow = 90 s; a real hang still fails.
+  test.slow();
   const food = `E2E Rice ${unique()}`;
   const recipe = `E2E Bowl ${unique()}`;
   created.recipeNames.push(recipe);
