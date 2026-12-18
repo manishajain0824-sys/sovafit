@@ -52,7 +52,20 @@ describe('catalogue parity with the migrations', () => {
       const m = defaultsFn.match(new RegExp(`when '${e.key}' then '(\\{[^']*\\})'`));
       const db = JSON.parse(m?.[1] ?? '{}') as Record<string, unknown>;
       const mine = Object.fromEntries(Object.entries(e.params).map(([k, p]) => [k, p.default]));
+      // The database stores an unused push flag for the coach-only energy keys; the catalogue offers no push for them.
+      if (e.audience === 'coach' && !e.pushAllowed) delete db.push;
       expect(mine, e.key).toEqual(db);
+    }
+  });
+  it('defaultOn matches the database: I1 keys start off, energy keys start on', () => {
+    const i1Src = readFileSync(join(MIGRATIONS, '20261219100000_i1_insights.sql'), 'utf8');
+    const list = i1Src.match(/unnest\(array\[([^\]]*)\]\) k/)?.[1] ?? '';
+    const i1 = [...list.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1] as string);
+    expect(i1.length).toBe(11);
+    for (const k of i1) expect(automationEntry(k)?.defaultOn, k).toBe(false);
+    for (const k of ['extra_workout_day', 'high_day_moved', 'high_day_missed']) {
+      expect(sql, k).toContain(`'${k}'`);
+      expect(automationEntry(k)?.defaultOn, k).toBe(true);
     }
   });
   it('live int bounds match the database bounds', () => {
@@ -87,8 +100,8 @@ describe('catalogue shape', () => {
         }
         if (p.type === 'enum') expect(p.options).toContain(p.default);
       }
-      if ('push' in e.params) expect(e.pushAllowed, e.key).toBe(true);
-      if (e.audience === 'coach' && !e.since) expect(e.pushAllowed, e.key).toBe(false);
+      if (e.status !== 'schedule') expect(e.pushAllowed, e.key).toBe('push' in e.params);
+      if (e.audience === 'coach') expect(e.pushAllowed, e.key).toBe(false);
     }
   });
   it('coach-written entries start off', () => {

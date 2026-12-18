@@ -11,7 +11,7 @@ export type AutomationGroup = 'Client messages' | 'Coach alerts';
 /**
  * live     = a row in automation_settings (key is in private.automation_defaults / check_params today).
  * schedule = runs from its own table (checkin_schedules), not automation_settings.
- * planned  = decided, not in the database yet (energy E3/E6, landmark L2-L4); entries carry `since` when known.
+ * planned  = decided, not in the database yet (landmark L2-L4). `since` marks the energy loop (E3/E6) that added a live key.
  */
 export type AutomationStatus = 'live' | 'schedule' | 'planned';
 
@@ -27,7 +27,7 @@ export type AutomationEntry = {
   audience: 'client' | 'coach';
   group: AutomationGroup;
   status: AutomationStatus;
-  /** Energy loop that introduces the key (planned entries only). */
+  /** Energy loop that introduces the key . */
   since?: 'e3' | 'e6';
   defaultOn: boolean;
   /** Off until the coach has written (or saved) their own text; the built-in text is only a suggestion. */
@@ -229,6 +229,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   // Coach alerts: insight rules (I1) and the energy loop. Wording is owned by the rules, so no built-in variants here.
   coach({
     key: 'weekday_misses',
+    defaultOn: false,
     status: 'live',
     label: 'Same weekday missed',
     description: 'A client keeps missing workouts on the same weekday.',
@@ -237,6 +238,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'harder_same_load',
+    defaultOn: false,
     status: 'live',
     label: 'Harder at the same load',
     description: 'A client rates the same load as harder, session after session.',
@@ -245,6 +247,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'lower_output_intake',
+    defaultOn: false,
     status: 'live',
     label: 'Lower output and intake',
     description: 'A client is eating and moving less than planned.',
@@ -253,6 +256,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'protein_under',
+    defaultOn: false,
     status: 'live',
     label: 'Protein under target',
     description: 'A client keeps landing under their protein target.',
@@ -261,6 +265,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'logging_dropped',
+    defaultOn: false,
     status: 'live',
     label: 'Logging dropped',
     description: 'A client who logged regularly has stopped.',
@@ -268,6 +273,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'weight_vs_plan',
+    defaultOn: false,
     status: 'live',
     label: 'Weight off plan',
     description: 'Weight is moving against the plan.',
@@ -276,6 +282,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'sleep_shift',
+    defaultOn: false,
     status: 'live',
     label: 'Sleep shift',
     description: 'Sleep has shifted noticeably.',
@@ -284,6 +291,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'new_scan',
+    defaultOn: false,
     status: 'live',
     label: 'New scan',
     description: 'A new body scan was added for a client.',
@@ -291,6 +299,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'training_rest_suggestion',
+    defaultOn: false,
     status: 'live',
     label: 'Training and rest suggestion',
     description: 'A suggested change to training days.',
@@ -299,6 +308,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'checkin_draft',
+    defaultOn: false,
     status: 'live',
     label: 'Check-in draft',
     description: 'A check-in message draft is ready for you.',
@@ -306,6 +316,7 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
   }),
   coach({
     key: 'training_day',
+    defaultOn: false,
     status: 'live',
     label: 'Training day',
     description: 'A suggestion about a training day.',
@@ -315,30 +326,30 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
     key: 'extra_workout_day',
     status: 'live',
     since: 'e3',
-    pushAllowed: true,
+    pushAllowed: false,
     label: 'Extra workout day',
     description: 'A client trained on a day with no workout planned.',
-    params: { push: { type: 'bool', default: false, label: 'Also send a push notification' } },
+    params: {},
     variants: [],
   }),
   coach({
     key: 'high_day_moved',
     status: 'live',
     since: 'e6',
-    pushAllowed: true,
+    pushAllowed: false,
     label: 'High day moved',
     description: 'A client moved their high-energy day.',
-    params: { push: { type: 'bool', default: false, label: 'Also send a push notification' } },
+    params: {},
     variants: [],
   }),
   coach({
     key: 'high_day_missed',
     status: 'live',
     since: 'e6',
-    pushAllowed: true,
+    pushAllowed: false,
     label: 'High day missed',
     description: 'A client missed their high-energy day.',
-    params: { push: { type: 'bool', default: false, label: 'Also send a push notification' } },
+    params: {},
     variants: [],
   }),
 ];
