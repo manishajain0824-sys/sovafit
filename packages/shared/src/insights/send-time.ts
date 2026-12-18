@@ -14,6 +14,9 @@ const MEAL_MIN_DAYS = 3;
 const MEAL_LEAD = 30;
 const WORKOUT_LEAD = 120;
 const WORKOUT_DEFAULT = '09:00';
+/** Allowed send_minute range (06:00-21:00), same as the automation catalogue and the database check. */
+export const SEND_MINUTE_MIN = 360;
+export const SEND_MINUTE_MAX = 1260;
 const CLAMP_LO = 7 * 60;
 const CLAMP_HI = 11 * 60;
 
@@ -37,8 +40,9 @@ export function suggestedSendTime(kind: SendTimeKind, localTimes: readonly strin
   const med = median(mins);
   const days = mins.length;
   const finish = (minute: number, source: SendTimeSource, medianMinutes: number | null): SuggestedSendTime => {
-    const m = ((Math.round(minute) % DAY) + DAY) % DAY;
-    return { time: toTime(inQuiet(m, qs, qe) ? qe : m), source, basis: { days, medianMinutes } };
+    const clamp = (v: number) => Math.min(SEND_MINUTE_MAX, Math.max(SEND_MINUTE_MIN, v));
+    const m = clamp(((Math.round(minute) % DAY) + DAY) % DAY);
+    return { time: toTime(clamp(inQuiet(m, qs, qe) ? qe : m)), source, basis: { days, medianMinutes } };
   };
 
   if (kind === 'meal') {

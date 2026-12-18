@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestedSendTime } from '../../src/insights/send-time';
+import { SEND_MINUTE_MAX, SEND_MINUTE_MIN, suggestedSendTime } from '../../src/insights/send-time';
 
 const opts = { quietStart: '21:00', quietEnd: '07:00', fallback: '08:30' };
 
@@ -29,12 +29,32 @@ describe('suggestedSendTime', () => {
   });
   it('workout: midnight wrap goes to the previous evening, then quiet hours apply', () => {
     const noQuiet = { quietStart: '03:00', quietEnd: '04:00', fallback: '09:00' };
-    expect(suggestedSendTime('workout', ['01:00', '01:00'], noQuiet).time).toBe('23:00');
+    expect(suggestedSendTime('workout', ['01:00', '01:00'], noQuiet).time).toBe('21:00'); // 23:00 capped at 21:00
     expect(suggestedSendTime('workout', ['01:00', '01:00'], opts).time).toBe('07:00');
   });
   it('quiet hours that wrap midnight are respected', () => {
     expect(suggestedSendTime('workout', ['22:00', '22:00'], opts).time).toBe('20:00');
     expect(suggestedSendTime('workout', ['23:30', '23:30'], opts).time).toBe('07:00');
+  });
+});
+
+describe('send time stays within the allowed send_minute range', () => {
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const inRange = (t: string) => mins(t) >= SEND_MINUTE_MIN && mins(t) <= SEND_MINUTE_MAX;
+  it('bounds are 06:00 and 21:00', () => {
+    expect([SEND_MINUTE_MIN, SEND_MINUTE_MAX]).toEqual([360, 1260]);
+  });
+  it('workout median 06:00 gives 06:00, not 04:00 (clamped up)', () => {
+    expect(suggestedSendTime('workout', ['06:00', '06:00'], { quietStart: '22:00', quietEnd: '05:00', fallback: '09:00' }).time).toBe('06:00');
+  });
+  it('late workout median is capped at 21:00', () => {
+    expect(suggestedSendTime('workout', ['23:30', '23:30'], { quietStart: '03:00', quietEnd: '04:00', fallback: '09:00' }).time).toBe('21:00');
+  });
+  it('default fallback and quiet-hours move stay in range', () => {
+    const wide = { quietStart: '21:00', quietEnd: '05:00', fallback: '05:00' };
+    expect(inRange(suggestedSendTime('meal', [], wide).time)).toBe(true);
+    expect(inRange(suggestedSendTime('meal', ['08:00', '08:00', '08:00'], { quietStart: '06:00', quietEnd: '23:00', fallback: '08:30' }).time)).toBe(true);
+    expect(inRange(suggestedSendTime('workout', [], { quietStart: '08:00', quietEnd: '23:30', fallback: '09:00' }).time)).toBe(true);
   });
 });
 

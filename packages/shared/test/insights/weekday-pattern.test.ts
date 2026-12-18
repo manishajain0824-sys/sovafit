@@ -66,7 +66,7 @@ describe('weekdayPattern', () => {
     const general = run(build([N, N, N, N, N, N, L, L], N));
     expect(general.otherDaysRate).toBe(0);
     expect(general.triggered).toBe(false);
-    // exactly 60% of other days logged still fires: 56 days, 8 Saturdays, 48 other; 29 of 48 = 0.604
+    // just over 60% still fires: 56 days, 8 Saturdays, 48 other; 29 of 48 = 0.604
     const days = build([N, N, N, N, N, N, L, L]);
     let n = 0;
     const edge = days.map((d) => (sats.includes(d.date) ? d : { ...d, meals: n++ < 19 ? N : L }));
@@ -74,6 +74,13 @@ describe('weekdayPattern', () => {
     let m = 0;
     const below = days.map((d) => (sats.includes(d.date) ? d : { ...d, meals: m++ < 20 ? N : L }));
     expect(weekdayPattern(below, 'Breakfast', 6, TODAY).triggered).toBe(false); // 28 of 48 = 0.583
+    // exactly 0.6: 5 other observed days, 3 with breakfast
+    const sat = (k: number) => ({ date: sats[k]!, meals: k < 6 ? N : L });
+    const few: PatternDay[] = [...sats.keys()].map(sat);
+    [L, L, L, N, N].forEach((meals, i) => few.push({ date: addDays(TODAY, -1 - i), meals }));
+    const exact = weekdayPattern(few, 'Breakfast', 6, TODAY);
+    expect(exact.otherDaysRate).toBe(0.6);
+    expect(exact.triggered).toBe(true);
   });
   it('no other observed days: rate is null and it never triggers', () => {
     const only = build([N, N, N, N, N, L, L, L]).filter((d) => sats.includes(d.date));
