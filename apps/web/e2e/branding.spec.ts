@@ -186,7 +186,7 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
   expect(gaps.filter((_, i) => i !== 8)).toEqual(Array(9).fill(4));
-  for (const name of ['Clients', 'Library', 'Meals']) {
+  for (const name of ['Clients', 'Library', 'Nutrition']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
     await expect(link.getByText(name, { exact: true })).toBeVisible();

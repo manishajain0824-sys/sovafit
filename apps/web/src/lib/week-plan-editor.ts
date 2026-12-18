@@ -5,6 +5,7 @@ import {
   gramsKcal,
   groupNumber,
   manualHighDatesIssue,
+  addDays,
   normalizeHighDays,
   weekTargets,
   type DayKind,
@@ -196,6 +197,22 @@ export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, 
 
 const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
 const kcal = (n: number | null) => (n === null ? '' : `${groupNumber(Math.round(n))} kcal`);
+
+/** Roving-tabindex arrow keys for a radio group: the index to move to, or null when the key is not an arrow/Home/End. */
+export function nextRadioIndex(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (index - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
+
+/** The week view loads workouts from this Monday for two weeks; a picked week from the third on has no preview. */
+export const PREVIEW_WEEKS = 2;
+export function weekHasNoPreview(pickMonday: IsoDate, thisMonday: IsoDate): boolean {
+  return pickMonday >= addDays(thisMonday, 7 * PREVIEW_WEEKS);
+}
 
 /** One plain line per floor error (the mockup's inline messages). Never raw database text. */
 export function planIssueLines(errors: readonly PlanIssue[]): string[] {

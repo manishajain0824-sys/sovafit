@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateWeekPlan, type NutritionGoal } from '@caltracker/shared';
-import { manualIssueLine, planSummary, applyFix, draftFromRow, draftToPlan, fixChoices, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
+import { manualIssueLine, nextRadioIndex, weekHasNoPreview, planSummary, applyFix, draftFromRow, draftToPlan, fixChoices, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
 
 const base: NutritionGoal = { calories: 1990, protein: 150, carbs: 190, fat: 60 };
 const MON = '2026-12-07';
@@ -227,5 +227,31 @@ describe('E5: high days follow scheduled workouts / manual dates', () => {
   it('summary names the mode', () => {
     const r = row({ pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 60, fat: 10 }, highDaysFrom: 'scheduled' });
     expect(planSummary(r, base)).toContain('scheduled workout days');
+  });
+});
+
+describe('radio group keys and manual week range', () => {
+  it('arrows wrap around, Home and End jump, other keys are ignored', () => {
+    expect(nextRadioIndex('ArrowRight', 2, 3)).toBe(0);
+    expect(nextRadioIndex('ArrowDown', 0, 3)).toBe(1);
+    expect(nextRadioIndex('ArrowLeft', 0, 3)).toBe(2);
+    expect(nextRadioIndex('ArrowUp', 2, 3)).toBe(1);
+    expect(nextRadioIndex('Home', 2, 3)).toBe(0);
+    expect(nextRadioIndex('End', 0, 3)).toBe(2);
+    expect(nextRadioIndex('Tab', 0, 3)).toBeNull();
+    expect(nextRadioIndex('ArrowRight', 0, 0)).toBeNull();
+  });
+  it('only weeks beyond the two loaded ones have no preview', () => {
+    expect(weekHasNoPreview('2026-12-07', '2026-12-07')).toBe(false);
+    expect(weekHasNoPreview('2026-12-14', '2026-12-07')).toBe(false);
+    expect(weekHasNoPreview('2026-12-21', '2026-12-07')).toBe(true);
+  });
+});
+
+describe('weekdays fallback', () => {
+  it('manual or scheduled with no valid weekday pick stores the [6, 7] fallback for old phone builds', () => {
+    const d = { ...newDraft(base), highDaysFrom: 'scheduled' as const, highDays: [] as number[] };
+    const r = draftToPlan(d, base, MON);
+    expect(r.ok && r.plan.pattern === 'zigzag' ? r.plan.highDays : null).toEqual([6, 7]);
   });
 });
