@@ -76,10 +76,11 @@ select is((select params::text || wording::text from private.automation_effectiv
 select is((select params::text || wording::text from private.automation_effective(:'ws_a', :'c2', 'quiet_week')),
   '{"days": 7, "push": true}{"body": "All body", "title": "All title"}', 'a client with no row follows the all-clients row');
 select tests.act_as(:'coach_a');
-select is(tests.ae_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 3}', '{"title": "Own title"}'), 'ok', 'client sets some fields');
+select is(tests.ae_set(:'ws_a', :'c1', 'quiet_week', true, '{"days": 3}',
+  '{"title": "Own title", "body": "Own body"}'), 'ok', 'client sets some fields');
 reset role;
 select is((select params::text || wording::text from private.automation_effective(:'ws_a', :'c1', 'quiet_week')),
-  '{"days": 3, "push": true}{"body": "All body", "title": "Own title"}', 'only the fields the client row sets are overridden');
+  '{"days": 3, "push": true}{"body": "Own body", "title": "Own title"}', 'only the fields the client row sets are overridden');
 -- a later edit to the all-clients row reaches a client who did not override that field
 update public.automation_settings set params = '{"days": 9, "push": false}'
 where workspace_id = :'ws_a' and client_id is null and key = 'quiet_week';
