@@ -4,7 +4,7 @@ import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
 import { NIGHTLY_DAYS, draftFor, draftWeekStart, evaluateClient, type ClientInputs, type ClientMeta, type DraftItem, type InsightItem } from './evaluate.ts';
 
-// insights-run (A1/I1 plan PR 5, migration 20261218100000_i1_insights.sql): the coach-only insights and the weekly
+// insights-run (A1/I1 plan PR 5, migration 20261219100000_i1_insights.sql): the coach-only insights and the weekly
 // check-in draft. Called only by pg_cron through public.insights_dispatch, once per workspace, with the
 // x-insights-secret header (INSIGHTS_RUN_SECRET); verify_jwt is off (supabase/config.toml), no user input.
 //   { job: 'nightly', workspace_id }  02:33 UTC: run the switched-on rules for each client, save through

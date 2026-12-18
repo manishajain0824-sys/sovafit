@@ -1,4 +1,4 @@
--- Ecosystem I1 (20261218100000_i1_insights): insights and weekly drafts access (cross-workspace and cross-client),
+-- Ecosystem I1 (20261219100000_i1_insights): insights and weekly drafts access (cross-workspace and cross-client),
 -- the system writes (service role only, dedupe, rules off by default), the coach actions, the weekly draft is never
 -- sent by the system, the bell kinds, the dispatcher and the jobs.
 begin;

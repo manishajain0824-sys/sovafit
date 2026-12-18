@@ -30,14 +30,28 @@ set local lock_timeout = '5s';
 
 -- 1. The I1 rules as automations (default OFF) -----------------------------------------------------------------------
 
-alter table public.automation_settings drop constraint automation_settings_key_check;
-alter table public.automation_settings add constraint automation_settings_key_check check (key in (
-  'checkin_reminder', 'missed_session', 'quiet_week', 'rescan',
-  'weekday_misses', 'harder_same_load', 'lower_output_intake', 'protein_under', 'logging_dropped', 'weight_vs_plan',
-  'sleep_shift', 'new_scan', 'training_rest_suggestion', 'checkin_draft', 'training_day'
-));
+-- Extended from whatever the check is now (never a fixed key list: E3 and E6 add keys of their own).
+do $$
+declare
+  v_def text;
+  v_keys text;
+begin
+  select substring(pg_get_constraintdef(oid) from '^CHECK (.*)$') into v_def from pg_constraint
+  where conrelid = 'public.automation_settings'::regclass and conname = 'automation_settings_key_check';
+  if v_def is null then
+    raise exception 'automation_settings_key_check not found';
+  end if;
+  select string_agg(quote_literal(k), ', ') into v_keys from unnest(array['weekday_misses', 'harder_same_load',
+    'lower_output_intake', 'protein_under', 'logging_dropped', 'weight_vs_plan', 'sleep_shift', 'new_scan',
+    'training_rest_suggestion', 'checkin_draft', 'training_day']) k;
+  execute 'alter table public.automation_settings drop constraint automation_settings_key_check';
+  execute format('alter table public.automation_settings add constraint automation_settings_key_check '
+    || 'check (%s or key in (%s))', v_def, v_keys);
+end;
+$$;
 
--- Superset of 20261214700000: the A1 keys are unchanged. I1 numbers mirror the shared rule options (rules.ts).
+-- Superset of 20261214700000 and of the E3 and E6 keys (extra_workout_day, high_day_moved, high_day_missed; a key whose
+-- check is not installed yet is simply unreachable): the A1 keys are unchanged. I1 numbers mirror the shared rule options (rules.ts).
 create or replace function private.automation_defaults(p_key text) returns jsonb
 language sql immutable set search_path = '' as $$
   select case p_key
@@ -56,6 +70,9 @@ language sql immutable set search_path = '' as $$
     when 'training_rest_suggestion' then '{"per_week": 3}'::jsonb
     when 'checkin_draft' then '{}'::jsonb
     when 'training_day' then '{}'::jsonb
+    when 'extra_workout_day' then '{"push": false}'::jsonb
+    when 'high_day_moved' then '{"push": false}'::jsonb
+    when 'high_day_missed' then '{"push": false}'::jsonb
   end;
 $$;
 revoke execute on function private.automation_defaults(text) from public, anon, authenticated, service_role;
@@ -78,7 +95,10 @@ declare
     "new_scan": {},
     "training_rest_suggestion": {"per_week": [2, 5]},
     "checkin_draft": {},
-    "training_day": {}
+    "training_day": {},
+    "extra_workout_day": {"push": "bool"},
+    "high_day_moved": {"push": "bool"},
+    "high_day_missed": {"push": "bool"}
   }';
   v_spec jsonb := v_specs -> p_key;
   v_k text;
@@ -230,33 +250,37 @@ create policy coach_two_step on public.client_weekly_drafts as restrictive for a
 -- 3. The coach's bell -----------------------------------------------------------------------------------------------
 
 alter table public.coach_notifications
-  drop constraint coach_notifications_kind_check,
-  drop constraint coach_notifications_one_source,
   add column insight_id uuid references public.client_insights on delete cascade,
   add column draft_id uuid references public.client_weekly_drafts on delete cascade;
-alter table public.coach_notifications
-  add constraint coach_notifications_kind_check check (kind in ('metric_logged', 'metric_changed', 'hand_back_request',
-    'nutrition_goal_changed', 'workout_swapped', 'insight', 'weekly_draft')),
-  add constraint coach_notifications_one_source check (
-    (kind in ('metric_logged', 'metric_changed') and metric_key is not null and value is not null and log_id is null
-      and goal_change_id is null and workout_id is null and insight_id is null and draft_id is null
-      and num_nonnulls(body_metric_id, measurement_id) = 1)
-    or (kind = 'hand_back_request' and log_id is not null and metric_key is null and value is null
-      and body_metric_id is null and measurement_id is null and goal_change_id is null and workout_id is null
-      and insight_id is null and draft_id is null)
-    or (kind = 'nutrition_goal_changed' and goal_change_id is not null and log_id is null and metric_key is null
-      and value is null and body_metric_id is null and measurement_id is null and workout_id is null
-      and insight_id is null and draft_id is null)
-    or (kind = 'workout_swapped' and workout_id is not null and swap_name is not null and log_id is null
-      and metric_key is null and value is null and body_metric_id is null and measurement_id is null
-      and goal_change_id is null and insight_id is null and draft_id is null)
-    or (kind = 'insight' and insight_id is not null and draft_id is null and log_id is null and metric_key is null
-      and value is null and body_metric_id is null and measurement_id is null and goal_change_id is null
-      and workout_id is null)
-    or (kind = 'weekly_draft' and draft_id is not null and insight_id is null and log_id is null and metric_key is null
-      and value is null and body_metric_id is null and measurement_id is null and goal_change_id is null
-      and workout_id is null)
-  );
+-- Extend the two checks from whatever they are now (never a fixed kind list: other features add bell kinds, and a
+-- fixed list would drop theirs). Old kinds keep their rule and must not carry an insight or a draft.
+do $$
+declare
+  v_kind text;
+  v_src text;
+begin
+  select substring(pg_get_constraintdef(oid) from '^CHECK (.*)$') into v_kind from pg_constraint
+  where conrelid = 'public.coach_notifications'::regclass and conname = 'coach_notifications_kind_check';
+  select substring(pg_get_constraintdef(oid) from '^CHECK (.*)$') into v_src from pg_constraint
+  where conrelid = 'public.coach_notifications'::regclass and conname = 'coach_notifications_one_source';
+  if v_kind is null or v_src is null then
+    raise exception 'coach_notifications checks not found';
+  end if;
+  execute 'alter table public.coach_notifications drop constraint coach_notifications_kind_check, '
+    || 'drop constraint coach_notifications_one_source';
+  execute format('alter table public.coach_notifications add constraint coach_notifications_kind_check '
+    || 'check (%s or kind in (%L, %L))', v_kind, 'insight', 'weekly_draft');
+  execute format('alter table public.coach_notifications add constraint coach_notifications_one_source check ('
+    || '(%s and insight_id is null and draft_id is null) '
+    || 'or (kind = %L and insight_id is not null and draft_id is null and log_id is null and metric_key is null '
+    || 'and value is null and body_metric_id is null and measurement_id is null and goal_change_id is null '
+    || 'and workout_id is null and plan_choice_id is null and swap_name is null and on_date is null) '
+    || 'or (kind = %L and draft_id is not null and insight_id is null and log_id is null and metric_key is null '
+    || 'and value is null and body_metric_id is null and measurement_id is null and goal_change_id is null '
+    || 'and workout_id is null and plan_choice_id is null and swap_name is null and on_date is null))',
+    v_src, 'insight', 'weekly_draft');
+end;
+$$;
 create index coach_notifications_insight_idx on public.coach_notifications (insight_id) where insight_id is not null;
 create index coach_notifications_draft_idx on public.coach_notifications (draft_id) where draft_id is not null;
 
