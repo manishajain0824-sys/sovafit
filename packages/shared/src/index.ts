@@ -1614,6 +1614,14 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { AUTOMATION_CATALOGUE, automationEntry } from './insights/automation-catalogue';
+export type {
+  AutomationEntry,
+  AutomationGroup,
+  AutomationParam,
+  AutomationStatus,
+  AutomationVariant,
+} from './insights/automation-catalogue';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
