@@ -728,10 +728,15 @@ export type Database = {
       automation_settings: {
         Row: {
           client_id: string | null
+          deliver_card: boolean
+          deliver_push: boolean
           enabled: boolean
           id: string
           key: string
+          name: string | null
           params: Json
+          source_insight_id: string | null
+          status: string
           updated_at: string
           updated_by: string | null
           wording: Json
@@ -739,10 +744,15 @@ export type Database = {
         }
         Insert: {
           client_id?: string | null
+          deliver_card?: boolean
+          deliver_push?: boolean
           enabled?: boolean
           id?: string
           key: string
+          name?: string | null
           params?: Json
+          source_insight_id?: string | null
+          status?: string
           updated_at?: string
           updated_by?: string | null
           wording?: Json
@@ -750,16 +760,28 @@ export type Database = {
         }
         Update: {
           client_id?: string | null
+          deliver_card?: boolean
+          deliver_push?: boolean
           enabled?: boolean
           id?: string
           key?: string
+          name?: string | null
           params?: Json
+          source_insight_id?: string | null
+          status?: string
           updated_at?: string
           updated_by?: string | null
           wording?: Json
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "automation_settings_source_insight_id_fkey"
+            columns: ["source_insight_id"]
+            isOneToOne: false
+            referencedRelation: "client_insights"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "automation_settings_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -8403,6 +8425,10 @@ export type Database = {
         Returns: string
       }
       auto_finish_stale_logs: { Args: never; Returns: number }
+      automation_audience_preview: {
+        Args: { p_key: string; p_workspace_id: string }
+        Returns: Json
+      }
       award_bonus_queue_version: {
         Args: { p_client_id: string; p_workspace_id: string }
         Returns: string
@@ -9287,6 +9313,21 @@ export type Database = {
           p_type_done: string
         }
         Returns: number
+      }
+      save_automation_instance: {
+        Args: {
+          p_client_id: string
+          p_deliver_card?: boolean
+          p_deliver_push?: boolean
+          p_key: string
+          p_name: string
+          p_params?: Json
+          p_source_insight_id?: string
+          p_status: string
+          p_wording?: Json
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       save_automation_setting: {
         Args: {
