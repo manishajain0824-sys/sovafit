@@ -30,7 +30,7 @@ function Segment({ testID, title, hint, icon, dot = false, iconOnly = false, onP
       accessibilityRole="button"
       accessibilityLabel={dot ? `${title}, has a note` : title}
       accessibilityHint={hint}
-      style={({ pressed }) => [styles.seg, iconOnly && styles.segIcon, { borderRadius: radius.pill - 2 }, toolPillStyle(false, scheme), pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.seg, { borderRadius: radius.pill - 2 }, toolPillStyle(false, scheme), pressed && { opacity: pressedOpacity }]}
     >
       <Icon d={icon} />
       {iconOnly ? null : (
@@ -55,7 +55,7 @@ export function SegmentBar({
   hasNote: boolean;
   onHistory: () => void;
   onNotes: (() => void) | null;
-  /** Drawn between History and Notes at its own width (the stopwatch); null: none. */
+  /** Drawn between History and Notes, each tool the same width (stopwatch, timer); null: none. */
   middle?: ReactNode;
 }) {
   const { space, radius } = useTheme();
@@ -72,9 +72,7 @@ export function SegmentBar({
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: palette.fill },
-  // Icon only (Luis #72): a square-ish pill, so the stopwatch and timer get the room.
-  segIcon: { flex: 0, width: tapTarget.min + 8 },
-  seg: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
+  seg: { flex: 1, minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
   // Painter G1 `.seg3`: the kit tool pills (toolPillStyle) straight on the page in both themes, no capsule round them.
   barOpen: { backgroundColor: 'transparent', padding: 0 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primary },

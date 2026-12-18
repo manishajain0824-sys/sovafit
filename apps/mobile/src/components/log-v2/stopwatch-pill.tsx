@@ -1,22 +1,20 @@
-// Logger v2: the small stopwatch between History and Notes (coach feedback 8 Dec). Tap the time to start or pause; ↺
-// resets (only while paused with time on it). The time lives in the pages screen (lib/stopwatch.ts), so it keeps
+// Logger v2: the stopwatch tool between History and Notes (coach feedback 8 Dec). An icon only (a dot while it runs); a tap
+// opens the full-screen stopwatch (big-timer-view) with Start/Pause and Reset. The time lives in the pages screen (lib/stopwatch.ts), so it keeps
 // running while the client moves between steps; this pill only draws it, ticking while it runs.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { stopwatchLabel, stopwatchMs, type Stopwatch } from '@/lib/stopwatch';
-import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
-import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
-
-const MAX_FONT_SCALE = logMaxFontScale(1.2);
+import { BigTimerView } from './big-timer-view';
+import { stopwatchToolLabel } from './tool-state';
 
 function Glyph({ d, color }: { d: string; color: ColorValue }) {
   return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
       <Path d={d} />
     </Svg>
   );
@@ -24,10 +22,10 @@ function Glyph({ d, color }: { d: string; color: ColorValue }) {
 
 /** Stopwatch (a dial with a hand and a top button): the clock that counts up. Copper while it runs. */
 const STOPWATCH = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M9.5 2h5';
-const RESET = 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5';
 
 export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; onToggle: () => void; onReset: () => void }) {
-  const { logText: text, radius, scheme } = useTheme();
+  const { radius, scheme } = useTheme();
+  const [open, setOpen] = useState(false);
   const running = watch.since !== null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -41,49 +39,37 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
   const canReset = !running && ms > 0;
   const tint = running ? palette.primary : palette.text2;
   return (
-    <View
-      testID="stopwatch"
-      style={[styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme)]}
-    >
+    <>
       <Pressable
-        testID="stopwatch-toggle"
-        onPress={onToggle}
+        testID="stopwatch"
+        onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`Stopwatch ${label}`}
-        accessibilityHint={running ? 'Pauses the stopwatch' : 'Starts the stopwatch'}
+        accessibilityLabel={stopwatchToolLabel(running, ms)}
+        accessibilityHint="Opens the full-screen stopwatch"
         accessibilityState={{ selected: running }}
-        // Never reaching over ↺: the pill body only starts and pauses.
-        hitSlop={{ top: 4, bottom: 4, left: 4, right: 0 }}
-        style={({ pressed }) => [styles.toggle, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme), pressed && { opacity: pressedOpacity }]}
       >
         <Glyph d={STOPWATCH} color={tint} />
-        <Text testID="stopwatch-time" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.time, running && styles.timeRunning]}>
-          {label}
-        </Text>
+        {running ? <View testID="stopwatch-running-dot" style={styles.dot} /> : null}
       </Pressable>
-      {canReset ? (
-        <Pressable
-          testID="stopwatch-reset"
-          onPress={onReset}
-          accessibilityRole="button"
-          accessibilityLabel="Reset stopwatch"
-          // Its own full tap target: 44 wide (it takes the pill's right padding), 40 tall + 4 above and below; none
-          // reaches over the time, so the pill body never resets.
-          hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
-          style={({ pressed }) => [styles.reset, pressed && { opacity: pressedOpacity }]}
-        >
-          <Glyph d={RESET} color={palette.text2} />
-        </Pressable>
-      ) : null}
-    </View>
+      <BigTimerView
+        testID="stopwatch-big"
+        visible={open}
+        title="Stopwatch"
+        time={label}
+        running={running}
+        primaryLabel={running ? 'Pause' : ms > 0 ? 'Resume' : 'Start'}
+        onPrimary={onToggle}
+        resetLabel={canReset ? 'Reset' : null}
+        onReset={onReset}
+        onClose={() => setOpen(false)}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  pill: { minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card, paddingHorizontal: 10 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: tapTarget.min - 4 },
-  // Tabular digits so the pill doesn't jiggle every second.
-  time: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'], minWidth: 34 },
-  timeRunning: { color: palette.copperText },
-  reset: { width: tapTarget.min, marginRight: -10, minHeight: tapTarget.min - 4, alignItems: 'center', justifyContent: 'center' },
+  // Icon only; the row gives every tool the same share of the width (flex: 1).
+  pill: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card },
+  dot: { position: 'absolute', top: 6, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: palette.primary },
 });
