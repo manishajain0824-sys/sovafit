@@ -2631,7 +2631,6 @@ export type Database = {
           body_metric_id: string | null
           client_id: string
           created_at: string
-          from_date: string | null
           goal_change_id: string | null
           id: string
           kind: string
@@ -2651,7 +2650,6 @@ export type Database = {
           body_metric_id?: string | null
           client_id: string
           created_at?: string
-          from_date?: string | null
           goal_change_id?: string | null
           id?: string
           kind: string
@@ -2671,7 +2669,6 @@ export type Database = {
           body_metric_id?: string | null
           client_id?: string
           created_at?: string
-          from_date?: string | null
           goal_change_id?: string | null
           id?: string
           kind?: string
