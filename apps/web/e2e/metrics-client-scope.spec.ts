@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { deleteCoach, freshClient, newCoachWithClient, signInAs } from './assign-helpers';
 import { APPLE_HEALTH_ONLY_KEYS } from '@caltracker/shared';
 import { serviceClient, settle } from './helpers';
@@ -61,10 +61,20 @@ const settled = async (page: Page) => {
 };
 const group = (page: Page, name: string) => sheet(page).getByRole('list', { name, exact: true });
 
+/**
+ * Right after a load the server-rendered button can be clicked before React has hydrated it, and that click is lost:
+ * click again until the dialog is open (only while it is not, so a late first click is not undone).
+ */
+async function clickOpens(button: Locator, dialog: Locator) {
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await button.click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function openCustomize(page: Page, clientId: string) {
   await page.goto(`/clients/${clientId}/metrics`);
-  await page.getByRole('button', { name: 'Customize', exact: true }).click();
-  await expect(sheet(page)).toBeVisible();
+  await clickOpens(page.getByRole('button', { name: 'Customize', exact: true }), sheet(page));
 }
 
 /** Fills the new-metric form (a length, 10 to 80 cm) and picks who it's for. */
@@ -357,8 +367,8 @@ test('the scan form lists only InBody fields; custom metrics stay scoped where t
     ] as const) {
       // Add a scan: the InBody sheet fields only, no custom metric of any scope.
       await page.goto(`/clients/${id}/metrics`);
-      await page.getByRole('button', { name: 'Add scan' }).click();
       const form = page.getByRole('dialog', { name: 'Add a scan' });
+      await clickOpens(page.getByRole('button', { name: 'Add scan' }), form);
       await expect(form.getByLabel('Body fat (%)', { exact: true })).toBeVisible();
       for (const name of ['Neck', 'Biceps', 'Thigh']) await expect(form.getByLabel(new RegExp(`^${name} \\(`))).toHaveCount(0);
       await form.getByRole('button', { name: 'Cancel' }).click();
@@ -372,8 +382,8 @@ test('the scan form lists only InBody fields; custom metrics stay scoped where t
     }
     // Editing Maya's older scan still shows (and keeps) its Biceps value.
     await page.goto(`/clients/${s.maya}/metrics`);
-    await page.getByRole('button', { name: /^Edit scan of/ }).first().click();
     const edit = page.getByRole('dialog', { name: 'Edit scan' });
+    await clickOpens(page.getByRole('button', { name: /^Edit scan of/ }).first(), edit);
     await expect(edit.getByLabel(/^Biceps \(/)).toHaveValue('31.5');
     await expect(edit.getByLabel(/^Thigh \(/)).toHaveCount(0);
     await edit.getByRole('button', { name: 'Cancel' }).click();
