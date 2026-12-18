@@ -124,7 +124,7 @@
 /* ---------- Swap pop-over under a meal ---------- */
 .pop {
   position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 230px; max-width: 80vw; display: flex; flex-direction: column;
-  padding: var(--ct-space-3); border-radius: 14px; background: var(--ct-card); border: 1px solid color-mix(in srgb, var(--ct-primary) 45%, var(--ct-card-nest-bd)); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+  padding: var(--ct-space-3); border-radius: 14px; background: var(--ct-card); border: 1px solid color-mix(in srgb, var(--ct-primary) 45%, var(--ct-card-nest-bd)); box-shadow: var(--ct-shadow-lg);
   text-align: left;
 }
 .popEnd { left: auto; right: 0; }
