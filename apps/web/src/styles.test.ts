@@ -123,3 +123,16 @@ describe('UI kit styles stay overridable', () => {
     expect(selectors.filter((s) => /^\.[\w-]+$/.test(s))).toEqual([]);
   });
 });
+
+// The coach mountain is sized to the screen, not to the page: on a tall page (Profile) a page-height size stretched it flat.
+describe('coach mountain art', () => {
+  const css = readFileSync(join(srcDir, 'app/globals.css'), 'utf8');
+  const band = /\.mt-band \{([^}]*?)\n?\s*-webkit-mask/s.exec(css)?.[1] ?? '';
+  it('sizes the image by viewport height, never by the page height', () => {
+    expect(band).toMatch(/\/ auto \d+(\.\d+)?vh no-repeat/);
+    expect(band).not.toMatch(/auto \d+%/);
+  });
+  it('keeps the art inside the first screen of the page', () => {
+    expect(css).toMatch(/\.mt-host > \.mt-art \{[^}]*height: \d+(\.\d+)?(vh|dvh)/);
+  });
+});

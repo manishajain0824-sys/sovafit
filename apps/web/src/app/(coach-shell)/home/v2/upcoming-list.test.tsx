@@ -24,4 +24,10 @@ describe('UpcomingList', () => {
     expect(html).toContain('href="/clients/c1/workouts/w1"');
     expect(html).toMatch(/<a [^>]*href="\/clients\/c1\/workouts\/w1"[^>]*>.*Ana Ruiz.*Leg day · 7 exercises.*<\/a>/);
   });
+
+  it('shows a quiet placeholder, not the empty message, while rows are still loading', () => {
+    const html = renderToStaticMarkup(<UpcomingList rows={null} today={new Map()} coachId="coach" liveByClient={new Map()} />);
+    expect(html).not.toContain('No workouts planned');
+    expect(html).toContain('aria-busy="true"');
+  });
 });
