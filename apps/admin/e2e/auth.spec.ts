@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createUser, signInAdmin, signInWithPassword, totpCode, userClient } from './helpers';
+import { PASSWORD, auditActions, createUser, signInAdmin, signInWithPassword, totpCode, userClient } from './helpers';
 
 test('non-admin sees Not authorised', async ({ page }) => {
   const user = await createUser();
@@ -139,4 +139,26 @@ test('/auth/denied does not sign anyone out on a GET (logout CSRF)', async ({ pa
   expect((await page.request.get('/auth/denied', { maxRedirects: 0 })).status()).toBe(405);
   await page.goto('/overview');
   await expect(page).toHaveURL(/\/overview$/);
+});
+
+test('a password alone cannot add a second authenticator', async () => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  const passwordOnly = await userClient(owner.email);
+  const enrolled = await passwordOnly.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'intruder' });
+  expect(enrolled.error?.message).toMatch(/AAL2/i);
+});
+
+test('a non-admin can set up two-step, gets no access, and can then be added', async ({ page }) => {
+  const user = await createUser();
+  await page.goto('/set-up-two-step');
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  const secret = (await page.getByTestId('totp-secret').textContent())?.replace(/\s+/g, '') ?? '';
+  await page.getByLabel('6-digit code').fill(totpCode(secret));
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page.getByText('Two-step is set up and you have been signed out.')).toBeVisible();
+  await page.goto('/overview');
+  await expect(page).toHaveURL(/\/sign-in$/);
+  expect(auditActions({ adminId: user.id })).toEqual(expect.arrayContaining(['start_two_step', 'set_up_two_step']));
 });

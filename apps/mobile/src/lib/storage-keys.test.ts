@@ -73,6 +73,9 @@ const KNOWN_NAMES = new Set([
   'caltracker.notificationPrefs.',
   'caltracker.community.reported.',
   'caltracker.progressHub.',
+  // N2 PR7: my starred recipes and when I last looked at the recipes list (per account, forgotten on Sign out).
+  'caltracker.recipeFavs.',
+  'caltracker.recipesSeen.',
   // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
   'caltracker.loggerV2Preview',
   // Logger v2: each signed-in user's internal-account answer (forgotten on Sign out; asked again next sign-in).
@@ -131,6 +134,7 @@ const KNOWN_WRITERS = new Set([
   'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
+  'lib/recipe-local.ts', // caltracker.recipeFavs.<user>, caltracker.recipesSeen.<user> (N2 PR7)
   // N3 weekly plan copy: caltracker.food.<userId>.weekplan.<workspaceId> (forgotten on Sign out with the food prefix).
   'lib/week-plan-api.ts',
   'lib/workouts-api.ts',

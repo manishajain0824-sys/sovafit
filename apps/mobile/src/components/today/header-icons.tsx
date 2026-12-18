@@ -10,6 +10,7 @@ import { accountInitials } from '@/lib/settings-logic';
 import { fetchFullName, readCachedFullName } from '@/lib/today-api';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { useCommunity } from '@/lib/use-community';
+import { useNewRecipeCount } from '@/lib/use-new-recipes';
 import { useUnreadCount } from '@/lib/use-messages';
 import { useGroupUnreadCount } from '@/lib/use-groups';
 import { useSession } from '@/lib/session';
@@ -38,7 +39,9 @@ export function HeaderIcons({ idPrefix }: { idPrefix: string }) {
   const router = useRouter();
   const unread = badgeLabel(useUnreadCount() + useGroupUnreadCount());
   // The bell always shows (review, build 12): while the community loads or is offline it has no count.
-  const { unread: news } = useCommunity();
+  // New recipes from my coach count on the bell too (no push).
+  const { unread: communityNews } = useCommunity();
+  const news = communityNews + useNewRecipeCount();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const fullName = useCachedLoad(

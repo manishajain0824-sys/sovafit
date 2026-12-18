@@ -162,7 +162,7 @@ select throws_ok(format($$select public.add_meal_items(%L, json_build_array(json
 select throws_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('food_version_id', %L, 'serving_label', 'g', 'quantity', 99999))::jsonb)$$,
   :'m1', current_setting('app.oats')), '22023', null, 'too large an amount is refused');
 select throws_ok(format($$select public.add_meal_items(%L, json_build_array(json_build_object('recipe_version_id', gen_random_uuid(), 'serving_label', 'g', 'quantity', 1))::jsonb)$$,
-  :'m1'), '0A000', null, 'recipe items are not available yet');
+  :'m1'), '42501', null, 'an unknown recipe version is refused (recipes: 20261218450000_n2_recipes.sql)');
 select throws_ok($$update public.meal_items set quantity = 99$$, '42501', null, 'no direct update of items');
 select throws_ok($$delete from public.meal_items$$, '42501', null, 'no direct delete of items');
 

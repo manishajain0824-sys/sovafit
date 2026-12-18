@@ -10,8 +10,9 @@ export function font(weight: 500 | 700 | 800, size: number): TextStyle {
 
 export const foodText = StyleSheet.create({
   // Screen titles in the serif (TH4).
-  title: { fontFamily: fontFamilyFor('serif', 700), fontSize: 30, color: palette.text, letterSpacing: -0.3 },
-  overline: { ...font(800, 13), textTransform: 'uppercase', letterSpacing: 0.6, color: palette.text2 },
+  title: { fontFamily: fontFamilyFor('serif', 700), fontSize: 30, lineHeight: 33, color: palette.text, letterSpacing: -0.3 },
+  // Section label (rule 26/29): 12/800 caps, tracking .08em, text2.
+  overline: { ...font(800, 12), lineHeight: 16, textTransform: 'uppercase', letterSpacing: 0.96, color: palette.text2 },
   heading: font(800, 18),
   muted: { color: palette.text2 },
 });

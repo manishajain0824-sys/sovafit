@@ -5,10 +5,12 @@ import { borderWidth } from '@caltracker/design-tokens';
 import { MAX_PHOTOS } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
+import { sendButtonStyle } from '@/components/ui/painter-coach';
+import { iconButtonStyle } from '@/components/ui/painter-style';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
 import { PhotoTooBigError } from '@/lib/progress-photos-logic';
 import type { OutboxPhoto } from '@/lib/outbox';
-import { inputFill, palette, pressedOpacity, radius, smallPrimary, space, white } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, radius, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
@@ -28,7 +30,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   /** Count this as "message the coach" (not in group chats). */
   coachTask?: boolean;
 }) {
-  const { text, darkRefresh, caret } = useTheme();
+  const { text, caret, scheme } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
   const completeMessage = useAnalyticsTask('message_coach', coachTask && body.trim().length > 0);
@@ -36,6 +38,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
   const canSend = !busy && (body.trim() !== '' || photos.length > 0);
+  const send = sendButtonStyle(canSend, scheme);
 
   async function pick() {
     const room = maxPhotos - photos.length;
@@ -108,7 +111,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           accessibilityLabel="Add photos"
           disabled={busy || photos.length >= maxPhotos}
           onPress={() => void pick()}
-          style={({ pressed }) => [styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [iconButtonStyle(scheme).box, styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
         >
           <CameraIcon />
         </Pressable>
@@ -133,9 +136,9 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={submit}
-          style={({ pressed }) => [styles.send, !canSend && (darkRefresh ? styles.sendOff : styles.disabled), pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.send, send.box, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('button'), styles.sendText, darkRefresh && !canSend && styles.sendOffText]}>Send</Text>
+          <Text style={[text('button'), send.text]}>Send</Text>
         </Pressable>
       </View>
     </View>
@@ -147,7 +150,7 @@ const styles = StyleSheet.create({
   wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg },
   divider: { height: 1, backgroundColor: palette.divider },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
-  photoButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.fill },
+  photoButton: { width: 44, height: 44, borderRadius: 22 },
   input: {
     flex: 1,
     maxHeight: 132,
@@ -161,21 +164,16 @@ const styles = StyleSheet.create({
     paddingTop: space[3],
     paddingBottom: space[3],
   },
-  // Main action = copper (UI rules §2.1); faded (50%) while there is nothing to send.
+  // Main action = filled primary; flat and muted while there is nothing to send (sendButtonStyle).
   send: {
     minHeight: 44,
     minWidth: 64,
     paddingHorizontal: space[4],
     borderRadius: 22,
-    backgroundColor: smallPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendText: { color: palette.onPrimary },
   disabled: { opacity: 0.6 },
-  // Dark-theme refresh: Send with nothing to send is the disabled style (chip charcoal, muted label), not faded copper.
-  sendOff: { backgroundColor: palette.fill },
-  sendOffText: { color: palette.text2 },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
   thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },

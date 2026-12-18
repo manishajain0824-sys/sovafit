@@ -35,8 +35,23 @@ export function painterVars(theme: ThemeName): string {
   );
 }
 
+/** One theme's look (look.ts, painter.ts): lift, edges, glow, surfaces, accent lines, icon badge tint, coverage. Dark must override these too. */
+export function lookVars(t: ThemeName): string {
+  const vars: string[] = [];
+  vars.push(`--ct-shadow-card:${elevation[t].card};`, `--ct-shadow-feature:${elevation[t].feature};`);
+  vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
+  vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
+  for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
+  vars.push(`--ct-icon-badge-tint:${iconBadgeTint[t]};`);
+  vars.push(`--ct-shadow-sm:${shadow.sm[t]};`, `--ct-shadow-md:${shadow.md[t]};`, `--ct-shadow-lg:${shadow.lg[t]};`, `--ct-shadow-edge:${shadowEdge[t]};`);
+  vars.push(`--ct-accent-small-line:${accentSmall[t].line};`, `--ct-accent-small-from:${accentSmall[t].gradientFrom};`, `--ct-accent-small-to:${accentSmall[t].gradientTo};`);
+  vars.push(`--ct-accent-large-border:${accentLarge[t].border};`, `--ct-accent-large-glow:${accentLarge[t].glowColor};`, `--ct-accent-large-glow-opacity:${accentLarge[t].glowOpacity};`);
+  vars.push(`--ct-coverage-covered:${coverage[t].covered};`, `--ct-coverage-missing:${coverage[t].missing};`);
+  return vars.join('');
+}
+
 export function toThemedCssVariables(): string {
-  const dark = `${colorVars('dark')}${statusVars('dark')}${painterVars('dark')}color-scheme:dark;`;
+  const dark = `${colorVars('dark')}${statusVars('dark')}${painterVars('dark')}${lookVars('dark')}color-scheme:dark;`;
   return (
     toCssVariables('light') +
     `:root{color-scheme:light;}` +
@@ -67,19 +82,8 @@ export function toCssVariables(theme: ThemeName = 'light'): string {
   vars.push(`--ct-focus-ring-gap:0 0 0 ${focusRing.offset}px var(--ct-bg);`);
   for (const [k, v] of Object.entries(tapTarget)) vars.push(`--ct-tap-${k}:${v}px;`);
   vars.push(`--ct-shadow-sticker:${shadow.sticker};`);
-  // The shared look (look.ts): this theme's lift, edges and glow, and the icon badge, for the web kit (W1).
-  const t = theme;
-  vars.push(`--ct-copper:${copper};`);
-  vars.push(`--ct-shadow-card:${elevation[t].card};`, `--ct-shadow-feature:${elevation[t].feature};`);
-  vars.push(`--ct-edge-hairline:${edge[t].hairline};`, `--ct-edge-copper:${edge[t].copper};`, `--ct-edge-selected:${edge[t].selected};`);
-  vars.push(`--ct-glow-color:${glow[t].color};`, `--ct-glow-opacity:${glow[t].opacity};`);
-  for (const [k, v] of Object.entries(surface[t])) vars.push(`--ct-surface-${k}:${v};`);
-  vars.push(`--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`, `--ct-icon-badge-tint:${iconBadgeTint[t]};`);
-  vars.push(`--ct-shadow-sm:${shadow.sm[t]};`, `--ct-shadow-md:${shadow.md[t]};`, `--ct-shadow-lg:${shadow.lg[t]};`, `--ct-shadow-edge:${shadowEdge[t]};`);
-  vars.push(`--ct-accent-small-line:${accentSmall[t].line};`, `--ct-accent-small-from:${accentSmall[t].gradientFrom};`, `--ct-accent-small-to:${accentSmall[t].gradientTo};`);
-  vars.push(`--ct-accent-large-border:${accentLarge[t].border};`, `--ct-accent-large-glow:${accentLarge[t].glowColor};`, `--ct-accent-large-glow-opacity:${accentLarge[t].glowOpacity};`);
-  vars.push(statusVars(t), painterVars(t));
-  vars.push(`--ct-coverage-covered:${coverage[t].covered};`, `--ct-coverage-missing:${coverage[t].missing};`);
+  vars.push(`--ct-copper:${copper};`, `--ct-icon-badge-size:${iconBadge.size}px;`, `--ct-icon-badge-radius:${iconBadge.radius}px;`);
+  vars.push(lookVars(theme), statusVars(theme), painterVars(theme));
   for (const [k, v] of Object.entries(typeScale)) {
     const role = kebab(k);
     vars.push(`--ct-size-${role}:${v.size.web}px;`);

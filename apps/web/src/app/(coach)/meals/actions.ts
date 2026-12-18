@@ -24,12 +24,15 @@ export type CoachMealInput = {
 export type CoachMealOutcome = { ok: true } | ActionFailure;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const PHOTO_FILE = new RegExp(`^${UUID}\\.(webp|jpg)$`);
+const PHOTO_THUMB_FILE = new RegExp(`^${UUID}-thumb\\.(webp|jpg)$`);
 const isUuid = (s: string) => new RegExp(`^${UUID}$`).test(s);
 const COLUMN: Record<MacroKey, 'calories' | 'protein_g' | 'carbs_g' | 'fat_g'> = { calories: 'calories', protein: 'protein_g', carbs: 'carbs_g', fat: 'fat_g' };
 
 /** Files of this meal: `{workspace}/{meal}-{photo}.{webp|jpg}` (and the thumbnail). The database checks it again. */
 function ownsFile(workspaceId: string, mealId: string, path: string, thumb: boolean): boolean {
-  return new RegExp(`^${workspaceId}/${mealId}-${UUID}${thumb ? '-thumb' : ''}\\.(webp|jpg)$`).test(path);
+  const prefix = `${workspaceId}/${mealId}-`; // a plain prefix check, so no id is ever read as a pattern
+  return path.startsWith(prefix) && (thumb ? PHOTO_THUMB_FILE : PHOTO_FILE).test(path.slice(prefix.length));
 }
 
 /** Creates or updates a shared meal of the coach's workspace. Safe to repeat (the id is made in the browser). */

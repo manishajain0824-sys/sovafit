@@ -47,6 +47,7 @@ select is(
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
+    'clear_meal_plan_choice',       -- deletes only the caller's own plan choice (as the client; meal_plan_my_assignment checks client_id = caller)
     'clear_planned_swap',          -- deletes only the caller's own planned swap (as the client)
     'delete_progress_photo',       -- deletes only the caller's own progress photo (as the client)
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
@@ -59,17 +60,20 @@ select is(
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
     'leave_group_chat',            -- the caller's own group membership (as the client)
+    'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
     'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
     'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
     'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
+    'pick_from_recipe_book',       -- the caller picking a recipe for their own plan assignment (as the client)
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
     'save_workout_log',            -- the caller logging their own workout as a client
     'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
     'set_group_mute',              -- the caller's own group membership (as the client)
     'set_share_usage',             -- the caller's own usage-statistics switch
+    'swap_planned_item',           -- the caller swapping a meal in their own plan assignment (as the client)
     'unregister_push_device'       -- the caller's own device
   ]::text[] collate "C",
   'every definer function callable by signed-in users checks two-step for coaches, or is on the reviewed list');

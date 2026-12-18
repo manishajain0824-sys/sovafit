@@ -4,10 +4,14 @@ import {
   ZIGZAG_MAX_HIGH_DAYS,
   gramsKcal,
   groupNumber,
+  manualHighDatesIssue,
+  addDays,
   normalizeHighDays,
   weekTargets,
   type DayKind,
   type FixOption,
+  type HighDaysFrom,
+  type ManualHighDatesIssue,
   type IsoDate,
   type MacroGrams,
   type NutritionGoal,
@@ -31,6 +35,9 @@ export type WeekPlanRow = {
   effectiveFrom: IsoDate;
   pattern: WeekPattern;
   highDays: number[] | null;
+  /** Zigzag: which days are higher: fixed weekdays, the client's scheduled workouts, or dates the coach picked. */
+  highDaysFrom: HighDaysFrom;
+  manualHighDates: IsoDate[];
   extra: MacroGrams | null;
   train: MacroGrams | null;
   rest: MacroGrams | null;
@@ -47,6 +54,8 @@ export type WeekPlanRow = {
 export type Draft = {
   pattern: WeekPattern;
   highDays: number[];
+  highDaysFrom: HighDaysFrom;
+  manualHighDates: IsoDate[];
   /** Zigzag: grams added on each higher day. */
   extra: MacroText;
   /** Training / rest: the whole macro target of each day kind. */
@@ -71,6 +80,8 @@ export function newDraft(base: NutritionGoal): Draft {
   return {
     pattern: 'zigzag',
     highDays: [6, 7],
+    highDaysFrom: 'weekdays',
+    manualHighDates: [],
     extra: { protein: '0', carbs: '60', fat: '10' },
     training: plus(base, { protein: 0, carbs: 40, fat: 0 }),
     rest: plus(base, { protein: 0, carbs: -Math.min(40, Math.round(base.carbs)), fat: 0 }),
@@ -81,7 +92,10 @@ export function newDraft(base: NutritionGoal): Draft {
 }
 
 export function planFromRow(r: WeekPlanRow): WeekPlan {
-  if (r.pattern === 'zigzag' && r.highDays && r.extra) return { pattern: 'zigzag', highDays: r.highDays, extra: r.extra };
+  if (r.pattern === 'zigzag' && r.highDays && r.extra) {
+    if (r.highDaysFrom === 'weekdays') return { pattern: 'zigzag', highDays: r.highDays, extra: r.extra };
+    return { pattern: 'zigzag', highDays: r.highDays, extra: r.extra, highDaysFrom: r.highDaysFrom, ...(r.highDaysFrom === 'manual' ? { manualHighDates: r.manualHighDates } : {}) };
+  }
   if (r.pattern === 'training_rest' && r.train && r.rest) {
     const overrides = { ...(r.trainingTarget ? { training: r.trainingTarget } : {}), ...(r.restTarget ? { rest: r.restTarget } : {}) };
     return { pattern: 'training_rest', train: r.train, rest: r.rest, ...(Object.keys(overrides).length ? { overrides } : {}) };
@@ -91,14 +105,14 @@ export function planFromRow(r: WeekPlanRow): WeekPlan {
 
 export function draftFromRow(r: WeekPlanRow, base: NutritionGoal): Draft {
   const d = { ...newDraft(base), note: r.note, hintsOn: r.hintsOn, positiveOn: r.positiveOn, pattern: r.pattern };
-  if (r.pattern === 'zigzag' && r.highDays && r.extra) return { ...d, highDays: [...r.highDays], extra: macroText(r.extra) };
+  if (r.pattern === 'zigzag' && r.highDays && r.extra) return { ...d, highDays: [...r.highDays], highDaysFrom: r.highDaysFrom, manualHighDates: [...r.manualHighDates], extra: macroText(r.extra) };
   if (r.pattern === 'training_rest' && r.train && r.rest) {
     return { ...d, training: r.trainingTarget ? macroText(r.trainingTarget) : plus(base, r.train), rest: r.restTarget ? macroText(r.restTarget) : plus(base, r.rest) };
   }
   return d;
 }
 
-export type DraftErrors = Partial<Record<'highDays' | 'extra' | 'protein' | 'carbs' | 'fat' | 'training_protein' | 'training_carbs' | 'training_fat' | 'rest_protein' | 'rest_carbs' | 'rest_fat', string>>;
+export type DraftErrors = Partial<Record<'highDays' | 'manualDates' | 'extra' | 'protein' | 'carbs' | 'fat' | 'training_protein' | 'training_carbs' | 'training_fat' | 'rest_protein' | 'rest_carbs' | 'rest_fat', string>>;
 export type PlanParse = { ok: true; plan: WeekPlan } | { ok: false; errors: DraftErrors };
 
 /** A typed number: blank or letters = null; at most one decimal; never negative. */
@@ -110,12 +124,27 @@ export function parseGrams(s: string): number | null {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export function draftToPlan(d: Draft, base: NutritionGoal): PlanParse {
+const MANUAL_ISSUE_LINE: Record<ManualHighDatesIssue, string> = {
+  duplicate: 'A day is picked twice.',
+  out_of_range: 'Pick days from this week up to 8 weeks ahead.',
+  too_many_in_week: 'Pick at most 3 higher days in a week.',
+};
+/** The coach-facing line for a shared manual-dates check. */
+export const manualIssueLine = (i: ManualHighDatesIssue): string => MANUAL_ISSUE_LINE[i];
+
+/** `today` (the client's today) bounds the manual dates; the check itself is the shared `manualHighDatesIssue`. */
+export function draftToPlan(d: Draft, base: NutritionGoal, today?: IsoDate): PlanParse {
   if (d.pattern === 'linear') return { ok: true, plan: { pattern: 'linear' } };
   const errors: DraftErrors = {};
   if (d.pattern === 'zigzag') {
     const high = normalizeHighDays(d.highDays);
-    if (high.length < 1 || high.length > ZIGZAG_MAX_HIGH_DAYS) errors.highDays = 'Choose 1 to 3 higher days.';
+    const from = d.highDaysFrom;
+    if (from === 'weekdays' && (high.length < 1 || high.length > ZIGZAG_MAX_HIGH_DAYS)) errors.highDays = 'Choose 1 to 3 higher days.';
+    const manual = [...d.manualHighDates].sort();
+    if (from === 'manual' && today) {
+      const issue = manualHighDatesIssue(manual, today);
+      if (issue) errors.manualDates = manualIssueLine(issue);
+    }
     const extra = {} as MacroGrams;
     for (const m of MACROS) {
       const v = parseGrams(d.extra[m]);
@@ -123,7 +152,11 @@ export function draftToPlan(d: Draft, base: NutritionGoal): PlanParse {
       else extra[m] = v;
     }
     if (!errors.protein && !errors.carbs && !errors.fat && MACROS.every((m) => extra[m] === 0)) errors.extra = 'Add some extra to at least one macro.';
-    return Object.keys(errors).length ? { ok: false, errors } : { ok: true, plan: { pattern: 'zigzag', highDays: high, extra } };
+    if (Object.keys(errors).length) return { ok: false, errors };
+    if (from === 'weekdays') return { ok: true, plan: { pattern: 'zigzag', highDays: high, extra } };
+    // highDays stays stored as the fallback for old phone builds.
+    const fallback = high.length >= 1 && high.length <= ZIGZAG_MAX_HIGH_DAYS ? high : [6, 7];
+    return { ok: true, plan: { pattern: 'zigzag', highDays: fallback, extra, highDaysFrom: from, ...(from === 'manual' ? { manualHighDates: manual } : {}) } };
   }
   const deltas = {} as Record<'training' | 'rest', MacroGrams>;
   for (const kind of ['training', 'rest'] as const) {
@@ -164,6 +197,22 @@ export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, 
 
 const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
 const kcal = (n: number | null) => (n === null ? '' : `${groupNumber(Math.round(n))} kcal`);
+
+/** Roving-tabindex arrow keys for a radio group: the index to move to, or null when the key is not an arrow/Home/End. */
+export function nextRadioIndex(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (index - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
+
+/** The week view loads workouts from this Monday for two weeks; a picked week from the third on has no preview. */
+export const PREVIEW_WEEKS = 2;
+export function weekHasNoPreview(pickMonday: IsoDate, thisMonday: IsoDate): boolean {
+  return pickMonday >= addDays(thisMonday, 7 * PREVIEW_WEEKS);
+}
 
 /** One plain line per floor error (the mockup's inline messages). Never raw database text. */
 export function planIssueLines(errors: readonly PlanIssue[]): string[] {
@@ -315,6 +364,8 @@ const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export function planSummary(r: WeekPlanRow, base: NutritionGoal | null): string {
   if (r.pattern === 'zigzag' && r.highDays && r.extra) {
     const extra = MACROS.filter((m) => r.extra![m] > 0).map((m) => `+${r.extra![m]} g ${m}`);
+    if (r.highDaysFrom === 'scheduled') return `Zigzag: higher on scheduled workout days, ${extra.join(', ')}`;
+    if (r.highDaysFrom === 'manual') return `Zigzag: higher on chosen days (${r.manualHighDates.length}), other weeks on scheduled workout days, ${extra.join(', ')}`;
     return `Zigzag: ${normalizeHighDays(r.highDays).map((d) => WEEKDAY_SHORT[d - 1]).join(', ')} higher, ${extra.join(', ')}`;
   }
   if (r.pattern === 'training_rest') {

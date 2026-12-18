@@ -17,6 +17,8 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { bottomSheetStyle, formNoteBox } from '../ui/painter-logger';
+import { painterCardStyle } from '../ui/painter-style';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.4);
 const SET_COLUMN = 32;
@@ -97,13 +99,13 @@ function HistoryChart({ page, bodyweight, units, width }: { page: SheetPage; bod
 }
 
 function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: SheetPage; exerciseName: string; bodyweight: boolean; units: UnitsLike; width: number }) {
-  const { logText: text, space, radius, lift } = useTheme();
+  const { logText: text, space, radius, scheme } = useTheme();
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
   const loadHeading = bodyweight ? `+${weightUnitOf(units).toUpperCase()}` : weightUnitOf(units).toUpperCase();
   return (
     <View style={{ width, gap: space[3] }}>
-      <View style={[styles.card, { borderRadius: radius.card, padding: space[3], gap: space[1] }, lift()]}>
+      <View style={[painterCardStyle('l1', scheme), { borderRadius: radius.card, padding: space[3], gap: space[1] }]}>
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.cardTitle]}>
           {exerciseName}
         </Text>
@@ -153,7 +155,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
         ) : null}
       </View>
       {page.notes.map((n, i) => (
-        <View key={i} style={[styles.note, { borderRadius: 14, paddingVertical: space[2], paddingHorizontal: space[3] }]}>
+        <View key={i} style={[formNoteBox(scheme).box, { borderRadius: 14, paddingVertical: space[2], paddingHorizontal: space[3] }]}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.noteWho]}>
             {n.who}
           </Text>
@@ -194,7 +196,7 @@ export function HistorySheet({
   onUse: (index: number) => void;
   onClose: () => void;
 }) {
-  const { logText: text, space, radius, bigLabel } = useTheme();
+  const { logText: text, space, radius, bigLabel, scheme } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
@@ -205,7 +207,7 @@ export function HistorySheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={() => setIndex(0)}>
       <Pressable style={[styles.backdrop, { minHeight: backdropClearance(insets.top) }]} onPress={onClose} accessibilityLabel="Close" />
-      <SafeAreaView edges={['bottom']} style={[styles.sheet, { maxHeight: sheetMaxHeight(windowHeight, insets.top), borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
+      <SafeAreaView edges={['bottom']} style={[styles.sheet, bottomSheetStyle(scheme), { maxHeight: sheetMaxHeight(windowHeight, insets.top), borderTopLeftRadius: radius.card + 2, borderTopRightRadius: radius.card + 2 }]}>
         <View testID="history-sheet" style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3], gap: space[3] }]}>
           <View style={styles.handle} />
           <View style={[styles.head, { gap: space[2] }]}>
@@ -285,7 +287,6 @@ const styles = StyleSheet.create({
   strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   up: { color: palette.successText, fontFamily: fontFamilyFor('sans', 700) },
   flex: { flex: 1 },
-  card: { backgroundColor: palette.card },
   cardTitle: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   row: { flexDirection: 'row', alignItems: 'center' },
   setRow: { minHeight: 40, paddingHorizontal: 4 },
@@ -296,7 +297,6 @@ const styles = StyleSheet.create({
   best: { backgroundColor: palette.mine },
   bestText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
-  note: { backgroundColor: palette.card },
   noteWho: { color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
   noteText: { color: palette.text },
   dots: { flexDirection: 'row', justifyContent: 'center' },

@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { compactMacroLine, groupNumber, mealTitle, type MealGroup, type MealType } from '@caltracker/shared';
+import Svg, { Path } from 'react-native-svg';
+import { compactMacroLine, groupNumber, mealTitle, type MealGroup } from '@caltracker/shared';
 import type { ShownMeal } from '@/lib/food-logic';
 import { useLargeText } from '@/lib/use-large-text';
 import { photoUri } from '@/lib/outbox-files';
 
 import { mealIconTile as TILE, mealKcalPill as PILL, palette, pressedOpacity, tileFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { MealTypeIcon } from './meal-type-icon';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { font, foodText } from './food-type';
 import { MealThumb } from './meal-thumb';
@@ -18,35 +19,9 @@ import { MealThumb } from './meal-thumb';
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', strokeWidth: 1.8 } as const;
 
-function MealTypeIcon({ type, size = 26 }: { type: MealType; size?: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.primary} {...hidden}>
-      {type === 'Breakfast' ? (
-        <>
-          <Circle cx={12} cy={12} r={4} />
-          <Path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
-        </>
-      ) : null}
-      {type === 'Lunch' ? (
-        <>
-          <Path d="M3 12h18a9 9 0 0 1-18 0z" />
-          <Path d="M9 4c-.8 1 .8 2 0 3M14 4c-.8 1 .8 2 0 3" />
-        </>
-      ) : null}
-      {type === 'Dinner' ? <Path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 5-3.5 8h3.5" /> : null}
-      {type === 'Snack' ? (
-        <>
-          <Path d="M20.5 12.5A8.5 8.5 0 1 1 11.5 3.5a3 3 0 0 0 4 4 3 3 0 0 0 5 5z" />
-          <Path d="M9 10h.01M14 15h.01M9 15h.01" strokeWidth={2.6} />
-        </>
-      ) : null}
-    </Svg>
-  );
-}
-
 function PlusIcon() {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" {...line} strokeWidth={2.4} stroke={palette.primary} {...hidden}>
+    <Svg width={18} height={18} viewBox="0 0 24 24" {...line} strokeWidth={2.4} stroke={palette.onPrimary} {...hidden}>
       <Path d="M12 5v14M5 12h14" />
     </Svg>
   );
@@ -58,11 +33,14 @@ export function MealGroupCard({
   urls,
   onOpen,
   onAdd,
+  planChip,
 }: {
   group: MealGroup<ShownMeal>;
   urls: Record<string, string>;
   onOpen: (meal: ShownMeal) => void;
   onAdd: () => void;
+  /** N4: how this meal compares with the plan ("As planned", "Swapped within plan", "Something else"). */
+  planChip?: string | null;
 }) {
   const { lift } = useTheme();
   const large = useLargeText();
@@ -80,6 +58,11 @@ export function MealGroupCard({
           <Text style={[font(700, 15), large ? styles.titleFull : styles.flex]} accessibilityRole="header">
             {type}
           </Text>
+          {planChip ? (
+            <View style={styles.planChip} testID={`food-group-${key}-plan-chip`}>
+              <Text style={[font(800, 12), foodText.muted]}>{planChip}</Text>
+            </View>
+          ) : null}
           <View style={[styles.pill, large && styles.pillBelow]} accessible accessibilityLabel={`${groupNumber(calories)} kilocalories`} testID={`food-group-${key}-kcal`}>
             <Text style={font(800, 16)} maxFontSizeMultiplier={1.3}>
               {groupNumber(calories)} <Text style={[font(700, 12), foodText.muted]}>kcal</Text>
@@ -127,7 +110,7 @@ export function MealGroupCard({
           accessibilityLabel={`Add food to ${type}`}
           testID={`food-add-${key}`}
           ph-label="log_add_meal"
-          hitSlop={8}
+          hitSlop={4}
           style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
         >
           <PlusIcon />
@@ -163,7 +146,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   rowText: { flex: 1, gap: 1 },
   failed: { color: palette.error },
+  planChip: { paddingHorizontal: 10, minHeight: 24, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
   pillBelow: { alignSelf: 'flex-start' },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99, backgroundColor: PILL },
-  plus: { alignSelf: 'flex-end', width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  plus: { alignSelf: 'flex-end', width: 36, height: 36, borderRadius: 18, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
 });

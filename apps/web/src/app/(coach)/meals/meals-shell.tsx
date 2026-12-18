@@ -4,6 +4,7 @@ import type { ListedCoachMeal } from '@/lib/coach-meals';
 import { MealList } from './meal-list';
 import styles from './meals.module.css';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
+import { NutritionTabs } from '../nutrition/nutrition-tabs';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 /** The meals search text from the address (?q=), trimmed to a sane length. */
@@ -37,11 +38,12 @@ export function MealsShell({
       <div className={styles.inner}>
         <PageHeader
           className={styles.header}
-          title="Meals"
+          title="Nutrition"
           titleAs={open ? 'p' : 'h1'}
           subtitle="Shared with all your clients. They can log any of these in one tap."
           action={<><NotificationBell placement="phone" /><CreateLink href="/meals/new" thing="meal" /></>}
         />
+        {open ? null : <NutritionTabs current="meals" />}
         <div className={styles.columns}>
           <MealList meals={meals} selectedId={selectedId} initialQuery={query} />
           {children}

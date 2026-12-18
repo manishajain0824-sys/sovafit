@@ -61,3 +61,13 @@ export function MountainHeader() {
     </div>
   );
 }
+
+/** A whole coach page on the mountain art (rule 23): the host fills the content area edge to edge; the art is hidden on a phone. */
+export function MountainPage({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cx('mt-host', 'mt-page', className)}>
+      <MountainHeader />
+      {children}
+    </div>
+  );
+}

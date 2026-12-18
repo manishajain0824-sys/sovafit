@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { fillSignIn, expectHome } from './helpers';
+import { THEME_COOKIE } from '../src/lib/theme';
 import {
   CLIENT_CSV_MAX_ROWS,
   EMAIL_HEADERS,
@@ -42,8 +43,9 @@ test('"Forgot password?" on sign-in is a 44 px tap target', async ({ page }) => 
   expect(box!.height).toBeGreaterThanOrEqual(44);
 });
 
-// Approved design D (2026-11-30): a coaching photo with a solid espresso panel docked on the right on desktop and a
-// landscape iPad; on iPad portrait and phones the photo is a band on top. The heading stays modest (28 / 24 px).
+// Approved design D (2026-11-30), painter G6: a coaching photo with a solid panel (the theme's page colour) docked on the
+// right on desktop and a landscape iPad; on iPad portrait and phones the photo is a band on top. The heading is the
+// painter serif at 30 px (26 px on phones).
 for (const [width, height, docked] of [[390, 844, false], [768, 1024, false], [1024, 768, true], [1440, 900, true]] as const) {
   test(`sign-in photo and panel lay out at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -63,8 +65,33 @@ for (const [width, height, docked] of [[390, 844, false], [768, 1024, false], [1
       expect(Math.round(panel.width)).toBe(width);
     }
     const h1 = await page.getByRole('heading', { name: 'Sign in' }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    expect(h1).toBe(width < 700 ? 24 : 28);
+    expect(h1).toBe(width < 700 ? 26 : 30);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
+
+// Painter G6 (P21): the signed-out pages follow Light and Dark, and their error and notice text stays at least 4.5 : 1
+// on its own fill in both (UI rules §2.4).
+for (const theme of ['light', 'dark'] as const) {
+  test(`sign-in notices and errors meet 4.5 : 1 in ${theme}`, async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: THEME_COOKIE, value: theme, url: baseURL ?? 'http://localhost:3000' }]);
+    for (const query of ['error=link', 'error=signed-out', 'welcome=1']) {
+      await page.goto(`/sign-in?${query}`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const notice = page.locator('[data-auth-panel] [role="status"], [data-auth-panel] [role="alert"]').first();
+      await expect(notice).toBeVisible();
+      const ratio = await notice.evaluate((el) => {
+        const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+        const lum = ([r, g, b]: number[]) =>
+          [r!, g!, b!].map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; })
+            .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+        const bg = rgb(getComputedStyle(el).backgroundColor);
+        if (bg[3] === 0) throw new Error('the notice has no fill of its own');
+        const [a, b] = [lum(rgb(getComputedStyle(el).color)), lum(bg)];
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(ratio, `${query} in ${theme}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 }
 
@@ -159,7 +186,7 @@ test('coach shell collapses to a labelled icon rail below 1200 px (iPad portrait
   const gaps = items.slice(1).map((it, i) => Math.round(it.top - items[i]!.top - items[i]!.height));
   // Within each group the gap is 4 px (Help starts the bottom group, pushed down).
   expect(gaps.filter((_, i) => i !== 8)).toEqual(Array(9).fill(4));
-  for (const name of ['Clients', 'Library', 'Meals']) {
+  for (const name of ['Clients', 'Library', 'Nutrition']) {
     const link = nav.getByRole(name === 'Library' ? 'button' : 'link', { name });
     await expect(link).toHaveAttribute('aria-label', name);
     await expect(link.getByText(name, { exact: true })).toBeVisible();

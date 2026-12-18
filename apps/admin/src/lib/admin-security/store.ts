@@ -6,8 +6,8 @@ import { FRESH_CODE_SECONDS } from './fresh';
 // The ONLY place the admin site uses the service-role key (SUPABASE_SECRET_KEY, the new `sb_secret_…` key, or the
 // legacy SUPABASE_SERVICE_ROLE_KEY; a Worker secret). Server-only
 // (a browser import is a build error; a unit test also checks no client file imports it). Every function takes the
-// user and session id from the caller's verified session, never from the browser, and touches only the admin's own
-// two-step state (20261128210000_admin_secure_sessions.sql):
+// user and session id from the caller's verified session, never from the browser, and touches only that account's own
+// two-step state (20261128210000_admin_secure_sessions.sql, 20261218300000_admin_needs_authenticator.sql):
 //   * admin_mfa_attempts: wrong codes and the lock-out (5 tries, then 15 minutes);
 //   * admin_secure_sessions: the sessions whose code this server checked. The database requires one for every admin_*
 //     function, so an aal2 token from codes guessed straight against Supabase Auth opens nothing.
@@ -81,6 +81,18 @@ export async function codeFresh(userId: string, sessionId: string | null): Promi
     .maybeSingle();
   check(error, 'load code time');
   return Boolean(data && data.user_id === userId && Date.parse(data.expires_at) > Date.now() && Date.now() - Date.parse(data.code_at) < FRESH_CODE_SECONDS * 1000);
+}
+
+/** Set-up for a future admin: false = too many starts this hour. Records the start in the audit log. */
+export async function takeSetup(userId: string): Promise<boolean> {
+  const { data, error } = await service().rpc('admin_two_step_setup_take', { p_user_id: userId });
+  check(error, 'take set-up');
+  return data === true;
+}
+
+export async function noteSetup(userId: string): Promise<void> {
+  const { error } = await service().rpc('admin_two_step_setup_done', { p_user_id: userId });
+  check(error, 'record set-up');
 }
 
 /** Sign-out: the session stops counting at once. */

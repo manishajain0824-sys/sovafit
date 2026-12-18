@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FilterChip, IconButton, IconTile, MountainHeader, PainterCard, PillAction, SectionLabel, Segment, type PainterCardVariant } from './painter-kit';
+import { FilterChip, IconButton, IconTile, MountainHeader, MountainPage, PainterCard, PillAction, SectionLabel, Segment, type PainterCardVariant } from './painter-kit';
 
 const css = readFileSync(new URL('../../app/globals.css', import.meta.url), 'utf8');
 
@@ -64,5 +64,12 @@ describe('painter kit (P3)', () => {
   it('kit rules use tokens only (no raw hex or rgba) in the painter block', () => {
     const block = css.slice(css.indexOf('Painter kit (P3'));
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(\s*\d+\s*,\s*\d+/);
+  });
+
+  it('MountainPage is a mountain host with the art first, then the page; the art is hidden below the desktop breakpoint (phone and tablet)', () => {
+    const html = renderToStaticMarkup(<MountainPage><p>page</p></MountainPage>);
+    expect(html).toBe('<div class="mt-host mt-page"><div aria-hidden="true" class="mt-art"><div class="mt-band"></div><div class="mt-band2"></div></div><p>page</p></div>');
+    expect(css).toMatch(/@media \(max-width: 1199\.98px\) \{ \.mt-page \{ min-height: 0; \} \.mt-page > \.mt-art \{ display: none; \} \}/);
+    expect(css).toMatch(/@media \(max-width: 1199\.98px\) \{ \.mt-page > \* \{ z-index: auto; \} \}/);
   });
 });

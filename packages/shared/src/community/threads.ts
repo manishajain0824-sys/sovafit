@@ -87,7 +87,10 @@ export function clampLines(lines: readonly (string | LaidOutLine)[], maxLines = 
   while (words.length > 0 && words.join('').trimEnd().length * perChar + moreWidth > budget) words.pop();
   const last = words.join('').trimEnd();
   // Never end on a dangling mark of punctuation joined to nothing: "three, … more" reads as "three… more".
-  return `${head}${last}`.replace(/[\s,;:–-]+$/, '');
+  const out = `${head}${last}`;
+  let end = out.length;
+  while (end > 0 && /[\s,;:–-]/.test(out.charAt(end - 1))) end--; // a loop, not `[…]+$` (that regex is quadratic on long input)
+  return out.slice(0, end);
 }
 
 // ---- Avatar tints --------------------------------------------------------------------------------------------------

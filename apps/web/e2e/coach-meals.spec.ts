@@ -71,12 +71,13 @@ test('the Meals page lists shared meals with how often they were logged', async 
   await seedLoggedBy(loggedId);
 
   await signInAsCoach(page);
-  // The menu links to Meals. Opened by address rather than by a click: a <Link> click that lands while Next is still
+  // The menu links to Nutrition (its first tab is Meals). Opened by address rather than by a click: a <Link> click that lands while Next is still
   // prefetching that page can leave the router stuck on Home (Next 16 bug, vercel/next.js#100436; seen in CI right
   // after /home loads). This test is about the Meals page, not the menu.
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Meals' })).toHaveAttribute('href', '/meals');
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Nutrition' })).toHaveAttribute('href', '/nutrition');
   await page.goto('/meals');
-  await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Nutrition' }).getByRole('link', { name: 'Meals' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Shared with all your clients. They can log any of these in one tap.')).toBeVisible();
 
   const loggedRow = page.getByTestId('coach-meal-row').filter({ hasText: logged });
@@ -250,7 +251,7 @@ test.describe('on an iPhone', () => {
     await expect(detail).toContainText('530 kcal');
     await detail.getByRole('link', { name: 'Back to Meals' }).click();
     await expect(page).toHaveURL(/\/meals$/);
-    await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
 
     // The phone's Back gesture works too: open again, go back.
     await row.click();
@@ -317,6 +318,6 @@ test.describe('on an iPhone', () => {
     await expect(dialog).toContainText('Discard changes?');
     await dialog.getByRole('button', { name: 'Discard' }).click();
     await expect(page).toHaveURL(/\/meals$/);
-    await expect(page.getByRole('heading', { name: 'Meals', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
   });
 });

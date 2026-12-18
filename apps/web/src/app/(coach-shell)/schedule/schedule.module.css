@@ -1,26 +1,36 @@
 /* Schedule: one block per day for the next 7 days. Colours, radii and sizes only via var(--ct-*) (the refresh's
    --ctx-* values with today's value as the fallback, so every look works). */
-.page { display: flex; flex-direction: column; gap: var(--ct-space-6); max-width: 760px; }
+.page { display: flex; flex-direction: column; gap: 28px; max-width: 760px; }
 .day { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.day > .dayHeading { margin-bottom: 0; }
 .dayHeading {
+  /* Section label (painter rule 26): 12/800 caps, tracking .08em, text2. */
   margin: 0;
-  font-size: var(--ct-size-section-heading);
-  font-weight: var(--ct-weight-button);
-  color: var(--ct-ink);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  color: var(--ct-text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 /* "· 4 workouts": the count, muted, after the day and its date. */
-.count { color: var(--ct-ink-muted); font-weight: var(--ct-weight-body); font-variant-numeric: tabular-nums; }
+.count { color: var(--ct-text2); font-weight: 800; font-variant-numeric: tabular-nums; }
 .empty { margin: 0; color: var(--ct-ink-muted); }
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .row {
+  /* Painter list row (rules 1, 4, 26): edge hairline, sh-sm, the curved primary line on the left and a wash that fades into the opaque card fill. */
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: var(--ct-space-3);
   padding: 0 var(--ct-space-4) 0 0;
+  border: 1px solid var(--ct-card-edge);
   border-radius: var(--ct-radius-card);
-  background: var(--ct-card);
-  box-shadow: var(--ctx-lift, none);
+  background: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 62%), var(--ct-card);
+  box-shadow: var(--ct-shadow-sm), inset 0 1px 0 var(--ct-card-highlight);
 }
+.row::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 16px; border-radius: var(--ct-radius-card) 0 0 var(--ct-radius-card); border-left: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
 .rowLink {
   flex: 1 1 auto;
   display: flex;
@@ -40,24 +50,26 @@
   gap: var(--ct-space-1);
   padding: 2px var(--ct-space-2);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-warning-bg);
-  color: var(--ctx-live-chip, var(--ct-copper-text));
+  background: var(--ct-selected-tint);
+  border: 1px solid var(--ct-selected-edge);
+  color: var(--ct-text);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-button);
   white-space: nowrap;
 }
-.liveDot { width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-brand); }
+.liveDot { width: 8px; height: 8px; border-radius: var(--ct-radius-pill); background: var(--ct-primary); }
 .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .name { display: inline-flex; align-items: center; gap: var(--ct-space-2); font-weight: var(--ct-weight-section-heading); }
-.sub { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); overflow-wrap: anywhere; }
+.sub { color: var(--ct-text2); font-size: var(--ct-size-caption); overflow-wrap: anywhere; }
 .next {
   padding: 1px var(--ct-space-2);
   border-radius: 999px;
+  box-shadow: var(--ct-shadow-sm);
   background: var(--ct-primary);
   color: var(--ct-on-primary);
   font-size: var(--ct-size-caption);
   font-weight: var(--ct-weight-section-heading);
 }
-.status, .done { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); white-space: nowrap; }
-.done { color: var(--ct-copper-text, var(--ct-ink-muted)); }
+.status, .done { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-text2); white-space: nowrap; }
+.done { color: var(--ct-copper-text, var(--ct-text2)); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

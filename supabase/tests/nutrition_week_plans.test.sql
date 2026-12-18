@@ -59,9 +59,9 @@ select ok(not has_table_privilege('authenticated', 'public.nutrition_week_plans'
   and not has_table_privilege('authenticated', 'public.nutrition_week_plans', 'delete'),
   'signed-in users have no write privilege on plans');
 select ok((select p.prosecdef and p.proconfig = array['search_path=""']
-  from pg_proc p where p.oid = 'public.save_nutrition_week_plan(uuid, uuid, date, jsonb, boolean, boolean, text)'::regprocedure),
+  from pg_proc p where p.oid = 'public.save_nutrition_week_plan(uuid, uuid, date, jsonb, boolean, boolean, text, text, date[])'::regprocedure),
   'save_nutrition_week_plan is security definer with search_path pinned to empty');
-select ok(not has_function_privilege('anon', 'public.save_nutrition_week_plan(uuid, uuid, date, jsonb, boolean, boolean, text)', 'execute')
+select ok(not has_function_privilege('anon', 'public.save_nutrition_week_plan(uuid, uuid, date, jsonb, boolean, boolean, text, text, date[])', 'execute')
   and not has_function_privilege('authenticated', 'private.week_plan_num(jsonb, numeric, numeric, integer, text)', 'execute')
   and not has_function_privilege('authenticated', 'private.week_plan_kcal(numeric, numeric, numeric)', 'execute'),
   'anon cannot call the save; nobody signed in calls the private helpers');

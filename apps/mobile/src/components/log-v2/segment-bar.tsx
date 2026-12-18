@@ -6,9 +6,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pillFill, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { toolPillStyle } from '@/components/ui/painter-logger';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.3);
 
@@ -21,7 +22,7 @@ function Icon({ d }: { d: string }) {
 }
 
 function Segment({ testID, title, hint, icon, dot = false, iconOnly = false, onPress }: { testID: string; title: string; hint: string; icon: string; dot?: boolean; iconOnly?: boolean; onPress: () => void }) {
-  const { logText: text, radius, lift, darkRefresh } = useTheme();
+  const { logText: text, radius, scheme } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -29,7 +30,7 @@ function Segment({ testID, title, hint, icon, dot = false, iconOnly = false, onP
       accessibilityRole="button"
       accessibilityLabel={dot ? `${title}, has a note` : title}
       accessibilityHint={hint}
-      style={({ pressed }) => [styles.seg, iconOnly && styles.segIcon, { borderRadius: radius.pill - 2 }, darkRefresh ? [styles.segPill, lift('button')] : lift('outline'), pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.seg, iconOnly && styles.segIcon, { borderRadius: radius.pill - 2 }, toolPillStyle(false, scheme), pressed && { opacity: pressedOpacity }]}
     >
       <Icon d={icon} />
       {iconOnly ? null : (
@@ -57,9 +58,9 @@ export function SegmentBar({
   /** Drawn between History and Notes at its own width (the stopwatch); null: none. */
   middle?: ReactNode;
 }) {
-  const { space, radius, darkRefresh } = useTheme();
+  const { space, radius } = useTheme();
   return (
-    <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }, darkRefresh && [styles.barOpen, { gap: space[2] }]]}>
+    <View style={[styles.bar, { borderRadius: radius.pill, padding: 3, gap: 3, marginTop: space[3] }, [styles.barOpen, { gap: space[2] }]]}>
       <Segment testID="seg-history" title="History" iconOnly hint={`Last sessions for ${name}`} icon="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2" onPress={onHistory} />
       {middle}
       {onNotes ? (
@@ -74,10 +75,8 @@ const styles = StyleSheet.create({
   // Icon only (Luis #72): a square-ish pill, so the stopwatch and timer get the room.
   segIcon: { flex: 0, width: tapTarget.min + 8 },
   seg: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
-  // The dark refresh (approved mockup): two standard secondary pills (charcoal, 1 px #4A423B edge) on the page, no
-  // capsule round them (the darker pills inside a lighter capsule read inverted).
+  // Painter G1 `.seg3`: the kit tool pills (toolPillStyle) straight on the page in both themes, no capsule round them.
   barOpen: { backgroundColor: 'transparent', padding: 0 },
-  segPill: { backgroundColor: pillFill },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primary },
   label: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
 });

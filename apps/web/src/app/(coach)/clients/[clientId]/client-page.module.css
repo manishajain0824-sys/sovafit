@@ -565,3 +565,15 @@
 @media (min-width: 600px) {
   .phoneOnly.phoneOnly { display: none; }
 }
+
+/* ---------- Painter G9 (P23): overview cards, the Today hero, last / next cards, nested figures. Style only. ---------- */
+.card { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+.today { border: 1px solid var(--ct-hero-border); box-shadow: var(--ct-shadow-lg), inset 0 1px 0 var(--ct-card-highlight); }
+.stat { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.metric { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.metric[aria-pressed='true'] { border-color: var(--ct-card-edge); background: var(--ctx-selected-bg, var(--ct-card)); }
+.lastNextCard, .calendarBar { border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+
+/* N4: the thin "Meal plan: <name>" bar over a client's calendar (one per plan covering the days on screen). */
+.planBar { margin: 0 0 var(--ct-space-2); padding: var(--ct-space-1) var(--ct-space-3); border-left: 3px solid var(--ct-copper); border-radius: var(--ct-radius-input); background: var(--ct-surface); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
+.planBar strong { color: var(--ct-ink); }

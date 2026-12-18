@@ -48,3 +48,12 @@ describe('messageYoutubeIds', () => {
     expect(messageYoutubeIds('')).toEqual([]);
   });
 });
+
+describe('messageYoutubeIds on hostile input', () => {
+  it('trims wrapping punctuation and stays fast on long runs of it', () => {
+    expect(messageYoutubeIds('(https://youtu.be/dQw4w9WgXcQ).')).toEqual(['dQw4w9WgXcQ']);
+    const started = Date.now();
+    expect(messageYoutubeIds(`${'!'.repeat(100_000)}x`)).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

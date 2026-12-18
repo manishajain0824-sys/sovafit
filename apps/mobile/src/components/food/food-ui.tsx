@@ -1,0 +1,127 @@
+import type { ReactNode } from 'react';
+import { Children, Fragment } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { foodChipStyle, foodHeroStyle, groupListStyle } from '@/components/ui/painter-food';
+import { addPillStyle, pillStyle, sectionRuleStyle, skeletonStyle } from '@/components/ui/painter-style';
+import { palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+import { font, foodText } from './food-type';
+import { PlusMark } from './meal-type-icon';
+
+/** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
+export function FoodChip({ label, selected, onPress, testID, accessibilityLabel }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string }) {
+  const { scheme } = useTheme();
+  const s = foodChipStyle(selected, scheme);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
+      <Text style={[font(700, 15), s.text]} maxFontSizeMultiplier={1.4}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Section label (rule 26) with the rule-29 hairline after it. */
+export function FoodSectionLabel({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { scheme } = useTheme();
+  const rule = sectionRuleStyle(scheme);
+  return (
+    <View style={[styles.labelRow, style]}>
+      <Text style={foodText.overline} accessibilityRole="header">
+        {children}
+      </Text>
+      <View style={rule.box} accessibilityElementsHidden importantForAccessibility="no">
+        <View style={rule.strong} />
+        <View style={rule.soft} />
+      </View>
+    </View>
+  );
+}
+
+/** A grouped list: one card, the rows inside it separated by hairlines (rules 14, 26). */
+export function FoodGroup({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
+  const { scheme } = useTheme();
+  const g = groupListStyle(scheme);
+  const rows = Children.toArray(children);
+  return (
+    <View style={[g.card, style]} testID={testID}>
+      {rows.map((r, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <View style={g.separator} /> : null}
+          {r}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+/** A hero card for the screen's key numbers (rule 27): hero border, corner glow, sh-lg. */
+export function FoodHero({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
+  const { scheme } = useTheme();
+  return (
+    <View style={[foodHeroStyle(scheme), style]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/** Loading skeleton (plan section 6): `rows` grey bars instead of a spinner. */
+export function FoodSkeleton({ rows = 3, testID }: { rows?: number; testID?: string }) {
+  const { scheme } = useTheme();
+  return (
+    <View style={styles.skeleton} accessible accessibilityLabel="Loading" testID={testID}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={skeletonStyle(scheme, i === rows - 1 ? '60%' : '100%', 16)} />
+      ))}
+    </View>
+  );
+}
+
+/** Pill (rule 21) for the action rows: neutral, or `add` = the filled "+ Add ..." pill (rule 28, `.btn-add`). */
+export function FoodPill({ title, onPress, testID, ph, disabled = false, add = false, icon, label }: { title: string; onPress: () => void; testID: string; ph?: string; disabled?: boolean; add?: boolean; icon?: ReactNode; label?: string }) {
+  const { scheme } = useTheme();
+  const s = add ? addPillStyle(scheme) : pillStyle('neutral', scheme);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label ?? title}
+      accessibilityState={{ disabled }}
+      testID={testID}
+      ph-label={ph}
+      hitSlop={s.hitSlop}
+      style={({ pressed }) => [s.box, add && styles.addMin, (pressed || disabled) && { opacity: pressedOpacity }]}
+    >
+      {add ? <PlusMark /> : icon}
+      <Text style={s.text} maxFontSizeMultiplier={1.4}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The round filled "+" that logs or adds at once (rule 28: icon-only, 44 pt). */
+export function FoodPlusButton({ onPress, label, testID, disabled = false, busy = false, ph }: { onPress: () => void; label: string; testID: string; disabled?: boolean; busy?: boolean; ph?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      testID={testID}
+      ph-label={ph}
+      style={({ pressed }) => [styles.plus, (pressed || disabled) && { opacity: pressedOpacity }]}
+    >
+      {busy ? <FoodSkeleton rows={1} /> : <PlusMark />}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  addMin: { minHeight: 44 },
+  plus: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  skeleton: { gap: 10, paddingVertical: 8 },
+});

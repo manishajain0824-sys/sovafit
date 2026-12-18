@@ -19,7 +19,9 @@ export function parseInternalEmails(raw: string | null | undefined): string[] {
 /** The address as listed (trimmed, lower case) and without a `+tag` before the @. */
 function emailForms(email: string): [string, string] {
   const lower = email.trim().toLowerCase();
-  return [lower, lower.replace(/\+[^@]*@/, '@')];
+  const plus = lower.indexOf('+');
+  const at = lower.indexOf('@', plus + 1);
+  return [lower, plus >= 0 && at > plus ? lower.slice(0, plus) + lower.slice(at) : lower];
 }
 
 /** True when the email is on the internal list (ignoring case and a `+tag` before the @). */

@@ -1,6 +1,7 @@
 import { breakpoints, colors, copper, edge, elevation, glow, radius, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
+import { MACRO_COLORS } from './macro-colors';
 import { DARK_PAGE_RGB, REFRESH_DARK, REFRESH_EXTRA_DARK as XD } from './dark-refresh';
 import { PAGE_RGB, REFRESH_EXTRA, REFRESH_LIGHT } from './light-refresh';
 
@@ -60,9 +61,9 @@ export const inkSwitchTrack = dynamicColor(colors.light.ink, colors.dark.ink, RE
 export const inkSwitchKnob = dynamicColor(colors.light.onSelected, colors.dark.onSelected, REFRESH_LIGHT.onSelected, REFRESH_DARK.text);
 /** Macro colours on the Food tab (N3 mockup): protein copper, carbs green, fat gold, each readable on the card in its theme. */
 export const macroColor = {
-  protein: dynamicColor('#A84920', '#D49A73'),
-  carbs: dynamicColor('#2F6B4F', '#8FB8A0'),
-  fat: dynamicColor('#8A6A1C', '#D2B86A'),
+  protein: dynamicColor(MACRO_COLORS.light.protein, MACRO_COLORS.dark.protein),
+  carbs: dynamicColor(MACRO_COLORS.light.carbs, MACRO_COLORS.dark.carbs),
+  fat: dynamicColor(MACRO_COLORS.light.fat, MACRO_COLORS.dark.fat),
 };
 /** Progress tracks (streak bars, meters): the sand fill; a warmer track in the refresh. */
 export const trackFill = dynamicColor(colors.light.fill, colors.dark.fill, REFRESH_EXTRA.track, XD.track);
@@ -81,6 +82,13 @@ export const chipOnText = dynamicColor(colors.light.onSelected, colors.dark.onSe
 export const inkChipFill = dynamicColor(colors.light.ink, colors.dark.ink, REFRESH_LIGHT.ink, XD.selectedTint);
 /** Their edge: the outline they already have (`line`); copper in the dark refresh. */
 export const inkChipEdge = dynamicColor(colors.light.line, colors.dark.line, REFRESH_LIGHT.line, XD.selectedEdge);
+/**
+ * A selected filter tile (round icon tile, mockup v54): Light = accent fill, ink outline, white icon; Dark = copper tint,
+ * copper outline, ivory icon (the tile also glows, see recipe-filters.tsx).
+ */
+export const tileOnFill = dynamicColor(colors.light.primary, XD.selectedTint);
+export const tileOnEdge = dynamicColor(colors.light.text, XD.selectedEdge);
+export const tileOnIcon = dynamicColor(colors.light.onPrimary, REFRESH_DARK.text);
 /** chipOnText for the chips whose label is the page colour today (metric and flag sheets): same idea, light in the dark refresh. */
 export const chipOnPageText = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.bg, REFRESH_DARK.text);
 /** The ring round the current set or exercise in the logger: the text colour (ivory in Dark); copper in the dark refresh. */
