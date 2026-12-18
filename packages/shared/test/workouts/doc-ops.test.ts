@@ -303,18 +303,22 @@ describe('rounds', () => {
     const viaSet = valid(addSet(d, sb.id, b!.id, makeId));
     expect(viaSet.blocks[1]!.exercises[0]!.sets[2]!.restSeconds).toBe(0);
     expect(viaSet.blocks[1]!.exercises[1]!.sets[2]!.restSeconds).toBeGreaterThan(0);
-    // A round on the uneven superset: A's 3rd set too, and the new round rests only after B.
+    // "+ Set" on the uneven superset catches B up (3/3): A's 3rd set goes straight on, B's new set rests.
     const viaRound = valid(addRound(d, sb.id, makeId));
-    expect(viaRound.blocks[1]!.exercises[0]!.sets.map((s) => s.restSeconds)).toEqual([0, 0, 0, 0]);
+    expect(viaRound.blocks[1]!.exercises[0]!.sets.map((s) => s.restSeconds)).toEqual([0, 0, 0]);
+    expect(viaRound.blocks[1]!.exercises[0]!.sets).toHaveLength(3);
     expect(viaRound.blocks[1]!.exercises[1]!.sets.at(-1)!.restSeconds).toBeGreaterThan(0);
   });
 
-  it('canAddRound is false once an exercise has MAX_SETS sets (+ Set is then off)', () => {
+  it('canAddRound is false once every exercise has MAX_SETS sets (+ Set is then off)', () => {
     let d = base();
     const sb = d.blocks[1]!;
     expect(canAddRound(sb)).toBe(true);
     expect(canAddRound(d.blocks[0]!)).toBe(false);
     for (let i = 0; i < 17; i++) d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
+    // One exercise is full, the other can still catch up.
+    expect(canAddRound(d.blocks[1]!)).toBe(true);
+    for (let i = 0; i < 17; i++) d = addSet(d, sb.id, sb.exercises[1]!.id, makeId);
     expect(canAddRound(d.blocks[1]!)).toBe(false);
     expect(addRound(d, sb.id, makeId)).toEqual(d);
   });

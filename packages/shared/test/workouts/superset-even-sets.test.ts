@@ -16,8 +16,8 @@ import type { ExercisePick } from '../../src/workouts/doc-ops';
 import { WorkoutDoc } from '../../src/workouts/schema';
 
 // #42 (head coach, 8 Dec): in a superset the set counts match. Joining pads the shorter exercises to the longest
-// (copies of their own last set); the superset's "+ Set" brings every exercise to the most sets + 1. "Only <name>"
-// (addSet) stays the deliberate way to make one exercise different.
+// (copies of their own last set). The superset's "+ Set" catches the shorter ones up one set at a time (3/1 -> 3/2 ->
+// 3/3), then adds one to all (4/4). "Only <name>" (addSet) stays the deliberate way to make one exercise different.
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let counter = 9000;
 const makeId = () => ID(++counter);
@@ -72,17 +72,50 @@ describe('joinWithNext pads the shorter exercise to the longest', () => {
 });
 
 describe('the superset "+ Set" (addRound) evens the counts', () => {
-  it('uneven 3 and 1 (from "Only …"): both go to 4', () => {
+  const uneven = (a: number, b: number) => {
     let d = straights(1, 1);
     d = joinWithNext(d, d.blocks[0]!.id, makeId);
     const sb = d.blocks[0]!;
-    d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
-    d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
+    for (let i = 1; i < a; i++) d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
+    for (let i = 1; i < b; i++) d = addSet(d, sb.id, sb.exercises[1]!.id, makeId);
+    return d;
+  };
+
+  it('uneven 3 and 1: 3/2, then 3/3, then 4/4; the longest stays while the others catch up', () => {
+    let d = uneven(3, 1);
+    const id = d.blocks[0]!.id;
     expect(working(d, 0)).toEqual([3, 1]);
-    const out = valid(addRound(d, sb.id, makeId));
-    expect(working(out, 0)).toEqual([4, 4]);
+    d = valid(addRound(d, id, makeId));
+    expect(working(d, 0)).toEqual([3, 2]);
+    d = valid(addRound(d, id, makeId));
+    expect(working(d, 0)).toEqual([3, 3]);
+    d = valid(addRound(d, id, makeId));
+    expect(working(d, 0)).toEqual([4, 4]);
     // Only the last exercise rests after a round.
-    expect(out.blocks[0]!.exercises[0]!.sets.map((s) => s.restSeconds)).toEqual([0, 0, 0, 0]);
+    expect(d.blocks[0]!.exercises[0]!.sets.map((s) => s.restSeconds)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('three exercises 4/2/3: the two shorter ones each get one, the longest stays', () => {
+    let d = straights(1, 1, 1);
+    d = joinWithNext(joinWithNext(d, d.blocks[0]!.id, makeId), d.blocks[0]!.id, makeId);
+    const sb = d.blocks[0]!;
+    for (let i = 1; i < 4; i++) d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
+    d = addSet(d, sb.id, sb.exercises[1]!.id, makeId);
+    for (let i = 1; i < 3; i++) d = addSet(d, sb.id, sb.exercises[2]!.id, makeId);
+    expect(working(d, 0)).toEqual([4, 2, 3]);
+    expect(working(valid(addRound(d, sb.id, makeId)), 0)).toEqual([4, 3, 4]);
+  });
+
+  it('a substitute follows its exercise: it grows only when its exercise does', () => {
+    let d = uneven(3, 1);
+    const sb = d.blocks[0]!;
+    d = addSubstitute(d, sb.id, sb.exercises[0]!.id, pick(20), makeId);
+    d = addSubstitute(d, sb.id, sb.exercises[1]!.id, pick(21), makeId);
+    const subs = (x: WorkoutDoc) => x.blocks[0]!.exercises.map((e) => e.substitutes[0]!.sets.length);
+    const before = subs(d);
+    const out = valid(addRound(d, sb.id, makeId));
+    expect(working(out, 0)).toEqual([3, 2]);
+    expect(subs(out)).toEqual([before[0], before[1]! + 1]);
   });
 
   it('even supersets still grow by one each', () => {
@@ -100,14 +133,26 @@ describe('the superset "+ Set" (addRound) evens the counts', () => {
     expect(working(out, 0)).toEqual([3, 3]);
   });
 
-  it('is off (and refused) when the round would take an exercise past MAX_SETS', () => {
-    let d = straights(1, 1);
-    d = joinWithNext(d, d.blocks[0]!.id, makeId);
+  it('at MAX_SETS: the full exercise stays, the shorter one still catches up; off only when nothing can grow', () => {
+    let d = uneven(MAX_SETS, 1);
     const sb = d.blocks[0]!;
-    for (let i = 0; i < MAX_SETS - 1; i++) d = addSet(d, sb.id, sb.exercises[0]!.id, makeId);
     expect(working(d, 0)).toEqual([MAX_SETS, 1]);
+    expect(canAddRound(d.blocks[0]!)).toBe(true);
+    for (let i = 0; i < MAX_SETS + 2; i++) d = addRound(d, sb.id, makeId);
+    expect(working(valid(d), 0)).toEqual([MAX_SETS, MAX_SETS]);
     expect(canAddRound(d.blocks[0]!)).toBe(false);
     expect(addRound(d, sb.id, makeId)).toEqual(d);
+  });
+
+  it('never passes MAX_SETS when counts are even and one exercise has drops filling its rows', () => {
+    let d = straights(MAX_SETS - 1, MAX_SETS - 1);
+    d = joinWithNext(d, d.blocks[0]!.id, makeId);
+    const sb = d.blocks[0]!;
+    d = addDrop(d, sb.id, sb.exercises[0]!.id, sb.exercises[0]!.sets[0]!.id, makeId);
+    expect(d.blocks[0]!.exercises[0]!.sets).toHaveLength(MAX_SETS);
+    const out = valid(addRound(d, sb.id, makeId));
+    expect(working(out, 0)).toEqual([MAX_SETS - 1, MAX_SETS]);
+    for (const e of out.blocks[0]!.exercises) expect(e.sets.length).toBeLessThanOrEqual(MAX_SETS);
   });
 });
 

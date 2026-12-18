@@ -77,7 +77,7 @@ export type BlockActions = {
   onExerciseNote: (exId: string, note: string | null) => void;
   /** "+ Set": a copy of the exercise's last set (see addSet in packages/shared). */
   onAddSet: (exId: string) => void;
-  /** A linked superset's "+ Set": one set more for every exercise, each a copy of its own last set (addRound). */
+  /** A linked superset's "+ Set": one set more for each exercise with fewer sets than the longest (the longest stays), or for every exercise once they match; each a copy of its own last set (addRound). */
   onAddRound: () => void;
   onRemoveSet: (exId: string, setId: string) => void;
   onUpdateSet: (exId: string, setId: string, patch: SetPatch) => void;
