@@ -2,25 +2,24 @@
 // seconds) and "Start timer" runs it. Running: the countdown in copper; tap stops it. At zero it shows "Time's up"
 // until tapped. An hourglass, so it never reads as the stopwatch (which counts up, with the stopwatch icon).
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { setTimerDone, setTimerLeft, type SetTimer } from '@/lib/set-timer';
 import { stopwatchLabel } from '@/lib/stopwatch';
-import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
-import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
+import { BigTimerView } from './big-timer-view';
 import { TimeWheelSheet } from './time-wheel-sheet';
 
-const MAX_FONT_SCALE = logMaxFontScale(1.2);
 /** Hourglass. */
 export const TIMER_ICON = 'M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9';
 
 export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetTimer; onStart: (seconds: number) => void; onStop: () => void; lastSeconds: number | null }) {
-  const { logText: text, radius, scheme } = useTheme();
-  const [open, setOpen] = useState(false);
+  const { radius, scheme } = useTheme();
+  const [picking, setPicking] = useState(false);
+  const [big, setBig] = useState(false);
   const running = timer.endsAt !== null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -30,39 +29,47 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
     return () => clearInterval(t);
   }, [running, timer.endsAt]);
   const done = running && setTimerDone(timer, now);
-  const label = done ? "Time's up" : running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : '';
+  const clock = running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : stopwatchLabel((lastSeconds ?? 0) * 1000);
   const tint = running ? palette.primary : palette.text2;
   return (
     <>
       <Pressable
         testID="set-timer"
-        onPress={() => (running ? onStop() : setOpen(true))}
+        onPress={() => (running ? setBig(true) : setPicking(true))}
         accessibilityRole="button"
-        accessibilityLabel={running ? `Timer ${label}` : 'Set timer'}
-        accessibilityHint={running ? 'Stops the timer' : 'Pick a time and start the countdown'}
+        accessibilityLabel={done ? "Timer, time's up" : running ? `Timer, running, ${clock}` : 'Set timer'}
+        accessibilityHint={running ? 'Opens the full-screen timer' : 'Pick a time and start the countdown'}
         accessibilityState={{ selected: running }}
-        style={({ pressed }) => [styles.pill, !running && styles.pillIcon, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme), pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme), pressed && { opacity: pressedOpacity }]}
       >
-        <View accessible={false}>
-          <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={tint} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
-            <Path d={TIMER_ICON} />
-          </Svg>
-        </View>
-        {running ? (
-          <Text testID="set-timer-time" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.time, styles.timeRunning]}>
-            {label}
-          </Text>
-        ) : null}
+        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={tint} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+          <Path d={TIMER_ICON} />
+        </Svg>
+        {running ? <View testID="set-timer-running-dot" style={styles.dot} /> : null}
       </Pressable>
+      <BigTimerView
+        testID="set-timer-big"
+        visible={big && running}
+        title="Timer"
+        time={done ? "Time's up" : clock}
+        running={running && !done}
+        primaryLabel={done ? 'Done' : 'Stop timer'}
+        onPrimary={() => {
+          setBig(false);
+          onStop();
+        }}
+        onClose={() => setBig(false)}
+      />
       <TimeWheelSheet
-        visible={open}
+        visible={picking}
         title="Set timer"
         seconds={lastSeconds}
         confirmLabel="Start timer"
-        onClose={() => setOpen(false)}
+        onClose={() => setPicking(false)}
         onConfirm={(sec) => {
-          setOpen(false);
+          setPicking(false);
           onStart(sec);
+          setBig(true);
         }}
       />
     </>
@@ -70,9 +77,7 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
 }
 
 const styles = StyleSheet.create({
-  pill: { flex: 1, minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: palette.card, paddingHorizontal: 10 },
-  // Idle: icon only, the same square-ish pill as History and Notes (owner, 14 Dec); running shows the countdown.
-  pillIcon: { flex: 0, width: tapTarget.min + 8, paddingHorizontal: 0 },
-  time: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'] },
-  timeRunning: { color: palette.copperText },
+  // Icon only; the row gives every tool the same share of the width (flex: 1).
+  pill: { flex: 1, minHeight: tapTarget.min, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card },
+  dot: { position: 'absolute', top: 6, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: palette.primary },
 });
