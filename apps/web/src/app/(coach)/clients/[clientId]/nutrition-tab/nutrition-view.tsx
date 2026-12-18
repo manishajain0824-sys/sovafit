@@ -146,6 +146,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           minCalories={active.minCalories}
           plans={data.plans}
           week={data.week}
+          reminder={data.reminder}
         />
         </div>
       ) : null}

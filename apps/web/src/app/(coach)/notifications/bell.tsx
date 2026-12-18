@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Button, ErrorText } from '@/components/ui';
+import { Button, ButtonLink, ErrorText } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useBackLayer } from '@/lib/open-layer';
 import { cycleTabTarget } from '../focus-trap';
@@ -407,6 +407,17 @@ function Panel({
                     </span>
                     {n.unread ? <span className={styles.dot} aria-hidden="true" /> : null}
                   </Link>
+                  {n.extraDay ? (
+                    <ExtraDayActions
+                      item={n}
+                      extra={n.extraDay}
+                      onNavigate={() => {
+                        if (n.unread) void markNotificationRead(n.id).then(refetch, refetch);
+                        close(false);
+                      }}
+                      onDismiss={() => void markNotificationRead(n.id).then(refetch, refetch)}
+                    />
+                  ) : null}
                   {n.goal ? <GoalChangeCard goal={n.goal} onDone={() => { refetch(); load(); }} /> : null}
                 </li>
               ))}
@@ -465,6 +476,38 @@ function GoalChangeCard({ goal, onDone }: { goal: NonNullable<CoachNotificationI
       ) : null}
       {error ? <ErrorText code={error.code} /> : null}
     </div>
+  );
+}
+
+/** Under an "extra workout day" line (energy loop): Open energy week, Edit week plan, Reschedule workout, Dismiss. No new write path. */
+export function ExtraDayActions({
+  item,
+  extra,
+  onNavigate,
+  onDismiss,
+}: {
+  item: CoachNotificationItem;
+  extra: NonNullable<CoachNotificationItem['extraDay']>;
+  onNavigate: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <span className={styles.extraActions} data-extra-day-actions="">
+      <ButtonLink href={item.href} variant="primary" size="compact" onClick={onNavigate} phSafe>
+        Open energy week
+      </ButtonLink>
+      <ButtonLink href={extra.editHref} variant="secondary" size="compact" onClick={onNavigate} phSafe>
+        Edit week plan
+      </ButtonLink>
+      <ButtonLink href={extra.rescheduleHref} variant="secondary" size="compact" onClick={onNavigate} phSafe>
+        Reschedule workout
+      </ButtonLink>
+      {item.unread ? (
+        <Button variant="quiet" size="compact" onClick={onDismiss} phSafe>
+          Dismiss
+        </Button>
+      ) : null}
+    </span>
   );
 }
 

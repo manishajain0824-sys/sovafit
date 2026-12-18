@@ -131,6 +131,23 @@ describe('loadNotifications', () => {
     expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['s1', 'Client swapped Upper B – Pull for Zone 2 Cardio', '/clients/client-maya/training']]);
   });
 
+  it('builds an extra-workout-day line with the lower day and the logged workout, leading to Nutrition, with its actions', async () => {
+    const d = fakeDb({
+      coach_notifications: [
+        line({ id: 'x1', kind: 'extra_workout_day', metric_key: null, value: null, log_id: 'l1', on_date: '2026-12-17' }),
+        line({ id: 'x2', kind: 'extra_workout_day', metric_key: null, value: null, log_id: null, on_date: null }),
+      ],
+      profiles: [{ id: COACH, units: 'lb' }, { id: MAYA, first_name: 'Sam', last_name: 'B' }],
+      workout_logs: [{ id: 'l1', workout_id: 'w1', name: 'Upper body' }],
+    });
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['x1', 'Sam trained on a lower day (Thu): Upper body', '/clients/client-maya/nutrition']]);
+    expect(items[0]!.extraDay).toEqual({
+      editHref: '/clients/client-maya/nutrition#week-plan',
+      rescheduleHref: '/clients/client-maya/training',
+    });
+  });
+
   it("only reads the coach's own lines, in the workspace they are working in", async () => {
     expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });

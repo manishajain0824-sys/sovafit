@@ -19,7 +19,7 @@ describe('loadNutritionTab', () => {
   const stub = (results: Record<string, { data: unknown; error: { message: string } | null }>) => ({
     from: (table: string) => {
       const q: Record<string, unknown> = {};
-      for (const m of ['select', 'eq', 'order', 'limit', 'in', 'gte', 'lte']) q[m] = () => q;
+      for (const m of ['select', 'eq', 'order', 'limit', 'in', 'gte', 'lte', 'or', 'is']) q[m] = () => q;
       q.maybeSingle = () => Promise.resolve(results[table]);
       q.then = (ok: (v: unknown) => unknown) => Promise.resolve(results[table]).then(ok);
       return q;
@@ -32,6 +32,7 @@ describe('loadNutritionTab', () => {
       nutrition_goal_changes: { data: [], error: null },
       nutrition_week_plans: { data: [], error: null },
       nutrition_feedback_wording: { data: null, error: null },
+      automation_settings: { data: [], error: null },
       profiles: { data: null, error: { message: 'boom' } },
       workouts: { data: [], error: null },
     });

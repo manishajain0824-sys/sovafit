@@ -1,7 +1,8 @@
 import { formatMetricValue, metricDefinition } from './catalogue';
 import type { MetricRef } from './catalogue';
 import { localDateOf } from '../dates/dates';
-import { formatPlainDayInYear, nearDayWord } from '../dates/format';
+import { formatPlainDay, formatPlainDayInYear, nearDayWord } from '../dates/format';
+import type { IsoDate } from '../dates/dates';
 import type { Units } from '../units/units';
 
 /** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
@@ -35,6 +36,20 @@ export function workoutSwappedLine(clientFirstName: string, plannedName: string 
 
 /** Where a swap line leads: the client's Training tab (its calendar shows the "Swapped" tag). */
 export const workoutSwappedHref = (clientId: string): string => `/clients/${clientId}/training`;
+
+/** The bell's fifth kind: the client trained on a lower day of their zigzag week (20261218500000_energy_loop_settings.sql). */
+export const EXTRA_WORKOUT_DAY = 'extra_workout_day';
+
+/** "Sam trained on a lower day (Thu): Upper body". `onDate` is the client's local day. Neutral: no judgement words. */
+export function extraWorkoutDayLine(clientFirstName: string, onDate: IsoDate, workoutName: string | null): string {
+  const who = clientFirstName.trim() || 'A client';
+  const day = formatPlainDay(onDate).split(' ')[0];
+  const name = workoutName?.trim();
+  return `${who} trained on a lower day (${day})${name ? `: ${name}` : ''}`;
+}
+
+/** Where the line leads: the client's Nutrition tab (the week plan, "Open energy week"). */
+export const extraWorkoutDayHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
 
 /**
  * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,

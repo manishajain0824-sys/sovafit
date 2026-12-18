@@ -1264,6 +1264,9 @@ export type { MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
+  EXTRA_WORKOUT_DAY,
+  extraWorkoutDayHref,
+  extraWorkoutDayLine,
   handBackRequestHref,
   handBackRequestLine,
   HAND_BACK_REQUEST,
