@@ -89,6 +89,8 @@ for (const size of SIZES) {
     test.use({ viewport: size.viewport, isMobile: size.isMobile, hasTouch: size.hasTouch });
 
     test('a this-client-only metric shows for Maya only, with the "<Name> only" chip', async ({ page }) => {
+      // A long journey: about 28 s of real steps on a loaded CI shard (trace: no step hangs), so the 30 s default is too tight. Slow = 90 s; a real hang still fails.
+      test.slow();
       const s = await setup();
       try {
         await signInAs(page, s.email);
@@ -333,6 +335,8 @@ test('the coach edits and deletes a client-entered value; an Apple Health value 
 });
 
 test('the scan form lists only InBody fields; custom metrics stay scoped where they still appear', async ({ page }) => {
+  // A long journey: about 28 s of real steps on a loaded CI shard (trace: no step hangs), so the 30 s default is too tight. Slow = 90 s; a real hang still fails.
+  test.slow();
   const s = await setup();
   try {
     await seedMetric(s, { name: 'Neck', clientId: null });
