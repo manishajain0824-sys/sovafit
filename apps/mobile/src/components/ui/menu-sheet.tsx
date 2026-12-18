@@ -2,9 +2,9 @@ import { Fragment, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fontFamilyFor } from '@/theme/fonts';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { menuRowFill, menuSheetFill, palette, pressedOpacity, space } from '@/theme/theme';
+import { palette, pressedOpacity, space } from '@/theme/theme';
+import { SHEET_ROW_MIN, grabBar, sheetDivider, sheetGroup, sheetHeading, sheetIconColor, sheetLabel, sheetNote, sheetSurface } from './painter-sheet';
 import { useTheme } from '@/theme/use-theme';
 import { useReduceMotion } from './button';
 import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/menu-popover-logic';
@@ -62,7 +62,7 @@ export type MenuSheetItem = {
 };
 
 /** Rows are at least this tall (Patterns board: "full-width rows ≥ 52 pt"). */
-export const MENU_ROW_MIN = 52;
+export const MENU_ROW_MIN = SHEET_ROW_MIN;
 
 /**
  * The one menu for every ⋯ (Patterns board): a rounded sheet from the bottom with full-width rows, destructive rows
@@ -87,7 +87,7 @@ export function MenuSheet({
   /** The ⋯ that opened it: on an iPad the menu is a card beside it (phones keep the sheet). */
   anchor?: MenuAnchor | null;
 }) {
-  const { text, radius } = useTheme();
+  const { radius, scheme } = useTheme();
   const window = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const pending = useRef<(() => void) | null>(null);
@@ -102,7 +102,7 @@ export function MenuSheet({
     // onDismiss is iOS only.
     if (Platform.OS !== 'ios') runPending();
   };
-  const groupRadius = { borderRadius: radius.input + 2 };
+  const group = sheetGroup(scheme, radius.input + 2);
   // Rough card height (title, rows, Cancel, padding) to pick below or above the ⋯.
   const cardHeight = (title ? 44 : 0) + items.length * (MENU_ROW_MIN + 2) + MENU_ROW_MIN + space[2] * 3;
   // While it fades out (title null) it stays where it was, not jumping to the bottom.
@@ -114,18 +114,18 @@ export function MenuSheet({
     <View style={styles.inner}>
       {title ? (
         <View style={styles.title}>
-          <Text style={[text('caption'), styles.titleText, subtitle ? styles.titleStrong : null]} accessibilityRole="header">
+          <Text style={subtitle ? sheetHeading(scheme) : sheetNote(scheme)} accessibilityRole="header">
             {title}
           </Text>
-          {subtitle ? <Text style={[text('caption'), styles.titleText]}>{subtitle}</Text> : null}
+          {subtitle ? <Text style={sheetNote(scheme)}>{subtitle}</Text> : null}
         </View>
       ) : null}
-      <View style={[styles.group, groupRadius]}>
+      <View style={group}>
         {items.map((item, i) => {
-          const mark = item.leading ?? (item.icon ? <MenuIcon name={item.icon} color={item.destructive ? palette.danger : palette.text} /> : null);
+          const mark = item.leading ?? (item.icon ? <MenuIcon name={item.icon} color={sheetIconColor(scheme, item.destructive === true)} /> : null);
           return (
             <Fragment key={item.testID}>
-              {i > 0 ? <View style={[styles.divider, mark || items[i - 1]?.icon || items[i - 1]?.leading ? styles.dividerInset : null]} /> : null}
+              {i > 0 ? <View style={[styles.divider, { backgroundColor: sheetDivider(scheme) }, mark || items[i - 1]?.icon || items[i - 1]?.leading ? styles.dividerInset : null]} /> : null}
               <Pressable
                 testID={item.testID}
                 accessibilityRole="button"
@@ -136,15 +136,15 @@ export function MenuSheet({
               >
                 <View style={[styles.rowLine, item.disabled && styles.off]}>
                   {mark ? <View style={styles.markColumn}>{mark}</View> : null}
-                  <Text style={[text('sectionHeading'), styles.label, item.destructive && styles.destructive]}>{item.label}</Text>
+                  <Text style={[sheetLabel(scheme, item.destructive === true), styles.label]}>{item.label}</Text>
                   {item.detail && item.leading ? (
-                    <Text style={[text('caption'), styles.trailing]} numberOfLines={2}>
+                    <Text style={[sheetNote(scheme), styles.trailing]} numberOfLines={2}>
                       {item.detail}
                     </Text>
                   ) : null}
                 </View>
                 {item.detail && !item.leading ? (
-                  <Text style={[text('caption'), mark ? styles.detailIndent : null, item.disabled && styles.off]}>{item.detail}</Text>
+                  <Text style={[sheetNote(scheme), mark ? styles.detailIndent : null, item.disabled && styles.off]}>{item.detail}</Text>
                 ) : null}
               </Pressable>
             </Fragment>
@@ -155,9 +155,9 @@ export function MenuSheet({
         testID={cancelTestID}
         accessibilityRole="button"
         onPress={onClose}
-        style={({ pressed }) => [styles.group, groupRadius, styles.row, styles.cancel, pressed && styles.pressed]}
+        style={({ pressed }) => [group, styles.row, styles.cancel, pressed && styles.pressed]}
       >
-        <Text style={[text('sectionHeading'), styles.cancelText]}>Cancel</Text>
+        <Text style={sheetLabel(scheme, false)}>Cancel</Text>
       </Pressable>
     </View>
   );
@@ -172,12 +172,13 @@ export function MenuSheet({
       {/* The dimmer covers the whole screen, behind the sheet, so the sheet's rounded corners sit on it too. */}
       <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={onClose} accessibilityLabel="Close menu" />
       {place ? (
-        <View testID="menu-popover" style={[styles.popover, place, { borderRadius: radius.card }]}>
+        <View testID="menu-popover" style={[styles.popover, place, sheetSurface(scheme), { borderRadius: radius.card, borderWidth: 1 }]}>
           {body}
         </View>
       ) : (
         <View style={styles.bottom} pointerEvents="box-none">
-          <SafeAreaView edges={['bottom']} style={[styles.sheet, { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+          <SafeAreaView edges={['bottom']} style={sheetSurface(scheme)}>
+            <View testID="menu-grab-bar" style={grabBar(scheme)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
             {body}
           </SafeAreaView>
         </View>
@@ -189,16 +190,10 @@ export function MenuSheet({
 const styles = StyleSheet.create({
   bottom: { flex: 1, justifyContent: 'flex-end' },
   scrim: { backgroundColor: palette.scrim },
-  // A hairline along the top so the sheet has an edge on the dimmed page in Dark.
-  sheet: { backgroundColor: menuSheetFill, borderTopWidth: StyleSheet.hairlineWidth * 2, borderColor: palette.border },
-  popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, backgroundColor: menuSheetFill, overflow: 'hidden' },
+  popover: { position: 'absolute', width: MENU_POPOVER_WIDTH, overflow: 'hidden' },
   inner: { padding: space[2], gap: space[2] },
-  group: { backgroundColor: menuRowFill, overflow: 'hidden' },
   // The heading sits on the sheet above the first row card, not inside it.
   title: { paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 0, gap: 2 },
-  // Full-strength text: the grey caption colour is only 4.0 : 1 on the Light sheet.
-  titleText: { color: palette.text },
-  titleStrong: { fontFamily: fontFamilyFor('sans', 800), color: palette.text },
   rowLine: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   markColumn: { width: ICON_COLUMN, alignItems: 'center', justifyContent: 'center' },
   detailIndent: { marginLeft: ICON_COLUMN + space[3] },
@@ -208,10 +203,8 @@ const styles = StyleSheet.create({
   trailing: { flex: 1, textAlign: 'right' },
   // Disabled = the same row at 50% (UI rules §4.2), still focusable.
   off: { opacity: 0.5 },
-  divider: { height: StyleSheet.hairlineWidth * 2, backgroundColor: palette.border },
+  divider: { height: StyleSheet.hairlineWidth * 2 },
   row: { minHeight: MENU_ROW_MIN, justifyContent: 'center', paddingHorizontal: space[4], paddingVertical: space[3] },
   cancel: { alignItems: 'center' },
-  cancelText: { fontFamily: fontFamilyFor('sans', 800) },
-  destructive: { color: palette.danger },
   pressed: { opacity: pressedOpacity },
 });
