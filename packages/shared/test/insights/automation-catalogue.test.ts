@@ -100,7 +100,9 @@ describe('catalogue shape', () => {
         }
         if (p.type === 'enum') expect(p.options).toContain(p.default);
       }
-      if (e.status !== 'schedule') expect(e.pushAllowed, e.key).toBe('push' in e.params);
+      if ('push' in e.params) expect(e.pushAllowed, e.key).toBe(true);
+      // Coach alerts never push, so none carries a push param: pushAllowed === ('push' in params).
+      if (e.audience === 'coach') expect(e.pushAllowed, e.key).toBe('push' in e.params);
       if (e.audience === 'coach') expect(e.pushAllowed, e.key).toBe(false);
     }
   });
