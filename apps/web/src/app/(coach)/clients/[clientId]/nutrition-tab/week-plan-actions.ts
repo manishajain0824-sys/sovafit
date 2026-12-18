@@ -33,12 +33,22 @@ export async function saveWeekPlan(input: SaveWeekPlanInput): Promise<SaveWeekPl
     typeof input.hintsOn === 'boolean' && typeof input.positiveOn === 'boolean' &&
     typeof input.note === 'string' && input.note.length <= 280;
   if (!ok) return fail('week_plan_invalid', where);
+  // E5: the mode and the picked dates travel as their own RPC params (the database checks them); p_plan stays the grams.
+  const zig = input.plan.pattern === 'zigzag' ? input.plan : null;
+  const highDaysFrom = zig?.highDaysFrom ?? 'weekdays';
+  const manualHighDates = highDaysFrom === 'manual' ? [...(zig?.manualHighDates ?? [])] : [];
+  if (!['weekdays', 'scheduled', 'manual'].includes(highDaysFrom) || manualHighDates.length > 24 || !manualHighDates.every((d) => IsoDateSchema.safeParse(d).success)) return fail('week_plan_invalid', where);
+  const planJson: Record<string, unknown> = { ...(zig ?? input.plan) };
+  delete planJson.highDaysFrom;
+  delete planJson.manualHighDates;
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('save_nutrition_week_plan', {
     p_workspace_id: workspaceId,
     p_client_id: input.clientId,
     p_effective_from: input.effectiveFrom,
-    p_plan: input.plan as unknown as PlanJson,
+    p_plan: planJson as unknown as PlanJson,
+    p_high_days_from: highDaysFrom,
+    p_manual_high_dates: manualHighDates,
     p_hints_on: input.hintsOn,
     p_positive_on: input.positiveOn,
     p_note: input.note.trim(),
