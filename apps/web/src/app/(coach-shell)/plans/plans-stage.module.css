@@ -550,3 +550,11 @@
 .swCream {
   background: #c9bba0;
 }
+
+/* Painter G9 (P28): the stage's Exit and Full screen chips get the soft pill shadow and a hairline of the stage copper. Style only. */
+.exit,
+.fullscreen {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(244, 236, 228, 0.1);
+}
+.presentEmpty h1 { font-weight: 800; }
+.presentEmpty p { color: var(--ink-2, rgba(244, 236, 228, 0.72)); }
