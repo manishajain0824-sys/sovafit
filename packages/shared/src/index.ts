@@ -1801,3 +1801,9 @@ export type {
 export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
 export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
 export * from './nutrition/recipe-filters';
+
+// P2a: weekday meal-slot pattern and suggested send time.
+export { weekdayPattern, weekdayPatterns, PATTERN_SLOTS } from './insights/weekday-pattern';
+export type { PatternDay, PatternSlot, WeekState, WeekdayPatternOpts, WeekdayPatternResult } from './insights/weekday-pattern';
+export { suggestedSendTime } from './insights/send-time';
+export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
