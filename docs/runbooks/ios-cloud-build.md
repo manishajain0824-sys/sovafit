@@ -39,10 +39,13 @@ already succeeded, App Store Connect refuses a second upload of the same build n
 7. Guards: `Expo.plist` channel is `production`; entitlements include HealthKit, push and `applinks:sovafit.app`;
    `Info.plist` build number equals the input. The Release build also runs `plugins/release-env.js` (production
    database, public key only).
-8. `xcodebuild archive` unsigned (as locally), then `xcodebuild -exportArchive` with
-   `apps/mobile/ios-export/ExportOptions-upload.plist` (destination upload, automatic signing, team 2FLKGUL793) and
-   `-allowProvisioningUpdates -authenticationKeyPath/-authenticationKeyID/-authenticationKeyIssuerID`. Xcode signs with
-   a cloud-managed distribution certificate (needs the key's **Admin** role) and uploads.
+8. `xcodebuild archive` unsigned, then ad-hoc `codesign` of each widget and the app with the prebuilt `ios/*/*.entitlements`
+   (an unsigned archive has no entitlements and export does not add them: builds 15-19 had no push token), then
+   `xcodebuild -exportArchive` with `apps/mobile/ios-export/ExportOptions-local.plist` (destination export, team
+   2FLKGUL793, `-allowProvisioningUpdates` + the API key). The exported IPA is unzipped and the job fails unless
+   `aps-environment=production`, HealthKit and `applinks:sovafit.app` are in it (output in the step summary). Then
+   `xcrun altool --upload-app` uploads that same IPA. Signing uses a cloud-managed distribution certificate (needs the
+   key's **Admin** role).
 9. **Release** (`scripts/testflight-release.mjs`): waits for processing (up to 60 min), sets export compliance
    (no non-exempt encryption), sets What to Test, adds the build to the external group **Client**, submits Beta App
    Review, raises `app_config.ios_latest_build` (never `ios_min_build`; see environments.md for the minimum build).
