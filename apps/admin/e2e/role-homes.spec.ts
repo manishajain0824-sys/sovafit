@@ -44,6 +44,13 @@ for (const role of ['owner', 'support', 'readonly'] as const) {
   });
 }
 
+test('an unknown Home tab is a 404', async ({ page }) => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInAdmin(page, owner);
+  const res = await page.goto('/home/xyz');
+  expect(res?.status()).toBe(404);
+});
+
 test('Home keeps the week or month choice, and no Home shows sample data', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
