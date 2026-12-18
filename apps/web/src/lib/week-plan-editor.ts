@@ -198,7 +198,6 @@ export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, 
 const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
 const kcal = (n: number | null) => (n === null ? '' : `${groupNumber(Math.round(n))} kcal`);
 
-/** One plain line per floor error (the mockup's inline messages). Never raw database text. */
 /** Roving-tabindex arrow keys for a radio group: the index to move to, or null when the key is not an arrow/Home/End. */
 export function nextRadioIndex(key: string, index: number, count: number): number | null {
   if (count <= 0) return null;
@@ -215,6 +214,7 @@ export function weekHasNoPreview(pickMonday: IsoDate, thisMonday: IsoDate): bool
   return pickMonday >= addDays(thisMonday, 7 * PREVIEW_WEEKS);
 }
 
+/** One plain line per floor error (the mockup's inline messages). Never raw database text. */
 export function planIssueLines(errors: readonly PlanIssue[]): string[] {
   return errors.map((e) => {
     const floor = `${kcal(e.floorKcal)} floor`;

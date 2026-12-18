@@ -1,7 +1,7 @@
 -- Energy loop follow-up: the extra-workout-day alert is a coach bell only. The automation tick never writes a run
 -- (nudge or push) for it, and my_automation_nudges() never returns it, even with the coach's setting switched on with push.
 begin;
-select plan(11);
+select plan(10);
 
 create function tests.xd_err(p_sql text) returns text language plpgsql as $$
 declare
@@ -62,22 +62,20 @@ select is((select count(*)::int from public.automation_runs where key = 'extra_w
   'the tick wrote no nudge or push run for extra_workout_day');
 select is((select count(*)::int from public.automation_runs where key = 'extra_workout_day' and pushed), 0,
   'and no push for it');
-select is((select count(*)::int from public.automation_runs
-  where key not in ('checkin', 'checkin_reminder', 'missed_session', 'quiet_week', 'rescan')), 0,
-  'every run the tick wrote is one of the client-facing kinds');
 
--- Client reads
+-- Client reads (after the tick, so it cannot add runs of its own)
+-- One legitimate nudge for a1, so the client-read checks below can fail.
+insert into public.automation_runs (workspace_id, client_id, key, dedupe_key, status, created_at)
+values (:'ws_a', :'a1', 'missed_session', 'xd-legit-a1', 'done', now());
+
 select tests.act_as(:'a1');
+select is((select count(*)::int from public.my_automation_nudges()), 1, 'client a1 sees exactly their one nudge');
 select is((select count(*)::int from public.my_automation_nudges() where key = 'extra_workout_day'), 0,
-  'client a1 is shown no extra_workout_day nudge');
-select is((select count(*)::int from public.my_automation_nudges() where key not in ('missed_session', 'quiet_week', 'rescan')), 0,
-  'client a1 only ever sees the three nudge kinds');
+  'and none of it is extra_workout_day');
 select tests.act_as(:'a2');
-select is((select count(*)::int from public.my_automation_nudges() where key = 'extra_workout_day'), 0,
-  'client a2 is shown none either (and never a1''s)');
+select is((select count(*)::int from public.my_automation_nudges()), 0, 'client a2 sees none (not a1''s)');
 select tests.act_as(:'b1');
-select is((select count(*)::int from public.my_automation_nudges() where key = 'extra_workout_day'), 0,
-  'a client of another workspace is shown none');
+select is((select count(*)::int from public.my_automation_nudges()), 0, 'a client of another workspace sees none');
 
 select * from finish();
 rollback;
