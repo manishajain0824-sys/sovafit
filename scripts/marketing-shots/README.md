@@ -1,8 +1,8 @@
 # Marketing shots (coach website)
 
 Re-makes the 12 coach-website pictures of the marketing site, `apps/web/public/site/home/cw-*.webp` (Light `name.webp`,
-Dark `name-dark.webp`, `-phone` crops), from the real coach website on made-up demo data. Local only: no staging, no
-production, no keys. File names and pixel sizes are fixed, so page code, alt text and `shot.tsx` stay untouched.
+Dark `name-dark.webp`, `-phone` crops), from the real coach website on made-up demo data. Local only: `seed.ts` and `capture.ts` first call `assertLocalOnly`, which throws unless the Supabase URL and the app URL are
+127.0.0.1 or localhost (they delete workspaces and users by name). No staging, no production, no keys. File names and pixel sizes are fixed, so page code, alt text and `shot.tsx` stay untouched.
 
 ## Re-make them
 
@@ -25,6 +25,6 @@ lockf -k /tmp/sovafit-heavy.lock lockf -k /tmp/sovafit-localdb.lock pnpm exec ts
 The crops are css-pixel clips anchored on card headings, so a layout change in the app can shift them: check the contact sheet.
 
 ## Known differences from the 8 Dec set
-- Fresh demo dates (today's), not "30 Nov".
+- Dates follow the page copy: Initial 30 Nov 2026 (Retest 1 due 28 Dec), flags since 30 Nov, Dana's weight a year of history ending at 178.5 lb.
 - Initial shows "18 Dec - score 87" without the "Done in person" tag; Clients has no "New value" chip or "Training now" note.
 - Dark keeps the app's own accent colour.

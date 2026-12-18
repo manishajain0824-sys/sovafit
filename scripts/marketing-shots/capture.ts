@@ -8,7 +8,7 @@ import pw, { type BrowserContext, type Page } from '../../apps/web/node_modules/
 import sharp from 'sharp';
 import { fillSignIn, serviceClient } from '../../apps/web/e2e/helpers';
 import { addFlags, runInitial } from './flow';
-import { LUCA, NORA, PASSWORD, seedMarketingData } from './seed';
+import { INITIAL_DAY, LUCA, NORA, PASSWORD, assertLocalOnly, seedMarketingData } from './seed';
 const { chromium } = pw;
 
 const here = import.meta.dirname;
@@ -19,6 +19,7 @@ for (const line of readFileSync(join(here, '../../apps/web/.env.local'), 'utf8')
 const BASE = `http://localhost:${process.env.E2E_WEB_PORT ?? '3360'}`;
 const outDir = process.argv[2] ?? join(here, '../../apps/web/public/site/home');
 const QUALITY = 82;
+assertLocalOnly(BASE);
 mkdirSync(outDir, { recursive: true });
 
 type Clip = { x: number; y: number; width: number; height: number };
@@ -71,6 +72,11 @@ await runInitial(nora.page, dana);
 await nora.page.getByRole('button', { name: /Confirm all/ }).click();
 await nora.page.getByText('Draft saved').waitFor();
 await nora.page.waitForTimeout(1500);
+// A finished assessment cannot change, so back-date it while it is still a draft: the page copy says "done on 30 November".
+{
+  const r = await serviceClient().from('assessments').update({ assessed_on: INITIAL_DAY }).eq('client_id', dana).eq('status', 'draft');
+  if (r.error) throw r.error;
+}
 const assessmentUrl = nora.page.url().replace(/\/findings$/, '');
 await nora.page.getByTestId('pick-exercises').click();
 await nora.page.getByTestId('assessment-exercises').waitFor();
@@ -97,6 +103,11 @@ for (const theme of ['light', 'dark'] as const) {
 
 }
 await addFlags(nora.page, dana);
+// Page copy: Initial done 30 November (Retest 1 is due 28 days later, 28 December), flags "since 30 November".
+{
+  const r = await serviceClient().from('client_flags').update({ since: INITIAL_DAY }).eq('client_id', dana);
+  if (r.error) throw r.error;
+}
 
 for (const theme of ['light', 'dark'] as const) {
   await setTheme(nora.ctx, theme);
@@ -142,7 +153,8 @@ for (const theme of ['light', 'dark'] as const) {
   const f = phone.page;
   await open(f, `${assessmentUrl}/findings`, 'Findings');
   const sec = await f.getByText(/Suspected · Possibly overactive/i).first().boundingBox();
-  if (sec) await save(f, 'cw-findings-phone', { x: 0, y: Math.round(sec.y - 24), width: 458, height: 462 }, 917, 924, theme);
+  if (!sec) throw new Error('cw-findings-phone: findings section not found, refusing to keep the old picture');
+  await save(f, 'cw-findings-phone', { x: 0, y: Math.round(sec.y - 24), width: 458, height: 462 }, 917, 924, theme);
 
   // Luca: builder + Clients list
   const l = luca.page;

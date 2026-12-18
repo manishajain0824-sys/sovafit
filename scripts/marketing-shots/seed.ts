@@ -3,6 +3,7 @@
 //   Luca Bianchi ("Coach Luca"): clients Maya Reyes, Cora Lane, Leo Park (builder + Clients list shots)
 //   Nora Quinn:                  client Dana Brooks (assessment, strength, weight and intake shots)
 // Nothing here is real: addresses are @marketing.test, names are invented.
+import { execSync } from 'node:child_process';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { serviceClient } from '../../apps/web/e2e/helpers';
@@ -154,7 +155,25 @@ async function logExercise(
   );
 }
 
+/** Throws unless the database (and the app URL, when given) is on this machine: this tooling deletes users and workspaces by name. */
+export function assertLocalOnly(appUrl?: string): void {
+  const isLocal = (u: string | undefined) => {
+    try {
+      return ['127.0.0.1', 'localhost'].includes(new URL(u ?? '').hostname);
+    } catch {
+      return false;
+    }
+  };
+  const db = process.env.SUPABASE_URL ?? execSync('supabase status -o env', { encoding: 'utf8' }).match(/^API_URL="?([^"\n]+)"?$/m)?.[1];
+  if (!isLocal(db)) throw new Error(`marketing-shots: refusing to run, the database is not local (${db ?? 'unknown'}).`);
+  if (appUrl !== undefined && !isLocal(appUrl)) throw new Error(`marketing-shots: refusing to run, the app URL is not local (${appUrl}).`);
+}
+
+/** The date the marketing page copy states for Dana's Initial assessment and flags (apps/web/src/app/marketing/page.tsx): 30 November. */
+export const INITIAL_DAY = '2026-11-30';
+
 export async function seedMarketingData(): Promise<MarketingIds> {
+  assertLocalOnly();
   const admin = serviceClient();
 
   // ---- Luca: builder + Clients list ----
@@ -212,7 +231,7 @@ export async function seedMarketingData(): Promise<MarketingIds> {
     await logExercise(admin, { workspaceId: nora.workspaceId, clientId: dana, name, exercise, startedAt: `${day(-ago)}T08:00:00Z`, kg: Math.round(kg * 100) / 100, reps });
   }
   // Weight: 180.0 lb a week ago, 178.5 lb yesterday, logged by Dana.
-  for (const [lb, ago] of [[180, 21], [179.2, 8], [178.5, 1]] as const) {
+  for (const [lb, ago] of [[180, 362], [179.2, 180], [178.5, 1]] as const) {
     must(await admin.from('body_metrics').insert({ workspace_id: nora.workspaceId, client_id: dana, metric_key: 'weight_kg', value: Math.round(lb * LB * 100) / 100, measured_on: day(-ago), source: 'manual', entered_by_role: 'client' }));
   }
   return { luca: { coachId: luca.coachId, workspaceId: luca.workspaceId, clients: c, builderWorkoutId }, nora: { coachId: nora.coachId, workspaceId: nora.workspaceId, danaId: dana } };
