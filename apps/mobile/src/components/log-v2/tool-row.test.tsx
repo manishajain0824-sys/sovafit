@@ -77,3 +77,34 @@ describe('the full-screen timer', () => {
     expect(find(el, (e) => e.props.testID === 'big-reset')).toHaveLength(1);
   });
 });
+
+describe('tool state', () => {
+  it('labels never carry the live time', async () => {
+    const { stopwatchToolLabel, timerToolLabel } = await import('./tool-state');
+    expect(stopwatchToolLabel(true, 5000)).toBe('Stopwatch, running');
+    expect(stopwatchToolLabel(false, 5000)).toBe('Stopwatch, paused');
+    expect(stopwatchToolLabel(false, 0)).toBe('Stopwatch, stopped');
+    expect(timerToolLabel(false, false)).toBe('Set timer');
+    expect(timerToolLabel(true, false)).toBe('Timer, running');
+    expect(timerToolLabel(true, true)).toBe("Timer, time's up");
+  });
+  it('the big view closes for good when the timer stops (Stop or Done), and stays open while it runs', async () => {
+    const { bigStaysOpen } = await import('./tool-state');
+    expect(bigStaysOpen(true, true)).toBe(true);
+    expect(bigStaysOpen(true, false)).toBe(false);
+    expect(bigStaysOpen(false, true)).toBe(false);
+  });
+});
+
+describe('full-screen buttons', () => {
+  const fire = (el: El, id: string) => (find(el, (e) => e.props.testID === id)[0].props.onPress as () => void)();
+  it('Close only closes; Primary and Restart call their own handlers (Close never stops the timer)', () => {
+    const calls: string[] = [];
+    const el = BigTimerView({ visible: true, title: 'Timer', time: '0:30', running: true, primaryLabel: 'Stop timer', onPrimary: () => calls.push('stop'), resetLabel: 'Restart', onReset: () => calls.push('restart'), onClose: () => calls.push('close'), testID: 'big' }) as unknown as El;
+    fire(el, 'big-close');
+    expect(calls).toEqual(['close']);
+    fire(el, 'big-primary');
+    fire(el, 'big-reset');
+    expect(calls).toEqual(['close', 'stop', 'restart']);
+  });
+});

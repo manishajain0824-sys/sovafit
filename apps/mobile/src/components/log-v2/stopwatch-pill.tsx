@@ -10,6 +10,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
 import { BigTimerView } from './big-timer-view';
+import { stopwatchToolLabel } from './tool-state';
 
 function Glyph({ d, color }: { d: string; color: ColorValue }) {
   return (
@@ -43,7 +44,7 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
         testID="stopwatch"
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={running ? `Stopwatch, running, ${label}` : ms > 0 ? `Stopwatch, paused, ${label}` : 'Stopwatch'}
+        accessibilityLabel={stopwatchToolLabel(running, ms)}
         accessibilityHint="Opens the full-screen stopwatch"
         accessibilityState={{ selected: running }}
         style={({ pressed }) => [styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme), pressed && { opacity: pressedOpacity }]}

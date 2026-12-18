@@ -11,6 +11,7 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
 import { BigTimerView } from './big-timer-view';
+import { bigStaysOpen, timerToolLabel } from './tool-state';
 import { TimeWheelSheet } from './time-wheel-sheet';
 
 /** Hourglass. */
@@ -28,6 +29,10 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [running, timer.endsAt]);
+  // A stopped timer closes its full-screen view for good (else the next start would jump straight into it).
+  useEffect(() => {
+    setBig((b) => bigStaysOpen(b, running));
+  }, [running]);
   const done = running && setTimerDone(timer, now);
   const clock = running ? stopwatchLabel(setTimerLeft(timer, now) * 1000) : stopwatchLabel((lastSeconds ?? 0) * 1000);
   const tint = running ? palette.primary : palette.text2;
@@ -37,7 +42,7 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
         testID="set-timer"
         onPress={() => (running ? setBig(true) : setPicking(true))}
         accessibilityRole="button"
-        accessibilityLabel={done ? "Timer, time's up" : running ? `Timer, running, ${clock}` : 'Set timer'}
+        accessibilityLabel={timerToolLabel(running, done)}
         accessibilityHint={running ? 'Opens the full-screen timer' : 'Pick a time and start the countdown'}
         accessibilityState={{ selected: running }}
         style={({ pressed }) => [styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme), pressed && { opacity: pressedOpacity }]}
@@ -58,6 +63,8 @@ export function TimerPill({ timer, onStart, onStop, lastSeconds }: { timer: SetT
           setBig(false);
           onStop();
         }}
+        resetLabel={done ? null : 'Restart'}
+        onReset={() => onStart(timer.total)}
         onClose={() => setBig(false)}
       />
       <TimeWheelSheet

@@ -72,7 +72,7 @@ export function SegmentBar({
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: palette.fill },
-    seg: { flex: 1, minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
+  seg: { flex: 1, minHeight: tapTarget.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.card },
   // Painter G1 `.seg3`: the kit tool pills (toolPillStyle) straight on the page in both themes, no capsule round them.
   barOpen: { backgroundColor: 'transparent', padding: 0 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.primary },
