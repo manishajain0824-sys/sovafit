@@ -7,16 +7,14 @@ import { toCssVariables } from '@caltracker/design-tokens';
 // Every colour must come from @caltracker/design-tokens via var(--ct-*), so a dark theme can be added later.
 // Files still waiting for their phase 2 restyle. This list may only shrink (now empty: every web CSS file is restyled).
 const PENDING_RESTYLE: string[] = [];
-// The public site (sovafit.app) is not the coach app: it has one fixed palette from the approved mockup, defined once
-// at the top of its stylesheet (pine, copper, cream, plus the drawn app screens' colours), and is never themed.
-// Every rule in it is scoped to its wrapper, so it can't reach a coach page.
+// The public site (sovafit.app, components/site/r7/r7.module.css) is in the Painter design since 19 Dec 2026: tokens only, Light and
+// Dark, like every coach page, so it is checked for raw colours too (it is no longer an own-palette file).
 // The signed-out pages (AuthShell) follow the coach's Appearance since painter G6 (P21), so they use tokens like every
 // other coach page and are checked for raw colours too.
 // The Coaching Plans presentation (app/(coach-shell)/plans/plans-stage.module.css) is always the owner-approved matte charcoal
 // and copper design, whatever the coach's Appearance (it is the sales look, shown to clients), so it keeps one fixed palette
 // scoped to its stage.
 const OWN_PALETTE = [
-  'components/site/r7/r7.module.css',
   'app/(coach-shell)/plans/plans-stage.module.css',
 ];
 
@@ -134,5 +132,25 @@ describe('coach mountain art', () => {
   });
   it('keeps the art inside the first screen of the page', () => {
     expect(css).toMatch(/\.mt-host > \.mt-art \{[^}]*height: \d+(\.\d+)?(vh|dvh)/);
+  });
+});
+
+// The public marketing pages (Painter, 19 Dec 2026): Light and Dark both come from tokens, and the boot script keeps <html data-theme> in step.
+describe('public site is themed by tokens', () => {
+  const site = readFileSync(join(srcDir, 'components/site/r7/r7.module.css'), 'utf8');
+  it('has no raw colours, even in its short palette names', () => {
+    expect(RAW_COLOUR.test(site)).toBe(false);
+  });
+  it('points its palette at --ct tokens', () => {
+    for (const name of ['--bg', '--card', '--ink', '--muted', '--btn', '--btn-ink', '--line']) expect(site).toMatch(new RegExp(`${name}:var\\(--ct-`));
+  });
+  it('keeps text at 12 px or more', () => {
+    const sizes = [...site.matchAll(/font(?:-size)?:\s*(?:\d+\s+)?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
+  });
+  it('pins data-theme with the visitor choice, or follows the device', () => {
+    const toggle = readFileSync(join(srcDir, 'components/site/r7/theme-toggle.tsx'), 'utf8');
+    expect(toggle).toContain("setAttribute('data-theme','system')");
+    expect(toggle).toContain("document.documentElement.setAttribute('data-theme', next)");
   });
 });
