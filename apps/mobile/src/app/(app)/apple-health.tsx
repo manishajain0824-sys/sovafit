@@ -3,7 +3,9 @@ import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { METRIC_CATALOGUE } from '@caltracker/shared';
 import { AppleHealthConnect } from '@/components/metrics/apple-health-connect';
 import { HeartTile, SwitchRow } from '@/components/metrics/parts';
-import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
+import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
+import { SectionLabel } from '@/components/ui/kit-parts';
+import { accountListCard } from '@/components/ui/painter-account';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { ASK_FAILED, appleHealthStatus } from '@/lib/apple-health-logic';
 import { HEALTH } from '@/lib/health-source';
@@ -11,7 +13,6 @@ import { useAppleHealth } from '@/lib/apple-health-sync';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { Divider } from '@/components/ui/divider';
 
 const REMOVE_FAILED = 'Could not remove the imported readings. Check your connection and try again.';
 
@@ -22,7 +23,7 @@ const REMOVE_FAILED = 'Could not remove the imported readings. Check your connec
  * "no readings found" points to iPhone Settings.
  */
 export default function AppleHealthScreen() {
-  const { text, space, radius } = useTheme();
+  const { text, space, scheme } = useTheme();
   const coach = useCoachProfile();
   const coachFirst = coach?.name.split(' ')[0] ?? null;
   const health = useAppleHealth();
@@ -98,7 +99,7 @@ export default function AppleHealthScreen() {
           </>
         ) : (
           <>
-            <View style={[styles.row, { gap: space[3] }]}>
+            <Card variant="l1" testID="apple-health-card" style={[styles.row, { gap: space[3] }]}>
               <HeartTile tint={palette.dangerBg} />
               <View style={styles.flex}>
                 <Text style={text('sectionHeading')}>Connected</Text>
@@ -106,19 +107,19 @@ export default function AppleHealthScreen() {
                   {noData ? 'No readings found yet' : appleHealthStatus(state, new Date())}
                 </Text>
               </View>
-            </View>
+            </Card>
             {noData ? (
-              <View style={[styles.note, { borderRadius: radius.card - 2, padding: space[3.5], gap: space[2] }]} testID="apple-health-no-data">
+              <Card variant="nested" testID="apple-health-no-data" style={{ gap: space[2] }}>
                 <Text style={text('body')}>{HEALTH.noData}</Text>
                 <TextButton
                   testID="apple-health-settings"
                   title={HEALTH.openSettingsLabel}
                   onPress={() => (HEALTH.openSettings ? HEALTH.openSettings() : void Linking.openSettings())}
                 />
-              </View>
+              </Card>
             ) : null}
-            <View>
-              <Divider edge="top" />
+            <SectionLabel>Readings to bring in</SectionLabel>
+            <View style={accountListCard(scheme)} testID="apple-health-list">
               {HEALTH.metrics.map((m) => (
                 <SwitchRow
                   key={m}
@@ -154,5 +155,4 @@ export default function AppleHealthScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
-  note: { backgroundColor: palette.celebrateBg },
 });

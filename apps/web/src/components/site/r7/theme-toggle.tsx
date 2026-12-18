@@ -4,11 +4,11 @@ import { useSyncExternalStore } from 'react';
 
 /** Where the visitor's choice is kept. Unset: the page follows the device. */
 export const THEME_KEY = 'sf-theme';
-/** The attribute on <html> that pins Light or Dark (the coach app's own data-theme is left alone). */
+/** The attribute that tells the page's own Light | Dark pictures and switch which half is on. <html data-theme> (the colour tokens) follows it. */
 export const THEME_ATTR = 'data-sf-theme';
 
 /** Runs before first paint (inline, with the page's nonce), so a saved choice never flashes the other theme. */
-export const THEME_BOOT = `try{var t=localStorage.getItem('${THEME_KEY}');if(t==='light'||t==='dark')document.documentElement.setAttribute('${THEME_ATTR}',t)}catch(e){}`;
+export const THEME_BOOT = `var h=document.documentElement,t=null;try{t=localStorage.getItem('${THEME_KEY}')}catch(e){}if(t==='light'||t==='dark'){h.setAttribute('${THEME_ATTR}',t);h.setAttribute('data-theme',t)}else h.setAttribute('data-theme','system')`;
 
 type Theme = 'light' | 'dark';
 const CHANGED = 'sf-theme-change';
@@ -31,6 +31,7 @@ function subscribe(cb: () => void) {
 
 function choose(next: Theme) {
   document.documentElement.setAttribute(THEME_ATTR, next);
+  document.documentElement.setAttribute('data-theme', next);
   try {
     localStorage.setItem(THEME_KEY, next);
   } catch {
