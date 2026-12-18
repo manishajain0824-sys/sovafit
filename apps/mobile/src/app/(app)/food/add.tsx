@@ -5,14 +5,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   compactMacroLine,
   formatMacro,
+  MACRO_KEYS,
+  MACRO_NAMES,
+  MEAL_NAME_MAX,
   localToday,
+  mealProblems,
   mealSearchItems,
+  parseMacroInput,
   mealSearchMeta,
   recentAndFrequentMeals,
   regionServingHint,
   titleCaseIfShouting,
   searchMeals,
   type LoggableFood,
+  type MacroKey,
+  type MealMacros,
   type MealSearchItem,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
@@ -21,7 +28,8 @@ import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
 import { MealThumb } from '@/components/food/meal-thumb';
 import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
-import { WhenLine } from '@/components/food/when-picker';
+import { Segmented } from '@/components/progress/parts';
+import { WhenChips } from '@/components/food/when-picker';
 import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
@@ -36,7 +44,10 @@ import { setPickedFood } from '@/lib/food-pick';
 import { matchingRecentFoods } from '@/lib/food-logic';
 import { setFoodTarget, targetForWhen } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
-import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { assignedMeals, kcalLabel, loggedMeals, LOG_TABS, mealSlot, recipeRowMeta, SAVED_KINDS, savedRecipes, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { numericInputProps } from '@/lib/numeric-keyboard';
+import { useRecipes } from '@/lib/use-recipes';
+import { addStartWhen, copyItem, copyLabel, logNowLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -60,6 +71,14 @@ export default function AddMealScreen() {
   const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, today));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
+  // Log meal's four tabs; Search (the old Add a meal) opens first.
+  const [tab, setTab] = useState<LogTab>('search');
+  const [savedKind, setSavedKind] = useState<SavedKind>('meals');
+  const [savedQuery, setSavedQuery] = useState('');
+  const [manualName, setManualName] = useState('');
+  const [manualText, setManualText] = useState<Record<MacroKey, string>>({ calories: '', protein: '', carbs: '', fat: '' });
+  const [manualProblems, setManualProblems] = useState<string[]>([]);
+  const recipesState = useRecipes();
   const [undo, setUndo] = useState<Undo | null>(null);
   const [error, setError] = useState<ShownError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,6 +93,9 @@ export default function AddMealScreen() {
   const recent = useMemo(() => (food ? recentAndFrequentMeals(food.history, food.coachMeals, today) : []), [food, today]);
   const searching = query.trim() !== '';
   const list = useMemo(() => (searching ? searchMeals(items, query) : recent), [searching, items, query, recent]);
+  const assigned = useMemo(() => assignedMeals(items), [items]);
+  const logged = useMemo(() => loggedMeals(items, savedQuery), [items, savedQuery]);
+  const savedRecipeRows = useMemo(() => savedRecipes(recipesState.recipes, savedQuery), [recipesState.recipes, savedQuery]);
   // The client's own foods (favourites, recents, their custom foods): they match the typed name before any lookup.
   const [ownFoods, setOwnFoods] = useState<LoggableFood[]>([]);
   const me = session?.user.id ?? null;
@@ -112,8 +134,9 @@ export default function AddMealScreen() {
   const copies = useMemo(() => (food ? mealsToCopy(food.history, when) : []), [food, when]);
 
   // Thumbnails for the rows shown (own photos and the coach's live in different buckets).
-  const missingOwn = list.flatMap((m) => (m.source === 'own' && m.thumbPath && !ownUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
-  const missingCoach = list.flatMap((m) => (m.source === 'coach' && m.thumbPath && !coachUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
+  const shownRows = tab === 'assigned' ? assigned : tab === 'saved' && savedKind === 'meals' ? logged : list;
+  const missingOwn = shownRows.flatMap((m) => (m.source === 'own' && m.thumbPath && !ownUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
+  const missingCoach = shownRows.flatMap((m) => (m.source === 'coach' && m.thumbPath && !coachUrls[m.thumbPath] ? [m.thumbPath] : [])).join('|');
   useEffect(() => {
     if (!missingOwn) return;
     let alive = true;
@@ -177,6 +200,36 @@ export default function AddMealScreen() {
     router.push({ pathname: '/food/detail', params: { fdcId, day: when.day } });
   }
 
+  function logManual() {
+    if (!food || logging.current) return;
+    const macros = { calories: null, protein: null, carbs: null, fat: null } as MealMacros;
+    const errors: string[] = [];
+    for (const k of MACRO_KEYS) {
+      const r = parseMacroInput(k, manualText[k]);
+      if ('error' in r) errors.push(r.error);
+      else macros[k] = r.value;
+    }
+    const all = [...errors, ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
+    setManualProblems(all);
+    if (all.length > 0) return;
+    logging.current = true;
+    Keyboard.dismiss();
+    setIsLogging(true);
+    const touched = picked !== null;
+    const name = manualName.trim();
+    void food
+      .save(null, { ...savedTime({ isNew: true, touched, day: when.day, minutes: when.minutes, openedOn: today }), name, note: '', macros, coachMealId: null }, { kind: 'none' })
+      .then(() => {
+        setManualName('');
+        setManualText({ calories: '', protein: '', carbs: '', fat: '' });
+        router.back();
+      })
+      .finally(() => {
+        logging.current = false;
+        setIsLogging(false);
+      });
+  }
+
   function copy() {
     const n = copies.length;
     const first = copies[0];
@@ -210,6 +263,31 @@ export default function AddMealScreen() {
     }
   }
 
+  // One meal row of Assigned / Saved: the meal word (if any), the name and its kcal (never a date), + logs it, the row opens it to check first.
+  function renderMealRow(m: MealSearchItem, meta: string, slot: string | null) {
+    const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
+    return (
+      <View key={m.key} style={styles.row}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
+            accessibilityRole="button"
+            accessibilityLabel={`${m.name}, ${meta}`}
+            accessibilityHint="Opens it to check or change before saving"
+            testID={`meal-use-${m.name}`}
+            style={({ pressed }) => [styles.rowMain, pressed && { opacity: pressedOpacity }]}
+          >
+            <MealThumb uri={uri} />
+            <View style={styles.flex}>
+              {slot ? <Text style={[foodText.overline]}>{slot}</Text> : null}
+              <Text style={font(700, 16)}>{m.name}</Text>
+              {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{meta}</Text> : null}
+            </View>
+          </Pressable>
+          <FoodPlusButton onPress={() => logOne(m)} disabled={isLogging} label={logNowLabel(m.name, when, today)} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />
+      </View>
+    );
+  }
+
   return (
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
@@ -218,13 +296,19 @@ export default function AddMealScreen() {
         <View style={styles.column}>
           <View style={styles.head}>
             <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
-              Add a meal
+              Log meal
             </Text>
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
           </View>
 
-          <WhenLine when={when} today={today} onChange={setPicked} testID="add-meal-when" />
+          <WhenChips when={when} today={today} onChange={setPicked} testID="add-meal-when" />
 
+          <View style={styles.tabs}>
+            <Segmented options={LOG_TABS} value={tab} onChange={setTab} label="Log meal" testIDPrefix="add-tab" kit />
+          </View>
+
+          {tab === 'search' ? (
+            <>
           <View style={styles.search}>
             <SearchIcon />
             <FoodInput
@@ -253,8 +337,145 @@ export default function AddMealScreen() {
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
           <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel>
+            </>
+          ) : null}
         </View>
 
+        {tab !== 'search' ? <View style={styles.column}>
+          {tab === 'assigned' ? (
+            <>
+              <FoodSectionLabel style={styles.heading}>Assigned by your coach</FoodSectionLabel>
+              {assigned.length === 0 ? (
+                <View style={styles.emptyBox} testID="add-assigned-empty">
+                  <Text style={font(800, 16)}>Nothing assigned yet</Text>
+                  <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or use Manual.</Text>
+                  <View style={styles.actions}>
+                    <Pill title="Search" testID="add-assigned-search" ph="log_assigned_search" onPress={() => setTab('search')} />
+                    <Pill title="Manual" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
+                  </View>
+                </View>
+              ) : (
+                <FoodGroup testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
+              )}
+              {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap + to log it as eaten</Text> : null}
+            </>
+          ) : null}
+
+          {tab === 'manual' ? (
+            <View style={styles.manual} testID="add-manual">
+              <View style={styles.field}>
+                <Text style={font(700, 15)}>Meal name</Text>
+                <FoodInput
+                  testID="add-manual-name"
+                  accessibilityLabel="Meal name"
+                  value={manualName}
+                  onChangeText={setManualName}
+                  maxLength={MEAL_NAME_MAX}
+                  placeholder="e.g. Chicken rice bowl"
+                  style={[font(500, 17), styles.input]}
+                />
+              </View>
+              <Text style={font(700, 15)}>Nutrition</Text>
+              <View style={styles.grid}>
+                {MACRO_KEYS.map((k) => (
+                  <View key={k} style={[styles.field, styles.cell]}>
+                    <Text style={[font(500, 13), foodText.muted]}>{MACRO_NAMES[k]}</Text>
+                    <View style={[styles.input, styles.unitBox]}>
+                      <FoodInput
+                        testID={`add-manual-${k}`}
+                        accessibilityLabel={`${MACRO_NAMES[k]} in ${k === 'calories' ? 'kcal' : 'grams'}`}
+                        value={manualText[k]}
+                        onChangeText={(v) => {
+                          setManualText((t) => ({ ...t, [k]: v }));
+                          if (manualProblems.length > 0) setManualProblems([]);
+                        }}
+                        {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
+                        placeholder="0"
+                        wrapStyle={styles.flex}
+                        style={[font(800, 18), styles.number]}
+                      />
+                      <Text style={[font(700, 14), foodText.muted]}>{k === 'calories' ? 'kcal' : 'g'}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+              {manualProblems.map((p) => (
+                <ErrorText key={p} testID="add-manual-problem" code="meal_details_invalid">
+                  {p}
+                </ErrorText>
+              ))}
+              <Pressable
+                onPress={logManual}
+                disabled={isLogging}
+                accessibilityRole="button"
+                accessibilityLabel="Log meal"
+                accessibilityState={{ disabled: isLogging, busy: isLogging }}
+                testID="add-manual-log"
+                ph-label="log_meal_manual"
+                style={({ pressed }) => [styles.logButton, (pressed || isLogging) && { opacity: pressedOpacity }]}
+              >
+                <Text style={[font(800, 17), styles.onPrimary]}>{isLogging ? 'Logging…' : 'Log meal'}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {tab === 'saved' ? (
+            <>
+              <View>
+                <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
+                <View style={[styles.search, styles.savedSearch]}>
+                  <SearchIcon />
+                  <FoodInput
+                    value={savedQuery}
+                    onChangeText={setSavedQuery}
+                    placeholder="Search saved"
+                    accessibilityLabel="Search saved"
+                    testID="add-saved-search"
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                    returnKeyType="search"
+                    wrapStyle={styles.flex}
+                    style={[font(500, 16), styles.searchInput]}
+                  />
+                </View>
+              </View>
+              {savedKind === 'meals' ? (
+                logged.length === 0 ? (
+                  <View style={styles.emptyBox} testID="add-saved-meals-empty">
+                    <Text style={font(800, 16)}>{savedQuery.trim() ? 'No saved meals match' : 'No saved meals yet'}</Text>
+                    <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
+                  </View>
+                ) : (
+                  <FoodGroup testID="add-saved-meals-list">{logged.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))}</FoodGroup>
+                )
+              ) : savedRecipeRows.length === 0 ? (
+                <View style={styles.emptyBox} testID="add-saved-recipes-empty">
+                  <Text style={font(800, 16)}>{savedQuery.trim() ? 'No recipes match' : 'No recipes yet'}</Text>
+                  <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Recipes your coach shares with you appear here.'}</Text>
+                </View>
+              ) : (
+                <FoodGroup testID="add-saved-recipes-list">
+                {savedRecipeRows.map((r) => (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${r.name}, ${recipeRowMeta(r)}`}
+                      accessibilityHint="Opens the recipe"
+                      testID={`add-saved-recipe-${r.id}`}
+                      style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}
+                    >
+                      <Text style={font(700, 16)} numberOfLines={2}>{r.name}</Text>
+                      <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{recipeRowMeta(r)}</Text>
+                    </Pressable>
+                ))}
+                </FoodGroup>
+              )}
+            </>
+          ) : null}
+</View> : null}
+
+        {tab === 'search' ? (
         <View style={styles.column}>
           <FoodGroup testID="add-meal-list">
           {list.length === 0 && !searching ? (
@@ -323,6 +544,7 @@ export default function AddMealScreen() {
           ) : null}
           </FoodGroup>
         </View>
+        ) : null}
       </ScrollView>
       <View style={[styles.column, styles.toast]} pointerEvents="box-none">
         <UndoToast id={undo?.id ?? 0} message={undo?.message ?? null} onUndo={undoLast} onHide={() => setUndo(null)} />
@@ -361,5 +583,20 @@ const styles = StyleSheet.create({
   empty: { padding: 16 },
   foodRow: { minHeight: 60, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
+  tabs: { marginTop: 10 },
+  pad: { paddingHorizontal: 16 },
+  hint: { marginTop: 10 },
+  numbers: { fontVariant: ['lining-nums', 'tabular-nums'] },
+  savedSearch: { marginTop: 10, marginBottom: 12 },
+  emptyBox: { gap: 8, padding: 16, alignItems: 'flex-start' },
+  manual: { gap: 12, paddingTop: 16 },
+  field: { gap: 6 },
+  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14, justifyContent: 'center' },
+  unitBox: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  number: { minHeight: 44, fontVariant: ['lining-nums', 'tabular-nums'] },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  cell: { width: '47%', flexGrow: 1 },
+  logButton: { minHeight: 52, borderRadius: 26, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  onPrimary: { color: palette.onPrimary },
   toast: { position: 'absolute', left: 0, right: 0, bottom: 30 },
 });

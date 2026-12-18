@@ -1,0 +1,309 @@
+import { describe, expect, it } from 'vitest';
+import { NO_RECIPE_FILTERS, setFilterRange, toggleFilterDiet, toggleFilterProtein, toggleQuickPick } from '@caltracker/shared';
+import {
+  bookFromRow,
+  filterBook,
+  choiceFromRow,
+  pickLines,
+  dayCardLine,
+  dayView,
+  itemFromRow,
+  itemLine,
+  logBlockReason,
+  overrideFromRow,
+  planItemIds,
+  pickCalls,
+  planErrorText,
+  reviewPicks,
+  searchBook,
+  setServings,
+  slotChipLabel,
+  stepServings,
+  swapOptions,
+  togglePick,
+  FUTURE_REASON,
+  type BookRecipe,
+  type EatenRow,
+  type ChoiceRow,
+  type ItemRow,
+  type PlanData,
+} from './meal-plan-logic';
+
+// 2026-12-21 is a Monday. Plan starts that day, 1-week cycle.
+const row = (id: string, day: number, slot: string, name: string, kcal: number, over: Partial<ItemRow> = {}): ItemRow => ({
+  id, week: 1, day, slot, position: 0, alt_group: null, kind: 'recipe', serving_label: '1 serving', quantity: 1, name,
+  kcal, protein_g: kcal / 10, carbs_g: kcal / 8, fat_g: kcal / 30, ...over,
+});
+const items = [
+  row('b1', 3, 'Breakfast', 'Oats with berries', 380),
+  row('l1', 3, 'Lunch', 'Chicken rice bowl', 457),
+  row('d1', 3, 'Dinner', 'Chickpea curry', 580),
+  row('s1', 3, 'Snack', 'Banana', 105, { kind: 'food' }),
+  row('l2', 1, 'Lunch', 'Tuna wrap', 480),
+  row('l3', 2, 'Lunch', 'Lentil soup', 430),
+  row('d2', 1, 'Dinner', 'Salmon, potatoes', 620),
+  row('d3', 5, 'Dinner', 'Chickpea curry', 580),
+].map((r) => itemFromRow(r)!);
+const data = (overrides: PlanData['overrides'] = [], choices: PlanData['choices'] = []): PlanData => ({
+  assignment: { id: 'a1', name: 'Steady week', versionId: 'v1', cycleWeeks: 1, startsOn: '2026-12-21', endsOn: '2027-01-17' },
+  items,
+  overrides,
+  choices,
+});
+const WED = '2026-12-23';
+const eaten = (id: string, at: string, planItemId: string | null, kcal: number): EatenRow => ({ id, name: null, eatenAt: at, eatenOn: WED, planItemId, kcal, protein: 0, carbs: 0, fat: 0 });
+
+describe('rows', () => {
+  it('skips an unknown slot or kind', () => {
+    expect(itemFromRow(row('x', 1, 'Brunch', 'x', 1))).toBeNull();
+    expect(itemFromRow(row('x', 1, 'Lunch', 'x', 1, { kind: 'weird' }))).toBeNull();
+  });
+  it('reads numeric strings', () => {
+    expect(itemFromRow(row('x', 1, 'Lunch', 'x', 1, { kcal: '457', protein_g: '44.5' }))).toMatchObject({ kcal: 457, protein: 44.5 });
+  });
+  it('reads a day change (jsonb) and a cleared slot, and drops broken entries', () => {
+    const o = overrideFromRow({ day: WED, slot: 'Lunch', cleared: false, items: [{ id: 'o1', name: 'Soup', kcal: '300', protein: 10, carbs: 30, fat: 5, kind: 'quick' }, { nope: 1 }] });
+    expect(o?.items).toHaveLength(1);
+    expect(o?.items?.[0]).toMatchObject({ id: 'o1', kcal: 300 });
+    expect(overrideFromRow({ day: WED, slot: 'Lunch', cleared: true, items: [] })).toEqual({ day: WED, slot: 'Lunch', cleared: true });
+    expect(overrideFromRow({ day: WED, slot: 'Brunch', cleared: false, items: [] })).toBeNull();
+  });
+});
+
+describe('logBlockReason', () => {
+  it('refuses a future day, allows today and the past', () => {
+    expect(logBlockReason('2026-12-24', WED)).toBe(FUTURE_REASON);
+    expect(logBlockReason(WED, WED)).toBeNull();
+    expect(logBlockReason('2026-12-22', WED)).toBeNull();
+  });
+});
+
+describe('dayView', () => {
+  it('shows the planned day with the next meal and a bar', () => {
+    const v = dayView(data(), WED, WED, [eaten('m1', '2026-12-23T08:10:00', 'b1', 380)], undefined);
+    expect(v.planned?.kcal).toBe(380 + 457 + 580 + 105);
+    expect(v.eaten?.kcal).toBe(380);
+    expect(v.barPct).toBe(25);
+    expect(v.next).toBe('Next: Lunch, Chicken rice bowl');
+    expect(v.slots.map((s) => [s.slot, s.state, s.open])).toEqual([
+      ['Breakfast', 'as_planned', false],
+      ['Lunch', 'not_logged', true],
+      ['Dinner', 'not_logged', true],
+      ['Snack', 'not_logged', true],
+    ]);
+    expect(dayCardLine(v, WED)).toBe('Next: Lunch, Chicken rice bowl');
+  });
+  it('has no next line on another day and blocks logging on a future day', () => {
+    const v = dayView(data(), WED, '2026-12-22', [], undefined);
+    expect(v.next).toBeNull();
+    expect(v.slots.every((s) => s.logReason === FUTURE_REASON)).toBe(true);
+    expect(v.barPct).toBe(0);
+  });
+  it('keeps every future day of the week open to swap and pick (only logging is blocked)', () => {
+    const d = data();
+    for (const day of ['2026-12-22', '2026-12-24', '2026-12-26'] as const) {
+      const v = dayView(d, day, '2026-12-21', [], undefined);
+      if (v.plan.free) continue;
+      expect(v.slots.every((s) => s.logReason === FUTURE_REASON)).toBe(true);
+      for (const s of v.slots.filter((x) => x.items.length > 0 && !x.pick)) expect(swapOptions(d, v.plan, s.slot).planned.length).toBeGreaterThan(0);
+    }
+  });
+  it('says a free day is a free day, and everything logged when it is', () => {
+    const free = dayView(data(), '2026-12-27', '2026-12-27', [], undefined);
+    expect(free.plan.free).toBe(true); // Sunday has no items in this plan
+    expect(dayCardLine(free, '2026-12-27')).toBe('Free day');
+    const all = dayView(data(), WED, WED, [eaten('1', '2026-12-23T08:00:00', 'b1', 1), eaten('2', '2026-12-23T12:30:00', 'l1', 1), eaten('3', '2026-12-23T19:00:00', 'd1', 1), eaten('4', '2026-12-23T15:30:00', 's1', 1)], undefined);
+    expect(dayCardLine(all, WED)).toBe('Everything planned today is logged');
+  });
+  it('a swapped meal and something else get their states and chips', () => {
+    const v = dayView(data(), WED, WED, [eaten('m1', '2026-12-23T12:40:00', 'l2', 480), eaten('m2', '2026-12-23T19:10:00', null, 300)], undefined);
+    expect(v.slots[1].state).toBe('swapped');
+    expect(v.slots[2].state).toBe('other');
+    expect(slotChipLabel('swapped')).toBe('Swapped within plan');
+    expect(slotChipLabel('other')).toBe('Something else');
+    expect(slotChipLabel('not_logged')).toBeNull();
+  });
+  it('a pick slot shows the recipe-book line next', () => {
+    const d = data();
+    d.items = [...d.items, itemFromRow(row('p1', 4, 'Dinner', 'Dinner pick', 650, { kind: 'pick', serving_label: null, quantity: null }))!];
+    const v = dayView(d, '2026-12-24', '2026-12-24', [], undefined);
+    expect(v.next).toBe('Next: Dinner, pick from your recipe book');
+    expect(v.slots[2].pick).toBe(true);
+    expect(itemLine(d.items[d.items.length - 1])).toBe('650 kcal budget');
+  });
+  it('item lines read well', () => {
+    expect(itemLine(items[1])).toBe('457 kcal · 1 serving');
+  });
+});
+
+describe('swapOptions', () => {
+  it('lists the same slot first, then other slots, without repeats or the planned meal', () => {
+    const d = data();
+    const day = dayView(d, WED, WED, [], undefined).plan;
+    const o = swapOptions(d, day, 'Lunch');
+    expect(o.planned.map((i) => i.name)).toEqual(['Chicken rice bowl']);
+    expect(o.sameSlot.map((i) => i.name)).toEqual(['Tuna wrap', 'Lentil soup']);
+    expect(o.other.map((i) => i.name)).toEqual(['Salmon, potatoes', 'Oats with berries', 'Chickpea curry', 'Banana']);
+    expect(o.other.find((i) => i.name === 'Salmon, potatoes')?.meta).toBe('620 kcal · Dinner on Mon');
+    expect(o.sameSlot[0].meta).toBe('480 kcal · 48 g protein');
+  });
+  it('leaves out recipe-book slots', () => {
+    const d = data();
+    d.items = [...d.items, itemFromRow(row('p1', 4, 'Lunch', 'Lunch pick', 500, { kind: 'pick' }))!];
+    const day = dayView(d, WED, WED, [], undefined).plan;
+    expect(swapOptions(d, day, 'Lunch').sameSlot.map((i) => i.name)).not.toContain('Lunch pick');
+  });
+});
+
+describe('picks', () => {
+  const book: BookRecipe[] = [
+    { recipeId: 'r1', versionId: 'v', name: 'Chickpea curry', kcal: 580, protein: 22, carbs: 78, fat: 20, shared: true, categories: ['vegetarian', 'dinner'], prepMinutes: 10, cookMinutes: 20 },
+    { recipeId: 'r2', versionId: 'v', name: 'Salmon, potatoes', kcal: 620, protein: 42, carbs: 58, fat: 24, shared: false, categories: ['fish', 'dinner'], prepMinutes: 10, cookMinutes: 35 },
+    { recipeId: 'r3', versionId: 'v', name: 'Turkey chilli', kcal: 600, protein: 46, carbs: 55, fat: 18, shared: false, categories: ['turkey', 'dinner'], prepMinutes: null, cookMinutes: null },
+  ];
+  const pickRow = row('p1', 4, 'Dinner', 'Dinner pick', 650, { kind: 'pick', serving_label: null, quantity: null, protein_g: 45, carbs_g: 65, fat_g: 22 });
+  const pd: PlanData = { ...data(), items: [itemFromRow(pickRow)!, itemFromRow(row('b9', 4, 'Breakfast', 'Oats', 400, { protein_g: 20, carbs_g: 50, fat_g: 10 }))!] };
+  const day = dayView(pd, '2026-12-24', '2026-12-24', [], undefined).plan;
+
+  it('toggles, steps and clamps servings; five picks at most', () => {
+    let s = togglePick({}, 'p1', 'r1');
+    expect(s).toEqual({ p1: [{ recipeId: 'r1', servings: 1 }] });
+    s = setServings(s, 'p1', 'r1', 1.5);
+    expect(s.p1[0].servings).toBe(1.5);
+    expect(setServings(s, 'p1', 'r1', 99).p1[0].servings).toBe(20);
+    expect(setServings(s, 'p1', 'r1', 0).p1[0].servings).toBe(0.25);
+    expect(stepServings(0.25, -1)).toBe(0.25);
+    expect(stepServings(1, 1)).toBe(1.25);
+    expect(togglePick(s, 'p1', 'r1')).toEqual({});
+    let many = {};
+    for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) many = togglePick(many, 'p1', id);
+    expect((many as Record<string, unknown[]>).p1).toHaveLength(5);
+  });
+  it('searches the book by name', () => {
+    expect(searchBook(book, ' CHILLI ').map((r) => r.name)).toEqual(['Turkey chilli']);
+    expect(searchBook(book, '')).toHaveLength(3);
+    expect(bookFromRow({ recipe_id: 'r', version_id: 'v', name: 'X', kcal: '10', protein_g: 1, carbs_g: 2, fat_g: 3, shared: null }).shared).toBe(false);
+  });
+  it('reads the recipe categories of a book row (unknown ones dropped, none = empty)', () => {
+    const row = { recipe_id: 'r', version_id: 'v', name: 'X', kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, shared: true };
+    expect(bookFromRow({ ...row, categories: ['fish', 'pork', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
+    expect(bookFromRow({ ...row, categories: null }).categories).toEqual([]);
+    expect(bookFromRow({ ...row, description: 'Slow lentils' }).description).toBe('Slow lentils');
+    expect(bookFromRow(row).description).toBeNull();
+    expect(bookFromRow(row).categories).toEqual([]);
+    expect(bookFromRow({ ...row, prep_minutes: 5, cook_minutes: null })).toMatchObject({ prepMinutes: 5, cookMinutes: null });
+    expect(bookFromRow(row)).toMatchObject({ prepMinutes: null, cookMinutes: null });
+  });
+  it('filters the book by protein source and per-serving numbers (the meal group is not used here)', () => {
+    const names = (f: Parameters<typeof filterBook>[1]) => filterBook(book, f).map((r) => r.name);
+    expect(names(NO_RECIPE_FILTERS)).toHaveLength(3);
+    expect(names(toggleFilterProtein(NO_RECIPE_FILTERS, 'fish'))).toEqual(['Salmon, potatoes']);
+    expect(names(setFilterRange(NO_RECIPE_FILTERS, 'protein', 40, null))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
+    expect(names(setFilterRange(toggleFilterProtein(NO_RECIPE_FILTERS, 'turkey'), 'kcal', null, 590))).toEqual([]);
+    expect(names(setFilterRange(NO_RECIPE_FILTERS, 'kcal', null, 600))).toEqual(['Chickpea curry', 'Turkey chilli']);
+  });
+  it('filters the book by quick picks and diet (times from prep + cook; no times never match)', () => {
+    const names = (f: Parameters<typeof filterBook>[1]) => filterBook(book, f).map((r) => r.name);
+    expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'max_30_min'))).toEqual(['Chickpea curry']);
+    expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein'))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
+    expect(names(toggleFilterDiet(NO_RECIPE_FILTERS, 'vegetarian'))).toEqual(['Chickpea curry']);
+  });
+  it('reviews the day against the plan, with chips and a closer-recipe hint', () => {
+    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'));
+    expect(r.any).toBe(true);
+    expect(r.meals).toHaveLength(1);
+    expect(r.meals[0].fits).toBe(false);
+    expect(r.meals[0].hint?.text).toMatch(/^Low on protein\. /);
+    expect(r.meals[0].hint?.recipeId).toBe('r2');
+    const protein = r.rows.find((x) => x.key === 'protein')!;
+    expect(protein.plan).toBe(65);
+    expect(protein.mine).toBe(42);
+    expect(protein.fit.kind).toBe('under');
+    expect(r.dayFits).toBe(false);
+  });
+  it('a pick that fits is collapsed and has no hint; nothing picked is not "any"', () => {
+    const fit = reviewPicks(day, [{ recipeId: 'r9', versionId: 'v', name: 'Plan twin', kcal: 650, protein: 45, carbs: 65, fat: 22, shared: true, categories: [], prepMinutes: null, cookMinutes: null }], togglePick({}, 'p1', 'r9'));
+    expect(fit.meals[0].fits).toBe(true);
+    expect(fit.meals[0].hint).toBeNull();
+    expect(fit.dayFits).toBe(true);
+    expect(reviewPicks(day, book, {}).any).toBe(false);
+  });
+  it('makes one call per pick slot with picks', () => {
+    expect(pickCalls(day, {})).toEqual([]);
+    const s = setServings(togglePick({}, 'p1', 'r2'), 'p1', 'r2', 1.5);
+    expect(pickCalls(day, s)).toEqual([{ itemId: 'p1', slot: 'Dinner', picks: [{ recipe_id: 'r2', servings: 1.5 }] }]);
+  });
+});
+
+describe('planErrorText', () => {
+  it('is short and kind', () => {
+    expect(planErrorText(null, true)).toMatch(/No signal/);
+    expect(planErrorText('PT429', false)).toMatch(/minute/);
+    expect(planErrorText('42501', false)).toMatch(/no longer in your plan/);
+    expect(planErrorText('x', false)).toBe("Couldn't save. Please try again.");
+  });
+  it('uses no banned wording', () => {
+    for (const c of [null, 'PT429', '42501', '22023']) expect(planErrorText(c, false)).not.toMatch(/miss|skip|fail|cheat|fast/i);
+  });
+});
+
+const swapRow = (day: string, slot: string, id: string, name: string): ChoiceRow => ({ day, slot, kind: 'swap', plan_item_id: id, item: { id, slot, kind: 'recipe', name, kcal: 430, protein: 40, carbs: 50, fat: 9, serving_label: '1 serving', quantity: 1 }, picks: null });
+
+describe('choices (swap and pick are stored, not logged)', () => {
+  it('reads a swap snapshot and a pick list, and drops broken rows', () => {
+    const s = choiceFromRow(swapRow(WED, 'Lunch', 'l3', 'Lentil soup'));
+    expect(s).toMatchObject({ day: WED, slot: 'Lunch', kind: 'swap', planItemId: 'l3', item: { id: 'l3', name: 'Lentil soup', kcal: 430, protein: 40 }, picks: [] });
+    const p = choiceFromRow({ day: WED, slot: 'Dinner', kind: 'pick', plan_item_id: 'p1', item: null, picks: [{ recipe_id: 'r1', servings: 1.5 }, { nope: 1 }] });
+    expect(p).toMatchObject({ kind: 'pick', item: null, picks: [{ recipeId: 'r1', servings: 1.5 }] });
+    expect(choiceFromRow({ ...swapRow(WED, 'Brunch', 'x', 'x') })).toBeNull();
+    expect(choiceFromRow({ day: WED, slot: 'Lunch', kind: 'swap', plan_item_id: 'x', item: null, picks: null })).toBeNull();
+    expect(choiceFromRow({ day: WED, slot: 'Lunch', kind: 'other', plan_item_id: 'x', item: null, picks: null })).toBeNull();
+  });
+  it('a swapped slot shows the chosen meal, marks it, and logs the choice', () => {
+    const c = choiceFromRow(swapRow(WED, 'Lunch', 'l3', 'Lentil soup'))!;
+    const v = dayView(data([], [c]), WED, WED, [eaten('1', '2026-12-23T08:00:00', 'b1', 380)], undefined);
+    const lunch = v.slots[1];
+    expect(lunch.swapped).toBe(true);
+    expect(lunch.shown.map((i) => i.name)).toEqual(['Lentil soup']);
+    expect(lunch.several).toBe(false);
+    expect(lunch.logItemId).toBe('l3');
+    expect(lunch.open).toBe(true);
+    expect(v.next).toBe('Next: Lunch, Lentil soup');
+    expect(v.slots[0].swapped).toBe(false);
+    expect(v.slots[0].logItemId).toBe('b1');
+  });
+  it('choices count as plan items, so eating the chosen meal reads "swapped"', () => {
+    const c = choiceFromRow(swapRow(WED, 'Lunch', 'zz', 'Elsewhere soup'))!;
+    expect(planItemIds(data([], [c])).has('zz')).toBe(true);
+    const v = dayView(data([], [c]), WED, WED, [eaten('1', '2026-12-23T12:30:00', 'zz', 430)], undefined);
+    expect(v.slots[1].state).toBe('swapped');
+  });
+  it('a pick slot with picks shows them and logs the pick item; without picks there is nothing to log', () => {
+    const d = data();
+    d.items = [...d.items, itemFromRow(row('p1', 4, 'Dinner', 'Dinner pick', 650, { kind: 'pick', serving_label: null, quantity: null }))!];
+    const none = dayView(d, '2026-12-24', '2026-12-24', [], undefined).slots[2];
+    expect(none.logItemId).toBeNull();
+    const c = choiceFromRow({ day: '2026-12-24', slot: 'Dinner', kind: 'pick', plan_item_id: 'p1', item: null, picks: [{ recipe_id: 'r1', servings: 2 }] })!;
+    d.choices = [c];
+    const v = dayView(d, '2026-12-24', '2026-12-24', [], undefined);
+    const dinner = v.slots[2];
+    expect(dinner.pick).toBe(true);
+    expect(dinner.choice).toBe(c);
+    expect(dinner.logItemId).toBe('p1');
+    expect(v.next).toBe('Next: Dinner, your picks');
+    const book = [bookFromRow({ recipe_id: 'r1', version_id: 'v', name: 'Salmon, potatoes', kcal: 600, protein_g: 40, carbs_g: 50, fat_g: 20, shared: true })];
+    expect(pickLines(c, book)).toEqual([{ name: 'Salmon, potatoes', servings: 2, text: 'Salmon, potatoes · 2 servings' }]);
+    expect(pickLines(c, [])).toEqual([{ name: 'Recipe', servings: 2, text: 'Recipe · 2 servings' }]);
+  });
+  it('a choice belongs to its own day only', () => {
+    const c = choiceFromRow(swapRow(WED, 'Lunch', 'l3', 'Lentil soup'))!;
+    const v = dayView(data([], [c]), '2026-12-24', WED, [], undefined);
+    expect(v.slots.every((s) => !s.swapped)).toBe(true);
+  });
+  it('logging a future day is blocked even with a choice; swap and pick stay open', () => {
+    const c = choiceFromRow(swapRow('2026-12-24', 'Lunch', 'l3', 'Lentil soup'))!;
+    const v = dayView(data([], [c]), '2026-12-24', WED, [], undefined);
+    expect(v.slots[1].logReason).toBe(FUTURE_REASON);
+    expect(v.slots[1].swapped).toBe(true);
+  });
+});

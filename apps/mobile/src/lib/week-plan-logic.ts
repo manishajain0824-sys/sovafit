@@ -54,7 +54,17 @@ function isRecord(v: unknown): v is WeekPlanRecord {
   if (!isRec(v) || typeof v.effectiveFrom !== 'string' || !ISO.test(v.effectiveFrom) || !isRec(v.plan)) return false;
   const p = v.plan;
   if (p.pattern === 'linear') return true;
-  if (p.pattern === 'zigzag') return Array.isArray(p.highDays) && p.highDays.every(isNum) && isGrams(p.extra);
+  if (p.pattern === 'zigzag') {
+    const from = p.highDaysFrom;
+    const dates = p.manualHighDates;
+    return (
+      Array.isArray(p.highDays) &&
+      p.highDays.every(isNum) &&
+      isGrams(p.extra) &&
+      (from === undefined || from === 'weekdays' || from === 'scheduled' || from === 'manual') &&
+      (dates === undefined || (Array.isArray(dates) && dates.every((d) => typeof d === 'string' && ISO.test(d))))
+    );
+  }
   if (p.pattern === 'training_rest') {
     const o = p.overrides;
     return isGrams(p.train) && isGrams(p.rest) && (o === undefined || (isRec(o) && (o.training === undefined || isGoal(o.training)) && (o.rest === undefined || isGoal(o.rest))));
@@ -114,8 +124,9 @@ export function trainingSetFor(s: PlanState, day: IsoDate): Set<IsoDate> | null 
   return list ? new Set(list) : null;
 }
 
-/** True when any saved plan is Training / rest (only then are workout dates needed). */
-export const needsCalendar = (s: PlanState): boolean => s.records.some((r) => r.plan.pattern === 'training_rest');
+/** True when any saved plan is Training / rest or a zigzag that follows workouts (E8): only then are workout dates needed. */
+export const needsCalendar = (s: PlanState): boolean =>
+  s.records.some((r) => r.plan.pattern === 'training_rest' || (r.plan.pattern === 'zigzag' && (r.plan.highDaysFrom === 'scheduled' || r.plan.highDaysFrom === 'manual')));
 
 type Meal = { id: string; eatenOn: IsoDate; macros: MealMacros };
 

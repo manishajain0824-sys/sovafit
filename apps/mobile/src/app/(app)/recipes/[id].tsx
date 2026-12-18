@@ -1,0 +1,552 @@
+import { randomUUID } from 'expo-crypto';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  IsoDateSchema,
+  amountText,
+  foodErrorMessage,
+  localToday,
+  parseAmount,
+  recipeMetaLine,
+  suggestedMealForDate,
+  type DefaultMeal,
+} from '@caltracker/shared';
+import { AddToCard } from '@/components/food/add-to-card';
+import { CategoryChips } from '@/components/food/category-chips';
+import { recipeTimesLine } from '@caltracker/shared';
+import { FoodInput } from '@/components/food/food-input';
+import { font, foodText } from '@/components/food/food-type';
+import { StarIcon } from '@/components/food/icons';
+import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
+import { BackButton } from '@/components/ui/nav-buttons';
+import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
+import { recipeSteps } from '@/lib/coach-recipes-logic';
+import {
+  FoodCallError,
+  addFoodToMeal,
+  fetchMealRefs,
+} from '@/lib/food-items-api';
+import { numericInputProps } from '@/lib/numeric-keyboard';
+import {
+  fetchRecipeIngredients,
+  recipePhotoUrls,
+  type RecipeIngredientRow,
+} from '@/lib/recipes-api';
+import {
+  logLabel,
+  makesLine,
+  scaledNumbers,
+  servingLine,
+  stepServings,
+  totalLine,
+} from '@/lib/recipes-logic';
+import { useRecipes } from '@/lib/use-recipes';
+import { useSession } from '@/lib/session';
+import { useFood } from '@/lib/use-food';
+import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+
+/**
+ * One recipe (mockup 6, right): photo, name, who made it, "How many servings?" with a stepper (0.25 steps), a big kcal
+ * card and Protein / Carbs / Fat cards for that amount, the whole weight, the ingredients (clients see them on coach
+ * recipes) and "How to make it". "Log N servings" asks which meal, then logs the recipe's current version (the server
+ * works out the numbers, so a later edit never changes what was logged).
+ */
+export default function RecipeDetailScreen() {
+  const router = useRouter();
+  const { lift } = useTheme();
+  const food = useFood();
+  const { session, workspace } = useSession();
+  const params = useLocalSearchParams<{ id?: string; day?: string }>();
+  const me = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
+  const { recipes, favourites, status, reload, toggleStar } = useRecipes();
+  const recipe = recipes.find((r) => r.id === params.id) ?? null;
+
+  const [today] = useState(() => localToday());
+  const dayParam =
+    IsoDateSchema.safeParse(params.day).success && params.day
+      ? params.day
+      : undefined;
+  const day = dayParam && dayParam <= today ? dayParam : today;
+
+  const [servingsText, setServingsText] = useState(amountText(1));
+  const servings = parseAmount(servingsText);
+  const shown =
+    recipe && servings !== null ? scaledNumbers(recipe, servings) : null;
+
+  const [ingredients, setIngredients] = useState<RecipeIngredientRow[] | null>(
+    null,
+  );
+  const recipeId = recipe?.id ?? null;
+  const versionId = recipe?.versionId ?? null;
+  useEffect(() => {
+    if (!recipeId) return;
+    let alive = true;
+    setIngredients(null);
+    void fetchRecipeIngredients(recipeId).then(
+      (rows) => alive && setIngredients(rows),
+      () => alive && setIngredients([]),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [recipeId, versionId]);
+
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const photoPath = recipe?.photo?.path ?? null;
+  useEffect(() => {
+    if (!photoPath) {
+      setPhotoUrl(null);
+      return;
+    }
+    let alive = true;
+    void recipePhotoUrls([photoPath]).then(
+      (u) => alive && setPhotoUrl(u[photoPath] ?? null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [photoPath]);
+
+  const [cardOpen, setCardOpen] = useState(false);
+  const [descOpen, setDescOpen] = useState(false);
+  const [descLong, setDescLong] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const adding = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const addKey = useRef<{ for: string; key: string } | null>(null);
+  const lastType = useRef<DefaultMeal | null>(null);
+
+  async function add(type: DefaultMeal) {
+    if (!recipe || servings === null || !me || !workspaceId || adding.current)
+      return;
+    adding.current = true;
+    lastType.current = type;
+    setBusy(true);
+    setError(null);
+    const what = `${recipe.versionId}|${servings}`;
+    if (addKey.current?.for !== what)
+      addKey.current = { for: what, key: randomUUID() };
+    try {
+      const mealId = await addFoodToDayWithRetry(
+        {
+          workspaceId,
+          mealRefs: (d) => fetchMealRefs(me, workspaceId, d),
+          add: addFoodToMeal,
+        },
+        type,
+        day,
+        {
+          versionId: recipe.versionId,
+          servingLabel: '1 serving',
+          quantity: servings,
+          key: addKey.current.key,
+          recipe: true,
+        },
+        { isTransient: (e) => e instanceof FoodCallError && e.offline },
+      );
+      setCardOpen(false);
+      await food?.loadDay(day);
+      router.dismissAll();
+      router.push({ pathname: '/food/meal', params: { id: mealId } });
+    } catch (e) {
+      setCardOpen(false);
+      setError(
+        foodErrorMessage(
+          e instanceof FoodCallError ? e.code : null,
+          e instanceof FoodCallError && e.offline,
+        ),
+      );
+    } finally {
+      adding.current = false;
+      setBusy(false);
+    }
+  }
+
+  const mine = recipe?.ownerRole === 'client';
+  const steps = recipe ? recipeSteps(recipe.howTo) : [];
+  const canLog = !!recipe && servings !== null && !busy;
+  return (
+    <Screen
+      footer={
+        recipe ? (
+          <Button
+            title={
+              busy
+                ? 'Logging…'
+                : servings === null
+                  ? 'Log servings'
+                  : logLabel(servings)
+            }
+            onPress={() => setCardOpen(true)}
+            disabled={!canLog}
+            testID="recipe-log"
+          />
+        ) : undefined
+      }
+    >
+      <View style={styles.top}>
+        <BackButton
+          testID="recipe-back"
+          accessibilityLabel="Back"
+          fallback="/recipes"
+        />
+        <Text style={[font(800, 15), styles.flex]}>Recipes</Text>
+        {recipe ? (
+          <Pressable
+            onPress={() => toggleStar(recipe.id)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              favourites.has(recipe.id)
+                ? 'Remove from favourites'
+                : 'Add to favourites'
+            }
+            accessibilityState={{ selected: favourites.has(recipe.id) }}
+            testID="recipe-star"
+            hitSlop={4}
+            style={({ pressed }) => [
+              styles.round,
+              pressed && { opacity: pressedOpacity },
+            ]}
+          >
+            <StarIcon filled={favourites.has(recipe.id)} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {!recipe ? (
+        status === 'loading' ? (
+          <View style={styles.center} testID="recipe-loading">
+            <ActivityIndicator color={palette.text2} />
+          </View>
+        ) : (
+          <View style={styles.center}>
+            <ErrorText testID="recipe-missing" code="recipe_not_found">
+              {status === 'ready'
+                ? "Couldn't find that recipe. Your coach may have stopped sharing it."
+                : "Couldn't open that recipe. Please try again."}
+            </ErrorText>
+            {status !== 'ready' ? (
+              <Button
+                title="Try again"
+                onPress={() => void reload()}
+                testID="recipe-retry"
+              />
+            ) : null}
+          </View>
+        )
+      ) : (
+        <>
+          {recipe.photo ? (
+            <View style={styles.hero}>
+              {photoUrl ? (
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                  accessibilityIgnoresInvertColors
+                  accessibilityLabel={`Photo of ${recipe.name}`}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          <View style={styles.gap4}>
+            <Text
+              style={foodText.title}
+              accessibilityRole="header"
+              testID="recipe-name"
+            >
+              {recipe.name}
+            </Text>
+            {recipe.description ? (
+              <View style={styles.gap4}>
+                <Text
+                  style={[font(500, 15), foodText.muted]}
+                  numberOfLines={descOpen ? undefined : 2}
+                  onTextLayout={(e) => {
+                    if (!descOpen && e.nativeEvent.lines.length > 2) setDescLong(true);
+                  }}
+                  testID="recipe-description"
+                >
+                  {recipe.description}
+                </Text>
+                {descLong ? (
+                  <TextButton
+                    title={descOpen ? 'See less' : 'See more'}
+                    align="start"
+                    onPress={() => setDescOpen((o) => !o)}
+                    testID="recipe-description-toggle"
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            <View style={styles.sub}>
+              <View style={styles.chip}>
+                <Text style={font(800, 12)}>
+                  {mine ? 'Mine' : 'From your coach'}
+                </Text>
+              </View>
+              <Text style={[font(500, 14), foodText.muted]}>
+                {makesLine(recipe.yieldServings)}
+              </Text>
+            </View>
+            <CategoryChips categories={recipe.categories} />
+            {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes) ? (
+              <Text style={[font(500, 14), foodText.muted]} testID="recipe-times">
+                {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
+              </Text>
+            ) : null}
+          </View>
+
+          {error ? (
+            <View style={styles.gap4}>
+              <ErrorText testID="recipe-log-error" code="food_add_failed">
+                {error}
+              </ErrorText>
+              <Button
+                title="Try again"
+                onPress={() => lastType.current && void add(lastType.current)}
+                disabled={busy}
+                testID="recipe-log-retry"
+              />
+            </View>
+          ) : null}
+
+          <View style={[styles.card, lift()]}>
+            <View style={styles.servRow}>
+              <View style={styles.flex}>
+                <Text style={font(800, 16)}>How many servings?</Text>
+                <Text
+                  style={[font(500, 13), foodText.muted]}
+                  testID="recipe-serving-line"
+                >
+                  {servingLine(recipe.gramsPerServing)}
+                </Text>
+              </View>
+              <View style={styles.stepper}>
+                <Pressable
+                  onPress={() =>
+                    setServingsText(String(stepServings(servings ?? 0, -1)))
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Fewer servings"
+                  testID="recipe-less"
+                  style={({ pressed }) => [
+                    styles.step,
+                    pressed && { opacity: pressedOpacity },
+                  ]}
+                >
+                  <Text style={font(800, 24)}>−</Text>
+                </Pressable>
+                <FoodInput
+                  testID="recipe-servings"
+                  accessibilityLabel="Servings"
+                  value={servingsText}
+                  onChangeText={setServingsText}
+                  {...numericInputProps(
+                    'decimal',
+                    Platform.OS === 'ios' && Platform.isPad,
+                  )}
+                  wrapStyle={styles.amountWrap}
+                  style={[font(800, 22), styles.amount]}
+                />
+                <Pressable
+                  onPress={() =>
+                    setServingsText(String(stepServings(servings ?? 0, 1)))
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="More servings"
+                  testID="recipe-more"
+                  style={({ pressed }) => [
+                    styles.step,
+                    pressed && { opacity: pressedOpacity },
+                  ]}
+                >
+                  <Text style={font(800, 24)}>+</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={[styles.card, lift()]}
+            accessibilityLabel={
+              shown ? `${shown.kcal} kilocalories` : undefined
+            }
+          >
+            <Text style={[font(800, 34), styles.num]} testID="recipe-kcal">
+              {shown ? `${shown.kcal} kcal` : '— kcal'}
+            </Text>
+            <Text style={[font(500, 13), foodText.muted]}>
+              {recipeMetaLine(recipe.perServing)}
+            </Text>
+          </View>
+          <View style={styles.macros}>
+            {(
+              [
+                ['Protein', shown?.protein],
+                ['Carbs', shown?.carbs],
+                ['Fat', shown?.fat],
+              ] as const
+            ).map(([label, v]) => (
+              <View
+                key={label}
+                style={[styles.macro, lift()]}
+                testID={`recipe-macro-${label.toLowerCase()}`}
+              >
+                <Text style={[font(800, 20), styles.num]}>
+                  {v === undefined ? '—' : `${v} g`}
+                </Text>
+                <Text style={[font(500, 13), foodText.muted]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+          {shown ? (
+            <Text
+              style={[font(500, 14), foodText.muted]}
+              testID="recipe-total-line"
+            >
+              {totalLine(shown.grams)}
+            </Text>
+          ) : null}
+
+          {ingredients && ingredients.length > 0 ? (
+            <View style={styles.gap4} testID="recipe-ingredients">
+              <Text style={foodText.overline} accessibilityRole="header">
+                Ingredients
+              </Text>
+              {ingredients.map((i, k) => (
+                <Fragment key={i.id}>
+                  {k > 0 ? <View style={styles.divider} /> : null}
+                  <View style={styles.ingRow}>
+                    <Text style={[font(500, 15), styles.flex]}>
+                      {i.brand ? `${i.name} (${i.brand})` : i.name}
+                    </Text>
+                    <Text style={[font(700, 15), styles.num]}>
+                      {Math.round(i.grams)} g
+                    </Text>
+                  </View>
+                </Fragment>
+              ))}
+            </View>
+          ) : null}
+
+          {steps.length > 0 ? (
+            <View style={styles.gap4} testID="recipe-how-to">
+              <Text style={foodText.overline} accessibilityRole="header">
+                How to make it
+              </Text>
+              {steps.map((s, i) => (
+                <View key={`${i}-${s}`} style={styles.stepRow}>
+                  <Text style={[font(800, 15), styles.stepNo]}>{i + 1}.</Text>
+                  <Text style={[font(500, 15), styles.flex]}>{s}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {mine ? (
+            <TextButton
+              title="Edit recipe"
+              testID="recipe-edit"
+              onPress={() =>
+                router.push({
+                  pathname: '/recipes/edit',
+                  params: { id: recipe.id },
+                })
+              }
+            />
+          ) : null}
+        </>
+      )}
+      <AddToCard
+        visible={cardOpen}
+        suggested={suggestedMealForDate(new Date())}
+        disabled={busy}
+        onPick={(m) => void add(m)}
+        onClose={() => setCardOpen(false)}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  round: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: palette.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
+  hero: {
+    height: 180,
+    borderRadius: radius.card,
+    overflow: 'hidden',
+    backgroundColor: palette.fill,
+  },
+  gap4: { gap: 6 },
+  sub: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  chip: {
+    minHeight: 26,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: palette.fill,
+    justifyContent: 'center',
+  },
+  card: {
+    borderRadius: radius.card,
+    backgroundColor: palette.card,
+    padding: 16,
+    gap: 4,
+  },
+  servRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  step: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: palette.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amountWrap: { width: 64 },
+  amount: { textAlign: 'center', minHeight: 44, padding: 0 },
+  // Sans, lining digits (owner v43): numbers never use the serif.
+  num: { fontVariant: ['lining-nums', 'tabular-nums'] },
+  macros: { flexDirection: 'row', gap: 10 },
+  macro: {
+    flex: 1,
+    borderRadius: radius.card,
+    backgroundColor: palette.card,
+    padding: 12,
+    gap: 2,
+  },
+  ingRow: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  divider: { height: 1, backgroundColor: palette.divider },
+  stepRow: { flexDirection: 'row', gap: 8 },
+  stepNo: { width: 24, color: palette.text2 },
+});

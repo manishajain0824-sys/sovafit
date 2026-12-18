@@ -8,7 +8,7 @@ import { serviceClient, signInAsCoach, expectHome } from './helpers';
 const IPHONE = { width: 390, height: 844 };
 const TABS = ['Home', 'Clients', 'Library', 'Messages', 'More'];
 // Assessments is the first tile (AS1).
-const TILES = ['Assessments', 'Meals', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
+const TILES = ['Assessments', 'Nutrition', 'Activity', 'Community', 'Coaching Plans', 'Help', 'Profile'];
 // The current tab (painter G7, dark is the coach site's default): ivory label, a copper icon on a filled tile (the selected tint).
 const TEXT = 'rgb(243, 233, 222)';
 const COPPER_TEXT = 'rgb(215, 126, 71)';
@@ -101,13 +101,13 @@ test.describe('on an iPhone', () => {
   test('a tile navigates and closes the sheet, and More is then the current tab', async ({ page }) => {
     await signInAsCoach(page);
     await more(page).click();
-    await sheet(page).getByRole('link', { name: 'Meals' }).click();
+    await sheet(page).getByRole('link', { name: 'Nutrition' }).click();
     await expect(page).toHaveURL(/\/meals$/);
     await expect(sheet(page)).toBeHidden();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
     await expectLit(more(page));
     await more(page).click();
-    await expect(sheet(page).getByRole('link', { name: 'Meals' })).toHaveAttribute('aria-current', 'page');
+    await expect(sheet(page).getByRole('link', { name: 'Nutrition' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('Library opens a sheet of Workouts, Exercise library, Programs, Calculators and Planner; a choice navigates and lights Library', async ({ page }) => {
