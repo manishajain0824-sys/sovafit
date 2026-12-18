@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { groupNumber, type DayKind, type KcalCard as KcalCardData } from '@caltracker/shared';
+import { groupNumber, type DayKind, type DayTargetView, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, macroColor, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
@@ -26,6 +26,7 @@ export function KcalCard({
   card,
   source = null,
   kind = null,
+  highSource = null,
   eaten = 0,
   kcalTarget = null,
   dateLabel = null,
@@ -34,6 +35,8 @@ export function KcalCard({
   source?: GoalSource | null;
   /** N3: the day's kind in the coach's weekly plan (null = no plan: the card is exactly as before). */
   kind?: DayKind | null;
+  /** E8: why a higher day is higher (the coach's pick or a scheduled workout), for the note under the chip. */
+  highSource?: DayTargetView['highSource'];
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the Target column. */
   eaten?: number;
   kcalTarget?: number | null;
@@ -49,7 +52,7 @@ export function KcalCard({
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
   // The N3 card has no "set by" line; it only says so when the client changed the goal or no targets exist.
   const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
-  const note = dayKindNote(kind);
+  const note = dayKindNote(kind, highSource);
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
       {dateLabel ? (

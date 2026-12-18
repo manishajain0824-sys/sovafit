@@ -985,6 +985,53 @@ export {
 export type { DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeTag } from './food/meal-type';
 export type { MealType } from './food/meal-type';
+export {
+  FIT_TOLERANCE,
+  MEAL_PLAN_LIMITS,
+  MEAL_PLAN_SLOTS,
+  MEAL_PLAN_TEXT,
+  SLOT_STATE_LABELS,
+  closerRecipe,
+  countedItems,
+  cycleWeekOf,
+  dayFit,
+  dayPickFit,
+  emptyPlanDay,
+  fitCheck,
+  fitChip,
+  macroFit,
+  nextPlannedLine,
+  pickFit,
+  planAdherence,
+  planDay,
+  planDayTotals,
+  planSlotTotals,
+  planWeekDates,
+  plannedVsEaten,
+  sumMacros,
+  validateMealPlan,
+} from './food/meal-plan';
+export type {
+  Adherence,
+  DayComparison,
+  EatenMeal,
+  Fit,
+  FitChip,
+  MacroFit,
+  MealPlanDraft,
+  PlanAssignment,
+  PlanDay,
+  PlanItem,
+  PlanMacros,
+  PlanOverride,
+  MealPlanSlot,
+  PlanSlotDay,
+  MealPlanValidation,
+  PlanVersion,
+  SlotComparison,
+  PlanSlotState,
+  ValidateOptions,
+} from './food/meal-plan';
 export { mealGroups } from './food/meal-groups';
 export type { GroupableMeal, MealGroup } from './food/meal-groups';
 export {
@@ -1009,13 +1056,19 @@ export {
   DAY_FLOOR_KCAL,
   DAY_KIND_LABELS,
   HIGHER_DAY_WARN_SHARE,
+  MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD,
   WEEK_PATTERNS,
   WEEK_PATTERN_LABELS,
   WEEK_PLAN_MAX_GRAMS,
   ZIGZAG_MAX_HIGH_DAYS,
+  dayKindOf,
   dayTargets,
   gramsKcal,
+  manualHighDatesIssue,
+  manualHighWeekdays,
   normalizeHighDays,
+  resolveWeekPlan,
+  scheduledHighDays,
   trainingDaySet,
   validateWeekPlan,
   weekPlanInputsOk,
@@ -1026,8 +1079,10 @@ export type {
   DayKind,
   DayTarget,
   FixOption,
+  HighDaysFrom,
   IsoWeekday,
   LinearPlan,
+  ManualHighDatesIssue,
   PlanIssue,
   PlanIssueCode,
   PlanValidation,
@@ -1061,7 +1116,7 @@ export {
   selectFeedback,
 } from './food/day-feedback';
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
-export { DAY_STATUS_LABELS, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
@@ -1135,6 +1190,7 @@ export {
   zooRow,
 } from './progress/facts';
 export type { FinishedLite, HubRow, ProgressFacts, ProgressFactsInput, StickerLite, StoredStreak } from './progress/facts';
+export * from './nutrition/recipe-categories';
 export * from './analytics/index';
 export * from './push/index';
 export * from './admin/index';
@@ -1208,10 +1264,22 @@ export type { MetricGroup, MetricGroupId } from './metrics/groups';
 export { CLIENT_METRIC_RANGES, canShowForAllClients, customMetricsForClient, metricScopeChip, validateClientMetric } from './metrics/scope';
 export {
   coachNotificationLine,
+  EXTRA_WORKOUT_DAY,
+  extraWorkoutDayHref,
+  extraWorkoutDayLine,
   handBackRequestHref,
   handBackRequestLine,
   HAND_BACK_REQUEST,
+  BELL_KINDS,
+  HIGH_DAY_MISSED,
+  HIGH_DAY_MOVED,
+  highDayHref,
+  highDayMissedLine,
+  highDayMovedLine,
   notificationWhen,
+  MEAL_PLAN_SWAPPED,
+  mealPlanSwappedHref,
+  mealPlanSwappedLine,
   WORKOUT_SWAPPED,
   workoutSwappedHref,
   workoutSwappedLine,
@@ -1493,6 +1561,34 @@ export type {
   ServingOption,
 } from './nutrition/food-nutrients';
 export {
+  RECIPE_LIMITS,
+  RECIPE_PHOTO_BUCKET,
+  emptyRecipeForm,
+  filterShareClients,
+  idsToShare,
+  ingredientGrams,
+  minutesLine,
+  parseCookedWeight,
+  parseMinutes,
+  parseYield,
+  recipeTimesLine,
+  pickableClients,
+  pickedLabel,
+  recipeDraftTotals,
+  recipeFieldProblems,
+  recipeFormProblems,
+  recipeMetaLine,
+  recipeSharedLabel,
+  recipeWholeLine,
+  saveRecipeArgs,
+  selectAllShown,
+  shareButtonLabel,
+  togglePicked,
+} from './nutrition/recipe-form';
+export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
+export type { PhotoStep } from './nutrition/recipe-photo';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, ShareClient } from './nutrition/recipe-form';
+export {
   AMOUNT_MAX,
   AMOUNT_STEP,
   amountText,
@@ -1622,6 +1718,8 @@ export type {
   AutomationStatus,
   AutomationVariant,
 } from './insights/automation-catalogue';
+export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
+export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
@@ -1664,3 +1762,50 @@ export {
   unreadGroupTotal,
   type MuteChoice,
 } from './messages/group';
+export { daySwapEvents, isExtraWorkoutDay, missedHighDay } from './food/energy-alerts';
+export type { DaySwapEvent } from './food/energy-alerts';
+export {
+  AUTO_FINISH_PAD_MINUTES,
+  BASE_FACTOR_MAX,
+  BASE_FACTOR_MIN,
+  BURN_ROUND_KCAL,
+  CARDIO_MET_MAX,
+  CARDIO_MET_MIN,
+  DAY_BURN_CAP_KCAL,
+  DEFAULT_BASE_FACTOR,
+  SCAN_STALE_KG,
+  SCAN_STALE_WEEKS,
+  SESSION_BURN_CAP_KCAL,
+  SESSION_MINUTES_MAX,
+  SESSION_MINUTES_MIN,
+  WALK_RUN_CUTOFF_KMH,
+  bmrForDay,
+  cardioMet,
+  dayBurn,
+  dayExpenditure,
+  groupBurnByDay,
+  plannedVsDone,
+  sessionBurn,
+  sessionMinutes,
+  strengthMet,
+  weekEnergy,
+} from './nutrition/energy';
+export type {
+  BmrProfile,
+  BmrResult,
+  BmrScan,
+  BmrSource,
+  BmrStale,
+  DayExpenditure,
+  EnergyFlag,
+  EnergyLog,
+  EnergySet,
+  SessionBurn,
+  WeekEnergy,
+  WeekLog,
+  WeekPlannedDone,
+  EnergyWeighIn,
+} from './nutrition/energy';
+export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
+export * from './nutrition/recipe-filters';

@@ -4,7 +4,7 @@ export type TextSegment = { kind: 'text'; text: string } | { kind: 'link'; text:
 
 // http(s) links and bare www. links. Trailing punctuation is left out of the link ("see example.com.").
 const LINK = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
-const TRAILING = /[.,;:!?'")\]]+$/;
+const TRAILING_CHARS = '.,;:!?\'")]';
 
 /** Splits post text into plain text and links (only http and https ever become links). */
 export function splitLinks(text: string): TextSegment[] {
@@ -13,8 +13,9 @@ export function splitLinks(text: string): TextSegment[] {
   for (const m of text.matchAll(LINK)) {
     const start = m.index ?? 0;
     let raw = m[0];
-    const trail = raw.match(TRAILING)?.[0] ?? '';
-    if (trail) raw = raw.slice(0, raw.length - trail.length);
+    let end = raw.length;
+    while (end > 0 && TRAILING_CHARS.includes(raw.charAt(end - 1))) end--; // a loop: `[…]+$` is quadratic on long input
+    raw = raw.slice(0, end);
     if (!raw) continue;
     const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     if (start > last) out.push({ kind: 'text', text: text.slice(last, start) });

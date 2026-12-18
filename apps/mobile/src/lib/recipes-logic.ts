@@ -1,0 +1,171 @@
+// Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
+// Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
+import { normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto } from '@caltracker/shared';
+
+export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
+
+export type RecipeItem = {
+  id: string;
+  name: string;
+  ownerRole: 'coach' | 'client';
+  ownerId: string | null;
+  /** The version a log points at (the recipe's current one). */
+  versionId: string;
+  yieldServings: number;
+  gramsPerServing: number;
+  perServing: RecipeNumbers;
+  howTo: string;
+  /** Optional short description (null = none). */
+  description: string | null;
+  /** Grams of the whole cooked dish (null = not set). */
+  cookedWeightG: number | null;
+  categories: RecipeCategory[];
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  photo: RecipePhoto | null;
+  updatedAt: string;
+  /** When my coach shared it with me (null for my own recipes). */
+  sharedAt: string | null;
+};
+
+export type RecipeRow = {
+  id: string;
+  name: string;
+  owner_id: string | null;
+  owner_role: string;
+  yield_servings: number | string;
+  how_to: string;
+  description: string | null;
+  cooked_weight_g: number | string | null;
+  categories: string[] | null;
+  prep_minutes: number | null;
+  cook_minutes: number | null;
+  photo_path: string | null;
+  photo_thumb_path: string | null;
+  photo_width: number | null;
+  photo_height: number | null;
+  updated_at: string;
+  current_version_id: string | null;
+  deleted_at: string | null;
+};
+
+export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
+
+export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
+export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
+
+/** One recipe with its current version; null when it has none yet or was removed. */
+export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sharedAt: string | null): RecipeItem | null {
+  if (r.deleted_at || !r.current_version_id || !v || v.id !== r.current_version_id) return null;
+  return {
+    id: r.id,
+    name: r.name,
+    ownerRole: r.owner_role === 'client' ? 'client' : 'coach',
+    ownerId: r.owner_id,
+    versionId: v.id,
+    yieldServings: Number(r.yield_servings),
+    gramsPerServing: Number(v.grams_per_serving),
+    perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
+    howTo: r.how_to,
+    description: r.description ?? null,
+    cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
+    categories: normalizeRecipeCategories(r.categories),
+    prepMinutes: r.prep_minutes,
+    cookMinutes: r.cook_minutes,
+    photo:
+      r.photo_path && r.photo_thumb_path && r.photo_width && r.photo_height
+        ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width, height: r.photo_height }
+        : null,
+    updatedAt: r.updated_at,
+    sharedAt,
+  };
+}
+
+export type RecipeTab = 'coach' | 'mine' | 'favourites';
+export const RECIPE_TABS: readonly { key: RecipeTab; label: string }[] = [
+  { key: 'coach', label: 'From your coach' },
+  { key: 'mine', label: 'Mine' },
+  { key: 'favourites', label: 'Favourites' },
+];
+
+const byName = (a: RecipeItem, b: RecipeItem) => a.name.localeCompare(b.name);
+const bySharedNewest = (a: RecipeItem, b: RecipeItem) => (a.sharedAt ?? '') < (b.sharedAt ?? '') ? 1 : (a.sharedAt ?? '') > (b.sharedAt ?? '') ? -1 : byName(a, b);
+
+/** The list for a tab: coach recipes newest share first, mine and favourites A to Z. */
+export function recipesForTab(all: readonly RecipeItem[], tab: RecipeTab, favourites: ReadonlySet<string>, me: string | null): RecipeItem[] {
+  if (tab === 'coach') return all.filter((r) => r.ownerRole === 'coach').sort(bySharedNewest);
+  if (tab === 'mine') return all.filter((r) => r.ownerRole === 'client' && me !== null && r.ownerId === me).sort(byName);
+  return all.filter((r) => favourites.has(r.id)).sort(byName);
+}
+
+export function searchRecipes(list: readonly RecipeItem[], query: string): RecipeItem[] {
+  const q = query.trim().toLowerCase();
+  return q ? list.filter((r) => r.name.toLowerCase().includes(q)) : [...list];
+}
+
+export const newSharesLine = (n: number): string => `Your coach shared ${n} new ${n === 1 ? 'recipe' : 'recipes'}.`;
+
+export function toggleFavourite(favs: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(favs);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+export const stepServings = stepAmount;
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/** The numbers for `servings` servings (kcal whole, the rest to 0.1). Display only; the server works out what a log stores. */
+export function scaledNumbers(r: RecipeItem, servings: number): { kcal: number; protein: number; carbs: number; fat: number; grams: number } {
+  return {
+    kcal: Math.round(r.perServing.kcal * servings),
+    protein: round1(r.perServing.protein * servings),
+    carbs: round1(r.perServing.carbs * servings),
+    fat: round1(r.perServing.fat * servings),
+    grams: round1(r.gramsPerServing * servings),
+  };
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+const trim = (n: number) => String(Math.round(n * 100) / 100);
+
+export const servingLine = (gramsPerServing: number): string => `1 serving is ${Math.round(gramsPerServing)} g`;
+export const totalLine = (grams: number): string => `That is ${Math.round(grams)} g in total.`;
+export const makesLine = (yieldServings: number): string => `Makes ${trim(yieldServings)} ${plural(yieldServings, 'serving', 'servings')}`;
+export const logLabel = (servings: number): string => `Log ${trim(servings)} ${plural(servings, 'serving', 'servings')}`;
+
+/** How many shares arrived after the last time I looked (all of them before I ever looked). ISO times compare as text. */
+export const newShareCount = (times: readonly string[], seenAt: string | null): number => (seenAt ? times.filter((t) => t > seenAt).length : times.length);
+
+/** "Just shared": a coach recipe shared after I last looked. */
+export const isJustShared = (r: RecipeItem, seenAt: string | null): boolean => r.sharedAt !== null && (seenAt === null || r.sharedAt > seenAt);
+
+const amount = (n: number) => String(Math.round(n * 100) / 100);
+
+/** The edit form for one of my recipes. Everything the recipe has is carried over, cooked weight included (it has no other home on screen). */
+export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[]): RecipeForm {
+  return {
+    name: r.name,
+    yieldServings: amount(r.yieldServings),
+    cookedWeightG: r.cookedWeightG === null ? '' : String(r.cookedWeightG),
+    howTo: r.howTo,
+    description: r.description ?? '',
+    categories: r.categories,
+    prepMinutes: r.prepMinutes === null ? '' : String(r.prepMinutes),
+    cookMinutes: r.cookMinutes === null ? '' : String(r.cookMinutes),
+    ingredients,
+  };
+}
+
+/** The recipes in a category (all when none is picked). */
+export const filterByCategory = (list: readonly RecipeItem[], category: RecipeCategory | null): RecipeItem[] =>
+  category === null ? [...list] : list.filter((r) => r.categories.includes(category));
+
+/**
+ * The first time this phone looks, shares that already exist count as seen: returns the time to store (the newest
+ * share, or `now` when there are none yet so the first share that comes later is new), else null once a time is stored.
+ */
+export function baselineSeenAt(times: readonly string[], seenAt: string | null, now: string): string | null {
+  if (seenAt !== null) return null;
+  return times.length === 0 ? now : times.reduce((a, b) => (b > a ? b : a));
+}

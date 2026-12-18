@@ -113,12 +113,12 @@ function AutomationCard({
   const after = useAfterAction();
   const labelId = useId();
   const busy = useRef(false);
-  // What shows: this scope's own row, else (for one client) the all-clients row, else the defaults, switched off.
-  const source = own ?? inherited;
+  // What shows matches the database: each field is this scope's own, else (for one client) the all-clients one, else
+  // the built-in default; the switch is the own row's, else the all-clients row's, else off.
   const [saved, setSaved] = useState({
-    enabled: source?.enabled ?? false,
-    params: { ...defaultParams(spec), ...(source?.params ?? {}) },
-    wording: source?.wording ?? null,
+    enabled: (own ?? inherited)?.enabled ?? false,
+    params: { ...defaultParams(spec), ...(inherited?.params ?? {}), ...(own?.params ?? {}) },
+    wording: own?.wording ?? inherited?.wording ?? null,
     hasOwn: own !== null,
   });
   const [params, setParams] = useState<AutomationParams>(saved.params);

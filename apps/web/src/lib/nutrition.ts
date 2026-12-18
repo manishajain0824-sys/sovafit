@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import type { EnergyData } from '@/lib/energy';
+import { loadClientMealPlan, type ClientMealPlan } from '@/lib/meal-plan-client';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
+import { loadAutomationSettings } from '@/lib/automations';
+import { reminderOf, type Reminder } from '@/lib/reminder-setting';
 
 // N1 nutrition reads (migration 20261208700000): the macro calculator's prefill, the client's Nutrition tab (coach's
 // calculation vs active goal, goal history) and the bell's goal-change lines. All with the coach's own token: RLS keeps
@@ -127,12 +131,18 @@ export type NutritionTabData = {
   plans: WeekPlanRow[];
   /** N3 PR5: this client's edited hint / praise lines (any subset; missing = wording B). */
   wording: FeedbackWording;
+  /** E7: the "remind the client the next morning" switch (existing missed_session automation); off unless the coach turned it on. */
+  reminder: Reminder;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
+  /** Energy loop E4: the Energy card's rows (loaded beside the tab's own reads; null until then or when they failed). */
+  energy: EnergyData | null;
+  /** N4: the client's assigned meal plan with this week's planned vs eaten (none = no plan). */
+  mealPlan: ClientMealPlan;
 };
 
 const PLAN_COLUMNS =
-  'id, effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
+  'id, effective_from, pattern, high_days, high_days_from, manual_high_dates, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
 
 type PlanDbRow = Database['public']['Tables']['nutrition_week_plans']['Row'];
 const grams = (p: number | string | null, c: number | string | null, f: number | string | null) =>
@@ -146,6 +156,8 @@ export function planRowOf(r: PlanDbRow, byName: string): WeekPlanRow {
     effectiveFrom: r.effective_from,
     pattern: r.pattern as WeekPlanRow['pattern'],
     highDays: r.high_days,
+    highDaysFrom: (r.high_days_from === 'scheduled' || r.high_days_from === 'manual' ? r.high_days_from : 'weekdays'),
+    manualHighDates: r.manual_high_dates ?? [],
     extra: grams(r.extra_protein_g, r.extra_carbs_g, r.extra_fat_g),
     train: grams(r.train_protein_g, r.train_carbs_g, r.train_fat_g),
     rest: grams(r.rest_protein_g, r.rest_carbs_g, r.rest_fat_g),
@@ -174,7 +186,7 @@ const goalOf = (c: number | string | null, p: number | string | null, cb: number
 });
 
 export async function loadNutritionTab(supabase: Db, workspaceId: string, clientId: string): Promise<NutritionTabData> {
-  const [active, changes, planRows, profile, wording] = await Promise.all([
+  const [active, changes, planRows, profile, wording, reminderRows] = await Promise.all([
     supabase.from('nutrition_targets').select('calories, protein_g, carbs_g, fat_g, min_calories').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase
       .from('nutrition_goal_changes')
@@ -188,6 +200,8 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     supabase.from('nutrition_week_plans').select(PLAN_COLUMNS).eq('workspace_id', workspaceId).eq('client_id', clientId).order('effective_from', { ascending: false }).limit(50),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
     supabase.from('nutrition_feedback_wording').select('lines').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
+    // E7: the next-morning reminder is the existing 'missed_session' automation (client's own row, else all clients').
+    loadAutomationSettings(supabase, workspaceId, clientId),
   ]);
   if (wording.error) throw new Error(`Could not load the message wording: ${wording.error.message}`);
   if (profile.error) throw new Error(`Could not load the client's time zone: ${profile.error.message}`);
@@ -202,7 +216,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     .eq('workspace_id', workspaceId)
     .eq('client_id', clientId)
     .gte('scheduled_on', monday)
-    .lte('scheduled_on', addDays(monday, 6))
+    .lte('scheduled_on', addDays(monday, 13))
     .order('scheduled_on');
   if (workoutRows.error) throw new Error(`Could not load the week's workouts: ${workoutRows.error.message}`);
   const planData = planRows.data as unknown as PlanDbRow[];
@@ -229,13 +243,17 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     };
   });
   const coachRow = history.find((h) => h.byRole === 'coach') ?? null;
+  const mealPlan = await loadClientMealPlan(supabase, workspaceId, clientId, profile.data?.time_zone);
   return {
     active: active.data ? { ...goalOf(active.data.calories, active.data.protein_g, active.data.carbs_g, active.data.fat_g), minCalories: n(active.data.min_calories) } : null,
     coach: coachRow ? { ...coachRow.after, at: coachRow.createdAt, kind: coachRow.kind } : null,
     history,
     pendingChangeId: history.find((h) => h.kind === 'client_edit' && h.review === null)?.id ?? null,
     wording: cleanWording(wording.data?.lines),
+    reminder: reminderOf(reminderRows, clientId),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
+    energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
+    mealPlan,
   };
 }

@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(69);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -36,18 +36,25 @@ select is(
     'chat_reports(target_author_id)>auth.users:c',
     'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
+    'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
     'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
     'client_goals(client_id)>auth.users:c',
+    'client_insights(client_id)>auth.users:c', 'client_insights(updated_by)>auth.users:n',
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
+    -- N4 meal plans: an assignment goes with the client; who made a plan or version, assigned or changed a day is cleared.
+    'client_meal_plan_days(updated_by)>auth.users:n', 'client_meal_plans(assigned_by)>auth.users:n',
+    'client_meal_plans(client_id)>auth.users:c',
     'client_metric_prefs(client_id)>auth.users:c', 'client_metric_prefs(updated_by)>auth.users:n',
     'client_notes(client_id)>auth.users:c', 'client_notes(created_by)>auth.users:n',
     'client_settings(user_id)>auth.users:c',
     'client_stats(client_id)>auth.users:c',
     'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
+    'client_weekly_drafts(client_id)>auth.users:c', 'client_weekly_drafts(edited_by)>auth.users:n',
+    'client_weekly_drafts(sent_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_home_prefs(coach_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
@@ -86,7 +93,8 @@ select is(
     'group_chat_reads(user_id)>auth.users:c', 'group_chat_reads(workspace_id,user_id)>workspace_members:c',
     'group_chats(created_by)>auth.users:n',
     'group_messages(deleted_by)>auth.users:n', 'group_messages(sender_id)>auth.users:c',
-    'meal_items(client_id)>auth.users:c', 'meals(client_id)>auth.users:c',
+    'meal_items(client_id)>auth.users:c', 'meal_plan_versions(created_by)>auth.users:n',
+    'meal_plans(created_by)>auth.users:n', 'meals(client_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',
@@ -110,6 +118,10 @@ select is(
     'progress_photos(client_id)>auth.users:c',
     'push_devices(user_id)>auth.users:c',
     'push_outbox(user_id)>auth.users:c',
+    -- N2 recipes: a share goes with the client; who shared/made a version and a recipe's owner are cleared (a client's
+    -- own recipe is then hidden and emptied by recipes_owner_gone).
+    'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
+    'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
     'scan_field_settings(updated_by)>auth.users:n',
     'sticker_awards(client_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
@@ -150,7 +162,7 @@ select is(
 select is((select array_agg(id::text order by id::text collate "C") from storage.buckets),
   array['avatars', 'client-documents', 'coach-meal-photos', 'coaching-logos', 'community-images', 'exercise-images',
         'exercise-override-photos', 'group-chat-icons', 'group-chat-images', 'meal-photos', 'message-images', 'progress-photos',
-        'scan-attachments']::text[],
+        'recipe-photos', 'scan-attachments']::text[],
   'the bucket list is the reviewed one (a new bucket must be added to storage_objects_for_user)');
 
 -- ---------- Grants ----------
@@ -258,6 +270,15 @@ values (:'ws', :'kay', 'waist_cm', 70, current_date, 'manual', 'coach', :'coach'
 insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, body_metric_id)
 select :'ws', :'coach', :'vic', 'metric_logged', 'waist_cm', 80, b.id
 from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_cm';
+-- Vic's coach-only insight and weekly draft (go with Vic); Kay's insight and sent draft last acted on under Vic's id
+-- (user columns the delete must clear).
+insert into public.client_insights (workspace_id, client_id, rule_key, category, sufficiency, period_key, period_start,
+  period_end, title, summary, updated_by)
+values (:'ws', :'vic', 'protein_under', 'nutrition', 'enough', 'current', current_date - 7, current_date - 1, 'Protein', 'Under.', :'coach'),
+  (:'ws', :'kay', 'protein_under', 'nutrition', 'enough', 'current', current_date - 7, current_date - 1, 'Protein', 'Under.', :'vic');
+insert into public.client_weekly_drafts (workspace_id, client_id, week_start, message, status, sent_at, sent_by, edited_at, edited_by)
+values (:'ws', :'vic', date_trunc('week', current_date)::date, 'Hi', 'draft', null, null, null, null),
+  (:'ws', :'kay', date_trunc('week', current_date)::date, 'Hi', 'sent', now(), :'vic', now(), :'vic');
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
@@ -323,6 +344,38 @@ insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'De
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.profile_cards (user_id, bio, shelf, show_shelf) values (:'vic', 'Leg day fan', array['cat'], true);
 insert into public.push_outbox (user_id, workspace_id, type, group_key) values (:'vic', :'ws', 'message', 'dr-vic');
+-- Recipes (N2): a coach recipe shared with Vic, and Vic's own recipe with steps, a photo and a version.
+select gen_random_uuid() as dr_cr, gen_random_uuid() as dr_vr, gen_random_uuid() as dr_vrp \gset
+insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings)
+values (:'dr_cr', :'ws', :'coach', 'coach', 'DR coach recipe', 2);
+insert into public.recipe_shares (recipe_id, workspace_id, client_id, shared_by) values (:'dr_cr', :'ws', :'vic', :'coach');
+insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings, how_to, photo_path, photo_thumb_path,
+  photo_width, photo_height)
+values (:'dr_vr', :'ws', :'vic', 'client', 'DR Vic recipe', 1, 'Vic secret steps',
+  :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp', :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '-thumb.webp', 100, 100);
+insert into public.recipe_versions (recipe_id, name, yield_servings, total_grams, grams_per_serving, kcal, protein_g, carbs_g,
+  fat_g, fiber_g, sugar_g, sat_fat_g, sodium_mg, kcal_100g, protein_100g, carbs_100g, fat_100g, fiber_100g, sugar_100g,
+  sat_fat_100g, sodium_100g, created_by)
+values (:'dr_vr', 'DR Vic recipe', 1, 100, 100, 100, 1, 1, 1, 0, 0, 0, 0, 100, 1, 1, 1, 0, 0, 0, 0, :'vic');
+-- Meal plans (N4): a plan and an (immutable) version made under Vic's id (user columns the delete must clear), Vic's
+-- assignment with a per-day change under Vic's id, a meal logged from the plan, Vic's swap and the coach's bell line.
+insert into public.meal_plans (workspace_id, name, cycle_weeks, created_by) values (:'ws', 'DR plan', 1, :'vic') returning id as dr_mp \gset
+insert into public.meal_plan_versions (plan_id, workspace_id, cycle_weeks, created_by) values (:'dr_mp', :'ws', 1, :'vic')
+returning id as dr_mpv \gset
+insert into public.meal_plan_items (version_id, workspace_id, week, day, slot, position, kind, name, kcal, protein_g, carbs_g, fat_g)
+values (:'dr_mpv', :'ws', 1, 1, 'Lunch', 0, 'quick', 'DR bowl', 500, 30, 50, 10) returning id as dr_mpi \gset
+update public.meal_plans set current_version_id = :'dr_mpv' where id = :'dr_mp';
+insert into public.client_meal_plans (workspace_id, client_id, plan_id, version_id, starts_on, ends_on, assigned_by)
+values (:'ws', :'vic', :'dr_mp', :'dr_mpv', current_date, current_date + 6, :'coach') returning id as dr_cmp \gset
+insert into public.client_meal_plan_days (assignment_id, workspace_id, day, slot, cleared, updated_by)
+values (:'dr_cmp', :'ws', current_date, 'Dinner', true, :'vic');
+insert into public.meals (workspace_id, client_id, eaten_on, name, calories, plan_item_id, plan_assignment_id)
+values (:'ws', :'vic', current_date, 'DR bowl', 500, :'dr_mpi', :'dr_cmp') returning id as dr_pmeal \gset
+insert into public.client_meal_plan_choices (assignment_id, workspace_id, day, slot, kind, plan_item_id, item)
+values (:'dr_cmp', :'ws', current_date + 1, 'Lunch', 'swap', :'dr_mpi', jsonb_build_object('id', :'dr_mpi', 'kind', 'quick',
+  'name', 'DR bowl', 'kcal', 500)) returning id as dr_choice \gset
+insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, plan_choice_id, swap_name)
+values (:'ws', :'coach', :'vic', 'meal_plan_swapped', :'dr_choice', 'Lunch: DR bowl');
 
 -- Kay's own things, which must all survive.
 select tests.create_log(:'ws', :'kay') as kay_log \gset
@@ -391,6 +444,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'ws' || '/' || :'conv' || '/vic.webp', :'vic'),
   ('community-images', :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp', :'vic'),
   ('progress-photos', :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp', :'vic'),
+  ('recipe-photos', :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp', :'vic'),
   ('avatars', :'kay' || '/avatar.webp', :'kay'),
   ('meal-photos', :'ws' || '/' || :'kay' || '/m-2.webp', :'kay'),
   ('message-images', :'ws' || '/' || :'kay_conv' || '/coach.webp', :'coach'),
@@ -404,7 +458,8 @@ insert into storage.objects (bucket_id, name, owner_id) values
 select results_eq(
   format('select bucket_id, name from public.storage_objects_for_user(%L) order by 1, 2', :'vic'),
   format($$values ('avatars'::text, %L::text), ('client-documents', %L), ('community-images', %L), ('group-chat-images', %L),
-    ('meal-photos', %L), ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('scan-attachments', %L)$$,
+    ('meal-photos', %L), ('message-images', %L), ('message-images', %L), ('progress-photos', %L), ('recipe-photos', %L),
+    ('scan-attachments', %L)$$,
     :'vic' || '/avatar.webp',
     :'ws' || '/' || :'vic' || '/' || :'doc_file' || '.pdf',
     :'ws' || '/' || :'vic' || '/' || :'vic_post' || '/a.webp',
@@ -413,6 +468,7 @@ select results_eq(
     :'ws' || '/' || :'conv' || '/coach.webp',
     :'ws' || '/' || :'conv' || '/vic.webp',
     :'ws' || '/' || :'vic' || '/' || :'vic_pp' || '.webp',
+    :'ws' || '/' || :'dr_vr' || '-' || :'dr_vrp' || '.webp',
     :'ws' || '/' || :'vic' || '/' || :'scan_file' || '.pdf'),
   'Vic''s files are listed, including those the coach uploaded, and nothing of Kay''s or the coach''s');
 
@@ -448,6 +504,13 @@ select
 
 -- ---------- The delete ----------
 select lives_ok(format('delete from auth.users where id = %L', :'vic'), 'deleting Vic''s account succeeds');
+select is((select row(deleted_at is not null, how_to, photo_path is null, owner_id is null)::text from public.recipes where id = :'dr_vr'),
+  '(t,"",t,t)', 'Vic''s own recipe is hidden, its steps and photo cleared');
+select is((select row(p.created_by is null, v.created_by is null)::text from public.meal_plans p
+    join public.meal_plan_versions v on v.plan_id = p.id where p.id = :'dr_mp'),
+  '(t,t)', 'the meal plan and its version stay, Vic''s id cleared (the version''s immutability allows only that)');
+select is((select count(*)::int from public.recipes where id = :'dr_cr' and deleted_at is null)
+  + (select count(*)::int from public.recipe_shares where recipe_id = :'dr_cr'), 1, 'the coach recipe stays; Vic''s share goes');
 
 -- Every user column in public (with or without a foreign key), counted for Vic. Zero everywhere.
 create function pg_temp.rows_for(p_user uuid) returns table (col text, n bigint)

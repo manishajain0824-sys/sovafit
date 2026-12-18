@@ -39,6 +39,7 @@ import { isClientPaused, loadBilling } from '@/lib/billing-read';
 import { loadClientFlags } from '@/lib/client-flag-rows';
 import { loadClientOverview, type ClientOverview } from '@/lib/client-overview';
 import { loadClientStrengthIn } from '@/lib/client-strength';
+import { loadEnergy } from '@/lib/energy';
 import { loadNutritionTab, type NutritionTabData } from '@/lib/nutrition';
 import { loadAutomationRuns, loadCheckinSchedule, pickClientZone, type RunRow, type ScheduleRow } from '@/lib/automations';
 import { loadClientForm, loadClientForms, loadFormTemplates, type ClientFormDetail, type ClientFormSummary } from '@/lib/forms';
@@ -145,8 +146,10 @@ export async function loadFood(
 
 /** Nutrition: the active goal against the coach's numbers, and the goal history. */
 export async function loadNutrition(supabase: Db, coach: ShellCoach, clientId: string, check: ClientCheck): Promise<NutritionTabData | null> {
-  const done = await afterCheck(check, loadNutritionTab(supabase, coach.workspaceId, clientId));
-  return done ? done.value : null;
+  // The Energy card (E4) must never take the tab down: if its reads fail the rest of the tab still shows.
+  const energy = loadEnergy(supabase, coach.workspaceId, clientId).catch(() => null);
+  const done = await afterCheck(check, Promise.all([loadNutritionTab(supabase, coach.workspaceId, clientId), energy]));
+  return done ? { ...done.value[0], energy: done.value[1] } : null;
 }
 
 async function loadCheckinZone(supabase: Db, workspaceId: string, clientId: string): Promise<string | null> {

@@ -55,6 +55,10 @@ describe('saveAutomation', () => {
     answer = { data: null, error: { code: 'XX000', message: 'x' } };
     expect(await saveAutomation({ clientId: null, key: 'rescan', enabled: true, params: {}, wording: null })).toEqual({ ok: false, code: 'automation_save_failed' });
   });
+  it('maps a paused client to client_paused', async () => {
+    answer = { data: null, error: { code: 'PT429', message: 'x', hint: 'client_paused' } };
+    expect(await saveAutomation({ clientId: CLIENT, key: 'missed_session', enabled: true, params: {}, wording: null })).toEqual({ ok: false, code: 'client_paused' });
+  });
   it('null enabled with a client resets that client to the all-clients setting', async () => {
     await saveAutomation({ clientId: CLIENT, key: 'rescan', enabled: null, params: {}, wording: null });
     expect(rpcCalls[0]![1]).toMatchObject({ p_client_id: CLIENT, p_enabled: null });

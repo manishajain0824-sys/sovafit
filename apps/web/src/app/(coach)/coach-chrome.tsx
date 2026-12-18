@@ -32,7 +32,8 @@ const NAV_BEFORE_LIBRARY: NavItem[] = [
   { href: '/clients', label: 'Clients', icon: 'clients', tab: true },
 ];
 const NAV_AFTER_LIBRARY: NavItem[] = [
-  { href: '/meals', label: 'Meals', icon: 'meals' },
+  // Meals, Recipes and Meal plans are tabs of one Nutrition page (N2 PR6); /meals stays the Meals tab.
+  { href: '/nutrition', label: 'Nutrition', icon: 'nutrition' },
   { href: '/activity', label: 'Activity', icon: 'activity' },
   { href: '/community', label: 'Community', icon: 'community' },
   // Run an assessment (also for someone not in the app yet), with Corrective and Forms (AS1).

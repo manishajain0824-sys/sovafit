@@ -22,6 +22,7 @@ import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
 import { changesFromPlan, loggedExerciseCount, type PlanChangeLogRow } from '@/lib/plan-changes';
 import { isClientAdded, resolvedPlanLinks } from '@/lib/plan-links';
+import { loadMealPlanSpans, type PlanSpan } from '@/lib/meal-plan-client';
 import { applyPlannedSwaps, detachRedoneLogs, loadPlannedNames, swapText } from '@/lib/workout-swaps';
 
 // The Training tab's reads (the calendar, the last and next workout cards, stickers and strength), in the browser with
@@ -99,6 +100,8 @@ export type TrainingData = {
   hints: PickerHints | undefined;
   stickers: ClientStickers;
   strength: ClientStrength;
+  /** N4: the client's meal plan spans, for the thin plan bar above the calendar. */
+  mealPlanSpans: PlanSpan[];
   /** A past client's chat history (read-only), else null. */
   history: { conversationId: string | null; rows: MessageRow[]; theirReadAt: string | null } | null;
 };
@@ -225,7 +228,7 @@ export async function loadTraining(
   const assignmentIds = assignments.data.map((a) => a.id);
   const maybeInLibrary = current ? rows.filter((w) => w.customised_at === null).map((w) => w.id) : [];
   const ownLogs = [...unplanned.data, ...recentOwn.data];
-  const [upcoming, inLibrary, plannedNames, resolved, history] = await Promise.all([
+  const [upcoming, inLibrary, plannedNames, resolved, history, mealPlanSpans] = await Promise.all([
     assignmentIds.length
       ? supabase.from('workouts').select('assignment_id, scheduled_on').eq('workspace_id', workspaceId).in('assignment_id', assignmentIds).gte('scheduled_on', addDays(utcToday, -1))
       : Promise.resolve({ data: [] as { assignment_id: string | null; scheduled_on: string | null }[], error: null }),
@@ -234,6 +237,8 @@ export async function loadTraining(
     loadPlannedNames(supabase, workspaceId, ownLogs).catch(() => new Map<string, string>()),
     resolvedPlanLinks(supabase, workspaceId, ownLogs),
     current ? Promise.resolve(null) : loadThread(supabase, workspaceId, userId, client),
+    // The plan bar is a nicety: its read never takes the Training tab down.
+    loadMealPlanSpans(supabase, workspaceId, clientId).catch(() => [] as PlanSpan[]),
   ]);
   if (upcoming.error) throw new Error(`Could not load upcoming workouts: ${upcoming.error.message}`);
 
@@ -337,6 +342,7 @@ export async function loadTraining(
     hints: current && pickerHistory ? pickerHints(pickerHistory, library.data) : undefined,
     stickers,
     strength,
+    mealPlanSpans,
     history,
   };
 }

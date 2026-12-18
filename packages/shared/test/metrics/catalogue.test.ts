@@ -161,3 +161,11 @@ describe('grouped and compact numbers', () => {
     expect(isDailyTotalKey('weight_kg')).toBe(false);
   });
 });
+
+describe("parseMetricInput on hostile input", () => {
+  it("rejects a long run of digits ending in a letter quickly", () => {
+    const started = Date.now();
+    expect(parseMetricInput("weight_kg", `${"0".repeat(100_000)}x`, "kg").ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});

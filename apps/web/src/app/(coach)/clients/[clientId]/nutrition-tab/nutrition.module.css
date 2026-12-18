@@ -38,3 +38,4 @@
 }
 
 .reviewNote { margin: 0; padding-top: var(--ct-space-2); border-top: 1px solid var(--ct-divider); font-style: italic; color: var(--ct-ink-muted); }
+.anchor { scroll-margin-top: var(--ct-space-4); }
