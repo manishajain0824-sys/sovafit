@@ -146,3 +146,23 @@ test('Training / rest with the daily goal at the floor still offers Raise to, an
     }
   }
 });
+
+// Energy loop E4: the Energy card sits above the weekly plan. A client with a goal but no weigh-in or scan has no resting
+// energy yet; the coach can still save the base factor (the one write), and it is still there after a reload.
+test('Energy card: estimate label, no resting energy without data, base factor saves and sticks', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  const card = page.getByTestId('energy-card');
+  await expect(card.getByRole('heading', { name: 'Energy' })).toBeVisible();
+  await expect(card).toContainText('Estimated, about ±30%');
+  await expect(card.getByTestId('energy-source')).toContainText('No resting energy yet');
+  await expect(card.getByRole('link', { name: 'Calculator' })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Week plan' })).toHaveAttribute('href', '#week-plan');
+  await card.getByLabel('Base factor').fill('1.35');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('button', { name: 'Use 1.20' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('energy-card').getByLabel('Base factor')).toHaveValue('1.35');
+  await page.getByTestId('energy-card').getByLabel('Base factor').fill('2');
+  await expect(page.getByTestId('energy-card').getByRole('button', { name: 'Save' })).toBeDisabled();
+});
