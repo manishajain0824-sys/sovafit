@@ -770,7 +770,11 @@ t('as shipped (one_sticker_from null) the rule is off: a waiting bonus comes wit
 });
 
 t('a cutoff set before every phone has the reveal fix (ios_min_build below one_sticker_min_build) is not in force', async () => {
-  await setOneSticker({ one_sticker_min_build: 16, ios_min_build: 15 });
+  // Both builds stay below new_stickers_min_build (14): at 14 or more the Legends are on, and a luck Legend (a hash of
+  // the random log id) could take the bonus slot, which made this test fail by chance (flake, Dec 2026).
+  await setOneSticker({ one_sticker_min_build: 3, ios_min_build: 2 });
+  const gate = await admin.rpc('new_stickers_on');
+  assertEquals(gate.data, false, 'the new stickers (and so the luck Legends) are off for this test');
   const { ws, exerciseId } = await makeWorkspace();
   const client = await addClient(ws);
   const handler = handlerWith(() => 0.5);
