@@ -30,7 +30,9 @@ the old version. The coach has to fix every client by hand.
 
 ## What Live Sync never touches
 
-- **Past days**, and **today's existing workouts** (only additions happen today).
+- **Past days**, and **today's existing workouts** (only additions happen today). When today keeps a workout the
+  program no longer has there (a day swap or a replaced slot), nothing is added to today, so the client never has the
+  old and the new one together.
 - **A workout the client has started or finished** (an in-progress or completed log; a discarded log doesn't count).
   Before Live Sync changes or removes a copy it locks it and checks for a log again, so a log saved at the same moment
   wins. No workout is added on a day the client already worked out: a started or done copy on that day (by its
