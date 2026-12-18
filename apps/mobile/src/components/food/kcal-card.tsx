@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { groupNumber, type DayKind, type DayTargetView, type KcalCard as KcalCardData } from '@caltracker/shared';
 import type { GoalSource } from '@/lib/food-api';
@@ -10,6 +10,7 @@ import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
 import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
 import { font } from './food-type';
+import { ringSize } from './kcal-ring-size';
 import { DayKindChip, dayKindNote } from './week-plan';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
@@ -44,6 +45,7 @@ export function KcalCard({
   dateLabel?: string | null;
 }) {
   const { restyled, lift, scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
   const on = lt ? { color: lt.on } : styles.on;
@@ -57,14 +59,14 @@ export function KcalCard({
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
       {dateLabel ? (
         <View style={styles.kindRow}>
-          <Text style={[font(800, 15), on]} accessibilityRole="header">
+          <Text style={[font(800, 15), on, styles.flexShrink]} accessibilityRole="header">
             {dateLabel}
           </Text>
           <DayKindChip kind={kind} />
         </View>
       ) : null}
       <View style={styles.top}>
-        <Ring track={lt?.track} stroke={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
+        <Ring size={ringSize(fontScale)} track={lt?.track} stroke={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
           <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
             {card.headline}
           </Text>
@@ -119,29 +121,28 @@ export function KcalCard({
   );
 }
 
-const RING = 128;
 const STROKE = 12;
-const R = (RING - STROKE) / 2;
-const CIRC = 2 * Math.PI * R;
 
 /** The kcal ring: a track, the eaten share in copper starting at the top, the kcal left in the middle. */
-function Ring({ fraction, track = trackOnFeature, stroke = palette.primary, children }: { fraction: number; track?: ColorValue; stroke?: ColorValue; children: ReactNode }) {
+function Ring({ size, fraction, track = trackOnFeature, stroke = palette.primary, children }: { size: number; fraction: number; track?: ColorValue; stroke?: ColorValue; children: ReactNode }) {
+  const r = (size - STROKE) / 2;
+  const circ = 2 * Math.PI * r;
   return (
-    <View style={styles.ring}>
-      <Svg width={RING} height={RING} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no">
-        <Circle cx={RING / 2} cy={RING / 2} r={R} stroke={track} strokeWidth={STROKE} fill="none" />
+    <View style={[styles.ring, { width: size, height: size }]}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no">
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={STROKE} fill="none" />
         {fraction > 0 ? (
           <Circle
-            cx={RING / 2}
-            cy={RING / 2}
-            r={R}
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
             stroke={stroke}
             strokeWidth={STROKE}
             strokeLinecap="round"
             fill="none"
-            strokeDasharray={`${CIRC * fraction} ${CIRC}`}
+            strokeDasharray={`${circ * fraction} ${circ}`}
             rotation={-90}
-            origin={`${RING / 2}, ${RING / 2}`}
+            origin={`${size / 2}, ${size / 2}`}
           />
         ) : null}
       </Svg>
@@ -166,7 +167,7 @@ function MacroIcon({ kind, color }: { kind: 'protein' | 'carbs' | 'fat'; color: 
 const styles = StyleSheet.create({
   card: { gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 8, flexWrap: 'wrap' },
-  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center', paddingHorizontal: STROKE + 4 },
+  ring: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: STROKE + 4 },
   center: { textAlign: 'center' },
   target: { flex: 1, minWidth: 120, gap: 2 },
   caps: { textTransform: 'uppercase', letterSpacing: 0.6 },
@@ -182,6 +183,7 @@ const styles = StyleSheet.create({
   bar: { gap: 4 },
   barHead: { flexDirection: 'row', alignItems: 'center', columnGap: 6 },
   flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
   kindRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   track: { height: 7, borderRadius: 4, backgroundColor: trackOnFeature, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4 },
