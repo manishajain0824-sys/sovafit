@@ -51,7 +51,7 @@ export function extraWorkoutDayLine(clientFirstName: string, onDate: IsoDate, wo
 /** Where the line leads: the client's Nutrition tab (the week plan, "Open energy week"). */
 export const extraWorkoutDayHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
 
-/** The bell's sixth and seventh kinds (20261218600000_energy_day_alerts.sql): a client moved a higher day / had nothing logged on one. */
+/** The bell's sixth and seventh kinds (20261218700000_energy_day_alerts.sql): a client moved a higher day / had nothing logged on one. */
 export const HIGH_DAY_MOVED = 'high_day_moved';
 export const HIGH_DAY_MISSED = 'high_day_missed';
 

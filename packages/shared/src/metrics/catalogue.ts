@@ -407,7 +407,7 @@ export function parseMetricInput(metric: MetricRef, input: string, units: Units)
   const t = typedNumberText(input);
   const name = metricWordFor(def);
   if (t === '') return { ok: false, error: `Enter the ${name}.` };
-  const number = def.min < 0 ? /^-?(\d+\.?\d*|\.\d+)$/ : /^(\d+\.?\d*|\.\d+)$/;
+  const number = def.min < 0 ? /^-?(?:\d+(?:\.\d*)?|\.\d+)$/ : /^(?:\d+(?:\.\d*)?|\.\d+)$/;
   if (!number.test(t)) return { ok: false, error: `Enter the ${name} as a number.` };
   const value = metricFromDisplay(def, Number(t), units);
   if (value < def.min || value > def.max) {

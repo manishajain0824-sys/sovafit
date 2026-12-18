@@ -32,6 +32,14 @@ describe('Automations page', () => {
     expect(html).toContain('Using your All my clients setting (on)');
     expect(html).toMatch(/value="6"/);
   });
+  it('previews a client row field by field: own, else all-clients, else built-in', () => {
+    const own: SettingRow = { clientId: CLIENT, key: 'rescan', enabled: true, params: { push: true }, wording: null };
+    const all: SettingRow = { clientId: null, key: 'rescan', enabled: false, params: { weeks: 6, push: false }, wording: { title: 'All title', body: 'All body text' } };
+    const html = renderToStaticMarkup(<AutomationsView clients={clients} clientId={CLIENT} rows={[own, all]} runs={[]} />);
+    expect(html).toMatch(/value="6"/);
+    expect(html).toContain('All title');
+    expect(html).toContain('All body text');
+  });
   it('lists history with a word for every status', () => {
     const html = renderToStaticMarkup(
       <AutomationsView

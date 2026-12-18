@@ -41,6 +41,7 @@ select is(
     'client_form_answers(answered_by)>auth.users:n',
     'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
     'client_goals(client_id)>auth.users:c',
+    'client_insights(client_id)>auth.users:c', 'client_insights(updated_by)>auth.users:n',
     'client_invites(accepted_by)>auth.users:c', 'client_invites(created_by)>auth.users:n',
     'client_limitations(client_id)>auth.users:c',
     -- N4 meal plans: an assignment goes with the client; who made a plan or version, assigned or changed a day is cleared.
@@ -52,6 +53,8 @@ select is(
     'client_stats(client_id)>auth.users:c',
     'client_task_completions(client_id)>auth.users:c', 'client_task_completions(completed_by)>auth.users:n',
     'client_tasks(client_id)>auth.users:c', 'client_tasks(created_by)>auth.users:n',
+    'client_weekly_drafts(client_id)>auth.users:c', 'client_weekly_drafts(edited_by)>auth.users:n',
+    'client_weekly_drafts(sent_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_home_prefs(coach_id)>auth.users:c',
     'coach_meals(created_by)>auth.users:n',
@@ -267,6 +270,15 @@ values (:'ws', :'kay', 'waist_cm', 70, current_date, 'manual', 'coach', :'coach'
 insert into public.coach_notifications (workspace_id, recipient_id, client_id, kind, metric_key, value, body_metric_id)
 select :'ws', :'coach', :'vic', 'metric_logged', 'waist_cm', 80, b.id
 from public.body_metrics b where b.client_id = :'vic' and b.metric_key = 'waist_cm';
+-- Vic's coach-only insight and weekly draft (go with Vic); Kay's insight and sent draft last acted on under Vic's id
+-- (user columns the delete must clear).
+insert into public.client_insights (workspace_id, client_id, rule_key, category, sufficiency, period_key, period_start,
+  period_end, title, summary, updated_by)
+values (:'ws', :'vic', 'protein_under', 'nutrition', 'enough', 'current', current_date - 7, current_date - 1, 'Protein', 'Under.', :'coach'),
+  (:'ws', :'kay', 'protein_under', 'nutrition', 'enough', 'current', current_date - 7, current_date - 1, 'Protein', 'Under.', :'vic');
+insert into public.client_weekly_drafts (workspace_id, client_id, week_start, message, status, sent_at, sent_by, edited_at, edited_by)
+values (:'ws', :'vic', date_trunc('week', current_date)::date, 'Hi', 'draft', null, null, null, null),
+  (:'ws', :'kay', date_trunc('week', current_date)::date, 'Hi', 'sent', now(), :'vic', now(), :'vic');
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
