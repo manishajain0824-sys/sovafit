@@ -124,6 +124,20 @@ describe('catalogue shape', () => {
     }
     expect(automationEntry('checkin')?.params.every_weeks).toMatchObject({ min: 1, max: 4, default: 2 });
   });
+  it('reminder keys are planned until the P3 migration, with its bounds', () => {
+    const meal = automationEntry('meal_slot_reminder');
+    const workout = automationEntry('workout_day_reminder');
+    for (const e of [meal, workout]) {
+      expect(e?.audience).toBe('client');
+      expect(e?.status).toBe('planned');
+      expect(e?.defaultOn).toBe(false);
+      expect(e?.pushAllowed).toBe(true);
+      expect(e?.params.push).toMatchObject({ type: 'bool', default: false });
+      expect(e?.params.send_minute).toMatchObject({ type: 'int', min: 360, max: 1260, default: 540 });
+    }
+    expect(meal?.params.slot).toMatchObject({ type: 'int', min: 1, max: 4, default: 1 });
+    expect(meal?.params.weekday).toMatchObject({ type: 'int', min: 1, max: 7 });
+  });
   it('flags energy keys as live (E3 and E6 are in the database)', () => {
     for (const k of ['extra_workout_day', 'high_day_moved', 'high_day_missed']) {
       const e = automationEntry(k);

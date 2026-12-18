@@ -180,6 +180,37 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
       { title: 'Quick log?', body: "Adding today's meals takes a minute. Your coach is here if you have questions." },
     ],
   }),
+  // Reminders (P2b): settings only until the P3 migration adds the keys; the tick sends them in P4.
+  client({
+    key: 'meal_slot_reminder',
+    status: 'planned',
+    label: 'Meal reminder',
+    description: 'A nudge at a time you choose to log one meal slot (breakfast, lunch, dinner or snack). Never mentions amounts.',
+    params: {
+      slot: { type: 'int', default: 1, min: 1, max: 4, unit: 'slot', label: 'Meal (1 breakfast, 2 lunch, 3 dinner, 4 snack)' },
+      send_minute: { type: 'int', default: 540, min: 360, max: 1260, unit: 'minutes after midnight', label: 'Send at' },
+      weekday: { type: 'int', default: 1, min: 1, max: 7, unit: 'weekday', label: 'Only on this day (1 Monday to 7 Sunday)' },
+      push: push(),
+    },
+    variants: [
+      { title: 'Meal log', body: 'Time to add this meal, {first_name}? Even a quick note helps.' },
+      { title: 'Quick log?', body: 'Your food log is ready when you are.' },
+    ],
+  }),
+  client({
+    key: 'workout_day_reminder',
+    status: 'planned',
+    label: 'Workout day reminder',
+    description: 'On days a workout is planned, a reminder at a time you choose.',
+    params: {
+      send_minute: { type: 'int', default: 540, min: 360, max: 1260, unit: 'minutes after midnight', label: 'Send at' },
+      push: push(),
+    },
+    variants: [
+      { title: 'Workout today', body: "You have a workout planned today, {first_name}. You've got this." },
+      { title: 'Ready to train?', body: 'Your workout is waiting in the app.' },
+    ],
+  }),
   milestone({
     key: 'milestone_first_workout',
     label: 'First workout',
