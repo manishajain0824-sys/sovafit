@@ -335,7 +335,7 @@ export function PostItem({
         </View>
       ) : null}
       {variant === 'feed' ? (
-        <View style={[styles.row, { gap: space[2] }]}>
+        <View style={[styles.row, styles.wrap, { gap: space[2] }]}>
           {reactionPill}
           <Pressable
             testID="comments-button"
@@ -344,7 +344,7 @@ export function PostItem({
             onPress={onOpenComments}
             style={({ pressed }) => [pill, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={text('sectionHeading')}>💬 {post.commentCount > 0 ? post.commentCount : 'Comment'}</Text>
+            <Text style={[text('sectionHeading'), styles.shrink]}>💬 {post.commentCount > 0 ? post.commentCount : 'Comment'}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -387,6 +387,7 @@ export function openPostMenu(menu: ReturnType<typeof useContentMenu>, post: Feed
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexWrap: 'wrap' },
+  shrink: { flexShrink: 1 },
   flex: { flex: 1 },
   bold: { fontFamily: fontFamilyFor('sans', 800) },
   eyebrow: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), textTransform: 'uppercase', letterSpacing: 0.6 },
@@ -395,7 +396,7 @@ const styles = StyleSheet.create({
   coachBadgeText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   menuButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   photo: { alignSelf: 'center' },
-  pill: { minHeight: 44, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill },
+  pill: { minHeight: 44, maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: palette.fill },
   countsLine: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   counts: { color: palette.text },
   previewDivider: { height: 1, backgroundColor: palette.divider },

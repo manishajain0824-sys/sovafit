@@ -115,16 +115,18 @@ remove your factor in Supabase -> Authentication -> Users -> your user -> MFA fa
 
 ## 5. Adding other admins
 
-Add someone **only right before they set up their authenticator app**. Until they do, their account is an admin that
-is protected by a password alone (the site still refuses it everything until two-step is done).
+An account can only be added once it has **exactly one verified authenticator**, so that nobody who only knows the
+password can set one up first and become the admin.
 
-1. They need a confirmed CalTracker account.
+1. They need a confirmed CalTracker account with exactly one authenticator set up. A coach can use the coach site's
+   Security page. Anyone else opens `/set-up-two-step` on the admin site, signs in and scans the code; this gives no
+   access. Check with them that they did it themselves.
 2. Owner: Admins page -> enter their email, pick a role -> **Add admin** -> confirm. The roles:
    - **Support**: can see everything and run support actions (resend invites, password reset, move a client, test
      notification, View as).
    - **Readonly**: can see the pages, with emails hidden. Can't run actions.
    - **Owner**: everything, including managing admins.
-3. They sign in and set up their authenticator app (step 4).
+3. They sign in with their password and the code from their authenticator app.
 4. Afterwards, check the **Audit log** page: their actions show up there.
 
 To change a role, add the same email again with the new role. To remove someone, use **Remove**. The site never lets

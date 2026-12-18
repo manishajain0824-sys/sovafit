@@ -1,14 +1,21 @@
 /* Sign-in (restyled on the UI kit). */
 .signInForm { display: flex; flex-direction: column; gap: var(--ct-space-4); }
 .submit { width: 100%; margin-top: var(--ct-space-2); }
-.forgot { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); align-self: center; font-weight: var(--ct-weight-section-heading); padding: var(--ct-space-1) var(--ct-space-2); color: var(--ct-copper-text); text-underline-offset: 4px; }
+.forgot { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); align-self: center; font-weight: var(--ct-weight-section-heading); padding: var(--ct-space-1) var(--ct-space-2); color: var(--ct-copper-text); text-decoration: underline; text-underline-offset: 4px; }
+/* Notices above the form (painter G6): a nested card in the text colour; an error notice (ErrorText, role alert) on the
+   error tint in the error colour (>= 4.5 : 1 in Light and Dark). */
 .notice {
+  margin: 0;
   padding: var(--ct-space-3) var(--ct-space-3-5);
+  border: 1px solid var(--ct-card-nest-bd);
   border-radius: var(--ct-radius-input);
-  background: var(--ct-success-bg);
+  background: var(--ct-card-nest);
+  color: var(--ct-text);
+  box-shadow: var(--ct-shadow-sm);
 }
+.notice[role='alert'] { background: var(--ct-error-bg); border-color: color-mix(in srgb, var(--ct-error) 45%, var(--ct-card-nest-bd)); color: var(--ct-error); }
 
-.lead { margin: 0; }
+.lead { margin: 0; color: var(--ct-text2); }
 
 /* "Privacy · Terms" in the panel's footer, left of the copyright. */
 .legal { display: flex; gap: var(--ct-space-1); margin-left: calc(-1 * var(--ct-space-2-5)); }

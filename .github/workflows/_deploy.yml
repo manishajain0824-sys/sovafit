@@ -342,6 +342,7 @@ jobs:
             exit 0
           fi
           pnpm --filter admin "cf:build$CF_SCRIPT_SUFFIX"
+          node apps/admin/scripts/check-bundle-secrets.mjs apps/admin/.open-next/assets
           echo "deploy=true" >> "$GITHUB_OUTPUT"
 
       # Run the built Workers locally (no Cloudflare account, no secrets) and send them requests that carry cookies.

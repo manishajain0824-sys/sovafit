@@ -6,7 +6,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ct-space-3) var(--ct-space-4);
-  margin: 0 0 var(--ct-space-6);
+  margin: 0 var(--coach-bell-room, 0px) var(--ct-space-6) 0; /* desktop: stop short of the bell */
   padding: var(--ct-space-3) var(--ct-space-4);
   border: 1px solid var(--ct-card-edge);
   border-radius: var(--ct-radius-tile);
