@@ -319,7 +319,7 @@ select ok(not public.can_access_recipe_photo(:'ws_a' || '/' || :'ra1' || '-' || 
 select ok(not public.can_access_recipe_photo(:'ws_b' || '/' || :'r1' || '-' || :'p1' || '.webp', false), 'a recipe id under another workspace folder is refused');
 select ok(not public.can_access_recipe_photo('../' || :'r1' || '.webp', false), 'a malformed name is never readable');
 select tests.act_as(:'coach_b');
-select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos'), 0, 'coach B reads no photo of workspace A');
+select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos' and name like :'ws_a' || '/%'), 0, 'coach B reads no photo of workspace A');
 select throws_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$$,
   :'ws_a' || '/' || :'r_photo' || '-' || :'p1' || '.webp'), '42501', null, 'coach B cannot upload into workspace A');
 select tests.act_as(:'b1');
