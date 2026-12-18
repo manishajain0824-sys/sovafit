@@ -88,6 +88,11 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
     if (stored) return stored;
     // Kept, not deleted: a future app version may read it, and support can recover its sets.
     console.warn('[log-store] the stored workout could not be read; keeping it aside');
+    // Never silent. The reporter keeps only `step` (no names, values or paths).
+    // Loaded on demand: the reporter pulls in native modules, and the store is also used where they are absent (tests).
+    await import('./error-reporting')
+      .then((m) => m.reportError('sync', new Error('stored log unreadable'), { step: 'store_corrupt' }))
+      .catch(() => undefined);
     await storage.setItem(`${key}.corrupt`, raw);
     await storage.removeItem(key);
     return null;
