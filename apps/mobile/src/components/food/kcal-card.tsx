@@ -16,6 +16,9 @@ import { DayKindChip, dayKindNote } from './week-plan';
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
 const BIG_MAX_SCALE = 1.4;
 
+/** From this text scale the Target column drops under the ring (full width) so its words never split. */
+const STACK_SCALE = 1.5;
+
 const NAMES = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' } as const;
 
 /**
@@ -74,12 +77,12 @@ export function KcalCard({
             {card.caption}
           </Text>
         </Ring>
-        <View style={styles.target} testID="food-kcal-target">
-          <Text style={[font(800, 12), muted, styles.caps]}>Target</Text>
-          <Text style={[styles.targetNum, restyled && styles.bigRefresh, styles.targetSize, on]} maxFontSizeMultiplier={BIG_MAX_SCALE}>
+        <View style={[styles.target, fontScale >= STACK_SCALE && styles.targetStacked]} testID="food-kcal-target">
+          <Text style={[font(800, 12), muted, styles.caps]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>Target</Text>
+          <Text style={[styles.targetNum, restyled && styles.bigRefresh, styles.targetSize, on]} maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
             {kcalTarget === null ? '–' : groupNumber(kcalTarget)}
           </Text>
-          <Text style={[font(700, 14), muted]}>kcal · eaten {groupNumber(eaten)}</Text>
+          <Text style={[font(700, 14), muted]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>kcal · eaten {groupNumber(eaten)}</Text>
         </View>
       </View>
       {card.bars.map((b) => {
@@ -89,8 +92,8 @@ export function KcalCard({
           <View key={b.key} style={styles.bar}>
             <View style={styles.barHead}>
               <MacroIcon kind={b.key} color={color} />
-              <Text style={[font(800, 14), { color }]}>{NAMES[b.key]}</Text>
-              <Text style={[font(700, 13), muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`}>
+              <Text style={[font(800, 14), { color }, styles.flexShrink]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{NAMES[b.key]}</Text>
+              <Text style={[font(700, 13), muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                 <Text style={[font(800, 13), on]}>{b.eaten}</Text>
                 {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>
@@ -170,6 +173,7 @@ const styles = StyleSheet.create({
   ring: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: STROKE + 4 },
   center: { textAlign: 'center' },
   target: { flex: 1, minWidth: 120, gap: 2 },
+  targetStacked: { flexBasis: '100%' },
   caps: { textTransform: 'uppercase', letterSpacing: 0.6 },
   targetNum: { fontFamily: fontFamilyFor('sans', 800), color: onFeature },
   targetSize: { fontSize: 40, lineHeight: 48 },
