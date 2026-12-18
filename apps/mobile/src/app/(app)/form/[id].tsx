@@ -27,9 +27,12 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { CloudIcon, ClockIcon, FormIcon, LockIcon, TickIcon } from '@/components/forms/form-icons';
 import { FollowUp, QuestionBlock } from '@/components/forms/questions';
 import { WhereItHurts } from '@/components/forms/where-it-hurts';
-import { Button } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { formBarColors, formEditLink, formHeaderTitle, formNoteBox, formNumberBadge, formRoundBack, formSavedText, painterSpinnerColor } from '@/components/ui/painter-logger';
+import { ladderText, painterCardStyle } from '@/components/ui/painter-style';
+import { useLargeText } from '@/lib/use-large-text';
 import {
   afterSendText,
   allDoneTitle,
@@ -276,13 +279,15 @@ function Shell({
   notice?: string | null;
   children?: React.ReactNode;
 }) {
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
+  const largeText = useLargeText();
+  const barColors = formBarColors(scheme);
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <CloseButton testID="form-close" accessibilityLabel="Close" onPress={onClose} />
         <View style={styles.headerText}>
-          <Text testID="form-title" numberOfLines={1} style={styles.headerTitle}>
+          <Text testID="form-title" numberOfLines={largeText ? undefined : 1} style={[styles.headerTitle, formHeaderTitle(scheme)]}>
             {title}
           </Text>
           {sub ? (
@@ -299,8 +304,8 @@ function Shell({
         <View style={styles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Divider edge="bottom" />
           {bar.map((fill, i) => (
-            <View key={i} style={styles.barSeg}>
-              <View style={[styles.barFill, { width: `${Math.round(fill * 100)}%` }]} />
+            <View key={i} style={[styles.barSeg, barColors.track]}>
+              <View style={[styles.barFill, barColors.fill, { width: `${Math.round(fill * 100)}%` }]} />
             </View>
           ))}
         </View>
@@ -312,13 +317,13 @@ function Shell({
       <KeyboardAvoid style={styles.fill} safeBottom={Boolean(footer)}>
         {busy ? (
           <View style={styles.centre}>
-            <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+            <ActivityIndicator color={painterSpinnerColor(scheme)} accessibilityLabel="Loading" />
           </View>
         ) : (
           <ScrollView ref={scrollRef} style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.column}>
               {notice ? (
-                <View testID="form-refused" style={styles.notice}>
+                <View testID="form-refused" style={[painterCardStyle('l1', scheme), styles.notice]}>
                   <Text style={text('body')}>{notice}</Text>
                 </View>
               ) : null}
@@ -338,21 +343,22 @@ function Shell({
 }
 
 function SavedMark({ state }: { state: 'saved' | 'saving' | 'offline' }) {
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
   const label = state === 'saved' ? 'Saved' : state === 'saving' ? 'Saving…' : 'Offline, will sync';
   return (
     <View testID={`form-${state}`} style={styles.savedRow} accessibilityLabel={label}>
       {state === 'saved' ? <CloudIcon size={13} color={palette.text2} /> : null}
-      <Text style={[text('caption'), styles.savedText]}>{label}</Text>
+      <Text style={[text('caption'), styles.savedText, formSavedText(scheme)]}>{label}</Text>
     </View>
   );
 }
 
 function Message({ title, body, testID }: { title: string; body: string; testID: string }) {
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
+  // A card per state (mockup f5); "Sent" is the screen's hero.
   return (
-    <View testID={testID} style={styles.message}>
-      <Text style={styles.bigTitle}>{title}</Text>
+    <View testID={testID} style={[painterCardStyle(testID === 'form-sent' ? 'hero' : 'l1', scheme), styles.message]}>
+      <Text style={ladderText('cardTitle', scheme)}>{title}</Text>
       <Text style={text('body')}>{body}</Text>
     </View>
   );
@@ -373,9 +379,12 @@ function Intro({
   coachFull: string | null;
   avatarUrl: string | null;
 }) {
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
+  const noteBox = formNoteBox(scheme);
   return (
     <View testID="form-intro">
+      {/* The intro card is the screen's hero (mockup f1): the form's name, how long, and the coach's note. */}
+      <Card variant="hero">
       <View style={styles.bigIcon}>
         <FormIcon size={28} />
       </View>
@@ -393,26 +402,26 @@ function Intro({
         </View>
       </View>
       {note.trim() ? (
-        <View testID="form-note" style={styles.noteBox}>
+        <View testID="form-note" style={[styles.noteBox, noteBox.box]}>
           <View style={styles.noteHead}>
             <CoachAvatar name={coachFull || 'Coach'} url={avatarUrl} size={24} />
-            <Text style={[text('caption'), styles.noteWho]}>{coachName ?? 'Your coach'}</Text>
+            <Text style={[text('caption'), styles.noteWho, noteBox.who]}>{coachName ?? 'Your coach'}</Text>
           </View>
           <Text style={[text('body'), styles.noteText]}>{note.trim()}</Text>
         </View>
       ) : null}
+      </Card>
       <View style={styles.sectionList}>
         {doc.sections.map((s, i) => (
-          <View key={s.id} style={styles.sectionRow}>
-            <Divider edge="top" />
-            <View style={styles.num}>
-              <Text style={styles.numText}>{i + 1}</Text>
+          <Card key={s.id} variant="row" style={styles.sectionRow}>
+            <View style={[styles.num, formNumberBadge(false, scheme).box]}>
+              <Text style={[styles.numText, formNumberBadge(false, scheme).text]}>{i + 1}</Text>
             </View>
             <View style={styles.flex}>
               <Text style={styles.sectionName}>{s.title}</Text>
               <Text style={[text('caption'), styles.sectionCount]}>{questionsLabel(s.questions.length)}</Text>
             </View>
-          </View>
+          </Card>
         ))}
       </View>
     </View>
@@ -432,7 +441,8 @@ function Review({
   coachName: string | null;
   onEdit: (index: number) => void;
 }) {
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
+  const noteBox = formNoteBox(scheme);
   return (
     <View testID="form-review">
       <Text style={styles.bigTitle} accessibilityRole="header">
@@ -443,10 +453,9 @@ function Review({
         {doc.sections.map((s, i) => {
           const done = firstMissing(doc, s, answers) === null;
           return (
-            <View key={s.id} testID={`review-section-${i}`} style={styles.sectionRow}>
-              <Divider edge="top" />
-              <View style={[styles.num, done && styles.numDone]}>
-                {done ? <TickIcon size={16} color={palette.onSuccess} /> : <Text style={styles.numText}>{i + 1}</Text>}
+            <Card key={s.id} testID={`review-section-${i}`} variant="row" style={styles.sectionRow}>
+              <View style={[styles.num, formNumberBadge(done, scheme).box]}>
+                {done ? <TickIcon size={16} color={formNumberBadge(true, scheme).tick} /> : <Text style={[styles.numText, formNumberBadge(false, scheme).text]}>{i + 1}</Text>}
               </View>
               <View style={styles.flex}>
                 <Text style={styles.sectionName}>{s.title}</Text>
@@ -460,16 +469,16 @@ function Review({
                 hitSlop={8}
                 style={({ pressed }) => [styles.edit, pressed && styles.pressed]}
               >
-                <Text style={styles.editText}>Edit</Text>
+                <Text style={[styles.editText, formEditLink(scheme)]}>Edit</Text>
               </Pressable>
-            </View>
+            </Card>
           );
         })}
       </View>
-      <View style={styles.noteBox}>
+      <View style={[styles.noteBox, noteBox.box]}>
         <View style={styles.noteHead}>
           <LockIcon size={12} />
-          <Text style={[text('caption'), styles.noteWho]}>After you send</Text>
+          <Text style={[text('caption'), styles.noteWho, noteBox.who]}>After you send</Text>
         </View>
         <Text style={[text('body'), styles.noteText]}>{afterSendText(coachName)}</Text>
       </View>
@@ -478,13 +487,14 @@ function Review({
 }
 
 function RoundBack({ onPress }: { onPress: () => void }) {
+  const { scheme } = useTheme();
   return (
     <Pressable
       testID="form-back"
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Previous section"
-      style={({ pressed }) => [styles.roundBack, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.roundBack, formRoundBack(scheme), pressed && styles.pressed]}
     >
       <ChevronIcon direction="left" size={18} />
     </Pressable>
@@ -541,7 +551,7 @@ const styles = StyleSheet.create({
   barFill: { height: '100%', backgroundColor: palette.meter },
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3.5], paddingBottom: space[8] },
   column: { width: '100%', maxWidth: contentMaxWidth },
-  notice: { backgroundColor: palette.dangerBg, borderRadius: 14, padding: space[3], marginBottom: space[3] },
+  notice: { padding: space[3], marginBottom: space[3] },
   footer: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: palette.bg },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   roundBack: {
@@ -557,7 +567,7 @@ const styles = StyleSheet.create({
   // The form's big title in the serif (UI rules §1.10).
   bigTitle: { fontFamily: fontFamilyFor('serif', 700), fontSize: 28, lineHeight: 34, color: palette.text },
   questionGap: { marginTop: 18 },
-  message: { gap: space[2], paddingTop: space[6] },
+  message: { gap: space[2], marginTop: space[3] },
   bigIcon: { width: 56, height: 56, borderRadius: 16, backgroundColor: palette.fill, alignItems: 'center', justifyContent: 'center' },
   introTitle: { marginTop: 14 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8 },
@@ -568,11 +578,9 @@ const styles = StyleSheet.create({
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   noteWho: { fontFamily: fontFamilyFor('sans', 800), color: palette.copperText },
   noteText: { lineHeight: 21 },
-  sectionList: { marginTop: space[3] },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3.5] },
+  sectionList: { marginTop: space[3], gap: 10 },
+  sectionRow: { gap: space[3] },
   num: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
-  // A finished section: sage ✓ (UI rules §2.5).
-  numDone: { backgroundColor: palette.success, borderColor: palette.success },
   numText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, color: palette.text },
   sectionName: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, color: palette.text },
   sectionCount: { fontFamily: fontFamilyFor('sans', 700), fontSize: 13 },

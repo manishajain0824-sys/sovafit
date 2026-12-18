@@ -27,7 +27,9 @@ export async function checkAdminCode(
   const factors = await supabase.auth.mfa.listFactors();
   if (factors.error) throw new Error(`admin-security: list factors: ${factors.error.message}`);
   const totps = factors.data.all.filter((f) => f.factor_type === 'totp');
-  const verifiedFactor = totps.find((f) => f.status === 'verified');
+  const [verifiedFactor, extra] = totps.filter((f) => f.status === 'verified');
+  // Admins have exactly one. A second could be someone else's, so none is trusted until it is removed.
+  if (extra) return { ok: false, error: MESSAGES.extraFactor };
   // A new authenticator's first code (`factorId`) only while the account has no verified one: otherwise someone with
   // the password could enrol their own and use its code instead of the admin's.
   const factor = verifiedFactor ?? (typeof factorId === 'string' && factorId ? totps.find((f) => f.id === factorId && f.status === 'unverified') : undefined);

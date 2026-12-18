@@ -3,16 +3,16 @@ import { Button, Card, Screen } from '@/components/ui';
 import { coachBannerHeading, idleMinutes } from '@/lib/active-log-logic';
 import type { CoachLogging } from '@/lib/coach-logging';
 import { loggedByLabel } from '@/lib/coach-watch';
-import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { chipStyle } from '@/components/ui/painter-style';
 
 /** "Logged by Luca" on a finished workout the coach logged in a session ("Logged by coach" without a name). */
 export function LoggedByCoachPill({ coachFirst = null }: { coachFirst?: string | null }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
+  const chip = chipStyle(false, scheme);
   return (
-    <View testID="logged-by-coach" style={[styles.pill, { borderRadius: radius.card, paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
-      {/* Text on a pastel tile is always ink, never muted. */}
-      <Text style={[text('caption'), styles.ink]}>{loggedByLabel(coachFirst)}</Text>
+    <View testID="logged-by-coach" style={[styles.pill, chip.box, { borderRadius: radius.card, paddingHorizontal: space[2.5], paddingVertical: space[1] }]}>
+      <Text style={[text('caption'), { color: chip.text.color }]}>{loggedByLabel(coachFirst)}</Text>
     </View>
   );
 }
@@ -28,7 +28,7 @@ export function CoachLoggingBanner({ coach, onBack }: { coach: CoachLogging; onB
   const idle = coach.lastActivityAt ? idleMinutes(coach.lastActivityAt, Date.now()) : 0;
   return (
     <Screen>
-      <Card>
+      <Card variant="hero">
         <View testID="coach-logging-banner" style={{ gap: space[2] }}>
           <LoggedByCoachPill />
           <Text style={text('sectionHeading')} accessibilityRole="header">
@@ -52,6 +52,6 @@ export function CoachLoggingBanner({ coach, onBack }: { coach: CoachLogging; onB
 }
 
 const styles = StyleSheet.create({
-  pill: { alignSelf: 'flex-start', backgroundColor: palette.blue },
-  ink: { color: palette.ink },
+  // Painter G1: the kit's neutral chip (chipStyle) on the hero card.
+  pill: { alignSelf: 'flex-start' },
 });

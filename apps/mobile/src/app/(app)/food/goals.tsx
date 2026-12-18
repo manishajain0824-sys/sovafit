@@ -15,6 +15,8 @@ import {
   type NutritionGoal,
 } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
+import { FoodGroup, FoodHero, FoodSkeleton } from '@/components/food/food-ui';
+import { segmentStyle, segmentTrackStyle } from '@/components/ui/painter-style';
 import { font, foodText } from '@/components/food/food-type';
 import { ErrorText, Screen } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -34,7 +36,7 @@ const digits = (t: string) => Number(t.replace(/[^\d]/g, '')) || 0;
  * floor can't be crossed, and saving tells the coach (old → new and the note) in their notifications.
  */
 export default function GoalsScreen() {
-  const { text, bigLabel } = useTheme();
+  const { text, bigLabel, scheme } = useTheme();
   const router = useRouter();
   const food = useFood();
   const { session, workspace } = useSession();
@@ -119,7 +121,7 @@ export default function GoalsScreen() {
       inSheet
       header={
         <View style={styles.header}>
-          <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
             My goals
           </Text>
           <CloseButton testID="goals-cancel" onPress={() => router.back()} />
@@ -151,7 +153,7 @@ export default function GoalsScreen() {
       }
     >
       {loadError ? <Text style={text('body')}>{loadError}</Text> : null}
-      {!loadError && !loaded ? <Text style={text('body')}>Loading…</Text> : null}
+      {!loadError && !loaded ? <FoodSkeleton rows={4} /> : null}
       {loaded && !goal ? (
         <Text style={text('body')} testID="goals-none">
           {food?.coachName ?? 'Your coach'} hasn’t set your goals yet.
@@ -159,7 +161,7 @@ export default function GoalsScreen() {
       ) : null}
       {goal && percents ? (
         <>
-          <View style={styles.field}>
+          <FoodHero style={styles.field}>
             <Text style={font(700, 15)}>Daily calories</Text>
             {box('calories', goal.calories, 'Daily calories in kcal', 'kcal', 'goals-calories', { grouped: true, invalid: belowFloor })}
             {loaded?.coach?.calories != null ? <Text style={[font(700, 13), foodText.muted]}>Coach set {groupNumber(loaded.coach.calories)} kcal</Text> : null}
@@ -172,12 +174,12 @@ export default function GoalsScreen() {
                 </Text>
               )
             ) : null}
-          </View>
+          </FoodHero>
 
           <View style={styles.modeRow}>
             <Text style={[font(700, 15), styles.flex]}>Macros</Text>
             <Text style={[font(700, 14), foodText.muted]}>Edit as</Text>
-            <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Edit macros as">
+            <View style={[segmentTrackStyle(scheme), styles.segment]} accessibilityRole="radiogroup" accessibilityLabel="Edit macros as">
             {(['percent', 'grams'] as const).map((m) => (
               <Pressable
                 key={m}
@@ -185,14 +187,15 @@ export default function GoalsScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: mode === m }}
                 testID={`goals-mode-${m}`}
-                style={[styles.mode, mode === m && styles.modeOn]}
+                style={[styles.mode, segmentStyle(mode === m, scheme).box]}
               >
-                <Text style={[font(700, 14), mode === m && styles.onPrimary]}>{m === 'percent' ? '%' : 'grams'}</Text>
+                <Text style={[font(700, 14), segmentStyle(mode === m, scheme).text]}>{m === 'percent' ? '%' : 'grams'}</Text>
               </Pressable>
             ))}
             </View>
           </View>
 
+          <FoodGroup>
           {MACRO_GRAM_KEYS.map((k) => (
             <View key={k} style={styles.macroRow}>
               <View style={styles.macroName}>
@@ -207,6 +210,7 @@ export default function GoalsScreen() {
               <Text style={[font(700, 14), foodText.muted, styles.other]}>{mode === 'percent' ? `${goal[k]} g` : `${percents[k]}%`}</Text>
             </View>
           ))}
+          </FoodGroup>
           <Text style={[font(700, 14), foodText.muted]} testID="goals-total">
             Total {percents.protein + percents.carbs + percents.fat}% · {groupNumber(kcalFromGrams(goal))} kcal
           </Text>
@@ -239,11 +243,10 @@ const styles = StyleSheet.create({
   number: { minHeight: 46 },
   note: { minHeight: 80, paddingVertical: 12, textAlignVertical: 'top' },
   modeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  segment: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: radius.pill, borderWidth: 1.5, borderColor: palette.line },
-  mode: { minHeight: 38, minWidth: 48, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  segment: { gap: 2 },
+  mode: { flex: 0, minHeight: 38, minWidth: 48, paddingHorizontal: 14 },
   invalid: { borderColor: palette.error },
-  modeOn: { backgroundColor: palette.primary, borderColor: palette.primary },
-  macroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  macroRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: 12 },
   macroName: { flex: 1, gap: 2 },
   macroBox: { width: 120 },
   other: { width: 56, textAlign: 'right' },

@@ -4,13 +4,15 @@ import { Fragment } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
-import { Button, TextButton } from '@/components/ui';
+import { colors } from '@caltracker/design-tokens';
+import { Button, Card, TextButton } from '@/components/ui';
+import { heroCtaStyle } from '@/components/ui/painter-logger';
+import { chipStyle, painterCardStyle } from '@/components/ui/painter-style';
 import { BackButton, CloseButton } from '@/components/ui/nav-buttons';
 import { logControls } from '@/lib/coach-watch';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import type { FlowSection, StartGroup, StartItem } from '@/lib/log-flow-model';
-import { REFRESH_EXTRA_DARK } from '@/theme/dark-refresh';
-import { overviewBar, overviewButton, overviewButtonText, overviewStage, overviewTrack, palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -132,16 +134,16 @@ export function StartList({
   /** Logger v2's overview: rows jump, with progress (see OverviewJump). */
   jump?: OverviewJump;
 }) {
-  const { text, space, radius } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
   return (
     <View style={{ gap: space[3] }}>
       {groups.map((g) =>
         g.kind === 'straight' ? (
           <ItemRow key={g.key} item={g.item} details={details} onInfo={onInfo} jump={jump} />
         ) : (
-          <View key={g.key} style={[styles.group, { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
+          <View key={g.key} style={[painterCardStyle('nested', scheme), { borderRadius: radius.card, padding: space[3], gap: space[2] }]}>
             {g.kind === 'superset' ? (
-              <View testID="superset-rail" pointerEvents="none" style={[styles.rail, { backgroundColor: palette.brand, top: space[3], bottom: space[3] }]} />
+              <View testID="superset-rail" pointerEvents="none" style={[styles.rail, { backgroundColor: colors[scheme].primary, top: space[3], bottom: space[3] }]} />
             ) : null}
             {g.kind === 'superset' ? (
               <Text style={[text('caption'), styles.label]} accessibilityRole="header">
@@ -222,7 +224,7 @@ export function SectionStart({
         <View style={styles.backRow}>
           <BackButton testID="section-back" accessibilityLabel="Back to workout" onPress={onBack} />
         </View>
-        <View style={{ gap: space[1] }}>
+        <Card variant="hero" style={{ gap: space[1] }}>
           {of > 1 ? (
             <Text testID="section-place" style={text('caption')}>{`Section ${index + 1} of ${of}`}</Text>
           ) : null}
@@ -232,7 +234,7 @@ export function SectionStart({
           <Text testID="section-count" style={text('body')}>
             {section.countLine}
           </Text>
-        </View>
+        </Card>
         {empty ? (
           <View style={{ gap: space[3] }}>
             <Text style={text('body')}>{can.addExercise ? 'Add your first exercise to start logging.' : 'Nothing in this section yet.'}</Text>
@@ -299,18 +301,20 @@ export function WorkoutOverview({
   /** Logger v2: "9 of 27 sets done" and a thin bar under the name (shared workoutSetProgress, as the footer). */
   progress?: { done: number; total: number };
 }) {
-  const { text, space, radius, darkRefresh } = useTheme();
+  const { text, space, radius, scheme } = useTheme();
+  const cta = heroCtaStyle(scheme);
+  const chip = chipStyle(false, scheme);
   const column = { maxWidth: useLogLayout().column };
   const insets = useSafeAreaInsets();
   const can = logControls(readOnly);
   const fraction = progress && progress.total > 0 ? Math.min(1, progress.done / progress.total) : 0;
   return (
     <ScrollView testID="workout-overview" contentContainerStyle={{ paddingBottom: space[6] + insets.bottom }}>
-      <View style={[styles.hero, darkRefresh && styles.heroEdge, { paddingTop: insets.top + space[2], padding: space[4], gap: space[2] }]}>
-        <View style={[styles.column, column, { gap: space[2] }]}>
+      <View style={{ paddingTop: insets.top + space[2], padding: space[4], gap: space[2] }}>
+        <Card variant="hero" style={[styles.column, column, { gap: space[2] }]}>
           <CloseButton testID="overview-close" accessibilityLabel="Back to your sets" onPress={onClose} />
-          <Text style={[text('caption'), styles.onInk]}>{readOnly ? 'Logged by your coach' : started ? 'Workout in progress' : 'Today’s workout'}</Text>
-          <Text testID="overview-name" style={[text('screenTitle'), styles.sans, styles.onInk, styles.title]} accessibilityRole="header">
+          <Text style={text('caption')}>{readOnly ? 'Logged by your coach' : started ? 'Workout in progress' : 'Today’s workout'}</Text>
+          <Text testID="overview-name" style={[text('screenTitle'), styles.sans, styles.title]} accessibilityRole="header">
             {name}
           </Text>
           {progress ? (
@@ -322,10 +326,10 @@ export function WorkoutOverview({
               accessibilityValue={{ min: 0, max: progress.total, now: progress.done }}
               style={{ gap: space[1] }}
             >
-              <View style={[styles.track, darkRefresh && styles.trackSolid, { borderRadius: radius.pill }]}>
-                <View style={[styles.trackFill, { width: `${fraction * 100}%`, borderRadius: radius.pill }]} />
+              <View style={[styles.track, { backgroundColor: colors[scheme].track, borderRadius: radius.pill }]}>
+                <View style={[styles.trackFill, { backgroundColor: colors[scheme].primary, width: `${fraction * 100}%`, borderRadius: radius.pill }]} />
               </View>
-              <Text testID="overview-progress-label" style={[text('caption'), styles.onInk]}>
+              <Text testID="overview-progress-label" style={text('caption')}>
                 {`${progress.done} of ${progress.total} sets done`}
               </Text>
             </View>
@@ -335,18 +339,18 @@ export function WorkoutOverview({
               testID="start-workout"
               onPress={onStart}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.startPill, { borderRadius: radius.pill, paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.startPill, cta.box, { minHeight: tapTarget.logging, borderRadius: radius.pill, paddingHorizontal: space[6] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[text('button'), styles.startLabel]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
+              <Text style={[text('button'), cta.label]}>{readOnly ? 'View sets' : 'Back to your sets'}</Text>
             </Pressable>
           </View>
-        </View>
+        </Card>
       </View>
       <View style={[styles.column, column, { padding: space[4], gap: space[4] }]}>
         {equipment.length > 0 ? (
           <View testID="overview-equipment" style={[styles.chips, { gap: space[2] }]} accessibilityLabel={`Equipment: ${equipment.join(', ')}`}>
             {equipment.map((e) => (
-              <Text key={e} style={[text('caption'), styles.chip, styles.ink, { borderRadius: radius.pill, paddingHorizontal: space[3], paddingVertical: space[1] }]}>
+              <Text key={e} style={[text('caption'), chip.box, chip.text, styles.chip, { paddingHorizontal: space[3], paddingVertical: space[1] }]}>
                 {e}
               </Text>
             ))}
@@ -359,7 +363,7 @@ export function WorkoutOverview({
               onPress={() => onSection(i)}
               accessibilityRole="button"
               accessibilityLabel={`${section.title}, ${section.countLine}${section.done ? ', done' : ''}. Opens the section.`}
-              style={({ pressed }) => [styles.sectionHead, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [painterCardStyle('row', scheme), styles.sectionHead, pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[text('sectionHeading'), styles.flex]}>{`${section.title}${section.done ? ' ✓' : ''}`}</Text>
               <Text style={text('sectionHeading')}>›</Text>
@@ -394,28 +398,18 @@ const styles = StyleSheet.create({
   // A straight bar (its own small radius), not a left border on the rounded row, which drew as a curved bracket.
   nowBar: { position: 'absolute', left: 0, width: 3, borderRadius: 1.5 },
   nowTag: { color: palette.onExercise, fontFamily: fontFamilyFor('sans', 700), overflow: 'hidden' },
-  // The overview's progress: a thin bar on the dark stage.
-  // The dark refresh: the copper mark on a solid track (overviewBar / overviewTrack).
-  track: { height: 4, backgroundColor: overviewTrack, overflow: 'hidden', opacity: 0.9 },
-  trackSolid: { opacity: 1 },
-  trackFill: { height: 4, backgroundColor: overviewBar },
+  // The overview's progress (Painter G1): the primary mark on the track token, inside the hero card.
+  track: { height: 4, overflow: 'hidden' },
+  trackFill: { height: 4 },
   flex: { flex: 1 },
-  group: { backgroundColor: palette.surface },
   rail: { position: 'absolute', left: 0, width: 3, borderRadius: 2 },
   label: { letterSpacing: 0.8 },
   centre: { textAlign: 'center' },
   ink: { color: palette.ink },
-  onInk: { color: palette.brandDot },
-  // The start screen's stage stays dark in both themes.
-  // The dark refresh: the elevated charcoal with a copper hairline under it (overviewStage).
-  hero: { backgroundColor: overviewStage },
-  heroEdge: { borderBottomWidth: 1, borderBottomColor: REFRESH_EXTRA_DARK.copperEdge },
   heroButton: { alignSelf: 'flex-start' },
-  // The dark refresh: button copper with its light label (overviewButton / overviewButtonText).
-  startPill: { minHeight: tapTarget.logging, justifyContent: 'center', backgroundColor: overviewButton },
-  // The pill is ivory in both themes, so its label is the fixed near-black (palette.ink flips light in Dark).
-  startLabel: { color: overviewButtonText },
+  // Painter G1: the overview's one filled CTA (heroCtaStyle: primary, sh-md), inside the hero card on the page.
+  startPill: { justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { backgroundColor: palette.surface, overflow: 'hidden' },
+  chip: { overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min },
 });

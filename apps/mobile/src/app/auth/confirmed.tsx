@@ -2,10 +2,11 @@ import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
-import { Button, ErrorText, Logo, Screen } from '@/components/ui';
+import { Button, Card, ErrorText, Logo, Screen } from '@/components/ui';
+import { authPlainCardStyle, authSpinnerColor } from '@/components/ui/painter-auth';
 import { LINK_FAILED, codeFromLink, completeConfirmation, oncePerCode } from '@/lib/confirm-link';
 import { pkceVerifier, supabase } from '@/lib/supabase';
-import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
 // Module level, so it also survives the screen remounting: each code is exchanged once, and a re-run of the
@@ -21,6 +22,7 @@ export default function Confirmed() {
   const url = Linking.useLinkingURL();
   const code = codeFromLink(params.code, url);
   const [error, setError] = useState<ShownError | null>(null);
+  const { scheme } = useTheme();
 
   useEffect(() => {
     let cancelled = false;
@@ -43,12 +45,14 @@ export default function Confirmed() {
     <Screen centred>
       <Logo size="lg" />
       {error ? (
-        <>
+        // Painter G6 m12: the failure sits in a card. L1, not hero: the error is its first row, and error red on the hero's
+        // corner glow is under 4.5 : 1 in Dark (painter-auth.test.ts).
+        <Card variant="l1" style={authPlainCardStyle(scheme)}>
           <ErrorText code={error.code}>{error.text}</ErrorText>
           <Button testID="go-sign-in" title="Go to sign in" onPress={() => router.replace('/sign-in')} />
-        </>
+        </Card>
       ) : (
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Confirming your email" />
+        <ActivityIndicator size="large" color={authSpinnerColor(scheme)} accessibilityLabel="Confirming your email" />
       )}
     </Screen>
   );

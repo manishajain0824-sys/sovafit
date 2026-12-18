@@ -261,6 +261,8 @@ jobs:
         run: bash apps/admin/scripts/write-local-env.sh
       # The only build: Playwright's CI web server just runs `next start` on it.
       - run: pnpm --filter admin build
+      - name: No secret key in the admin browser files
+        run: node apps/admin/scripts/check-bundle-secrets.mjs apps/admin/.next/static
       - name: Admin end-to-end tests
         run: pnpm --filter admin test:e2e
         env:

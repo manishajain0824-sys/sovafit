@@ -222,7 +222,8 @@ function BubbleItem({
             </View>
           </View>
         ) : null}
-        <Text style={styles.emoji}>{r.emoji}</Text>
+        {/* The emoji sits in a fixed 44 pt target, so it keeps its size at any text setting (it grew past the box and was cut off). */}
+        <Text style={styles.emoji} allowFontScaling={false}>{r.emoji}</Text>
       </Animated.View>
     </Pressable>
   );

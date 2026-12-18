@@ -15,7 +15,10 @@ import { useTasks } from '@/lib/use-tasks';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
-import { Divider } from '@/components/ui/divider';
+import { accentSmall, groupSpace, radius } from '@caltracker/design-tokens';
+import { AccentEdge } from '@/components/ui/accent-edge';
+import { Card } from '@/components/ui/card';
+import { SectionLabel } from '@/components/ui/kit-parts';
 
 /**
  * "Tasks from Luca" (board TK4), opened from the Today tile or a due-day push: the open tasks, most urgent first, with
@@ -23,7 +26,7 @@ import { Divider } from '@/components/ui/divider';
  * first, with the day each was done.
  */
 export default function Tasks() {
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
   const coach = useCoachProfile();
   const first = coachFirst(coach?.name);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -44,17 +47,17 @@ export default function Tasks() {
   }
 
   // An open InBody scan task leads to the scan form (tap the task or "Add scan"); a done one keeps its tick (Undo).
-  const row = (s: TaskState, done: boolean) => {
+  const row = (s: TaskState, done: boolean, hero = false) => {
     const scan = !done && taskOpensScan(s.task);
     return (
-    <View key={s.task.id} testID={done ? 'task-done-row' : 'task-row'} style={[styles.row, { paddingVertical: space[3], gap: space[3] }]}>
-      <Divider edge="top" />
+    <Card key={s.task.id} testID={done ? 'task-done-row' : 'task-row'} variant={hero ? 'hero' : 'row'} style={[styles.row, styles.task, { gap: space[3] }, scan && styles.wrap]}>
+      {hero ? <AccentEdge radius={radius.card - 1} width={accentSmall[scheme].lineWidth} tint={accentSmall[scheme].line} /> : null}
       <Pressable
         disabled={!scan}
         onPress={() => setScanTask(s.task)}
         accessibilityRole={scan ? 'button' : undefined}
         accessibilityHint={scan ? 'Opens the InBody scan form' : undefined}
-        style={({ pressed }) => [styles.flex, { gap: 2 }, pressed && styles.pressed]}
+        style={({ pressed }) => [scan ? styles.full : styles.flex, { gap: 2 }, pressed && styles.pressed]}
       >
         <Text style={[text('sectionHeading'), done && styles.struck]}>{s.task.title}</Text>
         {done ? (
@@ -69,7 +72,7 @@ export default function Tasks() {
       ) : (
         <TaskTick task={s.task} done={done} onPress={() => (done ? tasks.undo(s.task) : tasks.tick(s.task))} />
       )}
-    </View>
+    </Card>
     );
   };
 
@@ -97,12 +100,12 @@ export default function Tasks() {
 
       {list === null ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
       {list ? (
-        <View>
-          <Text style={[text('caption'), styles.overline]}>{`OPEN · ${list.open.length}`}</Text>
+        <View style={{ gap: groupSpace.betweenCards }}>
+          <SectionLabel>{`OPEN · ${list.open.length}`}</SectionLabel>
           {list.open.length === 0 ? (
             <Text style={[text('body'), styles.muted, { paddingVertical: space[3] }]}>Nothing to do right now.</Text>
           ) : (
-            list.open.map((s) => row(s, false))
+            list.open.map((s, i) => row(s, false, i === 0))
           )}
           {list.done.length > 0 ? (
             <>
@@ -113,7 +116,6 @@ export default function Tasks() {
                 accessibilityState={{ expanded: showDone }}
                 style={({ pressed }) => [styles.row, styles.toggle, pressed && styles.pressed]}
               >
-                <Divider edge="top" />
                 <Text style={[text('sectionHeading'), styles.flex]}>{`Done (${list.done.length})`}</Text>
                 <ChevronIcon size={18} direction={showDone ? 'down' : 'right'} />
               </Pressable>
@@ -137,8 +139,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: pressedOpacity },
-  toggle: { minHeight: 56 },
-  overline: { color: palette.text2, fontFamily: fontFamilyFor('sans', 800), letterSpacing: 0.4, paddingBottom: 8 },
+  toggle: { minHeight: 56, paddingHorizontal: 6 },
+  task: { paddingVertical: 12, paddingLeft: 16 },
+  wrap: { flexWrap: 'wrap' },
+  full: { width: '100%', gap: 2 },
   bold: { fontFamily: fontFamilyFor('sans', 700) },
   muted: { color: palette.text2 },
   struck: { color: palette.text2, textDecorationLine: 'line-through' },

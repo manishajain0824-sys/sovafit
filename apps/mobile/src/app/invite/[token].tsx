@@ -3,6 +3,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';
+import { authLeadStrongStyle, authLeadStyle, authSpinnerColor } from '@/components/ui/painter-auth';
 import { BirthDateFields, TickBox } from '@/components/profile/birth-date-fields';
 import { Button, ErrorText, TextButton, TextField, type TextFieldHandle } from '@/components/ui';
 import { joinCode, joinInvite, joinMessage, loadInvite, type InviteDetails, type JoinFailure } from '@/lib/join-invite';
@@ -10,7 +11,6 @@ import { joinQuestion } from '@/lib/claim';
 import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { supabase } from '@/lib/supabase';
-import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 import type { ErrorCode } from '@caltracker/shared';
@@ -26,7 +26,7 @@ export default function JoinInvite() {
   const router = useRouter();
   const { token } = useLocalSearchParams<{ token?: string }>();
   const { session } = useSession();
-  const { text, space } = useTheme();
+  const { text, space, scheme } = useTheme();
 
   const [invite, setInvite] = useState<InviteDetails | null>(null);
   const [firstName, setFirstName] = useState('');
@@ -112,7 +112,7 @@ export default function JoinInvite() {
   if (joined || invite === null) {
     return (
       <AuthShell title="Your invite">
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading your invite" />
+        <ActivityIndicator size="large" color={authSpinnerColor(scheme)} accessibilityLabel="Loading your invite" />
       </AuthShell>
     );
   }
@@ -130,7 +130,7 @@ export default function JoinInvite() {
     const title = invite.status === 'expired' ? 'Invite expired' : invite.status === 'used' ? 'Invite already used' : 'Invite not valid';
     return (
       <AuthShell title={title}>
-        <Text style={text('body')} testID="invite-problem">
+        <Text style={authLeadStyle(scheme)} testID="invite-problem">
           {joinMessage(invite.status, '')}
         </Text>
         <Button testID="go-sign-in" title="Go to sign in" onPress={() => goSignIn()} />
@@ -142,7 +142,7 @@ export default function JoinInvite() {
   if (session && session.user.email?.toLowerCase() !== invite.email.toLowerCase()) {
     return (
       <AuthShell title={`Join ${invite.workspaceName}`}>
-        <Text style={text('body')}>
+        <Text style={authLeadStyle(scheme)}>
           {`You're signed in as ${session.user.email ?? 'another account'}. Sign out to join ${invite.workspaceName} as ${invite.email}?`}
         </Text>
         <Button testID="sign-out-to-join" title="Sign out" onPress={() => void askToSignOut()} />
@@ -157,7 +157,7 @@ export default function JoinInvite() {
   if (underAge) {
     return (
       <AuthShell title="Sovafit is for adults">
-        <Text style={text('body')} testID="under-18">
+        <Text style={authLeadStyle(scheme)} testID="under-18">
           {UNDER_18_MESSAGE}
         </Text>
         <TextButton testID="under-18-back" title="Change my date of birth" onPress={() => setUnderAge(false)} />
@@ -170,7 +170,7 @@ export default function JoinInvite() {
     <AuthShell title={`Join ${invite.workspaceName}`} note="Your coach is waiting!">
       <View style={{ gap: space[1] }}>
         <Text style={text('sectionHeading')}>Email</Text>
-        <Text style={text('body')} testID="invite-email">{`You'll sign in with ${invite.email}`}</Text>
+        <Text style={authLeadStrongStyle(scheme)} testID="invite-email">{`You'll sign in with ${invite.email}`}</Text>
       </View>
       <TextField
         testID="name-input"
@@ -265,7 +265,7 @@ function AcceptAndEnter({ workspaceName }: { workspaceName: string }) {
   // the coach will see spelled out (same question as Home).
   const { join } = useSession();
   const router = useRouter();
-  const { text } = useTheme();
+  const { scheme } = useTheme();
   const [joining, setJoining] = useState(false);
   const [done, setDone] = useState(false);
   const question = joinQuestion(workspaceName);
@@ -279,7 +279,7 @@ function AcceptAndEnter({ workspaceName }: { workspaceName: string }) {
   if (done) return <Redirect href="/" />;
   return (
     <AuthShell title={question.title}>
-      <Text style={text('body')} testID="join-invite-question">
+      <Text style={authLeadStyle(scheme)} testID="join-invite-question">
         {question.body}
       </Text>
       <Button testID="join-invite" title={question.button} onPress={() => void accept()} busy={joining} />
