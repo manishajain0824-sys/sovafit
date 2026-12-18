@@ -174,7 +174,8 @@ test('Follow scheduled workouts saves as scheduled', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   const row = await admin.from('nutrition_week_plans').select('high_days_from, manual_high_dates').eq('client_id', id).single();
   expect(row.data).toMatchObject({ high_days_from: 'scheduled', manual_high_dates: [] });
-=======
+});
+
 // Energy loop E4: the Energy card sits above the weekly plan. A client with a goal but no weigh-in or scan has no resting
 // energy yet; the coach can still save the base factor (the one write), and it is still there after a reload.
 test('Energy card: estimate label, no resting energy without data, base factor saves and sticks', async ({ page }) => {
@@ -193,5 +194,4 @@ test('Energy card: estimate label, no resting energy without data, base factor s
   await expect(page.getByTestId('energy-card').getByLabel('Base factor')).toHaveValue('1.35');
   await page.getByTestId('energy-card').getByLabel('Base factor').fill('2');
   await expect(page.getByTestId('energy-card').getByRole('button', { name: 'Save' })).toBeDisabled();
->>>>>>> origin/main
 });
