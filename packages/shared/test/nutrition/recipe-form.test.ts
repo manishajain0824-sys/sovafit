@@ -56,6 +56,13 @@ describe('parseYield / parseCookedWeight', () => {
   it('refuses empty, text, below 1 and above 100', () => {
     for (const t of ['', ' ', 'abc', '0', '0.5', '101', '-2', '1e2']) expect(parseYield(t)).toBeNull();
   });
+  it('number shapes: 1, 1.5, 1. and .5 are numbers; long or malformed text is not', () => {
+    expect(parseCookedWeight('1')).toBe(1);
+    expect(parseCookedWeight('1.5')).toBe(1.5);
+    expect(parseCookedWeight('1.')).toBe(1);
+    expect(parseCookedWeight('.5')).toBe(0.5);
+    for (const t of ['.', '1.2.3', '1' + '0'.repeat(30), '1' + '.'.repeat(5000) + 'x']) expect(parseCookedWeight(t)).toBe('invalid');
+  });
   it('cooked weight: empty is null, a positive number is kept, junk is invalid', () => {
     expect(parseCookedWeight('')).toBeNull();
     expect(parseCookedWeight('1397')).toBe(1397);

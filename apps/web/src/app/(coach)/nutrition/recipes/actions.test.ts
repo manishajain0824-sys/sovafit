@@ -79,6 +79,10 @@ describe('saveRecipe', () => {
     calls.length = 0;
     const other = { ...good, path: `${WS}/${OLD}-${PHOTO}.webp` };
     await expect(saveRecipe({ ...base, photo: other })).resolves.toEqual({ ok: false, code: 'recipe_photo_failed' });
+    const meta = { ...good, path: `${WS}/${REC}-.*.webp`, thumbPath: `${WS}/${REC}-.*-thumb.webp` };
+    await expect(saveRecipe({ ...base, photo: meta })).resolves.toEqual({ ok: false, code: 'recipe_photo_failed' });
+    const wrongWs = { ...good, path: `${OLD}/${REC}-${PHOTO}.webp`, thumbPath: `${OLD}/${REC}-${PHOTO}-thumb.webp` };
+    await expect(saveRecipe({ ...base, photo: wrongWs })).resolves.toEqual({ ok: false, code: 'recipe_photo_failed' });
     await expect(saveRecipe({ ...base, photo: { ...good, thumbPath: 'x' } })).resolves.toEqual({ ok: false, code: 'recipe_photo_failed' });
     expect(calls).toHaveLength(0);
   });

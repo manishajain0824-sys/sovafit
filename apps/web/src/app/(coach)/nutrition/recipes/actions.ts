@@ -47,7 +47,10 @@ const MAX_SHARE_IDS = 200;
 
 /** Files of this recipe: `{workspace}/{recipe}-{photo}.{webp|jpg}` (and the thumbnail). The database checks it again. */
 function ownsFile(workspaceId: string, recipeId: string, path: string, thumb: boolean): boolean {
-  return new RegExp(`^${workspaceId}/${recipeId}-${UUID}${thumb ? '-thumb' : ''}\\.(webp|jpg)$`).test(path);
+  if (!isUuid(workspaceId) || !isUuid(recipeId)) return false;
+  const prefix = `${workspaceId}/${recipeId}-`;
+  if (!path.startsWith(prefix)) return false;
+  return new RegExp(`^${UUID}${thumb ? '-thumb' : ''}\\.(webp|jpg)$`).test(path.slice(prefix.length));
 }
 
 type DbError = { code?: string | null; message?: string | null } | null;

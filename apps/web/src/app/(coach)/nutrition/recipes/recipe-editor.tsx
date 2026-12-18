@@ -39,6 +39,17 @@ import styles from '../nutrition.module.css';
 import { deleteRecipe, openUsdaIngredient, saveRecipe, searchIngredients } from './actions';
 import { ShareDialog } from './share-dialog';
 
+/** Only a local blob preview or an https link (the signed storage link) may reach the image tag. */
+function safePhotoUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'blob:' || protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 type StoredPhoto = RecipePhoto & { url: string | null };
 
 async function sizeOf(blob: Blob): Promise<{ width: number; height: number }> {
@@ -127,7 +138,7 @@ export function RecipeEditor({
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
   }, []);
 
-  const shownPhoto = file ? preview : stored?.url ?? null;
+  const shownPhoto = safePhotoUrl(file ? preview : stored?.url ?? null);
   const hasPhoto = file !== null || stored !== null;
   const dirty = signature(form, stored?.path ?? null, file !== null) !== baseline;
   const guard = useUnsavedGuard(dirty, { parentHref: '/nutrition/recipes' });
