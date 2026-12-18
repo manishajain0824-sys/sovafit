@@ -1056,6 +1056,7 @@ export {
   DAY_FLOOR_KCAL,
   DAY_KIND_LABELS,
   HIGHER_DAY_WARN_SHARE,
+  MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD,
   WEEK_PATTERNS,
   WEEK_PATTERN_LABELS,
   WEEK_PLAN_MAX_GRAMS,
@@ -1063,6 +1064,8 @@ export {
   dayKindOf,
   dayTargets,
   gramsKcal,
+  manualHighDatesIssue,
+  manualHighWeekdays,
   normalizeHighDays,
   resolveWeekPlan,
   scheduledHighDays,
@@ -1079,6 +1082,7 @@ export type {
   HighDaysFrom,
   IsoWeekday,
   LinearPlan,
+  ManualHighDatesIssue,
   PlanIssue,
   PlanIssueCode,
   PlanValidation,
@@ -1112,7 +1116,7 @@ export {
   selectFeedback,
 } from './food/day-feedback';
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
-export { DAY_STATUS_LABELS, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';

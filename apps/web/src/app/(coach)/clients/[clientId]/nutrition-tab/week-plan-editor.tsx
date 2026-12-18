@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { WEEK_PATTERN_LABELS, groupNumber, normalizeHighDays, validateWeekPlan, type IsoDate, type NutritionGoal, type WeekPattern } from '@caltracker/shared';
+import { MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD, WEEK_PATTERN_LABELS, addDays, groupNumber, normalizeHighDays, startOfWeek, validateWeekPlan, type HighDaysFrom, type IsoDate, type NutritionGoal, type WeekPattern } from '@caltracker/shared';
 import { Button, ButtonLink, Card, ErrorText, TextAreaField, TextField, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import formStyles from '@/components/forms/forms.module.css';
@@ -37,7 +37,13 @@ const MODES: { key: WeekPattern; icon: IconName; text: string }[] = [
   { key: 'zigzag', icon: 'zigzag', text: 'Zigzag: calories and macros alternate between higher and lower days. The weekly total stays the same.' },
   { key: 'training_rest', icon: 'calendar', text: 'Training / rest: days with a scheduled workout get their own targets and rest days get theirs. The weekly total follows the calendar.' },
 ];
+const FROM_MODES: { key: HighDaysFrom; label: string; hint: string }[] = [
+  { key: 'weekdays', label: 'Same weekdays', hint: 'The same days every week.' },
+  { key: 'scheduled', label: 'Follow scheduled workouts', hint: 'Higher days are the days with a scheduled workout (the first 3 in the week). A week with no workout is the same every day.' },
+  { key: 'manual', label: 'Pick days myself', hint: 'Choose the higher dates for a week. Weeks without a pick follow the scheduled workouts.' },
+];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const dayLabel = (iso: IsoDate, i: number) => `${DAYS[i]} ${Number(iso.slice(8))}`;
 const kcalText = (n: number) => `${groupNumber(Math.round(n))} kcal`;
 const bad = (text: string | undefined): FieldError | undefined => (text ? { code: 'week_plan_invalid', text } : undefined);
@@ -78,13 +84,17 @@ export function WeekPlanEditor({
   const [error, setError] = useState<FieldError | null>(null);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const parsed = useMemo(() => draftToPlan(draft, base), [draft, base]);
+  const parsed = useMemo(() => draftToPlan(draft, base, week.today), [draft, base, week.today]);
   const fieldErrors: DraftErrors = parsed.ok ? {} : parsed.errors;
   const validation = useMemo(() => (parsed.ok ? validateWeekPlan(base, parsed.plan, floor) : null), [parsed, base, floor]);
   const issues = validation ? planIssueLines(validation.errors) : [];
   const fixes = useMemo(() => (validation && parsed.ok ? fixChoices(draft, base, validation.errors) : []), [validation, parsed, draft, base]);
   const trainingDates = useMemo(() => new Set(week.workouts.map((w) => w.date)), [week.workouts]);
   const preview = useMemo(() => (parsed.ok ? previewOf(base, parsed.plan, week.monday, trainingDates, floor) : null), [parsed, base, week.monday, trainingDates, floor]);
+  const nextMonday = addDays(week.monday, 7);
+  const nextPreview = useMemo(() => (parsed.ok ? previewOf(base, parsed.plan, nextMonday, trainingDates, floor) : null), [parsed, base, nextMonday, trainingDates, floor]);
+  const [pickWeek, setPickWeek] = useState<IsoDate>(week.monday);
+  const pickWeeks = useMemo(() => Array.from({ length: MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD + 1 }, (_, i) => addDays(startOfWeek(week.today), 7 * i)), [week.today]);
 
   const reason = !parsed.ok ? 'Fix the highlighted numbers first.' : issues.length > 0 ? 'Fix the floor error first.' : !dirty ? 'No changes to save.' : undefined;
 
@@ -95,6 +105,10 @@ export function WeekPlanEditor({
     setFixed(null);
   }
   const setMacro = (group: 'extra' | 'training' | 'rest', m: Macro, v: string) => edit({ ...draft, [group]: { ...draft[group], [m]: v } });
+  const toggleDate = (date: IsoDate) => {
+    const has = draft.manualHighDates.includes(date);
+    edit({ ...draft, manualHighDates: has ? draft.manualHighDates.filter((x) => x !== date) : [...draft.manualHighDates, date].sort() });
+  };
   const toggleDay = (d: number) => {
     const has = draft.highDays.includes(d);
     edit({ ...draft, highDays: has ? draft.highDays.filter((x) => x !== d) : [...draft.highDays, d].sort((a, b) => a - b) });
@@ -229,8 +243,71 @@ export function WeekPlanEditor({
               <div className={styles.panel}>
                 <div className={styles.panelHead}>
                   <h3 className={styles.sub}>Higher days</h3>
-                  <span className={styles.tag}>{normalizeHighDays(draft.highDays).length} of 1 to 3</span>
+                  {draft.highDaysFrom === 'weekdays' ? <span className={styles.tag}>{normalizeHighDays(draft.highDays).length} of 1 to 3</span> : null}
                 </div>
+                <div className={styles.modes} role="radiogroup" aria-label="Which days are higher" data-high-days-from>
+                  {FROM_MODES.map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={draft.highDaysFrom === m.key}
+                      className={cx(styles.modeBtn, draft.highDaysFrom === m.key && styles.modeOn)}
+                      onClick={() => edit({ ...draft, highDaysFrom: m.key })}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.note}>{FROM_MODES.find((m) => m.key === draft.highDaysFrom)?.hint}</p>
+                {draft.highDaysFrom === 'manual' ? (
+                  <div data-manual-days>
+                    <label className={styles.weekPick}>
+                      <span className={styles.note}>Week</span>
+                      <select value={pickWeek} onChange={(e) => setPickWeek(startOfWeek(e.target.value))} aria-label="Week to pick higher days for">
+                        {pickWeeks.map((m, i) => (
+                          <option key={m} value={m}>
+                            {i === 0 ? 'This week' : i === 1 ? 'Next week' : `Week of ${Number(m.slice(8))} ${MONTHS[Number(m.slice(5, 7)) - 1]}`}
+                            {draft.manualHighDates.filter((x) => startOfWeek(x) === m).length ? ` (${draft.manualHighDates.filter((x) => startOfWeek(x) === m).length} picked)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className={styles.picker} role="group" aria-label="Higher days in the chosen week">
+                      {DAYS.map((name, i) => {
+                        const date = addDays(pickWeek, i);
+                        const on = draft.manualHighDates.includes(date);
+                        const past = date < week.today;
+                        return (
+                          <button
+                            key={date}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={on}
+                            disabled={past}
+                            aria-label={`${name} ${Number(date.slice(8))}, ${on ? 'higher' : 'not picked'}${past ? ', already past' : ''}`}
+                            className={cx(styles.dayBtn, on && styles.dayOn)}
+                            onClick={() => toggleDate(date)}
+                          >
+                            {on ? (
+                              <em className={styles.dayCheck}>
+                                <Icon name="check" />
+                              </em>
+                            ) : null}
+                            <Icon name={on ? 'up' : 'down'} className={on ? styles.arrowUp : styles.arrowDown} />
+                            <b>{name}</b>
+                            <small>{Number(date.slice(8))}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className={styles.note}>
+                      {draft.manualHighDates.length === 0 ? 'No days picked yet.' : `Picked: ${draft.manualHighDates.map((d) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`).join(', ')}.`}
+                    </p>
+                    {fieldErrors.manualDates ? <ErrorText code="week_plan_invalid">{fieldErrors.manualDates}</ErrorText> : null}
+                  </div>
+                ) : null}
+                {draft.highDaysFrom === 'weekdays' ? (
                 <div className={styles.picker} role="group" aria-label="Higher days">
                   {DAYS.map((name, i) => {
                     const n = i + 1;
@@ -258,6 +335,7 @@ export function WeekPlanEditor({
                     );
                   })}
                 </div>
+                ) : null}
                 {fieldErrors.highDays ? <ErrorText code="week_plan_invalid">{fieldErrors.highDays}</ErrorText> : null}
               </div>
               <div className={styles.panel}>
@@ -404,6 +482,19 @@ export function WeekPlanEditor({
                   ))}
                 </div>
                 <Summary tr={tr} preview={preview} floor={floor} />
+                {zig && draft.highDaysFrom !== 'weekdays' && nextPreview ? (
+                  <div data-next-week-preview>
+                    <h3 className={styles.sub}>Next week</h3>
+                    <div className={styles.days}>
+                      {nextPreview.days.map((d, i) => (
+                        <DayTile key={d.date} d={{ label: dayLabel(d.date, i), kind: d.kind, calories: d.calories, protein: d.protein, carbs: d.carbs, fat: d.fat, below: nextPreview.belowFloor.includes(i), floor }} />
+                      ))}
+                    </div>
+                    <p className={styles.note}>
+                      Week total {kcalText(nextPreview.total)}. {nextPreview.days.some((d) => d.kind === 'higher') ? 'Higher days come from the schedule and your picks.' : 'No scheduled workout yet, so every day is the same.'}
+                    </p>
+                  </div>
+                ) : null}
               </>
             ) : (
               <p className={styles.plain}>Fix the highlighted numbers to see the week.</p>

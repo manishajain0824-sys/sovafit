@@ -4,11 +4,13 @@ import { AccentEdge } from '@/components/ui/accent-edge';
 import {
   DAY_KIND_LABELS,
   DAY_STATUS_LABELS,
+  HIGH_DAY_TEXT,
   WEEK_PATTERN_LABELS,
   formatPlainDayMonth,
   formatPlainWeekday,
   groupNumber,
   type DayKind,
+  type DayTargetView,
   type WeekRow,
   type WeekView,
 } from '@caltracker/shared';
@@ -91,10 +93,10 @@ export function DayKindChip({ kind, testID }: { kind: DayKind | null; testID?: s
 }
 
 /** One line under the day card's chip: why the day's target is what it is. */
-export function dayKindNote(kind: DayKind | null): string | null {
+export function dayKindNote(kind: DayKind | null, highSource: DayTargetView['highSource'] = null): string | null {
   switch (kind) {
     case 'higher':
-      return 'Higher day in your weekly plan.';
+      return HIGH_DAY_TEXT[highSource ?? 'weekPlan'];
     case 'lower':
       return 'Lower day in your weekly plan.';
     case 'training':

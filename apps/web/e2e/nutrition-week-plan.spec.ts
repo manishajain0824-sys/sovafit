@@ -146,3 +146,52 @@ test('Training / rest with the daily goal at the floor still offers Raise to, an
     }
   }
 });
+
+// E5: "Follow scheduled workouts" and "Pick days myself" save through the same RPC (mode + dates as their own params).
+test('Pick days myself: choose a higher day in a later week, save, and the mode and date are stored', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  await page.getByRole('radio', { name: 'Pick days myself' }).click();
+  await page.getByLabel('Week to pick higher days for').selectOption({ index: 1 });
+  const days = page.getByRole('group', { name: 'Higher days in the chosen week' });
+  await days.getByRole('checkbox').nth(2).click();
+  await expect(days.getByRole('checkbox', { checked: true })).toHaveCount(1);
+  await expect(page.locator('[data-next-week-preview] [data-day-kind="higher"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  const row = await admin.from('nutrition_week_plans').select('pattern, high_days_from, manual_high_dates').eq('client_id', id).single();
+  expect(row.data?.high_days_from).toBe('manual');
+  expect(row.data?.manual_high_dates).toHaveLength(1);
+});
+
+test('Follow scheduled workouts saves as scheduled', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  await page.getByRole('radio', { name: 'Follow scheduled workouts' }).click();
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  const row = await admin.from('nutrition_week_plans').select('high_days_from, manual_high_dates').eq('client_id', id).single();
+  expect(row.data).toMatchObject({ high_days_from: 'scheduled', manual_high_dates: [] });
+});
+
+// Energy loop E4: the Energy card sits above the weekly plan. A client with a goal but no weigh-in or scan has no resting
+// energy yet; the coach can still save the base factor (the one write), and it is still there after a reload.
+test('Energy card: estimate label, no resting energy without data, base factor saves and sticks', async ({ page }) => {
+  const id = await newClient();
+  await open(page, id);
+  const card = page.getByTestId('energy-card');
+  await expect(card.getByRole('heading', { name: 'Energy' })).toBeVisible();
+  await expect(card).toContainText('Estimated, about ±30%');
+  await expect(card.getByTestId('energy-source')).toContainText('No resting energy yet');
+  await expect(card.getByRole('link', { name: 'Calculator' })).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Week plan' })).toHaveAttribute('href', '#week-plan');
+  await card.getByLabel('Base factor').fill('1.35');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('button', { name: 'Use 1.20' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('energy-card').getByLabel('Base factor')).toHaveValue('1.35');
+  await page.getByTestId('energy-card').getByLabel('Base factor').fill('2');
+  await expect(page.getByTestId('energy-card').getByRole('button', { name: 'Save' })).toBeDisabled();
+});

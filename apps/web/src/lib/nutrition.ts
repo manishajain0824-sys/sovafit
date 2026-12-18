@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import type { EnergyData } from '@/lib/energy';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 import { loadAutomationSettings } from '@/lib/automations';
 import { reminderOf, type Reminder } from '@/lib/reminder-setting';
@@ -133,10 +134,12 @@ export type NutritionTabData = {
   reminder: Reminder;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
+  /** Energy loop E4: the Energy card's rows (loaded beside the tab's own reads; null until then or when they failed). */
+  energy: EnergyData | null;
 };
 
 const PLAN_COLUMNS =
-  'id, effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
+  'id, effective_from, pattern, high_days, high_days_from, manual_high_dates, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, hints_on, positive_on, note, created_at, updated_by';
 
 type PlanDbRow = Database['public']['Tables']['nutrition_week_plans']['Row'];
 const grams = (p: number | string | null, c: number | string | null, f: number | string | null) =>
@@ -150,6 +153,8 @@ export function planRowOf(r: PlanDbRow, byName: string): WeekPlanRow {
     effectiveFrom: r.effective_from,
     pattern: r.pattern as WeekPlanRow['pattern'],
     highDays: r.high_days,
+    highDaysFrom: (r.high_days_from === 'scheduled' || r.high_days_from === 'manual' ? r.high_days_from : 'weekdays'),
+    manualHighDates: r.manual_high_dates ?? [],
     extra: grams(r.extra_protein_g, r.extra_carbs_g, r.extra_fat_g),
     train: grams(r.train_protein_g, r.train_carbs_g, r.train_fat_g),
     rest: grams(r.rest_protein_g, r.rest_carbs_g, r.rest_fat_g),
@@ -208,7 +213,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     .eq('workspace_id', workspaceId)
     .eq('client_id', clientId)
     .gte('scheduled_on', monday)
-    .lte('scheduled_on', addDays(monday, 6))
+    .lte('scheduled_on', addDays(monday, 13))
     .order('scheduled_on');
   if (workoutRows.error) throw new Error(`Could not load the week's workouts: ${workoutRows.error.message}`);
   const planData = planRows.data as unknown as PlanDbRow[];
@@ -243,6 +248,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     wording: cleanWording(wording.data?.lines),
     reminder: reminderOf(reminderRows, clientId),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
+    energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
   };
 }
