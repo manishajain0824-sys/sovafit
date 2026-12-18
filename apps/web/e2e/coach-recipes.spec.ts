@@ -1,13 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, test } from '@playwright/test';
-import { COACH_EMAIL, serviceClient, signInAsCoach, vouchForSession } from './helpers';
+import { COACH_EMAIL, expectHome, fillSignIn, serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
 // The coach website's Nutrition page (N2 PR6): the Meals | Recipes | Meal plans tabs, the recipe builder and the share
 // picker, where a client who already has the recipe is locked. Seeds its own food, recipe names and clients, removes them after.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-const created: { users: string[]; foods: string[]; recipeNames: string[] } = { users: [], foods: [], recipeNames: [] };
+const created: { users: string[]; foods: string[]; recipeNames: string[]; workspaces: string[] } = { users: [], foods: [], recipeNames: [], workspaces: [] };
 let workspaceId: string;
 
 test.beforeAll(async () => {
@@ -18,6 +18,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (created.recipeNames.length) await admin.from('recipes').delete().eq('workspace_id', workspaceId).in('name', created.recipeNames);
+  for (const id of created.workspaces) await admin.from('workspaces').delete().eq('id', id);
   for (const id of created.users) await admin.auth.admin.deleteUser(id);
   for (const id of created.foods) {
     await admin.from('foods').update({ current_version_id: null }).eq('id', id);
@@ -54,7 +55,19 @@ async function seedClient(lastName: string): Promise<string> {
 }
 
 test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans opens the plan library', async ({ page }) => {
-  await signInAsCoach(page);
+  // The empty state needs a workspace with no meal plans, and the shared demo workspace gets plans from coach-meal-plans.spec
+  // running in parallel, so this test signs in as its own coach in its own new workspace.
+  const email = `coach-recipes-owner-${unique()}@example.com`;
+  const owner = await admin.auth.admin.createUser({ email, password: 'owner-password-123', email_confirm: true, user_metadata: { first_name: 'Olive', last_name: 'Owner' } });
+  if (owner.error) throw owner.error;
+  created.users.push(owner.data.user.id);
+  const ws = await admin.from('workspaces').insert({ name: `Recipes Gym ${unique()}` }).select('id').single();
+  if (ws.error) throw ws.error;
+  created.workspaces.push(ws.data.id);
+  const member = await admin.from('workspace_members').insert({ workspace_id: ws.data.id, user_id: owner.data.user.id, role: 'owner' });
+  if (member.error) throw member.error;
+  await fillSignIn(page, email, 'owner-password-123');
+  await expectHome(page);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Nutrition' })).toHaveAttribute('href', '/nutrition');
   await page.goto('/nutrition');
   await expect(page).toHaveURL(/\/meals$/);
