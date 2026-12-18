@@ -24,7 +24,7 @@ import {
   sliderRange,
   sliderValue,
 } from '@/lib/forms-logic';
-import { chipOnEdge, chipOnFill, chipOnText, inputFill, palette, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { TickIcon } from './form-icons';
@@ -127,7 +127,7 @@ function Chip({ label, on, onPress, testID }: { label: string; on: boolean; onPr
       accessibilityLabel={label}
       style={({ pressed }) => [styles.chip, on && styles.chipOn, hairline(), pressed && styles.pressed]}
     >
-      {on ? <TickIcon size={14} color={chipOnText} /> : null}
+      {on ? <TickIcon size={14} color={palette.onPrimary} /> : null}
       <Text style={[text('body'), styles.chipText, on && styles.onText]}>{label}</Text>
     </Pressable>
   );
@@ -235,7 +235,7 @@ function YesNo({ q, answer, onAnswer }: { q: FormQuestion; answer: FormAnswer | 
             accessibilityLabel={label}
             style={({ pressed }) => [styles.yesNoButton, on && styles.chipOn, hairline(), pressed && styles.pressed]}
           >
-            {on ? <TickIcon size={15} color={chipOnText} /> : null}
+            {on ? <TickIcon size={15} color={palette.onPrimary} /> : null}
             <Text style={[text('body'), styles.yesNoText, on && styles.onText]}>{label}</Text>
           </Pressable>
         );
@@ -416,10 +416,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  // Selected (UI rules §2.4): the solid ink (dark: ivory) fill.
-  chipOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
+  // Selected (Painter G1 `.rate span.on`, `.yn span.on`): the filled primary with its onPrimary label and tick.
+  chipOn: { backgroundColor: palette.primary, borderColor: palette.primary },
   chipText: { fontFamily: fontFamilyFor('sans', 700), color: palette.text },
-  onText: { color: chipOnText },
+  onText: { color: palette.onPrimary },
   squares: { flexDirection: 'row', flexWrap: 'wrap', gap: SQUARE_GAP, marginTop: 10 },
   square: {
     height: 44,
@@ -451,7 +451,7 @@ const styles = StyleSheet.create({
   sliderUnit: { fontFamily: fontFamilyFor('sans', 700), color: palette.text2 },
   sliderBox: { height: 44, justifyContent: 'center' },
   track: { position: 'absolute', left: 0, right: 0, height: 6, borderRadius: 3, backgroundColor: palette.fill },
-  trackFill: { position: 'absolute', left: 0, height: 6, borderRadius: 3, backgroundColor: palette.meter },
+  trackFill: { position: 'absolute', left: 0, height: 6, borderRadius: 3, backgroundColor: palette.primary },
   thumb: {
     position: 'absolute',
     width: THUMB,
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
     borderRadius: THUMB / 2,
     backgroundColor: inputFill,
     borderWidth: 2.5,
-    borderColor: palette.brand,
+    borderColor: palette.primary,
   },
   thumbIdle: { borderColor: palette.line },
   box: {
@@ -474,8 +474,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: palette.text,
   },
-  boxFocused: { borderWidth: 2, borderColor: palette.text },
+  boxFocused: { borderWidth: 2, borderColor: palette.primary },
   followUp: { paddingLeft: 12 },
-  // The copper rule on the left, as its own view (no per-side border colour: iOS could draw it in the wrong theme).
-  rule: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: palette.brand },
+  // The primary rule on the left (Painter G1; no green accents), as its own view (no per-side border colour: iOS could draw it in the wrong theme).
+  rule: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: palette.primary },
 });

@@ -1,6 +1,7 @@
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { messageYoutubeIds, photoDisplaySize, thumbPathOf, type Message, type OutboxItem } from '@caltracker/shared';
 import { SharpPhoto, useNaturalSize } from '@/components/photo/sharp-photo';
+import { bubbleStyle } from '@/components/ui/painter-coach';
 import { clockTime } from '@/lib/chat-format';
 import { palette, pressedOpacity, radius, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -33,7 +34,7 @@ const PHOTO_BOX = { maxWidth: 240, maxHeight: 320 };
 
 /** One message: photos, text, YouTube cards, then the time (or Sending… / Not sent · Tap to retry) and "Seen". */
 export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto }: BubbleProps) {
-  const { text, lift } = useTheme();
+  const { text, scheme } = useTheme();
   const pending = 'state' in item ? item : null;
   // A message still on its way shows its local files; a sent one shows the full photo (thumbnail as placeholder).
   const photos = item.imagePaths.map((p) => ({
@@ -51,7 +52,7 @@ export function Bubble({ item, sender, onLongPress, mine, seen, timeZone, urls, 
       <Pressable
         accessible={false}
         onLongPress={onLongPress}
-        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, lift('outline'), failed && styles.bubbleFailed]}
+        style={[styles.bubble, bubbleStyle(mine, scheme), mine && styles.bubbleMine, failed && styles.bubbleFailed]}
       >
         {removed ? <Text style={[text('body'), styles.gone]}>Message removed</Text> : null}
         {photos.length > 0 ? (
@@ -127,10 +128,9 @@ const styles = StyleSheet.create({
   rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   rowTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   // The corner nearest the sender is tucked in (client right, coach left), as in the approved chat mockup.
-  bubble: { borderRadius: 20, paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
-  // TH5: my messages on a soft copper tint, the coach's on the card colour. Light refresh: both get the 1 px hairline.
-  bubbleMine: { backgroundColor: palette.mine, borderBottomRightRadius: 6 },
-  bubbleTheirs: { backgroundColor: palette.card, borderBottomLeftRadius: 6 },
+  bubble: { paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
+  // My messages on a soft tint; the rest of both bubbles is bubbleStyle (painter-coach).
+  bubbleMine: { backgroundColor: palette.mine },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
   mineText: { color: palette.text },
   gone: { color: palette.text2, fontStyle: 'italic' },

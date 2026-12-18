@@ -22,11 +22,12 @@ import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useUnits } from '@/lib/use-units';
 import { buttonMinHeight } from '@caltracker/design-tokens';
-import { palette, pressedOpacity, revealCoachText, stickerTheme } from '@/theme/theme';
+import { painterSpinnerColor, revealStage } from '@/components/ui/painter-logger';
+import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * The big reveal after Finish: a dark full screen showing the sticker this workout's weight earned, then any
+ * The big reveal after Finish: a full screen (the theme's page, painter G1) showing the sticker this workout's weight earned, then any
  * extra cards (drop, rare find, landmark) the server awards (a milestone shows on the summary instead). Finish -> reveal -> summary.
  *
  *   * the server's answer is waited for up to 4 s ("Checking for surprises…", with Continue), and its cards are the
@@ -51,7 +52,8 @@ export default function RevealScreen() {
   const units = useUnits();
   const newStickers = useNewStickers();
   const set2 = useStickerSet2();
-  const { text, space, radius, device } = useTheme();
+  const { text, space, radius, device, scheme } = useTheme();
+  const stage = revealStage(scheme);
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
@@ -213,11 +215,11 @@ export default function RevealScreen() {
   }, [byCoach, shown, userId, id]);
 
   return (
-    <SafeAreaView style={styles.screen} testID="reveal-screen">
+    <SafeAreaView style={[styles.screen, stage.screen]} testID="reveal-screen">
       {byCoach ? (
         <Text
           testID="reveal-coach-line"
-          style={[text('sectionHeading'), styles.coachLine, { marginTop: space[4], paddingHorizontal: space[6] }]}
+          style={[text('sectionHeading'), stage.words, { marginTop: space[4], paddingHorizontal: space[6] }]}
           accessibilityRole="header"
         >
           Your coach logged this session
@@ -237,18 +239,14 @@ export default function RevealScreen() {
         <View style={styles.wait}>
           {nothing || missing ? null : (
             <ActivityIndicator
-              color={palette.brand}
+              color={painterSpinnerColor(scheme)}
               accessibilityLabel={waitingForServer ? 'Checking for surprises' : 'Loading'}
             />
           )}
           {waitingForServer ? (
             <>
               <Text
-                style={[
-                  text('caption'),
-                  styles.waitText,
-                  { opacity: stickerTheme.dimOpacity, marginTop: space[3] },
-                ]}
+                style={[stage.lead, { marginTop: space[3], paddingHorizontal: space[4] }]}
               >
                 Checking for surprises…
               </Text>
@@ -259,16 +257,18 @@ export default function RevealScreen() {
                 onPress={toSummary}
                 style={({ pressed }) => [
                   styles.waitButton,
+                  stage.primary,
                   {
                     borderRadius: radius.pill,
                     minHeight: buttonMinHeight[device],
                     marginTop: space[6],
                     paddingHorizontal: space[6],
+                    marginHorizontal: space[4],
                     opacity: pressed ? pressedOpacity : 1,
                   },
                 ]}
               >
-                <Text style={[text('button'), { color: palette.onBrand }]}>Continue</Text>
+                <Text style={[text('button'), stage.onPrimary]}>Continue</Text>
               </Pressable>
             </>
           ) : null}
@@ -279,12 +279,11 @@ export default function RevealScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.onBrand },
+  screen: { flex: 1 },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  waitText: { color: palette.brandDot, textAlign: 'center' },
-  coachLine: { color: revealCoachText, textAlign: 'center' },
+  // Full width (mockup r3): the one filled button on the waiting screen.
   waitButton: {
-    backgroundColor: palette.brand,
+    alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
   },

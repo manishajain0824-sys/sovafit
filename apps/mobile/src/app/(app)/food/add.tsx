@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   compactMacroLine,
@@ -26,6 +26,7 @@ import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, SearchIcon } from '@/components/food/icons';
 import { MealThumb } from '@/components/food/meal-thumb';
+import { FoodGroup, FoodPill, FoodPlusButton, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { UndoToast } from '@/components/food/undo-toast';
 import { Segmented } from '@/components/progress/parts';
 import { WhenChips } from '@/components/food/when-picker';
@@ -266,8 +267,7 @@ export default function AddMealScreen() {
   function renderMealRow(m: MealSearchItem, meta: string, slot: string | null) {
     const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
     return (
-      <Fragment key={m.key}>
-        <View style={styles.row}>
+      <View key={m.key} style={styles.row}>
           <Pressable
             onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
             accessibilityRole="button"
@@ -283,21 +283,8 @@ export default function AddMealScreen() {
               {meta ? <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{meta}</Text> : null}
             </View>
           </Pressable>
-          <Pressable
-            onPress={() => logOne(m)}
-            disabled={isLogging}
-            accessibilityRole="button"
-            accessibilityLabel={logNowLabel(m.name, when, today)}
-            accessibilityState={{ disabled: isLogging }}
-            testID={`meal-log-${m.name}`}
-            ph-label="log_meal_one_tap"
-            style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-          >
-            <Text style={font(800, 22)}>+</Text>
-          </Pressable>
-        </View>
-        <View style={[styles.divider, styles.rowDivider]} />
-      </Fragment>
+          <FoodPlusButton onPress={() => logOne(m)} disabled={isLogging} label={logNowLabel(m.name, when, today)} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />
+      </View>
     );
   }
 
@@ -308,7 +295,7 @@ export default function AddMealScreen() {
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.column}>
           <View style={styles.head}>
-            <Text style={[foodText.title, styles.sheetTitle, styles.flex]} accessibilityRole="header">
+            <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
               Log meal
             </Text>
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
@@ -342,50 +329,22 @@ export default function AddMealScreen() {
             {copies.length > 0 ? (
               <Pill title={copyLabel(when, today)} testID="add-meal-copy" ph="log_meal_copy_yesterday" disabled={isLogging} onPress={copy} />
             ) : null}
-            <Pill title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
+            <FoodPill add title="Add food" testID="add-meal-food" ph="log_add_food" onPress={() => openFoodSearch()} />
             <Pill title="New meal" testID="add-meal-new" ph="log_add_meal" onPress={() => router.push({ pathname: '/food/meal', params: formParams() })} />
-            <Pressable
-              onPress={openScan}
-              accessibilityRole="button"
-              accessibilityLabel="Scan a barcode to add food"
-              testID="add-meal-scan"
-              ph-label="log_scan_barcode"
-              style={({ pressed }) => [styles.pill, styles.photo, pressed && { opacity: pressedOpacity }]}
-            >
-              <BarcodeIcon />
-              <Text style={font(700, 15)}>Scan</Text>
-            </Pressable>
-            <Pressable
-              onPress={askPhoto}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Add a meal from a photo"
-              accessibilityState={{ disabled: busy }}
-              testID="add-meal-photo"
-              ph-label="log_add_meal_photo"
-              style={({ pressed }) => [styles.pill, styles.photo, (pressed || busy) && { opacity: pressedOpacity }]}
-            >
-              <CameraIcon />
-              {/* A word next to the camera, so it reads as "add from a photo" (b11 review). */}
-              <Text style={font(700, 15)}>Photo</Text>
-            </Pressable>
+            <FoodPill title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={16} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
+            <FoodPill title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={16} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
           </View>
           {error ? <ErrorText testID="add-meal-error" code={error.code}>{error.text}</ErrorText> : null}
 
-          <Text style={[foodText.overline, styles.heading]} accessibilityRole="header">
-            {searching ? 'Matches' : 'Recent & frequent'}
-          </Text>
+          <FoodSectionLabel style={styles.heading}>{searching ? 'Matches' : 'Recent & frequent'}</FoodSectionLabel>
             </>
           ) : null}
         </View>
 
-        {tab !== 'search' ? <View style={[styles.column, styles.list]}>
+        {tab !== 'search' ? <View style={styles.column}>
           {tab === 'assigned' ? (
             <>
-              <Text style={[foodText.overline, styles.heading, styles.pad]} accessibilityRole="header">
-                Assigned by your coach
-              </Text>
-              <View style={styles.divider} />
+              <FoodSectionLabel style={styles.heading}>Assigned by your coach</FoodSectionLabel>
               {assigned.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-assigned-empty">
                   <Text style={font(800, 16)}>Nothing assigned yet</Text>
@@ -396,14 +355,14 @@ export default function AddMealScreen() {
                   </View>
                 </View>
               ) : (
-                assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))
+                <FoodGroup testID="add-assigned-list">{assigned.map((m) => renderMealRow(m, [kcalLabel(m), coachTag].filter(Boolean).join(' · '), null))}</FoodGroup>
               )}
-              {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.pad, styles.hint]}>Tap + to log it as eaten</Text> : null}
+              {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap + to log it as eaten</Text> : null}
             </>
           ) : null}
 
           {tab === 'manual' ? (
-            <View style={[styles.pad, styles.manual]} testID="add-manual">
+            <View style={styles.manual} testID="add-manual">
               <View style={styles.field}>
                 <Text style={font(700, 15)}>Meal name</Text>
                 <FoodInput
@@ -462,7 +421,7 @@ export default function AddMealScreen() {
 
           {tab === 'saved' ? (
             <>
-              <View style={styles.pad}>
+              <View>
                 <Segmented options={SAVED_KINDS} value={savedKind} onChange={setSavedKind} label="Saved" testIDPrefix="add-saved" kit />
                 <View style={[styles.search, styles.savedSearch]}>
                   <SearchIcon />
@@ -480,7 +439,6 @@ export default function AddMealScreen() {
                   />
                 </View>
               </View>
-              <View style={styles.divider} />
               {savedKind === 'meals' ? (
                 logged.length === 0 ? (
                   <View style={styles.emptyBox} testID="add-saved-meals-empty">
@@ -488,7 +446,7 @@ export default function AddMealScreen() {
                     <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
-                  logged.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))
+                  <FoodGroup testID="add-saved-meals-list">{logged.map((m) => renderMealRow(m, kcalLabel(m) ?? '', mealSlot(m)))}</FoodGroup>
                 )
               ) : savedRecipeRows.length === 0 ? (
                 <View style={styles.emptyBox} testID="add-saved-recipes-empty">
@@ -496,9 +454,10 @@ export default function AddMealScreen() {
                   <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Recipes your coach shares with you appear here.'}</Text>
                 </View>
               ) : (
-                savedRecipeRows.map((r) => (
-                  <Fragment key={r.id}>
+                <FoodGroup testID="add-saved-recipes-list">
+                {savedRecipeRows.map((r) => (
                     <Pressable
+                      key={r.id}
                       onPress={() => router.push({ pathname: '/recipes/[id]', params: { id: r.id } })}
                       accessibilityRole="button"
                       accessibilityLabel={`${r.name}, ${recipeRowMeta(r)}`}
@@ -509,19 +468,16 @@ export default function AddMealScreen() {
                       <Text style={font(700, 16)} numberOfLines={2}>{r.name}</Text>
                       <Text style={[font(500, 13), foodText.muted, styles.numbers]}>{recipeRowMeta(r)}</Text>
                     </Pressable>
-                    <View style={[styles.divider, styles.rowDivider]} />
-                  </Fragment>
-                ))
+                ))}
+                </FoodGroup>
               )}
             </>
           ) : null}
 </View> : null}
 
         {tab === 'search' ? (
-        <View style={[styles.column, styles.list]}>
-          {/* Hairlines are 1 pt Views, not per-side border colours: iOS redraws those in the phone's theme, not the
-              app's Appearance override (b13 bug: thick dark lines in Light). */}
-          <View style={styles.divider} />
+        <View style={styles.column}>
+          <FoodGroup testID="add-meal-list">
           {list.length === 0 && !searching ? (
             <Text style={[font(500, 15), foodText.muted, styles.empty]} testID="add-meal-none">
               No meals yet
@@ -535,8 +491,7 @@ export default function AddMealScreen() {
               const meta = m.source === 'coach' ? [compactMacroLine(m.macros), coachTag].filter(Boolean).join(' · ') : mealSearchMeta(m, today);
               const uri = m.thumbPath ? (m.source === 'coach' ? coachUrls[m.thumbPath] : ownUrls[m.thumbPath]) : undefined;
               return (
-                <Fragment key={m.key}>
-                  <View style={styles.row}>
+                <View key={m.key} style={styles.row}>
                     <Pressable
                       onPress={() => router.push({ pathname: '/food/meal', params: { ...prefillParams(m), ...formParams() } })}
                       accessibilityRole="button"
@@ -551,21 +506,8 @@ export default function AddMealScreen() {
                         <Text style={[font(500, 13), foodText.muted]}>{meta}</Text>
                       </View>
                     </Pressable>
-                    <Pressable
-                      onPress={() => logOne(m)}
-                      disabled={isLogging}
-                      accessibilityRole="button"
-                      accessibilityLabel={logNowLabel(m.name, when, today)}
-                      accessibilityState={{ disabled: isLogging }}
-                      testID={`meal-log-${m.name}`}
-                      ph-label="log_meal_one_tap"
-                      style={({ pressed }) => [styles.plus, pressed && { opacity: pressedOpacity }]}
-                    >
-                      <Text style={font(800, 22)}>+</Text>
-                    </Pressable>
-                  </View>
-                  <View style={[styles.divider, styles.rowDivider]} />
-                </Fragment>
+                    <FoodPlusButton onPress={() => logOne(m)} disabled={isLogging} label={logNowLabel(m.name, when, today)} testID={`meal-log-${m.name}`} ph="log_meal_one_tap" />
+                </View>
               );
             })
           )}
@@ -578,18 +520,17 @@ export default function AddMealScreen() {
                   ? { key: r.ref.versionId, id: `meal-ref-${r.ref.snapshot.name}`, name: r.ref.snapshot.name, meta: regionServingHint(r.ref.snapshot.servings, r.ref.regions) ?? per(r.ref.snapshot.per100g.kcal, r.ref.snapshot.per100g.protein, r.ref.snapshot.per100g.carbs, r.ref.snapshot.per100g.fat), go: () => openFood(r.ref) }
                   : { key: `hit-${r.hit.fdcId}`, id: `meal-hit-${r.hit.fdcId}`, name: titleCaseIfShouting(r.hit.name), meta: r.hit.brand ? titleCaseIfShouting(r.hit.brand) : per(r.hit.kcal, r.hit.protein, r.hit.carbs, r.hit.fat), go: () => openHit(r.hit.fdcId) };
             return (
-              <Fragment key={row.key}>
-                <Pressable onPress={row.go} accessibilityRole="button" accessibilityLabel={`${row.name}, ${row.meta}`} testID={row.id} style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
+              <Pressable key={row.key} onPress={row.go} accessibilityRole="button" accessibilityLabel={`${row.name}, ${row.meta}`} testID={row.id} style={({ pressed }) => [styles.foodRow, pressed && { opacity: pressedOpacity }]}>
                   <Text style={font(700, 16)} numberOfLines={2}>{row.name}</Text>
                   <Text style={[font(500, 13), foodText.muted]} numberOfLines={1}>{row.meta}</Text>
                 </Pressable>
-                <View style={[styles.divider, styles.rowDivider]} />
-              </Fragment>
             );
           })}
           {foodSearch.searching && foodState === 'searching' ? (
             <View style={styles.more} testID="meal-food-loading" accessibilityRole="progressbar" accessibilityLabel="Searching foods">
-              <ActivityIndicator color={palette.text2} />
+              <View style={styles.flex}>
+                <FoodSkeleton rows={1} />
+              </View>
               <Text style={[font(500, 15), foodText.muted]} accessibilityLiveRegion="polite">{foodSearch.slow ? 'Still searching…' : 'Searching foods…'}</Text>
             </View>
           ) : null}
@@ -601,6 +542,7 @@ export default function AddMealScreen() {
               </Pressable>
             </View>
           ) : null}
+          </FoodGroup>
         </View>
         ) : null}
       </ScrollView>
@@ -611,22 +553,7 @@ export default function AddMealScreen() {
   );
 }
 
-function Pill({ title, onPress, testID, ph, disabled = false }: { title: string; onPress: () => void; testID: string; ph: string; disabled?: boolean }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ disabled }}
-      testID={testID}
-      ph-label={ph}
-      style={({ pressed }) => [styles.pill, pressed && { opacity: pressedOpacity }]}
-    >
-      <Text style={font(700, 14)}>{title}</Text>
-    </Pressable>
-  );
-}
+const Pill = FoodPill;
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
@@ -634,8 +561,6 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  // Sheet title in the serif, a little smaller than a screen title (review, build 12).
-  sheetTitle: { fontSize: 26 },
   search: {
     marginTop: 6,
     minHeight: 50,
@@ -645,7 +570,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: palette.line,
+    borderColor: palette.primary,
     backgroundColor: inputFill,
   },
   searchInput: { minHeight: 44 },
@@ -653,13 +578,8 @@ const styles = StyleSheet.create({
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
   heading: { marginTop: 18, marginBottom: 6 },
-  list: { paddingHorizontal: 0 },
-  divider: { height: 1, backgroundColor: palette.divider },
-  // Inset from the rows' left padding, like iOS grouped lists.
-  rowDivider: { marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8 },
-  plus: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   empty: { padding: 16 },
   foodRow: { minHeight: 60, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 14 },

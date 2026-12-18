@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 // Called as a function (no renderer): React Native's primitives are plain tags here.
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
-vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: { tile: 14 } }));
+vi.mock('@/theme/theme', () => ({ palette: {}, mealIconTile: 'tile', pressedOpacity: 0.75, radius: { tile: 14 } }));
+vi.mock('./meal-type-icon', () => ({ MealTypeIcon: 'MealTypeIcon' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ lift: () => null }) }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { heading: {} } }));
 
-const { AddToCard, MEAL_GLYPH } = await import('./add-to-card');
+const { AddToCard } = await import('./add-to-card');
 
 type El = { type: unknown; props: { testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean }; disabled?: boolean; onPress?: () => void; children?: unknown } };
 const walk = (n: unknown, out: El[] = []): El[] => {
@@ -26,7 +27,8 @@ describe('AddToCard', () => {
   it('offers the four meals, each with an icon', () => {
     const rows = tree().filter((e) => String(e.props.testID ?? '').startsWith('add-to-') && e.props.testID !== 'add-to-backdrop' && e.props.testID !== 'add-to-close');
     expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snack']);
-    expect(Object.keys(MEAL_GLYPH)).toHaveLength(4);
+    // Owner, 17 Dec 2026: an icon tile per row (not an emoji), one per meal type.
+    expect(tree().filter((e) => e.type === 'MealTypeIcon').map((e) => (e.props as { type?: string }).type)).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snack']);
   });
 
   it('marks the time-of-day meal as selected', () => {

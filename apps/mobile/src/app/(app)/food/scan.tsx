@@ -4,6 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { FoodSkeleton } from '@/components/food/food-ui';
+import { painterCardStyle } from '@/components/ui/painter-style';
+import { shadow } from '@caltracker/design-tokens';
+import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
@@ -23,6 +27,7 @@ type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; c
  * food is found by the next scan.
  */
 export default function ScanFoodScreen() {
+  const { scheme } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ day?: string }>();
   const { session, workspace } = useSession();
@@ -65,9 +70,10 @@ export default function ScanFoodScreen() {
     setPhase({ kind: 'scanning' });
   };
 
+  const panelCard = painterCardStyle('l1', scheme);
   const header = (
     <View style={styles.head}>
-      <Text style={[foodText.title, styles.title, styles.flex]} accessibilityRole="header">
+      <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
         Scan a barcode
       </Text>
       <CloseButton testID="scan-close" onPress={() => router.back()} />
@@ -77,11 +83,11 @@ export default function ScanFoodScreen() {
 
   let body;
   if (!permission) {
-    body = <ActivityIndicator accessibilityLabel="Loading" />;
+    body = <FoodSkeleton rows={3} />;
   } else if (!permission.granted) {
     const canAsk = permission.canAskAgain;
     body = (
-      <View style={styles.panel} testID="scan-denied">
+      <View style={[styles.panel, panelCard]} testID="scan-denied">
         <Text style={font(800, 18)} accessibilityRole="header">
           {canAsk ? 'Allow the camera to scan' : 'Camera access is off'}
         </Text>
@@ -94,7 +100,7 @@ export default function ScanFoodScreen() {
     );
   } else if (phase.kind === 'not_found') {
     body = (
-      <View style={styles.panel} testID="scan-not-found">
+      <View style={[styles.panel, panelCard]} testID="scan-not-found">
         <Text style={font(800, 18)} accessibilityRole="header">
           Not found
         </Text>
@@ -106,7 +112,7 @@ export default function ScanFoodScreen() {
     );
   } else if (phase.kind === 'invalid' || phase.kind === 'error') {
     body = (
-      <View style={styles.panel} testID="scan-problem">
+      <View style={[styles.panel, panelCard]} testID="scan-problem">
         <ErrorText code="food_search_failed">{phase.kind === 'invalid' ? "That doesn't look like a food barcode. Try another one." : phase.text}</ErrorText>
         <Button title="Scan again" testID="scan-again" onPress={again} />
         {byName}
@@ -139,9 +145,9 @@ export default function ScanFoodScreen() {
             accessibilityLabel="Flash"
             accessibilityState={{ checked: torch }}
             testID="scan-flash"
-            style={({ pressed }) => [styles.flash, torch && styles.flashOn, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.flash, torch && styles.flashOn, { boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[font(700, 15), torch && { color: palette.onSelected }]}>Flash {torch ? 'on' : 'off'}</Text>
+            <Text style={[font(700, 15), torch && { color: palette.onPrimary }]}>Flash {torch ? 'on' : 'off'}</Text>
           </Pressable>
           {byName}
         </View>
@@ -164,7 +170,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { padding: 16, gap: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 26 },
   panel: { gap: 12 },
   // The viewfinder stays dark in both themes: it shows the camera.
   camera: { flex: 1, borderRadius: 20, overflow: 'hidden', backgroundColor: viewfinder.fill, alignItems: 'center', justifyContent: 'center' },
@@ -173,6 +178,6 @@ const styles = StyleSheet.create({
   onCamera: { color: viewfinder.ink },
   hint: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  flash: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
-  flashOn: { backgroundColor: palette.selected, borderColor: palette.selected },
+  flash: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
+  flashOn: { backgroundColor: palette.primary, borderColor: palette.primary },
 });
