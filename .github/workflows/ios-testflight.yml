@@ -36,7 +36,7 @@ env:
   XCODE_BUILD: 27B52
   # The production Supabase project (plugins/release-env.js refuses any other for a production build).
   PRODUCTION_SUPABASE_URL: https://vfjnnofocxbpnhwpvkva.supabase.co
-  # Must match teamID in apps/mobile/ios-export/ExportOptions-upload.plist.
+  # Must match teamID in apps/mobile/ios-export/ExportOptions-*.plist.
   EXPECTED_TEAM_ID: 2FLKGUL793
 
 defaults:
@@ -185,14 +185,13 @@ jobs:
           [ "$built" = "$BUILD_NUMBER" ] || fail "Info.plist CFBundleVersion $built is not $BUILD_NUMBER"
           { echo "WORKSPACE=$PWD/$WS"; echo "SCHEME=$SCHEME"; } >> "$GITHUB_ENV"
 
-      # Same as the local script: archive unsigned, then the export below signs (automatic, cloud-managed certificate)
-      # and uploads with the App Store Connect API key.
+      # Archive unsigned, ad-hoc sign with the prebuilt entitlements (next step), export to a local IPA, check it, upload.
       - name: Archive
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID_NEW }}
         run: |
           set -euo pipefail
-          [ "$APPLE_TEAM_ID" = "$EXPECTED_TEAM_ID" ] || { echo "::error::APPLE_TEAM_ID_NEW does not match the team in ExportOptions-upload.plist"; exit 1; }
+          [ "$APPLE_TEAM_ID" = "$EXPECTED_TEAM_ID" ] || { echo "::error::APPLE_TEAM_ID_NEW does not match the team in the ExportOptions plists"; exit 1; }
           OUT="$RUNNER_TEMP/build"; mkdir -p "$OUT"
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$OUT/Sovafit.xcarchive" \
@@ -202,8 +201,25 @@ jobs:
           grep -E " error:" "$OUT/archive.log" | head -20 || true
           [ -d "$OUT/Sovafit.xcarchive" ] || { echo "::error::Archive failed (see errors above)."; exit 1; }
 
-      # The key is written again here, after the build, and deleted when the step ends.
-      - name: Export, sign and upload to App Store Connect
+      # An unsigned archive carries no entitlements and -exportArchive only re-signs with the entitlements already in the
+      # binary's signature, so builds 15-19 shipped without aps-environment/HealthKit/applinks (no push token). Ad-hoc
+      # sign widget then app with the prebuilt entitlements so the export carries them (export maps aps development -> production).
+      - name: Sign archive with entitlements
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ents=(ios/*/*.entitlements)
+          [ "${#ents[@]}" -ge 1 ] || { echo "::error::No entitlements file found"; exit 1; }
+          apps=("$RUNNER_TEMP"/build/Sovafit.xcarchive/Products/Applications/*.app); APP="${apps[0]}"
+          for X in "$APP"/PlugIns/*.appex; do codesign -f -s - "$X"; done
+          codesign -f -s - --entitlements "${ents[0]}" "$APP"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q aps-environment \
+            || { echo "::error::Archived app has no aps-environment entitlement after signing"; exit 1; }
+          echo "Archive signed with entitlements."
+
+      # The key is written again in the next two steps, after the build, and deleted when each step ends.
+      - name: Export IPA and check entitlements
         env:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           ASC_API_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
@@ -214,11 +230,41 @@ jobs:
           source scripts/ci-asc-key.sh
           OUT="$RUNNER_TEMP/build"
           xcodebuild -exportArchive -archivePath "$OUT/Sovafit.xcarchive" -exportPath "$OUT/export" \
-            -exportOptionsPlist apps/mobile/ios-export/ExportOptions-upload.plist \
+            -exportOptionsPlist apps/mobile/ios-export/ExportOptions-local.plist \
             -allowProvisioningUpdates -authenticationKeyPath "$ASC_API_KEY_PATH" \
             -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$OUT/export.log" 2>&1 || true
-          grep -E "EXPORT (SUCCEEDED|FAILED)|Upload succeeded|rror:" "$OUT/export.log" | tail -20 || true
-          grep -q "EXPORT SUCCEEDED" "$OUT/export.log" || { echo "::error::Export/upload failed (see lines above)."; exit 1; }
+          grep -E "EXPORT (SUCCEEDED|FAILED)|rror:" "$OUT/export.log" | tail -20 || true
+          grep -q "EXPORT SUCCEEDED" "$OUT/export.log" || { echo "::error::Export failed (see lines above)."; exit 1; }
+          ipas=("$OUT"/export/*.ipa); IPA="${ipas[0]}"; [ -f "$IPA" ] || { echo "::error::No IPA exported"; exit 1; }
+          rm -rf "$OUT/ipa-unzipped"; mkdir -p "$OUT/ipa-unzipped"; unzip -q "$IPA" -d "$OUT/ipa-unzipped"
+          apps=("$OUT"/ipa-unzipped/Payload/*.app); APP="${apps[0]}"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null > "$OUT/ents.xml" || true
+          ENTS=$(plutil -p "$OUT/ents.xml" 2>/dev/null || true)
+          { echo "### Exported IPA entitlements"; echo '```'; echo "$ENTS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          bad=0
+          echo "$ENTS" | grep -Eq '"aps-environment" => "production"' || { echo "::error::IPA aps-environment is not production"; bad=1; }
+          echo "$ENTS" | grep -q 'com.apple.developer.healthkit' || { echo "::error::IPA missing com.apple.developer.healthkit"; bad=1; }
+          echo "$ENTS" | grep -q 'applinks:sovafit.app' || { echo "::error::IPA missing applinks:sovafit.app"; bad=1; }
+          [ "$bad" = 0 ] || exit 1
+          echo "IPA entitlements OK (aps-environment=production, HealthKit, applinks)."
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+
+      - name: Upload IPA to App Store Connect
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_API_KEY_PATH: ${{ runner.temp }}/asc/AuthKey.p8
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          source scripts/ci-asc-key.sh
+          # altool looks for AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR; same key, under the folder the cleanup step deletes.
+          KEYDIR="$RUNNER_TEMP/asc/private_keys"; mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"
+          cp "$ASC_API_KEY_PATH" "$KEYDIR/AuthKey_${ASC_API_KEY_ID}.p8"; chmod 600 "$KEYDIR/AuthKey_${ASC_API_KEY_ID}.p8"
+          API_PRIVATE_KEYS_DIR="$KEYDIR" xcrun altool --upload-app -f "$IPA" -t ios \
+            --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > "$RUNNER_TEMP/build/upload.log" 2>&1 \
+            || { tail -15 "$RUNNER_TEMP/build/upload.log"; echo "::error::Upload failed (see lines above)."; exit 1; }
+          tail -5 "$RUNNER_TEMP/build/upload.log"
 
       - name: Release to TestFlight testers
         env:
