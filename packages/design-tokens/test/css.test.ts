@@ -95,4 +95,17 @@ describe('painter kit variables (P3)', () => {
     expect(themed).toContain('--ct-hero-border:rgba(226, 125, 61, 0.5);');
     expect(themed).not.toContain('undefined');
   });
+  it('swaps the look variables (accent line, shadows, edges, glow, surfaces) with the theme', () => {
+    const css = toThemedCssVariables();
+    const start = css.indexOf(':root[data-theme="dark"]{');
+    const darkBlock = css.slice(start, css.indexOf('}', start));
+    const systemBlock = css.slice(css.indexOf('@media (prefers-color-scheme: dark){'));
+    for (const block of [darkBlock, systemBlock]) {
+      expect(block).toContain('--ct-accent-small-line:#E27D3D;');
+      for (const name of ['accent-small-from', 'accent-large-border', 'shadow-sm', 'shadow-md', 'shadow-lg', 'shadow-edge', 'shadow-card', 'shadow-feature', 'edge-hairline', 'glow-color', 'icon-badge-tint', 'coverage-covered']) {
+        expect(block).toContain(`--ct-${name}:`);
+      }
+    }
+    expect(toCssVariables('light')).toContain('--ct-accent-small-line:#4E6275;');
+  });
 });
