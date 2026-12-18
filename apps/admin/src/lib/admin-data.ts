@@ -103,6 +103,8 @@ export function replyTimeLabel(minutes: number | null): string {
 export function auditActionLabel(action: string): string {
   const labels: Record<string, string> = {
     set_admin: 'Added or changed an admin',
+    start_two_step: 'Started two-step set-up',
+    set_up_two_step: 'Set up two-step',
     remove_admin: 'Removed an admin',
     cancel_invite: 'Cancelled an invite',
     remove_client: 'Removed a client from their coach',

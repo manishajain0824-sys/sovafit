@@ -8,6 +8,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { featureFill, macroColor, onFeature, onFeature2, palette, trackOnFeature } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { Hero } from '@/components/ui/hero';
+import { kcalCardHeroStyle, kcalCardLight } from '@/components/ui/painter-food';
 import { font } from './food-type';
 import { DayKindChip, dayKindNote } from './week-plan';
 
@@ -39,55 +40,59 @@ export function KcalCard({
   /** The day's header ("Fri 11 Dec"), shown with the day-kind chip as in the N3 mockup. */
   dateLabel?: string | null;
 }) {
-  const { restyled, lift } = useTheme();
+  const { restyled, lift, scheme } = useTheme();
+  // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
+  const lt = kcalCardLight(scheme);
+  const on = lt ? { color: lt.on } : styles.on;
+  const muted = lt ? { color: lt.on2 } : styles.muted;
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
   // The N3 card has no "set by" line; it only says so when the client changed the goal or no targets exist.
   const footer = card.hasTargets ? byYou : "Your coach hasn't set targets yet";
   const note = dayKindNote(kind);
   return (
-    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')]]} testID="food-kcal-card">
+    <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], kcalCardHeroStyle(scheme)]} testID="food-kcal-card">
       {dateLabel ? (
         <View style={styles.kindRow}>
-          <Text style={[font(800, 15), styles.on]} accessibilityRole="header">
+          <Text style={[font(800, 15), on]} accessibilityRole="header">
             {dateLabel}
           </Text>
           <DayKindChip kind={kind} />
         </View>
       ) : null}
       <View style={styles.top}>
-        <Ring fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
-          <Text style={[styles.big, restyled && styles.bigRefresh]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+        <Ring track={lt?.track} stroke={lt?.ring} fraction={kcalTarget ? Math.min(1, eaten / kcalTarget) : 0}>
+          <Text style={[styles.big, restyled && styles.bigRefresh, on]} testID="food-kcal-headline" maxFontSizeMultiplier={BIG_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
             {card.headline}
           </Text>
-          <Text style={[font(700, 12), styles.muted, styles.center]} testID="food-kcal-caption" maxFontSizeMultiplier={1.2}>
+          <Text style={[font(700, 12), muted, styles.center]} testID="food-kcal-caption" maxFontSizeMultiplier={1.2}>
             {card.caption}
           </Text>
         </Ring>
         <View style={styles.target} testID="food-kcal-target">
-          <Text style={[font(800, 12), styles.muted, styles.caps]}>Target</Text>
-          <Text style={[styles.targetNum, restyled && styles.bigRefresh, styles.targetSize]} maxFontSizeMultiplier={BIG_MAX_SCALE}>
+          <Text style={[font(800, 12), muted, styles.caps]}>Target</Text>
+          <Text style={[styles.targetNum, restyled && styles.bigRefresh, styles.targetSize, on]} maxFontSizeMultiplier={BIG_MAX_SCALE}>
             {kcalTarget === null ? '–' : groupNumber(kcalTarget)}
           </Text>
-          <Text style={[font(700, 14), styles.muted]}>kcal · eaten {groupNumber(eaten)}</Text>
+          <Text style={[font(700, 14), muted]}>kcal · eaten {groupNumber(eaten)}</Text>
         </View>
       </View>
       {card.bars.map((b) => {
         const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
-        const color = macroColor[b.key];
+        const color = lt ? lt.macro[b.key] : macroColor[b.key];
         return (
           <View key={b.key} style={styles.bar}>
             <View style={styles.barHead}>
               <MacroIcon kind={b.key} color={color} />
               <Text style={[font(800, 14), { color }]}>{NAMES[b.key]}</Text>
-              <Text style={[font(700, 13), styles.muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`}>
-                <Text style={[font(800, 13), styles.on]}>{b.eaten}</Text>
+              <Text style={[font(700, 13), muted, styles.flex, styles.right]} testID={`food-bar-${b.key}`}>
+                <Text style={[font(800, 13), on]}>{b.eaten}</Text>
                 {b.target !== null ? ` / ${b.target}` : ''} g
               </Text>
             </View>
             {/* A bar only against a target: with none, the number alone (an empty bar reads as zero). */}
             {pct !== null ? (
-              <View style={styles.track} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
+              <View style={[styles.track, lt && { backgroundColor: lt.track }]} accessibilityRole="image" accessibilityLabel={`${NAMES[b.key]} ${pct} percent`} testID={`food-track-${b.key}`}>
                 <View style={[styles.fill, { width: `${pct}%`, backgroundColor: color }]} />
               </View>
             ) : null}
@@ -96,14 +101,14 @@ export function KcalCard({
       })}
       {note ? (
         <View style={styles.kindRow} testID="food-day-kind">
-          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={onFeature2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={lt ? lt.on2 : onFeature2} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
             <Path d="M4 6h16v14H4zM8 3v4M16 3v4M4 11h16" />
           </Svg>
-          <Text style={[font(700, 13), styles.muted, styles.flex]}>{note}</Text>
+          <Text style={[font(700, 13), muted, styles.flex]}>{note}</Text>
         </View>
       ) : null}
       {footer ? (
-        <Text style={[font(700, 13), styles.muted]} testID="food-targets-by">
+        <Text style={[font(700, 13), muted]} testID="food-targets-by">
           {footer}
         </Text>
       ) : null}
@@ -117,17 +122,17 @@ const R = (RING - STROKE) / 2;
 const CIRC = 2 * Math.PI * R;
 
 /** The kcal ring: a track, the eaten share in copper starting at the top, the kcal left in the middle. */
-function Ring({ fraction, children }: { fraction: number; children: ReactNode }) {
+function Ring({ fraction, track = trackOnFeature, stroke = palette.primary, children }: { fraction: number; track?: ColorValue; stroke?: ColorValue; children: ReactNode }) {
   return (
     <View style={styles.ring}>
       <Svg width={RING} height={RING} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no">
-        <Circle cx={RING / 2} cy={RING / 2} r={R} stroke={trackOnFeature} strokeWidth={STROKE} fill="none" />
+        <Circle cx={RING / 2} cy={RING / 2} r={R} stroke={track} strokeWidth={STROKE} fill="none" />
         {fraction > 0 ? (
           <Circle
             cx={RING / 2}
             cy={RING / 2}
             r={R}
-            stroke={palette.primary}
+            stroke={stroke}
             strokeWidth={STROKE}
             strokeLinecap="round"
             fill="none"
