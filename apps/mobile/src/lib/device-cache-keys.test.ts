@@ -19,6 +19,7 @@ import { logStoreKey } from './log-store';
 import { NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
 import { outboxKey } from './outbox';
 import { foodRangeCacheKey, hubCacheKey, lastExerciseKey } from './progress-hub-logic';
+import { recipeFavsKey, recipesSeenKey } from './recipe-local';
 import { pushCardDismissKey, pushCardSnoozeKey } from './push-logic';
 import { strengthCacheKey } from './strength-logic';
 import { APPEARANCE_KEY } from '../theme/appearance';
@@ -67,6 +68,8 @@ const USER_KEYS = [
   reportedPostsKey('u1'),
   hubCacheKey('u1', 'w1'),
   lastExerciseKey('u1'),
+  recipeFavsKey('u1'),
+  recipesSeenKey('u1'),
   `${progressCachePrefix('u1')}metrics.w1`,
   `${progressCachePrefix('u1')}appleHealth.w1`,
 ];

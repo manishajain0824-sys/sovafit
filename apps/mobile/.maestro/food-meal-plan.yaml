@@ -1,0 +1,132 @@
+# Food tab > meal plan (N4 PR4, mockups 7-8). Swap and Pick only SAVE the choice (any day of the plan); Log this logs it (today or past).
+# Needs the helper actions seed-meal-plan (the seed coach assigns "E2E Meal plan" to client@demo.local from today: Lunch "E2E Chicken bowl"
+# today and "E2E Tuna wrap" on other days, Dinner "pick from recipe book", "E2E Rice bowl" in the recipe book) and cleanup-meal-plan
+# (ends it). Covers: Swap saved with a Swapped marker and Undo, Log this logs the swap, Pick -> Review -> Confirm saved then Log this,
+# and a future day (Swap and Pick open and saved, Log this off with a reason).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-meal-plan, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible:
+      id: plan-slot-lunch
+    timeout: 15000
+# Swap from your plan: saved, nothing logged yet
+- tapOn:
+    id: plan-swap-lunch
+- extendedWaitUntil:
+    visible:
+      id: swap-title
+    timeout: 10000
+- assertVisible:
+    id: swap-same-slot
+- tapOn:
+    id: swap-option-.*
+- extendedWaitUntil:
+    visible:
+      id: plan-swapped-lunch
+    timeout: 10000
+- assertVisible:
+    id: plan-undo-lunch
+# Undo goes back to the planned meal, then swap again and log it
+- tapOn:
+    id: plan-undo-lunch
+- extendedWaitUntil:
+    visible:
+      id: plan-swap-lunch
+    timeout: 10000
+- assertNotVisible:
+    id: plan-swapped-lunch
+- tapOn:
+    id: plan-swap-lunch
+- extendedWaitUntil:
+    visible:
+      id: swap-title
+    timeout: 10000
+- tapOn:
+    id: swap-option-.*
+- extendedWaitUntil:
+    visible:
+      id: plan-swapped-lunch
+    timeout: 10000
+- tapOn:
+    id: plan-log-lunch
+- extendedWaitUntil:
+    notVisible:
+      id: plan-slot-lunch
+    timeout: 10000
+# Pick your meals -> Review your picks -> Confirm saves the picks; Log this logs them
+- tapOn:
+    id: plan-pick-dinner
+- extendedWaitUntil:
+    visible:
+      id: pick-title
+    timeout: 10000
+- tapOn:
+    id: pick-toggle-.*
+- tapOn:
+    id: pick-review
+- extendedWaitUntil:
+    visible:
+      id: review-day
+    timeout: 10000
+- assertVisible:
+    id: review-confirm
+- tapOn:
+    id: review-confirm
+- extendedWaitUntil:
+    visible:
+      id: plan-pick-line-dinner-0
+    timeout: 15000
+- assertVisible:
+    id: plan-slot-dinner
+- tapOn:
+    id: plan-log-dinner
+- extendedWaitUntil:
+    notVisible:
+      id: plan-slot-dinner
+    timeout: 10000
+# A future day (tomorrow): Swap is saved, Log this is off with the reason
+- evalScript: ${output.tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+- tapOn:
+    id: 'food-day-${output.tomorrow}'
+- extendedWaitUntil:
+    visible:
+      id: plan-slot-lunch
+    timeout: 10000
+- assertVisible:
+    id: plan-reason-lunch
+- tapOn:
+    id: plan-swap-lunch
+- extendedWaitUntil:
+    visible:
+      id: swap-title
+    timeout: 10000
+- tapOn:
+    id: swap-option-.*
+- extendedWaitUntil:
+    visible:
+      id: plan-swapped-lunch
+    timeout: 10000
+- assertVisible:
+    id: plan-reason-lunch
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-meal-plan, EMAIL: '-' }

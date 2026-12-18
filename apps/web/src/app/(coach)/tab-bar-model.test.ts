@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentTab, isLibraryPath } from './tab-bar-model';
+import { currentTab, isLibraryPath, isNutritionPath } from './tab-bar-model';
 
 describe('currentTab', () => {
   it('marks the tab whose page (or a page below it) is open', () => {
@@ -16,9 +16,13 @@ describe('currentTab', () => {
     }
   });
   it('marks More for the pages that live in the More sheet', () => {
-    for (const path of ['/meals', '/activity', '/community', '/plans', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
+    for (const path of ['/nutrition', '/nutrition/recipes', '/nutrition/recipes/abc', '/meals', '/activity', '/community', '/plans', '/profile', '/help', '/assessments', '/assessments/corrective/templates', '/assessments/forms/abc']) {
       expect(currentTab(path)).toBe('more');
     }
+  });
+  it('Nutrition covers its own pages and the Meals tab (/meals), and nothing that only starts the same', () => {
+    for (const path of ['/nutrition', '/nutrition/recipes', '/nutrition/plans', '/meals', '/meals/new', '/meals/abc/edit']) expect(isNutritionPath(path)).toBe(true);
+    for (const path of ['/mealsx', '/nutritional', '/home']) expect(isNutritionPath(path)).toBe(false);
   });
   it('no longer counts Corrective and Forms as Library (they moved to Assessments)', () => {
     expect(isLibraryPath('/assessments/corrective')).toBe(false);

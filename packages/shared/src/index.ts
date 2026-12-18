@@ -1270,7 +1270,16 @@ export {
   handBackRequestHref,
   handBackRequestLine,
   HAND_BACK_REQUEST,
+  BELL_KINDS,
+  HIGH_DAY_MISSED,
+  HIGH_DAY_MOVED,
+  highDayHref,
+  highDayMissedLine,
+  highDayMovedLine,
   notificationWhen,
+  MEAL_PLAN_SWAPPED,
+  mealPlanSwappedHref,
+  mealPlanSwappedLine,
   WORKOUT_SWAPPED,
   workoutSwappedHref,
   workoutSwappedLine,
@@ -1552,6 +1561,34 @@ export type {
   ServingOption,
 } from './nutrition/food-nutrients';
 export {
+  RECIPE_LIMITS,
+  RECIPE_PHOTO_BUCKET,
+  emptyRecipeForm,
+  filterShareClients,
+  idsToShare,
+  ingredientGrams,
+  minutesLine,
+  parseCookedWeight,
+  parseMinutes,
+  parseYield,
+  recipeTimesLine,
+  pickableClients,
+  pickedLabel,
+  recipeDraftTotals,
+  recipeFieldProblems,
+  recipeFormProblems,
+  recipeMetaLine,
+  recipeSharedLabel,
+  recipeWholeLine,
+  saveRecipeArgs,
+  selectAllShown,
+  shareButtonLabel,
+  togglePicked,
+} from './nutrition/recipe-form';
+export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
+export type { PhotoStep } from './nutrition/recipe-photo';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, ShareClient } from './nutrition/recipe-form';
+export {
   AMOUNT_MAX,
   AMOUNT_STEP,
   amountText,
@@ -1759,3 +1796,6 @@ export type {
   WeekPlannedDone,
   EnergyWeighIn,
 } from './nutrition/energy';
+export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
+export * from './nutrition/recipe-filters';

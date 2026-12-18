@@ -148,6 +148,36 @@ describe('loadNotifications', () => {
     });
   });
 
+  it('builds high-day moved and missed lines, and leaves out lines missing their dates', async () => {
+    const hd = { metric_key: null, value: null, workout_id: 'w1' };
+    const d = fakeDb({
+      coach_notifications: [
+        line({ id: 'h1', kind: 'high_day_moved', ...hd, on_date: '2026-12-16', from_date: '2026-12-14' }),
+        line({ id: 'h2', kind: 'high_day_missed', ...hd, on_date: '2026-12-15' }),
+        line({ id: 'h3', kind: 'high_day_moved', ...hd, on_date: '2026-12-16', from_date: null }),
+        line({ id: 'h4', kind: 'high_day_missed', ...hd, on_date: null }),
+      ],
+      profiles: [{ id: COACH, units: 'lb' }, { id: MAYA, first_name: 'Sam', last_name: 'B' }],
+    });
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([
+      ['h1', 'Sam moved a higher day from Mon 14 Dec to Wed 16 Dec', '/clients/client-maya/nutrition'],
+      ['h2', 'Sam had a higher day on Tue 15 Dec with nothing logged', '/clients/client-maya/nutrition'],
+    ]);
+  });
+
+  it('shows a meal swap line that opens the Nutrition tab, and the badge count agrees with the list', async () => {
+    const d = fakeDb({
+      coach_notifications: [
+        line({ id: 'm1', kind: 'meal_plan_swapped', metric_key: null, value: null, plan_choice_id: 'pc1', swap_name: 'Lunch: Chicken bowl' }),
+      ],
+      profiles: [{ id: COACH, units: 'lb' }, { id: MAYA, first_name: 'Client', last_name: 'A' }],
+    });
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([['m1', 'Client swapped Lunch: Chicken bowl', '/clients/client-maya/nutrition']]);
+    expect(await loadNotificationCount(d, COACH, WS)).toBe(items.filter((i) => i.unread).length);
+  });
+
   it("only reads the coach's own lines, in the workspace they are working in", async () => {
     expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });
@@ -162,6 +192,11 @@ describe('loadNotificationCount', () => {
       line({ workspace_id: 'ws-other', client_id: 'client-ola' }),
       line({ recipient_id: 'someone-else', client_id: 'client-zed' }),
     ]);
+    expect(await loadNotificationCount(d, COACH, WS)).toBe(2);
+  });
+
+  it('counts only kinds the list can show, so the badge never counts a line nobody can see', async () => {
+    const d = db([line({}), line({ kind: 'high_day_missed', client_id: 'a' }), line({ kind: 'some_future_kind', client_id: 'b' })]);
     expect(await loadNotificationCount(d, COACH, WS)).toBe(2);
   });
 });

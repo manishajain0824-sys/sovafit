@@ -18,7 +18,9 @@ import {
   floorFor,
   newDraft,
   planIssueLines,
+  nextRadioIndex,
   previewOf,
+  weekHasNoPreview,
   type Draft,
   type DraftErrors,
   type FixChoice,
@@ -246,12 +248,22 @@ export function WeekPlanEditor({
                   {draft.highDaysFrom === 'weekdays' ? <span className={styles.tag}>{normalizeHighDays(draft.highDays).length} of 1 to 3</span> : null}
                 </div>
                 <div className={styles.modes} role="radiogroup" aria-label="Which days are higher" data-high-days-from>
-                  {FROM_MODES.map((m) => (
+                  {FROM_MODES.map((m, mi) => (
                     <button
                       key={m.key}
                       type="button"
                       role="radio"
                       aria-checked={draft.highDaysFrom === m.key}
+                      tabIndex={draft.highDaysFrom === m.key ? 0 : -1}
+                      onKeyDown={(e) => {
+                        const to = nextRadioIndex(e.key, mi, FROM_MODES.length);
+                        const target = to === null ? undefined : FROM_MODES[to];
+                        if (!target) return;
+                        e.preventDefault();
+                        edit({ ...draft, highDaysFrom: target.key });
+                        const group = e.currentTarget.parentElement;
+                        requestAnimationFrame(() => group?.querySelectorAll<HTMLElement>('[role="radio"]')[to as number]?.focus());
+                      }}
                       className={cx(styles.modeBtn, draft.highDaysFrom === m.key && styles.modeOn)}
                       onClick={() => edit({ ...draft, highDaysFrom: m.key })}
                     >
@@ -273,6 +285,7 @@ export function WeekPlanEditor({
                         ))}
                       </select>
                     </label>
+                    {weekHasNoPreview(pickWeek, week.monday) ? <p className={styles.note}>No preview for this week yet. Your picks are still saved.</p> : null}
                     <div className={styles.picker} role="group" aria-label="Higher days in the chosen week">
                       {DAYS.map((name, i) => {
                         const date = addDays(pickWeek, i);
