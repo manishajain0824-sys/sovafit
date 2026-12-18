@@ -25,14 +25,14 @@ export type PatternDay = {
   meals: readonly MealType[];
 };
 
-export type WeekState = 'logged' | 'not_logged' | 'no_data' | 'not_on_plan';
+export type PatternWeekState = 'logged' | 'not_logged' | 'no_data' | 'not_on_plan';
 export type WeekdayPatternResult = {
   triggered: boolean;
   sufficiency: Sufficiency;
   relevance: 'high' | 'medium' | null;
   periodKey: string;
   /** Oldest first, always 8 entries. */
-  weeks: { date: IsoDate; state: WeekState }[];
+  weeks: { date: IsoDate; state: PatternWeekState }[];
   observed: number;
   notLogged: number;
   /** notLogged / observed, 0 when nothing observed. */
@@ -65,7 +65,7 @@ export function weekdayPattern(
   const dates = Array.from({ length: WEEKDAY_PATTERN_WEEKS }, (_, i) => addDays(last, -7 * (WEEKDAY_PATTERN_WEEKS - 1 - i)));
 
   const weeks = dates.map((date) => {
-    let state: WeekState;
+    let state: PatternWeekState;
     const meals = byDate.get(date);
     if (off.has(date)) state = 'not_on_plan';
     else if (!meals || meals.length === 0) state = 'no_data';
