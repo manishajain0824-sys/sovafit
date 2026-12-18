@@ -131,3 +131,23 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   await expect(page.getByTestId('cell-4-Dinner')).toContainText('Veg stir fry');
   await expect(page.getByTestId('total-4')).toContainText('1,380');
 });
+
+test.describe('on a desktop', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+
+  test('the Mon to Sun day picker stays a phone-only control', async ({ page }) => {
+    await signInAsCoach(page);
+    await page.goto('/nutrition/plans/new');
+    await expect(page.getByTestId('plan-name')).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Day of the week' })).toBeHidden();
+    await expect(page.getByRole('grid', { name: /Meal plan/ })).toBeVisible();
+    if (shots) {
+      mkdirSync(shots, { recursive: true });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      for (const theme of ['light', 'dark'] as const) {
+        await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+        await page.screenshot({ path: join(shots, `06-desktop-1440-${theme}.png`) });
+      }
+    }
+  });
+});

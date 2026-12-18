@@ -98,9 +98,9 @@
 .unitField { position: relative; display: flex; min-width: 0; }
 .unitField > .input { padding-right: calc(var(--ct-space-3-5) + 4ch); }
 .unit { position: absolute; right: var(--ct-space-3-5); top: 50%; transform: translateY(-50%); font-size: var(--ct-size-caption); color: var(--ct-ink-muted); pointer-events: none; }
-.weeks > button { padding-inline: var(--ct-space-3-5); white-space: nowrap; }
+.block .weeks > button { padding-inline: var(--ct-space-3-5); white-space: nowrap; }
 .copyReason { flex: 1 0 100%; text-align: right; }
-.dayTabs, .totalUnit, .phoneActions { display: none; }
+.block .dayTabs, .totalUnit, .phoneActions { display: none; }
 .wideOnly { display: contents; }
 
 /* ---------- Phone (mockup 3, "Phone width 390"): one day per screen, picked from a Mon to Sun control ---------- */
@@ -108,15 +108,15 @@
   .row4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings { grid-template-columns: minmax(0, 1fr); }
   .weeks { flex: 1 0 100%; }
-  .weeks > button { min-height: 44px; padding-inline: 0; }
+  .block .weeks > button { min-height: 44px; padding-inline: 0; }
   .copyBtn { min-height: 44px; }
   .copyReason { text-align: left; }
   .wideOnly { display: none; }
   .phoneActions { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
   .phoneActions:empty { display: none; }
   .phoneActions > button { flex: 1 1 auto; }
-  .dayTabs { display: flex; }
-  .dayTabs > button { min-width: 0; min-height: 44px; padding-inline: 0; }
+  .block .dayTabs { display: flex; }
+  .block .dayTabs > button { min-width: 0; min-height: 44px; padding-inline: 0; }
   .gridWrap { overflow-x: visible; padding-bottom: 0; }
   .grid { grid-template-columns: minmax(0, 1fr); min-width: 0; }
   .headRow, .otherDay { display: none; }
