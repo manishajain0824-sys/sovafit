@@ -65,3 +65,13 @@ describe('isInternalEmailHash', () => {
     expect(isInternalEmailHash('owner@example.com', [])).toBe(false);
   });
 });
+
+describe('isInternalEmail on hostile input', () => {
+  it('ignores a +tag and stays fast on a long run of +', () => {
+    expect(isInternalEmail('Coach+test@Example.com', ['coach@example.com'])).toBe(true);
+    expect(isInternalEmail('a+b+c@x.com', ['a@x.com'])).toBe(true);
+    const started = Date.now();
+    expect(isInternalEmail(`${'+'.repeat(100_000)}x`, ['a@x.com'])).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
