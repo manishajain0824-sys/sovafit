@@ -1925,6 +1925,95 @@ export type Database = {
           },
         ]
       }
+      client_insights: {
+        Row: {
+          actions: Json
+          category: string
+          client_id: string
+          coach_note: string | null
+          created_at: string
+          dismiss_reason: string | null
+          evidence: Json
+          first_seen_at: string
+          id: string
+          last_seen_at: string
+          period_end: string
+          period_key: string
+          period_start: string
+          resolved_at: string | null
+          rule_key: string
+          severity: number
+          status: string
+          sufficiency: string
+          summary: string
+          times_updated: number
+          title: string
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          actions?: Json
+          category: string
+          client_id: string
+          coach_note?: string | null
+          created_at?: string
+          dismiss_reason?: string | null
+          evidence?: Json
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          period_end: string
+          period_key: string
+          period_start: string
+          resolved_at?: string | null
+          rule_key: string
+          severity?: number
+          status?: string
+          sufficiency: string
+          summary: string
+          times_updated?: number
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          actions?: Json
+          category?: string
+          client_id?: string
+          coach_note?: string | null
+          created_at?: string
+          dismiss_reason?: string | null
+          evidence?: Json
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          period_end?: string
+          period_key?: string
+          period_start?: string
+          resolved_at?: string | null
+          rule_key?: string
+          severity?: number
+          status?: string
+          sufficiency?: string
+          summary?: string
+          times_updated?: number
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_insights_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_invite_plan_items: {
         Row: {
           created_at: string
@@ -2487,6 +2576,72 @@ export type Database = {
           },
         ]
       }
+      client_weekly_drafts: {
+        Row: {
+          client_id: string
+          created_at: string
+          edited_at: string | null
+          edited_by: string | null
+          id: string
+          message: string
+          message_id: string | null
+          sent_at: string | null
+          sent_by: string | null
+          status: string
+          summary: Json
+          updated_at: string
+          week_start: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          message: string
+          message_id?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          summary?: Json
+          updated_at?: string
+          week_start: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          message?: string
+          message_id?: string | null
+          sent_at?: string | null
+          sent_by?: string | null
+          status?: string
+          summary?: Json
+          updated_at?: string
+          week_start?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_weekly_drafts_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_weekly_drafts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       closed_workspace_clients: {
         Row: {
           closed_at: string
@@ -2631,8 +2786,10 @@ export type Database = {
           body_metric_id: string | null
           client_id: string
           created_at: string
+          draft_id: string | null
           goal_change_id: string | null
           id: string
+          insight_id: string | null
           kind: string
           log_id: string | null
           measurement_id: string | null
@@ -2650,8 +2807,10 @@ export type Database = {
           body_metric_id?: string | null
           client_id: string
           created_at?: string
+          draft_id?: string | null
           goal_change_id?: string | null
           id?: string
+          insight_id?: string | null
           kind: string
           log_id?: string | null
           measurement_id?: string | null
@@ -2669,8 +2828,10 @@ export type Database = {
           body_metric_id?: string | null
           client_id?: string
           created_at?: string
+          draft_id?: string | null
           goal_change_id?: string | null
           id?: string
+          insight_id?: string | null
           kind?: string
           log_id?: string | null
           measurement_id?: string | null
@@ -2693,10 +2854,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "coach_notifications_draft_id_fkey"
+            columns: ["draft_id"]
+            isOneToOne: false
+            referencedRelation: "client_weekly_drafts"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "coach_notifications_goal_change_id_fkey"
             columns: ["goal_change_id"]
             isOneToOne: false
             referencedRelation: "nutrition_goal_changes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coach_notifications_insight_id_fkey"
+            columns: ["insight_id"]
+            isOneToOne: false
+            referencedRelation: "client_insights"
             referencedColumns: ["id"]
           },
           {
@@ -7870,6 +8045,14 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      act_on_insight: {
+        Args: { p_action: string; p_insight_id: string; p_note?: string }
+        Returns: string
+      }
+      act_on_weekly_draft: {
+        Args: { p_action: string; p_draft_id: string; p_message?: string }
+        Returns: string
+      }
       activity_to_review_count: {
         Args: { p_client?: string; p_workspace: string }
         Returns: number
@@ -8681,6 +8864,23 @@ export type Database = {
         Args: { p_workspace_id: string }
         Returns: boolean
       }
+      insights_clients: {
+        Args: { p_job: string; p_workspace_id: string }
+        Returns: Json
+      }
+      insights_dispatch: {
+        Args: { p_job: string; p_now?: string }
+        Returns: number
+      }
+      insights_inputs: {
+        Args: {
+          p_client_ids: string[]
+          p_from: string
+          p_to: string
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       invite_for_join: {
         Args: { token: string }
         Returns: {
@@ -8865,6 +9065,7 @@ export type Database = {
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_group_ids: { Args: never; Returns: string[] }
+      my_i1_card_switches: { Args: never; Returns: Json }
       my_locked_workspaces: { Args: never; Returns: string[] }
       my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
       my_pending_invite: {
@@ -9202,6 +9403,10 @@ export type Database = {
         Args: { p_ingredients: Json; p_recipe: Json }
         Returns: Json
       }
+      save_weekly_drafts: {
+        Args: { p_items: Json; p_workspace_id: string }
+        Returns: Json
+      }
       save_workout: {
         Args: { p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -9529,6 +9734,10 @@ export type Database = {
         Returns: undefined
       }
       update_workspace_name: { Args: { p_name: string }; Returns: undefined }
+      upsert_client_insights: {
+        Args: { p_items: Json; p_workspace_id: string }
+        Returns: Json
+      }
       uuid_text_ok: { Args: { t: string }; Returns: boolean }
       valid_substitute_set: { Args: { v: Json }; Returns: boolean }
       valid_substitute_sets: { Args: { p_sets: Json }; Returns: boolean }
