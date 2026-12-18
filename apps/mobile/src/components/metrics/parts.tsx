@@ -53,11 +53,8 @@ export function SwitchRow({
   onToggle,
   testID,
   last = false,
-  labelMaxScale,
 }: {
   label: string;
-  /** Caps text scaling where a long word would otherwise break mid-word beside the switch. */
-  labelMaxScale?: number;
   note?: string | null;
   on: boolean;
   disabled?: boolean;
@@ -81,7 +78,7 @@ export function SwitchRow({
     >
       {last ? null : <Divider edge="bottom" />}
       <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={text('sectionHeading')} maxFontSizeMultiplier={labelMaxScale}>{label}</Text>
+        <Text style={text('sectionHeading')}>{label}</Text>
         {note ? <Text style={text('caption')}>{note}</Text> : null}
       </View>
       {unavailable ? (
