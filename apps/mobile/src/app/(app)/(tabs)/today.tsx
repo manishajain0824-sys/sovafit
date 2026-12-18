@@ -7,7 +7,7 @@ import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { scanTaskFor } from '@/lib/inbody-scan-logic';
 import { useScanSaved } from '@/lib/use-scan-saved';
 import { SwapSheet } from '@/components/log/swap-sheet';
-import { useStartWorkout } from '@/lib/use-start-workout';
+import { startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useWorkoutSwap, type SwapPick } from '@/lib/use-workout-swap';
 import { swapPickStarts, useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { cardSwapState, chosenPreviewRoute, hasSwapChoice, logUnplannedVisible, pickerExcludeId, swapButtonVisible, swapSourceKey } from '@/lib/workout-swap-logic';
@@ -485,8 +485,8 @@ export default function Today() {
       // all (no signal and nothing saved): START_FAILED below, as before.
       const log = await start(workoutToStart(w.id));
       openLog(log.id);
-    } catch {
-      Alert.alert(START_FAILED);
+    } catch (e) {
+      startFailed(e, START_FAILED);
     } finally {
       startingRef.current = false;
       setStarting(null);

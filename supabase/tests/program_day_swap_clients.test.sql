@@ -1,12 +1,13 @@
 -- Planner whole-day swap (20261217500000_swap_program_days.sql) as clients with the program see it, after Live Sync
 -- and the deferred drop-swaps trigger have run (pg_temp.commit_triggers() fires them as a commit would).
 --   * A day after today is re-copied: the client gets the other day's workout, and a planned swap on the old copy goes.
---   * Today's copy stays as the client has it. Its planned alternate swap survives only when that alternate is also
---     on the day traded into today's place; otherwise it goes, with its unread bell line.
+--   * Today's copy stays as the client has it. Its planned alternate swap survives while that alternate is still offered
+--     for the workout the client holds (its alternates moved with it); it goes, with its unread bell line, once the
+--     coach removes that alternate.
 --   * Today gets nothing added beside the kept copy (20261217600000): the client has one workout today.
 --   * Logs are never changed.
 begin;
-select plan(17);
+select plan(20);
 
 create function pg_temp.commit_triggers() returns void language plpgsql as $$
 begin
@@ -84,9 +85,21 @@ select is(pg_temp.days(:'asg_drop'), array['1 Push', '2 Core', '4 Legs', '6 Push
   'today keeps Push and gets nothing beside it; day 6 is now Push');
 select results_eq(format($$select source_id from public.planned_swaps where workout_id = %L$$, :'keep_today'),
   format($$values (%L::uuid)$$, :'alt_both'), 'the swap whose alternate is on both days survives');
+select results_eq(format($$select source_id from public.planned_swaps where workout_id = %L$$, :'drop_today'),
+  format($$values (%L::uuid)$$, :'alt_push'), 'a swap whose alternate moved with the kept workout survives');
+select is(pg_temp.bells(:'drop_today'), 1, 'and keeps its unread line');
+
+-- ---------- The coach removes that alternate from the day now holding Push (day 6) ----------
+select tests.act_as(:'coach');
+delete from public.program_workout_alternates
+  where program_id = :'prog' and week = 1 and day = 6 and workout_id = :'alt_push';
+reset role;
+select pg_temp.commit_triggers();
 select is((select count(*)::int from public.planned_swaps where workout_id = :'drop_today'), 0,
-  'the swap whose alternate left today goes');
+  'the swap goes once the coach removes its alternate');
 select is(pg_temp.bells(:'drop_today'), 0, 'with its unread line');
+select results_eq(format($$select source_id from public.planned_swaps where workout_id = %L$$, :'keep_today'),
+  format($$values (%L::uuid)$$, :'alt_both'), 'an untouched alternate''s swap stays');
 select is(pg_temp.days(:'asg_done'), array['1 Push', '2 Core', '4 Legs', '6 Push'],
   'a client who already logged today gets nothing added to it');
 select is((select to_jsonb(l) from public.workout_logs l where l.id = :'done_log'), :'log_before'::jsonb,

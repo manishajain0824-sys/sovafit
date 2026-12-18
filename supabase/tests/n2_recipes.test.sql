@@ -1,5 +1,5 @@
 begin;
-select plan(160);
+select plan(167);
 
 -- N2 recipes (20261218450000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
 select tests.create_user('rc-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -270,6 +270,36 @@ select lives_ok(format($$select public.save_recipe(json_build_object('workspace_
   :'ws_a', :'r1', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '.webp', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '-thumb.webp',
   current_setting('app.ings')), 'and saves it on the recipe');
 select is((select current_version_id from public.recipes where id = :'r1'), :'r1v2'::uuid, 'a photo change adds no version');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Overnight oats', 'yield_servings', 3,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 800, 'height', 600))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r1', :'ws_a' || '/' || :'r1' || '-' || :'p2' || '.webp', :'ws_a' || '/' || :'r1' || '-' || :'p2' || '-thumb.webp',
+  current_setting('app.ings')), '23514', null, 'a photo whose file was never uploaded is refused');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Overnight oats', 'yield_servings', 3,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 800, 'height', 600))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r1', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '.webp', :'ws_a' || '/' || :'r1' || '-' || :'p2' || '-thumb.webp',
+  current_setting('app.ings')), '23514', null, 'a missing thumbnail is refused too');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Overnight oats', 'yield_servings', 3,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 800, 'height', 600))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r1', :'ws_b' || '/' || :'r1' || '-' || :'p1' || '.webp', :'ws_b' || '/' || :'r1' || '-' || :'p1' || '-thumb.webp',
+  current_setting('app.ings')), '23514', null, 'another workspace''s folder is still refused');
+select lives_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'Overnight oats', 'yield_servings', 3,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 800, 'height', 600))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r1', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '.webp', :'ws_a' || '/' || :'r1' || '-' || :'p1' || '-thumb.webp',
+  current_setting('app.ings')), 'an uploaded photo still saves');
+-- Existence oracle: another workspace's real file and a missing file give the same error.
+select tests.act_as(:'coach_b');
+select lives_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L), ('recipe-photos', %L)$$,
+  :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '-thumb.webp'),
+  'coach B uploads a real photo into workspace B');
+select tests.act_as(:'coach_a');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'x', 'yield_servings', 1,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 10, 'height', 10))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r_new', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p1' || '-thumb.webp',
+  current_setting('app.ings')), '23514', 'The photo is not valid.', 'a real file in another workspace is refused with the generic error');
+select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'id', %L, 'name', 'x', 'yield_servings', 1,
+  'photo', json_build_object('path', %L, 'thumb_path', %L, 'width', 10, 'height', 10))::jsonb, %L::jsonb)$$,
+  :'ws_a', :'r_new', :'ws_b' || '/' || :'r_new' || '-' || :'p2' || '.webp', :'ws_b' || '/' || :'r_new' || '-' || :'p2' || '-thumb.webp',
+  current_setting('app.ings')), '23514', 'The photo is not valid.', 'and a missing file there gives the identical error');
 select tests.act_as(:'a1');
 select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos'), 2, 'a shared client reads the recipe photo');
 select throws_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$$,
@@ -289,7 +319,7 @@ select ok(not public.can_access_recipe_photo(:'ws_a' || '/' || :'ra1' || '-' || 
 select ok(not public.can_access_recipe_photo(:'ws_b' || '/' || :'r1' || '-' || :'p1' || '.webp', false), 'a recipe id under another workspace folder is refused');
 select ok(not public.can_access_recipe_photo('../' || :'r1' || '.webp', false), 'a malformed name is never readable');
 select tests.act_as(:'coach_b');
-select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos'), 0, 'coach B reads no photo of workspace A');
+select is((select count(*)::int from storage.objects where bucket_id = 'recipe-photos' and name like :'ws_a' || '/%'), 0, 'coach B reads no photo of workspace A');
 select throws_ok(format($$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$$,
   :'ws_a' || '/' || :'r_photo' || '-' || :'p1' || '.webp'), '42501', null, 'coach B cannot upload into workspace A');
 select tests.act_as(:'b1');
