@@ -11,13 +11,14 @@ export type AutomationGroup = 'Client messages' | 'Coach alerts';
 /**
  * live     = a row in automation_settings (key is in private.automation_defaults / check_params today).
  * schedule = runs from its own table (checkin_schedules), not automation_settings.
- * planned  = decided, not in the database yet (landmark L2-L4). `since` marks the energy loop (E3/E6) that added a live key.
+ * planned  = decided, not in the database yet (landmark L2-L4). `since` marks the loop that added a live key: energy (E3/E6) or the P3 reminders (p3).
  */
 export type AutomationStatus = 'live' | 'schedule' | 'planned';
 
 export type AutomationParam =
   | { type: 'bool'; default: boolean; label: string }
-  | { type: 'int'; default: number; min: number; max: number; unit: string; label: string }
+  /** `optional`: the database has no default for it (unset = every day); `default` is only the editor's starting value. */
+  | { type: 'int'; default: number; min: number; max: number; unit: string; label: string; optional?: boolean }
   | { type: 'enum'; default: string; options: readonly string[]; label: string };
 
 export type AutomationVariant = { title: string; body: string };
@@ -28,7 +29,7 @@ export type AutomationEntry = {
   group: AutomationGroup;
   status: AutomationStatus;
   /** Energy loop that introduces the key . */
-  since?: 'e3' | 'e6';
+  since?: 'e3' | 'e6' | 'p3';
   defaultOn: boolean;
   /** Off until the coach has written (or saved) their own text; the built-in text is only a suggestion. */
   requiresCoachWording: boolean;
@@ -178,6 +179,37 @@ export const AUTOMATION_CATALOGUE: readonly AutomationEntry[] = [
     variants: [
       { title: 'Food log', body: 'Your food log is here whenever you want it. Even one meal helps your coach support you.' },
       { title: 'Quick log?', body: "Adding today's meals takes a minute. Your coach is here if you have questions." },
+    ],
+  }),
+  // Reminders (P3, migration 20261219400000): settings only, the tick sends them in P4. The database takes no push flag.
+  client({
+    key: 'meal_slot_reminder',
+    since: 'p3',
+    pushAllowed: false,
+    label: 'Meal reminder',
+    description: 'A nudge at a time you choose to log one meal slot (breakfast, lunch, dinner or snack). Never mentions amounts.',
+    params: {
+      slot: { type: 'int', default: 1, min: 1, max: 4, unit: 'slot', label: 'Meal (1 breakfast, 2 lunch, 3 dinner, 4 snack)' },
+      send_minute: { type: 'int', default: 540, min: 360, max: 1260, unit: 'minutes after midnight', label: 'Send at' },
+      weekday: { type: 'int', default: 1, min: 1, max: 7, unit: 'weekday', label: 'Only on this day (1 Monday to 7 Sunday; empty = every day)', optional: true },
+    },
+    variants: [
+      { title: 'Meal log', body: 'Time to add this meal, {first_name}? Even a quick note helps.' },
+      { title: 'Quick log?', body: 'Your food log is ready when you are.' },
+    ],
+  }),
+  client({
+    key: 'workout_day_reminder',
+    since: 'p3',
+    pushAllowed: false,
+    label: 'Workout day reminder',
+    description: 'On days a workout is planned, a reminder at a time you choose.',
+    params: {
+      send_minute: { type: 'int', default: 540, min: 360, max: 1260, unit: 'minutes after midnight', label: 'Send at' },
+    },
+    variants: [
+      { title: 'Workout today', body: "You have a workout planned today, {first_name}. You've got this." },
+      { title: 'Ready to train?', body: 'Your workout is waiting in the app.' },
     ],
   }),
   milestone({

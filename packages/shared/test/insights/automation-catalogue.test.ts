@@ -51,7 +51,12 @@ describe('catalogue parity with the migrations', () => {
     for (const e of AUTOMATION_CATALOGUE.filter((x) => x.status === 'live')) {
       const m = defaultsFn.match(new RegExp(`when '${e.key}' then '(\\{[^']*\\})'`));
       const db = JSON.parse(m?.[1] ?? '{}') as Record<string, unknown>;
-      const mine = Object.fromEntries(Object.entries(e.params).map(([k, p]) => [k, p.default]));
+      // Optional params (no default in the database, e.g. weekday) are left out of the comparison.
+      const mine = Object.fromEntries(
+        Object.entries(e.params)
+          .filter(([, p]) => !('optional' in p && p.optional))
+          .map(([k, p]) => [k, p.default]),
+      );
       // The database stores an unused push flag for the coach-only energy keys; the catalogue offers no push for them.
       if (e.audience === 'coach' && !e.pushAllowed) delete db.push;
       expect(mine, e.key).toEqual(db);
@@ -123,6 +128,21 @@ describe('catalogue shape', () => {
       expect(automationEntry(k), k).toBeTruthy();
     }
     expect(automationEntry('checkin')?.params.every_weeks).toMatchObject({ min: 1, max: 4, default: 2 });
+  });
+  it('reminder keys are live (P3 migration 20261219400000) with its defaults and bounds', () => {
+    const meal = automationEntry('meal_slot_reminder');
+    const workout = automationEntry('workout_day_reminder');
+    for (const e of [meal, workout]) {
+      expect(e?.audience).toBe('client');
+      expect(e?.status).toBe('live');
+      expect(e?.defaultOn).toBe(false);
+      // The database check accepts no push flag for these keys (the tick sends them in P4).
+      expect(e?.pushAllowed).toBe(false);
+      expect(e?.params.push).toBeUndefined();
+      expect(e?.params.send_minute).toMatchObject({ type: 'int', min: 360, max: 1260, default: 540 });
+    }
+    expect(meal?.params.slot).toMatchObject({ type: 'int', min: 1, max: 4, default: 1 });
+    expect(meal?.params.weekday).toMatchObject({ type: 'int', min: 1, max: 7, optional: true });
   });
   it('flags energy keys as live (E3 and E6 are in the database)', () => {
     for (const k of ['extra_workout_day', 'high_day_moved', 'high_day_missed']) {
