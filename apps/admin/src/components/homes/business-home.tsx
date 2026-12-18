@@ -1,7 +1,6 @@
-import { BarChart, Card, Grid, Note, SampleBadge, StatusPill, Tile } from '@/components/ds';
+import { Card, Grid, NotBuilt, Note, StatusPill, Tile } from '@/components/ds';
 import styles from '@/components/ds/ds.module.css';
 import { HealthRunButton } from '@/components/health-run-button';
-import { NeedsYou } from '@/components/homes/needs-you';
 import { PeriodSwitch } from '@/components/homes/period-switch';
 import { LocalTime } from '@/components/local-time';
 import type { Period } from '@/lib/period';
@@ -13,10 +12,6 @@ import { coachNumbers, dailyCheck, freeAccess, meterText, trend, versus } from '
 import type { OwnerOverview } from '@/lib/owner-overview';
 import { roleAtLeast, type AdminRole } from '@/lib/roles';
 import { createServerSupabase } from '@/lib/supabase/server';
-
-/** Made up until the "Healthy" rule is built (plan 3.2). Always shown marked as sample. */
-const SAMPLE_REASONS = ['1 coach has been quiet for 14 days', 'Email delivery has not been checked this week'];
-const SAMPLE_ACTIVE = [{ label: '3 weeks ago', value: 21 }, { label: '2 weeks ago', value: 24 }, { label: 'last week', value: 23 }, { label: 'this week', value: 27 }];
 
 /** Business: how the company is doing. Money tiles are for owners only. */
 export async function BusinessHome({ role, period }: { role: AdminRole; period: Period }) {
@@ -43,22 +38,15 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
   return (
     <>
       <Note>Updated <LocalTime iso={now.toISOString()} kind="time" />.</Note>
-      <Card title="Company health" hero>
-        <SampleBadge />
-        <p className={styles.word}>Watch</p>
-        <ul className={styles.reasons}>
-          {SAMPLE_REASONS.map((r) => <li key={r}>{r}</li>)}
-        </ul>
-        <Note>This word and these reasons are made up: the “Healthy” rule is not built yet.</Note>
-        <hr className={styles.divider} />
-        <p className={styles.itemTitle}>Real daily check</p>
+      <Card title="Daily check" hero>
         <StatusPill tone={check.tone}>{check.word}</StatusPill>
         <Note>
           {check.reason} {run?.run_at ? <>Last daily check <LocalTime iso={run.run_at} kind="ago" />.</> : null}
         </Note>
         {roleAtLeast(role, 'support') ? <HealthRunButton label="Run check now" /> : <Note>Ask an owner to run a check.</Note>}
+        <Note>An overall company health word is not built yet.</Note>
       </Card>
-      <NeedsYou canAct={roleAtLeast(role, 'support')} />
+      <NotBuilt title="To-do list">Things that need you, with Done and Snooze. Not built yet.</NotBuilt>
       <Card title="Growing or breaking">
         <PeriodSwitch current={period} />
         {period === 'week' && growth ? (
@@ -74,8 +62,6 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
         ) : (
           <Note>{period === 'month' ? 'Monthly trends are not measured yet. Choose This week to compare.' : 'The weekly figures could not be loaded. Reload the page to try again.'}</Note>
         )}
-        <SampleBadge />
-        <BarChart title="Active clients" points={SAMPLE_ACTIVE} />
       </Card>
       <Card title="Free-plan limits">
         <ul className={styles.items}>
@@ -83,7 +69,6 @@ export async function BusinessHome({ role, period }: { role: AdminRole; period: 
           <li className={styles.item}><span className={styles.itemTitle}>File storage used: {meterText(run, 'storage_size')}</span><span className={styles.note}>From the last daily check.</span></li>
           <li className={styles.item}><span className={styles.itemTitle}>App builds, push messages and email used: Not measured yet</span><span className={styles.note}>Check each service until this is built.</span></li>
           <li className={styles.item}><span className={styles.itemTitle}>Last backup: Not measured yet</span><span className={styles.note}>Ask a developer to confirm it until this is built.</span></li>
-          <li className={styles.item}><span className={styles.itemTitle}>Months left before a limit: about 14</span><SampleBadge /><span className={styles.note}>Made up: the forecast is not built yet.</span></li>
         </ul>
       </Card>
       <Grid compact>

@@ -1,9 +1,11 @@
-import { BarChart, Card, Grid, NotBuilt, Note, SampleBadge, Tile } from '@/components/ds';
+import { Card, Grid, NotBuilt, Note, StatusPill } from '@/components/ds';
 import styles from '@/components/ds/ds.module.css';
 import { HealthCard } from '@/components/health-card';
 import { PeopleSearch } from '@/components/people-search';
 import { fromJson } from '@/lib/admin-data';
 import { healthIsStale, type HealthRun } from '@/lib/health-checks';
+import { trend, versus } from '@/lib/home';
+import type { OwnerOverview } from '@/lib/owner-overview';
 import { loadPeople } from '@/lib/people';
 import { roleAtLeast, type AdminRole } from '@/lib/roles';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -45,32 +47,39 @@ export function BillingHome({ role }: { role: AdminRole }) {
 
 export function ContentHome() {
   return (
-    <>
-      <Card title="Library at a glance" hero>
-        <SampleBadge />
-        <Grid compact>
-          <Tile label="Foods" value="1,240" />
-          <Tile label="Exercises" value="312" />
-          <Tile label="Stickers" value="48" />
-        </Grid>
-      </Card>
-      <Grid>
-        <NotBuilt title="Fixes">Hiding a wrong food, exercise or sticker. Until then, ask a developer to hide it.</NotBuilt>
-        <NotBuilt title="Reported items">What people flagged as wrong, to check.</NotBuilt>
-      </Grid>
-    </>
+    <Grid>
+      <NotBuilt title="Library counts">How many foods, exercises and stickers there are. Not built yet.</NotBuilt>
+      <NotBuilt title="Fixes">Hiding a wrong food, exercise or sticker. Until then, ask a developer to hide it.</NotBuilt>
+      <NotBuilt title="Reported items">What people flagged as wrong, to check.</NotBuilt>
+    </Grid>
   );
 }
 
-export function GrowthHome() {
+const GROWTH_ROWS = [['New coaches', 'new_coaches'], ['Clients added', 'clients_added'], ['Invites sent', 'invites_sent'], ['Invites joined', 'invites_joined']] as const;
+
+export async function GrowthHome() {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('admin_owner_overview', { p_show_test: false });
+  const growth = error ? null : fromJson<OwnerOverview>(data).growth;
   return (
     <>
-      <Card title="Sign-ups over time" hero>
-        <SampleBadge />
-        <BarChart title="New sign-ups" points={[{ label: '3 weeks ago', value: 3 }, { label: '2 weeks ago', value: 6 }, { label: 'last week', value: 4 }, { label: 'this week', value: 8 }]} />
+      <Card title="This week compared with last week" hero>
+        {growth ? (
+          <ul className={styles.items}>
+            {GROWTH_ROWS.map(([label, key]) => (
+              <li key={key} className={styles.item}>
+                <span className={styles.itemTitle}>{label}: {growth[key].this_week}</span>
+                <StatusPill tone={trend(growth[key]).tone}>{trend(growth[key]).word}</StatusPill>
+                <span className={styles.note}>{versus(growth[key])}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Note>The weekly figures could not be loaded. Reload the page to try again.</Note>
+        )}
       </Card>
       <Grid>
-        <NotBuilt title="Invites">How many invites were sent, opened and joined. This week’s counts are on Overview.</NotBuilt>
+        <NotBuilt title="Sign-ups over time">A history chart. Not built yet.</NotBuilt>
         <NotBuilt title="Referrals">Referral codes, who invited whom, and free months earned and used.</NotBuilt>
       </Grid>
     </>

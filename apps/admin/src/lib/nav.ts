@@ -65,8 +65,6 @@ const ROLE_NAMES: ReadonlyArray<[AdminRole, string]> = [['owner', 'Owners'], ['s
 
 /** Who has this tab, in words, for the line under each Home's title. */
 export function whoSees(id: TabId): string {
-  // Content editors are a planned role (spec); named here so the owner knows who it is for.
-  if (id === 'content') return 'Owners and content editors';
   const names = ROLE_NAMES.filter(([role]) => ROLE_TABS[role].includes(id)).map(([, name]) => name);
   return names.length === 1 ? `${names[0]} only` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

@@ -2,7 +2,7 @@
    every flex and grid child may shrink (min-width: 0) and wrap, so large text never scrolls the page sideways. */
 
 .title { margin: 0; font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.875rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.subtitle { margin: 0; font-size: 0.875rem; color: var(--ct-text2); }
+.subtitle { margin: 0; font-size: 0.875rem; color: var(--ct-text2); overflow-wrap: anywhere; }
 .header { display: flex; flex-direction: column; gap: var(--ct-space-1); }
 
 .grid { display: grid; gap: var(--ct-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }

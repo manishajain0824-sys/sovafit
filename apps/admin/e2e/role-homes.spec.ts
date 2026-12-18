@@ -29,8 +29,8 @@ for (const role of ['owner', 'support', 'readonly'] as const) {
     }
     if (role === 'readonly') {
       await page.goto('/home/business');
-      await expect(page.getByRole('region', { name: /^Needs you/ })).toBeVisible();
-      await expect(page.getByRole('button', { name: /^(Done|Snooze):/ })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Daily check' })).toBeVisible();
+      await expect(page.getByText('Sample data')).toHaveCount(0);
     }
 
     const tab = REFUSED[role];
@@ -44,7 +44,7 @@ for (const role of ['owner', 'support', 'readonly'] as const) {
   });
 }
 
-test('Home keeps the week or month choice, and a sample item can be marked done', async ({ page }) => {
+test('Home keeps the week or month choice, and no Home shows sample data', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
   await page.goto('/home/business');
@@ -52,6 +52,8 @@ test('Home keeps the week or month choice, and a sample item can be marked done'
   await expect(page).toHaveURL(/period=month$/);
   await page.goto('/home/business');
   await expect(page.getByRole('navigation', { name: 'Compare by' }).getByRole('link', { name: 'This month' })).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('button', { name: /^Done: A coach/ }).click();
-  await expect(page.getByRole('region', { name: 'Needs you (2)' })).toBeVisible();
+  for (const tab of ['business', 'support', 'billing', 'content', 'health', 'growth']) {
+    await page.goto(`/home/${tab}`);
+    await expect(page.getByRole('main')).not.toContainText(/sample/i);
+  }
 });

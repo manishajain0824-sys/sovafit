@@ -3,7 +3,8 @@
 Date: 16 Dec 2026. Follows `2026-11-09-admin-dashboard-design.md`. Money and free access follow
 `2026-11-29-coach-billing-design.md`; UI follows `docs/design/ui-rules.md`.
 
-**Status:** the owner approved a **preview only** (this spec, the design system, the menu shell and the role Homes).
+**Status:** P1 (design system), P2 (menu shell) and real-data role Homes are approved to ship on 19 Dec 2026; all sample
+data is removed (a Home shows a real number or "Not built yet"). The component gallery is hidden in production.
 Permissions, database work and everything after that are not approved yet.
 
 ## 1. Owner answers

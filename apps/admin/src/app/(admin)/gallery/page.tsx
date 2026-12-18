@@ -1,14 +1,18 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { BarChart, Card, Grid, LinkRow, NotBuilt, Note, SampleBadge, ScreenHeader, Skeleton, StatusPill, Tile } from '@/components/ds';
 import { DangerDemo } from '@/components/ds/danger-demo';
 import { ThemeSwitch } from '@/components/ds/theme-switch';
 import { requireAdmin } from '@/lib/admin';
+import { isProductionEnv } from '@/lib/roles';
 import { currentTheme } from '@/lib/theme-server';
 
 export const metadata: Metadata = { title: 'Component gallery' };
 
 /** Every design-system piece with made-up values, for review in both themes. No data calls; not in the menu. */
 export default async function GalleryPage() {
+  // A design reference with made-up values: never shown in production.
+  if (isProductionEnv(process.env.NEXT_PUBLIC_APP_ENV)) notFound();
   await requireAdmin('owner');
   return (
     <>

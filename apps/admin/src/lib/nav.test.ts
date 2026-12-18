@@ -53,7 +53,7 @@ describe('whoSees', () => {
     expect(whoSees('business')).toBe('Owners and read-only admins');
     expect(whoSees('support')).toBe('Owners and support');
     expect(whoSees('billing')).toBe('Owners only');
-    expect(whoSees('content')).toBe('Owners and content editors');
+    expect(whoSees('content')).toBe('Owners only');
     expect(whoSees('health')).toBe('Owners, support and read-only admins');
   });
 });
