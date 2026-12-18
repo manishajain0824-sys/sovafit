@@ -1710,6 +1710,14 @@ export {
   textProblems,
 } from './insights/wording';
 export type { Audience, AutomationText, RuleId } from './insights/wording';
+export { AUTOMATION_CATALOGUE, automationEntry } from './insights/automation-catalogue';
+export type {
+  AutomationEntry,
+  AutomationGroup,
+  AutomationParam,
+  AutomationStatus,
+  AutomationVariant,
+} from './insights/automation-catalogue';
 export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
