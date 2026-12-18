@@ -39,8 +39,8 @@ select tests.add_client(:'ws_a', :'c1');
 select tests.add_client(:'ws_a', :'c2');
 select tests.add_client(:'ws_a', :'c3');
 select tests.add_client(:'ws_b', :'b1');
--- Nobody in workspace A has a time zone (client and coach): UTC. Workspace B has one.
-update public.profiles set time_zone = null where id in (:'coach_a', :'c1', :'c2', :'c3');
+-- Nobody in workspace A has a zone set (profiles hold 'UTC' by default, which client_zone treats as none): UTC. Workspace B has one.
+update public.profiles set time_zone = 'UTC' where id in (:'coach_a', :'c1', :'c2', :'c3');
 update public.profiles set time_zone = 'Europe/London' where id in (:'coach_b', :'b1');
 select id as tpl_a from public.form_templates where workspace_id = :'ws_a' limit 1 \gset
 
