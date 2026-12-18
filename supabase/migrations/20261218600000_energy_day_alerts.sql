@@ -239,8 +239,9 @@ begin
     order by w.scheduled_on, w.id
   loop
     begin
-      v_zone := public.client_zone(r.client_id, r.workspace_id);
-      if v_zone is null or r.scheduled_on <> (p_now at time zone v_zone)::date - 1 then
+      -- client_zone returns null for UTC or an unknown zone: treat that as UTC (as the moved trigger does).
+      v_zone := coalesce(public.client_zone(r.client_id, r.workspace_id), 'UTC');
+      if r.scheduled_on <> (p_now at time zone v_zone)::date - 1 then
         continue;
       end if;
       if exists (select 1 from public.workout_logs l where (l.workout_id = r.id or l.replaces_workout_id = r.id) and l.status = 'completed')
