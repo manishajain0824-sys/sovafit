@@ -7,7 +7,7 @@ import { formatPlainWeekday } from '../dates/format';
 import type { NutritionGoal } from '../nutrition/macro-calculator';
 import { onTrackWindow } from './day-feedback';
 import type { MacroTargets, MealMacros } from './food';
-import { DAY_FLOOR_KCAL, dayTargets, type DayKind, type WeekPattern, type WeekPlan } from './week-plan';
+import { DAY_FLOOR_KCAL, dayTargets, manualHighWeekdays, resolveWeekPlan, type DayKind, type HighDaysFrom, type WeekPattern, type WeekPlan } from './week-plan';
 
 /** One saved plan: it applies from `effectiveFrom` until the next one starts. */
 export type WeekPlanRecord = { effectiveFrom: IsoDate; plan: WeekPlan };
@@ -35,10 +35,13 @@ export type WeekPlanDbRow = {
   rest_override_protein_g: Num;
   rest_override_carbs_g: Num;
   rest_override_fat_g: Num;
+  /** E3 columns; absent on a row from before them = 'weekdays'. */
+  high_days_from?: string | null;
+  manual_high_dates?: string[] | null;
 };
 
 export const WEEK_PLAN_DB_COLUMNS =
-  'effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g';
+  'effective_from, pattern, high_days, extra_protein_g, extra_carbs_g, extra_fat_g, train_protein_g, train_carbs_g, train_fat_g, rest_protein_g, rest_carbs_g, rest_fat_g, training_calories, training_protein_g, training_carbs_g, training_fat_g, rest_calories, rest_override_protein_g, rest_override_carbs_g, rest_override_fat_g, high_days_from, manual_high_dates';
 
 const n = (v: Num): number | null => (v === null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const grams = (p: Num, c: Num, f: Num) => {
@@ -59,7 +62,11 @@ export function weekPlanRecordOf(r: WeekPlanDbRow): WeekPlanRecord | null {
   if (r.pattern === 'zigzag') {
     const extra = grams(r.extra_protein_g, r.extra_carbs_g, r.extra_fat_g);
     if (!Array.isArray(r.high_days) || r.high_days.length === 0 || !extra) return null;
-    return at({ pattern: 'zigzag', highDays: r.high_days.map(Number), extra });
+    const from: HighDaysFrom = r.high_days_from === 'scheduled' || r.high_days_from === 'manual' ? r.high_days_from : 'weekdays';
+    const highDays = r.high_days.map(Number);
+    if (from === 'weekdays') return at({ pattern: 'zigzag', highDays, extra });
+    const manual = (r.manual_high_dates ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    return at({ pattern: 'zigzag', highDays, extra, highDaysFrom: from, ...(from === 'manual' ? { manualHighDates: manual } : {}) });
   }
   if (r.pattern === 'training_rest') {
     const train = grams(r.train_protein_g, r.train_carbs_g, r.train_fat_g);
@@ -101,7 +108,16 @@ export type DayTargetView = {
   /** null = no plan applies (no chip). */
   kind: DayKind | null;
   floorApplied: boolean;
+  /** Why a higher day is higher: the coach picked this week's dates ('manual') or a workout is scheduled ('scheduled'); null otherwise. */
+  highSource: 'scheduled' | 'manual' | null;
 };
+
+/** E8: short client lines about a higher day. Neutral, no cause, no advice (checked against the banned words in a test). */
+export const HIGH_DAY_TEXT = {
+  scheduled: 'Higher day: a workout is scheduled.',
+  manual: 'Higher day, chosen by your coach.',
+  weekPlan: 'Higher day in your weekly plan.',
+} as const;
 
 /**
  * One day's targets for the client. `trainingDays` = dates with a scheduled workout, null while unknown (offline with
@@ -114,14 +130,21 @@ export function dayTargetView(
   trainingDays: ReadonlySet<IsoDate> | null,
   floor: number,
 ): DayTargetView {
-  const same: DayTargetView = { targets: base, kind: null, floorApplied: false };
-  const plan = planOn(records, day);
+  const same: DayTargetView = { targets: base, kind: null, floorApplied: false, highSource: null };
+  const set = planOn(records, day);
   const goal = goalOf(base);
-  if (plan.pattern === 'linear' || !goal) return same;
-  if (plan.pattern === 'training_rest' && trainingDays === null) return same;
+  if (set.pattern === 'linear' || !goal) return same;
+  if (set.pattern === 'training_rest' && trainingDays === null) return same;
+  // The same resolver as the coach's web view (E2): scheduled / manual high days become that week's weekdays.
+  if (set.pattern === 'zigzag' && set.highDaysFrom === 'scheduled' && trainingDays === null) return same;
+  const plan = resolveWeekPlan(set, day, trainingDays ?? new Set());
+  if (plan.pattern === 'linear') return same;
   try {
     const t = dayTargets(goal, plan, day, trainingDays?.has(day) ?? false, floor);
-    return { targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fat: t.fat }, kind: t.kind, floorApplied: t.floorApplied };
+    const manual = set.pattern === 'zigzag' && set.highDaysFrom === 'manual' && manualHighWeekdays(set.manualHighDates ?? [], day).length > 0;
+    const dated = set.pattern === 'zigzag' && (set.highDaysFrom === 'scheduled' || set.highDaysFrom === 'manual');
+    const highSource = t.kind !== 'higher' ? null : manual ? 'manual' : dated ? 'scheduled' : null;
+    return { targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fat: t.fat }, kind: t.kind, floorApplied: t.floorApplied, highSource };
   } catch {
     return same;
   }
