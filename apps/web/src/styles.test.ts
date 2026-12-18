@@ -135,4 +135,21 @@ describe('coach mountain art', () => {
   it('keeps the art inside the first screen of the page', () => {
     expect(css).toMatch(/\.mt-host > \.mt-art \{[^}]*height: \d+(\.\d+)?(vh|dvh)/);
   });
+  it('fades the whole art box out to fully transparent, in many eased steps, so it never ends in a hard edge', () => {
+    const rule = /\.mt-host > \.mt-art \{[^}]*\}/.exec(css)?.[0] ?? '';
+    const mask = /(?<!-webkit-)mask-image: (linear-gradient\([^;]*\));/.exec(rule)?.[1] ?? '';
+    expect(mask).toMatch(/^linear-gradient\(180deg/);
+    expect(rule).toMatch(/-webkit-mask-image: linear-gradient\(180deg/);
+    const stops = [...mask.matchAll(/(?:color-mix\(in srgb, var\(--ct-bg\) ([\d.]+)%, transparent\)|var\(--ct-bg\)|transparent) ([\d.]+)%/g)].map((m) => ({ a: m[1] ? Number(m[1]) / 100 : m[0].startsWith('var') ? 1 : 0, at: Number(m[2]) }));
+    expect(stops.length).toBeGreaterThanOrEqual(8);
+    expect(stops.at(-1)).toEqual({ a: 0, at: 100 });
+    // fully opaque until the fade starts, fade covers at least the last 35% of the box
+    expect(stops[0]!.a).toBe(1);
+    expect(stops.find((s) => s.a < 1)!.at - 4).toBeLessThanOrEqual(65);
+    // monotone, and no single step drops more than 0.2 (that is what shows as a band)
+    for (let i = 1; i < stops.length; i++) {
+      expect(stops[i]!.a).toBeLessThanOrEqual(stops[i - 1]!.a);
+      expect(stops[i - 1]!.a - stops[i]!.a).toBeLessThanOrEqual(0.2);
+    }
+  });
 });
