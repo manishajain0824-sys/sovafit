@@ -1,7 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  BELL_KINDS,
   coachNotificationLine,
   goalChangeSummary,
+  HIGH_DAY_MISSED,
+  HIGH_DAY_MOVED,
+  highDayHref,
+  highDayMissedLine,
+  highDayMovedLine,
   handBackRequestHref,
   handBackRequestLine,
   HAND_BACK_REQUEST,
@@ -18,6 +24,7 @@ import {
   type CoachNotificationKind,
   type CustomMetricRecord,
   type Database,
+  type IsoDate,
   type MetricRef,
 } from '@caltracker/shared';
 import { coachUnits } from '@/lib/coach-units';
@@ -48,13 +55,14 @@ export type CoachNotificationItem = {
   goal?: { changeId: string; summary: string[]; note: string; pending: boolean; /** What Restore puts back (the coach's newest calories); null: nothing to restore. */ restoreKcal: number | null };
 };
 
-/** The coach's unread lines in the workspace they are working in (the bell's badge). */
+/** The coach's unread lines in the workspace they are working in (the bell's badge): only kinds the list can show. */
 export async function loadNotificationCount(supabase: Db, userId: string, workspaceId: string): Promise<number> {
   const { count, error } = await supabase
     .from('coach_notifications')
     .select('id', { count: 'exact', head: true })
     .eq('recipient_id', userId)
     .eq('workspace_id', workspaceId)
+    .in('kind', [...BELL_KINDS])
     .is('read_at', null);
   if (error) throw new Error(`Could not count notifications: ${error.message}`);
   return count ?? 0;
@@ -93,6 +101,17 @@ export async function loadNotifications(
   const swappedIds = [...new Set(rows.data.flatMap((r) => (r.kind === WORKOUT_SWAPPED && r.workout_id ? [r.workout_id] : [])))];
   const goalClients = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' ? [r.client_id] : [])))];
   const goalIds = [...new Set(rows.data.flatMap((r) => (r.kind === 'nutrition_goal_changed' && r.goal_change_id ? [r.goal_change_id] : [])))];
+  // from_date (high_day_moved) exists only once 20261218600000 has run, so it is read on its own, only when such a line is there.
+  const movedIds = rows.data.flatMap((r) => (r.kind === HIGH_DAY_MOVED ? [r.id] : []));
+  const movedFrom = new Map<string, string | null>();
+  if (movedIds.length > 0) {
+    const moved = (await supabase.from('coach_notifications').select('id, from_date').in('id', movedIds)) as unknown as {
+      data: { id: string; from_date: string | null }[] | null; // from_date is not in the generated types until E6 lands
+      error: { message: string } | null;
+    };
+    if (moved.error) throw new Error(`Could not load moved days: ${moved.error.message}`);
+    for (const m of moved.data ?? []) movedFrom.set(m.id, m.from_date);
+  }
   const [profiles, customs, logs, swapped, goals, coachGoals] = await Promise.all([
     supabase.from('profiles').select('id, first_name, last_name').in('id', clientIds),
     customIds.length > 0
@@ -169,6 +188,22 @@ export async function loadNotifications(
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
           extraDay: { editHref: `${extraWorkoutDayHref(r.client_id)}#week-plan`, rescheduleHref: workoutSwappedHref(r.client_id) },
+        },
+      ];
+    }
+    if (r.kind === HIGH_DAY_MOVED || r.kind === HIGH_DAY_MISSED) {
+      const from = movedFrom.get(r.id);
+      if (!r.on_date || (r.kind === HIGH_DAY_MOVED && !from)) return [];
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: r.kind === HIGH_DAY_MOVED ? highDayMovedLine(name.first, from as IsoDate, r.on_date) : highDayMissedLine(name.first, r.on_date),
+          href: highDayHref(r.client_id),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
         },
       ];
     }
