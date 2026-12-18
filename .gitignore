@@ -69,3 +69,6 @@ supabase/functions/_shared/caltracker/
 /apps/mobile/.maestro/out
 /apps/mobile/.expo-e2e-metro.log
 /apps/mobile/.expo-e2e-build.log
+
+# Marketing screenshot capture output (ids, scratch files)
+scripts/marketing-shots/.out/

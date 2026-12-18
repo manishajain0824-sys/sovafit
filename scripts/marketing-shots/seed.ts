@@ -50,8 +50,11 @@ async function createUser(admin: SupabaseClient<Database>, email: string, first:
 }
 
 async function coachWorkspace(admin: SupabaseClient<Database>, c: typeof LUCA | typeof NORA) {
-  const old = await admin.from('workspaces').select('id').eq('name', c.workspace);
-  for (const w of must(old)) must(await admin.from('workspaces').delete().eq('id', w.id));
+  // Only a previous demo workspace (owned by this @marketing.test coach) is deleted, never a dev's own workspace of the same name.
+  const owner = await admin.from('workspace_members').select('workspace_id, user_id').eq('role', 'owner');
+  const demoOwner = (await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })).data.users.find((u) => u.email?.toLowerCase() === c.email);
+  const ids = must(owner).filter((m) => m.user_id === demoOwner?.id).map((m) => m.workspace_id);
+  if (ids.length) must(await admin.from('workspaces').delete().in('id', ids).eq('name', c.workspace));
   await deleteUserByEmail(admin, c.email);
   const coachId = await createUser(admin, c.email, c.first, c.last);
   const workspaceId = must(await admin.from('workspaces').insert({ name: c.workspace }).select('id').single()).id;
@@ -72,6 +75,7 @@ async function addClient(admin: SupabaseClient<Database>, workspaceId: string, e
 async function exerciseId(admin: SupabaseClient<Database>, workspaceId: string, name: string): Promise<string> {
   const r = await admin.from('exercises').select('id').eq('name', name).or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`).limit(1).maybeSingle();
   if (r.data) return r.data.id;
+  // Left behind on purpose: a library row (workspace_id null) that only the local demo database gets; harmless, never shipped.
   // The bench press is not in the small local exercise fixture: a library exercise made as a copy of the Barbell Squat row.
   const { id: _id, ...squat } = must(await admin.from('exercises').select('*').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single());
   void _id;
