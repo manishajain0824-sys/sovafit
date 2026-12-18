@@ -108,4 +108,15 @@ describe('painter kit variables (P3)', () => {
     }
     expect(toCssVariables('light')).toContain('--ct-accent-small-line:#4E6275;');
   });
+  it('gives the public site (data-follow-device) the light tokens on a light device when no Light/Dark choice is pinned', () => {
+    const css = toThemedCssVariables();
+    const sel = '@media (prefers-color-scheme: light){:root[data-theme="dark"]:has([data-follow-device]):not([data-sf-theme]){';
+    expect(css).toContain(sel);
+    const block = css.slice(css.indexOf(sel), css.indexOf('}', css.indexOf(sel)));
+    expect(block).toContain('--ct-bg:#');
+    expect(block).toContain('color-scheme:light;');
+    expect(block).not.toContain('--ct-bg:#17191B');
+    // After the dark rule so it wins; the coach app (no marker) is untouched.
+    expect(css.indexOf(sel)).toBeGreaterThan(css.indexOf(':root[data-theme="dark"]{'));
+  });
 });

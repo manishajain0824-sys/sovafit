@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { toCssVariables } from '@caltracker/design-tokens';
+import { toCssVariables, toThemedCssVariables } from '@caltracker/design-tokens';
 
 // Every colour must come from @caltracker/design-tokens via var(--ct-*), so a dark theme can be added later.
 // Files still waiting for their phase 2 restyle. This list may only shrink (now empty: every web CSS file is restyled).
@@ -147,6 +147,11 @@ describe('public site is themed by tokens', () => {
   it('keeps text at 12 px or more', () => {
     const sizes = [...site.matchAll(/font(?:-size)?:\s*(?:\d+\s+)?(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
+  });
+  it('marks its root so a visitor with no JS and no choice on a light device gets light tokens (fallback in css.ts, tokens only)', () => {
+    const shell = readFileSync(join(srcDir, 'components/site/r7/shell.tsx'), 'utf8');
+    expect(shell).toContain('data-follow-device');
+    expect(toThemedCssVariables()).toContain(':root[data-theme="dark"]:has([data-follow-device]):not([data-sf-theme])');
   });
   it('pins data-theme with the visitor choice, or follows the device', () => {
     const toggle = readFileSync(join(srcDir, 'components/site/r7/theme-toggle.tsx'), 'utf8');

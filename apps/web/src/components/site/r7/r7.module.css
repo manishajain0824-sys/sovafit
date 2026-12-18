@@ -397,8 +397,7 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .bento{margin-top:28px;gap:12px}
   .tBuilder,.tStickers{grid-column:span 12;grid-row:auto}
   .t4,.t3{grid-column:span 6;padding:18px 16px 20px}
-  .tile::before{content:"";position:absolute;inset:0 auto 0 0;width:16px;border-radius:20px 0 0 20px;border-left:3.5px solid var(--ct-accent-small-line);pointer-events:none}
-.tile h3{font-size:18px}
+  .tile h3{font-size:18px}
   .tile p{font-size:15px}
   .tStickers{grid-template-columns:1fr 72px}
   .tStickers img{width:72px;height:72px}
