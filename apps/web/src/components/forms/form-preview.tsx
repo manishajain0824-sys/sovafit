@@ -15,7 +15,7 @@ function PreviewQuestion({ doc, q }: { doc: FormDoc; q: FormQuestion }) {
         {q.title}
         {q.required ? null : <span className={styles.optional}> (optional)</span>}
       </p>
-      {follow ? <p className={styles.followNote}>{`Shown ${follow.toLowerCase().replace(/^if /, 'if ')}`}</p> : null}
+      {follow ? <p className={styles.followNote}>{`Shown ${follow.toLowerCase()}`}</p> : null}
       {q.type === 'single' || q.type === 'multi' ? (
         <div className={styles.chips}>
           {(q.options ?? []).map((o) => (
