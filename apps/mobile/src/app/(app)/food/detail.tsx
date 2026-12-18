@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   IsoDateSchema,
   foodErrorMessage,
@@ -20,6 +20,8 @@ import {
   canEditCustomFood,
   customFoodLabel,
 } from '@caltracker/shared';
+import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
+import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { font, foodText } from '@/components/food/food-type';
@@ -32,8 +34,7 @@ import { getPickedFood } from '@/lib/food-pick';
 import { getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
-import { useTheme } from '@/theme/use-theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 
 /**
  * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. Opened from Add a meal, the
@@ -44,7 +45,6 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function FoodDetailScreen() {
   const router = useRouter();
-  const { lift } = useTheme();
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ fdcId?: string; day?: string }>();
@@ -159,7 +159,7 @@ export default function FoodDetailScreen() {
       inSheet
       header={
         <View style={styles.header}>
-          <Text style={[font(800, 22), styles.flex]} accessibilityRole="header" numberOfLines={2}>
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
             {title}
           </Text>
           {item && serving ? (
@@ -197,7 +197,9 @@ export default function FoodDetailScreen() {
         </View>
       ) : !item || !serving ? (
         <View style={styles.center} testID="food-detail-loading">
-          <ActivityIndicator color={palette.text2} />
+          <View style={styles.skeletonWide}>
+            <FoodSkeleton rows={3} />
+          </View>
           <Text style={[font(500, 14), foodText.muted]}>Opening food…</Text>
         </View>
       ) : (
@@ -216,8 +218,8 @@ export default function FoodDetailScreen() {
             </ErrorText>
           ) : null}
           {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
-          <View style={[styles.card, lift()]}>
-            <Text style={font(800, 34)} testID="food-kcal">
+          <FoodHero style={styles.card}>
+            <Text style={[font(800, 32), styles.kcal]} testID="food-kcal">
               {shown ? `${shown.kcal} kcal` : '— kcal'}
             </Text>
             <View style={styles.macros}>
@@ -234,22 +236,19 @@ export default function FoodDetailScreen() {
                 </View>
               ))}
             </View>
-          </View>
+          </FoodHero>
           <AmountPicker choices={choices} serving={serving} onServing={(s) => setServingLabel(s.label)} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
           {shown ? (
             <View style={styles.micros} testID="food-micros">
-              <Text style={foodText.overline} accessibilityRole="header">
-                Nutrition
-              </Text>
-              {microRows(shown, true).map((r) => (
-                <Fragment key={r.key}>
-                  <View style={styles.microRow}>
+              <FoodSectionLabel>Nutrition</FoodSectionLabel>
+              <FoodGroup>
+                {microRows(shown, true).map((r) => (
+                  <View key={r.key} style={styles.microRow}>
                     <Text style={font(500, 15)}>{r.label}</Text>
                     <Text style={font(700, 15)}>{r.known ? `${r.value} ${r.unit}` : '—'}</Text>
                   </View>
-                  <View style={styles.divider} />
-                </Fragment>
-              ))}
+                ))}
+              </FoodGroup>
             </View>
           ) : null}
           {foodSourceLine(item.source, item.attribution) ? <SourceLine line={foodSourceLine(item.source, item.attribution) ?? ''} /> : null}
@@ -272,15 +271,17 @@ const styles = StyleSheet.create({
   licenceTap: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
-  card: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 12 },
+  card: { gap: 12 },
+  // The key number in the serif (rule 27).
+  kcal: { fontFamily: fontFamilyFor('serif', 700), lineHeight: 38 },
+  skeletonWide: { alignSelf: 'stretch' },
   macros: { flexDirection: 'row', gap: 24 },
   macro: { gap: 2 },
   micros: { gap: 6 },
-  microRow: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  divider: { height: 1, backgroundColor: palette.divider },
+  microRow: { minHeight: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });
 
 /** The credit line; when it names the OGL v3 licence, the name is underlined and the whole line (at least 44 px tall) opens the licence page. */

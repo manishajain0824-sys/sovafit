@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, isUuid, type CustomFoodForm } from '@caltracker/shared';
+import { FoodSkeleton } from '@/components/food/food-ui';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -10,7 +12,7 @@ import { cleanBarcode } from '@/lib/barcode-scan';
 import { FoodCallError, fetchCustomFood, saveCustomFood } from '@/lib/food-items-api';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useSession } from '@/lib/session';
-import { inputFill, palette, radius } from '@/theme/theme';
+import { inputFill, palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 type Field = { key: keyof CustomFoodForm; label: string; unit?: string; numeric?: boolean; placeholder?: string };
@@ -45,7 +47,7 @@ export default function CustomFoodScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ barcode?: string; edit?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
-  const { lift } = useTheme();
+  const { scheme } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
@@ -127,7 +129,7 @@ export default function CustomFoodScreen() {
   }
 
   const block = (title: string, fields: Field[], note?: string) => (
-    <View style={[styles.block, lift()]} key={title}>
+    <View style={[painterCardStyle('l1', scheme), styles.block]} key={title}>
       <Text style={foodText.overline} accessibilityRole="header">
         {title}
       </Text>
@@ -161,7 +163,7 @@ export default function CustomFoodScreen() {
       inSheet
       header={
         <View style={styles.header}>
-          <Text style={[font(800, 24), styles.flex]} accessibilityRole="header">
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
             {editId ? 'Edit food' : 'Create a food'}
           </Text>
           <CloseButton testID="custom-close" onPress={() => router.back()} />
@@ -169,14 +171,14 @@ export default function CustomFoodScreen() {
       }
       footer={<Button title={busy ? 'Saving…' : 'Save food'} onPress={() => void save()} disabled={busy || loading || !!loadError} testID="custom-save" />}
     >
-      {loading ? <ActivityIndicator accessibilityLabel="Loading" color={palette.text2} /> : null}
+      {loading ? <FoodSkeleton rows={5} /> : null}
       {loadError ? (
         <ErrorText testID="custom-load-error" code="food_open_failed">
           {loadError}
         </ErrorText>
       ) : null}
       {barcode ? (
-        <View style={[styles.block, lift()]} testID="custom-barcode">
+        <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-barcode">
           <Text style={foodText.overline}>Barcode</Text>
           <Text style={font(700, 17)} accessibilityLabel={`Barcode ${barcode.split('').join(' ')}`}>
             {barcode}
@@ -204,7 +206,7 @@ export default function CustomFoodScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
-  block: { borderRadius: radius.card, backgroundColor: palette.card, padding: 16, gap: 10 },
+  block: { gap: 10 },
   field: { gap: 6 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },

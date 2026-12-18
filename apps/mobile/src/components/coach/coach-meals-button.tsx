@@ -3,12 +3,13 @@ import { useCallback } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { coachMealsButton } from '@/lib/coach-meals-button';
 import { useFood } from '@/lib/use-food';
-import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { BigButton } from './big-button';
 
 function BowlIcon({ size = 20 }: { size?: number }) {
+  const { colors } = useTheme();
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={colors.primary} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
       <Path d="M4 11h16a8 8 0 0 1-16 0z" />
       <Path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3" />
     </Svg>
