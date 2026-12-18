@@ -25,6 +25,9 @@ import {
   parseActualInput,
   ambiguousComma,
   startOrResume,
+  UnstartableWorkoutError,
+  startFailure,
+  unstartableNote,
   within,
   workoutStatuses,
 } from './active-log-logic';
@@ -87,6 +90,36 @@ describe('startOrResume', () => {
       expect(log.revision).toBe(1);
       expect(WorkoutLogDoc.safeParse(log).success).toBe(true);
     }
+  });
+
+  it('refuses a new log from a plan with a zero-set exercise, naming it, and starts nothing', () => {
+    const bad = structuredClone(plan);
+    bad.blocks[0].exercises[0].sets = [];
+    let err: unknown;
+    try {
+      startOrResume(null, bad, makeId, NOW);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(UnstartableWorkoutError);
+    expect((err as UnstartableWorkoutError).exerciseName).toBe('Barbell Squat');
+    expect((err as UnstartableWorkoutError).message).toBe(
+      'Lower B can’t be started: Barbell Squat has no sets. Ask your coach to update it.',
+    );
+  });
+
+  it('refuses with a generic message when the plan fails for another reason', () => {
+    const bad = structuredClone(plan);
+    bad.blocks[0].exercises[0].sets = Array.from({ length: 40 }, () => plan.blocks[0].exercises[0].sets[0]);
+    expect(() => startOrResume(null, bad, makeId, NOW)).toThrow(UnstartableWorkoutError);
+    expect(unstartableNote('Lower B', null)).toBe('Lower B can’t be started. Ask your coach to update it.');
+  });
+
+  it('never blocks resuming a log already in progress, even when its plan is bad', () => {
+    const bad = structuredClone(plan);
+    bad.blocks[0].exercises[0].sets = [];
+    const existing = sampleLog({ status: 'in_progress' });
+    expect(startOrResume(existing, bad, makeId, NOW)).toBe(existing);
   });
 
   it('starts an unplanned log from a name', () => {
@@ -533,5 +566,15 @@ describe('single active logger', () => {
     expect(coachBannerHeading({ status: 'in_progress', canReclaim: true })).toBe('Your coach stopped logging');
     expect(coachBannerHeading({ status: 'completed', canReclaim: false })).toBe('Your coach logged this session');
     expect(coachBannerHeading({ status: 'completed', canReclaim: true })).toBe('Your coach logged this session');
+  });
+});
+
+describe('startFailure', () => {
+  it('uses the plan note and its own step for an unstartable plan', () => {
+    const e = new UnstartableWorkoutError('Upper A', 'Bench Press');
+    expect(startFailure(e, 'generic')).toEqual({ message: e.message, step: 'start_unstartable' });
+  });
+  it('uses the generic message for anything else', () => {
+    expect(startFailure(new Error('x'), 'generic')).toEqual({ message: 'generic', step: 'start_failed' });
   });
 });

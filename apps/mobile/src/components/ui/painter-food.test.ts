@@ -30,6 +30,10 @@ describe('calorie card, Light (white hero, owner 17 Dec)', () => {
 });
 
 describe('calorie card, Dark (unchanged charcoal)', () => {
+  it('text and secondary text read on the Dark feature card', () => {
+    expect(contrastRatio(colors.dark.text, REFRESH_EXTRA_DARK.feature)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(REFRESH_EXTRA_DARK.onFeature2, REFRESH_EXTRA_DARK.feature)).toBeGreaterThanOrEqual(4.5);
+  });
   it('has no Light override', () => {
     expect(kcalCardLight('dark')).toBeNull();
     expect(kcalCardHeroStyle('dark')).toBeNull();
