@@ -56,7 +56,7 @@ describe('log a meal with the weekly plan on / off / offline', () => {
 
   it('plan off: exactly the base targets, the card as before, no week view', () => {
     const t = foodDayTarget(base, EMPTY_PLAN_STATE, today);
-    expect(t).toEqual({ targets: base, kind: null, floorApplied: false });
+    expect(t).toEqual({ targets: base, kind: null, floorApplied: false, highSource: null });
     expect(kcalCard(dailyTotals(shown.map((m) => m.macros)), t.targets, today, today)).toEqual(kcalCard(dailyTotals(shown.map((m) => m.macros)), base, today, today));
     expect(foodWeekOf({ targets: base, plan: EMPTY_PLAN_STATE, history: [], shown, day: today, today, knownFrom: '2026-10-01' })).toBeNull();
   });

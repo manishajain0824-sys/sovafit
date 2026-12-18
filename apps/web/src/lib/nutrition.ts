@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { localToday, startOfWeek, addDays, cleanWording, type ActivityLevel, type FeedbackWording, type BmrMethod, type Database, type GoalDirection, type IsoDate, type MacroPreset, type NutritionGoal, type Sex } from '@caltracker/shared';
 import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import type { EnergyData } from '@/lib/energy';
 import type { WeekPlanRow } from '@/lib/week-plan-editor';
 
 // N1 nutrition reads (migration 20261208700000): the macro calculator's prefill, the client's Nutrition tab (coach's
@@ -129,6 +130,8 @@ export type NutritionTabData = {
   wording: FeedbackWording;
   /** The client's current week (Mon-Sun, in their time zone) and its scheduled workouts: what Training / rest follows. */
   week: { today: IsoDate; monday: IsoDate; workouts: { date: IsoDate; name: string }[] };
+  /** Energy loop E4: the Energy card's rows (loaded beside the tab's own reads; null until then or when they failed). */
+  energy: EnergyData | null;
 };
 
 const PLAN_COLUMNS =
@@ -238,6 +241,7 @@ export async function loadNutritionTab(supabase: Db, workspaceId: string, client
     pendingChangeId: history.find((h) => h.kind === 'client_edit' && h.review === null)?.id ?? null,
     wording: cleanWording(wording.data?.lines),
     plans: planData.map((p) => planRowOf(p, (p.updated_by && nameOf.get(p.updated_by)) || 'Coach')),
+    energy: null,
     week: { today, monday, workouts: workoutRows.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])) },
   };
 }
