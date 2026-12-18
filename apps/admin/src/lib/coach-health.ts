@@ -12,7 +12,7 @@ export function coachHealth(tag: string): { label: string; tone: PillTone } {
 }
 
 /**
- * The Coaches / Overview "This week" cell, from admin_coaches: "4 built · 6 assigned (3 clients)".
+ * The Coaches / Overview "This week" cell, from admin_coaches: "Workouts made: 4, given to clients: 6 (3 clients)".
  * Built = new library workouts; assigned = single workouts put on clients' calendars plus programs assigned.
  */
 export function coachWeekLabel(c: {
@@ -24,5 +24,5 @@ export function coachWeekLabel(c: {
   const assigned = c.workouts_assigned_week + c.programs_assigned_week;
   const clients = c.clients_assigned_week;
   const who = assigned > 0 ? ` (${clients} ${clients === 1 ? 'client' : 'clients'})` : '';
-  return `${c.workouts_built_week} built · ${assigned} assigned${who}`;
+  return `Workouts made: ${c.workouts_built_week}, given to clients: ${assigned}${who}`;
 }

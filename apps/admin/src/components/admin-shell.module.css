@@ -1,53 +1,22 @@
-.shell { display: flex; flex-direction: column; min-height: 100dvh; background: var(--ct-surface-sidebar); }
+/* Phone (< 600): top logo, bottom bar, the grouped menu as a sheet. Tablet: 76 px rail. Desktop (>= 1200): 232 px sidebar. */
+.shell { position: relative; display: flex; flex-direction: column; min-height: 100dvh; background: var(--ct-bg); --bar: 4.25rem; }
 
-.nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ct-space-1);
-  padding: var(--ct-space-4);
-  background: var(--ct-surface-sidebar);
-  border-bottom: 2px solid var(--ct-border);
-}
-.brand { display: flex; align-items: center; gap: var(--ct-space-3); padding: 0 10px 4px; }
+.topbar { display: flex; align-items: center; gap: var(--ct-space-3); padding: var(--ct-space-3) var(--ct-space-4) 0; }
 .staging {
-  display: inline-block;
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 22;
+  pointer-events: none;
   padding: 1px 8px;
-  border: 2px solid var(--ct-ink);
+  border: 1.5px solid var(--ct-text);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-tape);
-  font-size: 11px;
+  background: var(--ct-warning-bg);
+  color: var(--ct-text);
+  /* Capped on a phone so large text never puts the tag over the logo. */
+  font-size: min(0.75rem, 3vw);
   font-weight: 800;
   letter-spacing: 0.08em;
-}
-.role { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-ink-muted); padding: 0 10px 8px; }
-.links { display: flex; flex-wrap: wrap; gap: var(--ct-space-1); }
-.link {
-  padding: 10px;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  font-size: 15px;
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--ct-ink);
-}
-.link:hover { background: var(--ct-surface); }
-.active { background: var(--ct-success-bg); border-color: var(--ct-ink); font-weight: 800; }
-.active:hover { background: var(--ct-success-bg); }
-.spacer { display: none; }
-.who { font-size: 13px; font-weight: 500; color: var(--ct-ink-muted); padding: 8px 10px 0; }
-.signOut {
-  margin: 0 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  color: var(--ct-ink);
-  min-height: 32px;
 }
 
 .main {
@@ -57,14 +26,124 @@
   flex-direction: column;
   gap: 20px;
   padding: var(--ct-space-4);
-  background: var(--ct-bg);
+  padding-bottom: calc(var(--bar) + var(--ct-space-6) + env(safe-area-inset-bottom));
 }
 
-@media (min-width: 900px) {
+.nav {
+  display: none;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  padding: var(--ct-space-4);
+  background: var(--ct-surface-sidebar);
+  overflow: hidden;
+}
+/* The links scroll; Appearance and Sign out stay at the bottom, also at large text sizes. */
+.scroll { flex: 1 1 auto; min-height: 6rem; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.foot { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ct-space-1); }
+.foot > * { flex: none; }
+.nav.open { display: flex; position: fixed; inset: 0 0 calc(var(--bar) + env(safe-area-inset-bottom)) 0; z-index: 20; }
+.brand { display: none; align-items: center; flex-wrap: wrap; gap: var(--ct-space-2); padding: 0 10px 4px; }
+.narrow { display: none; }
+.role { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-text2); padding: 0 10px 8px; }
+.group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-2);
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--ct-text);
+  overflow-wrap: anywhere;
+}
+.link:hover { background: var(--ct-fill); }
+.tab { font-weight: 800; }
+.sub { padding-left: 40px; font-weight: 500; }
+.link[aria-current='page'] { background: var(--ct-fill); border-color: var(--ct-text); font-weight: 800; }
+.who { font-size: 0.8125rem; color: var(--ct-text2); padding: 8px 10px 0; }
+.signOut {
+  width: 100%;
+  min-height: 44px;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-button);
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--ct-text);
+}
+
+.bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 21;
+  display: flex;
+  min-height: var(--bar);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--ct-surface-sidebar);
+  border-top: 1px solid var(--ct-divider);
+}
+.barItem {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: none;
+  font: inherit;
+  /* Grows with the text size, but never so far that a label breaks inside its slot. */
+  font-size: min(0.75rem, 4vw);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ct-text2);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.barItem[aria-current='page'] { color: var(--ct-text); border-top-color: var(--ct-primary); font-weight: 800; }
+
+/* Phone: More does not repeat the tabs already in the bottom bar. */
+@media (max-width: 599.98px) {
+  .inBar { display: none; }
+}
+
+@media (min-width: 600px) {
   .shell { flex-direction: row; }
-  .nav { flex: 0 0 220px; padding: 24px 16px; border-bottom: 0; border-right: 2px solid var(--ct-border); position: sticky; top: 0; height: 100dvh; }
-  .role { padding-bottom: 16px; }
-  .links { flex-direction: column; flex-wrap: nowrap; }
-  .spacer { display: block; flex: 1; }
-  .main { padding: 32px; }
+  .topbar, .bar { display: none; }
+  .main { padding: var(--ct-space-6); }
+  .nav, .nav.open {
+    display: flex;
+    position: sticky;
+    inset: auto;
+    top: 0;
+    height: 100dvh;
+    border-right: 1px solid var(--ct-divider);
+  }
+}
+
+/* Rail: the tabs as icons with a small label. A tab opens its Home, which links to its pages. */
+@media (min-width: 600px) and (max-width: 1199.98px) {
+  .nav, .nav.open { flex: 0 0 76px; padding: var(--ct-space-3) 4px; align-items: stretch; }
+  .brand { display: flex; flex-direction: column; justify-content: center; padding: 0 0 4px; }
+  .wide, .role, .who { display: none; }
+  .narrow { display: block; }
+  .link { flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 0; font-size: 0.75rem; text-align: center; }
+  .sub { display: none; }
+}
+
+@media (min-width: 1200px) {
+  /* Widens with large text so menu words stay whole. */
+  .nav, .nav.open { flex: 0 0 clamp(232px, 14.5rem, 30vw); padding: var(--ct-space-6) var(--ct-space-4); }
+  .brand { display: flex; }
+  .main { padding: var(--ct-space-8, 32px) var(--ct-space-10, 40px); }
 }

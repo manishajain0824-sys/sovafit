@@ -26,12 +26,12 @@ test('coaches list shows plan, seats and flags, and filters by flag', async ({ p
 
   const row = page.getByRole('row', { name: new RegExp(`Nora Near${t}`) });
   await expect(row).toContainText('Trial');
-  await expect(row).toContainText('India (INR)');
-  await expect(row).toContainText('4 / 5');
+  await expect(row).toContainText('Pays in rupees');
+  await expect(row).toContainText('4 of 5');
   await expect(row).toContainText('1 paused');
   await expect(row).toContainText('Near limit');
   await expect(row).toContainText('Trial ends in 2 days');
-  await expect(page.getByRole('row', { name: new RegExp(`Cal Calm${t}`) })).toContainText('0 / 15');
+  await expect(page.getByRole('row', { name: new RegExp(`Cal Calm${t}`) })).toContainText('0 of 15');
 
   await page.getByRole('link', { name: 'Near limit', exact: true }).click();
   await expect(page).toHaveURL(/flag=near_limit/);
@@ -51,7 +51,7 @@ test('coach page shows the Billing panel with paused clients', async ({ page }) 
 
   const billing = page.getByRole('region', { name: `Billing · Near Gym ${t}` });
   await expect(billing).toContainText('Trial');
-  await expect(billing).toContainText('India (INR)');
+  await expect(billing).toContainText('Pays in rupees');
   await expect(billing).toContainText('5 (custom)');
   await expect(billing).toContainText('4 of 5');
   await expect(billing).toContainText('Near limit');
@@ -69,7 +69,7 @@ test('a comped coach shows unlimited and the reason', async ({ page }) => {
   await page.goto(`/coaches/${coach.id}`);
   const billing = page.getByRole('region', { name: `Billing · Partner Gym ${t}` });
   await expect(billing).toContainText('Unlimited');
-  await expect(billing).toContainText('Comped · Partner · no end date');
+  await expect(billing).toContainText('Free access · Partner · no end date');
   await expect(billing).toContainText('No paused clients');
 });
 
@@ -81,7 +81,9 @@ test('billing log lists events newest first, filters by type and downloads an au
               ('ev-${t}-2', 'e2e.${t}.failed', '{}', ${lit(coach.workspaceId)}, 'Log Gym ${t}', now(), null, '=bad amount', 3)`);
   const admin = await createUser({ role: 'readonly', enrolled: true });
   await signInAdmin(page, admin);
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Billing log' }).click();
+  // The money log is in the owner's menu only; the page itself still opens for every admin.
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Billing log' })).toHaveCount(0);
+  await page.goto('/billing');
   await expect(page).toHaveURL(/\/billing$/);
 
   await page.getByLabel('Coach').selectOption({ label: `Log Gym ${t}` });
@@ -144,8 +146,8 @@ test('overview shows plan counts and the revenue placeholder', async ({ page }) 
   const admin = await createUser({ role: 'readonly', enrolled: true });
   await signInAdmin(page, admin);
   const billing = page.getByRole('region', { name: 'Billing' });
-  for (const label of ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Comped']) await expect(billing.getByText(label, { exact: true })).toBeVisible();
-  for (const label of ['Trials active', 'Trials ending in 3 days', 'Near limit', 'Over limit', 'Paused clients']) {
+  for (const label of ['Trial', 'Free', 'Solo', 'Pro', 'Studio', 'Free access']) await expect(billing.getByText(label, { exact: true })).toBeVisible();
+  for (const label of ['Trials active', 'Trials ending in 3 days', 'Trials already ended', 'Near limit', 'Over limit', 'Paused clients']) {
     await expect(billing.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(page.getByRole('region', { name: 'Revenue · after payments go live' })).toBeVisible();

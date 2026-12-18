@@ -14,7 +14,7 @@ describe('summarizeHealth', () => {
     const run: HealthRun = { run_at: 'x', checks: [c('cron_jobs', 'fail'), c('db_size', 'ok')] };
     const s = summarizeHealth(run);
     expect(s.fail).toBe(1);
-    expect(s.banner).toBe('Health check failed: scheduled jobs running on time');
+    expect(s.banner).toBe('Daily check failed: scheduled jobs running on time');
   });
   it('handles no run yet', () => {
     expect(summarizeHealth(null)).toEqual({ fail: 0, warn: 0, ok: 0, banner: null });
@@ -33,7 +33,7 @@ describe('wording', () => {
     expect(healthValueText(c('db_size', 'ok', { value: 37.5 }))).toBe('37.5%');
     expect(healthValueText(c('push_bad_outcomes', 'ok', { value: 0.583 }))).toBe('58% bad');
     expect(healthValueText(c('cron_jobs', 'ok', { value: 0 }))).toBe('all on time');
-    expect(healthValueText(c('app_build', 'ok', { value: null }))).toBe('unknown');
+    expect(healthValueText(c('app_build', 'ok', { value: null }))).toBe('not measured yet');
   });
   it('adds a note only when something is wrong, with a next step and no internal names', () => {
     expect(healthNote(c('workouts_24h', 'ok', { baseline: 5 }))).toBeNull();
@@ -54,7 +54,7 @@ describe('wording', () => {
 
 describe('healthPill', () => {
   it('shows an unknown build as neutral, not OK', () => {
-    expect(healthPill(c('app_build', 'ok', { value: null }))).toEqual({ label: 'Unknown', tone: 'grey' });
+    expect(healthPill(c('app_build', 'ok', { value: null }))).toEqual({ label: 'Not measured', tone: 'grey' });
     expect(healthPill(c('app_build', 'ok', { value: 20 }))).toEqual({ label: 'OK', tone: 'lime' });
     expect(healthPill(c('cron_jobs', 'fail'))).toEqual({ label: 'Fail', tone: 'red' });
   });

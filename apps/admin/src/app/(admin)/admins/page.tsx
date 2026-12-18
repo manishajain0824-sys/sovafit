@@ -12,7 +12,7 @@ import { AddAdminForm } from './add-admin-form';
 
 export const metadata: Metadata = { title: 'Admins' };
 
-const ROLE_LABEL: Record<string, string> = { owner: 'Owner', support: 'Support', readonly: 'Readonly' };
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', support: 'Support', readonly: 'Read-only' };
 
 export default async function AdminsPage() {
   await requireAdmin('owner');
