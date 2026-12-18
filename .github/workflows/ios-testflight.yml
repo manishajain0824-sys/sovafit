@@ -210,7 +210,7 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           ents=(ios/*/*.entitlements)
-          [ "${#ents[@]}" -ge 1 ] || { echo "::error::No entitlements file found"; exit 1; }
+          [ "${#ents[@]}" -eq 1 ] || { echo "::error::Expected exactly one ios/*/*.entitlements file, found ${#ents[@]}"; exit 1; }
           apps=("$RUNNER_TEMP"/build/Sovafit.xcarchive/Products/Applications/*.app); APP="${apps[0]}"
           for X in "$APP"/PlugIns/*.appex; do codesign -f -s - "$X"; done
           codesign -f -s - --entitlements "${ents[0]}" "$APP"
@@ -240,8 +240,10 @@ jobs:
           apps=("$OUT"/ipa-unzipped/Payload/*.app); APP="${apps[0]}"
           codesign -d --entitlements - --xml "$APP" 2>/dev/null > "$OUT/ents.xml" || true
           ENTS=$(plutil -p "$OUT/ents.xml" 2>/dev/null || true)
-          { echo "### Exported IPA entitlements"; echo '```'; echo "$ENTS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist" 2>/dev/null || true)
+          { echo "### Exported IPA"; echo "CFBundleIdentifier: $BID"; echo '```'; echo "$ENTS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           bad=0
+          [ "$BID" = "app.sovafit.client" ] || { echo "::error::IPA CFBundleIdentifier is '$BID', expected app.sovafit.client"; bad=1; }
           echo "$ENTS" | grep -Eq '"aps-environment" => "production"' || { echo "::error::IPA aps-environment is not production"; bad=1; }
           echo "$ENTS" | grep -q 'com.apple.developer.healthkit' || { echo "::error::IPA missing com.apple.developer.healthkit"; bad=1; }
           echo "$ENTS" | grep -q 'applinks:sovafit.app' || { echo "::error::IPA missing applinks:sovafit.app"; bad=1; }
@@ -260,10 +262,12 @@ jobs:
           source scripts/ci-asc-key.sh
           # altool looks for AuthKey_<id>.p8 in API_PRIVATE_KEYS_DIR; same key, under the folder the cleanup step deletes.
           KEYDIR="$RUNNER_TEMP/asc/private_keys"; mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"
+          trap 'rm -rf "$KEYDIR"; rm -f "$ASC_API_KEY_PATH"' EXIT
           cp "$ASC_API_KEY_PATH" "$KEYDIR/AuthKey_${ASC_API_KEY_ID}.p8"; chmod 600 "$KEYDIR/AuthKey_${ASC_API_KEY_ID}.p8"
           API_PRIVATE_KEYS_DIR="$KEYDIR" xcrun altool --upload-app -f "$IPA" -t ios \
             --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" > "$RUNNER_TEMP/build/upload.log" 2>&1 \
             || { tail -15 "$RUNNER_TEMP/build/upload.log"; echo "::error::Upload failed (see lines above)."; exit 1; }
+          rm -rf "$KEYDIR"
           tail -5 "$RUNNER_TEMP/build/upload.log"
 
       - name: Release to TestFlight testers
