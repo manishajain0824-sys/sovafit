@@ -1,23 +1,25 @@
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { Card, HandNote, Logo, Screen } from '@/components/ui';
+import { Card, Logo, Screen } from '@/components/ui';
+import { AUTH_TITLE_GAP, authCardStyle, authNoteStyle, authTitleStyle } from '@/components/ui/painter-auth';
 import { useTheme } from '@/theme/use-theme';
 
 /**
  * Branded frame for the signed-out screens: logo, then the form card. No sample stat tiles (product owner,
  * 2026-11-19): made-up numbers ("Streak 12") read as the client's own.
+ * Painter G6 (P17): the form card is the screen's one hero card; serif page title; the note is a text2 secondary line.
  */
 export function AuthShell({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  const { text, space } = useTheme();
+  const { scheme } = useTheme();
   return (
     <Screen centred>
       <Logo size="lg" />
-      <Card>
-        <View style={{ gap: space[2] }}>
-          <Text style={text('screenTitle')} accessibilityRole="header">
+      <Card variant="hero" style={authCardStyle(scheme)}>
+        <View style={{ gap: AUTH_TITLE_GAP }}>
+          <Text style={authTitleStyle(scheme)} accessibilityRole="header">
             {title}
           </Text>
-          {note ? <HandNote>{note}</HandNote> : null}
+          {note ? <Text style={authNoteStyle(scheme)}>{note}</Text> : null}
         </View>
         {children}
       </Card>

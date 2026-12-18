@@ -131,7 +131,8 @@ test('search finds an account that never had a coach', async ({ page }) => {
 
 test('owner adds a support admin', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
-  const newcomer = await createUser({ firstName: 'Sunny', lastName: 'Support' });
+  const newcomer = await createUser({ firstName: 'Sunny', lastName: 'Support', enrolled: true });
+  const noTwoStep = await createUser({ firstName: 'Nora', lastName: 'Nocode' });
   await signInAdmin(page, owner);
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Admins' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Admins' })).toBeVisible();
@@ -143,6 +144,13 @@ test('owner adds a support admin', async ({ page }) => {
   const row = page.getByRole('row', { name: new RegExp(newcomer.email) });
   await expect(row).toContainText('Support');
   expect(auditActions({ adminId: owner.id })).toEqual(['set_admin']);
+
+  // An account without an authenticator is refused.
+  await page.getByLabel('Email').fill(noTwoStep.email);
+  await page.getByRole('button', { name: 'Add admin' }).click();
+  await page.getByRole('dialog', { name: 'Add this admin?' }).getByRole('button', { name: 'Add admin' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add this admin?' }).getByRole('alert')).toContainText('set up two-step first');
+  await page.getByRole('dialog', { name: 'Add this admin?' }).getByRole('button', { name: 'Cancel' }).click();
 
   // An email with no account is explained.
   await page.getByLabel('Email').fill('nobody-here@e2e.local');

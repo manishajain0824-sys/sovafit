@@ -6,7 +6,8 @@ import type { RevealCardView } from '@/lib/awards-logic';
 import { lateShinyMotion, revealMotion, revealTier } from '@/lib/reveal-motion';
 import { revealCardLabel } from '@/lib/sticker-card-logic';
 import { useSaveOnDemand } from '@/lib/use-save-card';
-import { palette, pressedOpacity, revealGhostBorder, space as SPACE, stickerTheme } from '@/theme/theme';
+import { revealStage } from '@/components/ui/painter-logger';
+import { pressedOpacity, space as SPACE, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { RevealStage, useRevealMotion } from './reveal-stage';
 import { OffScreen, ShareCard } from './share-card';
@@ -16,7 +17,7 @@ import { STICKER_CARD_ART, STICKER_CARD_WIDTH, StickerCard } from './sticker-car
 const REVEAL_CARD_MAX = 420;
 
 /**
- * One reveal card on the dark full screen: the whole sticker card (approved mockup, 2026-12-03, head coach's choice),
+ * One reveal card on the full screen (the theme's page, painter G1): the whole sticker card (approved mockup, 2026-12-03, head coach's choice),
  * its sticker popping in (the "A, Pop" motion with its tier's extra, reveal-motion.ts) with one haptic, then Save image
  * and Continue. The card is the same one the summary shows and "Save image" saves.
  */
@@ -41,7 +42,8 @@ export function RevealCard({
   /** The server hasn't answered yet: more cards may follow. */
   waiting?: boolean;
 }) {
-  const { text, space, radius, device } = useTheme();
+  const { text, space, radius, device, scheme } = useTheme();
+  const stage = revealStage(scheme);
   const { width: screenWidth } = useWindowDimensions();
   const cardWidth = Math.min(screenWidth - 2 * SPACE[4], REVEAL_CARD_MAX);
   // The pop is drawn at the card's art size.
@@ -69,7 +71,7 @@ export function RevealCard({
         {card.card ? (
           // The old reveal's words stay: the lead ("Surprise!", "A Legend appears!") above the card, the fun fact below;
           // the card itself says the rest (what was lifted, new or again, why it was earned).
-          <Text style={[text('sectionHeading'), styles.light, { marginBottom: space[3] }]} testID="reveal-lead">
+          <Text style={[stage.lead, { marginBottom: space[3] }]} testID="reveal-lead">
             {card.lead}
           </Text>
         ) : null}
@@ -89,12 +91,12 @@ export function RevealCard({
           />
         ) : (
           // A card with no sticker (none today): its headline alone.
-          <Text style={[text('screenTitle'), styles.light]} accessibilityRole="header" testID="reveal-headline">
+          <Text style={[text('screenTitle'), stage.words]} accessibilityRole="header" testID="reveal-headline">
             {card.headline}
           </Text>
         )}
         {card.card && card.fact ? (
-          <Text style={[text('body'), styles.light, styles.fact, { marginTop: space[3], maxWidth: cardWidth }]} testID="reveal-fact">
+          <Text style={[text('body'), stage.quiet, { marginTop: space[3], maxWidth: cardWidth }]} testID="reveal-fact">
             {card.fact}
           </Text>
         ) : null}
@@ -102,7 +104,7 @@ export function RevealCard({
 
       <View style={{ gap: space[2] }}>
         {waiting ? (
-          <Text style={[text('caption'), styles.dim, styles.centerText]}>Checking for surprises…</Text>
+          <Text style={[text('caption'), stage.quiet]}>Checking for surprises…</Text>
         ) : null}
         {card.card ? (
           // Save image and Share side by side (approved mockup).
@@ -114,12 +116,12 @@ export function RevealCard({
               onPress={() => void save()}
               style={({ pressed }) => [
                 styles.button,
-                styles.ghost,
+                stage.ghost,
                 styles.flex,
                 { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed || saving ? pressedOpacity : 1 },
               ]}
             >
-              <Text style={[text('button'), styles.light]}>Save image</Text>
+              <Text style={[text('button'), stage.words]}>Save image</Text>
             </Pressable>
             {onShare ? (
               <Pressable
@@ -128,28 +130,28 @@ export function RevealCard({
                 onPress={onShare}
                 style={({ pressed }) => [
                   styles.button,
-                  styles.ghost,
+                  stage.ghost,
                   styles.flex,
                   { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed ? pressedOpacity : 1 },
                 ]}
               >
-                <Text style={[text('button'), styles.light]}>Share</Text>
+                <Text style={[text('button'), stage.words]}>Share</Text>
               </Pressable>
             ) : null}
           </View>
         ) : null}
-        {/* The kit's primary button is ink on ink here, so the dark screen gets a copper one. */}
+        {/* Continue: the screen's one filled primary button (rule 27). */}
         <Pressable
           testID="reveal-continue"
           accessibilityRole="button"
           onPress={onContinue}
           style={({ pressed }) => [
             styles.button,
-            styles.primary,
+            stage.primary,
             { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed ? pressedOpacity : 1 },
           ]}
         >
-          <Text style={[text('button'), { color: palette.onBrand }]}>{buttonTitle}</Text>
+          <Text style={[text('button'), stage.onPrimary]}>{buttonTitle}</Text>
         </Pressable>
       </View>
       <Toast message={toast} onHide={clearToast} testID="reveal-save-toast" />
@@ -169,11 +171,5 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
   stage: { position: 'absolute' },
-  light: { color: palette.brandDot, textAlign: 'center' },
-  dim: { color: palette.brandDot, opacity: stickerTheme.dimOpacity },
-  centerText: { textAlign: 'center' },
-  fact: { opacity: stickerTheme.factOpacity },
   button: { alignItems: 'center', justifyContent: 'center' },
-  primary: { backgroundColor: palette.brand },
-  ghost: { borderWidth: 1.5, borderColor: revealGhostBorder },
 });

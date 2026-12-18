@@ -17,9 +17,9 @@ const srcSet = (ext: string) => `${PHOTO}-800.${ext} 800w, ${PHOTO}-1600.${ext} 
 const PHOTO_SIZES = '(min-width: 1200px) calc(100vw - 512px), (min-width: 900px) calc(100vw - 412px), 100vw';
 
 /**
- * Branded page frame for sign-in and other signed-out screens: a full-bleed coaching photo with a solid espresso panel
- * docked on the right (desktop and landscape iPad); on iPad portrait and phones the photo is a band on top and the
- * panel slides up over it. The panel is always dark, whatever the coach's Appearance setting.
+ * Branded page frame for sign-in and other signed-out screens: a full-bleed coaching photo with a solid panel docked on
+ * the right (desktop and landscape iPad); on iPad portrait and phones the photo is a band on top and the panel slides up
+ * over it. The panel follows the coach's Appearance (Light or Dark, painter G6); the form sits in its one hero card.
  */
 export function AuthShell({ title, note, footer, children }: { title: string; note?: string; footer?: ReactNode; children: ReactNode }) {
   return (
