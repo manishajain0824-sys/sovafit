@@ -7,6 +7,8 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { tapTarget } from '@caltracker/design-tokens';
 import { ChevronIcon } from '@/components/ui/icons';
 import { Divider } from '@/components/ui/divider';
+import { heroCtaStyle } from '@/components/ui/painter-logger';
+import { useLargeText } from '@/lib/use-large-text';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -45,7 +47,8 @@ export function StepFooter({
   skipLabel?: string | null;
   bottomInset: number;
 }) {
-  const { logText: text, space, radius, bigLabel, restyled, lift } = useTheme();
+  const { logText: text, space, radius, bigLabel, restyled, lift, scheme } = useTheme();
+  const largeText = useLargeText();
   const layout = useLogLayout();
   const { width, height } = useWindowDimensions();
   const compact = isCompact(width, height);
@@ -62,9 +65,9 @@ export function StepFooter({
               ph-label={finish ? 'log_finish_workout' : undefined}
               onPress={onNext}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.next, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.next, heroCtaStyle(scheme).box, { minHeight: layout.box, borderRadius: radius.pill, paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('button'), styles.onPrimary, bigLabel()]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={largeText ? 2 : 1} style={[text('button'), styles.onPrimary, bigLabel()]}>
                 {nextLabel}
               </Text>
             </Pressable>

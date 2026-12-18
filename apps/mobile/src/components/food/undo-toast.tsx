@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle } from 'react-native';
-import { palette, pressedOpacity, white } from '@/theme/theme';
+import { undoBarStyle } from '@/components/ui/painter-food';
+import { pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
 import { font } from './food-type';
 
@@ -40,6 +42,8 @@ export function UndoToast({
   /** The bar is out of sight (the logger's keypad is over it): the wait stops, and starts again once it shows. */
   paused?: boolean;
 }) {
+  const { scheme } = useTheme();
+  const inv = undoBarStyle(scheme);
   const undoRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [held, setHeld] = useState(false);
   // Swipe sideways or down = hide now, the same as the wait running out.
@@ -80,14 +84,14 @@ export function UndoToast({
   return (
     <View accessibilityLiveRegion="polite">
     <Animated.View
-      style={[styles.bar, swipe.style]}
+      style={[styles.bar, inv.bar, swipe.style]}
       {...swipe.handlers}
       testID={testID}
       onTouchStart={() => setHeld(true)}
       onTouchEnd={() => setHeld(false)}
       onTouchCancel={() => setHeld(false)}
     >
-      <Text style={[font(500, 15), styles.text]} numberOfLines={2}>
+      <Text style={[font(500, 15), styles.text, inv.text]} numberOfLines={2}>
         {message}
       </Text>
       <Pressable
@@ -96,9 +100,9 @@ export function UndoToast({
         accessibilityRole="button"
         accessibilityLabel={focusUndo ? `Undo: ${message}` : 'Undo'}
         testID={undoTestID}
-        style={({ pressed }) => [styles.undo, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.undo, inv.button, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={font(800, 15)}>Undo</Text>
+        <Text style={[font(800, 15), inv.buttonText]}>Undo</Text>
       </Pressable>
     </Animated.View>
     </View>
@@ -106,7 +110,7 @@ export function UndoToast({
 }
 
 const styles = StyleSheet.create({
-  bar: { minHeight: 52, borderRadius: 14, backgroundColor: palette.ink, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 4 },
-  text: { flex: 1, color: white },
-  undo: { minHeight: 44, minWidth: 64, paddingHorizontal: 14, borderRadius: 22, backgroundColor: white, alignItems: 'center', justifyContent: 'center' },
+  bar: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 4 },
+  text: { flex: 1 },
+  undo: { minHeight: 44, minWidth: 64, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

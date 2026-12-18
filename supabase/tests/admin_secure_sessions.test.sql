@@ -9,6 +9,8 @@ select tests.create_user('as-owner@t.local', 'Olive Owner') as owner \gset
 select tests.create_user('as-support@t.local', 'Sue Port') as support \gset
 select tests.create_user('as-new@t.local', 'Nina New') as newbie \gset
 insert into public.admin_users (user_id, role) values (:'owner', 'owner'), (:'support', 'support');
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at)
+values (gen_random_uuid(), :'newbie', 'one', 'totp', 'verified', 'x', now(), now());
 select gen_random_uuid() as s_owner \gset
 select gen_random_uuid() as s_other \gset
 select gen_random_uuid() as s_sup \gset
