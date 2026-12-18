@@ -49,7 +49,7 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
 
   // Monday lunch: a quick line, then a second option offered as a choice.
   await page.getByTestId('cell-1-Lunch').click();
-  const add = page.getByRole('dialog', { name: /Add to Mon lunch/ });
+  const add = page.getByRole('region', { name: 'Add to Monday lunch' });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   await add.getByTestId('line-name').fill('Chicken wrap');
   await add.getByTestId('line-kcal').fill('780');
@@ -58,9 +58,7 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await add.getByTestId('line-name').fill('Tuna salad');
   await add.getByTestId('line-kcal').fill('600');
   await add.getByTestId('line-add').click();
-  await add.getByRole('tab', { name: 'Recipe book' }).click();
-  await expect(add.getByTestId('offer-choice')).toBeHidden();
-  await add.getByTestId('add-done').click();
+  await expect(page.getByTestId('cell-1-Lunch')).toContainText('Choose 1');
 
   // Only the first option counts: 780 against 800 fits (a tick, no words).
   await expect(page.getByTestId('total-1')).toContainText('780');
@@ -69,12 +67,10 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();
-  const book = page.getByRole('dialog', { name: /Add to Tue snack/ });
-  await book.getByRole('tab', { name: 'Recipe book' }).click();
-  await book.getByTestId('line-name').fill('Pick from recipe book');
-  await book.getByTestId('line-kcal').fill('250');
-  await book.getByTestId('line-add').click();
-  await book.getByTestId('add-done').click();
+  const book = page.getByRole('region', { name: 'Add to Tuesday snack' });
+  await book.getByTestId('book-toggle').check();
+  await book.getByTestId('book-kcal').fill('250');
+  await book.getByTestId('book-add').click();
   await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
 
   await page.getByTestId('plan-save').click();

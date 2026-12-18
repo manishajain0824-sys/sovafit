@@ -115,6 +115,26 @@ export function swapItem(items: readonly BuilderItem[], key: string, replacement
   return items.map((i) => (i.key === key ? { ...replacement, key: i.key, week: i.week, day: i.day, slot: i.slot, position: i.position, altGroup: i.altGroup } : i));
 }
 
+/**
+ * The swap pop-over's quick picks (mockup 3): up to `max` other meals the plan already uses for the same slot, each with
+ * its calorie difference from the item being swapped. Recipe-book slots are not offered (they are budgets, not meals).
+ */
+export function swapSuggestions(items: readonly BuilderItem[], key: string, max = 3): { item: NewItem; delta: number }[] {
+  const current = items.find((i) => i.key === key);
+  if (!current) return [];
+  const id = (i: BuilderItem) => [i.kind, i.refId, i.servingLabel, i.quantity, i.name, i.kcal].join('|');
+  const seen = new Set([id(current)]);
+  const out: { item: NewItem; delta: number }[] = [];
+  for (const i of items.filter((x) => x.slot === current.slot && x.kind !== 'pick').sort(byPlace)) {
+    if (seen.has(id(i))) continue;
+    seen.add(id(i));
+    const { kind, refId, servingLabel, quantity, name, kcal, protein, carbs, fat } = i;
+    out.push({ item: { kind, refId, servingLabel, quantity, name, kcal, protein, carbs, fat }, delta: Math.round(kcal - current.kcal) });
+    if (out.length === max) break;
+  }
+  return out;
+}
+
 function copyCells(items: readonly BuilderItem[], from: Pick<Cell, 'week' | 'day'>, to: Pick<Cell, 'week' | 'day'>, makeKey: () => string): BuilderItem[] {
   const copies = items.filter((i) => i.week === from.week && i.day === from.day).map((i) => ({ ...i, key: makeKey(), week: to.week, day: to.day }));
   return [...items.filter((i) => !(i.week === to.week && i.day === to.day)), ...copies].sort(byPlace);
