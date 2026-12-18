@@ -13,6 +13,10 @@
       {
         "fingerprint": "53dab656078bb2b81cc10b2f99eb529baa3918a9",
         "build": "18 (new app app.sovafit.client, new Apple team)"
+      },
+      {
+        "fingerprint": "53dab656078bb2b81cc10b2f99eb529baa3918a9",
+        "build": "20 (new app app.sovafit.client, TestFlight build 20, push-proven)"
       }
     ],
     "staging": [
