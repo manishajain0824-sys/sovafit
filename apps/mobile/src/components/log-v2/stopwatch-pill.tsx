@@ -7,9 +7,10 @@ import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { stopwatchLabel, stopwatchMs, type Stopwatch } from '@/lib/stopwatch';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pillFill, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { toolPillStyle } from '@/components/ui/painter-logger';
 
 const MAX_FONT_SCALE = logMaxFontScale(1.2);
 
@@ -26,7 +27,7 @@ const STOPWATCH = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M9.5 2h5';
 const RESET = 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5';
 
 export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; onToggle: () => void; onReset: () => void }) {
-  const { logText: text, radius, lift, darkRefresh } = useTheme();
+  const { logText: text, radius, scheme } = useTheme();
   const running = watch.since !== null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -42,7 +43,7 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
   return (
     <View
       testID="stopwatch"
-      style={[styles.pill, { borderRadius: radius.pill - 2 }, darkRefresh ? [styles.fillRefresh, lift('button')] : lift('outline')]}
+      style={[styles.pill, { borderRadius: radius.pill - 2 }, toolPillStyle(running, scheme)]}
     >
       <Pressable
         testID="stopwatch-toggle"
@@ -80,7 +81,6 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
 
 const styles = StyleSheet.create({
   pill: { minHeight: tapTarget.min - 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: palette.card, paddingHorizontal: 10 },
-  fillRefresh: { backgroundColor: pillFill },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: tapTarget.min - 4 },
   // Tabular digits so the pill doesn't jiggle every second.
   time: { color: palette.text, fontFamily: fontFamilyFor('sans', 700), fontVariant: ['tabular-nums'], minWidth: 34 },

@@ -20,6 +20,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
 import { palette, pressedOpacity, space } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
   // (the Android emulator check, 1 Dec 2026: the empty state read mirrored).
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
   list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
-  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, color: palette.text2 },
+  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, fontFamily: fontFamilyFor('sans', 800), color: palette.text2 },
   more: { alignSelf: 'center', padding: space[3] },
   banner: { padding: space[3], gap: space[2], backgroundColor: palette.warningBg },
   viewer: { flex: 1, backgroundColor: palette.onBrand, alignItems: 'center', justifyContent: 'center' },

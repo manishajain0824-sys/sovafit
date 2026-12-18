@@ -55,6 +55,24 @@ env:
 # Done on the keyboard closes it; the back button is at the top again.
 - pressKey: Enter
 - waitForAnimationToEnd
+# P16: the button opens "Are you sure?"; No closes it and keeps what was typed (nothing is deleted here; the Yes path
+# runs on a throwaway account in delete-account.yaml).
+- tapOn:
+    id: delete-account-confirm
+- assertVisible:
+    id: delete-confirm-dialog
+- assertVisible: 'Are you sure?'
+- takeScreenshot: p16-delete-confirm
+- tapOn:
+    id: delete-confirm-no
+- assertNotVisible:
+    id: delete-confirm-dialog
+- assertVisible:
+    id: delete-account-input
+    text: 'delete'
+- assertVisible:
+    id: delete-account-confirm
+    enabled: true
 - scrollUntilVisible:
     element:
       id: delete-account-back

@@ -1,9 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { COACH_MEAL_CHIPS, filterCoachMeals, type CoachMealChip } from '@caltracker/shared';
 import { CoachMealTile } from '@/components/food/coach-meal-tile';
 import { FoodInput } from '@/components/food/food-input';
+import { FoodChip } from '@/components/food/food-ui';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { Screen } from '@/components/ui';
@@ -11,8 +12,7 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipesCountLine, recipesEmptyText, recipesSearchLabel, recipesTitle } from '@/lib/coach-recipes-logic';
 import { useFood } from '@/lib/use-food';
-import { chipOnText, inkChipEdge, inkChipFill, palette, pressedOpacity } from '@/theme/theme';
-import { useTheme } from '@/theme/use-theme';
+import { inputFill, palette } from '@/theme/theme';
 
 /**
  * Recipes from <coach> (called "Meals from" before build 13): every meal the coach shares, searchable, with High protein / Under 500 kcal / Low carb chips
@@ -20,7 +20,6 @@ import { useTheme } from '@/theme/use-theme';
  */
 export default function CoachMealsScreen() {
   const router = useRouter();
-  const { hairline } = useTheme();
   const food = useFood();
   const [query, setQuery] = useState('');
   const [chips, setChips] = useState<ReadonlySet<CoachMealChip>>(new Set());
@@ -101,16 +100,7 @@ export default function CoachMealsScreen() {
         {COACH_MEAL_CHIPS.map((c) => {
           const on = chips.has(c.id);
           return (
-            <Pressable
-              key={c.id}
-              onPress={() => toggle(c.id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              testID={`coach-meals-chip-${c.id}`}
-              style={({ pressed }) => [styles.chip, on && styles.chipOn, hairline(), pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(700, 14), on && styles.onInk]}>{c.label}</Text>
-            </Pressable>
+            <FoodChip key={c.id} label={c.label} selected={on} onPress={() => toggle(c.id)} testID={`coach-meals-chip-${c.id}`} />
           );
         })}
       </View>
@@ -149,12 +139,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1.5, borderColor: palette.primary, backgroundColor: inputFill },
   input: { minHeight: 44 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.bg, justifyContent: 'center' },
-  chipOn: { backgroundColor: inkChipFill, borderColor: inkChipEdge, borderWidth: 2 },
-  onInk: { color: chipOnText },
   // Equal cells (the tile's border sat outside its flex share, so a lone tile came out wider than the spacer).
   cell: { flex: 1 },
   grid: { gap: 10 },

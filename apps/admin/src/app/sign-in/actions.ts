@@ -31,9 +31,12 @@ export async function signIn(prev: SignInState, formData: FormData): Promise<Sig
     const invalid = error.code === 'invalid_credentials' || error.status === 400;
     return { error: invalid ? 'Incorrect email or password' : 'Something went wrong. Please try again.', attempt };
   }
+  // The set-up page (for someone an owner is about to make an admin) keeps them signed in just long enough to do it.
+  const forSetup = formData.get('purpose') === 'two-step-setup';
   const me = await supabase.rpc('admin_me');
   if (me.error) return { error: 'Something went wrong. Please try again.', attempt };
   if (me.data.length === 0) {
+    if (forSetup) redirect('/set-up-two-step');
     await supabase.auth.signOut({ scope: 'local' });
     redirect('/not-authorised');
   }

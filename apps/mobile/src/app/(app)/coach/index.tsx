@@ -7,26 +7,28 @@ import { CoachAvatar } from '@/components/coach-avatar';
 import { BigButton } from '@/components/coach/big-button';
 import { CoachMealsButton } from '@/components/coach/coach-meals-button';
 import { ChatIcon } from '@/components/coach/icons';
-import { Hero } from '@/components/ui';
+import { Card } from '@/components/ui/card';
+import { ladderText } from '@/components/ui/painter-style';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { chatInStack, COACH_CHAT_HREF, openChatFrom } from '@/lib/coach-nav';
 import { coachFirstName, coachSinceLabel, goalCountdown } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useUnreadCount } from '@/lib/use-messages';
-import { palette, radius, space } from '@/theme/theme';
+import { palette, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
 /**
- * The Coach screen (TH5), opened from the coach's photo and name in the chat header (build 13): who the coach is (photo with a copper ring, name,
- * business, since when, their bio), the goal they set (the copper hero), and at the bottom Message <coach> (the one
- * copper button, with the unread count) and Recipes from <coach>. Community is a tab now, so its button is gone. Every
+ * The Coach screen (TH5), opened from the coach's photo and name in the chat header (build 13): who the coach is (photo with a primary ring, name,
+ * business, since when, their bio), the goal they set (the hero card), and at the bottom Message <coach> (the one
+ * filled button, with the unread count) and Recipes from <coach>. Community is a tab now, so its button is gone. Every
  * line comes from real data and hides when empty. Back (‹) and Message <coach> both return to the chat underneath
  * (never a second chat on top).
  */
 export default function CoachProfileScreen() {
-  const { text, colors, lift } = useTheme();
+  const { text, colors, scheme } = useTheme();
+  const kicker = ladderText('sectionLabel', scheme);
   const router = useRouter();
   const pathname = usePathname();
   const navState = useRootNavigationState();
@@ -49,7 +51,7 @@ export default function CoachProfileScreen() {
         </View>
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.who} accessibilityRole="header">
-            <View style={styles.ring}>
+            <View style={[styles.ring, { borderColor: colors.primary }]}>
               <CoachAvatar name={name ?? 'Coach'} url={coach?.avatarUrl ?? null} size={132} />
             </View>
             <Text style={[text('screenTitle'), styles.name]} testID="coach-name" numberOfLines={2} maxFontSizeMultiplier={1.3}>{name ?? 'Your coach'}</Text>
@@ -58,17 +60,17 @@ export default function CoachProfileScreen() {
           </View>
 
           {bio ? (
-            <View style={[styles.about, lift()]} testID="coach-about">
-              <Text style={[text('caption'), styles.kicker]}>{first ? `About ${first}` : 'About your coach'}</Text>
+            <Card variant="l1" style={styles.about} testID="coach-about">
+              <Text style={kicker}>{first ? `About ${first}` : 'About your coach'}</Text>
               <Text style={[text('body'), styles.bio]}>{bio}</Text>
-            </View>
+            </Card>
           ) : null}
 
           {goal ? (
-            <Hero testID="coach-goal" style={styles.goal}>
+            <Card variant="hero" testID="coach-goal" style={styles.goal}>
               <View style={styles.goalRow}>
                 <View style={styles.goalText}>
-                  <Text style={[text('caption'), styles.kicker]}>{first ? `Your goal with ${first}` : 'Your goal'}</Text>
+                  <Text style={[kicker, { color: colors.copperText }]}>{first ? `Your goal with ${first}` : 'Your goal'}</Text>
                   <Text style={[text('sectionHeading'), styles.goalTitle]}>{goal.goal}</Text>
                 </View>
                 {countdown ? (
@@ -78,7 +80,7 @@ export default function CoachProfileScreen() {
                   </View>
                 ) : null}
               </View>
-            </Hero>
+            </Card>
           ) : null}
         </ScrollView>
 
@@ -110,13 +112,12 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: space[4], paddingTop: space[2], alignItems: 'flex-start' },
   scroll: { paddingHorizontal: space[4], paddingTop: space[6], paddingBottom: space[6] },
   who: { alignItems: 'center', gap: space[1] },
-  // The copper ring round the coach's photo (brand: a mark, not text).
-  ring: { padding: 3, borderRadius: 999, borderWidth: 2, borderColor: palette.brand },
+  // The primary ring round the coach's photo (a mark, not text).
+  ring: { padding: 3, borderRadius: 999, borderWidth: 2 },
   name: { fontSize: 40, marginTop: space[4], textAlign: 'center' },
   business: { fontSize: 17 },
   muted: { color: palette.text2 },
-  about: { marginTop: 22, padding: space[4.5], gap: space[2], borderRadius: radius.card, backgroundColor: palette.card },
-  kicker: { color: palette.text2, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1.1 },
+  about: { marginTop: 22 },
   bio: { fontSize: 16, lineHeight: 24 },
   goal: { marginTop: space[6] },
   goalRow: { flexDirection: 'row', alignItems: 'center', gap: space[2.5] },
