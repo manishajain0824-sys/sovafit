@@ -1,8 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { reportError } from './error-reporting';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { applyEdit, applyLiveEdit, createLogStore, logStoreKey, parkAction } from './log-store';
 
+vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
+
 describe('createLogStore', () => {
+  beforeEach(() => vi.mocked(reportError).mockClear());
+
+  it('reports once, with no values, when a stored log with a zero-set exercise is moved aside', async () => {
+    const storage = memoryStorage();
+    const log = sampleLog({ revision: 2 });
+    const bad = structuredClone(log);
+    bad.blocks[0].exercises[0].sets = [];
+    const raw = JSON.stringify({ log: bad, lastSyncedRevision: 0 });
+    storage.map.set('caltracker.activeLog.user-1', raw);
+    expect(await createLogStore(storage, 'user-1').load()).toBeNull();
+    expect(storage.map.get('caltracker.activeLog.user-1.corrupt')).toBe(raw);
+    expect(reportError).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(reportError).mock.calls[0];
+    expect(call?.[0]).toBe('sync');
+    expect(JSON.stringify(call?.[2])).not.toContain(bad.name);
+    expect(call?.[2]?.issuePath).toMatch(/sets/);
+  });
+
   it('returns an equal log after storing it, under the per-user key', async () => {
     const storage = memoryStorage();
     const store = createLogStore(storage, 'user-1');
