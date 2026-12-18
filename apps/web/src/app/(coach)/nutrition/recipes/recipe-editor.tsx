@@ -43,8 +43,8 @@ import { ShareDialog } from './share-dialog';
 function safePhotoUrl(url: string | null): string | null {
   if (!url) return null;
   try {
-    const { protocol } = new URL(url);
-    return protocol === 'blob:' || protocol === 'https:' ? url : null;
+    const parsed = new URL(url);
+    return parsed.protocol === 'blob:' || parsed.protocol === 'https:' ? parsed.href : null;
   } catch {
     return null;
   }

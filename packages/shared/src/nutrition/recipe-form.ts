@@ -51,7 +51,7 @@ export const emptyRecipeForm = (): RecipeForm => ({ name: '', yieldServings: '4'
 
 const numberOf = (text: string): number | null => {
   const t = text.trim().replace(',', '.');
-  if (t === '' || t.length > 20 || !/^(?:\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  if (t === '' || t.length > 20 || !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)) return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
 };
