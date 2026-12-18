@@ -36,6 +36,7 @@ select is(
     'chat_reports(target_author_id)>auth.users:c',
     'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
+    'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
     'client_form_answers(answered_by)>auth.users:n',
     'client_forms(client_id)>auth.users:c', 'client_forms(created_by)>auth.users:n',
