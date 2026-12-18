@@ -19,16 +19,17 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
   const coaches = page.getByRole('region', { name: /^Coaches · \d+$/ });
   const row = coaches.getByRole('row', { name: new RegExp(`Rhea Real${t}`) });
   await expect(row).toContainText(`Real Gym ${t}`);
-  await expect(row).toContainText('1 built · 1 assigned (1 client)');
-  await expect(row).toContainText('1 / 15 · Trial');
+  await expect(row).toContainText('Workouts made: 1, given to clients: 1 (1 client)');
+  await expect(row).toContainText('1 of 15');
+  await expect(row).toContainText('Trial');
   await expect(row).toContainText('Active');
   await expect(coaches.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toHaveCount(0);
 
   const growth = page.getByRole('region', { name: 'Growth · this week' });
   for (const label of ['NEW COACHES', 'CLIENTS ADDED', 'INVITES']) await expect(growth.getByText(label)).toBeVisible();
   await expect(growth).toContainText('joined');
-  await expect(page.getByRole('region', { name: 'Product health' })).toBeVisible();
-  const usage = page.getByRole('region', { name: 'Usage · this week' });
+  await expect(page.getByRole('region', { name: 'Notifications' })).toBeVisible();
+  const usage = page.getByRole('region', { name: 'What people did this week' });
   for (const label of ['WORKOUTS LOGGED', 'MEALS', 'METRICS', 'NEW CONNECTIONS', 'POSTS', 'MESSAGES']) {
     await expect(usage.getByText(label, { exact: true })).toBeVisible();
   }
@@ -45,7 +46,7 @@ test('overview: coaches, growth, product health and usage; test accounts only wi
 
   // The Coaches page hides test workspaces the same way.
   await page.goto('/coaches');
-  await expect(page.getByRole('row', { name: new RegExp(`Rhea Real${t}`) })).toContainText('1 built · 1 assigned (1 client)');
+  await expect(page.getByRole('row', { name: new RegExp(`Rhea Real${t}`) })).toContainText('Workouts made: 1, given to clients: 1 (1 client)');
   await expect(page.getByRole('row', { name: new RegExp(`Tess Test${t}`) })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Add a coach' })).toContainText(
     'They get an email to set a password. They start with the standard exercise library.',
@@ -66,7 +67,7 @@ for (const size of [
     const owner = await createUser({ role: 'owner', enrolled: true });
     await page.setViewportSize({ width: size.width, height: size.height });
     await signInAdmin(page, owner);
-    for (const path of ['/overview', '/coaches']) {
+    for (const path of ['/overview', '/coaches', '/logs', '/audit']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

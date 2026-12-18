@@ -20,7 +20,7 @@ test('owner adds a coach and the row appears', async ({ page }) => {
 
   const row = page.getByRole('row', { name: new RegExp(`Sam Rivera${t}`) });
   await expect(row).toContainText(`Sam Fit ${t}`);
-  await expect(row).toContainText('0 / 15');
+  await expect(row).toContainText('0 of 15');
   expect(auditActions({ adminId: owner.id })).toEqual(['add_coach']);
   expect(sql(`select count(*) from public.workspace_members m join auth.users u on u.id = m.user_id
               where lower(u.email) = lower(${lit(email)}) and m.role = 'owner'`)).toBe('1');
@@ -80,7 +80,9 @@ test('delete coach needs the exact workspace name, then the row is gone and the 
   await page.goto('/clients');
   await expect(page.getByRole('region', { name: 'No coach' }).getByRole('link', { name: `Kay K${t}` })).toBeVisible();
 
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Audit log' }).click();
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Activity' }).click();
+
+  await page.getByRole('navigation', { name: 'Activity type' }).getByRole('link', { name: 'Admin actions' }).click();
   const audit = page.getByRole('row', { name: /Deleted a coach/ }).first();
   await expect(audit).toContainText(`Luca Banks${t}`);
   await expect(audit).toContainText(`Delete Me ${t}`);
