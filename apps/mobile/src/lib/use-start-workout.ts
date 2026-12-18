@@ -5,7 +5,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
-import { within } from './active-log-logic';
+import { startFailure, within } from './active-log-logic';
+import { reportError } from './error-reporting';
 import { fetchLog } from './log-api';
 import { fetchSwapSource, fetchUsableExercises, readCachedSwapSource } from './workout-swap-api';
 import { swappedStartStep, swapSourceKey, type PlannedSwap, type SwapSource } from './workout-swap-logic';
@@ -19,6 +20,13 @@ export const START_FAILED = 'Couldn’t start a workout. Try again.';
 export const PAST_FAILED = 'Couldn’t open that workout. Check your connection and try again.';
 /** Every exercise of that past workout is gone (deleted by the coach, or from an earlier coach). */
 export const PAST_NOTHING_LEFT = 'That workout’s exercises aren’t available any more. Pick another or build your own.';
+
+/** The alert for a failed start: the specific note for a plan that can't be started, else the generic one. Reports with a step only (no names or values). */
+export function startFailed(e: unknown, generic: string = START_FAILED): void {
+  const { message, step } = startFailure(e, generic);
+  reportError('sync', e, { step });
+  Alert.alert(message);
+}
 
 export function useStartWorkout() {
   const router = useRouter();
@@ -79,8 +87,8 @@ export function useStartWorkout() {
         // The newest copy is read while the provider checks for a workout in progress (build 18: in parallel).
         const log = await start(within(fetchWorkoutDetail(doc.id), DETAIL_WAIT_MS).then((fresh) => fresh?.doc ?? doc));
         openLog(log.id);
-      } catch {
-        Alert.alert(START_FAILED);
+      } catch (e) {
+        startFailed(e);
       } finally {
         startingRef.current = false;
         setStarting(null);
@@ -102,8 +110,8 @@ export function useStartWorkout() {
         const log = await startEmpty(name, replacesWorkoutId);
         openLog(log.id);
         return true;
-      } catch {
-        Alert.alert(START_FAILED);
+      } catch (e) {
+        startFailed(e);
         return false;
       } finally {
         startingRef.current = false;
@@ -141,8 +149,8 @@ export function useStartWorkout() {
         const log = await beginPast(source, replacesWorkoutId, usable);
         openLog(log.id);
         return true;
-      } catch {
-        Alert.alert(START_FAILED);
+      } catch (e) {
+        startFailed(e);
         return false;
       } finally {
         startingRef.current = false;
@@ -167,8 +175,8 @@ export function useStartWorkout() {
         const log = await beginCoachPlan(plan, replacesWorkoutId);
         openLog(log.id);
         return true;
-      } catch {
-        Alert.alert(START_FAILED);
+      } catch (e) {
+        startFailed(e);
         return false;
       } finally {
         startingRef.current = false;
@@ -218,8 +226,8 @@ export function useStartWorkout() {
         }
         openLog(log.id);
         return true;
-      } catch {
-        Alert.alert(START_FAILED);
+      } catch (e) {
+        startFailed(e);
         return false;
       } finally {
         startingRef.current = false;

@@ -16,7 +16,7 @@ import { HealthRunButton } from './health-run-button';
 /** Today's health checks (the daily pg_cron run), worst first, with a Run now button for admins who can write. */
 export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stale: boolean; canRun: boolean }) {
   const s = summarizeHealth(run);
-  const title = run?.run_at ? `Health · ${s.fail} fail · ${s.warn} warn · ${s.ok} ok` : 'Health';
+  const title = run?.run_at ? `Daily check · ${s.fail} failed · ${s.warn} warnings · ${s.ok} fine` : 'Daily check';
   return (
     <Panel title={title}>
       {run && run.checks.length > 0 ? (
@@ -36,7 +36,7 @@ export function HealthCard({ run, stale, canRun }: { run: HealthRun | null; stal
           })}
         </div>
       ) : (
-        <p className={styles.empty}>No health check has run yet. It runs every day at 06:40 UTC.</p>
+        <p className={styles.empty}>No daily check has run yet. It runs every day at <LocalTime iso="2026-01-01T06:40:00Z" kind="zoned" />.</p>
       )}
       <div className={styles.healthFoot}>
         <p className={styles.panelNote}>

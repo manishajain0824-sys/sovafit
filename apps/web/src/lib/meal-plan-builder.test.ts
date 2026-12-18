@@ -12,6 +12,7 @@ import {
   newQuickItem,
   removeItem,
   swapItem,
+  swapSuggestions,
   toPlanItems,
   toSavePlan,
   type BuilderItem,
@@ -76,6 +77,30 @@ describe('removeItem and swapItem', () => {
     items = put(items, 'Wrap', 480, undefined, { choiceWith: items[0]!.key }).items;
     const out = swapItem(items, items[1]!.key, { ...quick('Salad', 350) });
     expect(out[1]).toMatchObject({ name: 'Salad', kcal: 350, position: 1, altGroup: items[1]!.altGroup });
+  });
+});
+
+describe('swapSuggestions', () => {
+  const lunch = (day: number, week = 1) => ({ week, day, slot: 'Lunch' as const });
+  it('offers the other meals of the same slot in the plan, with the calorie difference', () => {
+    let items = put([], 'Chicken rice bowl', 457, lunch(1)).items;
+    items = put(items, 'Tuna wrap', 480, lunch(4)).items;
+    items = put(items, 'Paneer bowl', 520, lunch(6)).items;
+    items = put(items, 'Lentil soup', 430, lunch(5)).items;
+    items = put(items, 'Oats', 380, { week: 1, day: 1, slot: 'Breakfast' }).items;
+    const out = swapSuggestions(items, items.find((i) => i.name === 'Chicken rice bowl')!.key);
+    expect(out.map((s) => [s.item.name, s.delta])).toEqual([['Tuna wrap', 23], ['Lentil soup', -27], ['Paneer bowl', 63]]);
+    expect(out[0]!.item).not.toHaveProperty('key');
+  });
+  it('lists a meal once, leaves out the meal itself and recipe-book slots, and stops at three', () => {
+    let items = put([], 'Soup', 450, lunch(1)).items;
+    for (const [d, name] of [[2, 'Soup'], [3, 'Wrap'], [4, 'Wrap'], [5, 'Salad'], [6, 'Bowl'], [7, 'Curry']] as const) items = put(items, name, 450, lunch(d)).items;
+    items = addToCell(items, lunch(1, 2), newQuickItem.pick('', { kcal: 500, protein: 0, carbs: 0, fat: 0 }), { makeKey: () => `k${++n}` }).items;
+    const out = swapSuggestions(items, items[0]!.key);
+    expect(out.map((s) => s.item.name)).toEqual(['Wrap', 'Salad', 'Bowl']);
+  });
+  it('is empty for an unknown item', () => {
+    expect(swapSuggestions([], 'nope')).toEqual([]);
   });
 });
 

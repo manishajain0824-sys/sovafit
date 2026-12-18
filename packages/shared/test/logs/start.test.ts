@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkoutLogDoc } from '../../src/logs/schema';
+import { WorkoutLogDoc, parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import { emptyLog, startLogFromWorkout } from '../../src/logs/start';
 import { fixtureSectionedWorkout, fixtureWorkout, uuid } from './fixture';
 
@@ -86,5 +86,14 @@ describe('emptyLog', () => {
     expect(l.blocks).toHaveLength(0);
     expect(l.workoutId).toBeNull();
     expect(l.sections).toEqual([]);
+  });
+});
+
+describe('a planned workout with a zero-set exercise', () => {
+  it('starts a log that does not parse, so Start must check it (the phone moved it aside as corrupt)', () => {
+    const workout = fixtureWorkout();
+    workout.blocks[0]!.exercises[0]!.sets = [];
+    const log = startLogFromWorkout(workout, uuid, NOW);
+    expect(parseWorkoutLogDocLenient({ ...log, revision: 1 }).success).toBe(false);
   });
 });

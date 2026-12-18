@@ -51,7 +51,7 @@ export default async function ClientsPage() {
       </PageHeader>
       {groups.length === 0 ? (
         <div className={styles.panel}>
-          <p className={styles.empty}>No clients yet.</p>
+          <p className={styles.empty}>No clients yet. They appear when a coach invites them and they join.</p>
         </div>
       ) : (
         groups.map((g, i) =>

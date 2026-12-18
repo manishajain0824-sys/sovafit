@@ -50,7 +50,7 @@ const row = (o: Partial<BillingRow> = {}): BillingRow => ({
 
 describe('planLabel', () => {
   it('names the plan the coach is on', () => {
-    expect(planLabel(row({ status: 'comped' }))).toBe('Comped');
+    expect(planLabel(row({ status: 'comped' }))).toBe('Free access');
     expect(planLabel(row({ status: 'trialing' }))).toBe('Trial');
     expect(planLabel(row({ status: 'free' }))).toBe('Free');
     expect(planLabel(row({ status: 'lapsed', tier_code: 'pro' }))).toBe('Free');
@@ -66,11 +66,11 @@ describe('planLabel', () => {
 describe('labels', () => {
   it('status in plain words', () => {
     expect(['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped', null].map((s) => statusLabel(s as BillingRow['status'])))
-      .toEqual(['Trial', 'Free', 'Paying', 'Payment failing', 'Lapsed', 'Cancelled', 'Comped', 'No billing row']);
+      .toEqual(['Trial', 'Free', 'Paying', 'Payment failing', 'Lapsed', 'Cancelled', 'Free access', 'No billing row']);
   });
   it('market and limit', () => {
-    expect(marketLabel('usd')).toBe('USA (USD)');
-    expect(marketLabel('inr')).toBe('India (INR)');
+    expect(marketLabel('usd')).toBe('Pays in US dollars');
+    expect(marketLabel('inr')).toBe('Pays in rupees');
     expect(marketLabel(null)).toBe('—');
     expect(limitLabel(15)).toBe('15');
     expect(limitLabel(null)).toBe('Unlimited');
@@ -151,17 +151,20 @@ describe('billingCounts', () => {
         { label: 'Solo', count: 0 },
         { label: 'Pro', count: 1 },
         { label: 'Studio', count: 0 },
-        { label: 'Comped', count: 1 },
+        { label: 'Free access', count: 1 },
       ],
       trialsActive: 2,
       trialsEnding: 1,
+      trialsEnded: 0,
       nearLimit: 1,
       overLimit: 1,
       pausedClients: 3,
     });
   });
   it('a trial that has ended is not active', () => {
-    expect(billingCounts([row({ trial_ends_at: inDays(-1) })], now).trialsActive).toBe(0);
+    const ended = billingCounts([row({ trial_ends_at: inDays(-1) })], now);
+    expect(ended.trialsActive).toBe(0);
+    expect(ended.trialsEnded).toBe(1);
   });
 });
 
@@ -218,8 +221,8 @@ describe('toCsv', () => {
 
 describe('seats', () => {
   it('seats in use against the limit', () => {
-    expect(seatsLabel(row({ seats_in_use: 4, client_limit: 5 }))).toBe('4 / 5');
-    expect(seatsLabel(row({ seats_in_use: 2, client_limit: null }))).toBe('2 / Unlimited');
+    expect(seatsLabel(row({ seats_in_use: 4, client_limit: 5 }))).toBe('4 of 5');
+    expect(seatsLabel(row({ seats_in_use: 2, client_limit: null }))).toBe('2, no limit');
   });
   it('the note names open invites and paused clients, only when there are some', () => {
     expect(seatsNote(row({ active_clients: 3 }))).toBe('');
@@ -238,9 +241,9 @@ describe('withParam', () => {
 
 describe('planNote', () => {
   it('status only when it adds something, then the market', () => {
-    expect(planNote(row({ status: 'trialing' }))).toBe('USA (USD)');
-    expect(planNote(row({ status: 'past_due', tier_code: 'pro', market: 'inr' }))).toBe('Payment failing · India (INR)');
-    expect(planNote(row({ status: 'active', tier_code: 'solo', interval: 'year' }))).toBe('Paying yearly · USA (USD)');
-    expect(planNote(row({ status: 'lapsed' }))).toBe('Lapsed · USA (USD)');
+    expect(planNote(row({ status: 'trialing' }))).toBe('Pays in US dollars');
+    expect(planNote(row({ status: 'past_due', tier_code: 'pro', market: 'inr' }))).toBe('Payment failing · Pays in rupees');
+    expect(planNote(row({ status: 'active', tier_code: 'solo', interval: 'year' }))).toBe('Paying yearly · Pays in US dollars');
+    expect(planNote(row({ status: 'lapsed' }))).toBe('Lapsed · Pays in US dollars');
   });
 });

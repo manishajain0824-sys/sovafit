@@ -36,7 +36,7 @@ test('first sign-in enrolls two-step then reaches Overview', async ({ page }) =>
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page).toHaveURL(/\/overview$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-  await expect(page.getByText('Signed in as Pat · 2-step on')).toBeVisible();
+  await expect(page.getByText('Signed in as Pat · Two-step sign-in on')).toBeVisible();
 });
 
 test('the code step does nothing before the page script loads, and a code in the address goes', async ({ browser, page, baseURL }) => {
@@ -82,7 +82,7 @@ test('readonly has no Admins menu', async ({ page }) => {
   const readonly = await createUser({ role: 'readonly', enrolled: true });
   await signInAdmin(page, readonly);
   const nav = page.getByRole('navigation', { name: 'Admin' });
-  await expect(nav.getByText('ADMIN · READONLY')).toBeVisible();
+  await expect(nav.getByText('Admin · Read-only')).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Overview' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Admins' })).toHaveCount(0);
   // And the page itself is refused, but they stay signed in.
@@ -98,7 +98,7 @@ test('owner sees the Admins menu and the STAGING tag', async ({ page }) => {
   const owner = await createUser({ role: 'owner', enrolled: true });
   await signInAdmin(page, owner);
   const nav = page.getByRole('navigation', { name: 'Admin' });
-  await expect(nav.getByText('ADMIN · OWNER')).toBeVisible();
+  await expect(nav.getByText('Admin · Owner')).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Admins' })).toBeVisible();
   // Local runs are not production.
   await expect(page.getByText('STAGING', { exact: true })).toBeVisible();
