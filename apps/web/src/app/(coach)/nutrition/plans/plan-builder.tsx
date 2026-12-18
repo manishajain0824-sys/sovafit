@@ -203,7 +203,7 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
           <PainterCard variant="l1" className={styles.block}>
             <div className={styles.toolbar}>
               {cycle > 1 ? (
-                <Segment className={styles.weeks} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => setWeek(Number(v))} aria-label="Week of the cycle" />
+                <Segment className={cx(styles.weeks)} options={Array.from({ length: cycle }, (_, i) => ({ value: String(i + 1), label: `Week ${i + 1}` }))} value={String(shownWeek)} onChange={(v) => setWeek(Number(v))} aria-label="Week of the cycle" />
               ) : (
                 <SectionLabel as="h3">Week 1</SectionLabel>
               )}
@@ -214,7 +214,7 @@ export function PlanBuilder({ detail, workspaceId, openAssignFor }: { detail: Pl
               </Button>
               {items.length === 0 ? <span className={cx(styles.hint, styles.copyReason)} data-testid="copy-reason">Add a meal first, then you can copy the day.</span> : null}
             </div>
-            <Segment className={styles.dayTabs} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => setPhoneDay(Number(v))} aria-label="Day of the week" />
+            <Segment className={cx(styles.dayTabs)} options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))} value={String(phoneDay)} onChange={(v) => setPhoneDay(Number(v))} aria-label="Day of the week" />
             <div className={styles.gridWrap}>
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
