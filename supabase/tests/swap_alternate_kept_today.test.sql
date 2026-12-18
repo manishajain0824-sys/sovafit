@@ -5,7 +5,7 @@
 --   * The coach removes main1 from the week: nothing is offered. An unchanged day offers its own alternates.
 --   * Another client of the workspace and a client of another workspace get nothing and can't swap.
 begin;
-select plan(17);
+select plan(16);
 
 select tests.create_user('sak-coach-a@t.local', 'SAK Coach A') as coach_a \gset
 select tests.create_user('sak-client-a@t.local', 'SAK Client A') as client_a \gset
