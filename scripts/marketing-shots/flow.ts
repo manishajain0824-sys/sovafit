@@ -26,3 +26,18 @@ export async function runInitial(page: Page, clientId: string, step?: (name: str
   await page.getByTestId('assessment-findings').waitFor();
   await step?.('findings');
 }
+
+/** Two flags on the client's Limitations & injuries tab (pain in the left knee and the right shoulder). */
+export async function addFlags(page: Page, clientId: string) {
+  await page.goto(`/clients/${clientId}/limitations`);
+  for (const [part, side] of [['Knee', 'L'], ['Shoulders', 'R']] as const) {
+    await page.getByRole('button', { name: '+ Flag' }).click();
+    const sheet = page.getByRole('dialog', { name: 'New flag' });
+    await sheet.getByRole('combobox', { name: 'Body part' }).selectOption({ label: part });
+    await sheet.getByRole('radio', { name: 'Pain' }).click();
+    await sheet.getByRole('radio', { name: side, exact: true }).click();
+    await sheet.getByRole('button', { name: 'Save flag' }).click();
+    await sheet.waitFor({ state: 'hidden' });
+  }
+  await page.getByRole('button', { name: 'Resolve' }).nth(1).waitFor();
+}

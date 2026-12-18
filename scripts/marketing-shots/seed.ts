@@ -71,8 +71,10 @@ async function addClient(admin: SupabaseClient<Database>, workspaceId: string, e
 async function exerciseId(admin: SupabaseClient<Database>, workspaceId: string, name: string): Promise<string> {
   const r = await admin.from('exercises').select('id').eq('name', name).or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`).limit(1).maybeSingle();
   if (r.data) return r.data.id;
-  // The bench press is not in the small local exercise fixture: a custom one of the workspace, same name.
-  return must(await admin.from('exercises').insert({ workspace_id: workspaceId, source: 'custom', name, tracking_type: 'reps' }).select('id').single()).id;
+  // The bench press is not in the small local exercise fixture: a library exercise made as a copy of the Barbell Squat row.
+  const { id: _id, ...squat } = must(await admin.from('exercises').select('*').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single());
+  void _id;
+  return must(await admin.from('exercises').insert({ ...squat, name, external_id: 'marketing_bench_press' }).select('id').single()).id;
 }
 
 type PlannedBlock = { kind?: 'straight' | 'superset'; section?: string; exercises: string[] };
@@ -120,14 +122,14 @@ async function plannedWorkout(
 /** A finished (or running) workout log with one exercise: `sets` sets of reps x kg. */
 async function logExercise(
   admin: SupabaseClient<Database>,
-  o: { workspaceId: string; clientId: string; name: string; exercise: string; startedAt: string; kg: number; reps: number; sets?: number; running?: boolean },
+  o: { workspaceId: string; clientId: string; name: string; exercise: string; plannedWorkoutId?: string; startedAt: string; kg: number; reps: number; sets?: number; running?: boolean },
 ) {
   const finishedAt = o.running ? null : new Date(Date.parse(o.startedAt) + 50 * 60_000).toISOString();
   const log = must(
     await admin
       .from('workout_logs')
       .insert({
-        workspace_id: o.workspaceId, client_id: o.clientId, name: o.name, status: o.running ? 'in_progress' : 'completed',
+        workspace_id: o.workspaceId, client_id: o.clientId, workout_id: o.plannedWorkoutId ?? null, name: o.name, status: o.running ? 'in_progress' : 'completed',
         started_at: o.startedAt, finished_at: finishedAt, last_activity_at: finishedAt ?? o.startedAt,
       })
       .select('id')
@@ -167,8 +169,7 @@ export async function seedMarketingData(): Promise<MarketingIds> {
       workspaceId: luca.workspaceId, clientId, name: 'Upper Body', scheduledOn,
       blocks: [
         { section: 'Warm-up', exercises: ['Bodyweight Squat'] },
-        { section: 'Main', exercises: ['Barbell Squat'] },
-        { section: 'Main', kind: 'superset', exercises: ['Dumbbell Bicep Curl', 'Pushups'] },
+        { section: 'Main', kind: 'superset', exercises: ['Barbell Squat', 'Dumbbell Bicep Curl'] },
       ],
     });
   // The builder picture: Maya's workout on the next Thursday.
@@ -180,10 +181,12 @@ export async function seedMarketingData(): Promise<MarketingIds> {
   const builderWorkoutId = await upper(c.maya, thursday);
   // Clients list: Maya on track (100%), Cora on track and training now, Leo with two missed workouts.
   const mon = day(-((new Date().getUTCDay() + 6) % 7));
-  await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.maya, name: 'Lower Body', scheduledOn: day(-1), blocks: [{ exercises: ['Barbell Squat'] }] });
-  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.maya, name: 'Lower Body', exercise: 'Barbell Squat', startedAt: `${day(-1)}T08:00:00Z`, kg: 60, reps: 8 });
-  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.maya, name: 'Upper Body', exercise: 'Pushups', startedAt: `${mon}T08:00:00Z`, kg: 0, reps: 12 });
-  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.cora, name: 'Full Body', exercise: 'Barbell Deadlift', startedAt: `${day(-2)}T08:00:00Z`, kg: 70, reps: 8 });
+  const mayaLower = await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.maya, name: 'Lower Body', scheduledOn: day(-1), blocks: [{ exercises: ['Barbell Squat'] }] });
+  const mayaUpper = await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.maya, name: 'Upper Body', scheduledOn: mon, blocks: [{ exercises: ['Pushups'] }] });
+  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.maya, plannedWorkoutId: mayaLower, name: 'Lower Body', exercise: 'Barbell Squat', startedAt: `${day(-1)}T08:00:00Z`, kg: 60, reps: 8 });
+  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.maya, plannedWorkoutId: mayaUpper, name: 'Upper Body', exercise: 'Pushups', startedAt: `${mon}T08:00:00Z`, kg: 0, reps: 12 });
+  const coraFull = await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.cora, name: 'Full Body', scheduledOn: day(-2), blocks: [{ exercises: ['Barbell Deadlift'] }] });
+  await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.cora, plannedWorkoutId: coraFull, name: 'Full Body', exercise: 'Barbell Deadlift', startedAt: `${day(-2)}T08:00:00Z`, kg: 70, reps: 8 });
   await logExercise(admin, { workspaceId: luca.workspaceId, clientId: c.cora, name: 'Lower Body', exercise: 'Barbell Squat', startedAt: new Date(Date.now() - 20 * 60_000).toISOString(), kg: 50, reps: 8, sets: 1, running: true });
   await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.cora, name: 'Lower Body', scheduledOn: day(3), blocks: [{ exercises: ['Barbell Squat'] }] });
   for (const off of [-4, -3]) await plannedWorkout(admin, { workspaceId: luca.workspaceId, clientId: c.leo, name: 'Legs A', scheduledOn: day(off), blocks: [{ exercises: ['Barbell Squat'] }] });
@@ -209,7 +212,7 @@ export async function seedMarketingData(): Promise<MarketingIds> {
     await logExercise(admin, { workspaceId: nora.workspaceId, clientId: dana, name, exercise, startedAt: `${day(-ago)}T08:00:00Z`, kg: Math.round(kg * 100) / 100, reps });
   }
   // Weight: 180.0 lb a week ago, 178.5 lb yesterday, logged by Dana.
-  for (const [lb, ago] of [[181, 21], [180, 8], [178.5, 1]] as const) {
+  for (const [lb, ago] of [[180, 21], [179.2, 8], [178.5, 1]] as const) {
     must(await admin.from('body_metrics').insert({ workspace_id: nora.workspaceId, client_id: dana, metric_key: 'weight_kg', value: Math.round(lb * LB * 100) / 100, measured_on: day(-ago), source: 'manual', entered_by_role: 'client' }));
   }
   return { luca: { coachId: luca.coachId, workspaceId: luca.workspaceId, clients: c, builderWorkoutId }, nora: { coachId: nora.coachId, workspaceId: nora.workspaceId, danaId: dana } };

@@ -17,3 +17,7 @@ Features page screens (8 Dec 2026), cropped from the 3 Dec app-refresh captures 
 sample data (Coach Luca, clients Maya Reyes, Cora Lane, Leo Park): cw-builder and cw-clients from the coach website
 (2026-12-03-coach-light-theme, 2026-12-03-coach-dark-theme), ph-logging and ph-chat from the client app
 (2026-12-03-light-theme-everyone). Each in Light and Dark.
+
+Update (19 Dec 2026): the 12 cw-* coach-website screens were re-made from the current coach app (Painter look), Light and
+Dark, on made-up local demo data (coach Luca Bianchi with clients Maya Reyes, Cora Lane, Leo Park; client Dana Brooks), with
+`scripts/marketing-shots/` (see its README). Same file names and sizes. The ph-* phone screens are unchanged.
