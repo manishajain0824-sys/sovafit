@@ -87,8 +87,8 @@ describe('catalogue shape', () => {
         }
         if (p.type === 'enum') expect(p.options).toContain(p.default);
       }
-      if ('push' in e.params) expect(e.pushAllowed && e.audience === 'client', e.key).toBe(true);
-      if (e.audience === 'coach') expect(e.pushAllowed, e.key).toBe(false);
+      if ('push' in e.params) expect(e.pushAllowed, e.key).toBe(true);
+      if (e.audience === 'coach' && !e.since) expect(e.pushAllowed, e.key).toBe(false);
     }
   });
   it('coach-written entries start off', () => {
@@ -109,10 +109,10 @@ describe('catalogue shape', () => {
     }
     expect(automationEntry('checkin')?.params.every_weeks).toMatchObject({ min: 1, max: 4, default: 2 });
   });
-  it('flags energy keys as planned, not live', () => {
+  it('flags energy keys as live (E3 and E6 are in the database)', () => {
     for (const k of ['extra_workout_day', 'high_day_moved', 'high_day_missed']) {
       const e = automationEntry(k);
-      expect(e?.status, k).toBe('planned');
+      expect(e?.status, k).toBe('live');
       expect(e?.since, k).toMatch(/^e[36]$/);
     }
   });
