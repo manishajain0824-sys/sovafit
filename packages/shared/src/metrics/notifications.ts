@@ -1,7 +1,8 @@
 import { formatMetricValue, metricDefinition } from './catalogue';
 import type { MetricRef } from './catalogue';
 import { localDateOf } from '../dates/dates';
-import { formatPlainDayInYear, nearDayWord } from '../dates/format';
+import { formatPlainDay, formatPlainDayInYear, nearDayWord } from '../dates/format';
+import type { IsoDate } from '../dates/dates';
 import type { Units } from '../units/units';
 
 /** What a coach_notifications row says (migration 20261203100300_coach_notifications.sql). */
@@ -35,6 +36,63 @@ export function workoutSwappedLine(clientFirstName: string, plannedName: string 
 
 /** Where a swap line leads: the client's Training tab (its calendar shows the "Swapped" tag). */
 export const workoutSwappedHref = (clientId: string): string => `/clients/${clientId}/training`;
+
+/** The bell's fifth kind: the client trained on a lower day of their zigzag week (20261218500000_energy_loop_settings.sql). */
+export const EXTRA_WORKOUT_DAY = 'extra_workout_day';
+
+/** "Sam trained on a lower day (Thu): Upper body". `onDate` is the client's local day. Neutral: no judgement words. */
+export function extraWorkoutDayLine(clientFirstName: string, onDate: IsoDate, workoutName: string | null): string {
+  const who = clientFirstName.trim() || 'A client';
+  const day = formatPlainDay(onDate).split(' ')[0];
+  const name = workoutName?.trim();
+  return `${who} trained on a lower day (${day})${name ? `: ${name}` : ''}`;
+}
+
+/** Where the line leads: the client's Nutrition tab (the week plan, "Open energy week"). */
+export const extraWorkoutDayHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
+
+/** The bell's sixth and seventh kinds (20261218700000_energy_day_alerts.sql): a client moved a higher day / had nothing logged on one. */
+export const HIGH_DAY_MOVED = 'high_day_moved';
+export const HIGH_DAY_MISSED = 'high_day_missed';
+
+/** The bell's meal kind: the client swapped or picked a meal in their plan (n4_meal_plans migration). */
+export const MEAL_PLAN_SWAPPED = 'meal_plan_swapped';
+
+/** Every kind the bell's list can show; the badge counts only these so it never counts a line nobody can see. */
+export const BELL_KINDS = [
+  'metric_logged',
+  'metric_changed',
+  'nutrition_goal_changed',
+  HAND_BACK_REQUEST,
+  WORKOUT_SWAPPED,
+  EXTRA_WORKOUT_DAY,
+  HIGH_DAY_MOVED,
+  HIGH_DAY_MISSED,
+  MEAL_PLAN_SWAPPED,
+] as const;
+
+/** "Sam moved a higher day from Mon 14 Dec to Wed 16 Dec". Neutral. */
+export function highDayMovedLine(clientFirstName: string, fromDate: IsoDate, onDate: IsoDate): string {
+  const who = clientFirstName.trim() || 'A client';
+  return `${who} moved a higher day from ${formatPlainDay(fromDate)} to ${formatPlainDay(onDate)}`;
+}
+
+/** "Sam had a higher day on Wed 16 Dec with nothing logged". "Not logged" wording, no blame. */
+export function highDayMissedLine(clientFirstName: string, onDate: IsoDate): string {
+  const who = clientFirstName.trim() || 'A client';
+  return `${who} had a higher day on ${formatPlainDay(onDate)} with nothing logged`;
+}
+
+/** Where both lines lead: the client's Nutrition tab (the week plan). */
+export const highDayHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
+
+/** "Client A swapped Lunch: Chicken bowl" (`swapName` is stored as "Slot: meal chosen"). */
+export function mealPlanSwappedLine(clientFirstName: string, swapName: string): string {
+  return `${clientFirstName.trim() || 'A client'} swapped ${swapName.trim() || 'a meal'}`;
+}
+
+/** Where a meal swap line leads: the client's Nutrition tab. */
+export const mealPlanSwappedHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
 
 /**
  * One bell line: "Maya logged Hips 38.2 in" or "Maya changed Hips to 38.4 in". `value` is in stored units (cm, kg, %,

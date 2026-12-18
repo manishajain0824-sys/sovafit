@@ -92,6 +92,13 @@ export default function AppLayout() {
         <Stack.Screen name="food/custom" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/scan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="food/goals" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="recipes/index" />
+        <Stack.Screen name="recipes/[id]" />
+        <Stack.Screen name="recipes/edit" />
+        <Stack.Screen name="meal-plan/index" />
+        <Stack.Screen name="meal-plan/swap" />
+        <Stack.Screen name="meal-plan/pick" />
+        <Stack.Screen name="meal-plan/review" />
         <Stack.Screen name="coach-meals/index" />
         <Stack.Screen name="coach-meals/[id]" />
         <Stack.Screen name="notifications" />

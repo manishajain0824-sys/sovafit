@@ -129,8 +129,8 @@ for (const delay of [0, 900, 1500]) {
 
     await library.tap();
     await expect(menu).toBeVisible();
-    await rail.getByRole('link', { name: 'Meals' }).tap();
-    await settled(/\/meals$/, 'Meals');
+    await rail.getByRole('link', { name: 'Nutrition' }).tap();
+    await settled(/\/meals$/, 'Nutrition');
 
     await rail.getByRole('link', { name: 'Clients' }).tap();
     await settled(/\/clients$/, /^Clients/);

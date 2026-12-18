@@ -82,11 +82,11 @@ describe('clientFloorKcal', () => {
 
 describe('dayTargetView', () => {
   it('no plan: exactly the base targets, no day kind (today unchanged)', () => {
-    expect(dayTargetView(base, [], MON, new Set(), 1200)).toEqual({ targets: base, kind: null, floorApplied: false });
+    expect(dayTargetView(base, [], MON, new Set(), 1200)).toEqual({ targets: base, kind: null, floorApplied: false, highSource: null });
     expect(dayTargetView(base, [{ effectiveFrom: '2026-12-01', plan: { pattern: 'linear' } }], MON, null, 1200).targets).toBe(base);
   });
   it('no targets or part targets: unchanged', () => {
-    expect(dayTargetView(null, [zigzag], MON, null, 1200)).toEqual({ targets: null, kind: null, floorApplied: false });
+    expect(dayTargetView(null, [zigzag], MON, null, 1200)).toEqual({ targets: null, kind: null, floorApplied: false, highSource: null });
     const part = { calories: 2000, protein: null, carbs: null, fat: null };
     expect(dayTargetView(part, [zigzag], MON, null, 1200).targets).toBe(part);
   });
@@ -99,7 +99,7 @@ describe('dayTargetView', () => {
   it('training / rest follows the calendar, and keeps the base while the calendar is unknown', () => {
     expect(dayTargetView(base, [trainRest], MON, new Set([MON]), 1200).kind).toBe('training');
     expect(dayTargetView(base, [trainRest], MON, new Set(), 1200).kind).toBe('rest');
-    expect(dayTargetView(base, [trainRest], MON, null, 1200)).toEqual({ targets: base, kind: null, floorApplied: false });
+    expect(dayTargetView(base, [trainRest], MON, null, 1200)).toEqual({ targets: base, kind: null, floorApplied: false, highSource: null });
   });
   it('a broken plan never throws: base targets', () => {
     const bad: WeekPlanRecord = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra: { protein: Number.NaN, carbs: 0, fat: 0 } } };

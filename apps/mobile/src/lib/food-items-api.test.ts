@@ -57,6 +57,10 @@ describe('addFoodToMeal', () => {
     await addFoodToMeal({ mealId: 'm1' }, item);
     expect(lastArgs.p_items).toEqual([{ food_version_id: 'v', serving_label: 'g', quantity: 100 }]);
   });
+  it('sends a recipe version as recipe_version_id (N2 PR7)', async () => {
+    await addFoodToMeal({ mealId: 'm1' }, { versionId: 'rv', servingLabel: '1 serving', quantity: 1.5, recipe: true, key: 'k-3' });
+    expect(lastArgs.p_items).toEqual([{ recipe_version_id: 'rv', serving_label: '1 serving', quantity: 1.5, client_key: 'k-3' }]);
+  });
   it('reads the last serving and amount of Recents', () => {
     expect(RECENT_FOODS_SELECT).toContain('serving_label, quantity');
   });

@@ -1,5 +1,7 @@
 'use client';
 
+import { planBarsForRange } from '@/lib/meal-plan-view';
+import type { PlanSpan } from '@/lib/meal-plan-client';
 import { movableEntry, withoutDeleted } from './calendar-merge';
 import { usePathname, useRouter } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
@@ -112,6 +114,7 @@ export function ClientCalendar({
   openOnLoad = null,
   nearby = [],
   nearbyClientLogs = [],
+  mealPlanSpans = [],
   calendarOpen = null,
   viewInAddress = false,
   units,
@@ -143,6 +146,8 @@ export function ClientCalendar({
   nearby?: readonly CalendarEntry[];
   /** Whether this coach left the phone calendar open (from the cookie), or null when not known. */
   calendarOpen?: boolean | null;
+  /** N4: the client's meal plan spans, for the thin plan bar over the days on screen. */
+  mealPlanSpans?: readonly PlanSpan[];
   /** The client's own latest workouts (whatever the days on screen), for the Last workout card. */
   nearbyClientLogs?: readonly ClientLogEntry[];
   /** The address comes from the calendar's own navigation (?view=): the phone calendar opens on it. */
@@ -712,6 +717,12 @@ export function ClientCalendar({
           onAdd={() => setAdding(true)}
         />
       ) : null}
+
+      {planBarsForRange(mealPlanSpans, range.start, range.end).map((bar) => (
+        <p key={bar.name} className={pageStyles.planBar} data-testid="calendar-plan-bar">
+          Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
+        </p>
+      ))}
 
       <p role="status" className={cx(styles.status, pageStyles.trainingStatus)}>
         {status}
