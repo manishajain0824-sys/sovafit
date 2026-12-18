@@ -203,7 +203,7 @@ begin
       end if;
     end if;
   exception when others then
-    null;
+    raise warning 'energy alert (moved) failed: %', sqlstate;
   end;
   return null;
 end;
@@ -243,7 +243,7 @@ begin
       if v_zone is null or r.scheduled_on <> (p_now at time zone v_zone)::date - 1 then
         continue;
       end if;
-      if exists (select 1 from public.workout_logs l where l.workout_id = r.id and l.status = 'completed')
+      if exists (select 1 from public.workout_logs l where (l.workout_id = r.id or l.replaces_workout_id = r.id) and l.status = 'completed')
          or not private.energy_alert_on(r.workspace_id, r.client_id, 'high_day_missed')
          or private.is_paused(r.workspace_id, r.client_id)
          or not private.energy_scheduled_plan(r.workspace_id, r.client_id, r.scheduled_on)
@@ -261,7 +261,7 @@ begin
         v_n := v_n + v_rows;
       end loop;
     exception when others then
-      null;
+      raise warning 'energy alert (missed) failed for workout %: %', r.id, sqlstate;
     end;
   end loop;
   return v_n;
@@ -270,4 +270,4 @@ $$;
 revoke execute on function private.energy_day_sweep(timestamptz) from public, anon, authenticated, service_role;
 
 select cron.unschedule(jobid) from cron.job where jobname = 'energy-day-sweep';
-select cron.schedule('energy-day-sweep', '7 * * * *', 'select private.energy_day_sweep()');
+select cron.schedule('energy-day-sweep', '11 * * * *', 'select private.energy_day_sweep()');

@@ -62,6 +62,10 @@ where id in (:'coach_a', :'staff_a', :'coach_b', :'m1', :'m2', :'m3', :'m4', :'m
   :'s8', :'s9', :'b1');
 update public.profiles set time_zone = 'America/Los_Angeles' where id in (:'s5', :'s6');
 
+insert into public.nutrition_targets (workspace_id, client_id, calories, protein_g, carbs_g, fat_g)
+select :'ws_a', c, 2400, 150, 250, 70 from unnest(array[:'m1', :'m2', :'m3', :'m4', :'m5', :'m6', :'s1', :'s2', :'s3', :'s4', :'s5',
+  :'s6', :'s7', :'s8', :'s9']::uuid[]) c;
+insert into public.nutrition_targets (workspace_id, client_id, calories, protein_g, carbs_g, fat_g) values (:'ws_b', :'b1', 2400, 150, 250, 70);
 -- Plans: 'scheduled' zigzag for everyone but m5 / s8 (fixed weekdays) and m6 (linear).
 insert into public.nutrition_week_plans (workspace_id, client_id, effective_from, pattern, high_days, extra_protein_g, extra_carbs_g,
   extra_fat_g, high_days_from)
@@ -150,27 +154,32 @@ select pg_temp.as_owner();
 select is((select count(*)::int from public.coach_notifications where kind = 'high_day_moved' and client_id = :'m1'), 2,
   'moving a day that has already passed: no new line');
 
+select (date_trunc('week', now() at time zone 'UTC')::date + 35) as sbase \gset
+select (((:'sbase'::date + 4)::timestamp + interval '2 hours') at time zone 'UTC')::text as p2,
+  (((:'sbase'::date + 4)::timestamp + interval '3 hours') at time zone 'UTC')::text as p3,
+  (((:'sbase'::date + 4)::timestamp + interval '9 hours') at time zone 'UTC')::text as p9 \gset
 -- 2. Missed (sweep, hourly) -----------------------------------------------------------------------------------------------
--- p_now = Friday 12 Mar 2027 02:00 UTC: yesterday is Thursday 11 Mar for a UTC client, Wednesday 10 Mar in Los Angeles (18:00).
+-- sbase is a Monday five weeks ahead (clear of the move fixtures). p_now = that week's Friday 02:00 UTC: yesterday is Thursday
+-- for a UTC client, Wednesday in Los Angeles (Thursday 18:00).
 -- s1 Thursday (a higher day, nothing logged), s2 done, s3 discarded log, s4 Thursday is the week's 4th day, s5 (LA) Thursday,
 -- s6 (LA) Wednesday, s7 switched off, s8 fixed weekdays, s9 paused, b1 in workspace B (Thursday, nothing logged).
-select tests.create_workout(:'ws_a', 'S1', :'s1', date '2027-03-11') as ws1 \gset
-select tests.create_workout(:'ws_a', 'S2', :'s2', date '2027-03-11') as ws2 \gset
-select tests.create_workout(:'ws_a', 'S3', :'s3', date '2027-03-11') as ws3 \gset
-select tests.create_workout(:'ws_a', 'S5', :'s5', date '2027-03-11') as ws5 \gset
-select tests.create_workout(:'ws_a', 'S6', :'s6', date '2027-03-10') as ws6 \gset
-select tests.create_workout(:'ws_a', 'S7', :'s7', date '2027-03-11') as ws7 \gset
-select tests.create_workout(:'ws_a', 'S8', :'s8', date '2027-03-11') as ws8 \gset
-select tests.create_workout(:'ws_a', 'S9', :'s9', date '2027-03-11') as ws9 \gset
-select tests.create_workout(:'ws_b', 'B1', :'b1', date '2027-03-11') as wb1 \gset
-select tests.create_workout(:'ws_a', 'S4 Mon', :'s4', date '2027-03-08') as ws4a \gset
-select tests.create_workout(:'ws_a', 'S4 Tue', :'s4', date '2027-03-09') as ws4b \gset
-select tests.create_workout(:'ws_a', 'S4 Wed', :'s4', date '2027-03-10') as ws4c \gset
-select tests.create_workout(:'ws_a', 'S4 Thu', :'s4', date '2027-03-11') as ws4d \gset
+select tests.create_workout(:'ws_a', 'S1', :'s1', :'sbase'::date + 3) as ws1 \gset
+select tests.create_workout(:'ws_a', 'S2', :'s2', :'sbase'::date + 3) as ws2 \gset
+select tests.create_workout(:'ws_a', 'S3', :'s3', :'sbase'::date + 3) as ws3 \gset
+select tests.create_workout(:'ws_a', 'S5', :'s5', :'sbase'::date + 3) as ws5 \gset
+select tests.create_workout(:'ws_a', 'S6', :'s6', :'sbase'::date + 2) as ws6 \gset
+select tests.create_workout(:'ws_a', 'S7', :'s7', :'sbase'::date + 3) as ws7 \gset
+select tests.create_workout(:'ws_a', 'S8', :'s8', :'sbase'::date + 3) as ws8 \gset
+select tests.create_workout(:'ws_a', 'S9', :'s9', :'sbase'::date + 3) as ws9 \gset
+select tests.create_workout(:'ws_b', 'B1', :'b1', :'sbase'::date + 3) as wb1 \gset
+select tests.create_workout(:'ws_a', 'S4 Mon', :'s4', :'sbase'::date + 0) as ws4a \gset
+select tests.create_workout(:'ws_a', 'S4 Tue', :'s4', :'sbase'::date + 1) as ws4b \gset
+select tests.create_workout(:'ws_a', 'S4 Wed', :'s4', :'sbase'::date + 2) as ws4c \gset
+select tests.create_workout(:'ws_a', 'S4 Thu', :'s4', :'sbase'::date + 3) as ws4d \gset
 select tests.create_log(:'ws_a', :'s2', :'ws2', 'completed') as l2 \gset
 select tests.create_log(:'ws_a', :'s3', :'ws3', 'discarded') as l3 \gset
 
-select is(private.energy_day_sweep(timestamptz '2027-03-12 02:00+00'), 7, 'the first sweep writes 7 lines (2 coaches x s1, s3, s6, and b1''s one coach)');
+select is(private.energy_day_sweep(:'p2'::timestamptz), 7, 'the first sweep writes 7 lines (2 coaches x s1, s3, s6, and b1''s one coach)');
 select is((select count(*)::int from public.coach_notifications where kind = 'high_day_missed' and client_id = :'s1'), 2, 'a higher day with nothing logged: a line for each coach');
 select is((select count(*)::int from public.coach_notifications where kind = 'high_day_missed' and client_id = :'s2'), 0, 'a done log: none');
 select is((select count(*)::int from public.coach_notifications where kind = 'high_day_missed' and client_id = :'s3'), 2, 'a discarded log counts as not logged');
@@ -184,10 +193,10 @@ select is((select count(*)::int from public.coach_notifications where kind = 'hi
 select is((select count(*)::int from public.coach_notifications where client_id = :'b1' and recipient_id in (:'coach_a', :'staff_a')), 0,
   'and never workspace A''s coaches');
 select is((select on_date::text || '/' || coalesce(from_date::text, '-') || '/' || workout_id::text from public.coach_notifications
-  where kind = 'high_day_missed' and client_id = :'s1' and recipient_id = :'coach_a'), '2027-03-11/-/' || :'ws1', 'the line holds the missed day and the workout');
-select is(private.energy_day_sweep(timestamptz '2027-03-12 03:00+00'), 0, 'the next hour writes nothing new (one line per client per day)');
-select is(private.energy_day_sweep(timestamptz '2027-03-12 09:00+00'), 2, 'after Los Angeles midnight, s5''s missed day appears');
-select is(private.energy_day_sweep(timestamptz '2027-03-12 09:00+00'), 0, 'and only once');
+  where kind = 'high_day_missed' and client_id = :'s1' and recipient_id = :'coach_a'), (:'sbase'::date + 3)::text || '/-/' || :'ws1', 'the line holds the missed day and the workout');
+select is(private.energy_day_sweep(:'p3'::timestamptz), 0, 'the next hour writes nothing new (one line per client per day)');
+select is(private.energy_day_sweep(:'p9'::timestamptz), 2, 'after Los Angeles midnight, s5''s missed day appears');
+select is(private.energy_day_sweep(:'p9'::timestamptz), 0, 'and only once');
 
 -- Who can see them ------------------------------------------------------------------------------------------------------
 select tests.act_as(:'coach_a');
@@ -231,7 +240,7 @@ select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.
     'energy_is_high_scheduled_day')
     and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')
       or has_function_privilege('service_role', p.oid, 'execute'))), 0, 'and none of them is callable by anon, signed-in users or the service role');
-select is((select schedule from cron.job where jobname = 'energy-day-sweep'), '7 * * * *', 'the sweep runs hourly on pg_cron');
+select is((select schedule from cron.job where jobname = 'energy-day-sweep'), '11 * * * *', 'the sweep runs hourly on pg_cron');
 
 -- Settings keys: coach-only, one optional push flag -----------------------------------------------------------------------
 select tests.act_as(:'coach_a');
