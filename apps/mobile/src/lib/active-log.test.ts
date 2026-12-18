@@ -26,6 +26,7 @@ import {
   ambiguousComma,
   startOrResume,
   UnstartableWorkoutError,
+  startFailure,
   unstartableNote,
   within,
   workoutStatuses,
@@ -565,5 +566,15 @@ describe('single active logger', () => {
     expect(coachBannerHeading({ status: 'in_progress', canReclaim: true })).toBe('Your coach stopped logging');
     expect(coachBannerHeading({ status: 'completed', canReclaim: false })).toBe('Your coach logged this session');
     expect(coachBannerHeading({ status: 'completed', canReclaim: true })).toBe('Your coach logged this session');
+  });
+});
+
+describe('startFailure', () => {
+  it('uses the plan note and its own step for an unstartable plan', () => {
+    const e = new UnstartableWorkoutError('Upper A', 'Bench Press');
+    expect(startFailure(e, 'generic')).toEqual({ message: e.message, step: 'start_unstartable' });
+  });
+  it('uses the generic message for anything else', () => {
+    expect(startFailure(new Error('x'), 'generic')).toEqual({ message: 'generic', step: 'start_failed' });
   });
 });

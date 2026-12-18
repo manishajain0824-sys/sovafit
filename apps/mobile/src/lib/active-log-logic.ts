@@ -66,6 +66,11 @@ export class UnstartableWorkoutError extends Error {
   }
 }
 
+/** What a failed start tells the client, and the report's `step` (no names or values): the plan's own note when it can't be started. */
+export function startFailure(e: unknown, generic: string): { message: string; step: 'start_unstartable' | 'start_failed' } {
+  return e instanceof UnstartableWorkoutError ? { message: e.message, step: 'start_unstartable' } : { message: generic, step: 'start_failed' };
+}
+
 /** "Upper A can't be started: Bench Press has no sets. Ask your coach to update it." (generic when no exercise is to blame). */
 export function unstartableNote(workoutName: string, exerciseName: string | null): string {
   return exerciseName === null

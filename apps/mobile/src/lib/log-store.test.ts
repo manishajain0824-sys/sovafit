@@ -21,7 +21,7 @@ describe('createLogStore', () => {
     const call = vi.mocked(reportError).mock.calls[0];
     expect(call?.[0]).toBe('sync');
     expect(JSON.stringify(call?.[2])).not.toContain(bad.name);
-    expect(call?.[2]?.issuePath).toMatch(/sets/);
+    expect(call?.[2]).toEqual({ step: 'store_corrupt' });
   });
 
   it('returns an equal log after storing it, under the per-user key', async () => {
