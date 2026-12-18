@@ -29,7 +29,48 @@ const box = async (l: Locator) => {
   return b;
 };
 
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/**
+ * Owner rule for this screen (MJ, 19 Dec): the mockup look stays, but no visible text under 12 px and no control
+ * under 44 px, on a phone and on a desktop. Text is checked as rendered (computed font size of every visible text node
+ * and field); a control is a button, tab, link, select, text field or the label row of a tick box.
+ */
+async function auditSizes(page: Page, where: string) {
+  const bad = await page.evaluate(() => {
+    const root = document.querySelector('[class*="page"]') ?? document.body;
+    const out: string[] = [];
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return r.width > 2 && r.height > 2 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0';
+    };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.textContent?.trim() || !seen(el)) continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (fs < 12) out.push(`text ${fs}px "${n.textContent.trim().slice(0, 30)}"`);
+    }
+    for (const el of root.querySelectorAll('input, select, textarea')) {
+      const i = el as HTMLInputElement;
+      if (!seen(el) || i.type === 'checkbox' || i.type === 'radio') continue;
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      if (fs < 12) out.push(`field text ${fs}px ${i.getAttribute('data-testid') ?? i.className}`);
+    }
+    const rows: Element[] = [...root.querySelectorAll('button, [role="tab"], a[href], select, textarea, input:not([type=checkbox]):not([type=radio])')];
+    for (const c of root.querySelectorAll('input[type=checkbox], input[type=radio]')) rows.push(c.closest('label') ?? c);
+    for (const el of rows) {
+      if (!seen(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height < 43.5 || r.width < 43.5) {
+        out.push(`control ${Math.round(r.width)}x${Math.round(r.height)} ${el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 20)}`);
+      }
+    }
+    return out;
+  });
+  expect(bad, where).toEqual([]);
+}
+
+const DAY_NAMES =['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** Picks the meal, then adds a quick line from the panel on the page (optionally as a choice). */
 async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false) {
@@ -88,6 +129,7 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
 
   // Nothing to copy yet: Copy day is off.
   await expect(page.getByTestId('copy-open')).toHaveAttribute('aria-disabled', 'true');
+  await auditSizes(page, 'phone, empty plan');
   await shoot(page, '01-empty');
 
   // Pick Wednesday: only Wednesday's meals and total show, and the panel on the page adds to the meal picked.
@@ -125,6 +167,7 @@ test('the meal plan builder fits a phone: one day per screen, nothing wraps, cli
   // The page itself never scrolls sideways.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.evaluate(() => window.scrollTo(0, 0));
+  await auditSizes(page, 'phone, Wednesday filled');
   await shoot(page, '02-wednesday');
 
   // Copy Wednesday to Thursday, then see it on Thursday.
@@ -166,6 +209,7 @@ test.describe('wider than a phone', () => {
     await addQuickLine(page, 2, 'Lunch', 'Tuna wrap', '480');
     await page.getByLabel('Day target in kcal').fill('1800');
     await expect(page.getByTestId('cell-1-Dinner')).toContainText('Choose 1');
+    await auditSizes(page, 'desktop, week with a choice');
     await expect(page.getByTestId('total-1').getByTestId('day-chip')).toHaveAttribute('data-fit', 'down');
 
     // Swap: the picked meal shows a swap button; its pop-over offers the plan's other lunches with the calorie difference.
@@ -175,6 +219,7 @@ test.describe('wider than a phone', () => {
     await expect(pop).toContainText('Swap Mon lunch');
     await expect(pop.getByTestId('swap-suggestion')).toHaveText([/Tuna wrap.*480 kcal · \+23.*Swap/]);
     await expect(pop.getByRole('button', { name: 'Search all recipes' })).toBeVisible();
+    await auditSizes(page, 'desktop, swap pop-over open');
     if (shots) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await shoot(page, '03-desktop-swap', 1440);
