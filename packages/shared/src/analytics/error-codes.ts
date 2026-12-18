@@ -236,6 +236,8 @@ export const ERROR_CODES = {
   week_plan_below_floor: 'A day in this plan is under the minimum. Use a fix above, then save again.',
   week_plan_no_goal: "Set this client's daily goal first (Recalculate).",
   week_plan_save_failed: "Couldn't save the weekly plan. Please try again.",
+  energy_factor_invalid: 'Use a number from 1.10 to 1.60, with at most two decimals.',
+  energy_factor_failed: "Couldn't save the base factor. Please try again.",
   wording_invalid: 'Check the highlighted lines.',
   wording_banned: 'One of these lines uses a word we never use in messages. Change it, then save again.',
   wording_no_goal: "Set this client's daily goal first (Recalculate).",
