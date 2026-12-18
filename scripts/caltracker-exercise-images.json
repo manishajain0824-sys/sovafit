@@ -126,6 +126,7 @@
     "EZ-Bar_Curl": { "name": "EZ-Bar Curl", "folder": "ez-bar-curl" },
     "Face_Pull": { "name": "Face Pull", "folder": "face-pull" },
     "Hack_Squat": { "name": "Hack Squat", "folder": "hack-squat" },
-    "Hanging_Leg_Raise": { "name": "Hanging Leg Raise", "folder": "hanging-leg-raise" }
+    "Hanging_Leg_Raise": { "name": "Hanging Leg Raise", "folder": "hanging-leg-raise" },
+    "caltracker:isometric-hamstring-hold-on-med-ball": { "name": "Isometric Hamstring Hold on Med Ball", "folder": "isometric-hamstring-hold-on-med-ball" }
   }
 }
