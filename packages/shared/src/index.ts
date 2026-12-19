@@ -1329,6 +1329,11 @@ export {
   EMAIL_LOGO_URL,
   EMAIL_LOGO_WIDTH,
   EMAIL_SITE_URL,
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_PATH,
+  EMAIL_HEADER_LOGO_URL,
+  EMAIL_HEADER_LOGO_WIDTH,
+  emailButton,
   emailLayout,
 } from './email/brand';
 export * from './auth/session-cookies';
@@ -1816,3 +1821,36 @@ export type { PatternDay, PatternSlot, PatternWeekState, WeekdayPatternOpts, Wee
 export { suggestedSendTime } from './insights/send-time';
 export type { SendTimeKind, SendTimeOpts, SendTimeSource, SuggestedSendTime } from './insights/send-time';
 export { CLIENT_RESET_PATH, clientAppSiteAssociation, clientResetRedirect } from './invites/client-reset-link';
+export {
+  CODE_ENTRY_DAYS,
+  CREDIT_KEPT_DAYS,
+  GRANT_DELAY_DAYS,
+  LINK_VALID_DAYS,
+  MONTHLY_PAYMENTS_TO_QUALIFY,
+  REFERRAL_CREDIT_CAP,
+  YEARLY_WAIT_DAYS,
+  attachVerdict,
+  canClaimCredit,
+  codeStillAccepted,
+  creditExpiresAt,
+  creditState,
+  grantVerdict,
+  isFullPricePayment,
+  linkStillValid,
+  normaliseReferralCode,
+  referredQualification,
+  selfReferralVerdict,
+  addOneCalendarMonth,
+  normaliseEmail,
+  referrerVisibleStage,
+} from './billing/referrals';
+export type {
+  AttachVerdict,
+  ReferralCredit,
+  ReferralIdentity,
+  ReferralPair,
+  ReferralParty,
+  Referrer,
+  ReferredPayment,
+  ReferredQualification,
+} from './billing/referrals';

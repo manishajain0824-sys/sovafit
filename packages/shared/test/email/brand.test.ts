@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   EMAIL_LAYOUT_END,
   EMAIL_LAYOUT_START,
-  EMAIL_LOGO_HEIGHT,
-  EMAIL_LOGO_URL,
-  EMAIL_LOGO_WIDTH,
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_URL,
+  EMAIL_HEADER_LOGO_WIDTH,
   EMAIL_SITE_URL,
   emailLayout,
 } from '../../src/index';
@@ -14,15 +14,15 @@ import {
 const TEMPLATES = fileURLToPath(new URL('../../../../supabase/templates/', import.meta.url));
 const CONFIG = fileURLToPath(new URL('../../../../supabase/config.toml', import.meta.url));
 
-const LOGO_IMG = `<img src="${EMAIL_LOGO_URL}" width="${EMAIL_LOGO_WIDTH}" height="${EMAIL_LOGO_HEIGHT}" alt="Sovafit"`;
+const LOGO_IMG = `<img src="${EMAIL_HEADER_LOGO_URL}" width="${EMAIL_HEADER_LOGO_WIDTH}" height="${EMAIL_HEADER_LOGO_HEIGHT}" alt="Sovafit"`;
 
 describe('email layout', () => {
   it('starts with the owl logo as an absolute https PNG with its size and alt text', () => {
     expect(EMAIL_SITE_URL).toMatch(/^https:\/\/[a-z0-9.-]+$/);
-    expect(EMAIL_LOGO_URL).toBe(`${EMAIL_SITE_URL}/email/sovafit-logo-2x.png`);
+    expect(EMAIL_HEADER_LOGO_URL).toBe(`${EMAIL_SITE_URL}/email/sovafit-email-logo.png`);
     // Only characters a URL never escapes: the live site answered '/email/…@2x.png' with a 307 to '%40', and a mail
     // client must get the image straight away.
-    expect(new URL(EMAIL_LOGO_URL).pathname).toMatch(/^[A-Za-z0-9/._-]+$/);
+    expect(new URL(EMAIL_HEADER_LOGO_URL).pathname).toMatch(/^[A-Za-z0-9/._-]+$/);
     expect(emailLayout('<p>Hi</p>')).toContain(LOGO_IMG);
   });
 

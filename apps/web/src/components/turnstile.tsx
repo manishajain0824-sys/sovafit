@@ -2,6 +2,7 @@
 
 import Script from 'next/script';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { siteTurnstileTheme } from '@/lib/coach-security/turnstile-theme';
 import { TURNSTILE_FIELD, type TurnstileAction } from '@/lib/coach-security/turnstile-field';
 
 // Cloudflare Turnstile (SEC1): runs by itself and asks for a tap only when unsure. The token goes into a hidden
@@ -23,8 +24,9 @@ export type TurnstileHandle = { reset: () => void };
 
 
 /** `appearance`: 'interaction-only' shows the widget only when Cloudflare needs a tap (the public site's short forms).
- *  `theme`: 'dark' on the espresso signed-out pages (AuthShell), 'light' on the cream public site. */
-export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always', theme = 'light' }: { siteKey: string; action: TurnstileAction; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle>; appearance?: 'always' | 'interaction-only'; theme?: 'light' | 'dark' }) {
+ *  `theme`: 'dark' on the espresso signed-out pages (AuthShell), 'light' on the cream public site, 'site': the public
+ *  site's own Light/Dark choice (read once when the widget is drawn). */
+export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always', theme = 'light' }: { siteKey: string; action: TurnstileAction; onToken?: (token: string) => void; ref?: Ref<TurnstileHandle>; appearance?: 'always' | 'interaction-only'; theme?: 'light' | 'dark' | 'site' }) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const [token, setToken] = useState('');
@@ -45,7 +47,7 @@ export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always'
       sitekey: siteKey,
       action,
       size: 'flexible',
-      theme,
+      theme: theme === 'site' ? siteTurnstileTheme(document.documentElement.getAttribute('data-sf-theme'), window.matchMedia('(prefers-color-scheme: dark)').matches) : theme,
       appearance,
       callback: (t: string) => update(t),
       'expired-callback': () => update(''),
@@ -67,7 +69,7 @@ export function Turnstile({ siteKey, action, onToken, ref, appearance = 'always'
   return (
     <>
       <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={() => setReady(true)} />
-      <div ref={box} data-turnstile="" style={appearance === 'always' ? { minHeight: 65 } : undefined} />
+      <div ref={box} data-turnstile="" style={{ ...(appearance === 'always' ? { minHeight: 65 } : {}), ...(theme === 'site' ? { borderRadius: 12, overflow: 'hidden' } : {}) }} />
       <input type="hidden" name={TURNSTILE_FIELD} value={token} />
     </>
   );

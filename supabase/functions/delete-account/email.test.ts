@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_LOGO_URL } from '@caltracker/shared';
+import { EMAIL_LAYOUT_END, EMAIL_LAYOUT_START, EMAIL_HEADER_LOGO_URL, EMAIL_HEADER_LOGO_WIDTH, EMAIL_HEADER_LOGO_HEIGHT } from '@caltracker/shared';
 import { renderClientDeletedEmail } from './email.ts';
 
 Deno.test('client deleted email: subject names the client, body says nothing is needed', () => {
@@ -27,6 +27,6 @@ Deno.test('starts with the Sovafit owl logo (absolute https PNG, size, alt) in t
   const { html } = renderClientDeletedEmail({ coachFirstName: 'Luca', clientName: 'Sam Lee' });
   assert(html.startsWith(EMAIL_LAYOUT_START), html);
   assert(html.endsWith(EMAIL_LAYOUT_END), html);
-  assertStringIncludes(html, `<img src="${EMAIL_LOGO_URL}" width="276" height="80" alt="Sovafit"`);
-  assert(EMAIL_LOGO_URL.startsWith('https://'));
+  assertStringIncludes(html, `<img src="${EMAIL_HEADER_LOGO_URL}" width="${EMAIL_HEADER_LOGO_WIDTH}" height="${EMAIL_HEADER_LOGO_HEIGHT}" alt="Sovafit"`);
+  assert(EMAIL_HEADER_LOGO_URL.startsWith('https://'));
 });

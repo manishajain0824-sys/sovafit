@@ -18,7 +18,14 @@ import {
   logoMarkSvg,
   logoTinyMarkSvg,
 } from '../packages/design-tokens/src/logo';
-import { EMAIL_LOGO_HEIGHT, EMAIL_LOGO_PATH, EMAIL_LOGO_WIDTH } from '../packages/shared/src/email/brand';
+import {
+  EMAIL_HEADER_LOGO_HEIGHT,
+  EMAIL_HEADER_LOGO_PATH,
+  EMAIL_HEADER_LOGO_WIDTH,
+  EMAIL_LOGO_HEIGHT,
+  EMAIL_LOGO_PATH,
+  EMAIL_LOGO_WIDTH,
+} from '../packages/shared/src/email/brand';
 
 // Tokens (packages/design-tokens/src/colors.ts)
 export const COPPER = '#B8734F'; // brand: the mark on dark
@@ -232,6 +239,14 @@ export const OUTPUTS: Output[] = [
     height: 2 * EMAIL_LOGO_HEIGHT,
     svg: () => lockupSvg('full', DEEP, OBSIDIAN),
     background: WHITE,
+  },
+  // Email header (brand.ts): the dark lockup (copper owl, ivory wordmark) on a transparent background, shown on an
+  // Obsidian band so it works in Light and Dark mail apps.
+  {
+    path: `apps/web/public${EMAIL_HEADER_LOGO_PATH}`,
+    size: 2 * EMAIL_HEADER_LOGO_WIDTH,
+    height: 2 * EMAIL_HEADER_LOGO_HEIGHT,
+    svg: () => lockupSvg('full', COPPER, IVORY),
   },
   // Browser tabs (Next serves app/icon1.png, icon2.png): the app icon itself at 32 px (PO 2026-11-29: the iPhone app
   // logo everywhere; its S-O-V-A face still reads at 32). At 16 px the letters are mush, so 16 stays the hand-pixelled
