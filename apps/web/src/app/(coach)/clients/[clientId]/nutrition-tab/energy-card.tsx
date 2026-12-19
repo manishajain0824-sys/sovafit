@@ -281,7 +281,7 @@ export function EnergyCard({ clientId, firstName, data, readOnly, initialWeekSta
       </section>
 
       {!readOnly ? (
-        <section className={`${styles.section} ${styles.factor}`} aria-label="Base factor">
+        <section className={`${styles.section} ${styles.factor}`} aria-label="Base factor setting">
           <label className={styles.factorLabel} htmlFor="energy-factor">
             Base factor
           </label>
