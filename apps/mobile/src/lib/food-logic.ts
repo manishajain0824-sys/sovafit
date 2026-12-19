@@ -93,6 +93,15 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
   };
 }
 
+/**
+ * The meal as the screen read it when it opened, with the foods it holds now: foods added or removed on the meal screen
+ * since then are in the live record, and a save must not put the old list (and its names) back.
+ */
+export function withLiveFoods<T extends MealRecord>(before: T, live: MealRecord | undefined): T {
+  if (!live) return before;
+  return { ...before, ...(live.hasItems === undefined ? {} : { hasItems: live.hasItems }), ...(live.foodNames ? { foodNames: live.foodNames } : {}) };
+}
+
 /** How many weeks the Food tab's strip pages back. */
 export const MAX_WEEKS_BACK = 12;
 /** Days of meals the phone keeps for search, "log again" and the strip's dots: every day the strip can reach. */

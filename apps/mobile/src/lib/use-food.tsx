@@ -21,7 +21,7 @@ import {
 import { fetchCoachMealsCached, fetchGoalSource, fetchMealHistory, fetchMealsOn, fetchTargets, readFoodCache, sendFoodOp, type GoalSource } from './food-api';
 import { logMealsVia } from './log-meals';
 import { createCopyMarks, copyMarksKey } from './copy-marks';
-import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
+import { applyFoodOps, buildDeleteOp, buildSaveOp, historySince, historyWithOps, logAgainOp, mealDaysOf, whenInstant, withLiveFoods, type MealDraft, type PhotoChoice, type ShownMeal, type When } from './food-logic';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { useSession } from './session';
@@ -307,7 +307,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
             // keep the cache copy: better than not saving
           }
         }
-        const op = buildSaveOp(before, draft, choice, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: new Date().toISOString() });
+        // The screen's copy of the meal is from when it opened; foods added or removed there since then are in the live one.
+        const fresh = before ? withLiveFoods(before, byId.get(before.id)) : before;
+        const op = buildSaveOp(fresh, draft, choice, { opId: randomUUID(), mealId: randomUUID(), userId: me, workspaceId, now: new Date().toISOString() });
         await box.enqueue(op);
         void box.flush();
       },

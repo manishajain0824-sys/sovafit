@@ -1,7 +1,7 @@
 // Server calls for the Food tab. RLS limits reads to the signed-in client's own meals and targets while they are a
 // client of the workspace; writes are their own meals, and their own goal through set_my_nutrition_goal (the coach is told).
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type Database, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
+import { MEAL_PHOTO_BUCKET, isAlreadyUploaded, type CoachMeal, type HistoryMeal, type IsoDate, type MacroTargets } from '@caltracker/shared';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
@@ -10,13 +10,12 @@ import { HISTORY_COLUMNS, toHistoryMeal } from './coach-meals-map';
 import { foodCachePrefix } from './device-cache-keys';
 import { emptyFoodCache, parseFoodCache, withCoachMeals, withDay, withHistory, withTargets, type FoodCache } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
+import { toMealRecord } from './meal-record';
 import { isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 import { sendFoodOpWith, type FoodBackend } from './food-send';
 import { photoUri } from './outbox-files';
 import { supabase } from './supabase';
-
-type MealRow = Database['public']['Tables']['meals']['Row'];
 
 export const FOOD_LOAD_FAILED = "Couldn't load your meals. Pull down to try again.";
 const MEAL_COLUMNS =
@@ -26,24 +25,6 @@ const SIGNED_URL_SECONDS = 3600;
 const cacheKey = (userId: string, workspaceId: string) => `${foodCachePrefix(userId)}${workspaceId}`;
 
 const num = (v: number | string | null): number | null => (v === null ? null : Number(v));
-
-export function toMealRecord(r: Pick<MealRow, 'id' | 'workspace_id' | 'eaten_at' | 'eaten_on' | 'name' | 'note' | 'calories' | 'protein_g' | 'carbs_g' | 'fat_g' | 'photo_path' | 'photo_thumb_path' | 'photo_width' | 'photo_height' | 'coach_meal_id'> & { meal_items?: { name: string; position: number }[] | null }): MealRecord {
-  return {
-    id: r.id,
-    workspaceId: r.workspace_id,
-    eatenAt: r.eaten_at,
-    eatenOn: r.eaten_on,
-    name: r.name,
-    note: r.note,
-    macros: { calories: num(r.calories), protein: num(r.protein_g), carbs: num(r.carbs_g), fat: num(r.fat_g) },
-    photo:
-      r.photo_path && r.photo_thumb_path
-        ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0 }
-        : null,
-    coachMealId: r.coach_meal_id,
-    ...(r.meal_items ? { hasItems: r.meal_items.length > 0, foodNames: [...r.meal_items].sort((a, b) => a.position - b.position).map((i) => i.name.trim()) } : {}),
-  };
-}
 
 export async function readFoodCache(userId: string, workspaceId: string): Promise<FoodCache> {
   try {

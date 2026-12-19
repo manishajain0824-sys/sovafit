@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStrip } from '@caltracker/shared';
-import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, withLiveFoods, clampDay, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import type { FoodOp, MealRecord } from './food-queue';
 
 const none = { calories: null, protein: null, carbs: null, fat: null };
@@ -257,5 +257,25 @@ describe('Food day pills', () => {
     expect(stepDay(today, 1, today)).toBe(today);
     expect(stepDay(today, -1, today)).toBe('2026-12-18');
     expect(stepDay(oldestDay(today), -1, today)).toBe(oldestDay(today));
+  });
+});
+
+describe('withLiveFoods', () => {
+  it('takes the foods the live record holds now, so a save does not put the old list back', () => {
+    const before = meal('m1', { hasItems: false });
+    const live = meal('m1', { hasItems: true, foodNames: ['Rice', 'Dal'] });
+    const out = withLiveFoods(before, live);
+    expect(out.hasItems).toBe(true);
+    expect(out.foodNames).toEqual(['Rice', 'Dal']);
+  });
+  it('keeps the opened copy when the live record has no foods info or the meal is gone', () => {
+    const before = meal('m1', { hasItems: true, foodNames: ['Rice'] });
+    expect(withLiveFoods(before, undefined)).toBe(before);
+    expect(withLiveFoods(before, meal('m1'))).toEqual(before);
+  });
+  it('through buildSaveOp the saved record carries the live names', () => {
+    const before = meal('m1', { hasItems: true, foodNames: ['Rice'] });
+    const op = buildSaveOp(withLiveFoods(before, meal('m1', { hasItems: true, foodNames: ['Rice', 'Dal'] })), { day: before.eatenOn, minutes: 480, name: '', note: '', macros: before.macros, coachMealId: undefined }, { kind: 'keep' } as never, { opId: 'o', mealId: 'x', userId: 'u', workspaceId: 'w', now: '2026-12-19T09:00:00Z' });
+    expect(op.meal.foodNames).toEqual(['Rice', 'Dal']);
   });
 });
