@@ -31,7 +31,7 @@ grep -q "SUPABASE_URL" <<<"$OUT" && { PASS=$((PASS+1)); echo "  ok   message nam
 # Every write-capable entry point must call the guard (static check, so a new copy-paste can't silently drop it).
 ROOT=$(cd "$(dirname "$G")/.." && pwd)
 for f in apps/web/e2e/global-setup.ts apps/admin/e2e/global-setup.ts apps/web/playwright.staging.config.ts scripts/vitest.global-setup.ts \
-  scripts/import-exercises.ts scripts/provision-coach.ts scripts/staging-fixtures.sh scripts/visual-tests.sh apps/mobile/scripts/e2e-helper.ts \
+  scripts/import-exercises.ts scripts/provision-coach.ts scripts/staging-fixtures.sh scripts/staging-demo.sh scripts/visual-tests.sh apps/mobile/scripts/e2e-helper.ts \
   apps/mobile/scripts/mobile-e2e.sh apps/mobile/scripts/run-e2e.sh apps/mobile/scripts/ci-sim-run.sh; do
   if grep -q "assert-not-production" "$ROOT/$f"; then PASS=$((PASS+1)); echo "  ok   guarded: $f"; else FAIL=$((FAIL+1)); echo "  FAIL not guarded: $f"; fi
 done

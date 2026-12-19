@@ -8,7 +8,8 @@
 --   client  demo-priya@sovafit.app   Priya Shah
 --
 -- What it adds (only what is missing; safe to run any number of times; no UPDATE or DELETE of anything that is not a
--- demo row, and the only UPDATEs are on the demo workspace and its own billing/profile rows):
+-- demo row, and the only UPDATEs are on the demo workspace and its own billing/profile rows, and the three demo
+-- accounts' password, which every run sets to STAGING_DEMO_PASSWORD):
 --   - the three accounts (auth.users + auth.identities as supabase/seed.sql does; the profile comes from the
 --     on_auth_user_created trigger), the workspace (is_test = true, so billing and referrals ignore it), its billing
 --     row (a trial, as signup_complete leaves it), a trial claim, and the two client invites accepted through
@@ -167,6 +168,10 @@ begin
         jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true), 'email', now(), now(), now()
       from auth.users u where u.email = v_who.email;
       v_created := v_created || ('account ' || v_who.email);
+    else
+      -- A re-run sets the demo account's password again, so it always matches STAGING_DEMO_PASSWORD.
+      update auth.users u set encrypted_password = extensions.crypt(c_password, extensions.gen_salt('bf')), updated_at = now()
+      where u.email = v_who.email;
     end if;
   end loop;
   select id into v_coach from auth.users where email = 'demo-coach@sovafit.app';

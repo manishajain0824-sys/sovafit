@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Adds the marketing-screenshot demo data (scripts/staging-demo.sql) to STAGING, then checks it is all there.
+# Every run sets the three demo accounts' password to STAGING_DEMO_PASSWORD (new or existing accounts).
 # Staging only: refuses every project but the staging one, and production by name. Safe to run again (adds only what is missing).
 #
 #   STAGING_SUPABASE_ACCESS_TOKEN=$(security find-generic-password -s sovafit-staging-access-token -w) \
@@ -15,7 +16,8 @@ STAGING_REF=ebyatnchismchxdlgjnl
 PRODUCTION_REF=vfjnnofocxbpnhwpvkva
 REF=${STAGING_SUPABASE_PROJECT_REF:-$STAGING_REF}
 TOKEN=${STAGING_SUPABASE_ACCESS_TOKEN:-}
-API=${SUPABASE_MANAGEMENT_API:-https://api.supabase.com}
+# Fixed: never from the environment, so the token and the password can only go to Supabase.
+API=https://api.supabase.com
 
 fail() { echo "staging-demo: $1" >&2; exit 1; }
 bash "$(dirname "$0")/assert-not-production.sh" "$REF" || exit 1   # shared guard, on top of the checks below
@@ -45,7 +47,7 @@ run_sql() {
   if [ "$code" != 200 ] && [ "$code" != 201 ]; then
     echo "staging-demo: the Management API answered $code:" >&2
     # Never echo the password, even if the API repeats the query text back.
-    jq -Rr --arg pw "$STAGING_DEMO_PASSWORD" 'split($pw) | join("***")' "$out" >&2 || echo "(unreadable response)" >&2
+    jq -Rr 'split(env.STAGING_DEMO_PASSWORD) | join("***")' "$out" >&2 || echo "(unreadable response)" >&2
     echo >&2
     return 1
   fi
@@ -91,4 +93,5 @@ SQL
 jq -r '.[0] | to_entries[] | "  \(.key): \(.value)"' <<<"$verify"
 missing=$(jq -r '[.[0] | to_entries[] | select(.value != true) | .key] | join(" ")' <<<"$verify")
 [ -z "$missing" ] || fail "missing after the run: $missing"
-echo "All demo data present. Sign in as demo-coach@, demo-marco@ or demo-priya@sovafit.app with STAGING_DEMO_PASSWORD."
+echo "All demo data present. The three demo passwords are now STAGING_DEMO_PASSWORD (reset on every run)."
+echo "Sign in as demo-coach@, demo-marco@ or demo-priya@sovafit.app."
