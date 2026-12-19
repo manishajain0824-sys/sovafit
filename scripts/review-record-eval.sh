@@ -40,7 +40,9 @@ head=$1 pr_base=$2 records=$3 members=${4:-}
 MAX_BATCH=8
 base=${MAIN_REF:-refs/remotes/origin/main}
 MAX_CARRY=${MAX_CARRY:-5}
-RISKY_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security|scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|auth|billing|(^|/)middleware\.ts$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$|^"'
+# Auth (sign-in) paths are risky too: Supabase clients and keys, proxy, the phone's secure storage and links, admin and coach
+# security, the coach gate, worker cookies (#660 security review). batch-plan.sh and build-batch.sh read this line.
+RISKY_RE='^(supabase/migrations/|\.github/|supabase/functions/|apps/web/src/app/security|scripts/|\.claude/|CLAUDE\.md$|SECURITY\.md$)|auth|sign-?(in|out)|two-step|password|recovery|(^|[/_.-])otp([/_.-]|$)|(^|/)proxy\.ts$|/lib/supabase(/|\.ts$)|/lib/(secure-storage|device-secret|reset-link|confirm-link)\.ts$|/worker/cookies\.ts$|/(admin|coach)-security/|/coach-gate/|billing|(^|/)middleware\.ts$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?)$|^"'
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
 # No attributes from any tree (a PR cannot steer the re-merge with .gitattributes) and no rename guessing beyond
@@ -51,6 +53,9 @@ g() { git -c attr.tree="$EMPTY_TREE" -c core.attributesFile=/dev/null "$@"; }
 [ "$pr_base" = main ] || { echo "failure PR base is $pr_base, not main: checked again when it targets main"; exit 0; }
 g cat-file -e "$head^{commit}" 2> /dev/null || { echo "failure Could not verify: head ${head:0:7} not fetched"; exit 0; }
 g rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "failure Could not verify: main not fetched"; exit 0; }
+# A regex grep cannot read must never mean "no risky path".
+rc=0; printf 'x\n' | grep -iE "$RISKY_RE" > /dev/null 2>&1 || rc=$?
+[ "$rc" -le 1 ] || { echo "failure Could not verify: the risky-path regex is invalid"; exit 0; }
 
 # Newest record for a sha, as "<verdict> by <reviewer> (<scope>) on <sha7>", or empty.
 # The latest human record anywhere on the PR decides: if it is a fix-first, bot approves count for nothing (a rebase
@@ -63,11 +68,12 @@ newest() {
   } END { print v }' "$records"
 }
 
-# Risky paths a commit's PR diff touches (three-dot against main, like the PR's file list), sorted.
+# Risky paths a commit's PR diff touches (three-dot against main, like the PR's file list), sorted. Fails (so every
+# caller fails closed) when grep errors (exit 2, e.g. a broken RISKY_RE); exit 1 is just "no risky path".
 risky_of() {
   local mb
   mb=$(g merge-base "$base" "$1") || return 1
-  g -c core.quotePath=false diff --no-renames --name-only "$mb" "$1" | { grep -iE "$RISKY_RE" || true; } | sort -u
+  g -c core.quotePath=false diff --no-renames --name-only "$mb" "$1" | { rc=0; grep -iE "$RISKY_RE" || rc=$?; [ "$rc" -le 1 ]; } | sort -u
 }
 
 # Succeeds (printing nothing) when $1 is a pure update of its first parent from main; otherwise prints why.
