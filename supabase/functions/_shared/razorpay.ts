@@ -75,6 +75,17 @@ export interface RzpPayment {
   vpa?: string | null;
   card?: { network?: string; last4?: string; international?: boolean } | null;
 }
+export interface RzpPlan {
+  id: string;
+  period?: string;
+  interval?: number;
+  item?: { amount?: number; currency?: string };
+}
+export interface RzpDispute {
+  id: string;
+  payment_id?: string;
+  status?: string;
+}
 export interface RzpInvoice {
   id: string;
   subscription_id?: string | null;
@@ -84,15 +95,20 @@ export interface RazorpayApi {
   getSubscription(id: string): Promise<RzpSubscription>;
   getPayment(id: string): Promise<RzpPayment>;
   getInvoice(id: string): Promise<RzpInvoice>;
+  getDispute(id: string): Promise<RzpDispute>;
+  getPlan(id: string): Promise<RzpPlan>;
   createSubscription(input: { plan_id: string; total_count: number; start_at?: number; notes?: Record<string, string> }): Promise<RzpSubscription>;
   /** Cancels at once (not at cycle end): used when a refund or lost dispute has already ended the coach's paid plan. */
   cancelSubscriptionNow(id: string): Promise<void>;
 }
 
+/** Every Razorpay call gives up after this long (a hung API must not hold the webhook open). */
+export const API_TIMEOUT_MS = 4000;
+
 export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typeof fetch = fetch): RazorpayApi {
   const auth = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-    const res = await fetchFn(`https://api.razorpay.com/v1/${path}`, { ...init, headers: { ...init.headers, authorization: auth } });
+    const res = await fetchFn(`https://api.razorpay.com/v1/${path}`, { ...init, headers: { ...init.headers, authorization: auth }, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     // Status only: never the body (it can carry customer details) and never the key.
     if (!res.ok) throw new Error(`razorpay ${path.split('/')[0]} call failed (${res.status})`);
     return (await res.json()) as T;
@@ -103,6 +119,8 @@ export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typ
     getSubscription: (s) => get(`subscriptions/${id(s)}`),
     getPayment: (p) => get(`payments/${id(p)}`),
     getInvoice: (i) => get(`invoices/${id(i)}`),
+    getDispute: (d) => get(`disputes/${id(d)}`),
+    getPlan: (p) => get(`plans/${id(p)}`),
     createSubscription: (input) =>
       call<RzpSubscription>('subscriptions', {
         method: 'POST',

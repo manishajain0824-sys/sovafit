@@ -656,9 +656,9 @@ jobs:
           BILLING_TRIAL_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_BILLING_TRIAL_SECRET || secrets.PROD_BILLING_TRIAL_SECRET }}
           # billing-webhook (Razorpay, billing PR 3). Test keys on staging, live keys on production. Each is set only when its
           # GitHub secret exists, so a value the owner set by hand in Supabase is never blanked.
-          RAZORPAY_KEY_ID: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_ID || secrets.PROD_RAZORPAY_KEY_ID }}
-          RAZORPAY_KEY_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_SECRET || secrets.PROD_RAZORPAY_KEY_SECRET }}
-          RAZORPAY_WEBHOOK_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_WEBHOOK_SECRET || secrets.PROD_RAZORPAY_WEBHOOK_SECRET }}
+          RAZORPAY_KEY_ID: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_ID || inputs.target == 'production' && secrets.PROD_RAZORPAY_KEY_ID || '' }}
+          RAZORPAY_KEY_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_KEY_SECRET || inputs.target == 'production' && secrets.PROD_RAZORPAY_KEY_SECRET || '' }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ inputs.target == 'staging' && secrets.STAGING_RAZORPAY_WEBHOOK_SECRET || inputs.target == 'production' && secrets.PROD_RAZORPAY_WEBHOOK_SECRET || '' }}
           # send-push's FCM credential (Android push): a service-account JSON key, kept as an Environment secret of the
           # same name in `staging` and in `production` (each run sees only its own Environment's). Unset leaves any
           # earlier value alone; send-push skips Android devices while the function has none.

@@ -10,6 +10,9 @@ import { createRazorpayApi, keyModeProblem, type RazorpayApi } from '../_shared/
 //   401 no or bad JWT   403 not the workspace owner / not signed in with two-step
 //   409 { error: <reason> }  billing off, USD checkout off, already subscribed, plan not set up, comped
 //   502/500 { error: 'retry' }
+// Calls are made by the web server (a server action), never from the browser, so there is no CORS preflight (no OPTIONS).
+// A double tap can create two unpaid subscriptions before the first is recorded; the hourly cap bounds it and the page
+// disables the button while a call is running.
 // The browser never sends a price, plan id, currency or start date: the database picks the plan from billing_tiers by
 // the workspace's own market (public.billing_checkout_prepare, owner only). Entitlement is granted only by the webhook.
 
@@ -38,7 +41,9 @@ type Prepared = {
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const REASONS = new Set(['billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
+// The database enum is 'month' | 'year'; the request says monthly / yearly.
+const DB_INTERVAL = { monthly: 'month', yearly: 'year' } as const;
+const REASONS = new Set(['too_many_attempts', 'billing_disabled', 'comped', 'usd_checkout_off', 'already_subscribed', 'subscription_pending', 'plan_not_configured']);
 
 export function createHandler(deps: HandlerDeps) {
   const { supabaseAdmin: admin } = deps;
@@ -60,13 +65,15 @@ export function createHandler(deps: HandlerDeps) {
     const parsed = Body.safeParse(raw);
     if (!parsed.success) return json({ error: 'invalid_request' }, 400);
     const { workspaceId, tier, interval } = parsed.data;
+    const dbInterval = DB_INTERVAL[interval];
 
     // Coach with the two-step rule, from the caller's own JWT; then the owner check inside the database function.
-    const { data: coach } = await caller.rpc('is_coach_of', { ws: workspaceId });
-    if (coach !== true) return json({ error: 'forbidden' }, 403);
+    const { data: coach, error: coachError } = await caller.rpc('is_coach_of', { ws: workspaceId });
+    if (coachError) console.error('billing-checkout: coach check failed', coachError.code ?? '');
+    if (coachError || coach !== true) return json({ error: 'forbidden' }, 403);
 
     const { data: prep, error: prepError } = await admin.rpc('billing_checkout_prepare', {
-      p_ws: workspaceId, p_user: userId, p_tier: tier, p_interval: interval,
+      p_ws: workspaceId, p_user: userId, p_tier: tier, p_interval: dbInterval,
     });
     if (prepError) {
       if (prepError.code === '42501') return json({ error: 'forbidden' }, 403);
@@ -81,6 +88,18 @@ export function createHandler(deps: HandlerDeps) {
     }
 
     try {
+      // The plan Razorpay holds must still be the one the catalog prices (amount, currency, period): else refuse.
+      const rzpPlan = await deps.api.getPlan(plan.plan_id);
+      if (
+        rzpPlan.id !== plan.plan_id ||
+        rzpPlan.item?.amount !== plan.amount_minor ||
+        (rzpPlan.item?.currency ?? '').toUpperCase() !== plan.currency.toUpperCase() ||
+        rzpPlan.period !== interval ||
+        rzpPlan.interval !== 1
+      ) {
+        console.error('billing-checkout: Razorpay plan does not match the catalog');
+        return json({ error: 'plan_not_configured' }, 409);
+      }
       // An unpaid subscription of the same plan from the last day is reused, not duplicated.
       if (plan.reuse_subscription_id) {
         const existing = await deps.api.getSubscription(plan.reuse_subscription_id);
@@ -98,7 +117,7 @@ export function createHandler(deps: HandlerDeps) {
       // Recorded before it is handed out, so the webhook can tell whose it is. A failure leaves an unpaid subscription
       // Razorpay will expire; nothing is charged.
       const { error: recordError } = await admin.rpc('billing_checkout_record', {
-        p_ws: workspaceId, p_user: userId, p_subscription_id: sub.id, p_tier: tier, p_interval: interval,
+        p_ws: workspaceId, p_user: userId, p_subscription_id: sub.id, p_tier: tier, p_interval: dbInterval,
       });
       if (recordError) {
         console.error('billing-checkout: record failed', recordError.code ?? '');

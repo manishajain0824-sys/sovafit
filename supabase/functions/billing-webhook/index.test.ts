@@ -1,11 +1,12 @@
 import { assertEquals, assert } from '@std/assert';
-import { createHandler, type ApplyResult, type BillingStore } from './index.ts';
-import { createRazorpayApi, hmacHex, keyModeProblem, type RazorpayApi, type RzpPayment, type RzpSubscription } from '../_shared/razorpay.ts';
+import { createHandler, supabaseStore, type ApplyResult, type BillingStore } from './index.ts';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createRazorpayApi, hmacHex, keyModeProblem, type RazorpayApi, type RzpDispute, type RzpPayment, type RzpSubscription } from '../_shared/razorpay.ts';
 
 const SECRET = 'whsec_test_value';
 const enc = new TextEncoder();
 
-function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: string; subscriptionId: string | null } | null; tier: { amount_minor: number; market: 'inr' | 'usd' } | null; applyThrows: boolean; apply: ApplyResult }> = {}) {
+function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: string; subscriptionId: string | null } | null; tier: { amount_minor: number; market: 'inr' | 'usd' } | null; applyThrows: boolean; apply: ApplyResult; cancelFails: boolean }> = {}) {
   const events = new Map<string, { type: string; flag?: string; error?: string; attempts: number; retryAt?: Date; processed?: boolean }>();
   const applied: { ws: string; intent: string; facts: Record<string, unknown>; eventId: string }[] = [];
   const store: BillingStore = {
@@ -25,8 +26,14 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
     },
     markIgnored(id, flag) {
       const e = events.get(id)!;
-      e.flag = flag;
+      if (flag) e.flag = flag;
       e.processed = true;
+      return Promise.resolve();
+    },
+    flagEvent(id, flag, error) {
+      const e = events.get(id)!;
+      e.flag = flag;
+      e.error = error;
       return Promise.resolve();
     },
     markFailed(id, error, retryAt) {
@@ -40,7 +47,7 @@ function fakeStore(over: Partial<{ ws: string | null; payWs: { workspaceId: stri
   return { store, events, applied };
 }
 
-function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceSub: string | null; fail: boolean }> = {}) {
+function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceSub: string | null; fail: boolean; dispute: RzpDispute; cancelFails: boolean }> = {}) {
   const calls: string[] = [];
   const api: RazorpayApi = {
     getSubscription(id) {
@@ -56,11 +63,16 @@ function fakeApi(over: Partial<{ sub: RzpSubscription; pay: RzpPayment; invoiceS
       calls.push(`inv:${id}`);
       return Promise.resolve({ id, subscription_id: over.invoiceSub === undefined ? 'sub_1' : over.invoiceSub });
     },
+    getDispute(id) {
+      calls.push(`disp:${id}`);
+      return Promise.resolve(over.dispute ?? { id, payment_id: 'pay_1', status: 'lost' });
+    },
     cancelSubscriptionNow(id) {
       calls.push(`cancel:${id}`);
-      return Promise.resolve();
+      return over.cancelFails ? Promise.reject(new Error('razorpay subscriptions call failed (500)')) : Promise.resolve();
     },
     createSubscription: () => Promise.reject(new Error('not used by the webhook')),
+    getPlan: () => Promise.reject(new Error('not used by the webhook')),
   };
   return { api, calls };
 }
@@ -226,10 +238,10 @@ Deno.test('refund.processed partial (body claims full): no lapse, no cancel', as
 
 Deno.test('dispute lost applies dispute_lost; unknown payment is flagged', async () => {
   let t = setup({ apply: { ok: true, status: 'lapsed' } });
-  await send(t.handler, { event: 'payment.dispute.lost', payload: { dispute: { entity: { payment_id: 'pay_1' } } } });
+  await send(t.handler, { event: 'payment.dispute.lost', payload: { dispute: { entity: { id: 'disp_1', payment_id: 'pay_1' } } } });
   assertEquals(t.applied[0]!.intent, 'dispute_lost');
   t = setup({ payWs: null });
-  await send(t.handler, { event: 'payment.dispute.lost', payload: { dispute: { entity: { payment_id: 'pay_x' } } } });
+  await send(t.handler, { event: 'payment.dispute.lost', payload: { dispute: { entity: { id: 'disp_1', payment_id: 'pay_x' } } } });
   assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'unknown_payment']);
 });
 
@@ -237,7 +249,7 @@ Deno.test('unhandled event types are stored and left alone', async () => {
   const t = setup();
   await send(t.handler, { event: 'order.paid', payload: {} });
   assertEquals(t.applied.length, 0);
-  assertEquals(t.events.get('evt_1')!.processed, true);
+  assertEquals([t.events.get('evt_1')!.processed, t.events.get('evt_1')!.flag], [true, undefined]);
 });
 
 Deno.test('key-mode guard: live refused outside production, test refused in production, junk refused', () => {
@@ -267,4 +279,85 @@ Deno.test('razorpay client: basic auth header, id is URL-encoded, error carries 
   assertEquals(seen!.url, 'https://api.razorpay.com/v1/subscriptions/sub%2F..%2Fx');
   assertEquals(seen!.auth, `Basic ${btoa('rzp_test_id:shh')}`);
   assertEquals(message, 'razorpay subscriptions call failed (404)');
+});
+
+Deno.test('dispute "lost" event but the dispute says otherwise (or another payment): no lapse', async () => {
+  for (const dispute of [{ id: 'disp_1', payment_id: 'pay_1', status: 'won' }, { id: 'disp_1', payment_id: 'pay_other', status: 'lost' }]) {
+    const t = setup({}, { dispute });
+    await send(t.handler, { event: 'payment.dispute.lost', payload: { dispute: { entity: { id: 'disp_1', payment_id: 'pay_1' } } } });
+    assertEquals([t.applied.length, t.events.get('evt_1')!.flag], [0, 'dispute_not_lost']);
+  }
+});
+
+Deno.test('cancel after a full refund fails: the event is flagged cancel_failed, answer stays 200', async () => {
+  const t = setup({ apply: { ok: true, status: 'lapsed' } }, { pay: { id: 'pay_1', amount: 100, amount_refunded: 100 }, cancelFails: true });
+  const res = await send(t.handler, { event: 'refund.processed', payload: { refund: { entity: { id: 'r', payment_id: 'pay_1' } } } });
+  assertEquals(res.status, 200);
+  assertEquals(t.events.get('evt_1')!.flag, 'cancel_failed');
+});
+
+Deno.test('payment.captured before the payment is known: processed, no flag (not a needs-attention row)', async () => {
+  const t = setup({ payWs: null });
+  await send(t.handler, { event: 'payment.captured', payload: { payment: { entity: { id: 'pay_9' } } } });
+  assertEquals([t.events.get('evt_1')!.processed, t.events.get('evt_1')!.flag], [true, undefined]);
+});
+
+Deno.test('comped workspace: billing_apply result is passed through, event stored once', async () => {
+  const t = setup({ apply: { ok: true, status: 'comped', flag: 'comped_with_subscription' } });
+  assertEquals((await send(t.handler, chargedEvent())).status, 200);
+  assertEquals(t.applied.length, 1);
+});
+
+Deno.test('subscription.activated without a payment applies charged with no payment facts', async () => {
+  const t = setup();
+  await send(t.handler, { event: 'subscription.activated', payload: { subscription: { entity: { id: 'sub_1' } } } });
+  assertEquals(t.applied[0]!.intent, 'charged');
+  assertEquals('payment' in t.applied[0]!.facts, false);
+});
+
+Deno.test('oversized body (declared or real) is 400 before it is read or stored', async () => {
+  const t = setup();
+  const big = 'x'.repeat(600 * 1024);
+  assertEquals((await send(t.handler, null, { raw: big })).status, 400);
+  const res = await t.handler(new Request('https://x.test/', { method: 'POST', headers: { 'content-length': String(600 * 1024) }, body: '{}' }));
+  assertEquals(res.status, 400);
+  assertEquals(t.events.size, 0);
+});
+
+Deno.test('ids with odd characters never reach a query (no filter injection)', async () => {
+  const t = setup();
+  await send(t.handler, { event: 'subscription.charged', payload: { subscription: { entity: { id: 'sub_1),workspace_id.not.is.null' } } } });
+  assertEquals(t.applied.length, 0);
+  assertEquals(t.events.get('evt_1')!.flag, 'no_subscription_id');
+});
+
+Deno.test('with defer, the answer comes before processing finishes', async () => {
+  const s = fakeStore();
+  const a = fakeApi();
+  let pending: Promise<void> | null = null;
+  const handler = createHandler({ store: s.store, webhookSecret: SECRET, api: a.api, keyProblem: null, defer: (w) => { pending = w; } });
+  assertEquals((await send(handler, chargedEvent())).status, 200);
+  await pending;
+  assertEquals(s.applied.length, 1);
+});
+
+Deno.test('a Razorpay call that hangs is cut off by the timeout', async () => {
+  const fetchFn: typeof fetch = (_i, init) => new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(new Error('aborted'))));
+  const api = createRazorpayApi('rzp_test_id', 'shh', fetchFn);
+  let failed = false;
+  try { await api.getSubscription('sub_1'); } catch { failed = true; }
+  assertEquals(failed, true);
+});
+
+Deno.test('supabaseStore: subscription lookup uses plain equality filters per column', async () => {
+  const seen: string[] = [];
+  const admin = {
+    from: () => ({
+      select: () => ({
+        eq: (col: string, val: string) => { seen.push(`${col}=${val}`); return { limit: () => Promise.resolve({ data: col === 'replacement_subscription_id' ? [{ workspace_id: 'ws-9' }] : [], error: null }) }; },
+      }),
+    }),
+  } as unknown as SupabaseClient;
+  assertEquals(await supabaseStore(admin).workspaceForSubscription('sub_1'), 'ws-9');
+  assertEquals(seen, ['razorpay_subscription_id=sub_1', 'replacement_subscription_id=sub_1']);
 });

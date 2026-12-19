@@ -6,7 +6,7 @@ import type { RazorpayApi } from '../_shared/razorpay.ts';
 const WS = '11111111-1111-4111-8111-111111111111';
 type RpcResult = { data?: unknown; error?: { code?: string; message: string } | null };
 
-function setup(o: { user?: boolean; coach?: boolean; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean } = {}) {
+function setup(o: { user?: boolean; coach?: boolean; coachError?: boolean; plan?: Record<string, unknown>; prepare?: RpcResult; record?: RpcResult; reuse?: { id: string; status: string; plan_id: string } | null; createFails?: boolean; noApi?: boolean } = {}) {
   const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const created: Record<string, unknown>[] = [];
   const admin = {
@@ -20,10 +20,14 @@ function setup(o: { user?: boolean; coach?: boolean; prepare?: RpcResult; record
   } as unknown as SupabaseClient;
   const caller = {
     auth: { getUser: () => Promise.resolve(o.user === false ? { data: { user: null }, error: { message: 'bad' } } : { data: { user: { id: 'user-1' } }, error: null }) },
-    rpc: () => Promise.resolve({ data: o.coach ?? true, error: null }),
+    rpc: () => Promise.resolve(o.coachError ? { data: null, error: { code: 'XX000', message: 'x' } } : { data: o.coach ?? true, error: null }),
   } as unknown as SupabaseClient;
   const api = {
     getSubscription: (id: string) => Promise.resolve(o.reuse ?? { id, status: 'created', plan_id: 'plan_solo_m' }),
+    getPlan: (id: string) => {
+      const d = (o.prepare?.data ?? { amount_minor: 149900, currency: 'INR' }) as { amount_minor: number; currency: string };
+      return Promise.resolve(o.plan ?? { id, period: id.endsWith('_y') ? 'yearly' : 'monthly', interval: 1, item: { amount: d.amount_minor, currency: d.currency } });
+    },
     createSubscription(input: Record<string, unknown>) {
       if (o.createFails) return Promise.reject(new Error('razorpay subscriptions call failed (400)'));
       created.push(input);
@@ -102,4 +106,38 @@ Deno.test('key-mode refusal and Razorpay failure never grant anything and answer
 Deno.test('a record failure is a retry, not a handed-out subscription', async () => {
   const res = await setup({ record: { error: { code: 'XX000', message: 'boom' } } }).call(good);
   assertEquals(res.status, 500);
+});
+
+Deno.test('the database gets the enum values month / year, not monthly / yearly', async () => {
+  let t = setup();
+  await t.call(good);
+  assertEquals([t.rpcCalls[0]!.args.p_interval, t.rpcCalls[1]!.args.p_interval], ['month', 'month']);
+  t = setup({ prepare: { data: { plan_id: 'plan_solo_y', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: null } } });
+  await t.call({ ...good, interval: 'yearly' });
+  assertEquals([t.rpcCalls[0]!.args.p_interval, t.rpcCalls[1]!.args.p_interval], ['year', 'year']);
+});
+
+Deno.test('Razorpay plan with another amount, currency or period than the catalog: 409, nothing created', async () => {
+  for (const item of [{ amount: 100, currency: 'INR' }, { amount: 149900, currency: 'USD' }]) {
+    const t = setup({ plan: { id: 'plan_solo_m', period: 'monthly', interval: 1, item } });
+    const res = await t.call(good);
+    assertEquals([res.status, (await res.json()).error], [409, 'plan_not_configured']);
+    assertEquals(t.created.length, 0);
+  }
+  const t = setup({ plan: { id: 'plan_solo_m', period: 'yearly', interval: 1, item: { amount: 149900, currency: 'INR' } } });
+  assertEquals((await t.call(good)).status, 409);
+});
+
+Deno.test('a stored subscription that is no longer unpaid is not reused: a new one is created', async () => {
+  const t = setup({
+    prepare: { data: { plan_id: 'plan_solo_m', amount_minor: 149900, currency: 'INR', market: 'inr', start_at: null, reuse_subscription_id: 'sub_old' } },
+    reuse: { id: 'sub_old', status: 'authenticated', plan_id: 'plan_solo_m' },
+  });
+  assertEquals((await (await t.call(good)).json()).subscriptionId, 'sub_new');
+});
+
+Deno.test('too many attempts (database) is 409; a failing coach check is 403', async () => {
+  const res = await setup({ prepare: { error: { code: '55000', message: 'too_many_attempts' } } }).call(good);
+  assertEquals([res.status, (await res.json()).error], [409, 'too_many_attempts']);
+  assertEquals((await setup({ coachError: true }).call(good)).status, 403);
 });
