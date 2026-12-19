@@ -27,7 +27,7 @@ describe('ScanViewfinder', () => {
     const camera = rest.find((e) => e.props.testID === 'scan-camera')!;
     expect(camera.type).toBe('CameraView');
     // A centring box (alignItems: center) gives a flex-only child no width: the phone then showed a black box.
-    expect(box!.props.style).toMatchObject({ alignItems: 'center' });
+    expect(box.props.style).toMatchObject({ alignItems: 'center' });
     expect(camera.props.style).toMatchObject(absoluteFill);
     expect(camera.props.style).not.toHaveProperty('width', 0);
   });
@@ -36,7 +36,7 @@ describe('ScanViewfinder', () => {
     const idle = render(false);
     const camIdx = idle.findIndex((e) => e.props.testID === 'scan-camera');
     expect(idle.findIndex((e) => e.props.style?.borderWidth === 3)).toBeGreaterThan(camIdx);
-    expect(idle[camIdx]!.props.onBarcodeScanned).toBeTypeOf('function');
+    expect(idle[camIdx].props.onBarcodeScanned).toBeTypeOf('function');
     const busy = render(true);
     expect(busy.some((e) => e.type === 'ActivityIndicator')).toBe(true);
     expect(busy.find((e) => e.props.testID === 'scan-camera')!.props.onBarcodeScanned).toBeUndefined();
