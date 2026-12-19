@@ -447,6 +447,12 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Razorpay webhook (billing PR 3). No JWT: Razorpay can't send one. The function checks X-Razorpay-Signature (HMAC of the
+# raw body with RAZORPAY_WEBHOOK_SECRET) before it reads or stores anything.
+[functions.billing-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 # Called only by the pg_cron insights jobs (public.insights_dispatch), which have no JWT and send the
 # x-insights-secret header instead (checked in the function against INSIGHTS_RUN_SECRET). So the gateway check is off.
 [functions.insights-run]

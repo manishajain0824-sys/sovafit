@@ -1,0 +1,291 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { razorpayEventIntent } from '@caltracker/shared';
+import { withErrorReporting } from '../_shared/report-error.ts';
+import { secretKey } from '../_shared/keys.ts';
+import { createRazorpayApi, keyModeProblem, verifyWebhookSignature, type RazorpayApi, type RzpPayment } from '../_shared/razorpay.ts';
+
+// Razorpay webhook (billing plan §1.3). The order of work never changes:
+//   1. HMAC-SHA256 of the RAW body bytes against X-Razorpay-Signature (constant time). Bad or missing: 400, nothing stored.
+//   2. Store the event by X-Razorpay-Event-Id (insert, on conflict do nothing). Already stored: 200 and stop.
+//   3. Answer 200 once the event is stored, whatever processing does (Razorpay disables a webhook after repeated non-2xx).
+//      A processing failure sets error / attempts / next_retry_at on the stored event for the retry job (billing PR 6).
+//   4. Processing maps the event to a workspace ONLY by ids we stored (subscription or payment), never by notes, then
+//      re-fetches the subscription / payment from the Razorpay API and decides from that, not from the event body.
+//   5. private.billing_apply (through public.billing_apply, service role only) is the only writer of billing state.
+// billing_apply refuses while app_config.billing_enabled is off: the event then stays stored for the retry job.
+
+export interface StoredWorkspace {
+  workspaceId: string;
+  /** The subscription the payment belongs to (payment lookups only). */
+  subscriptionId: string | null;
+}
+export interface ApplyResult {
+  ok: boolean;
+  status?: string;
+  reason?: string;
+  flag?: string;
+}
+export interface TierRow {
+  amount_minor: number;
+  market: 'inr' | 'usd';
+}
+
+/** Everything the handler needs from the database, so tests can fake it. */
+export interface BillingStore {
+  /** True when the event is new; false when this event id is already stored. */
+  storeEvent(e: { id: string; type: string; payload: unknown }): Promise<boolean>;
+  workspaceForSubscription(subscriptionId: string): Promise<string | null>;
+  workspaceForPayment(paymentId: string): Promise<StoredWorkspace | null>;
+  tierForPlan(planId: string): Promise<TierRow | null>;
+  apply(ws: string, intent: string, facts: Record<string, unknown>, eventId: string): Promise<ApplyResult>;
+  /** An event that changes nothing and needs no retry (unknown id, disagreement, bad payment). */
+  markIgnored(eventId: string, flag: string): Promise<void>;
+  /** Processing failed: keep the event, count the attempt, schedule a retry. */
+  markFailed(eventId: string, error: string, retryAt: Date): Promise<void>;
+}
+
+export interface HandlerDeps {
+  store: BillingStore;
+  webhookSecret: string;
+  /** Null when the key-mode guard refused the configured key: events are still stored, nothing is processed. */
+  api: RazorpayApi | null;
+  keyProblem: string | null;
+  now?: () => Date;
+}
+
+const MAX_BODY = 512 * 1024;
+const RETRY_MS = 5 * 60 * 1000;
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const isoFromUnix = (s: unknown): string | null => (typeof s === 'number' && Number.isFinite(s) && s > 0 ? new Date(s * 1000).toISOString() : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 && v.length <= 100 ? v : null);
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const entity = (payload: Json, key: string): Json => obj(obj(payload[key]).entity);
+
+// What a re-fetched subscription status means (billing plan §1.4).
+const BY_STATUS: Record<string, string> = {
+  authenticated: 'authenticated',
+  active: 'charged',
+  pending: 'pending',
+  halted: 'halted',
+  cancelled: 'cancelled',
+  completed: 'completed',
+};
+
+function paymentFacts(p: RzpPayment): Json {
+  const card = p.card ?? null;
+  return {
+    id: p.id,
+    amount_minor: p.amount,
+    currency: p.currency,
+    status: p.status,
+    method: p.method,
+    card_network: card?.network?.toLowerCase(),
+    card_last4: card?.last4,
+    // Razorpay reports only whether the card is international, not the country: 'XX' marks "abroad, country unknown".
+    card_issuer_country: card ? (card.international ? 'XX' : 'IN') : undefined,
+    upi_id: p.vpa ?? undefined,
+    fee_minor: p.fee ?? undefined,
+    paid_at: isoFromUnix(p.created_at),
+  };
+}
+
+export function createHandler({ store, webhookSecret, api, keyProblem, now = () => new Date() }: HandlerDeps) {
+  async function process(eventId: string, type: string, payload: Json, createdAt: string | null): Promise<void> {
+    if (!api) throw new Error(`key mode: ${keyProblem ?? 'no Razorpay client'}`);
+    const subId = str(entity(payload, 'subscription').id);
+    const payId = str(entity(payload, 'payment').id) ?? str(entity(payload, 'refund').payment_id) ?? str(entity(payload, 'dispute').payment_id);
+    const isSubscriptionEvent = type.startsWith('subscription.');
+
+    // --- payment-centred events: refunds, disputes, payment.* ---
+    if (!isSubscriptionEvent) {
+      if (!payId) return store.markIgnored(eventId, 'no_payment_id');
+      const owner = await store.workspaceForPayment(payId);
+      if (!owner) return store.markIgnored(eventId, 'unknown_payment');
+      const pay = await api.getPayment(payId);
+      let kind = 'ignore';
+      if (type === 'refund.processed') {
+        kind = razorpayEventIntent(type, { refundMinor: pay.amount_refunded, paymentMinor: pay.amount }).kind;
+      } else if (type === 'payment.dispute.lost') {
+        kind = 'dispute_lost';
+      }
+      if (kind !== 'refund_full' && kind !== 'dispute_lost') kind = 'ignore';
+      const result = await store.apply(owner.workspaceId, kind, { payment: { id: payId }, event_at: createdAt }, eventId);
+      // A refund or lost dispute ended the paid plan: stop Razorpay charging the old subscription (billing plan carry-forward).
+      if (result.ok && result.status === 'lapsed' && owner.subscriptionId) {
+        try {
+          await api.cancelSubscriptionNow(owner.subscriptionId);
+        } catch (err) {
+          // The reconcile job (billing PR 6) flags "lapsed here but still charging". Message only: no ids, no body.
+          console.error('billing-webhook: cancel after refund/dispute failed', err instanceof Error ? err.message : String(err));
+        }
+      }
+      return;
+    }
+
+    // --- subscription events ---
+    if (!subId) return store.markIgnored(eventId, 'no_subscription_id');
+    const ws = await store.workspaceForSubscription(subId);
+    if (!ws) return store.markIgnored(eventId, 'unknown_subscription');
+    const sub = await api.getSubscription(subId);
+    if (sub.id !== subId) return store.markIgnored(eventId, 'subscription_mismatch');
+    const current = BY_STATUS[sub.status ?? ''] ?? 'ignore';
+    const wanted = razorpayEventIntent(type).kind;
+    // Events duplicate and arrive out of order: act only when the API's state agrees with what the event says.
+    // Updated / paused / resumed carry no intent of their own and follow the API, except "active" (no new charge to record).
+    let intent: string;
+    if (wanted === 'ignore') intent = 'ignore';
+    else if (wanted === 'refetch') intent = current === 'charged' ? 'ignore' : current;
+    else if (wanted === current) intent = current;
+    else return store.markIgnored(eventId, 'refetch_disagrees');
+
+    const facts: Json = { subscription_id: subId, plan_id: sub.plan_id, period_end: isoFromUnix(sub.current_end), event_at: createdAt };
+    if (intent === 'charged') {
+      const payment = str(entity(payload, 'payment').id);
+      if (payment) {
+        const pay = await api.getPayment(payment);
+        if (pay.status !== 'captured') return store.markIgnored(eventId, 'payment_not_captured');
+        // The payment must belong to this subscription (through its invoice), not just be named in the event.
+        const invoice = pay.invoice_id ? await api.getInvoice(pay.invoice_id) : null;
+        if (!invoice || invoice.subscription_id !== subId) return store.markIgnored(eventId, 'payment_not_of_subscription');
+        const tier = sub.plan_id ? await store.tierForPlan(sub.plan_id) : null;
+        if (tier && (pay.amount !== tier.amount_minor || (pay.currency ?? '').toUpperCase() !== tier.market.toUpperCase())) {
+          return store.markIgnored(eventId, 'amount_mismatch');
+        }
+        facts.payment = paymentFacts(pay);
+      }
+    }
+    await store.apply(ws, intent, facts, eventId);
+  }
+
+  return async (req: Request): Promise<Response> => {
+    if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+    // 1. Signature over the raw bytes.
+    const raw = new Uint8Array(await req.arrayBuffer());
+    if (raw.byteLength === 0 || raw.byteLength > MAX_BODY) return json({ error: 'bad_request' }, 400);
+    if (!(await verifyWebhookSignature(raw, req.headers.get('x-razorpay-signature'), webhookSecret))) {
+      console.error('billing-webhook: signature check failed');
+      return json({ error: 'bad_signature' }, 400);
+    }
+
+    let body: Json;
+    try {
+      body = obj(JSON.parse(new TextDecoder().decode(raw)));
+    } catch {
+      return json({ error: 'bad_request' }, 400);
+    }
+    const eventId = str(req.headers.get('x-razorpay-event-id'));
+    const type = str(body.event);
+    if (!eventId || !type) return json({ error: 'bad_request' }, 400);
+
+    // 2. Store (idempotent).
+    let isNew: boolean;
+    try {
+      isNew = await store.storeEvent({ id: eventId, type, payload: body });
+    } catch (err) {
+      // Not stored: let Razorpay retry this one (the only 5xx here).
+      console.error('billing-webhook: could not store event', err instanceof Error ? err.message : String(err));
+      return json({ error: 'retry' }, 500);
+    }
+    if (!isNew) return json({ ok: true, duplicate: true });
+
+    // 3-5. Process; whatever happens, answer 200 (the event is stored).
+    try {
+      const created = obj(body).created_at;
+      await process(eventId, type, obj(body.payload), isoFromUnix(created));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('billing-webhook: processing failed', message);
+      try {
+        await store.markFailed(eventId, message.slice(0, 200), new Date(now().getTime() + RETRY_MS));
+      } catch (inner) {
+        console.error('billing-webhook: could not record failure', inner instanceof Error ? inner.message : String(inner));
+      }
+    }
+    return json({ ok: true });
+  };
+}
+
+export function supabaseStore(admin: SupabaseClient): BillingStore {
+  return {
+    async storeEvent({ id, type, payload }) {
+      const { data, error } = await admin
+        .from('billing_events')
+        .upsert({ razorpay_event_id: id, event_type: type, payload }, { onConflict: 'razorpay_event_id', ignoreDuplicates: true })
+        .select('id');
+      if (error) throw new Error(error.message);
+      return (data?.length ?? 0) > 0;
+    },
+    async workspaceForSubscription(sub) {
+      const own = await admin
+        .from('workspace_billing')
+        .select('workspace_id')
+        .or(`razorpay_subscription_id.eq.${sub},replacement_subscription_id.eq.${sub}`)
+        .limit(1);
+      if (own.error) throw new Error(own.error.message);
+      if (own.data?.[0]) return own.data[0].workspace_id as string;
+      const attempt = await admin.from('billing_checkout_attempts').select('workspace_id').eq('razorpay_subscription_id', sub).limit(1);
+      if (attempt.error) throw new Error(attempt.error.message);
+      return (attempt.data?.[0]?.workspace_id as string | undefined) ?? null;
+    },
+    async workspaceForPayment(pay) {
+      const { data, error } = await admin
+        .from('billing_payments')
+        .select('workspace_id, razorpay_subscription_id')
+        .eq('razorpay_payment_id', pay)
+        .limit(1);
+      if (error) throw new Error(error.message);
+      const row = data?.[0];
+      if (!row?.workspace_id) return null;
+      return { workspaceId: row.workspace_id as string, subscriptionId: (row.razorpay_subscription_id as string | null) ?? null };
+    },
+    async tierForPlan(plan) {
+      const { data, error } = await admin.from('billing_tiers').select('amount_minor, market').eq('razorpay_plan_id', plan).limit(1);
+      if (error) throw new Error(error.message);
+      return (data?.[0] as TierRow | undefined) ?? null;
+    },
+    async apply(ws, intent, facts, eventId) {
+      const { data, error } = await admin.rpc('billing_apply', { p_ws: ws, p_intent: intent, p_facts: facts, p_event_id: eventId });
+      if (error) throw new Error(`billing_apply: ${error.code ?? ''} ${error.message}`.trim());
+      return (data ?? { ok: false }) as ApplyResult;
+    },
+    async markIgnored(eventId, flag) {
+      const { error } = await admin
+        .from('billing_events')
+        .update({ processed_at: new Date().toISOString(), flag, error: null })
+        .eq('razorpay_event_id', eventId);
+      if (error) throw new Error(error.message);
+    },
+    async markFailed(eventId, message, retryAt) {
+      const cur = await admin.from('billing_events').select('attempts').eq('razorpay_event_id', eventId).limit(1);
+      const attempts = ((cur.data?.[0]?.attempts as number | undefined) ?? 0) + 1;
+      const { error } = await admin
+        .from('billing_events')
+        .update({ error: message, attempts, next_retry_at: retryAt.toISOString() })
+        .eq('razorpay_event_id', eventId);
+      if (error) throw new Error(error.message);
+    },
+  };
+}
+
+if (import.meta.main) {
+  const env = Deno.env;
+  const keyProblem = keyModeProblem(env);
+  const keyId = env.get('RAZORPAY_KEY_ID') ?? '';
+  const keySecret = env.get('RAZORPAY_KEY_SECRET') ?? '';
+  const api = keyProblem || !keySecret ? null : createRazorpayApi(keyId, keySecret);
+  Deno.serve(
+    withErrorReporting(
+      'fn:billing-webhook',
+      createHandler({
+        store: supabaseStore(createClient(env.get('SUPABASE_URL')!, secretKey(env), { auth: { persistSession: false, autoRefreshToken: false } })),
+        webhookSecret: env.get('RAZORPAY_WEBHOOK_SECRET') ?? '',
+        api,
+        keyProblem: keyProblem ?? (keySecret ? null : 'RAZORPAY_KEY_SECRET is missing'),
+      }),
+    ),
+  );
+}
