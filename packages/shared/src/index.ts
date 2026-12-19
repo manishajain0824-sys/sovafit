@@ -1046,6 +1046,8 @@ export {
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
+export { MEAL_ITEMS_MAX, amountLabel, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
   COACH_MEAL_PHOTO_BUCKET,
