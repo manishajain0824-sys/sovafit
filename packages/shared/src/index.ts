@@ -1615,6 +1615,7 @@ export {
   startingAmount,
   stepAmount,
 } from './nutrition/food-client';
+export { AMOUNT_MAX_GRAMS, amountStepFor, defaultAmountFor, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodForm, FoodHit, FoodVersionRow, LoggableFood, MealRef } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,

@@ -10,8 +10,11 @@ export const MY_FOODS_SELECT = `id, kind, created_at, owner_id, barcode, food_ve
 /** foods saved for a barcode in the workspace -> current version (same key as My foods). */
 export const BARCODE_FOODS_SELECT = `id, owner_id, owner_role, barcode, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
 
-/** meal_items -> the version used -> that version's food kind (the food_versions_food_id_fkey side). */
-export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id))`;
+/**
+ * meal_items -> the version used -> its food (kind, deleted_at) -> that food's CURRENT version, so Recents re-log an edited
+ * custom food at its new numbers and can leave deleted foods out. Both embeds name their key (see the note at the top).
+ */
+export const RECENT_FOODS_SELECT = `food_version_id, serving_label, quantity, created_at, food_versions(${VERSION_COLUMNS}, foods!food_versions_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})))`;
 
 /** food_favourites -> its food -> that food's current version (both embeds name their key, like the lists above). */
 export const FAVOURITE_FOODS_SELECT = `serving_label, quantity, created_at, foods!food_favourites_food_id_fkey(kind, source_id, deleted_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS}))`;
