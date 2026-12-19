@@ -474,3 +474,11 @@ export function stepDay(selected: IsoDate, by: 1 | -1, today: IsoDate): IsoDate 
   const oldest = oldestDay(today);
   return next > today ? today : next < oldest ? oldest : next;
 }
+
+/**
+ * Today's Food card opens the Food tab on today, whatever day was picked there before (MJ, 19 Dec). `at` (the tap's
+ * time) changes on every tap, so the tab resets to today even when it last came from this card.
+ */
+export function foodTodayHref(at: number) {
+  return { pathname: '/food' as const, params: { at: String(at) } };
+}
