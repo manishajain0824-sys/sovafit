@@ -1675,6 +1675,9 @@ export {
   normaliseReferralCode,
   referredQualification,
   selfReferralVerdict,
+  addOneCalendarMonth,
+  normaliseEmail,
+  referrerVisibleStage,
 } from './billing/referrals';
 export type {
   AttachVerdict,

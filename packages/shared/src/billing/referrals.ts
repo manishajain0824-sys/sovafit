@@ -154,12 +154,30 @@ export type ReferralIdentity = {
 const clean = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase();
 const shared = (a: string | null | undefined, b: string | null | undefined): boolean => clean(a) !== '' && clean(a) === clean(b);
 
+/**
+ * Mirrors `private.normalise_email` in the database (the `trial_claims` key): lower case, trimmed, `+tag` dropped, and
+ * dots removed on gmail.com / googlemail.com (which become gmail.com). Change both together.
+ */
+export function normaliseEmail(input: string | null | undefined): string {
+  const v = (input ?? '').trim().toLowerCase();
+  const at = v.lastIndexOf('@');
+  if (at < 0) return v;
+  let local = v.slice(0, at).replace(/\+.*$/, '');
+  let domain = v.slice(at + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    local = local.replaceAll('.', '');
+    domain = 'gmail.com';
+  }
+  return `${local}@${domain}`;
+}
+const sameEmail = (a: string | null | undefined, b: string | null | undefined): boolean => normaliseEmail(a) !== '' && normaliseEmail(a) === normaliseEmail(b);
+
 /** Is `b` really `a`? Also run it between `b` and the referrer's other invited coaches. `flag` is for an admin to look at. */
 export function selfReferralVerdict(a: ReferralIdentity, b: ReferralIdentity): 'void' | 'flag' | 'ok' {
   const aEmails = [a.email, a.payerEmail];
-  const sameEmail = [b.email, b.payerEmail].some((email) => aEmails.some((other) => shared(email, other)));
+  const sameEmailFound = [b.email, b.payerEmail].some((email) => aEmails.some((other) => sameEmail(email, other)));
   if (
-    sameEmail ||
+    sameEmailFound ||
     a.ownerUserId === b.ownerUserId ||
     shared(a.phoneHash, b.phoneHash) ||
     shared(a.upiVpa, b.upiVpa) ||
@@ -168,4 +186,29 @@ export function selfReferralVerdict(a: ReferralIdentity, b: ReferralIdentity): '
     return 'void';
   }
   return shared(a.card, b.card) || shared(a.signupIp, b.signupIp) || isDisposableEmail(b.email) ? 'flag' : 'ok';
+}
+
+/**
+ * One free month = the next payment date moves one calendar month later, clamped to the end of that month
+ * (31 Jan becomes 28 or 29 Feb), time of day kept, in UTC. The claim function and the database use this exact rule.
+ * Null when the date can't be read.
+ */
+export function addOneCalendarMonth(instant: string): string | null {
+  const ms = instantMs(instant);
+  if (Number.isNaN(ms)) return null;
+  const d = new Date(ms);
+  const lastDayNext = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, Math.min(d.getUTCDate(), lastDayNext), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()),
+  ).toISOString();
+}
+
+/**
+ * The only view of an invited coach that may reach the referrer's screen or any referrer-facing RPC (D7). The referrer
+ * must never see signed up / paid once / waiting: those would show whether the invited coach is paying.
+ */
+export function referrerVisibleStage(q: ReferredQualification): 'invited' | 'earned' | 'not_counted' {
+  if (q.kind === 'qualified') return 'earned';
+  if (q.kind === 'void') return 'not_counted';
+  return 'invited';
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addOneCalendarMonth,
   attachVerdict,
+  normaliseEmail,
+  referrerVisibleStage,
   canClaimCredit,
   codeStillAccepted,
   creditExpiresAt,
@@ -153,5 +156,61 @@ describe('selfReferralVerdict', () => {
   it('never matches on missing facts', () => {
     const none: ReferralIdentity = { ownerUserId: 'u9', email: 'n@gmail.com' };
     expect(selfReferralVerdict({ ownerUserId: 'u8', email: 'm@gmail.com' }, none)).toBe('ok');
+  });
+});
+
+describe('addOneCalendarMonth: a free month moves the next payment date by one calendar month, clamped to month end', () => {
+  it.each([
+    ['2027-01-15T10:30:00.000Z', '2027-02-15T10:30:00.000Z'],
+    ['2027-01-31T00:00:00.000Z', '2027-02-28T00:00:00.000Z'],
+    ['2028-01-31T09:00:00.000Z', '2028-02-29T09:00:00.000Z'],
+    ['2027-03-31T00:00:00.000Z', '2027-04-30T00:00:00.000Z'],
+    ['2027-12-31T23:59:59.000Z', '2028-01-31T23:59:59.000Z'],
+    ['2027-12-15T00:00:00.000Z', '2028-01-15T00:00:00.000Z'],
+    ['2028-02-29T00:00:00.000Z', '2028-03-29T00:00:00.000Z'],
+  ])('%s -> %s', (from, to) => expect(addOneCalendarMonth(from)).toBe(to));
+  it('returns null for a date it cannot read', () => expect(addOneCalendarMonth('nonsense')).toBeNull());
+  it('gives the same full month whatever the invited coach pays (D8: no scaling)', () => {
+    const cheap = payment({ id: 'c1', capturedAt: '2027-01-01T00:00:00Z', amountMinor: 100, listAmountMinor: 100 });
+    const dear = payment({ id: 'c2', capturedAt: '2027-01-01T00:00:00Z', amountMinor: 299900, listAmountMinor: 299900 });
+    const second = (p: ReturnType<typeof payment>, id: string) => ({ ...p, id, capturedAt: '2027-02-01T00:00:00Z' });
+    const now = at('2027-02-20T00:00:00Z');
+    expect(referredQualification([cheap, second(cheap, 'c1b')], 'active', now).kind).toBe('qualified');
+    expect(referredQualification([dear, second(dear, 'c2b')], 'active', now).kind).toBe('qualified');
+    expect(grantVerdict({ isPartner: false, isTest: false, comped: false }, [])).toBe('grant');
+  });
+});
+
+describe('normaliseEmail mirrors private.normalise_email (the trial_claims key)', () => {
+  it.each([
+    ['A@Gmail.com', 'a@gmail.com'],
+    [' a.b+promo@googlemail.com ', 'ab@gmail.com'],
+    ['a+1@gmail.com', 'a@gmail.com'],
+    ['first.last+x@company.com', 'first.last@company.com'],
+    ['no-at-sign', 'no-at-sign'],
+    ['', ''],
+  ])('%s -> %s', (input, out) => expect(normaliseEmail(input)).toBe(out));
+  it('makes the self-referral check see through plus tags and gmail dots', () => {
+    const a: ReferralIdentity = { ownerUserId: 'u1', email: 'coach@gmail.com' };
+    expect(selfReferralVerdict(a, { ownerUserId: 'u2', email: 'c.oach+2@gmail.com' })).toBe('void');
+  });
+});
+
+describe('what the referrer may see (D7)', () => {
+  it('shows only invited, earned or not counted, never signed up / paid once / waiting', () => {
+    expect(referrerVisibleStage({ kind: 'signed_up' })).toBe('invited');
+    expect(referrerVisibleStage({ kind: 'paid_once' })).toBe('invited');
+    expect(referrerVisibleStage({ kind: 'waiting', eligibleAt: '2027-03-01T00:00:00.000Z', blocked: null })).toBe('invited');
+    expect(referrerVisibleStage({ kind: 'waiting', eligibleAt: '2027-03-01T00:00:00.000Z', blocked: 'not_paying' })).toBe('invited');
+    expect(referrerVisibleStage({ kind: 'qualified', eligibleAt: '2027-03-01T00:00:00.000Z' })).toBe('earned');
+    expect(referrerVisibleStage({ kind: 'void', reason: 'refund' })).toBe('not_counted');
+    expect(referrerVisibleStage({ kind: 'void', reason: 'dispute' })).toBe('not_counted');
+  });
+});
+
+describe('an unreadable capturedAt', () => {
+  it('is ignored, never counted as a payment', () => {
+    const bad = payment({ id: 'x1', capturedAt: 'garbage' });
+    expect(referredQualification([bad], 'active', at('2027-03-01T00:00:00Z'))).toEqual({ kind: 'signed_up' });
   });
 });
