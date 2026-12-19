@@ -142,5 +142,7 @@ test('opened from Home it starts at the top, and Back returns to where Home was'
   await expect(page).toHaveURL(/\/home$/);
   // Where Home was, by the row the coach tapped rather than exact pixels: on the shared CI workspace other tests change
   // Home's rows between the two visits, so its height (and the restored scrollY) can move by a row (flaked 16, 19 Dec).
-  await expect(row).toBeInViewport();
+  // Pinned to the client tapped (not "the last row", which could be a different one after Back), and not at the top.
+  await expect(list.locator(`a[href="${href}"]`).first()).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 });
