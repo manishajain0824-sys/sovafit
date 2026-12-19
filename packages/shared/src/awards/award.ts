@@ -1,4 +1,5 @@
 import type { WorkoutLogDoc } from '../logs/schema';
+import type { ShareExercise, ShareSummary } from '../community/share-summary';
 import { pickBonus } from './bonus';
 import type { Bonus, QueuedBonus } from './bonus';
 import { completedSetCount, logVolumeKg } from '../logs/summary';
@@ -87,6 +88,13 @@ export type AwardResult = {
    * none.
    */
   volumeKg?: number;
+  /**
+   * The Workout Summary as the client saw it (headline counts and total), for a shared workout card (shareSummary).
+   * Added by award-workout; awards stored before 2026-12-20 have none.
+   */
+  summary?: ShareSummary;
+  /** The exercises of that summary, best set this time and last time. Kept apart so a card can leave them out. */
+  summaryExercises?: ShareExercise[];
   /**
    * True when the one-sticker rule applied at this workout's first award (2026-11-28): it gave its animal or one bonus
    * sticker, never both. A correction or re-finish follows this, never the cutoff as it is now, so moving or clearing

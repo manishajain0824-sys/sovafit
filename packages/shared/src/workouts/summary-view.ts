@@ -124,8 +124,17 @@ export function exerciseRows(
   units: UnitsLike,
   known: boolean,
 ): ExerciseRowView[] {
-  const now = exerciseTallies(log);
-  const before: ReadonlyMap<string, ExerciseTally> = last ? exerciseTallies(last) : new Map();
+  return exerciseRowsFromTallies(c, exerciseTallies(log), last ? exerciseTallies(last) : new Map(), units, known);
+}
+
+/** The rows from the two sides' tallies (a shared workout card stores those instead of the logs). */
+export function exerciseRowsFromTallies(
+  c: LastSessionCompare,
+  now: ReadonlyMap<string, ExerciseTally>,
+  before: ReadonlyMap<string, ExerciseTally>,
+  units: UnitsLike,
+  known: boolean,
+): ExerciseRowView[] {
   return c.exercises.map((e) => {
     const prevTally = before.get(e.exerciseId);
     const curTally = now.get(e.exerciseId);
