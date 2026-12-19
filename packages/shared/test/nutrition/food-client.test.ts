@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calorieWarning,
   customFoodPayload,
+  naturalSugar,
+  parseNutrient,
   emptyCustomFoodForm,
   foodErrorMessage,
   foodFromVersionRow,
@@ -125,5 +128,58 @@ describe('serving and empty-meal rules', () => {
     const type = () => 'Lunch';
     expect(pickTargetMeal('Lunch', [{ id: 'e', eatenAt: 'x', hasItems: false, empty: true }], type)?.id).toBe('e');
     expect(pickTargetMeal('Lunch', [{ id: 'p', eatenAt: 'x', hasItems: false, empty: false }], type)).toBeNull();
+  });
+});
+
+describe('Create a food: strict numbers and parts of a whole', () => {
+  const base = { ...emptyCustomFoodForm(), name: 'Bar', kcal: '400', protein: '10', carbs: '50', fat: '15' };
+  const errs = (f: Partial<typeof base>) => {
+    const r = customFoodPayload({ ...base, ...f }, 'ws');
+    return 'errors' in r ? r.errors.join(' | ') : '';
+  };
+
+  it('reads only plain decimals', () => {
+    expect(parseNutrient('12.5')).toBe(12.5);
+    expect(parseNutrient(' 12,5 ')).toBe(12.5);
+    expect(parseNutrient('0')).toBe(0);
+    expect(parseNutrient('.5')).toBe(0.5);
+    for (const bad of ['', 'abc', '1e3', '0x10', '1,000.5', '-1', 'Infinity', '1 2', '5g']) expect(parseNutrient(bad), bad).toBeNull();
+  });
+  it('refuses scientific, hex and thousands separators in a field', () => {
+    expect(errs({ fiber: '1e1' })).toMatch(/Fiber must be a number/);
+    expect(errs({ protein: '0x10' })).toMatch(/Protein must be a number/);
+  });
+  it('saturated fat above fat is a hard error', () => {
+    expect(errs({ satFat: '16' })).toMatch(/Saturated fat cannot be more than total fat/);
+    expect(errs({ satFat: '15' })).toBe('');
+  });
+  it('total sugars above carbs is a hard error', () => {
+    expect(errs({ sugar: '51' })).toMatch(/Total sugars cannot be more than carbs/);
+    expect(errs({ sugar: '50' })).toBe('');
+  });
+  it('added sugars: stored in micros, never above total sugars (or carbs if sugars blank)', () => {
+    const r = customFoodPayload({ ...base, sugar: '20', addedSugar: '12' }, 'ws');
+    expect(r).toMatchObject({ food: { sugar: 20, micros: { addedSugar: 12 } } });
+    expect(errs({ sugar: '20', addedSugar: '21' })).toMatch(/Added sugars cannot be more than total sugars/);
+    expect(errs({ addedSugar: '51' })).toMatch(/Added sugars cannot be more than carbs/);
+    expect(errs({ addedSugar: 'x' })).toMatch(/Added sugars must be a number/);
+    const none = customFoodPayload(base, 'ws');
+    expect('food' in none && 'micros' in none.food).toBe(false);
+  });
+  it('has no rule tying sugar plus fiber to carbs', () => {
+    expect(errs({ sugar: '40', fiber: '40' })).toBe('');
+  });
+  it('a calorie mismatch is only a warning, never an error', () => {
+    const off = { kcal: '900', protein: '10', carbs: '50', fat: '15' };
+    expect(calorieWarning(off)).toMatch(/Calories look off/);
+    expect(errs(off)).toBe('');
+    expect(calorieWarning({ kcal: '375', protein: '10', carbs: '50', fat: '15' })).toBeNull(); // 4*10+4*50+9*15=375
+    expect(calorieWarning({ kcal: '', protein: '10', carbs: '50', fat: '15' })).toBeNull();
+    expect(calorieWarning({ kcal: '20', protein: '0', carbs: '0', fat: '0' })).toBeNull(); // within the 25 kcal slack
+  });
+  it('natural sugar is total minus added', () => {
+    expect(naturalSugar({ sugar: '20', addedSugar: '12' })).toBe(8);
+    expect(naturalSugar({ sugar: '20', addedSugar: '' })).toBeNull();
+    expect(naturalSugar({ sugar: '5', addedSugar: '12' })).toBeNull();
   });
 });

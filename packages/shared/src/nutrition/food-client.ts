@@ -231,7 +231,10 @@ export type CustomFoodForm = {
   carbs: string;
   fat: string;
   fiber: string;
+  /** "Total sugars" on the label (natural plus added). */
   sugar: string;
+  /** "Of which added sugars", kept in `micros.addedSugar`. */
+  addedSugar: string;
   satFat: string;
   sodium: string;
   /** Grams in one serving ("1 serving"); blank = no serving, only 100 g / g / oz. */
@@ -240,7 +243,7 @@ export type CustomFoodForm = {
 };
 
 export const emptyCustomFoodForm = (): CustomFoodForm => ({
-  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', satFat: '', sodium: '', servingGrams: '', servingLabel: '',
+  name: '', brand: '', kcal: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', addedSugar: '', satFat: '', sodium: '', servingGrams: '', servingLabel: '',
 });
 
 const NUMBER_FIELDS: { key: keyof CustomFoodForm; label: string; max: number; required: boolean }[] = [
@@ -253,6 +256,33 @@ const NUMBER_FIELDS: { key: keyof CustomFoodForm; label: string; max: number; re
   { key: 'satFat', label: 'Saturated fat', max: 100, required: false },
   { key: 'sodium', label: 'Sodium', max: 40000, required: false },
 ];
+
+/**
+ * One strict reader for every number typed in Create a food: digits with one optional decimal point (a comma counts as
+ * the point). Anything else (letters, "1e3", "0x10", "1,000.5", a minus sign, blanks) is null. Never NaN or Infinity.
+ */
+export function parseNutrient(text: string): number | null {
+  const t = text.trim();
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(t)) return null;
+  const n = Number(t.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Warn (never block) when the calories typed are far from what protein, carbs and fat add up to (4, 4 and 9 kcal per g). */
+export function calorieWarning(form: Pick<CustomFoodForm, 'kcal' | 'protein' | 'carbs' | 'fat'>): string | null {
+  const [kcal, p, c, f] = [form.kcal, form.protein, form.carbs, form.fat].map((t) => parseNutrient(t));
+  if (kcal === null || p === null || c === null || f === null) return null;
+  const expected = 4 * p + 4 * c + 9 * f;
+  if (Math.abs(kcal - expected) <= Math.max(25, expected * 0.2)) return null;
+  return `Calories look off: protein, carbs and fat add up to about ${Math.round(expected)} kcal, you typed ${Math.round(kcal)}. Check the label, or save as is.`;
+}
+
+/** The part of the sugars that is not added (shown as "Natural sugar"); null when it cannot be worked out. */
+export function naturalSugar(form: Pick<CustomFoodForm, 'sugar' | 'addedSugar'>): number | null {
+  const [sugar, added] = [parseNutrient(form.sugar), parseNutrient(form.addedSugar)];
+  if (sugar === null || added === null || added > sugar) return null;
+  return Math.round((sugar - added) * 10) / 10;
+}
 
 /**
  * The form checked and turned into the save_custom_food payload. Numbers are per 100 g (the database's limits are
@@ -275,27 +305,41 @@ export function customFoodPayload(
   const food: Record<string, unknown> = { workspace_id: workspaceId, name, ...(brand ? { brand } : {}), ...(existingId ? { id: existingId } : {}), ...(barcode ? { barcode } : {}) };
   const keyOf: Record<string, string> = { kcal: 'kcal', protein: 'protein', carbs: 'carbs', fat: 'fat', fiber: 'fiber', sugar: 'sugar', satFat: 'sat_fat', sodium: 'sodium' };
   for (const f of NUMBER_FIELDS) {
-    const text = form[f.key].trim().replace(',', '.');
+    const text = form[f.key].trim();
     if (text === '') {
       if (f.required) errors.push(`${f.label} is needed (0 is fine).`);
       continue;
     }
-    const n = Number(text);
-    if (!Number.isFinite(n) || n < 0 || n > f.max) errors.push(`${f.label} must be between 0 and ${f.max}.`);
+    const n = parseNutrient(text);
+    if (n === null || n > f.max) errors.push(`${f.label} must be a number between 0 and ${f.max}.`);
     else food[keyOf[f.key] as string] = n;
   }
-  const g = form.servingGrams.trim().replace(',', '.');
+  // Added sugars are stored beside the other extras (no new column).
+  const addedText = form.addedSugar.trim();
+  if (addedText !== '') {
+    const added = parseNutrient(addedText);
+    if (added === null || added > 100) errors.push('Added sugars must be a number between 0 and 100.');
+    else food.micros = { addedSugar: added };
+  }
+  const g = form.servingGrams.trim();
   if (g === '' && form.servingLabel.trim() !== '') errors.push('Add the grams in one serving, or clear the serving name.');
   if (g !== '') {
-    const grams = Number(g);
+    const grams = parseNutrient(g);
     const label = form.servingLabel.trim() || '1 serving';
-    if (!Number.isFinite(grams) || grams < 1 || grams > 5000) errors.push('A serving is between 1 and 5000 grams.');
+    if (grams === null || grams < 1 || grams > 5000) errors.push('A serving is between 1 and 5000 grams.');
     else if (label.length > 40) errors.push('Keep the serving name to 40 characters.');
     else food.servings = [{ label, grams }];
   }
   // 100 g cannot hold more than 100 g of macros (the database refuses it too).
   const macros = ['protein', 'carbs', 'fat'].reduce((s, k) => s + (typeof food[k] === 'number' ? (food[k]) : 0), 0);
   if (macros > 100) errors.push('Protein, carbs and fat together cannot be more than 100 g in 100 g.');
+  // Parts cannot outweigh the whole (hard errors; the database does not check these).
+  const num = (k: string): number | null => (typeof food[k] === 'number' ? (food[k] as number) : null);
+  const [fat, satFat, carbs, sugar, added] = [num('fat'), num('sat_fat'), num('carbs'), num('sugar'), (food.micros as { addedSugar?: number } | undefined)?.addedSugar ?? null];
+  if (fat !== null && satFat !== null && satFat > fat) errors.push('Saturated fat cannot be more than total fat.');
+  if (carbs !== null && sugar !== null && sugar > carbs) errors.push('Total sugars cannot be more than carbs.');
+  if (sugar !== null && added !== null && added > sugar) errors.push('Added sugars cannot be more than total sugars.');
+  else if (sugar === null && carbs !== null && added !== null && added > carbs) errors.push('Added sugars cannot be more than carbs.');
   return errors.length > 0 ? { errors } : { food };
 }
 
