@@ -123,7 +123,14 @@ function autoFinishNote(log: WorkoutLogDoc): string | null {
  * numbers or a note were typed. Kept in the log store (one, the latest) so Today offers "Reopen" on every open, after
  * a restart and whatever other note shows, until it is reopened, discarded by the client, or 24 h have passed.
  */
-export type SetAsideOffer = { logId: string; workoutId: string | null; name: string; setAsideAt: string };
+export type SetAsideOffer = {
+  logId: string;
+  workoutId: string | null;
+  name: string;
+  setAsideAt: string;
+  /** Closed by the client ("Discard it") or by starting the same workout: kept only so it is not offered again. */
+  closed?: boolean;
+};
 
 /** Pure. The offer for a log just set aside, or null (finished, discarded by the client, or nothing typed). */
 export function setAsideOffer(log: WorkoutLogDoc): SetAsideOffer | null {
@@ -142,6 +149,11 @@ export function setAsideText(offer: SetAsideOffer, nowMs: number): string {
   const hours = Math.max(1, Math.ceil((Date.parse(offer.setAsideAt) + REOPEN_WINDOW_MS - nowMs) / (60 * 60 * 1000)));
   const left = hours === 1 ? '1 hour' : `${hours} hours`;
   return `We set ${offer.name} aside after 3 hours because no sets were ticked. Your numbers are kept: reopen it in the next ${left} to finish it.`;
+}
+
+/** The one-time note when the client starts the same workout again, which closes the set-aside offer. */
+export function setAsideClosedNote(name: string): string {
+  return `You started ${name} again, so the copy we set aside is closed. Its numbers aren't added to this one.`;
 }
 
 /** The one-time note when a workout is found set aside only after its 24 h window passed (no Reopen). */

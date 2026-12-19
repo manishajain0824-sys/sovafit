@@ -39,9 +39,7 @@ import {
   foregroundCheck,
   goneNote,
   stuckNote,
-  offerAfterStart,
-  offerOpen,
-  setAsideOffer,
+  setAsideClosedNote,
   setAsideTooLateNote,
   type SetAsideOffer,
   unavailableNote,
@@ -63,6 +61,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
+import { carryOn, closeOnReopen, closeOnStart, discardOffer, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
@@ -278,23 +277,18 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
    * Audit R1: a workout set aside with numbers typed. Remembered in the store, so Today offers Reopen after a restart
    * and whatever note shows; found only after its 24 h, it gets an honest one-time note instead.
    */
-  const rememberSetAside = useCallback(async (l: WorkoutLogDoc) => {
-    const me = current.current;
-    const offer = setAsideOffer(l);
-    if (!me || !offer) return;
-    if (!offerOpen(offer, Date.now())) {
-      if ((await me.store.loadSetAside())?.logId === offer.logId) await me.store.saveSetAside(null);
-      if (current.current === me) setBanner(setAsideTooLateNote(offer.name));
-      return;
-    }
-    await me.store.saveSetAside(offer);
-    if (current.current === me) setSetAside(offer);
+  const remember = useCallback(async (store: LogStore, l: WorkoutLogDoc) => {
+    const r = await carryOn(() => rememberSetAside(store, l, Date.now()), null, (e) => reportError('sync', e));
+    if (!r || current.current?.store !== store) return;
+    if ('offer' in r) setSetAside(r.offer);
+    else setBanner(setAsideTooLateNote(r.tooLate));
   }, []);
 
   /** A log just stopped being in progress: forget its timers and remember a finished planned one for Today. */
   const ended = useCallback(
     (l: WorkoutLogDoc) => {
-      void rememberSetAside(l);
+      // Saved before the sync uploads the log away (checkStale awaits it first; the next open catches the rest).
+      if (current.current) void remember(current.current.store, l);
       // Any end the client didn't choose (forgotten and auto-finished, finished elsewhere) gives up `log_workout`; a
       // finish the client is making right now is exempt (WorkoutTaskWatch.finishing).
       workoutTask.ended(l.id, 'other');
@@ -304,7 +298,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (note) setFinished(note);
       if (l.status === 'completed') setFinishedLog(l);
     },
-    [clearNotifications, rememberSetAside],
+    [clearNotifications, remember],
   );
 
   useEffect(() => {
@@ -333,10 +327,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       // Saved with the log now: off the queue at once, so a set un-ticked in the app later is never ticked again.
       if (s) lockCardNative.clearTicks(applied);
       if (note.banner) setBanner(note.banner);
-      if (note.changed && s) ended(s.log);
+      if (note.changed && s) {
+        await remember(store, s.log); // before anything can upload it and clear it from the store
+        ended(s.log);
+      }
       return s;
     },
-    [ended],
+    [ended, remember],
   );
 
   useEffect(() => {
@@ -408,6 +405,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         void reload();
       },
       // Audit R2: a log the server keeps refusing stays on the phone and is still retried; say so once.
+      onPendingChange: () => {
+        if (mine()) void reload();
+      },
       onStuck: (doc, reason) => {
         if (!mine()) return;
         setBanner(stuckNote(doc.name, reason));
@@ -441,10 +441,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const s = AppState.currentState === 'background' ? await store.load() : await checkStale(store);
       if (!mine()) return;
       // The offer survives restarts; one past its 24 h is forgotten.
-      const offer = await store.loadSetAside();
-      if (offer && !offerOpen(offer, Date.now())) await store.saveSetAside(null);
+      const offer = await carryOn(() => openOffer(store, s?.log ?? null, Date.now()), null, (e) => reportError('sync', e));
       if (!mine()) return;
-      setSetAside(offer && offerOpen(offer, Date.now()) ? offer : null);
+      setSetAside(offer);
       setLog(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
@@ -538,19 +537,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         const next = startOrResume(existing, await from, randomUUID, nowIso());
         if (next !== existing) {
           await me.store.save({ log: next, lastSyncedRevision: 0 });
-          // The same workout again: reopening the set-aside copy too would count the session twice.
-          const offer = await me.store.loadSetAside();
-          if (offer && offerAfterStart(offer, next) === null) {
-            await me.store.saveSetAside(null);
-            if (current.current === me) setSetAside(null);
-          }
           me.sync.push();
           // Never asked here (the worst moment): only Today's Turn on asks. Already allowed: push is on for this iPhone.
           void hasPermission().then((ok) => {
             if (ok) void registerDevice();
           });
         }
-        if (current.current === me) setLog(next);
+        // Started or resumed (from this phone or another): the same workout ends the set-aside offer, so the old copy
+        // can never be reopened beside it and counted twice.
+        const closed = await carryOn(() => closeOnStart(me.store, next), null, (e) => reportError('sync', e));
+        if (current.current === me) {
+          if (closed) {
+            setSetAside(null);
+            setBanner(setAsideClosedNote(closed.name));
+          }
+          setLog(next);
+        }
         return next;
       };
 
@@ -682,7 +684,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
     const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
-    if ((await me.store.loadSetAside())?.logId === logId) await me.store.saveSetAside(null);
+    await closeOnReopen(me.store, logId);
     if (current.current === me) {
       setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
@@ -771,7 +773,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   /** "Discard it" on the set-aside card: the client gives that workout up (it stays discarded). */
   const discardSetAside = useCallback(async () => {
     setSetAside(null);
-    await current.current?.store.saveSetAside(null);
+    if (current.current) await discardOffer(current.current.store);
   }, []);
   const refreshFromServer = useCallback(async () => {
     const me = current.current;
